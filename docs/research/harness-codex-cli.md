@@ -1,8 +1,8 @@
 # Harness research: Codex CLI (OpenAI) for Gremlet
 
-> One of three evidence reports behind [harness-capabilities.md](harness-capabilities.md), written on 2026-11-30. Paths under `~/.capy/work/gremlet-research/` name the research scratch directory with the probe scripts and raw event streams; it is not part of the repository. Account identifiers, plan names, and machine-specific names have been removed.
+> One of three evidence reports behind [harness-capabilities.md](harness-capabilities.md), written on 2026-11-30. Paths under `~/scratch/gremlet-research/` name the research scratch directory with the probe scripts and raw event streams; it is not part of the repository. Account identifiers, plan names, and machine-specific names have been removed.
 
-Labels: **[verified]** ran here (command given), **[documented]** (URL), **[source]** (repo path at tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`), **[inferred]**, **[not verified]** (reason given). Scratch dir for every probe: `~/.capy/work/gremlet-research/codex-cli-scratch` (abbreviated `$S`). `~` = `~`. All docs read 2026-11-30.
+Labels: **[verified]** ran here (command given), **[documented]** (URL), **[source]** (repo path at tag `rust-v0.172.0`, commit `3d86e43b075adeba2193ec5c22ac92f55afd82e6`), **[inferred]**, **[not verified]** (reason given). Scratch dir for every probe: `~/scratch/gremlet-research/codex-cli-scratch` (abbreviated `$S`). `~` = `~`. All docs read 2026-11-30.
 
 ## 1. Versions and sources
 

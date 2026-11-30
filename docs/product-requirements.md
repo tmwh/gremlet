@@ -14,32 +14,32 @@ Gremlet is an open-source, self-hosted platform for running a company of AI agen
 
 Gremlet does not build its own agent. The brain of every agent is an existing agent CLI (Claude Code, oh-my-pi, Codex CLI, any agent that speaks the Agent Client Protocol, and others) that runs on a worker under the operator's own subscription or API key. Gremlet is everything around that brain: the machines, the workspaces, the tasks, the org chart, the budgets, the approvals, the memory, and the interface.
 
-Gremlet combines two product ideas that exist today as separate products:
+Gremlet has two halves that ship together:
 
-- **The agent workspace** (reference: capy.ai). Long-running agent threads that work in real checkouts on real machines, open pull requests, react to CI and reviews, spawn subagents, and are coordinated by long-lived "Captain" agents.
-- **The agent company** (reference: Paperclip, paperclip.ing). A task manager with an org chart of agents, goals, budgets, approvals, routines, and bring-your-own-agent runtimes.
+- **The agent workspace.** Long-running agent work in real checkouts on real machines: agents open pull requests, react to CI and reviews, spawn subagents, and are coordinated by long-lived leads.
+- **The agent company.** A task manager with an org chart of agents, goals, budgets, approvals, routines, and bring-your-own-agent runtimes.
 
-Both halves ship together from the first release, each in its own place. **The surface is Paperclip's:** teams, team leads, issues, goals, budgets. A person gives work to a team as an issue and reviews what comes back. **The engine is Capy's:** every issue an agent works gets a real workspace on a real machine, a live run that can be watched and steered, and triggers that bring the agent back when CI finishes, a review lands, or a person answers. Gremlet has no "thread": the issue is the unit of work and its conversation.
+Both halves ship together from the first release, each in its own place. **The surface is the task manager:** teams, team leads, issues, goals, budgets. A person gives work to a team as an issue and reviews what comes back. **The engine is the agent workspace:** every issue an agent works gets a real workspace on a real machine, a live run that can be watched and steered, and triggers that bring the agent back when CI finishes, a review lands, or a person answers. Gremlet has no separate conversation object: the issue is the unit of work and its conversation.
 
 **The team is the unit.** Every role in the company is a team: a team lead that orchestrates, and a roster of subagents configured for that team, all running on one harness. A management team might have a CEO, a CTO, and a COO on Claude Code; a development team an engineering manager, a developer, and QA on oh-my-pi. Teams work with each other only through the issue tracker. An issue belongs to exactly one team, and a team works on one issue at a time; more capacity means more teams. The full session of every agent that worked on an issue can be read on that issue. A person can chat directly with any team; the chat is the conversation of the issue the team is working on, so chatting is working on an issue and steering it. Gremlet itself is managed through a toolset (MCP) that both people and teams can use, so a project can be added and a team hired by asking for it. Every session is stored on the platform, so a team can move from one machine to another and pick up where it stopped.
 
-## 2. Background and references
+## 2. Background
 
-### 2.1 What we take from Capy
+### 2.1 The agent workspace
 
-Source: public documentation at docs.capy.ai. Capy is a closed-source hosted product.
+The workspace half rests on these capabilities.
 
-- Threads as the unit of agent work: a conversation plus a workspace, running in turns, surviving a closed tab.
-- Wake events: a thread resumes on a person's message, CI results, reviews, merges, timers, subagent completions, and webhooks.
-- Machines: threads run on cloud machines or on paired devices (desktop app, headless "dock" CLI), each thread in its own git worktree. Threads can move between machines.
-- Subagents: parallel child agents with their own machines, reporting to the parent.
-- Captains: long-lived agents that direct a crew of threads, keep a digest of what needs the person, and store plans and rules in their own drive.
+- Long-running work as the unit: a conversation plus a workspace, running in turns, surviving a closed tab.
+- Wake events: the work resumes on a person's message, CI results, reviews, merges, timers, subagent completions, and webhooks.
+- Machines: work runs on a worker, which can be a paired personal computer (desktop app, headless CLI), each issue in its own git worktree. Work can move between machines.
+- Subagents: parallel child agents, reporting to the parent.
+- Leads: long-lived agents that direct other agents, keep a digest of what needs the person, and store plans and rules in their own drive.
 - Pull request ownership: the agent opens the PR, fixes failing CI, answers review feedback.
-- Review agent, automations (schedule, webhook, events), Drive (shared files, skills, instructions by scope), secrets, MCP servers and plugins, Slack / Linear / GitHub integrations, a public API with streaming.
+- Review agent, automations (schedule, webhook, events), Drive (shared files, skills, instructions by scope), secrets, MCP servers and plugins, chat and tracker integrations, a public API with streaming.
 
-### 2.2 What we take from Paperclip
+### 2.2 The agent company
 
-Source: paperclip.ing and github.com/paperclipai/paperclip (MIT).
+The company half rests on these capabilities.
 
 - The task manager as the primary surface: tasks with threads, assignees (agents or people), approvals, and review gates.
 - An org chart of agents: roles, reporting lines, job descriptions, delegation up and down.
@@ -52,15 +52,15 @@ Source: paperclip.ing and github.com/paperclipai/paperclip (MIT).
 
 ### 2.3 What is new in Gremlet
 
-- **Self-hosted first with a real worker fleet.** Neither reference gives a self-hoster a first-class, horizontally scalable pool of workers that they own. Gremlet treats "platform + N workers" as the core deployment shape, across personal computers, servers, and autoscaled cloud capacity.
-- **Paperclip's shape, Capy's engine.** The product looks and works like a task manager for a company of agents: teams, team leads, issues. Underneath, each issue has what a Capy thread has: a workspace on a real machine, a live steerable run, and triggers that resume the work.
+- **Self-hosted first with a real worker fleet.** A self-hoster gets a first-class, horizontally scalable pool of workers they own. Gremlet treats "platform + N workers" as the core deployment shape, across personal computers, servers, and autoscaled cloud capacity.
+- **One shape, one engine.** The product looks and works like a task manager for a company of agents: teams, team leads, issues. Underneath, each issue has a workspace on a real machine, a live steerable run, and triggers that resume the work.
 - **Orchestration only.** Gremlet has no agent loop of its own in v1. It drives existing agent CLIs through adapters and gives them the platform's capabilities through a tool server.
 - **Work beyond code is first-class.** A project does not need a repository. Deliverables can be documents, datasets, media, or actions in external services, each with review and approval.
 - **Mobile from the first release.** An installable PWA with push ships with the MVP; store apps follow.
 
 ### 2.4 Legal position
 
-Gremlet is an independent, clean-room implementation. Requirements are derived from public documentation and public product behavior. We do not copy Capy source code, assets, names, or branding. Paperclip is MIT-licensed, so its code may be studied and, where useful, reused with attribution; the default is still to write our own. The name, visual identity, and terminology of Gremlet must be its own (see section 7.1).
+Gremlet is an independent, original implementation. Requirements are written from public product behavior. We use no one else's source code, assets, names, or branding. The name, visual identity, and terminology of Gremlet must be its own (see section 7.1).
 
 ## 3. Goals and non-goals
 
@@ -203,7 +203,7 @@ flowchart TB
 
 ### 7.1 Brand metaphor and vocabulary
 
-**Gremlins are to Gremlet what capybaras are to Capy** (decision D13). The gremlin is the mascot and the face of the agent: a small creature that lives in your machines and gets work done there. The metaphor carries the brand, the illustrations, the avatars, and the voice. It does not rename the working concepts, which stay plain so that nobody needs a glossary to read "issue", "budget", or "approval".
+**Gremlins are Gremlet's mascot** (decision D13). The gremlin is the mascot and the face of the agent: a small creature that lives in your machines and gets work done there. The metaphor carries the brand, the illustrations, the avatars, and the voice. It does not rename the working concepts, which stay plain so that nobody needs a glossary to read "issue", "budget", or "approval".
 
 | Where the metaphor lives | How |
 | - | - |
@@ -211,7 +211,7 @@ flowchart TB
 | **The product name** | Gremlet: a small gremlin. The default assistant a new user first talks to is called Gremlet. |
 | **Visual identity** | Mascot, illustrations for empty states and onboarding, status art (working, waiting, sleeping, stuck), app icon. |
 | **Voice** | Light and a little mischievous in names, onboarding, and empty states. Plain and exact wherever risk is involved: approvals, budgets, errors, and security messages never joke. |
-| **Working concepts** | Plain names, the way Paperclip has them: team, team lead, issue, run, goal, project, worker, skill, routine, budget, approval. |
+| **Working concepts** | Plain names: team, team lead, issue, run, goal, project, worker, skill, routine, budget, approval. |
 
 Rules:
 
@@ -314,7 +314,7 @@ The issue is the center of the product: the unit of work, the conversation about
 
 ### 8.5 Runs
 
-A run is what happens when an agent picks an issue up. Runs are where Capy's engine lives: real machines, live output, steering, and triggers.
+A run is what happens when an agent picks an issue up. Runs are where the engine lives: real machines, live output, steering, and triggers.
 
 | ID | Requirement | Pri |
 | - | - | - |
@@ -654,10 +654,10 @@ Gremlet is developed with agents from day one. Until M1 the work runs on an exis
 | D10 | Default autonomy: agents are free inside the workspace; approval is required only for external-facing and irreversible actions. |
 | D11 | Accounts: every member uses their own subscriptions; a member can hold several across providers, with work routed by limits; API keys are the fallback when a subscription limit is reached. |
 | D12 | The MVP is multi-user: several people with roles and shared projects. |
-| D13 | The brand metaphor is gremlins, the way capybaras are Capy's: the mascot and the face of the agent (section 7.1). |
+| D13 | The brand metaphor is gremlins: the mascot and the face of the agent (section 7.1). |
 | D14 | No channels beyond the app and the PWA in the first versions. |
 | D15 | Non-code deliverables live in all three places: the built-in Drive with previews and comments, external services through connections (Google Docs, Notion), and git repositories (documents as code). |
-| D16 | The product is shaped like Paperclip: teams, team leads, issues, and runs are the working concepts. There is no thread concept and no Captain; the issue is the unit of work and its conversation, and a team lead plays the manager's part. |
+| D16 | The product is shaped like a task manager for a company of agents: teams, team leads, issues, and runs are the working concepts. There is no thread concept and no separate lead-of-leads object; the issue is the unit of work and its conversation, and a team lead plays the manager's part. |
 | D17 | A role is a team: a main agent (the team lead, an orchestrator) and subagents. The available subagents are configured per team. Teams can run on different harnesses, for example a management team (CEO, CTO, COO) on Claude Code and a development team (engineering manager, developer, QA) on oh-my-pi. Teams interact through the issue tracker. |
 | D18 | Gremlet has an MCP toolset for working with and configuring Gremlet itself: adding projects, hiring teams, and so on. |
 | D19 | Sessions are stored on the platform so they can be restored easily when a team migrates from machine to machine. |
@@ -695,7 +695,7 @@ Gremlet is developed with agents from day one. Until M1 the work runs on an exis
 | D51 | An effective-context view shows, for any team and any subagent, the compiled context with the source and selector of every rule, and which rules did not match and why. |
 | D52 | Besides oh-my-pi, Codex CLI, and Claude Code, Gremlet supports any harness that speaks the Agent Client Protocol (ACP) through a generic adapter, with the capabilities ACP gives. |
 | D53 | Railway is a supported deployment target for the platform: the repository has a Dockerfile in its root, and the platform runs on a container host that provides the port and the database address (INS-12). |
-| D54 | The worker's client must be as good as Capy's client: it repeats the whole functionality of the web. The worker ships in two variants: a GUI on Tauri (the desktop app) and a CLI. |
+| D54 | The worker's client must be as good as the web client: it repeats the whole functionality of the web. The worker ships in two variants: a GUI on Tauri (the desktop app) and a CLI. |
 | D55 | The owner adopted the 25 proposals of the interface review (2026-11-30) at their proposed priorities; they are written into these requirements: RUN-2, RUN-5, RUN-15, ISS-1, ISS-2, ISS-3, ISS-6, ISS-8, ISS-9, ISS-10, ISS-14, CLI-3, WRK-3, WRK-12, WRK-13, WRK-20, AGT-6, AGT-10, AGT-13, GIT-4, AUT-1, AUT-2, TEAM-12, SEC-1, DRV-1, CTX-16, NTF-1, API-3, API-4, API-5, MCP-1, GOV-12, NCW-10. |
 
 ### 13.2 Open questions

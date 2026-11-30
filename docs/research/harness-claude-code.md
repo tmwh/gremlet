@@ -1,8 +1,8 @@
 # Harness research: Claude Code (Anthropic)
 
-> One of three evidence reports behind [harness-capabilities.md](harness-capabilities.md), written on 2026-11-30. Paths under `~/.capy/work/gremlet-research/` name the research scratch directory with the probe scripts and raw event streams; it is not part of the repository. Account identifiers, plan names, and machine-specific names have been removed.
+> One of three evidence reports behind [harness-capabilities.md](harness-capabilities.md), written on 2026-11-30. Paths under `~/scratch/gremlet-research/` name the research scratch directory with the probe scripts and raw event streams; it is not part of the repository. Account identifiers, plan names, and machine-specific names have been removed.
 
-Researched 2026-11-30 on the research Mac (macOS arm64, Darwin 24.6.0). Scratch: `~/.capy/work/gremlet-research/claude-code-scratch` (probe scripts, raw streams, CLI help, downloaded docs).
+Researched 2026-11-30 on the research Mac (macOS arm64, Darwin 24.6.0). Scratch: `~/scratch/gremlet-research/claude-code-scratch` (probe scripts, raw streams, CLI help, downloaded docs).
 
 **Read this first.** The installed CLI is **not signed in**. `claude auth status --text` prints `Login: Expired — log in again` / `Not logged in`, and the bundle code behind that row fires only when `refreshKnownDead` is true, meaning the refresh token is dead. So **zero paid turns were run** and nothing was signed in. Every hands-on check below ran the **real, unmodified CLI 2.1.286** against a **local mock of the Anthropic Messages API** (`ANTHROPIC_BASE_URL=http://127.0.0.1:18765`, a dummy `ANTHROPIC_API_KEY`, `CLAUDE_CONFIG_DIR` inside scratch). That setup exercises the harness's own code paths for real: event stream, transcript storage, resume and relocation, MCP, subagents, control protocol, interrupt, steering, permission prompts, retries. The model's replies are scripted, so anything that depends on real Anthropic servers is marked [not verified]: subscription rate-limit headers, thinking-signature checks, OAuth.
 
@@ -131,7 +131,7 @@ outside C, NOT relocated by CLAUDE_CONFIG_DIR:
 ```
 No session sqlite exists. The only `.db` files under `~/.claude` belong to a user skill [verified `find`].
 
-**Key.** By default `<proj>` is the absolute cwd with every non-alphanumeric character replaced by `-` [verified]. Example: `~/.capy/work/…/projA` → `-Users-<user>--capy-work-…-projA`. Names over 200 characters are truncated and hashed [documented sessions]. When `CLAUDE_CODE_PROJECT_DIR_NAME` is set together with `CLAUDE_CONFIG_DIR` (≥2.1.234), `<proj>` is exactly that name [verified c3: `cfgC/projects/team-x/`]. The file name is the session UUID.
+**Key.** By default `<proj>` is the absolute cwd with every non-alphanumeric character replaced by `-` [verified]. Example: `~/scratch/…/projA` → `-Users-<user>-scratch-…-projA`. Names over 200 characters are truncated and hashed [documented sessions]. When `CLAUDE_CODE_PROJECT_DIR_NAME` is set together with `CLAUDE_CONFIG_DIR` (≥2.1.234), `<proj>` is exactly that name [verified c3: `cfgC/projects/team-x/`]. The file name is the session UUID.
 
 **Format.** JSONL [verified]. Line `type` ∈ `user, assistant, attachment, system, queue-operation, last-prompt, cost-state, atis-latch, mode, permission-mode, file-history-snapshot`.
 - Message lines carry `parentUuid, isSidechain, uuid, timestamp, sessionId, cwd, version, gitBranch, entrypoint ("sdk-cli"), userType, message{…API message…}`.
@@ -299,8 +299,8 @@ No session sqlite exists. The only `.db` files under `~/.claude` belong to a use
 
 **Files created outside scratch, all removed** (lists in `scratch/cleanup-list.txt` and `scratch/cleanup-list-2.txt`):
 - `/private/tmp/claude-<uid>/fswatch-probe-*`: 17 dirs, one per CLI start, with birth times inside my run window
-- `/private/tmp/claude-<uid>/-Users-<user>--capy-work-gremlet-research-claude-code-scratch-projF` and `…-projG` (background task outputs)
-- `~/Library/Caches/claude-cli-nodejs/-Users-<user>--capy-work-gremlet-research-claude-code-scratch-projE`, `…-projF`, `…-projG` (MCP logs)
+- `/private/tmp/claude-<uid>/-Users-<user>-scratch-gremlet-research-claude-code-scratch-projF` and `…-projG` (background task outputs)
+- `~/Library/Caches/claude-cli-nodejs/-Users-<user>-scratch-gremlet-research-claude-code-scratch-projE`, `…-projF`, `…-projG` (MCP logs)
 - `/tmp/cc-socks/<pid>.sock` (left by the SIGKILLed probe; the other per-run sockets removed themselves)
 
 **Left untouched:** `~/.local/state/claude/locks/` (its mtime changed, but nothing of mine remains in it), the pre-existing `/tmp/cc-socks/<pid>.sock`, and `/private/tmp/claude-<uid>/<another project's directory>`; all three are the owner's. The mock and MCP probe servers are stopped. Scratch still holds the probe config roots `cfgA`–`cfgE`, which contain mock transcripts only and no credentials.

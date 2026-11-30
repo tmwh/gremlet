@@ -6,7 +6,7 @@
 
 ## Context
 
-The owner decided (D54) that the worker's client must be as good as Capy's: it repeats the whole functionality of the web, and the worker comes in two variants, a GUI on Tauri and a CLI. The worker is already a library crate with a thin binary (section 2.3). The web app is a static single-page application that, in the browser, talks to its own origin and authenticates with a cookie (sections 10.1, 12.1). The worker-side crates must not link the operation registry or the database driver (section 16.1).
+The owner decided (D54) that the worker's client must be as good as the web client: it repeats the whole functionality of the web, and the worker comes in two variants, a GUI on Tauri and a CLI. The worker is already a library crate with a thin binary (section 2.3). The web app is a static single-page application that, in the browser, talks to its own origin and authenticates with a cookie (sections 10.1, 12.1). The worker-side crates must not link the operation registry or the database driver (section 16.1).
 
 ## Decision
 

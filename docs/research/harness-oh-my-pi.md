@@ -1,9 +1,9 @@
 # Harness research: oh-my-pi (`omp`)
 
-> One of three evidence reports behind [harness-capabilities.md](harness-capabilities.md), written on 2026-11-30. Paths under `~/.capy/work/gremlet-research/` name the research scratch directory with the probe scripts and raw event streams; it is not part of the repository. Account identifiers, plan names, and machine-specific names have been removed.
+> One of three evidence reports behind [harness-capabilities.md](harness-capabilities.md), written on 2026-11-30. Paths under `~/scratch/gremlet-research/` name the research scratch directory with the probe scripts and raw event streams; it is not part of the repository. Account identifiers, plan names, and machine-specific names have been removed.
 
 Researched 2026-11-30 on the research Mac (macOS arm64). Scratch, probe scripts and raw captured streams are in
-`~/.capy/work/gremlet-research/oh-my-pi-scratch/` (driver: `rpcdrive.py`; streams: `out/<probe>.frames.jsonl`, sent frames `out/<probe>.sent.jsonl`).
+`~/scratch/gremlet-research/oh-my-pi-scratch/` (driver: `rpcdrive.py`; streams: `out/<probe>.frames.jsonl`, sent frames `out/<probe>.sent.jsonl`).
 
 Evidence labels: **[verified]** I ran it here (command given) · **[documented]** URL or repo doc · **[source]** file in repo at tag `v19.2.1` · **[inferred]** · **[not verified]** (reason given).
 Repo paths like `docs/rpc.md` or `packages/...` mean github.com/can1357/oh-my-pi at tag `v19.2.1`, commit `b55cd1bb664d8ab46ddc77f2a34eb47555dbf1ac` (2026-11-25), cloned to `oh-my-pi-scratch/repo`.
@@ -178,7 +178,7 @@ The session settled within 10 ms of the abort landing.
 ~/.omp/run/daemon/…  (modules/mcp/cache.db)                per-OS-user daemon: MCP host and tool-list cache
 ~/.omp/logs/omp.<date>.<pid>.log                           per-process debug log
 ```
-- `<bucket>` encodes the canonical cwd: `-<home-relative path with / → ->` under home (seen: `-.capy-work-gremlet-research-oh-my-pi-scratch-projB`), `-tmp-<rel>` under the temp root, `--<absolute-encoded>--` elsewhere (seen for paths on other volumes).
+- `<bucket>` encodes the canonical cwd: `-<home-relative path with / → ->` under home (seen: `-scratch-gremlet-research-oh-my-pi-scratch-projB`), `-tmp-<rel>` under the temp root, `--<absolute-encoded>--` elsewhere (seen for paths on other volumes).
 - `--session-dir` replaces the bucket entirely. [verified]
 
 **Format**: JSONL [verified] a, c, e.
