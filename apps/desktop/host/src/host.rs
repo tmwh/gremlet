@@ -281,12 +281,16 @@ impl DesktopHost {
                     () = cancel.cancelled() => None,
                     result = pair(&server, &dir, key_store, show) => Some(result),
                 };
-                if let Some(Err(error)) = &outcome
+                let failure = match &outcome {
+                    Some(Err(error)) => Some(error.to_string()),
+                    _ => None,
+                };
+                host.pairing_ended(outcome);
+                if let Some(error) = failure
                     && let Some(shown) = lock(&early).take()
                 {
-                    let _ = shown.send(Err(error.to_string()));
+                    let _ = shown.send(Err(error));
                 }
-                host.pairing_ended(outcome);
             });
             tasks.pairing = Some((token, task));
         }
