@@ -1,0 +1,102 @@
+// Sample data: "Gremlet builds Gremlet". A management team on Claude Code, development teams on
+// oh-my-pi and Codex CLI, three people, two laptops and a server. Fixed "now": Tue 1 Dec, 14:06.
+var DATA = {
+  org: { name: "Gremlet HQ" },
+  me: "mira",
+  // A person can re-roll a gremlin; these are the looks this company settled on.
+  hues: { Sprocket: "amber", Brass: "rust", Tock: "teal", Pip: "rose", Rivet: "lime", Gasket: "moss", Fizz: "violet", Snag: "sky", Cog: "indigo", Nib: "teal", Mote: "amber", Gremlet: "lime", Quill: "rose" },
+  people: {
+    mira: { name: "Mira Kovač", initials: "MK", role: "Owner" },
+    tomas: { name: "Tomás Herrera", initials: "TH", role: "Admin" },
+    wen: { name: "Wen Liu", initials: "WL", role: "Member" },
+  },
+  teams: {
+    mgmt: {
+      id: "mgmt", name: "Management", purpose: "Plans the work, breaks it into issues, and reviews what comes back.",
+      harness: "Claude Code", harnessVersion: "2.1.332", disciplines: ["management"], lead: "Sprocket", worker: "atlas",
+      responsible: "mira", reportsTo: "Mira Kovač", state: "waiting", line: "Waiting on Core team · GRM-142", issue: "GRM-120", ago: "6m",
+      roster: [
+        { handle: "lead", name: "Sprocket", role: "Team lead", model: "Opus 5.5", effort: "high", tags: ["management"] },
+        { handle: "ceo", name: "Brass", role: "CEO", model: "Opus 5.5", effort: "high", tags: ["management"] },
+        { handle: "cto", name: "Tock", role: "CTO", model: "Opus 5.5", effort: "high", tags: ["management", "engineering"] },
+        { handle: "coo", name: "Pip", role: "COO", model: "Sonnet 5.5", effort: "medium", tags: ["management", "operations"] },
+      ],
+      budget: { label: "Run time this week", used: 6.4, limit: 15, unit: "h" },
+      account: { owner: "mira", label: "Claude Max", kind: "subscription", window: "5-hour window", used: 38, resets: "16:40", seen: "14:02" },
+    },
+    core: {
+      id: "core", name: "Core team", purpose: "Builds the platform and the worker in Rust.",
+      harness: "oh-my-pi", harnessVersion: "0.74.2", disciplines: ["engineering"], lead: "Rivet", worker: "mira-mbp",
+      responsible: "mira", reportsTo: "Management", state: "working", line: "Fizz is running tests", issue: "GRM-142", ago: "4m",
+      roster: [
+        { handle: "lead", name: "Rivet", role: "Team lead", model: "Opus 5.5", effort: "high", tags: ["engineering"] },
+        { handle: "eng-manager", name: "Gasket", role: "Engineering manager", model: "Opus 5.5", effort: "medium", tags: ["engineering", "management"] },
+        { handle: "developer", name: "Fizz", role: "Developer", model: "Sonnet 5.5", effort: "high", tags: ["engineering"] },
+        { handle: "qa", name: "Snag", role: "QA", model: "Sonnet 5.5", effort: "medium", tags: ["qa"] },
+      ],
+      budget: { label: "Run time this week", used: 16.1, limit: 20, unit: "h" },
+      account: { owner: "mira", label: "Claude Max", kind: "subscription", risk: true, window: "5-hour window", used: 62, resets: "16:40", seen: "14:05" },
+    },
+    web: {
+      id: "web", name: "Web team", purpose: "Builds the web app, the PWA, and the desktop shell.",
+      harness: "Codex CLI", harnessVersion: "0.98.0", disciplines: ["engineering", "design"], lead: "Cog", worker: "tomas-mbp",
+      responsible: "tomas", reportsTo: "Management", state: "limit", line: "Waiting on a limit · resets 14:20", issue: "GRM-138", ago: "22m",
+      roster: [
+        { handle: "lead", name: "Cog", role: "Team lead", model: "GPT-6.2 Sol", effort: "high", tags: ["engineering"] },
+        { handle: "developer", name: "Nib", role: "Developer", model: "GPT-6.2 Sol", effort: "medium", tags: ["engineering", "design"] },
+        { handle: "qa", name: "Mote", role: "QA", model: "GPT-6.1 Terra", effort: "medium", tags: ["qa"] },
+      ],
+      budget: { label: "Run time this week", used: 9.2, limit: 20, unit: "h" },
+      account: { owner: "tomas", label: "ChatGPT Pro", kind: "subscription", window: "5-hour window", used: 100, resets: "14:20", seen: "13:44" },
+    },
+  },
+  workers: {
+    "mira-mbp": { name: "mira-mbp", kind: "Personal", owner: "mira", os: "macOS 26 · arm64", isolation: "Worktree", state: "online", pool: "laptops", workspaces: 2, cap: 3, cpu: 46, mem: 58, version: "0.3.1", desktop: true,
+      harnesses: [{ name: "oh-my-pi", version: "0.74.2", accounts: [{ owner: "mira", label: "Claude Max", state: "signed in", risk: true }] }, { name: "Claude Code", version: "2.1.332", accounts: [{ owner: "mira", label: "Claude Max", state: "signed in" }] }] },
+    "tomas-mbp": { name: "tomas-mbp", kind: "Personal", owner: "tomas", os: "macOS 26 · arm64", isolation: "Worktree", state: "online", pool: "laptops", workspaces: 1, cap: 2, cpu: 12, mem: 41, version: "0.3.1", desktop: true,
+      harnesses: [{ name: "Codex CLI", version: "0.98.0", accounts: [{ owner: "tomas", label: "ChatGPT Pro", state: "signed in" }] }] },
+    atlas: { name: "atlas", kind: "Server", owner: null, os: "Ubuntu 26.04 · x64", isolation: "Containers", state: "online", pool: "servers", workspaces: 3, cap: 8, cpu: 21, mem: 33, version: "0.3.1",
+      harnesses: [{ name: "Claude Code", version: "2.1.332", accounts: [{ owner: "mira", label: "Claude Max", state: "signed in" }, { owner: "tomas", label: "Anthropic API key", state: "API key" }] }, { name: "Codex CLI", version: "0.98.0", accounts: [{ owner: "tomas", label: "ChatGPT Pro", state: "needs sign-in" }] }, { name: "oh-my-pi", version: "0.74.2", accounts: [] }] },
+  },
+  projects: {
+    GRM: { key: "GRM", name: "Gremlet", repo: "gremlet/gremlet", open: 14 },
+    LCH: { key: "LCH", name: "Launch", repo: null, open: 5 },
+  },
+  issues: [
+    { key: "GRM-142", title: "Worker pairing by short-lived code", status: "working", statusLabel: "In progress", team: "core", project: "GRM", priority: "High", labels: ["feature", "worker"], parent: "GRM-120", by: "Sprocket", updated: "now", run: "Run 3 live · Fizz is running tests" },
+    { key: "GRM-120", title: "Pair laptops and a server", status: "waiting", statusLabel: "In progress", team: "mgmt", project: "GRM", priority: "High", labels: ["epic"], by: "mira", updated: "6m", run: "Waiting on GRM-142 and GRM-143" },
+    { key: "GRM-138", title: "Inbox list with one-tap answers on the phone", status: "waiting", statusLabel: "In progress", team: "web", project: "GRM", priority: "High", labels: ["feature", "pwa"], by: "Sprocket", updated: "22m", run: "Waiting on a limit · Tomás's ChatGPT Pro resets 14:20" },
+    { key: "GRM-143", title: "Show the key fingerprint when a worker is confirmed", status: "queued", statusLabel: "Todo", team: "core", project: "GRM", priority: "Medium", labels: ["feature", "worker"], parent: "GRM-120", by: "Sprocket", updated: "31m", run: "Next in Core team's queue" },
+    { key: "GRM-139", title: "Restore a Codex session after a move", status: "failed", statusLabel: "Blocked", team: "web", project: "GRM", priority: "Urgent", labels: ["bug"], by: "tomas", updated: "48m", run: "Run failed · harness exited with code 1" },
+    { key: "GRM-141", title: "Budget bar on the team page", status: "review", statusLabel: "In review", team: "web", project: "GRM", priority: "Medium", labels: ["feature"], by: "Sprocket", updated: "1h", run: "Waiting on review of gremlet#30" },
+    { key: "LCH-12", title: "Launch post: why a company of gremlins", status: "needs", statusLabel: "Needs you", team: "mgmt", project: "LCH", priority: "Medium", labels: ["writing"], by: "mira", updated: "1h", run: "Needs you · review the draft" },
+    { key: "GRM-144", title: "Sign-in terminal closes when the harness exits", status: "queued", statusLabel: "Todo", team: "core", project: "GRM", priority: "Medium", labels: ["feature"], by: "Sprocket", updated: "2h", run: "3rd in Core team's queue" },
+    { key: "GRM-137", title: "Change feed over server-sent events", status: "done", statusLabel: "Done", team: "core", project: "GRM", priority: "High", labels: ["feature"], by: "Sprocket", updated: "3h", run: "Finished · gremlet#28 merged" },
+    { key: "LCH-9", title: "Pricing page copy for the hosted waitlist, three variants with a short and a long headline each", status: "backlog", statusLabel: "Backlog", team: null, project: "LCH", priority: "Low", labels: ["writing"], by: "wen", updated: "1d", run: "Not assigned" },
+    { key: "GRM-131", title: "Team memory: list, read, write, delete", status: "done", statusLabel: "Done", team: "core", project: "GRM", priority: "Medium", labels: ["feature", "context"], by: "Sprocket", updated: "1d", run: "Finished · gremlet#24 merged" },
+    { key: "GRM-145", title: "Move a team to another worker", status: "paused", statusLabel: "Todo", team: "web", project: "GRM", priority: "Medium", labels: ["feature"], by: "Sprocket", updated: "2d", run: "Paused by Tomás" },
+  ],
+  inbox: [
+    { id: "n1", kind: "approval", risk: "irreversible", team: "core", verb: "asks to merge", title: "Merge gremlet#31 into master", issue: "GRM-142", ago: "2m",
+      facts: [["Change", "+412 −38 in 9 files"], ["Checks", "5 of 5 passed"], ["Reviewed by", "Management · approved"]], confirm: "Merge into master" },
+    { id: "n2", kind: "question", team: "mgmt", verb: "asks", title: "Which pool should the second development team run on?", issue: "GRM-120", ago: "14m",
+      options: [["Servers", "atlas · containers · 5 of 8 slots free"], ["Laptops", "tomas-mbp · worktree · only while it is awake"], ["Decide later", "The hire waits"]] },
+    { id: "n3", kind: "review", team: "mgmt", verb: "submitted for review", title: "Launch post, second draft", issue: "LCH-12", ago: "1h",
+      facts: [["Document", "launch/post.md · 1,240 words"], ["Changed", "Opening rewritten, pricing removed"]] },
+    { id: "n4", kind: "limit", team: "core", verb: "will wait at", title: "Your Claude Max limit is at 62% with 2h 34m to reset", issue: "GRM-142", ago: "now", fyi: true },
+    { id: "n5", kind: "signin", team: "web", verb: "cannot move until", title: "Sign in to Codex CLI on atlas", issue: "GRM-145", ago: "2d", who: "tomas",
+      facts: [["Why", "A subscription login exists only on the worker where you signed in"]] },
+    { id: "n6", kind: "failed", team: "web", verb: "run failed on", title: "Restore a Codex session after a move", issue: "GRM-139", ago: "48m", who: "tomas",
+      facts: [["Error", "Codex CLI exited with code 1 after 14s"], ["Tried", "2 of 2 attempts"]] },
+    { id: "n7", kind: "hire", risk: "external", team: "mgmt", verb: "asks to hire", title: "Hire “Docs team” from the Writing template", issue: "LCH-12", ago: "3h",
+      facts: [["Harness", "Claude Code on atlas"], ["Budget", "6 h of run time a week"], ["Pays", "Mira's Claude Max"]], confirm: "Hire Docs team" },
+  ],
+  updates: [
+    { id: "u1", team: "core", text: "finished GRM-137", sub: "gremlet#28 merged by Tomás", ago: "3h" },
+    { id: "u2", team: "web", text: "mentioned you on GRM-141", sub: "“Mira, the bar turns amber at 80%. Is that the threshold you meant?”", ago: "1h" },
+    { id: "u3", team: "mgmt", text: "created 3 issues under GRM-120", sub: "GRM-142, GRM-143, GRM-144 for Core team", ago: "5h" },
+  ],
+};
+function team(id) { return DATA.teams[id]; }
+function person(id) { return DATA.people[id]; }
+function issueByKey(key) { return DATA.issues.filter(function (i) { return i.key === key; })[0]; }

@@ -1,0 +1,14 @@
+// The demo bar: jump to a screen, and put the screen in a state.
+var JUMP = [["issue/GRM-142", "Issue with a live run"], ["inbox", "Inbox"], ["issues", "Issues"], ["team/core", "Team: chat"], ["team/core/issues", "Team: queue"], ["team/core/roster", "Team: roster"], ["team/core/context", "Team: context"], ["team/mgmt", "Team: free, chat-first"], ["teams", "Teams"], ["workers", "Workers"], ["worker/atlas", "Worker"], ["usage", "Usage and budgets"], ["settings/notifications", "Settings"], ["welcome", "Empty instance"], ["desktop", "Desktop tray"]];
+var RUNS = [["live", "Live run"], ["needs", "Needs you"], ["stopped", "Stopped"], ["worker-offline", "Worker offline"], ["limit", "Waiting on a limit"], ["budget", "Paused by budget"], ["reseeded", "Session re-seeded"]];
+var SCEN = [["normal", "Loaded"], ["loading", "Loading"], ["empty", "Empty"], ["error", "Error"], ["offline", "You are offline"]];
+function demoControls() {
+  var cur = [state.route.name].concat(state.route.args).join("/");
+  var sel = function (id, list, val) { return '<select id="' + id + '" aria-label="' + id + '">' + list.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === val ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>"; };
+  return '<span class="muted">Screen</span>' + sel("demo-jump", JUMP, cur) + (state.route.name === "issue" || (state.route.name === "team" && state.route.args[0] === "core") ? '<span class="muted">Run</span>' + sel("demo-run", RUNS, state.run) : "") + '<span class="muted">State</span>' + sel("demo-scen", SCEN, state.scenario);
+}
+document.addEventListener("change", function (ev) {
+  if (ev.target.id === "demo-jump") go(ev.target.value);
+  if (ev.target.id === "demo-run") { state.run = ev.target.value; state.stick = true; render(); }
+  if (ev.target.id === "demo-scen") { state.scenario = ev.target.value; render(); }
+});
