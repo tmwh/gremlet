@@ -129,7 +129,7 @@ msgstr "Engineering"
 msgid "Example issue list"
 msgstr "Example issue list"
 
-#: src/routes/__root.tsx:33
+#: src/routes/__root.tsx:45
 msgid "Go to inbox"
 msgstr "Go to inbox"
 
@@ -258,7 +258,7 @@ msgstr "Overlays"
 msgid "Overview"
 msgstr "Overview"
 
-#: src/routes/__root.tsx:30
+#: src/routes/__root.tsx:42
 msgid "Page not found"
 msgstr "Page not found"
 
@@ -360,7 +360,7 @@ msgstr "Sign in"
 msgid "Sign-in is not connected yet. Nothing was sent."
 msgstr "Sign-in is not connected yet. Nothing was sent."
 
-#: src/routes/__root.tsx:18
+#: src/routes/__root.tsx:13
 msgid "Skip to content"
 msgstr "Skip to content"
 

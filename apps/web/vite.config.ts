@@ -58,7 +58,7 @@ export default defineConfig({
       strategies: "injectManifest",
       srcDir: "src",
       filename: "sw.ts",
-      injectRegister: "script",
+      injectRegister: false,
       injectManifest: { globPatterns: ["**/*.{html,js,css,svg,png,woff2}"] },
       manifest: {
         id: "/",

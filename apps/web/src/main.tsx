@@ -3,15 +3,21 @@ import { ThemeProvider } from "@gremlet/ui/gremlet/theme-provider";
 import { setupI18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createRouter, RouterProvider } from "@tanstack/react-router";
+import { createHashHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { hostBridge } from "./host-bridge";
 import { messages } from "./locales/en/messages.po";
+import { registerBrowserPwa } from "./register-pwa";
 import { routeTree } from "./routeTree.gen";
 
 const i18n = setupI18n({ locale: "en", messages: { en: messages } });
 const queryClient = new QueryClient();
-const router = createRouter({ routeTree, scrollRestoration: true });
+const router = createRouter({
+  routeTree,
+  history: hostBridge.isDesktop() ? createHashHistory() : undefined,
+  scrollRestoration: true,
+});
 
 declare module "@tanstack/react-router" {
   interface Register {
@@ -35,3 +41,5 @@ createRoot(root).render(
     </I18nProvider>
   </StrictMode>,
 );
+
+void registerBrowserPwa();
