@@ -2,7 +2,7 @@
 
 | | |
 | - | - |
-| Status | Approved v1.2 (2026-11-30). The owner's decisions D1-D54 are in section 13.1. v1.2 adds D44-D54: the context model (rules, skills, and memory addressed by owner, addressee, and load mode; section 8.19), harnesses that speak the Agent Client Protocol, Railway as a deployment target, and the worker in two complete variants, a desktop app and a CLI, and corrects the requirements they change. v1.1 added D28-D43, taken after the architecture research. |
+| Status | Approved v1.3 (2026-11-30). The owner's decisions D1-D55 are in section 13.1. v1.3 adds D55: small behaviors of the interface and the API that make existing requirements usable (receipts for messages, an ask card and an attention flag, a wake policy per event, issue keys, read state, safer pairing and moves, setup that degrades, service identities and retry-safe APIs). v1.2 adds D44-D54: the context model (rules, skills, and memory addressed by owner, addressee, and load mode; section 8.19), harnesses that speak the Agent Client Protocol, Railway as a deployment target, and the worker in two complete variants, a desktop app and a CLI, and corrects the requirements they change. v1.1 added D28-D43, taken after the architecture research. |
 | Date | 2026-11-30 |
 | Owner | tmwh |
 | Repository | tmwh/gremlet |
@@ -245,7 +245,7 @@ Priority: **P0** must ship in the MVP (milestone M1), **P1** in v1.0 (by M3), **
 | - | - | - |
 | WRK-1 | The worker ships in two variants that run the same worker code (D54): the CLI, a single binary for Linux (x64, arm64), macOS (Apple Silicon, Intel), and Windows (x64, arm64) installed by one command (CMD-1); and the desktop app, which embeds the worker (DSK-2). | P0 (CLI on Linux and macOS, desktop app on macOS), P1 (Windows; desktop app on Linux) |
 | WRK-2 | Workers connect outbound to the platform: one long-lived TLS connection for all messages, plus additional outbound HTTPS requests to the same address for bulk data (D35). No inbound ports, works behind NAT. | P0 |
-| WRK-3 | Pairing by short-lived code or pre-shared enrollment token; the platform issues a per-worker credential that can be revoked. | P0 |
+| WRK-3 | Pairing by short-lived code or pre-shared enrollment token; the platform issues a per-worker credential that can be revoked. The approval page shows the worker's hostname and operating system, asks for the worker's name, and requires an explicit "I am setting this up now" tick; the terminal confirms back after approval, and the worker command warns never to approve a code someone else sent. | P0 |
 | WRK-4 | Any number of workers per organization. Adding or removing a worker requires no platform restart. | P0 |
 | WRK-5 | A worker advertises capabilities: OS, architecture, CPU, memory, disk, GPU, installed toolchains, container runtime, installed harnesses and which accounts they are signed in to, and labels set by the operator. | P0 |
 | WRK-6 | Each issue gets an isolated workspace. Isolation levels: git worktree or plain folder (on personal computers), container (required on every worker that is not a personal computer: servers and autoscaled workers), microVM (P2). | P0 worktree and container |
@@ -254,15 +254,15 @@ Priority: **P0** must ship in the MVP (milestone M1), **P1** in v1.0 (by M3), **
 | WRK-9 | Worker pools: named groups by label; projects set a default pool. | P0 |
 | WRK-10 | Offline handling: if a worker disconnects, its runs wait and resume on reconnect; state is never lost on the platform side. | P0 |
 | WRK-11 | Workspace checkpoints: uncommitted work is snapshotted to the platform continuously, so an issue's work can be restored on another worker. | P0 |
-| WRK-12 | Migration: move one issue, or a whole team with all its open issues, to another worker with one action. Configuration, sessions (AGT-8), and workspaces follow, and work resumes where it stopped. A subscription account works on the target only once its member has signed in there, so the move checks first and asks for the sign-in; "one action" holds after that (D30). Where a harness cannot resume a moved session, the issue continues in a new session seeded from the transcript, and the interface says so (D32). | P0 |
-| WRK-13 | Project environment setup: initialize and refresh scripts, startup processes, named commands, and cached snapshots or images so a new workspace is ready in seconds. | P1 |
+| WRK-12 | Migration: move one issue, or a whole team with all its open issues, to another worker with one action. Configuration, sessions (AGT-8), and workspaces follow, and work resumes where it stopped. A subscription account works on the target only once its member has signed in there, so the move checks first and asks for the sign-in; "one action" holds after that (D30). Where a harness cannot resume a moved session, the issue continues in a new session seeded from the transcript, and the interface says so (D32). The move dialog states what travels (commits including unpushed ones, staged, unstaged, and untracked files, and the workspace's other files) and what does not (ignored files, large untracked files, files outside the workspace, running processes). A move is refused with a named cause and its fix: in the middle of a merge or rebase, other work sharing the source worker, an unlinked repository folder on the target, or a missing sign-in on the target (D30). | P0 |
+| WRK-13 | Project environment setup: initialize and refresh scripts, startup processes, named commands, and cached snapshots or images so a new workspace is ready in seconds. A failed setup does not stop the workspace: it starts with a warning that names the repository and the phase, and the team can try to repair it. After start the team gets one note saying which startup entries are up, listening, or not ready; it sees names, never the values of variables. Setup may live as a file in the repository: the interface then shows it read-only, the toolset refuses to edit it and points to the file, a change takes effect when it is merged, and a test build from a branch never becomes active. Setup versions can be rolled back either way. | P1 |
 | WRK-14 | Worker tools exposed to agents: shell (foreground, background, detached), file read / write / edit, git, port preview, browser automation. | P0 (shell, files, git), P1 (previews, browser) |
 | WRK-15 | Desktop control (screen, keyboard, mouse) and screen recording on workers with a display. | P2 |
 | WRK-16 | Port previews: a listening port in a workspace can be published as an authenticated URL through the platform. | P1 |
 | WRK-17 | Live terminal: a person can open an interactive terminal into a workspace from any client. The terminal restricted to a harness's sign-in command (AGT-4) ships earlier, in M1 (D36). | P1 |
 | WRK-18 | Autoscaling: the platform creates and destroys workers on demand through pluggable providers (Docker host, Kubernetes, cloud VMs), with minimum, maximum, and idle-timeout settings per pool. Autoscaled workers use API-key accounts only: nobody can sign in to a subscription on a worker that is created on demand (D30). | P1 |
 | WRK-19 | Worker self-update, version skew tolerance of one minor version, and a doctor command. | P1 |
-| WRK-20 | Personal workers: a member's own computer, paired from the desktop app or with the CLI, usable only by that member unless shared; can work in the member's existing checkout. | P0 (a personal worker through the desktop app or the CLI), P1 (sharing, the member's existing checkout) |
+| WRK-20 | Personal workers: a member's own computer, paired from the desktop app or with the CLI, usable only by that member unless shared; can work in the member's existing checkout. A personal worker is private to its member unless shared. Sharing is a worker setting with an approval prompt: a request to run work on a personal worker from elsewhere asks its owner to approve or deny, with "always allow" as an option. Worker settings also hold keep-awake while agents run, whether the worker stays online when the window is closed, and what happens when it goes offline. A folder scan links local clones to projects by their remote, and the checkout picker defaults to a fresh worktree. | P0 (a personal worker through the desktop app or the CLI), P1 (sharing and approval prompts, the member's existing checkout, worker settings, folder scan) |
 | WRK-21 | Mobile device farm integration (iOS simulators, Android emulators) for agents that build mobile apps. | P2 |
 
 ### 8.3 Agent runtime and harnesses
@@ -276,14 +276,14 @@ The brain of an agent is a harness: an existing agent CLI running in the workspa
 | AGT-3 | A generic adapter for the Agent Client Protocol (ACP): any harness that speaks ACP can be a team's harness, with the capabilities ACP gives it; the team page states what an ACP harness does not provide (D52). Named adapters for other popular harnesses (Gemini CLI, OpenCode, Cursor CLI) where their own interface gives more than ACP, and for HTTP agents. The adapter contract is designed in M0 so that the ACP adapter fits it. | P1 |
 | AGT-4 | Credentials belong to members. Each member signs their harnesses in through the harness's own official flow (subscription login or API key), from any client through a live terminal, on each long-lived worker they use. In M1 that terminal runs only the harness's sign-in command; the general live terminal is WRK-17 (D36). A subscription login exists only on a worker where its member signed in; ephemeral workers use API keys (D30). A member can hold several accounts across providers. Adding a subscription account shows the provider's terms and requires the member's acknowledgement (D33). oh-my-pi is not any provider's official client: a subscription login there is allowed at the member's own risk, after a warning that names the risk for that provider and an explicit acknowledgement recorded in the audit log (D28). Gremlet never extracts, stores, or relays subscription tokens outside the harness. | P0 |
 | AGT-5 | Platform tools for every harness: the worker injects the Gremlet toolset (section 8.18) into each session, scoped to the team's permissions: issues and comments, delegation to other teams, waits and timers, asks and approvals, Drive, secrets requests, and, where granted, management of Gremlet itself. | P0 |
-| AGT-6 | Model and effort selection for the team lead and for each subagent, with an override per issue, from what the team's harness and the member's accounts offer. | P0 |
+| AGT-6 | Model and effort selection for the team lead and for each subagent, with an override per issue, from what the team's harness and the member's accounts offer. There is no silent fallback: a model or effort the member's accounts cannot run is an error that names the cause. An organization can allow or deny models, and a routine pinned to a model that has been turned off fails visibly. | P0 |
 | AGT-7 | Instructions are rules (section 8.19), not a hierarchy of files per level: each has an owner, an addressee, and a load mode. Before every run Gremlet compiles the context for the lead and for each subagent from the rules addressed to it, and the adapter delivers the bundle through the harness's native mechanism where it has one and through the Gremlet toolset where it does not (CTX-8). A repository's AGENTS.md or CLAUDE.md is one rule, addressed to engineering by default (CTX-9). | P0, as section 8.19 sets per requirement |
 | AGT-8 | Sessions live on the platform: the harness's session state for every issue is synced continuously to the platform's storage, encrypted, and can be restored on any worker with the same harness. A worker restart, a lost machine, or a migration never loses the issue's record or its work; where a harness cannot resume the moved session, work continues in a new session seeded from the transcript, and the interface says so (D32, as in WRK-12). | P0 |
 | AGT-9 | Usage accounting for every run: tokens, run time, and cost where the harness reports it, attributed to issue, agent, team, project, member, and organization. Subscription usage is tracked in tokens and limit windows, with an estimated price for comparison. | P0 |
-| AGT-10 | Limit awareness and routing: detect a subscription or rate limit and mark the run as waiting on it. A team runs on one harness, so routing is across the responsible member's accounts for that harness, by that member's rules (routing between subscription accounts of the same provider is off until the member turns it on for that provider, D31); then fall back to an API key when the member allows it; otherwise resume when the window resets. | P0 |
+| AGT-10 | Limit awareness and routing: detect a subscription or rate limit and mark the run as waiting on it. A team runs on one harness, so routing is across the responsible member's accounts for that harness, by that member's rules (routing between subscription accounts of the same provider is off until the member turns it on for that provider, D31); then fall back to an API key when the member allows it; otherwise resume when the window resets. When a limit hits, the run moves to the next account by the member's rules and posts a note on the issue, returns when the first account is healthy again, or stops with a card offering to wait or to use the API key, which only the responsible member can answer. The usage view and the run show which account paid for each run. | P0 (card, note), P1 (account shown on each run) |
 | AGT-11 | Permission mapping: a harness's permission prompts appear as Gremlet approvals and follow the agent's permission rules (section 8.8). | P1 |
 | AGT-12 | Skills are rules in index mode that carry files and scripts (CTX-15): owned and addressed like every rule, stored on the platform, imported from repositories and plugins, and delivered as the harness's native skill where it has one, otherwise through the Gremlet toolset. | P1 |
-| AGT-13 | MCP connections managed centrally (remote with OAuth or API key, local stdio), owned by a member or the organization, and injected into harness sessions per team permissions. | P1 |
+| AGT-13 | MCP connections managed centrally (remote with OAuth or API key, local stdio), owned by a member or the organization, and injected into harness sessions per team permissions. Every connection kind (harness account, MCP connection, git connection, worker) shows one health state: connected, needs connection, needs reconnect, missing permissions, unavailable, not checked, or disabled, each with one fix, and a Test button that shows the step that failed. MCP server settings can be imported from the three harnesses' own configuration files. | P1 |
 | AGT-14 | Adapter SDK and contract test suite so the community can add harnesses; supported harness versions are pinned and tested. | P1 |
 | AGT-15 | Mixed harnesses: different teams in one organization run on different harnesses and models, and work together through issues. | P0 |
 | AGT-16 | A built-in agent loop against model APIs, shipped as one more adapter. | P2 |
@@ -296,16 +296,17 @@ The issue is the center of the product: the unit of work, the conversation about
 
 | ID | Requirement | Pri |
 | - | - | - |
-| ISS-1 | Issue fields: title, description, status, priority, labels, assignee (team or member), project, goal, parent and sub-issues, relations (blocks, relates), due date. | P0 |
-| ISS-2 | List and board views per team, project, and member, with filters, saved views, and keyboard-first editing. | P0 |
-| ISS-3 | The issue is the conversation: comments by people and teams, mentions, and attachments in both directions. A comment or mention addressed to the assigned team triggers a run. | P0 |
+| ISS-1 | Issue fields: title, description, status, priority, labels, assignee (team or member), project, goal, parent and sub-issues, relations (blocks, relates), due date. Every issue has a key made of the project prefix and a number (prefix of 1 to 8 letters, editable, for example GRM-12), used in the CLI, in comments, in branch names, and in commit messages; the key keeps working after the issue is archived. | P0 |
+| ISS-2 | List and board views per team, project, and member, with filters, saved views, and keyboard-first editing. Pins and shared folders for issues and teams; bulk actions with range selection and undo; issues created by routines are hidden from the default list and shown by a filter. | P0 (list, board, filters, saved views), P1 (pins, folders, bulk actions with undo) |
+| ISS-3 | The issue is the conversation: comments by people and teams, mentions, and attachments in both directions. A comment or mention addressed to the assigned team triggers a run. Comment-level controls: stop (interrupts the run, the issue stays open), mute (plain replies are ignored, direct mentions still work), aside (the comment is excluded from the agent context), and archive; a person's comment on a closed issue reopens it and delivers what arrived meanwhile. | P0 (comments, mentions, attachments), P1 (comment-level controls) |
+| ISS-14 | Side conversation: ask a question about an issue with its full context without steering the run, and fork an issue into a new one with a summary and a choice of worker. | P2 |
 | ISS-4 | Assignment starts work: assigning an issue to a team triggers a run of its lead; reassigning hands the issue over with its history. | P0 |
 | ISS-5 | One team per issue: an issue is assigned to exactly one team (or one member) at a time, with an execution lock, so two teams never work the same issue. Work for another team is a separate sub-issue. | P0 |
-| ISS-6 | Delegation between teams: a team or a member breaks an issue into sub-issues and assigns them to other teams; the parent's assignee is triggered when a sub-issue finishes or is blocked. | P0 |
+| ISS-6 | Delegation between teams: a team or a member breaks an issue into sub-issues and assigns them to other teams; the parent's assignee is triggered when a sub-issue finishes or is blocked. A lead can lay its sub-issues out as drafts, refine them, then dispatch them in dependency order; each dispatch states the worker and workspace it was given (RUN-7). | P0 (delegation), P2 (drafts) |
 | ISS-7 | Deliverables are submitted on the issue (section 8.17), and status follows the work, for example "In review" when a deliverable is submitted. | P0 |
-| ISS-8 | Statuses: backlog, todo, in progress, in review, needs you, blocked, done, canceled. Workflows are configurable per team. | P0 (defaults), P1 (configurable) |
-| ISS-9 | Structured asks: on an issue, an agent can ask a multiple-choice question, request an approval, request a secret, or request a manual step in a terminal or browser. The issue moves to "needs you" and the answer triggers a run. | P0 |
-| ISS-10 | Create an issue from anywhere with one sentence and give it to a team; its lead picks it up. | P0 |
+| ISS-8 | Statuses: backlog, todo, in progress, in review, needs you, blocked, done, canceled. Workflows are configurable per team. "Needs you" is also a flag on a run and on a team, independent of the status: a team can be waiting on CI while an ask is open. Every state carries an open or closed type, so views across teams with different workflows still work. Status is derived from the work and never set by hand, except by people moving an issue. | P0 (defaults), P1 (configurable) |
+| ISS-9 | Structured asks: on an issue, an agent can ask a multiple-choice question, request an approval, request a secret, or request a manual step in a terminal or browser. The issue moves to "needs you" and the answer triggers a run. One ask card serves every kind: choice, approval (with approve once and save as rule, GOV-4), secret, terminal step, browser step, raise a budget, and limit run-out (AGT-10). Each card says what each answer will do, names who may answer (the responsible member, D29) and disables itself for everyone else with the reason, and an action whose side effect is not obvious (for example one that changes who can see something) asks for an explicit confirmation. Answering clears the flag and triggers a run. | P0 |
+| ISS-10 | Create an issue from anywhere with one sentence and give it to a team; its lead picks it up. The command palette can create an issue from the text typed in it and give it to a team. | P0 |
 | ISS-11 | Several people work in one issue; every comment carries its author. | P0 |
 | ISS-12 | Search over titles, descriptions, comments, and run transcripts; archive and restore. | P1 |
 | ISS-13 | Issue templates. | P1 |
@@ -318,10 +319,11 @@ A run is what happens when an agent picks an issue up. Runs are where Capy's eng
 | ID | Requirement | Pri |
 | - | - | - |
 | RUN-1 | A run executes one team on one issue: the team lead's harness session, with the team's subagents, in the issue's workspace on a worker. | P0 |
-| RUN-2 | Triggers: assignment, comment or mention, answer to an ask, approval decision, review decision, sub-issue finished or blocked, timer, background command exit, CI result, pull request review or comment, merge or conflict, webhook, routine. | P0 (through background command exit), P1 (rest) |
+| RUN-2 | Triggers: assignment, comment or mention, answer to an ask, approval decision, review decision, sub-issue finished or blocked, timer, background command exit, CI result, pull request review or comment, merge or conflict, webhook, routine. A team or organization setting per event type (person feedback, CI result, conflict, each review bot) chooses react, keep as context, or ignore, with a personal override. A failing CI result wakes the run at once and passing results are batched; merge and conflict events wake it only when a person has written on the issue within a configurable window (default 3 days); a closed issue never wakes. | P0 (through background command exit), P1 (rest) |
 | RUN-3 | Runs are durable and continue with no client connected. | P0 |
 | RUN-4 | Live view: agent text, reasoning summaries, tool calls, and results stream to every client watching the issue. | P0 |
-| RUN-5 | Steering a working run from the issue, which is the same conversation as the team's chat (TEAM-14): steer (delivered after the current step), interrupt (stops the step now), queue (delivered after the run). The run acknowledges the message and continues with it. | P0 (steer, interrupt), P1 (queue) |
+| RUN-5 | Steering a working run from the issue, which is the same conversation as the team's chat (TEAM-14): steer (delivered after the current step), interrupt (stops the step now), queue (delivered after the run). The run acknowledges the message and continues with it. Every steer, interrupt, and queued message returns a receipt. A strip above the composer lists the messages not yet delivered, each with send now, cancel, and edit; a message the run has already taken answers "too late" instead of failing. | P0 (steer, interrupt, receipts, pending strip), P1 (queue) |
+| RUN-15 | Edit a sent message: the team continues from the edit, the original stays as a version that can be switched back, and the interface says the workspace was not rewound. | P2 |
 | RUN-6 | Session continuity: every run of a team on an issue resumes the same harness session, so the team remembers the issue. | P0 |
 | RUN-7 | One workspace per issue, kept across its runs and released when the issue closes. A sub-issue gets its own workspace or shares its parent's, by choice. | P0 |
 | RUN-8 | Run outcomes: finished, waiting (names what it waits on), needs you, failed, stopped. The outcome shows on the issue and on the team. | P0 |
@@ -349,7 +351,7 @@ A team is one role in the company. It is what a person hires, what an issue is a
 | TEAM-9 | Pause and resume a whole team with one action. | P0 |
 | TEAM-10 | Move a team to another worker or pool with one action (WRK-12), once the members whose subscription accounts it uses have signed in on the target (D30). | P0 |
 | TEAM-11 | Team rules and memory: the rules and skills a team owns, and its memory, are managed on the team page and through the toolset (section 8.19). Team memory, in the minimal form of CTX-12, is P0; the team Drive for notes and reports stays P1. | P0 (team rules, minimal team memory), P1 (team Drive) |
-| TEAM-12 | Team digest: the lead keeps a short summary of what needs people, what is new, and what is in progress, visible in every client. | P1 |
+| TEAM-12 | Team digest: the lead keeps a short summary of what needs people, what is new, and what is in progress, visible in every client. The same summary is available for the whole organization: what needs people across all teams, built from the inbox. | P1 |
 | TEAM-13 | Org chart view of teams, their rosters, and reporting lines. | P1 |
 | TEAM-14 | Direct chat with any team, from every client. The chat is the conversation of an issue: what is said in the chat is on the issue, and the team's replies in the chat are its work on that issue. | P0 |
 | TEAM-15 | Starting from chat: when the team is idle, the first message opens a new issue (titled automatically, editable later) and starts a run. No form has to be filled in to give a team work. | P0 |
@@ -384,6 +386,7 @@ A team is one role in the company. It is what a person hires, what an issue is a
 | GOV-9 | Global stop: pause all agents in an organization, project, or team with one action. | P0 |
 | GOV-10 | Default autonomy: an agent acts freely inside its workspace (files, commands, commits, branches, drafts). External-facing and irreversible actions need approval (NCW-3). Stricter or looser levels can be set per team and per project. | P0 |
 | GOV-11 | Subscription logins through a client that is not the provider's official one (oh-my-pi, D28) are allowed by default. An organization admin can forbid them for the organization; such accounts then cannot be added or signed in, and existing ones are not used for new runs (D42). | P0 |
+| GOV-12 | A setting that can lock people out (requiring single sign-on, forbidding logins) cannot be switched on until a test has succeeded after the last change. An update to a plugin or an MCP server that adds a server, a key, or a wider scope waits for a person and can be rolled back. | P2 |
 
 ### 8.9 Git and pull requests
 
@@ -394,7 +397,7 @@ This section applies to projects that have repositories. GitHub is the only inte
 | GIT-1 | GitHub integration through a GitHub App the operator registers for their instance, with a guided setup. | P0 |
 | GIT-2 | Agents clone, branch, commit, push, and open pull requests; commit authorship is configurable (agent identity, the directing member, or co-authored). | P0 |
 | GIT-3 | Pull request ownership: CI results, reviews, comments, conflicts, and merges on a pull request trigger a run on the issue that owns it. | P1 |
-| GIT-4 | Pull request view in the app: description, diff, checks, review comments, linked issues. | P1 |
+| GIT-4 | Pull request view in the app: description, diff, checks, review comments, linked issues. Review findings are objects on the issue: severity (high, medium, low), confidence (confirmed, investigate), file and line, and a scenario. Their triage is open, resolved, or irrelevant; a later review carries the triage forward and never raises an irrelevant finding again; the owning team triages and fixes high-severity findings before it reports the issue ready. People, teams, and later the review agent (GIT-6) file them. | P1 |
 | GIT-5 | Mentioning an agent on a pull request creates an issue or triggers a run on the linked one. | P1 |
 | GIT-6 | Review agent: reviews a diff in a real checkout, posts inline findings by severity, tracks their triage status across pushes. Policy per repository: off, once, always. | P2 |
 | GIT-7 | Stacked pull requests. | P2 |
@@ -405,8 +408,8 @@ This section applies to projects that have repositories. GitHub is the only inte
 
 | ID | Requirement | Pri |
 | - | - | - |
-| AUT-1 | A routine is a stored issue (title, description, assigned team, project) with triggers and a run-as member. | P1 |
-| AUT-2 | Triggers: cron schedule with timezone, incoming webhook, git host events, chat events, issue events. | P1 (schedule, webhook), P2 (rest) |
+| AUT-1 | A routine is a stored issue (title, description, assigned team, project) with triggers and a run-as member. The run-as member is checked again at every firing; when the person leaves or loses access, the routine is disabled and says why. A service identity (API-3) can be the run-as. | P1 |
+| AUT-2 | Triggers: cron schedule with timezone, incoming webhook, git host events, chat events, issue events. Cron schedules define their behavior at daylight-saving changes and for missed runs (missed runs coalesce into one). A routine can set a per-day run cap; a firing over the cap is recorded as a visible skipped run. A webhook URL is a credential: shown once, rotatable, deduplicated by an idempotency header, limited in size, and its body reaches the agent as untrusted data. A routine's runs list shows each failure reason, and queued runs can be cancelled. | P1 (schedule, webhook, cap, runs list), P2 (rest, and a plain-language run-when condition) |
 | AUT-3 | Each firing creates a new issue or comments on a standing one; the history of firings is kept. | P1 |
 | AUT-4 | Enable, disable, trigger manually, soft-delete, and restore. | P1 |
 | AUT-5 | Webhook batching: group deliveries by key and close on count, time, or quiet period. | P2 |
@@ -415,10 +418,10 @@ This section applies to projects that have repositories. GitHub is the only inte
 
 | ID | Requirement | Pri |
 | - | - | - |
-| DRV-1 | Drive: versioned files outside git, scoped to organization, project, team, and member (a subagent has no Drive and no memory of its own); mounted into workspaces and browsable in clients. The platform keeps each owner's rules, skills, and memory entries in reserved folders of that owner's Drive; those folders are not mounted into workspaces and change only through the context operations of section 8.19. | P0 |
+| DRV-1 | Drive: versioned files outside git, scoped to organization, project, team, and member (a subagent has no Drive and no memory of its own); mounted into workspaces and browsable in clients. The platform keeps each owner's rules, skills, and memory entries in reserved folders of that owner's Drive; those folders are not mounted into workspaces and change only through the context operations of section 8.19. The version history shows which run or person wrote each version and restores a version as a new one. The operator sets a quota; a full Drive shows a "Drive is full" card on the issue and on the Drive page. | P0 |
 | DRV-2 | Share links for Drive files with private, organization, and public visibility. | P2 |
 | DRV-3 | Artifact previews (Markdown, HTML, images, PDF, video, diffs) and comments on passages. | P1 |
-| SEC-1 | Secrets: encrypted at rest, scoped to organization, project, member, and issue; injected as environment variables; never returned to clients or models in plaintext. | P0 |
+| SEC-1 | Secrets: encrypted at rest, scoped to organization, project, member, and issue; injected as environment variables; never returned to clients or models in plaintext. Precedence is issue over member over project over organization; issue values are write-only; an authorized member can reveal one value at a time. Until SEC-2 ships the interface says plainly that a value a program prints enters the transcript and recommends scoped, revocable credentials. | P0 (precedence, notice), P1 (reveal) |
 | SEC-2 | Secret scrubbing from logs, transcripts, and snapshots. | P1 |
 | SEC-3 | Short-lived cloud credentials through OIDC federation from the platform (AWS, GCP, Azure, Vault). | P2 |
 | SEC-4 | External secret stores (Vault, cloud secret managers) as a backend. | P2 |
@@ -447,7 +450,7 @@ The web app, the desktop app, and the CLI are each a complete client: every oper
 | CLI-0 | All clients use the public API; anything the web app does is possible through the API. | P0 |
 | CLI-1 | Real-time sync: state changes appear on every client within one second without refresh. | P0 |
 | CLI-2 | Connect to any instance by URL; several instances and accounts in one client. | P1 |
-| CLI-3 | Light and dark themes, keyboard shortcuts, command palette. | P1 |
+| CLI-3 | Light and dark themes, keyboard shortcuts, command palette. The command palette also searches issues by key and title, teams, and settings, and creates an issue from typed text (ISS-10). | P1 |
 
 **Web app**
 
@@ -495,9 +498,9 @@ Mobile ships in two phases. Phase 1 is the installable PWA with web push (WEB-4)
 | - | - | - |
 | API-1 | Versioned REST API with an OpenAPI specification; generated TypeScript and Python clients. | P0 (API and spec), P1 (clients) |
 | API-2 | Streaming of run and issue events over SSE or WebSocket with resume from a cursor. | P0 |
-| API-3 | API keys scoped to organization and role; service users for automation; per-key spend caps. | P1 |
-| API-4 | Idempotent create operations by request id. | P1 |
-| API-5 | Cursor pagination, consistent error format, rate limits. | P0 |
+| API-3 | API keys scoped to organization and role; service users for automation; per-key spend caps. A key is created only in the app (never through another key), is shown once, may expire, and resolves its principal on every request, so removing a person or disabling a service user stops their keys at once. A service user has a role, a project allowlist, and a cap in tokens or run time. Keys carry scopes narrower than the role (P2). | P1 |
+| API-4 | Idempotent create operations by request id. Comment and message send carry a client key: a repeated send returns the first result marked as a duplicate (P0). Other create operations take a request id (P1). Batch operations return one outcome per item. | P0 (comment and message send), P1 (the rest) |
+| API-5 | Cursor pagination, consistent error format, rate limits. A resource a member may not see answers exactly like one that does not exist. | P0 |
 
 ### 8.15 Identity, access, and multi-tenancy
 
@@ -515,7 +518,7 @@ Mobile ships in two phases. Phase 1 is the installable PWA with web push (WEB-4)
 
 | ID | Requirement | Pri |
 | - | - | - |
-| NTF-1 | An inbox of everything that needs the member, across issues, approvals, and teams. | P0 |
+| NTF-1 | An inbox of everything that needs the member, across issues, approvals, and teams. Read state lives on the server per member: an issue has read and unread markers and a mention count, so every client agrees; a member can follow an issue without owning it (P1). | P0 |
 | NTF-2 | Channels: in-app, web push, mobile push, email, chat connector. Per-member rules by event type. | P0 (in-app, web push), P1 (mobile push), P2 (email, chat) |
 | NTF-3 | Mentions of members by agents and people. | P0 |
 
@@ -532,6 +535,7 @@ Mobile ships in two phases. Phase 1 is the installable PWA with web push (WEB-4)
 | NCW-7 | Browser automation on the worker for web tasks, with a live view for the person. | P1 |
 | NCW-8 | Previews and passage-level comments for documents and media in every client, including the phone. | P1 |
 | NCW-9 | Documents as code: Markdown and other text deliverables in a repository get rendered previews and rendered diffs, and follow the same pull request flow as code. | P0 |
+| NCW-10 | Repositories in a project are primary (cloned into every workspace) or lazy (known by a generated one-line description and cloned on demand when work names them or needs them). | P1 |
 
 ### 8.18 The Gremlet toolset (MCP)
 
@@ -539,7 +543,7 @@ Gremlet is managed the way it is used: by asking. Everything a person can do in 
 
 | ID | Requirement | Pri |
 | - | - | - |
-| MCP-1 | The toolset covers Gremlet itself: projects, teams and rosters, issues and comments, budgets, approvals, workers and pools, goals, routines, rules, skills, memory, connections, Drive, usage. | P0 (projects, teams and rosters, issues, budgets, workers, rules, team memory), P1 (rest) |
+| MCP-1 | The toolset covers Gremlet itself: projects, teams and rosters, issues and comments, budgets, approvals, workers and pools, goals, routines, rules, skills, memory, connections, Drive, usage. A read-only operation reads another issue's status, comments, and session without waking its team, within the caller's visibility and a size limit (P1). Team memory and the digest are readable through the toolset. | P0 (projects, teams and rosters, issues, budgets, workers, rules, team memory), P1 (rest) |
 | MCP-2 | Inside: the toolset is injected into every team's sessions, scoped by the team's permissions. Every team gets the issue tools. Management tools (add a project, hire a team, edit a roster, set a budget) go only to teams that are granted them, for example the management team. | P0 |
 | MCP-3 | Outside: the platform serves the same toolset as a remote MCP server, so a member can run Gremlet from any MCP client with their own permissions, signed in with OAuth or an API key. | P0 |
 | MCP-4 | One permission model and one audit trail for the interface, the API, and the toolset. Every tool call has a principal: a member, or a team acting for its responsible member. | P0 |
@@ -569,7 +573,7 @@ A repository's AGENTS.md is read by a management team and a development team ali
 | CTX-13 | Agents propose, people approve: an agent may propose a new or changed rule or skill (on the platform through the toolset, in a repository by pull request). The change takes effect only when a person approves it, like every change that widens an agent's own powers. Memory is the one exception (CTX-12) (D49). | P0 |
 | CTX-14 | Storage: every rule, skill, and memory entry is stored on the platform and versioned, and one rule can be rolled back to any earlier version. The compiled bundle is materialized on the worker for each run, outside the repository, so context travels with a team to another worker and survives a change of harness (D50). | P0 (versions, rollback of one rule), P1 (diffs, bulk rollback) |
 | CTX-15 | Skills: a skill is a rule in index mode with attached files and scripts, delivered as the harness's native skill where it has one. Skills can be imported from a repository and from plugins (AGT-12). | P1 |
-| CTX-16 | Effective context: for any team and any subagent, a view of the compiled context that lists every rule that applies with its owner, source, version, selector, and load mode and how the team's harness delivers it, and every rule that does not apply with the reason. For any run, the bundle it used. The same view is an operation in the toolset and the API (D51). | P0 |
+| CTX-16 | Effective context: for any team and any subagent, a view of the compiled context that lists every rule that applies with its owner, source, version, selector, and load mode and how the team's harness delivers it, and every rule that does not apply with the reason. For any run, the bundle it used. The same view is an operation in the toolset and the API (D51). The view shows a context budget meter and marks every rule that was truncated. The composer lists skills with their source and the precedence between them. | P0 |
 | CTX-17 | The interface states per harness which load modes it delivers natively and which through the toolset, and what that changes (for example, that a rule triggered by a file path can arrive one step after the agent touched the file), the way D39 does for tool limits. | P0 |
 
 ## 9. Release plan
@@ -692,6 +696,7 @@ Gremlet is developed with agents from day one. Until M1 the work runs on an exis
 | D52 | Besides oh-my-pi, Codex CLI, and Claude Code, Gremlet supports any harness that speaks the Agent Client Protocol (ACP) through a generic adapter, with the capabilities ACP gives. |
 | D53 | Railway is a supported deployment target for the platform: the repository has a Dockerfile in its root, and the platform runs on a container host that provides the port and the database address (INS-12). |
 | D54 | The worker's client must be as good as Capy's client: it repeats the whole functionality of the web. The worker ships in two variants: a GUI on Tauri (the desktop app) and a CLI. |
+| D55 | The owner adopted the 25 proposals of the interface review (2026-11-30) at their proposed priorities; they are written into these requirements: RUN-2, RUN-5, RUN-15, ISS-1, ISS-2, ISS-3, ISS-6, ISS-8, ISS-9, ISS-10, ISS-14, CLI-3, WRK-3, WRK-12, WRK-13, WRK-20, AGT-6, AGT-10, AGT-13, GIT-4, AUT-1, AUT-2, TEAM-12, SEC-1, DRV-1, CTX-16, NTF-1, API-3, API-4, API-5, MCP-1, GOV-12, NCW-10. |
 
 ### 13.2 Open questions
 
