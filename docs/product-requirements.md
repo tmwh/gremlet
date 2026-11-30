@@ -1,0 +1,652 @@
+# Gremlet: Product Requirements Document
+
+| | |
+| - | - |
+| Status | Approved v1.0 (2026-11-30). The owner's decisions D1-D27 are in section 13.1. |
+| Date | 2026-11-30 |
+| Owner | tmwh |
+| Repository | tmwh/gremlet |
+| Language | All development and documentation is in English |
+
+## 1. Summary
+
+Gremlet is an open-source, self-hosted platform for running a company of AI agents. One person or one team installs the **platform** once, connects **any number of workers** to it, and then hires, directs, and supervises teams of agents from a **single interface** on the web, desktop, and mobile. The agents do any knowledge work a capable agent can do on a computer: software engineering, content, research, and operations.
+
+Gremlet does not build its own agent. The brain of every agent is an existing agent CLI (Claude Code, oh-my-pi, Codex CLI, and others) that runs on a worker under the operator's own subscription or API key. Gremlet is everything around that brain: the machines, the workspaces, the tasks, the org chart, the budgets, the approvals, the memory, and the interface.
+
+Gremlet combines two product ideas that exist today as separate products:
+
+- **The agent workspace** (reference: capy.ai). Long-running agent threads that work in real checkouts on real machines, open pull requests, react to CI and reviews, spawn subagents, and are coordinated by long-lived "Captain" agents.
+- **The agent company** (reference: Paperclip, paperclip.ing). A task manager with an org chart of agents, goals, budgets, approvals, routines, and bring-your-own-agent runtimes.
+
+Both halves ship together from the first release, each in its own place. **The surface is Paperclip's:** teams, team leads, issues, goals, budgets. A person gives work to a team as an issue and reviews what comes back. **The engine is Capy's:** every issue an agent works gets a real workspace on a real machine, a live run that can be watched and steered, and triggers that bring the agent back when CI finishes, a review lands, or a person answers. Gremlet has no "thread": the issue is the unit of work and its conversation.
+
+**The team is the unit.** Every role in the company is a team: a team lead that orchestrates, and a roster of subagents configured for that team, all running on one harness. A management team might have a CEO, a CTO, and a COO on Claude Code; a development team an engineering manager, a developer, and QA on oh-my-pi. Teams work with each other only through the issue tracker. An issue belongs to exactly one team, and a team works on one issue at a time; more capacity means more teams. The full session of every agent that worked on an issue can be read on that issue. A person can chat directly with any team; the chat is the conversation of the issue the team is working on, so chatting is working on an issue and steering it. Gremlet itself is managed through a toolset (MCP) that both people and teams can use, so a project can be added and a team hired by asking for it. Every session is stored on the platform, so a team can move from one machine to another and pick up where it stopped.
+
+## 2. Background and references
+
+### 2.1 What we take from Capy
+
+Source: public documentation at docs.capy.ai. Capy is a closed-source hosted product.
+
+- Threads as the unit of agent work: a conversation plus a workspace, running in turns, surviving a closed tab.
+- Wake events: a thread resumes on a person's message, CI results, reviews, merges, timers, subagent completions, and webhooks.
+- Machines: threads run on cloud machines or on paired devices (desktop app, headless "dock" CLI), each thread in its own git worktree. Threads can move between machines.
+- Subagents: parallel child agents with their own machines, reporting to the parent.
+- Captains: long-lived agents that direct a crew of threads, keep a digest of what needs the person, and store plans and rules in their own drive.
+- Pull request ownership: the agent opens the PR, fixes failing CI, answers review feedback.
+- Review agent, automations (schedule, webhook, events), Drive (shared files, skills, instructions by scope), secrets, MCP servers and plugins, Slack / Linear / GitHub integrations, a public API with streaming.
+
+### 2.2 What we take from Paperclip
+
+Source: paperclip.ing and github.com/paperclipai/paperclip (MIT).
+
+- The task manager as the primary surface: tasks with threads, assignees (agents or people), approvals, and review gates.
+- An org chart of agents: roles, reporting lines, job descriptions, delegation up and down.
+- Goal alignment: tasks and projects carry the goal they serve, and agents receive that context.
+- Bring your own agent: any harness (Claude Code, Codex, Gemini CLI, OpenCode, Cursor, custom processes, HTTP endpoints) can be "hired" through an adapter.
+- Heartbeats: agents wake for assigned work, follow-ups, or schedules.
+- Cost control: budgets per company, agent, and project, with alerts and automatic pauses.
+- Governance: approval gates, revisioned configuration with rollback, connection permissions (Allowed / Ask first / Off).
+- Multi-organization isolation in one deployment, portable team templates, scheduled routines, artifacts with feedback.
+
+### 2.3 What is new in Gremlet
+
+- **Self-hosted first with a real worker fleet.** Neither reference gives a self-hoster a first-class, horizontally scalable pool of workers that they own. Gremlet treats "platform + N workers" as the core deployment shape, across personal computers, servers, and autoscaled cloud capacity.
+- **Paperclip's shape, Capy's engine.** The product looks and works like a task manager for a company of agents: teams, team leads, issues. Underneath, each issue has what a Capy thread has: a workspace on a real machine, a live steerable run, and triggers that resume the work.
+- **Orchestration only.** Gremlet has no agent loop of its own in v1. It drives existing agent CLIs through adapters and gives them the platform's capabilities through a tool server.
+- **Work beyond code is first-class.** A project does not need a repository. Deliverables can be documents, datasets, media, or actions in external services, each with review and approval.
+- **Mobile from the first release.** An installable PWA with push ships with the MVP; store apps follow.
+
+### 2.4 Legal position
+
+Gremlet is an independent, clean-room implementation. Requirements are derived from public documentation and public product behavior. We do not copy Capy source code, assets, names, or branding. Paperclip is MIT-licensed, so its code may be studied and, where useful, reused with attribution; the default is still to write our own. The name, visual identity, and terminology of Gremlet must be its own (see section 7.1).
+
+## 3. Goals and non-goals
+
+### 3.1 Goals
+
+1. **G1. Install anywhere.** A single operator can bring up the platform on one machine in under 15 minutes with one command, and can scale it to a production deployment without changing products.
+2. **G2. Any number of workers.** Workers on any OS connect outbound to the platform, need no inbound ports, and can be added or removed at any time. Personal computers, servers, and on-demand cloud capacity are all first-class.
+3. **G3. One interface.** Web, desktop, mobile, CLI, and API all expose the same teams, issues, agents, and workers, with live updates.
+4. **G4. Agents that finish work.** An agent can take a task from assignment to a reviewed deliverable without a person watching: a merged pull request for code, an approved document or completed action for other work. It asks only when a decision is the person's.
+5. **G5. A company, not a pile of terminals.** One person can direct dozens to hundreds of concurrent agents through teams, team leads, and reporting lines, with budgets and approvals keeping it safe.
+6. **G6. Bring your own agent.** Any agent CLI can be the brain, on the subscriptions and keys the operator already pays for. No model or vendor is required.
+7. **G7. Open.** MIT license, no required cloud dependency, public roadmap.
+
+### 3.2 Non-goals (for v1)
+
+- **An agent loop of our own.** Gremlet orchestrates existing agent CLIs. A built-in loop is a possible later adapter, not a v1 feature.
+- Training or hosting models.
+- A built-in CI system. Gremlet reacts to existing CI.
+- A built-in git host. Gremlet integrates with GitHub and works with any plain git remote.
+- A hosted Gremlet service in v1. A paid hosted service is planned later, so multi-tenancy must be clean from the start, but v1 ships self-hosted only.
+- Billing and payments. Usage tracking and budgets are in scope; charging customers is not.
+- Feature parity with every reference feature. Section 9 defines what ships when.
+
+## 4. Users
+
+| Persona | Who | What they need |
+| - | - | - |
+| **Agent manager** (primary) | Runs an "agent company": engineering, content, research, operations | Hire teams, give goals and issues, review deliverables, approve risky actions, control spend, check in from the phone |
+| **Solo builder** | One developer with a laptop, a home server, or a few VPSs | Install fast, connect their machines, run many coding agents in parallel on their own subscriptions |
+| **Operator** | Installs and maintains the platform | Simple deployment, upgrades, backups, worker fleet health, auth, audit, resource limits |
+| **Team lead** | Leads 3 to 30 people | Shared projects, visibility of who and what is running, review gates, budgets, integrations |
+| **Integrator** | Builds on top | Stable API, webhooks, adapters for new agent CLIs, plugins |
+
+The primary persona is the **agent manager who is also the operator**: a person who installs Gremlet on their own machines and, with a few teammates, runs a company of agents that does more than code. Every P0 requirement must work for a small team of people on one platform host and several workers.
+
+## 5. Product principles
+
+1. **Self-hosting is the product, not a mode.** No feature may require a service the operator cannot run themselves.
+2. **Workers are cattle, work is durable.** A worker can disappear at any time. Conversation, plan, and task state live on the platform; a workspace can be checkpointed and resumed elsewhere.
+3. **The person is interrupted only for decisions.** Status is pulled, decisions are pushed. Every notification names exactly what the person must do.
+4. **Everything an agent does is attributable and auditable.** Every action has an actor, a task, a cost, and a trace.
+5. **Safe by default, powerful by choice.** Isolation, approvals, and budgets are on by default and can be relaxed explicitly.
+6. **Neutral.** Models, harnesses, git hosts, and chat tools are adapters.
+7. **API first.** Every client, including ours, uses the public API.
+8. **Gremlet is the company, not the employee.** The agent's intelligence comes from the agent CLI the operator chose. Gremlet never competes with it; it makes many of them work together.
+
+## 6. System overview
+
+```mermaid
+flowchart LR
+  subgraph Clients
+    W[Web app]
+    D[Desktop app]
+    M[Mobile apps]
+    C[CLI]
+    X[API / webhooks]
+  end
+  subgraph Platform["Platform (control plane)"]
+    API[API + realtime gateway]
+    ORCH[Orchestrator and scheduler]
+    DB[(Database)]
+    OBJ[(Object storage)]
+    INT[Integrations: git host, chat, tracker, MCP]
+  end
+  subgraph Workers["Workers (any number)"]
+    W1[Worker: Linux server]
+    W2[Worker: Mac laptop]
+    W3[Worker: cloud VM / k8s pod]
+  end
+  Clients --> API
+  API --- ORCH
+  ORCH --- DB
+  ORCH --- OBJ
+  ORCH --- INT
+  W1 -- outbound connection --> API
+  W2 -- outbound connection --> API
+  W3 -- outbound connection --> API
+```
+
+- **Platform.** The control plane: API, realtime gateway, orchestrator (runs, triggers, scheduling), persistent state, integrations, and the web app. Installed once.
+- **Worker.** A lightweight daemon installed on any machine. It connects outbound to the platform, advertises its capabilities, and runs agent CLIs in isolated workspaces. The agent loop itself runs inside the CLI on the worker; the worker streams every event to the platform, which holds the durable record. Installed any number of times.
+- **Clients.** Web, desktop, mobile, CLI, and third-party API consumers. All use the same public API.
+
+The detailed architecture (the worker protocol, the adapter contract, session durability, storage choices) belongs in a separate architecture document that follows this one.
+
+## 7. Concept model
+
+| Concept | Definition |
+| - | - |
+| **Instance** | One installation of the platform. |
+| **Organization** | A tenant inside an instance: members, teams, projects, budgets, secrets. Fully isolated from other organizations. |
+| **Member** | A person in an organization, with a role. |
+| **Team** | The unit that is hired and given work. A team is one role in the company (management, development, research). It works on one issue at a time. It has a team lead, a roster of subagents, one harness, instructions, skills, permissions, a budget, a worker or pool, and a responsible member. |
+| **Team lead** | The team's main agent and orchestrator. It picks up every issue given to the team, plans, calls subagents, checks their work, and submits the result. |
+| **Subagent** | A specialist in a team's roster (for example CTO, developer, QA) with its own role description, instructions, model, and tools. The lead calls it inside a run through the harness's own subagent mechanism. Rosters are configured per team. |
+| **Agent** | A team lead or a subagent. Each is a gremlin with a name and an avatar. |
+| **Org chart** | The tree of teams and the people they report to. |
+| **Project** | A work context: optional repositories, environment setup, secrets, instructions, default worker pool. |
+| **Goal** | An outcome that projects and issues roll up to; teams receive its context. |
+| **Issue** | The unit of work and its whole record: description, status, priority, assignee (team or member), project, goal, parent and sub-issues, comments, deliverables, runs, and the full session of the agents that worked on it. Exactly one team works on an issue. People and teams talk in its comments. The issue tracker is the only way teams work with each other. |
+| **Run** | One execution of a team on an issue: the team lead's session, with its subagents, on a worker, in the issue's workspace. A trigger starts it; it ends with a result, a question, or a wait. It is streamed live and can be steered or stopped. |
+| **Trigger** | What starts a run: an assignment, a comment or mention, an answer or approval, a finished sub-issue, a review, a CI result, a timer, a routine, a webhook. |
+| **Chat** | The direct conversation between people and a team. It is not separate from issues: the chat with a team is the conversation of the issue that team is working on. Chat and issue are two views of one session. |
+| **Session** | The harness's memory of an issue. Every run of a team on an issue resumes the same session. Sessions are stored on the platform, so they can be restored on any worker. |
+| **Deliverable** | What an issue produces for review: a pull request, a document, a file, a link, or a completed external action. |
+| **Worker** | A machine connected to the platform that executes runs. Belongs to an organization or to one member. |
+| **Worker pool** | A named set of workers selected by labels; projects and teams target pools. |
+| **Workspace** | An isolated working directory on a worker for one issue, plus its processes, kept across the issue's runs: a git worktree or a plain folder on a personal computer, a container on a server, or a VM. A workspace does not need a repository. |
+| **Gremlet toolset** | The MCP tools that read and change Gremlet itself: projects, teams and rosters, issues, budgets, workers, and more. Used by teams from inside their sessions and by people from any MCP client. |
+| **Routine** | A stored issue that is created and assigned on a schedule or event. |
+| **Drive** | Versioned file storage outside git, scoped to organization, team, project, or member. Holds instructions, skills, reports, deliverables. |
+| **Skill** | A reusable instruction set with optional scripts, loaded by an agent when relevant. |
+| **Connection** | An authorized link to an external service (git host, documents, MCP server), with usage permissions. |
+| **Harness** | A third-party agent CLI (for example Claude Code or oh-my-pi) that a team runs on. |
+| **Harness adapter** | The driver that starts, resumes, steers, and reads a harness, gives it the team's roster and tools, and maps its events into the run. |
+| **Responsible member** | The person on whose behalf a run executes: usually whoever assigned or last directed the issue. Their accounts, permissions, and budget apply. |
+
+**How it fits together.** A person, or a management team, gives work to a team as an issue. The team lead picks it up and runs it with its subagents, in a workspace on a worker. When the work needs another team, the lead creates an issue for that team; when it is done, it submits deliverables on the issue. The team above reviews them, asks for changes or passes them up, and a person approves what matters. Code is one kind of work among several: a pull request and a research report are both deliverables on an issue.
+
+```mermaid
+flowchart TB
+  P[People] -->|issues, approvals| MT
+  subgraph MT["Management team (Claude Code)"]
+    ML[Team lead] --- CEO & CTO & COO
+  end
+  subgraph DT["Development team (oh-my-pi)"]
+    DL[Team lead] --- EM[Eng manager] & DEV[Developer] & QA
+  end
+  subgraph RT["Research team (any harness)"]
+    RL[Team lead] --- AN[Analyst] & WR[Writer]
+  end
+  MT <-->|issue tracker| DT
+  MT <-->|issue tracker| RT
+  DT <-->|issue tracker| RT
+```
+
+### 7.1 Brand metaphor and vocabulary
+
+**Gremlins are to Gremlet what capybaras are to Capy** (decision D13). The gremlin is the mascot and the face of the agent: a small creature that lives in your machines and gets work done there. The metaphor carries the brand, the illustrations, the avatars, and the voice. It does not rename the working concepts, which stay plain so that nobody needs a glossary to read "issue", "budget", or "approval".
+
+| Where the metaphor lives | How |
+| - | - |
+| **The agent** | Every agent, team lead or subagent, is a **gremlin**. "Hire a team of gremlins", "3 gremlins working", "your gremlins need you". Each one has a generated gremlin avatar and a name. |
+| **The product name** | Gremlet: a small gremlin. The default assistant a new user first talks to is called Gremlet. |
+| **Visual identity** | Mascot, illustrations for empty states and onboarding, status art (working, waiting, sleeping, stuck), app icon. |
+| **Voice** | Light and a little mischievous in names, onboarding, and empty states. Plain and exact wherever risk is involved: approvals, budgets, errors, and security messages never joke. |
+| **Working concepts** | Plain names, the way Paperclip has them: team, team lead, issue, run, goal, project, worker, skill, routine, budget, approval. |
+
+Rules:
+
+1. The public API, the database, and the code use the plain names of section 7 (agent, team, issue). Themed names live only in the interface and the documentation, so a rename never breaks an integration.
+2. This document keeps the neutral names.
+
+## 8. Functional requirements
+
+Priority: **P0** must ship in the MVP (milestone M1), **P1** in v1.0 (by M3), **P2** later.
+
+### 8.1 Platform installation and operation
+
+| ID | Requirement | Pri |
+| - | - | - |
+| INS-1 | One-command install on a single Linux or macOS host using Docker Compose, with sane defaults and no external services required. | P0 |
+| INS-2 | First-run setup wizard: create the admin account, the first organization, connect a model provider, and show the worker install command. | P0 |
+| INS-3 | All configuration through environment variables and one config file; documented and validated at startup. | P0 |
+| INS-4 | Upgrades by pulling a new version and restarting; database migrations run automatically and are reversible within one minor version. | P0 |
+| INS-5 | Backup and restore of all state (database, object storage) with documented commands. | P1 |
+| INS-6 | Production deployment on Kubernetes through a Helm chart, with horizontal scaling of stateless services. | P1 |
+| INS-7 | Health, readiness, and metrics endpoints (Prometheus format), structured logs, OpenTelemetry traces. | P1 |
+| INS-8 | Admin console: instance settings, organizations, users, workers, usage, version and update status. | P1 |
+| INS-9 | Works behind a reverse proxy with TLS; documents setups for a public domain, Tailscale, and LAN only. | P0 |
+| INS-10 | Air-gapped operation with a local model server and a local git host. | P2 |
+| INS-11 | A single-binary or single-container "try it" mode with an embedded database, for evaluation. | P1 |
+
+### 8.2 Workers
+
+| ID | Requirement | Pri |
+| - | - | - |
+| WRK-1 | The worker is a single binary for Linux (x64, arm64), macOS (Apple Silicon, Intel), and Windows (x64, arm64), installed by one command. | P0 (Linux, macOS), P1 (Windows) |
+| WRK-2 | Workers connect outbound to the platform over one TLS connection. No inbound ports, works behind NAT. | P0 |
+| WRK-3 | Pairing by short-lived code or pre-shared enrollment token; the platform issues a per-worker credential that can be revoked. | P0 |
+| WRK-4 | Any number of workers per organization. Adding or removing a worker requires no platform restart. | P0 |
+| WRK-5 | A worker advertises capabilities: OS, architecture, CPU, memory, disk, GPU, installed toolchains, container runtime, installed harnesses and which accounts they are signed in to, and labels set by the operator. | P0 |
+| WRK-6 | Each issue gets an isolated workspace. Isolation levels: git worktree or plain folder (default on personal computers), container (default on servers and autoscaled workers), microVM (P2). | P0 worktree and container |
+| WRK-7 | A worker runs many workspaces concurrently, with configurable limits on concurrency, CPU, memory, and disk. | P0 |
+| WRK-8 | The scheduler places a run on a worker by pool, labels, capability, and load. A person can pin a team or an issue to a worker. | P1 |
+| WRK-9 | Worker pools: named groups by label; projects set a default pool. | P0 |
+| WRK-10 | Offline handling: if a worker disconnects, its runs wait and resume on reconnect; state is never lost on the platform side. | P0 |
+| WRK-11 | Workspace checkpoints: uncommitted work is snapshotted to the platform continuously, so an issue's work can be restored on another worker. | P0 |
+| WRK-12 | Migration: move one issue, or a whole team with all its open issues, to another worker with one action. Configuration, sessions (AGT-8), and workspaces follow, and work resumes where it stopped. | P0 |
+| WRK-13 | Project environment setup: initialize and refresh scripts, startup processes, named commands, and cached snapshots or images so a new workspace is ready in seconds. | P1 |
+| WRK-14 | Worker tools exposed to agents: shell (foreground, background, detached), file read / write / edit, git, port preview, browser automation. | P0 (shell, files, git), P1 (previews, browser) |
+| WRK-15 | Desktop control (screen, keyboard, mouse) and screen recording on workers with a display. | P2 |
+| WRK-16 | Port previews: a listening port in a workspace can be published as an authenticated URL through the platform. | P1 |
+| WRK-17 | Live terminal: a person can open an interactive terminal into a workspace from any client. | P1 |
+| WRK-18 | Autoscaling: the platform creates and destroys workers on demand through pluggable providers (Docker host, Kubernetes, cloud VMs), with minimum, maximum, and idle-timeout settings per pool. | P1 |
+| WRK-19 | Worker self-update, version skew tolerance of one minor version, and a doctor command. | P1 |
+| WRK-20 | Personal workers: a member's own computer, usable only by that member unless shared; can work in the member's existing checkout. | P1 |
+| WRK-21 | Mobile device farm integration (iOS simulators, Android emulators) for agents that build mobile apps. | P2 |
+
+### 8.3 Agent runtime and harnesses
+
+The brain of an agent is a harness: an existing agent CLI running in the workspace. Gremlet's job is to drive it, feed it context and tools, record what it does, and keep it within its permissions and budget.
+
+| ID | Requirement | Pri |
+| - | - | - |
+| AGT-1 | Harness adapter contract: start a session, resume a session, deliver a message, interrupt, stream events (text, reasoning, tool calls, results), report usage, and report why the run ended. | P0 |
+| AGT-2 | Adapters for Claude Code, Codex CLI, and oh-my-pi. | P0 |
+| AGT-3 | Adapters for Gemini CLI, OpenCode, Cursor CLI, and other popular harnesses; a generic adapter for any process that speaks a documented protocol, and for HTTP agents. | P1 |
+| AGT-4 | Credentials belong to members. Each member signs their harnesses in through the harness's own official flow (subscription login or API key), from any client through a live terminal, on the workers they use. A member can hold several accounts across providers. Gremlet never extracts or relays subscription tokens outside the harness. | P0 |
+| AGT-5 | Platform tools for every harness: the worker injects the Gremlet toolset (section 8.18) into each session, scoped to the team's permissions: issues and comments, delegation to other teams, waits and timers, asks and approvals, Drive, secrets requests, and, where granted, management of Gremlet itself. | P0 |
+| AGT-6 | Model and effort selection for the team lead and for each subagent, with an override per issue, from what the team's harness and the member's accounts offer. | P0 |
+| AGT-7 | Instructions hierarchy (instance, organization, project, repository AGENTS.md files, member, agent role) delivered through each harness's native mechanism. | P0 (project, repository, agent role), P1 (rest) |
+| AGT-8 | Sessions live on the platform: the harness's session state for every issue is synced continuously to the platform's storage, encrypted, and can be restored on any worker with the same harness. A worker restart, a lost machine, or a migration never loses a session. | P0 |
+| AGT-9 | Usage accounting for every run: tokens, run time, and cost where the harness reports it, attributed to issue, agent, team, project, member, and organization. Subscription usage is tracked in tokens and limit windows, with an estimated price for comparison. | P0 |
+| AGT-10 | Limit awareness and routing: detect a subscription or rate limit and mark the run as waiting on it; continue on another harness or account of the same member by that member's rules; fall back to an API key when the member allows it; otherwise resume when the window resets. | P0 |
+| AGT-11 | Permission mapping: a harness's permission prompts appear as Gremlet approvals and follow the agent's permission rules (section 8.8). | P1 |
+| AGT-12 | Skills: discovered from repositories, Drive, and plugins, and synced into each harness's native skill format. | P1 |
+| AGT-13 | MCP connections managed centrally (remote with OAuth or API key, local stdio), owned by a member or the organization, and injected into harness sessions per team permissions. | P1 |
+| AGT-14 | Adapter SDK and contract test suite so the community can add harnesses; supported harness versions are pinned and tested. | P1 |
+| AGT-15 | Mixed harnesses: different teams in one organization run on different harnesses and models, and work together through issues. | P0 |
+| AGT-16 | A built-in agent loop against model APIs, shipped as one more adapter. | P2 |
+| AGT-17 | A run uses only the accounts of its responsible member. One member's subscription is never used for another member's work. Organization-owned API keys can be shared by rule. | P0 |
+| AGT-18 | Subagent rosters: the adapter turns a team's roster into the harness's native subagent definitions (name, description, instructions, model, tools), keeps them in sync when the roster changes, and reports which subagent did what in a run. | P0 |
+
+### 8.4 Issues
+
+The issue is the center of the product: the unit of work, the conversation about it, and the record of everything agents did for it.
+
+| ID | Requirement | Pri |
+| - | - | - |
+| ISS-1 | Issue fields: title, description, status, priority, labels, assignee (team or member), project, goal, parent and sub-issues, relations (blocks, relates), due date. | P0 |
+| ISS-2 | List and board views per team, project, and member, with filters, saved views, and keyboard-first editing. | P0 |
+| ISS-3 | The issue is the conversation: comments by people and teams, mentions, and attachments in both directions. A comment or mention addressed to the assigned team triggers a run. | P0 |
+| ISS-4 | Assignment starts work: assigning an issue to a team triggers a run of its lead; reassigning hands the issue over with its history. | P0 |
+| ISS-5 | One team per issue: an issue is assigned to exactly one team (or one member) at a time, with an execution lock, so two teams never work the same issue. Work for another team is a separate sub-issue. | P0 |
+| ISS-6 | Delegation between teams: a team or a member breaks an issue into sub-issues and assigns them to other teams; the parent's assignee is triggered when a sub-issue finishes or is blocked. | P0 |
+| ISS-7 | Deliverables are submitted on the issue (section 8.17), and status follows the work, for example "In review" when a deliverable is submitted. | P0 |
+| ISS-8 | Statuses: backlog, todo, in progress, in review, needs you, blocked, done, canceled. Workflows are configurable per team. | P0 (defaults), P1 (configurable) |
+| ISS-9 | Structured asks: on an issue, an agent can ask a multiple-choice question, request an approval, request a secret, or request a manual step in a terminal or browser. The issue moves to "needs you" and the answer triggers a run. | P0 |
+| ISS-10 | Create an issue from anywhere with one sentence and give it to a team; its lead picks it up. | P0 |
+| ISS-11 | Several people work in one issue; every comment carries its author. | P0 |
+| ISS-12 | Search over titles, descriptions, comments, and run transcripts; archive and restore. | P1 |
+| ISS-13 | Issue templates. | P1 |
+| ISS-14 | Two-way sync with external trackers (Linear, GitHub Issues, Jira) as an alternative to the built-in tracker. | P2 |
+
+### 8.5 Runs
+
+A run is what happens when an agent picks an issue up. Runs are where Capy's engine lives: real machines, live output, steering, and triggers.
+
+| ID | Requirement | Pri |
+| - | - | - |
+| RUN-1 | A run executes one team on one issue: the team lead's harness session, with the team's subagents, in the issue's workspace on a worker. | P0 |
+| RUN-2 | Triggers: assignment, comment or mention, answer to an ask, approval decision, review decision, sub-issue finished or blocked, timer, background command exit, CI result, pull request review or comment, merge or conflict, webhook, routine. | P0 (through background command exit), P1 (rest) |
+| RUN-3 | Runs are durable and continue with no client connected. | P0 |
+| RUN-4 | Live view: agent text, reasoning summaries, tool calls, and results stream to every client watching the issue. | P0 |
+| RUN-5 | Steering a working run from the issue, which is the same conversation as the team's chat (TEAM-14): steer (delivered after the current step), interrupt (stops the step now), queue (delivered after the run). The run acknowledges the message and continues with it. | P0 (steer, interrupt), P1 (queue) |
+| RUN-6 | Session continuity: every run of a team on an issue resumes the same harness session, so the team remembers the issue. | P0 |
+| RUN-7 | One workspace per issue, kept across its runs and released when the issue closes. A sub-issue gets its own workspace or shares its parent's, by choice. | P0 |
+| RUN-8 | Run outcomes: finished, waiting (names what it waits on), needs you, failed, stopped. The outcome shows on the issue and on the team. | P0 |
+| RUN-9 | Waiting: an agent can end a run waiting on a timer, a command, or an event, and is triggered when it happens. | P0 (timer, command), P1 (events) |
+| RUN-10 | Full session on the issue: the complete session of every agent that worked on it, the lead and each subagent, across all runs, in order: messages, reasoning summaries, tool calls with their inputs and results. Each run shows its trigger, duration, usage, and outcome. Readable live and afterwards, from every client. | P0 |
+| RUN-11 | Stop and pause: a person can stop a run, pause an issue, or pause a team. A stop holds until a person resumes it. | P0 |
+| RUN-12 | Run panel on the issue: workspace diff, running processes, previews, terminal, usage. | P1 |
+| RUN-13 | Diff viewer for the workspace and for pull requests, with inline comments that reach the agent as issue comments. | P1 |
+| RUN-14 | Session tools: filter the session by agent, search it, link to a moment in it, export it; usage attributed per subagent where the harness reports it. | P1 |
+
+### 8.6 Teams, team leads, and subagents
+
+A team is one role in the company. It is what a person hires, what an issue is assigned to, and what runs on a worker.
+
+| ID | Requirement | Pri |
+| - | - | - |
+| TEAM-1 | A team has: name, purpose, harness, team lead, roster of subagents, instructions, skills, connections, permissions, budget, default project, worker or pool, responsible member, and the team or person it reports to. | P0 |
+| TEAM-2 | The team lead is the team's main agent and orchestrator. It picks up every issue assigned to the team, plans the work, calls subagents, checks what they return, and submits deliverables. | P0 |
+| TEAM-3 | The roster of subagents is configured per team. Each subagent has a name, a role description, instructions, a model and effort, and the tools and connections it may use. | P0 |
+| TEAM-4 | Teams can run on different harnesses. Example: a management team with CEO, CTO, and COO subagents on Claude Code, and a development team with engineering manager, developer, and QA subagents on oh-my-pi. | P0 |
+| TEAM-5 | Teams work with each other only through the issue tracker: they create issues and sub-issues for other teams, comment, mention, and review deliverables. There is no side channel between teams. | P0 |
+| TEAM-6 | Reporting lines: a team reports to another team or to a person. Delegation flows down and escalation flows up, unless a rule allows more. | P0 |
+| TEAM-7 | One issue at a time: a team has at most one active run. Other issues assigned to it wait in its queue, ordered by priority. An issue that is waiting on something does not hold the team: once the team has created an issue for another team, or answered in the comments and is waiting for a reply, CI, or a person, it takes the next issue. The waiting one rejoins the queue when its trigger arrives. | P0 |
+| TEAM-8 | Team page: the lead and the roster, what the team is working on now, issues by status, its worker, usage, and the state of its accounts' limits. | P0 |
+| TEAM-9 | Pause and resume a whole team with one action. | P0 |
+| TEAM-10 | Move a team to another worker or pool with one action (WRK-12). | P0 |
+| TEAM-11 | Team rules and memory: a team Drive with the rules the lead and subagents read, notes, skills, and reports. | P1 |
+| TEAM-12 | Team digest: the lead keeps a short summary of what needs people, what is new, and what is in progress, visible in every client. | P1 |
+| TEAM-13 | Org chart view of teams, their rosters, and reporting lines. | P1 |
+| TEAM-14 | Direct chat with any team, from every client. The chat is the conversation of an issue: what is said in the chat is on the issue, and the team's replies in the chat are its work on that issue. | P0 |
+| TEAM-15 | Starting from chat: when the team is idle, the first message opens a new issue (titled automatically, editable later) and starts a run. No form has to be filled in to give a team work. | P0 |
+| TEAM-16 | Steering from chat: when the team is working, a message goes to its current issue and steers the run (RUN-5). The member can instead file the message as a new issue in the team's queue. | P0 |
+| TEAM-17 | The chat shows the team's current issue first, with its queue and past issues one step away, each with its conversation and full session (RUN-10). Several members can take part in the same conversation (ISS-11). | P0 |
+| TEAM-18 | Parallel capacity comes from more teams: several teams can be hired from one template, and an issue can be given to a group of like teams so that the first free one takes it. | P0 (several teams from one template), P1 (groups) |
+
+### 8.7 Hiring, templates, and goals
+
+| ID | Requirement | Pri |
+| - | - | - |
+| ORG-1 | Hiring: create a team from scratch or from a template, in the interface or through the Gremlet toolset. A team hired by an agent needs a person's approval by default. | P0 |
+| ORG-2 | Team templates: a portable package of lead, roster, instructions, skills, and routines, exported and imported as a file with secrets scrubbed. Built-in templates for a management team and a development team. | P0 |
+| ORG-3 | More built-in templates (QA, research, content, marketing, support, operations) and a community catalog. | P1 |
+| ORG-4 | Every agent, lead or subagent, has an identity: name, gremlin avatar, role. | P0 |
+| ORG-5 | Goals: organization, team, and project goals; issues and projects link to a goal, and teams receive its ancestry as context. | P1 |
+| ORG-6 | Team configuration is revisioned, with diff and rollback. | P1 |
+| ORG-7 | Performance view per team and per subagent: approved against changes-requested deliverables, interruptions per issue, usage per issue. | P2 |
+
+### 8.8 Governance and cost control
+
+| ID | Requirement | Pri |
+| - | - | - |
+| GOV-1 | Budgets per organization, team, project, agent, and issue, per period, in tokens, run time, and number of runs, and in currency where cost is reported. | P0 |
+| GOV-2 | Threshold alerts and automatic pause at the limit; a person can raise the limit and resume. | P0 |
+| GOV-3 | Approval gates: configurable actions (merge, publish, send external messages, deploy commands, spending above a limit, hiring an agent) require a person's approval. | P0 |
+| GOV-4 | Tool and connection permissions per team and per subagent: Allowed, Ask first, Off; "approve once" or "save as rule". | P1 |
+| GOV-5 | Merge policy: agents never merge without an explicit instruction from an authorized person, unless a project rule allows it. | P0 |
+| GOV-6 | Audit log of every action by people and agents, immutable and exportable. | P1 |
+| GOV-7 | Revisioned configuration for agents, rules, and skills with diff and rollback. | P2 |
+| GOV-8 | Usage dashboard: spend and tokens by model, agent, project, member, and time. | P1 |
+| GOV-9 | Global stop: pause all agents in an organization, project, or team with one action. | P0 |
+| GOV-10 | Default autonomy: an agent acts freely inside its workspace (files, commands, commits, branches, drafts). External-facing and irreversible actions need approval (NCW-3). Stricter or looser levels can be set per team and per project. | P0 |
+
+### 8.9 Git and pull requests
+
+This section applies to projects that have repositories. GitHub is the only integrated host through v1.0; any other host works as a plain git remote.
+
+| ID | Requirement | Pri |
+| - | - | - |
+| GIT-1 | GitHub integration through a GitHub App the operator registers for their instance, with a guided setup. | P0 |
+| GIT-2 | Agents clone, branch, commit, push, and open pull requests; commit authorship is configurable (agent identity, the directing member, or co-authored). | P0 |
+| GIT-3 | Pull request ownership: CI results, reviews, comments, conflicts, and merges on a pull request trigger a run on the issue that owns it. | P1 |
+| GIT-4 | Pull request view in the app: description, diff, checks, review comments, linked issues. | P1 |
+| GIT-5 | Mentioning an agent on a pull request creates an issue or triggers a run on the linked one. | P1 |
+| GIT-6 | Review agent: reviews a diff in a real checkout, posts inline findings by severity, tracks their triage status across pushes. Policy per repository: off, once, always. | P2 |
+| GIT-7 | Stacked pull requests. | P2 |
+| GIT-8 | Additional git hosts through a provider interface: GitLab, Gitea / Forgejo, Bitbucket. | P2 |
+| GIT-9 | Works with any plain git remote without a host integration: clone, branch, commit, push; the deliverable is the pushed branch. | P0 |
+
+### 8.10 Routines (automations)
+
+| ID | Requirement | Pri |
+| - | - | - |
+| AUT-1 | A routine is a stored issue (title, description, assigned team, project) with triggers and a run-as member. | P1 |
+| AUT-2 | Triggers: cron schedule with timezone, incoming webhook, git host events, chat events, issue events. | P1 (schedule, webhook), P2 (rest) |
+| AUT-3 | Each firing creates a new issue or comments on a standing one; the history of firings is kept. | P1 |
+| AUT-4 | Enable, disable, trigger manually, soft-delete, and restore. | P1 |
+| AUT-5 | Webhook batching: group deliveries by key and close on count, time, or quiet period. | P2 |
+
+### 8.11 Drive, secrets, and artifacts
+
+| ID | Requirement | Pri |
+| - | - | - |
+| DRV-1 | Drive: versioned files outside git, scoped to organization, project, member, and agent; mounted into workspaces and browsable in clients. | P0 |
+| DRV-2 | Share links for Drive files with private, organization, and public visibility. | P2 |
+| DRV-3 | Artifact previews (Markdown, HTML, images, PDF, video, diffs) and comments on passages. | P1 |
+| SEC-1 | Secrets: encrypted at rest, scoped to organization, project, member, and issue; injected as environment variables; never returned to clients or models in plaintext. | P0 |
+| SEC-2 | Secret scrubbing from logs, transcripts, and snapshots. | P1 |
+| SEC-3 | Short-lived cloud credentials through OIDC federation from the platform (AWS, GCP, Azure, Vault). | P2 |
+| SEC-4 | External secret stores (Vault, cloud secret managers) as a backend. | P2 |
+
+### 8.12 Integrations
+
+The app and the PWA are the only channels for directing agents through v1.0 (decision D14). Chat connectors stay P2.
+
+| ID | Requirement | Pri |
+| - | - | - |
+| INT-1 | Slack: create issues from mentions and DMs, mirror comments, notify. | P2 |
+| INT-2 | Telegram and Discord connectors with the same model. | P2 |
+| INT-3 | Linear: delegate an issue to an agent, mirror activity. | P2 |
+| INT-4 | Plugin format: a package of MCP servers, skills, and adapters, installable from a git repository; a community index. | P2 |
+| INT-5 | Outgoing webhooks for issue, run, and pull request events. | P1 |
+| INT-6 | Private network access for workers (Tailscale or WireGuard) is documented, not built in. | P1 |
+
+### 8.13 Clients
+
+**Common to all clients**
+
+| ID | Requirement | Pri |
+| - | - | - |
+| CLI-0 | All clients use the public API; anything the web app does is possible through the API. | P0 |
+| CLI-1 | Real-time sync: state changes appear on every client within one second without refresh. | P0 |
+| CLI-2 | Connect to any instance by URL; several instances and accounts in one client. | P1 |
+| CLI-3 | Light and dark themes, keyboard shortcuts, command palette. | P1 |
+
+**Web app**
+
+| ID | Requirement | Pri |
+| - | - | - |
+| WEB-1 | Served by the platform; no separate deployment. | P0 |
+| WEB-2 | Surfaces: Inbox, Issues (list, board, and the issue view with comments, live run, deliverables, diff, terminal), Teams (page, chat, roster editor, hiring), Workers, Projects, Usage, Settings. | P0 |
+| WEB-3 | Surfaces: Org chart, Pull requests, Team digest, Routines, Drive browser, Goals, Admin. | P1 / P2 by feature |
+| WEB-4 | Fully usable on a phone browser and installable as a PWA with web push. | P0 |
+
+**Mobile apps (iOS and Android)**
+
+Mobile ships in two phases. Phase 1 is the installable PWA with web push (WEB-4), part of the MVP. Phase 2 is React Native (Expo) apps in the stores, which share the API client and types with the web app.
+
+| ID | Requirement | Pri |
+| - | - | - |
+| MOB-1 | React Native (Expo) apps for iOS and Android from one codebase, distributed through the stores and as direct builds (TestFlight, APK). | P1 |
+| MOB-2 | Core flows: inbox of what needs you, issue list and issue view with the live run, chat with any team, comment and steer, voice dictation, attach photos and files. | P1 |
+| MOB-3 | Decisions on the go: approve or reject asks, answer structured questions, merge a pull request, pause and resume teams. | P1 |
+| MOB-4 | Push notifications for "needs you", completions, and failures, with per-issue and per-type controls. Push for store apps on self-hosted instances needs a relay, which comes after the MVP (D27). | P1 |
+| MOB-5 | Create an issue from the phone, including picking the team and the project. | P1 |
+| MOB-6 | Read-only diff and pull request view, issue board, team view, team digest. | P1 |
+| MOB-7 | Offline cache of recent issues and queued outgoing comments. | P2 |
+| MOB-8 | Widgets and live activities for active runs. | P2 |
+
+**Desktop app (macOS, Windows, Linux)**
+
+| ID | Requirement | Pri |
+| - | - | - |
+| DSK-1 | The web interface in a native shell (Tauri) with system notifications, tray, and deep links. | P1 |
+| DSK-2 | Embedded worker: the app pairs the computer as a personal worker and can run agents in local folders, including the current checkout. | P1 |
+| DSK-3 | Auto-update with signed builds. | P1 |
+
+**CLI**
+
+| ID | Requirement | Pri |
+| - | - | - |
+| CMD-1 | One Rust binary with two roles: worker daemon and client. | P0 worker, P1 client |
+| CMD-2 | Client commands: log in, create an issue, follow a run, comment, list issues / teams / workers. | P1 |
+| CMD-3 | Terminal UI for following and steering a run. | P2 |
+
+### 8.14 Public API
+
+| ID | Requirement | Pri |
+| - | - | - |
+| API-1 | Versioned REST API with an OpenAPI specification; generated TypeScript and Python clients. | P0 (API and spec), P1 (clients) |
+| API-2 | Streaming of run and issue events over SSE or WebSocket with resume from a cursor. | P0 |
+| API-3 | API keys scoped to organization and role; service users for automation; per-key spend caps. | P1 |
+| API-4 | Idempotent create operations by request id. | P1 |
+| API-5 | Cursor pagination, consistent error format, rate limits. | P0 |
+
+### 8.15 Identity, access, and multi-tenancy
+
+| ID | Requirement | Pri |
+| - | - | - |
+| IAM-1 | Local accounts with email and password, and sign-in with GitHub and Google. | P0 (local, GitHub), P1 (Google) |
+| IAM-2 | Organizations with roles: owner, admin, member; invitations by email or link. | P0 |
+| IAM-3 | Several organizations per instance with strict data isolation. | P1 |
+| IAM-4 | Project-level and team-level visibility and access (shared or private). | P0 |
+| IAM-5 | SSO through OIDC and SAML. | P2 |
+| IAM-6 | Two-factor authentication and passkeys. | P1 |
+| IAM-7 | Device and session management, including revoking workers and client sessions. | P1 |
+
+### 8.16 Notifications
+
+| ID | Requirement | Pri |
+| - | - | - |
+| NTF-1 | An inbox of everything that needs the member, across issues, approvals, and teams. | P0 |
+| NTF-2 | Channels: in-app, web push, mobile push, email, chat connector. Per-member rules by event type. | P0 (in-app, web push), P1 (mobile push), P2 (email, chat) |
+| NTF-3 | Mentions of members by agents and people. | P0 |
+
+### 8.17 Work beyond code
+
+| ID | Requirement | Pri |
+| - | - | - |
+| NCW-1 | A project needs no repository. Its files live in the project Drive, in a git repository (documents as code), or both, and are visible in every client. | P0 |
+| NCW-2 | Deliverables: an agent submits deliverables on an issue (files, documents, links, a pull request, a record of an external action); a reviewer approves or requests changes, and the request wakes the agent. | P0 |
+| NCW-3 | External-facing and irreversible actions (sending email, publishing, posting, paying, deleting) require approval by default. | P0 |
+| NCW-4 | Review gates per project or issue type: who must review (a person or a manager agent) before an issue is done. | P1 |
+| NCW-5 | Team templates beyond engineering (ORG-3), each with a lead, a roster, instructions, skills, and default permissions. | P1 |
+| NCW-6 | Connections to business tools through MCP, each with Allowed / Ask first / Off per team. Google Docs and Notion come first, so a deliverable can be a document there; email, calendars, CRM, social, and analytics follow. | P1 |
+| NCW-7 | Browser automation on the worker for web tasks, with a live view for the person. | P1 |
+| NCW-8 | Previews and passage-level comments for documents and media in every client, including the phone. | P1 |
+| NCW-9 | Documents as code: Markdown and other text deliverables in a repository get rendered previews and rendered diffs, and follow the same pull request flow as code. | P0 |
+
+### 8.18 The Gremlet toolset (MCP)
+
+Gremlet is managed the way it is used: by asking. Everything a person can do in the interface is also a tool, so a person in any MCP client, or a team with the right permissions, can add projects, hire teams, and change how the company runs.
+
+| ID | Requirement | Pri |
+| - | - | - |
+| MCP-1 | The toolset covers Gremlet itself: projects, teams and rosters, issues and comments, budgets, approvals, workers and pools, goals, routines, skills, connections, Drive, usage. | P0 (projects, teams and rosters, issues, budgets, workers), P1 (rest) |
+| MCP-2 | Inside: the toolset is injected into every team's sessions, scoped by the team's permissions. Every team gets the issue tools. Management tools (add a project, hire a team, edit a roster, set a budget) go only to teams that are granted them, for example the management team. | P0 |
+| MCP-3 | Outside: the platform serves the same toolset as a remote MCP server, so a member can run Gremlet from any MCP client with their own permissions, signed in with OAuth or an API key. | P0 |
+| MCP-4 | One permission model and one audit trail for the interface, the API, and the toolset. Every tool call has a principal: a member, or a team acting for its responsible member. | P0 |
+| MCP-5 | Guardrails: tools that hire, spend, delete, or change permissions follow the approval gates of section 8.8. A team can never raise its own permissions or budget. | P0 |
+| MCP-6 | The toolset is generated from the same schema as the public API, so they never drift, and it is versioned with it. | P1 |
+| MCP-7 | Setup by conversation: a new instance can be brought to a working company by asking, for example "add a project for this repository, hire a management team and a development team, give them 20 hours a week". | P1 |
+| MCP-8 | The CLI mirrors the toolset. | P1 |
+
+## 9. Release plan
+
+The owner chose to ship both halves of the product together, accepting a later MVP. M1 is therefore a thin vertical slice through every layer, not a complete version of any one.
+
+| Milestone | Theme | Exit criteria |
+| - | - | - |
+| **M0. Foundations** | Decisions and skeleton | Architecture document and ADRs approved; Rust workspace and TypeScript clients in one monorepo; CI and release pipeline; design system; OpenAPI skeleton; adapter contract defined. A spike proves the three riskiest things on Claude Code, Codex CLI, and oh-my-pi: driving and resuming a session, giving it a subagent roster and the Gremlet toolset, and restoring a session on another machine. |
+| **M1. MVP: Gremlet builds Gremlet** | One slice through everything | The demo scenario is fixed: teams of agents develop Gremlet itself, directed by several people. They install the platform with one command and pair laptops (worktree) and a server (containers). Each person signs in their own accounts. They hire a management team on Claude Code, a development team on oh-my-pi, and a second development team on Codex CLI from templates, edit the rosters, and give the management team issues in the Gremlet repository and in a non-code project. The teams work through the issue tracker: the management team breaks work down and creates issues for the development team, whose lead runs them with its subagents and submits deliverables: GitHub pull requests, documents as code, documents in Drive. People chat directly with either team, watch runs live, steer them mid-run, comment, approve, and pause from the web app and from the PWA on the phone with push. A project is added and a team is hired through the Gremlet toolset from an external MCP client. A team is moved from a laptop to the server and continues its open issues with their sessions. A limit on one account moves work to another or waits. Budgets stop a runaway team. Everything keeps running with no client connected. All P0 requirements. |
+| **M2. Orchestration depth** | More autonomy, more capacity | More adapters; team groups; subagent activity in the live view; the full toolset; the org chart; team Drive and digest; CI, review, and merge triggers; routines; skills; MCP connections and permission mapping; goals; hiring flow and templates; role templates; scheduler and autoscaling providers; workspace checkpoints and moving threads; more harness adapters; browser automation; digest. |
+| **M3. v1.0: native clients and operations** | Stores, desktop, production | React Native apps in the stores, desktop app, several organizations per instance, usage dashboard, audit log, Helm chart, backup and restore, adapter SDK, Google Docs and Notion connections, documentation site. All P1 requirements. |
+| **M4. Scale, ecosystem, hosting** | Enterprise and service | SSO, review agent, chat and tracker integrations, plugin index, more git hosts, microVM isolation, built-in agent loop, and what a hosted Gremlet service needs (metering, tenant limits). P2 requirements by demand. |
+
+Gremlet is developed with agents from day one. Until M1 the work runs on an existing agent platform; from M1 on, Gremlet's own development moves onto Gremlet, and each later milestone is built there.
+
+## 10. Non-functional requirements
+
+| Area | Requirement |
+| - | - |
+| **Security** | Workers authenticate with revocable per-worker credentials over TLS. Agent workspaces cannot reach platform internals or other workspaces' files. Secrets are encrypted at rest with a key the operator controls. A documented threat model covers prompt injection, malicious repositories, and compromised workers. |
+| **Isolation** | On shared workers the default is container isolation with no access to the host's home directory, Docker socket, or other workspaces. Worktree-only isolation is limited to personal workers. |
+| **Reliability** | The platform survives a restart without losing a run: in-flight runs resume or are retried from the last committed step. Worker disconnects never corrupt issue state. |
+| **Performance** | Agent output visible to clients within 500 ms of the harness emitting it. The issue list loads in under 300 ms at 10,000 issues. A new workspace from a cached image is ready in under 20 seconds. |
+| **Scale targets (v1.0)** | One instance: 200 connected workers, 1,000 concurrent runs, 100 members. A single 4 CPU / 8 GB host: 5 workers and 50 concurrent runs. |
+| **Footprint** | The minimal install runs on 2 CPU and 4 GB RAM. The worker idles under 100 MB of memory. |
+| **Technology** | Platform and worker in Rust; web, mobile, and desktop UI in TypeScript. Details and ADRs in the architecture document. |
+| **Portability** | Platform on Linux x64 and arm64 (and macOS for evaluation). Postgres as the only required stateful dependency; object storage on local disk or any S3-compatible store. |
+| **Compatibility** | Worker and platform tolerate one minor version of skew. The public API is versioned and keeps backward compatibility within a major version. |
+| **Privacy** | No telemetry by default. Any telemetry is opt-in, documented, and anonymous. |
+| **Accessibility** | Web and mobile clients meet WCAG 2.1 AA for core flows. |
+| **Localization** | English only in v1; all strings externalized so translations can follow. |
+| **Documentation** | Install guide, operator guide, user guide, API reference, and adapter SDK guide ship with v1.0 and are versioned with the code. |
+| **Quality** | Every change passes CI (lint, type check, unit, integration). End-to-end tests cover the M1 flow against a real worker. |
+| **Open source** | Public repository, public roadmap, contribution guide, code of conduct, signed releases, reproducible builds where practical. |
+
+## 11. Success metrics
+
+- **Time to first deliverable:** a new user goes from the install command to an agent-submitted deliverable in under 30 minutes (median, measured in onboarding tests).
+- **Unattended completion rate:** share of issues that reach a submitted deliverable without a person's message after assignment.
+- **Fleet utilization:** concurrent runs per person; target 20+ for one active person by M2.
+- **Interruptions per completed task:** number of "needs you" events per approved deliverable; lower is better.
+- **Mobile share of decisions:** share of approvals and answers given from the phone after M2.
+- **Community:** stars, external contributors, third-party adapters and plugins after the public launch.
+
+## 12. Risks
+
+| Risk | Impact | Mitigation |
+| - | - | - |
+| Scope: both products in the MVP | The MVP ships late or shallow everywhere | Accepted by the owner. M1 is one vertical slice with a fixed demo scenario; anything the scenario does not need moves to M2. M0 ends with a spike that proves the riskiest part, driving the harnesses. |
+| Dependence on third-party agent CLIs | A CLI update breaks sessions, output parsing, or tool injection | A strict adapter contract with a test suite per harness; pinned and tested harness versions; three harnesses supported from M1 so no single vendor blocks the product. |
+| Sessions and subagents are harness-specific | A session saved on one machine does not restore on another; a roster means different things in different harnesses | The adapter contract includes session export and import and a common roster schema (name, description, instructions, model, tools). Workspaces are mounted at the same path on every worker. Proven in the M0 spike before anything is built on it. |
+| A team with management tools misuses them | An agent hires teams, spends budget, or widens access on its own | Approval by default for hiring, spending, deleting, and permission changes; a team can never raise its own permissions or budget; everything is audited (MCP-4, MCP-5). |
+| Subscription use and provider terms | A provider restricts automated or multi-agent use of a consumer subscription; accounts get limited | Only the provider's official CLI and official login are used, on the operator's own account; tokens are never extracted. API keys work through the same adapters as a fallback. Terms are reviewed per harness and the documentation states what each allows. |
+| Subscription limits cap throughput | A company of agents exhausts a plan's limits within hours | Limit awareness (AGT-10), budgets per team, queueing, and routing across the harnesses and accounts the operator owns. |
+| Running agent CLIs with broad permissions on user machines | A compromised workspace, leaked secret, or damaging external action | Container isolation by default on shared workers, scoped credentials, approval by default for external actions, a threat model before M1 ships. |
+| Non-code work has no natural "CI" | Agents submit poor deliverables and nobody notices | Review gates, manager agents as first reviewers, deliverables as explicit objects with approve and request-changes. |
+| Push notifications for native apps on self-hosted instances | Store apps cannot receive push without a central relay | Not a problem for the PWA: web push works from a self-hosted instance. The relay is decided and built after the MVP (D27). |
+| GitHub App per instance is hard to set up | Onboarding drop-off | App manifest flow that creates the App in a few clicks; plain git remote works with no setup. |
+| Reference products move fast | Chasing parity forever | We follow the concepts, not the feature list. This document, not the references, is the source of truth. |
+
+## 13. Decisions and open questions
+
+### 13.1 Decisions made by the owner (2026-11-30)
+
+| # | Decision |
+| - | - |
+| D1 | The primary user runs a "company of agents" that does more than code: content, research, operations, and engineering. |
+| D2 | The engineering workspace and the agent company are built together in one model. A later MVP is accepted. |
+| D3 | The agent's brain is an existing agent CLI (Claude Code, Codex CLI, and others) on the operator's subscriptions. Gremlet builds no agent loop of its own in v1. |
+| D4 | Workers run on personal computers (git worktree), on own servers and VPSs (containers), and on autoscaled cloud or Kubernetes capacity. |
+| D5 | Mobile: PWA with push first, then React Native (Expo) apps in the stores. |
+| D6 | Permissive license with a paid hosted service planned later. The license is MIT (D26). |
+| D7 | Git hosts for v1.0: GitHub as the integrated host, plus any plain git remote. |
+| D8 | Technology: Rust for the platform and the worker, TypeScript for clients. |
+| D9 | The MVP demo scenario: a team of agents develops Gremlet itself. |
+| D10 | Default autonomy: agents are free inside the workspace; approval is required only for external-facing and irreversible actions. |
+| D11 | Accounts: every member uses their own subscriptions; a member can hold several across providers, with work routed by limits; API keys are the fallback when a subscription limit is reached. |
+| D12 | The MVP is multi-user: several people with roles and shared projects. |
+| D13 | The brand metaphor is gremlins, the way capybaras are Capy's: the mascot and the face of the agent (section 7.1). |
+| D14 | No channels beyond the app and the PWA in the first versions. |
+| D15 | Non-code deliverables live in all three places: the built-in Drive with previews and comments, external services through connections (Google Docs, Notion), and git repositories (documents as code). |
+| D16 | The product is shaped like Paperclip: teams, team leads, issues, and runs are the working concepts. There is no thread concept and no Captain; the issue is the unit of work and its conversation, and a team lead plays the manager's part. |
+| D17 | A role is a team: a main agent (the team lead, an orchestrator) and subagents. The available subagents are configured per team. Teams can run on different harnesses, for example a management team (CEO, CTO, COO) on Claude Code and a development team (engineering manager, developer, QA) on oh-my-pi. Teams interact through the issue tracker. |
+| D18 | Gremlet has an MCP toolset for working with and configuring Gremlet itself: adding projects, hiring teams, and so on. |
+| D19 | Sessions are stored on the platform so they can be restored easily when a team migrates from machine to machine. |
+| D20 | A person has a direct chat with any team and can steer a team while it is working on an issue. |
+| D21 | For every issue, the full session of the agents that work on it can be viewed. |
+| D22 | Only one team can work on an issue, and a team works on one issue at a time. |
+| D23 | The MVP supports Claude Code, Codex, and oh-my-pi. |
+| D24 | A chat with a team is, in most cases, work on an issue. The chat is therefore the issue's own conversation, not a separate channel. |
+| D25 | After a team has created an issue for another team or answered in the comments, it is free to take its next issue. A waiting issue does not hold the team. |
+| D26 | The license is MIT. |
+| D27 | The push relay for native apps comes after the MVP. |
+
+### 13.2 Open questions
+
+No open product questions remain. New ones are recorded here as they appear.
+
+Defaults chosen by the author that the owner has not explicitly confirmed, and can change:
+
+- A team hired by an agent needs a person's approval (ORG-1).
+- A team can never raise its own permissions or budget (MCP-5).
+- An issue can be assigned to a member as well as to a team (ISS-1).
+- External-facing and irreversible actions need approval by default (NCW-3).
+
+## 14. Next documents
+
+1. **Architecture document:** components, worker protocol, run lifecycle and durability, adapter contract, data model, isolation design, and ADRs for the choices inside the decided stack (Rust platform and worker, TypeScript clients).
+2. **M1 specification:** the MVP cut as user stories with acceptance tests.
+3. **Design brief:** information architecture and visual identity for web and mobile.
+4. **Threat model.**
