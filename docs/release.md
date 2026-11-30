@@ -3,8 +3,9 @@
 ## Rehearse
 
 Run **Release → Run workflow** in GitHub Actions to do a dry run. Pull
-requests that change the release workflow, dist configuration, workspace
-manifest, Rust toolchain, or Docker build files also run it. Both triggers
+requests that change the release workflow, dist configuration, Dockerfile,
+or `.dockerignore` also run it. Run it manually after changing the workspace
+release profile in `Cargo.toml` or the Rust toolchain. Both triggers
 build the same binaries and container as a tag, but neither gets permission
 to publish a release, push to GHCR, or request a signing identity.
 
