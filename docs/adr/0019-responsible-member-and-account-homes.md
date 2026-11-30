@@ -3,7 +3,7 @@
 - Status: Proposed (approved together with the architecture document)
 - Date: 2026-11-30
 - Architecture: sections 10.3, 10.4, 3.9
-- PRD decisions: D29, D30 (the owner, 2026-11-30)
+- PRD decisions: D29, D30, D36 (the owner, 2026-11-30)
 
 ## Context
 
@@ -25,5 +25,5 @@ An issue has one responsible member, fixed at creation and changed only by an ex
 - A subscription account is usable only on workers where its owner signed in; moves and placement check this first.
 - Ephemeral workers can use only API-key accounts (D30).
 - A subscription account also needs its owner's acknowledgement of the provider notice before it can be signed in (ADR-0028).
-- A minimal sign-in terminal is required in the MVP although the general terminal is P1.
+- A minimal sign-in terminal is required in the MVP although the general terminal is P1 (D36).
 - Switching account for an issue means copying its session bundle from one home to another on the same worker.

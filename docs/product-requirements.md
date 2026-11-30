@@ -2,7 +2,7 @@
 
 | | |
 | - | - |
-| Status | Approved v1.1 (2026-11-30). The owner's decisions D1-D34 are in section 13.1. v1.1 adds D28-D34, taken after the architecture research, and corrects the requirements they change. |
+| Status | Approved v1.1 (2026-11-30). The owner's decisions D1-D39 are in section 13.1. v1.1 adds D28-D39, taken after the architecture research, and corrects the requirements they change. |
 | Date | 2026-11-30 |
 | Owner | tmwh |
 | Repository | tmwh/gremlet |
@@ -232,14 +232,14 @@ Priority: **P0** must ship in the MVP (milestone M1), **P1** in v1.0 (by M3), **
 | INS-8 | Admin console: instance settings, organizations, users, workers, usage, version and update status. | P1 |
 | INS-9 | Works behind a reverse proxy with TLS; documents setups for a public domain, Tailscale, and LAN only. | P0 |
 | INS-10 | Air-gapped operation with a local model server and a local git host. | P2 |
-| INS-11 | A single-binary or single-container "try it" mode with an embedded database, for evaluation. | P1 |
+| INS-11 | A single-container "try it" mode with Postgres bundled in the image, for evaluation (D37). | P1 |
 
 ### 8.2 Workers
 
 | ID | Requirement | Pri |
 | - | - | - |
 | WRK-1 | The worker is a single binary for Linux (x64, arm64), macOS (Apple Silicon, Intel), and Windows (x64, arm64), installed by one command. | P0 (Linux, macOS), P1 (Windows) |
-| WRK-2 | Workers connect outbound to the platform over one TLS connection. No inbound ports, works behind NAT. | P0 |
+| WRK-2 | Workers connect outbound to the platform: one long-lived TLS connection for all messages, plus additional outbound HTTPS requests to the same address for bulk data (D35). No inbound ports, works behind NAT. | P0 |
 | WRK-3 | Pairing by short-lived code or pre-shared enrollment token; the platform issues a per-worker credential that can be revoked. | P0 |
 | WRK-4 | Any number of workers per organization. Adding or removing a worker requires no platform restart. | P0 |
 | WRK-5 | A worker advertises capabilities: OS, architecture, CPU, memory, disk, GPU, installed toolchains, container runtime, installed harnesses and which accounts they are signed in to, and labels set by the operator. | P0 |
@@ -254,7 +254,7 @@ Priority: **P0** must ship in the MVP (milestone M1), **P1** in v1.0 (by M3), **
 | WRK-14 | Worker tools exposed to agents: shell (foreground, background, detached), file read / write / edit, git, port preview, browser automation. | P0 (shell, files, git), P1 (previews, browser) |
 | WRK-15 | Desktop control (screen, keyboard, mouse) and screen recording on workers with a display. | P2 |
 | WRK-16 | Port previews: a listening port in a workspace can be published as an authenticated URL through the platform. | P1 |
-| WRK-17 | Live terminal: a person can open an interactive terminal into a workspace from any client. | P1 |
+| WRK-17 | Live terminal: a person can open an interactive terminal into a workspace from any client. The terminal restricted to a harness's sign-in command (AGT-4) ships earlier, in M1 (D36). | P1 |
 | WRK-18 | Autoscaling: the platform creates and destroys workers on demand through pluggable providers (Docker host, Kubernetes, cloud VMs), with minimum, maximum, and idle-timeout settings per pool. Autoscaled workers use API-key accounts only: nobody can sign in to a subscription on a worker that is created on demand (D30). | P1 |
 | WRK-19 | Worker self-update, version skew tolerance of one minor version, and a doctor command. | P1 |
 | WRK-20 | Personal workers: a member's own computer, usable only by that member unless shared; can work in the member's existing checkout. | P1 |
@@ -269,7 +269,7 @@ The brain of an agent is a harness: an existing agent CLI running in the workspa
 | AGT-1 | Harness adapter contract: start a session, resume a session, deliver a message, interrupt, stream events (text, reasoning, tool calls, results), report usage, and report why the run ended. | P0 |
 | AGT-2 | Adapters for Claude Code, Codex CLI, and oh-my-pi. | P0 |
 | AGT-3 | Adapters for Gemini CLI, OpenCode, Cursor CLI, and other popular harnesses; a generic adapter for any process that speaks a documented protocol, and for HTTP agents. | P1 |
-| AGT-4 | Credentials belong to members. Each member signs their harnesses in through the harness's own official flow (subscription login or API key), from any client through a live terminal, on each long-lived worker they use. A subscription login exists only on a worker where its member signed in; ephemeral workers use API keys (D30). A member can hold several accounts across providers. Adding a subscription account shows the provider's terms and requires the member's acknowledgement (D33). oh-my-pi is not any provider's official client: a subscription login there is allowed at the member's own risk, after a warning that names the risk for that provider and an explicit acknowledgement recorded in the audit log (D28). Gremlet never extracts, stores, or relays subscription tokens outside the harness. | P0 |
+| AGT-4 | Credentials belong to members. Each member signs their harnesses in through the harness's own official flow (subscription login or API key), from any client through a live terminal, on each long-lived worker they use. In M1 that terminal runs only the harness's sign-in command; the general live terminal is WRK-17 (D36). A subscription login exists only on a worker where its member signed in; ephemeral workers use API keys (D30). A member can hold several accounts across providers. Adding a subscription account shows the provider's terms and requires the member's acknowledgement (D33). oh-my-pi is not any provider's official client: a subscription login there is allowed at the member's own risk, after a warning that names the risk for that provider and an explicit acknowledgement recorded in the audit log (D28). Gremlet never extracts, stores, or relays subscription tokens outside the harness. | P0 |
 | AGT-5 | Platform tools for every harness: the worker injects the Gremlet toolset (section 8.18) into each session, scoped to the team's permissions: issues and comments, delegation to other teams, waits and timers, asks and approvals, Drive, secrets requests, and, where granted, management of Gremlet itself. | P0 |
 | AGT-6 | Model and effort selection for the team lead and for each subagent, with an override per issue, from what the team's harness and the member's accounts offer. | P0 |
 | AGT-7 | Instructions hierarchy (instance, organization, project, repository AGENTS.md files, member, agent role) delivered through each harness's native mechanism. | P0 (project, repository, agent role), P1 (rest) |
@@ -283,7 +283,7 @@ The brain of an agent is a harness: an existing agent CLI running in the workspa
 | AGT-15 | Mixed harnesses: different teams in one organization run on different harnesses and models, and work together through issues. | P0 |
 | AGT-16 | A built-in agent loop against model APIs, shipped as one more adapter. | P2 |
 | AGT-17 | A run uses only the accounts of its responsible member. One member's subscription is never used for another member's work. Organization-owned API keys can be shared by rule. The responsible member changes only by an explicit takeover or handover (D29). | P0 |
-| AGT-18 | Subagent rosters: the adapter turns a team's roster into the harness's native subagent definitions (name, description, instructions, model, tools), keeps them in sync when the roster changes, and reports which subagent did what in a run. | P0 |
+| AGT-18 | Subagent rosters: the adapter turns a team's roster into the harness's native subagent definitions (name, description, instructions, model, tools), keeps them in sync when the roster changes, and reports which subagent did what in a run. Per-subagent tool limits are enforced in full on Claude Code and only in part on Codex CLI and oh-my-pi; the interface shows plainly which limits a team's harness enforces (D39). | P0 |
 
 ### 8.4 Issues
 
@@ -321,7 +321,7 @@ A run is what happens when an agent picks an issue up. Runs are where Capy's eng
 | RUN-7 | One workspace per issue, kept across its runs and released when the issue closes. A sub-issue gets its own workspace or shares its parent's, by choice. | P0 |
 | RUN-8 | Run outcomes: finished, waiting (names what it waits on), needs you, failed, stopped. The outcome shows on the issue and on the team. | P0 |
 | RUN-9 | Waiting: an agent can end a run waiting on a timer, a command, or an event, and is triggered when it happens. | P0 (timer, command), P1 (events) |
-| RUN-10 | Full session on the issue: the complete session of every agent that worked on it, the lead and each subagent, across all runs, in order: messages, reasoning summaries, tool calls with their inputs and results. Each run shows its trigger, duration, usage, and outcome. Readable live and afterwards, from every client. | P0 |
+| RUN-10 | Full session on the issue: the complete session of every agent that worked on it, the lead and each subagent, across all runs, in order: messages, reasoning summaries, tool calls with their inputs and results. Each run shows its trigger, duration, usage, and outcome. Readable live and afterwards, from every client. One accepted limit: on Codex CLI the brief a lead gives a subagent is not readable, and the interface says so plainly where the brief would be (D38). | P0 |
 | RUN-11 | Stop and pause: a person can stop a run, pause an issue, or pause a team. A stop holds until a person resumes it. | P0 |
 | RUN-12 | Run panel on the issue: workspace diff, running processes, previews, terminal, usage. | P1 |
 | RUN-13 | Diff viewer for the workspace and for pull requests, with inline comments that reach the agent as issue comments. | P1 |
@@ -335,7 +335,7 @@ A team is one role in the company. It is what a person hires, what an issue is a
 | - | - | - |
 | TEAM-1 | A team has: name, purpose, harness, team lead, roster of subagents, instructions, skills, connections, permissions, budget, default project, worker or pool, responsible member, and the team or person it reports to. | P0 |
 | TEAM-2 | The team lead is the team's main agent and orchestrator. It picks up every issue assigned to the team, plans the work, calls subagents, checks what they return, and submits deliverables. | P0 |
-| TEAM-3 | The roster of subagents is configured per team. Each subagent has a name, a role description, instructions, a model and effort, and the tools and connections it may use. | P0 |
+| TEAM-3 | The roster of subagents is configured per team. Each subagent has a name, a role description, instructions, a model and effort, and the tools and connections it may use. Where the team's harness enforces a subagent's tool limits only in part, the roster shows plainly which are enforced (D39). | P0 |
 | TEAM-4 | Teams can run on different harnesses. Example: a management team with CEO, CTO, and COO subagents on Claude Code, and a development team with engineering manager, developer, and QA subagents on oh-my-pi. | P0 |
 | TEAM-5 | Teams work with each other only through the issue tracker: they create issues and sub-issues for other teams, comment, mention, and review deliverables. There is no side channel between teams. | P0 |
 | TEAM-6 | Reporting lines: a team reports to another team or to a person. Delegation flows down and escalation flows up, unless a rule allows more. | P0 |
@@ -639,6 +639,11 @@ Gremlet is developed with agents from day one. Until M1 the work runs on an exis
 | D32 | Where a harness cannot resume a moved session, a new session seeded from the transcript is an acceptable way to continue, and the interface says when it was used. |
 | D33 | Subscriptions are supported for Claude Code and Codex CLI. Gremlet shows each provider's terms, requires the member's acknowledgement when they add a subscription account, and recommends API keys for heavy unattended use. |
 | D34 | On a member's own computer (a personal worker) an agent is not confined to its workspace; Gremlet states this when the computer is paired. Every other worker runs agents in containers. |
+| D35 | A worker connects outbound only: one long-lived connection for all messages, plus additional outbound HTTPS requests to the same address for bulk data. No inbound ports in any case. |
+| D36 | Signing a harness in from a client uses a terminal restricted to the harness's sign-in command, which ships in M1. The general live terminal into a workspace stays P1. |
+| D37 | The "try it" mode is one container with Postgres bundled in the image, not a second, embedded database engine. |
+| D38 | Accepted for M1: on Codex CLI the brief a lead gives a subagent is not readable. The interface shows this plainly. |
+| D39 | Accepted for M1: per-subagent tool limits are enforced only in part on Codex CLI and oh-my-pi. The interface shows plainly which limits a team's harness enforces. |
 
 ### 13.2 Open questions
 

@@ -3,6 +3,7 @@
 - Status: Proposed (approved together with the architecture document)
 - Date: 2026-11-30
 - Architecture: sections 3.3, 3.4, 11.1
+- PRD decisions: D38, D39 (the owner, 2026-11-30)
 
 ## Context
 
@@ -21,5 +22,5 @@ One Rust trait pair, `HarnessAdapter` (probe, account status, login command, ses
 ## Consequences
 
 - A new harness is one crate and one passing test suite.
-- Clients must handle absent capabilities (no cost, no reasoning, partial tool limits) as normal cases.
+- Clients must handle absent capabilities (no cost, no reasoning, partial tool limits) as normal cases, and show the two the owner accepted for M1 plainly: the unreadable brief on Codex CLI (D38) and partial per-subagent tool limits on Codex CLI and oh-my-pi (D39).
 - The contract is revised after the M0 spike, before anything is built on it.

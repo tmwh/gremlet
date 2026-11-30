@@ -3,6 +3,7 @@
 - Status: Proposed (approved together with the architecture document)
 - Date: 2026-11-30
 - Architecture: sections 2.2, 5.3, 11.3, 11.4
+- PRD decisions: D37 (the owner, 2026-11-30)
 
 ## Context
 
@@ -25,4 +26,4 @@ There is one SQL dialect. The "try it" mode is one container image that bundles 
 - Backup and restore (INS-5) is one database dump plus the object store.
 - NOTIFY's global commit lock is kept irrelevant by coalescing; this must be load-tested at the scale target before v1.0.
 - Between replicas, live text advances in quarter-second steps rather than per token. Within one replica it is per token.
-- INS-11 is met by its "single-container" option. The PRD's words "embedded database" are read as "bundled"; see PRD note N-7.
+- INS-11 is met by one container with Postgres bundled. The owner accepted this reading of PRD v1.0's "embedded database" (D37), and PRD v1.1 words INS-11 this way.

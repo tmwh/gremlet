@@ -3,6 +3,7 @@
 - Status: Proposed (approved together with the architecture document)
 - Date: 2026-11-30
 - Architecture: section 4
+- PRD decisions: D35 (the owner, 2026-11-30)
 
 ## Context
 
@@ -22,5 +23,5 @@ A worker holds one WebSocket to the platform for all messaging. Frames are Proto
 ## Consequences
 
 - Works wherever the web app works.
-- With HTTP/2 to the proxy the blob requests share the WebSocket's TLS connection; with HTTP/1.1 they are additional outbound connections. This is PRD note N-1.
+- With HTTP/2 to the proxy the blob requests share the WebSocket's TLS connection; with HTTP/1.1 they are additional outbound connections. The owner accepted this reading of "one TLS connection" (D35, PRD note N-1).
 - The .proto files are the protocol's specification and are reviewed as such.
