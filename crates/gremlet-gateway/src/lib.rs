@@ -12,19 +12,18 @@ pub mod store;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use axum::Router;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+use gremlet_core::id::WorkerId;
 use gremlet_ops as _;
 
 pub use credentials::{display_code, fingerprint, normalize_code};
-pub use store::{
-    ConfirmError, MemoryStore, StoreError, Worker, WorkerId, WorkerPlacement, WorkerStatus,
-    WorkerStore,
-};
+pub use gremlet_core::worker::WorkerStore;
+pub use store::{ConfirmError, Liveness, MemoryStore};
 
 /// How the gateway behaves. [`GatewayConfig::new`] gives the values of
 /// section 4; tests shorten the intervals.
@@ -33,7 +32,9 @@ pub struct GatewayConfig {
     /// This platform instance's id, bound into every authentication signature.
     pub instance_id: String,
     /// The origin members open, for the confirmation URL shown with a code.
-    pub public_url: String,
+    /// None: the origin the worker's request came to, from its `Host` and
+    /// `X-Forwarded-Proto` headers.
+    pub public_url: Option<String>,
     /// This replica's name, recorded with each connection.
     pub replica_id: String,
     /// How long a pairing code is accepted.
@@ -66,11 +67,11 @@ pub struct GatewayConfig {
 
 impl GatewayConfig {
     /// The values of docs/architecture.md section 4 for one instance.
-    pub fn new(instance_id: impl Into<String>, public_url: impl Into<String>) -> Self {
+    pub fn new(instance_id: impl Into<String>, public_url: Option<String>) -> Self {
         let version = env!("CARGO_PKG_VERSION").to_owned();
         Self {
             instance_id: instance_id.into(),
-            public_url: public_url.into().trim_end_matches('/').to_owned(),
+            public_url: public_url.map(|url| url.trim_end_matches('/').to_owned()),
             replica_id: format!("gateway-{}", Uuid::now_v7()),
             pairing_ttl: Duration::from_secs(10 * 60),
             pairing_poll_timeout: Duration::from_secs(30),
@@ -128,27 +129,6 @@ impl Gateway {
     /// The store.
     pub fn store(&self) -> &Arc<dyn WorkerStore> {
         &self.inner.store
-    }
-
-    /// Confirm a pairing code as a member would, creating the worker. The
-    /// member-facing operation that calls this, with its permission check, is
-    /// part of the API role.
-    pub async fn confirm_pairing(
-        &self,
-        code: &str,
-        placement: WorkerPlacement,
-    ) -> Result<Worker, ConfirmError> {
-        self.inner
-            .store
-            .confirm_pairing(&normalize_code(code), placement, SystemTime::now())
-            .await
-    }
-
-    /// Revoke a worker (WRK-3). Its connection is closed with `revoked` at its
-    /// next heartbeat, and it is never accepted again. False when it does not
-    /// exist.
-    pub async fn revoke_worker(&self, id: WorkerId) -> Result<bool, StoreError> {
-        self.inner.store.revoke_worker(id, SystemTime::now()).await
     }
 
     /// Stop in an orderly way: refuse new connections, close every open one

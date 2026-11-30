@@ -799,6 +799,7 @@ dependencies = [
 name = "gremlet-core"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
  "schemars",
  "serde",
  "serde_json",
@@ -811,6 +812,7 @@ dependencies = [
 name = "gremlet-db"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
  "gremlet-core",
  "serde",
  "serde_json",
@@ -830,6 +832,7 @@ dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
  "getrandom 0.4.3",
+ "gremlet-core",
  "gremlet-ops",
  "gremlet-proto",
  "gremlet-worker",

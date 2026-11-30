@@ -14,8 +14,9 @@ use gremlet_proto::v1::{
 };
 use gremlet_proto::{PROTOCOL_VERSION, WORKER_FRAME_FIELDS, negotiate, unknown_field};
 
-use crate::store::{Connection, Presence, WorkerId};
 use crate::{Gateway, http};
+use gremlet_core::id::WorkerId;
+use gremlet_core::worker::{Connection, Presence, WorkerCredential};
 
 /// Feature strings this gateway accepts. None yet.
 const FEATURES: &[&str] = &[];
@@ -30,10 +31,11 @@ enum End {
 
 pub(crate) async fn run(
     gateway: Gateway,
-    worker_id: WorkerId,
+    credential: WorkerCredential,
     token_expires_at: SystemTime,
     mut socket: WebSocket,
 ) {
+    let worker_id = credential.worker_id;
     let config = gateway.config().clone();
     let hello = match timeout(config.hello_timeout, socket.recv()).await {
         Ok(Some(Ok(Message::Binary(bytes)))) => {
@@ -77,7 +79,7 @@ pub(crate) async fn run(
     let connected = gateway
         .store()
         .connected(
-            worker_id,
+            &credential,
             Connection {
                 connection_id,
                 gateway_replica: config.replica_id.clone(),
@@ -109,7 +111,7 @@ pub(crate) async fn run(
         Ok(()) => {
             serve(
                 &gateway,
-                worker_id,
+                &credential,
                 connection_id,
                 token_expires_at,
                 &replaced,
@@ -126,7 +128,7 @@ pub(crate) async fn run(
     }
     if let Err(error) = gateway
         .store()
-        .disconnected(worker_id, connection_id, SystemTime::now())
+        .disconnected(&credential, connection_id, SystemTime::now())
         .await
     {
         tracing::error!(%error, %worker_id, "could not record the disconnection");
@@ -182,13 +184,14 @@ fn duration(value: Duration) -> Option<prost_types::Duration> {
 
 async fn serve(
     gateway: &Gateway,
-    worker_id: WorkerId,
+    credential: &WorkerCredential,
     connection_id: Uuid,
     token_expires_at: SystemTime,
     replaced: &tokio_util::sync::CancellationToken,
     socket: &mut WebSocket,
 ) -> End {
     let config = gateway.config();
+    let worker_id = credential.worker_id;
     let mut last_heard = Instant::now();
     let mut refresh_at = refresh_instant(token_expires_at, config.token_refresh_before);
     loop {
@@ -231,7 +234,7 @@ async fn serve(
                     }
                 };
                 last_heard = Instant::now();
-                if let Some(end) = handle(gateway, worker_id, connection_id, &bytes, socket).await {
+                if let Some(end) = handle(gateway, credential, connection_id, &bytes, socket).await {
                     return end;
                 }
             }
@@ -249,11 +252,12 @@ fn refresh_instant(expires_at: SystemTime, before: Duration) -> Instant {
 
 async fn handle(
     gateway: &Gateway,
-    worker_id: WorkerId,
+    credential: &WorkerCredential,
     connection_id: Uuid,
     bytes: &[u8],
     socket: &mut WebSocket,
 ) -> Option<End> {
+    let worker_id: WorkerId = credential.worker_id;
     let Ok(frame) = WorkerFrame::decode(bytes) else {
         return Some(End::Close(CloseCode::ProtocolError, "malformed frame"));
     };
@@ -276,7 +280,7 @@ async fn handle(
         worker_frame::Frame::Heartbeat(_) => {
             match gateway
                 .store()
-                .heartbeat(worker_id, connection_id, SystemTime::now())
+                .heartbeat(credential, connection_id, SystemTime::now())
                 .await
             {
                 Ok(Presence::Current) => None,

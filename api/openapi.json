@@ -373,6 +373,250 @@
           "code"
         ],
         "type": "object"
+      },
+      "Worker": {
+        "description": "A machine that runs agents for the organization.",
+        "properties": {
+          "arch": {
+            "description": "The CPU architecture: `aarch64` or `x86_64`.",
+            "type": "string"
+          },
+          "connected_at": {
+            "description": "When the current or last connection started.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When the worker was paired.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member who confirmed the pairing."
+          },
+          "hostname": {
+            "description": "The machine's host name, as it reported at pairing.",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/WorkerId",
+            "description": "The worker's identifier."
+          },
+          "key_fingerprint": {
+            "description": "The SHA-256 fingerprint of the worker's public key, as the machine showed it at pairing.",
+            "type": "string"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Operator labels.",
+            "type": "object"
+          },
+          "last_seen_at": {
+            "description": "When the worker was last heard from.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "os": {
+            "description": "The operating system: `macos`, `linux`, or `windows`.",
+            "type": "string"
+          },
+          "owner_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member a personal worker belongs to. Null for a worker of the whole organization."
+          },
+          "pool": {
+            "description": "The pool the worker is in, if any.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revoked_at": {
+            "description": "When the worker was revoked.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/WorkerStatus",
+            "description": "Whether the worker is connected."
+          },
+          "worker_version": {
+            "description": "The worker program's version at its last connection.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "hostname",
+          "os",
+          "arch",
+          "labels",
+          "key_fingerprint",
+          "status",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "WorkerId": {
+        "description": "A worker's identifier.",
+        "examples": [
+          "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^wkr_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "WorkerListInput": {
+        "additionalProperties": false,
+        "description": "Which workers to list.",
+        "properties": {
+          "cursor": {
+            "description": "The `next_cursor` of the previous page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "How many workers to return, 1 to 200. Defaults to 50.",
+            "format": "uint32",
+            "maximum": 200,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "WorkerOwner": {
+        "description": "Who a newly paired worker belongs to.",
+        "oneOf": [
+          {
+            "const": "me",
+            "description": "The confirming member: a personal worker that runs only their work.",
+            "type": "string"
+          },
+          {
+            "const": "organization",
+            "description": "The whole organization. Owners and admins only.",
+            "type": "string"
+          }
+        ]
+      },
+      "WorkerPage": {
+        "description": "One page of workers, newest first.",
+        "properties": {
+          "items": {
+            "description": "The workers on this page.",
+            "items": {
+              "$ref": "#/components/schemas/Worker"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` to get the next page. Null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "WorkerPairingConfirmInput": {
+        "additionalProperties": false,
+        "description": "A pairing code shown by a machine, and where the machine goes.",
+        "properties": {
+          "code": {
+            "description": "The code the machine printed, such as `K7Q4-MXAB`. Case and separators do not matter.",
+            "type": "string"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Operator labels, at most 20.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkerOwner"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who the worker belongs to. Defaults to `me`."
+          },
+          "pool": {
+            "description": "The pool to put the worker in.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "WorkerStatus": {
+        "description": "Whether a worker can take work (architecture section 4.6).",
+        "oneOf": [
+          {
+            "const": "online",
+            "description": "Connected to the platform.",
+            "type": "string"
+          },
+          {
+            "const": "offline",
+            "description": "Not connected: never connected, disconnected, or silent for too long.",
+            "type": "string"
+          },
+          {
+            "const": "revoked",
+            "description": "Revoked: never accepted again.",
+            "type": "string"
+          }
+        ]
       }
     },
     "securitySchemes": {
@@ -563,6 +807,126 @@
           "organization"
         ],
         "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/worker-pairings/confirm": {
+      "post": {
+        "description": "Registers the machine that is showing this pairing code as a worker of the current organization, and returns the worker. Check that the host name and key fingerprint in the result are the machine in front of you: the code lets that machine run the organization's agents. On a personal computer, agents run as its user and are not confined to their workspaces. A code is valid for ten minutes and once.",
+        "operationId": "worker_pairing_confirm",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "code": "K7Q4-MXAB",
+                "labels": {
+                  "location": "office"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/WorkerPairingConfirmInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Worker"
+                }
+              }
+            },
+            "description": "Confirm a worker pairing code"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Confirm a worker pairing code",
+        "tags": [
+          "worker_pairing"
+        ],
+        "x-gremlet-capability": "workers",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/workers": {
+      "get": {
+        "description": "Lists the workers of the current organization, newest first, with whether each is online and when it was last heard from. Pages with next_cursor.",
+        "operationId": "worker_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "The `next_cursor` of the previous page.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "How many workers to return, 1 to 200. Defaults to 50.",
+            "example": 20,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "How many workers to return, 1 to 200. Defaults to 50.",
+              "format": "uint32",
+              "maximum": 200,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkerPage"
+                }
+              }
+            },
+            "description": "List workers"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "List workers",
+        "tags": [
+          "worker"
+        ],
+        "x-gremlet-capability": "workers",
         "x-gremlet-effect": "read"
       }
     }

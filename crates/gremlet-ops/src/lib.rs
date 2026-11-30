@@ -19,6 +19,9 @@ pub use operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, HttpMethod,
     Operation, OperationDef,
 };
-pub use ops::{Issue, IssueCreate, IssueList, Organization, OrganizationGet};
+pub use ops::{
+    Issue, IssueCreate, IssueList, Organization, OrganizationGet, Worker, WorkerList, WorkerOwner,
+    WorkerPairingConfirm,
+};
 pub use platform::{Platform, StartupError};
 pub use registry::Registry;

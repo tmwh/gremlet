@@ -1,11 +1,14 @@
 use std::fmt::Display;
+use std::sync::Arc;
 
 use gremlet_core::id::{MemberId, OrganizationId, UserId};
 use gremlet_core::model::{Role, Via};
 use gremlet_core::principal::Principal;
+use gremlet_core::worker::WorkerStore;
 use gremlet_core::{Error, Result};
 use gremlet_db::Db;
 use serde_json::Value;
+use uuid::Uuid;
 
 use crate::auth;
 use crate::registry::Registry;
@@ -52,6 +55,16 @@ impl Platform {
 
     pub fn registry(&self) -> &Registry {
         &self.registry
+    }
+
+    /// What the gateway persists pairings, worker keys, and liveness in.
+    pub fn worker_store(&self) -> Arc<dyn WorkerStore> {
+        Arc::new(self.db.clone())
+    }
+
+    /// This instance's id, bound into every worker authentication signature.
+    pub async fn instance_id(&self) -> Result<Uuid> {
+        self.db.instance_id().await.map_err(internal)
     }
 
     /// The member behind a session token, in the organization the request names.

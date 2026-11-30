@@ -4,14 +4,30 @@
 //! the query says. The per-operation cross-tenant suite is in gremlet-ops.
 
 use gremlet_db::testing::TestDatabase;
-use gremlet_db::{Db, NewAuditEvent, NewChangeEvent, NewIssue};
+use std::time::SystemTime;
+
+use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
+use gremlet_db::{
+    Db, NewAuditEvent, NewChangeEvent, NewIssue, PairingConfirmation, WorkerPlacement,
+};
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 /// Tables that hold no organization data. Any other table needs `org_id` and the
 /// tenant policy; adding a table here is a decision a reviewer should see.
-const NOT_TENANT_DATA: &[&str] = &["_sqlx_migrations", "app_user", "client_session"];
+const NOT_TENANT_DATA: &[&str] = &[
+    "_sqlx_migrations",
+    "app_user",
+    "client_session",
+    // Instance-level worker authentication, read before an organization is
+    // known (architecture section 4.2). The worker table is tenant data.
+    "instance",
+    "worker_challenge",
+    "worker_key",
+    "worker_pairing",
+    "worker_token",
+];
 
 /// The column that names a tenant table's organization.
 fn tenant_column(table: &str) -> &'static str {
@@ -74,7 +90,41 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         .await
         .expect("member");
 
+    let code = format!("{prefix}23456");
+    let mut public_key = [0; 32];
+    public_key[..prefix.len()].copy_from_slice(prefix.as_bytes());
+    db.create_pairing(NewPairing {
+        id: Uuid::now_v7(),
+        code: code.clone(),
+        poll_secret_hash: [1; 32],
+        registration: Registration {
+            public_key,
+            hostname: format!("{slug}-host"),
+            os: "linux".to_owned(),
+            arch: "x86_64".to_owned(),
+            worker_version: "0.0.0".to_owned(),
+        },
+        created_at: SystemTime::now(),
+        expires_at: SystemTime::now() + std::time::Duration::from_secs(600),
+    })
+    .await
+    .expect("pairing");
+
     let mut tenant = db.begin_tenant(org.id).await.expect("tenant");
+    let confirmed = tenant
+        .confirm_worker_pairing(
+            &code,
+            Uuid::now_v7(),
+            &WorkerPlacement {
+                owner_member_id: Some(org.member_id),
+                pool: None,
+                labels: &serde_json::json!({}),
+                created_by_member_id: Some(org.member_id),
+            },
+        )
+        .await
+        .expect("worker");
+    assert!(matches!(confirmed, PairingConfirmation::Confirmed(_)));
     let issue = tenant
         .insert_issue(&NewIssue {
             id: Uuid::now_v7(),

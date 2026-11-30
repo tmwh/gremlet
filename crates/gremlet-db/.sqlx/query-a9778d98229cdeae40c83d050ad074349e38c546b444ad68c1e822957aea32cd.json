@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE worker SET status = 'offline', disconnected_at = $3\n            WHERE id = $1 AND connection_id = $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a9778d98229cdeae40c83d050ad074349e38c546b444ad68c1e822957aea32cd"
+}

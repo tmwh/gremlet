@@ -113,6 +113,12 @@ id_type!(
     "A member's identifier: one person in one organization."
 );
 id_type!(
+    /// A machine that runs agents for an organization (section 4.2).
+    WorkerId,
+    "wkr",
+    "A worker's identifier."
+);
+id_type!(
     /// An issue.
     IssueId,
     "iss",

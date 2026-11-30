@@ -5,5 +5,6 @@ pub mod id;
 pub mod model;
 pub mod principal;
 pub mod timestamp;
+pub mod worker;
 
 pub use error::{Error, ErrorCode, Result};

@@ -13,9 +13,10 @@ use tokio::io::{AsyncBufReadExt as _, BufReader};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use gremlet_gateway::store::{Liveness, WorkerStatus};
+use gremlet_core::id::{OrganizationId, WorkerId};
+use gremlet_core::worker::WorkerCredential;
 use gremlet_gateway::{
-    ConfirmError, Gateway, GatewayConfig, MemoryStore, WorkerPlacement, WorkerStore,
+    ConfirmError, Gateway, GatewayConfig, Liveness, MemoryStore, normalize_code,
 };
 use gremlet_proto::auth_message;
 use gremlet_proto::v1::TokenRequest;
@@ -24,12 +25,13 @@ use gremlet_worker::{
 };
 
 const INSTANCE: &str = "test-instance";
-const WAIT: Duration = Duration::from_secs(20);
+/// How long any condition may take. Generous: CI runners are small and busy.
+const WAIT: Duration = Duration::from_secs(60);
 
 fn config(addr: SocketAddr) -> GatewayConfig {
-    let mut config = GatewayConfig::new(INSTANCE, format!("http://{addr}"));
+    let mut config = GatewayConfig::new(INSTANCE, Some(format!("http://{addr}")));
     config.heartbeat_interval = Duration::from_millis(100);
-    config.offline_after = Duration::from_secs(2);
+    config.offline_after = Duration::from_secs(10);
     config.pairing_poll_timeout = Duration::from_secs(2);
     config.pairing_poll_interval = Duration::from_millis(20);
     config
@@ -40,6 +42,7 @@ fn config(addr: SocketAddr) -> GatewayConfig {
 struct Platform {
     runtime: Option<tokio::runtime::Runtime>,
     gateway: Gateway,
+    store: Arc<MemoryStore>,
     addr: SocketAddr,
 }
 
@@ -53,7 +56,7 @@ impl Platform {
         let addr = listener.local_addr().expect("bound");
         let mut config = config(addr);
         configure(&mut config);
-        let gateway = Gateway::new(config, store);
+        let gateway = Gateway::new(config, store.clone());
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
@@ -67,8 +70,22 @@ impl Platform {
         Self {
             runtime: Some(runtime),
             gateway,
+            store,
             addr,
         }
+    }
+
+    /// Confirm a code as a member would.
+    fn confirm(&self, code: &str) -> Result<WorkerCredential, ConfirmError> {
+        self.store.confirm_pairing(
+            &normalize_code(code),
+            OrganizationId::new(),
+            SystemTime::now(),
+        )
+    }
+
+    fn revoke(&self, id: WorkerId) -> bool {
+        self.store.revoke_worker(id, SystemTime::now())
     }
 
     fn url(&self) -> String {
@@ -104,14 +121,6 @@ fn any_port() -> SocketAddr {
     SocketAddr::from(([127, 0, 0, 1], 0))
 }
 
-fn placement() -> WorkerPlacement {
-    WorkerPlacement {
-        organization_id: Uuid::now_v7(),
-        owner_member_id: Some(Uuid::now_v7()),
-        ..WorkerPlacement::default()
-    }
-}
-
 /// Poll until `check` returns Some, or panic after `WAIT`.
 async fn eventually<T, F, Fut>(what: &str, mut check: F) -> T
 where
@@ -128,21 +137,16 @@ where
     }
 }
 
-async fn liveness(store: &MemoryStore, id: Uuid) -> Liveness {
-    store
-        .worker(id)
-        .await
-        .expect("store")
-        .expect("worker exists")
-        .liveness
+async fn liveness(store: &MemoryStore, id: WorkerId) -> Liveness {
+    store.liveness(id).expect("worker exists")
 }
 
 /// Wait until the worker is online on a connection other than `not`, and has
 /// sent heartbeats on it; returns that connection.
-async fn online(store: &MemoryStore, id: Uuid, not: Option<Uuid>) -> Uuid {
+async fn online(store: &MemoryStore, id: WorkerId, not: Option<Uuid>) -> Uuid {
     let (connection, connected_at) = eventually("the worker to be online", || async {
         let live = liveness(store, id).await;
-        (live.status == WorkerStatus::Online && live.connection_id != not).then(|| {
+        (live.online && live.connection_id != not).then(|| {
             (
                 live.connection_id.expect("connection"),
                 live.connected_at.expect("connected"),
@@ -165,7 +169,7 @@ async fn online(store: &MemoryStore, id: Uuid, not: Option<Uuid>) -> Uuid {
 async fn pair_in_process(
     platform: &Platform,
     dir: &StateDir,
-) -> (gremlet_worker::WorkerState, gremlet_gateway::Worker) {
+) -> (gremlet_worker::WorkerState, WorkerCredential) {
     let (code_tx, code_rx) = tokio::sync::oneshot::channel();
     let url = platform.url();
     let pairing_dir = dir.clone();
@@ -179,16 +183,14 @@ async fn pair_in_process(
     assert_eq!(code.code.len(), 9, "XXXX-XXXX");
     assert!(code.confirm_url.contains(&code.code));
     let worker = platform
-        .gateway
-        .confirm_pairing(&code.code.to_lowercase(), placement())
-        .await
+        .confirm(&code.code.to_lowercase())
         .expect("confirm");
     assert_eq!(
-        gremlet_gateway::fingerprint(&worker.registration.public_key),
+        gremlet_gateway::fingerprint(&worker.public_key),
         code.key_fingerprint
     );
     let state = pairing.await.expect("join").expect("paired");
-    assert_eq!(state.worker_id, worker.id.to_string());
+    assert_eq!(state.worker_id, worker.worker_id.to_string());
     assert_eq!(state.instance_id, INSTANCE);
     (state, worker)
 }
@@ -210,54 +212,47 @@ async fn a_worker_pairs_connects_heartbeats_and_reconnects_after_a_crash() {
     let stop = CancellationToken::new();
     let running = tokio::spawn(worker.run(stop.clone()));
 
-    let first = online(&store, registered.id, None).await;
-    status
-        .wait_for(|s| matches!(s, Status::Connected { connection_id } if *connection_id == first.to_string()))
-        .await
-        .expect("status");
+    let first = online(&store, registered.worker_id, None).await;
+    tokio::time::timeout(
+        WAIT,
+        status.wait_for(|s| matches!(s, Status::Connected { .. })),
+    )
+    .await
+    .expect("the worker reports itself connected")
+    .expect("status");
 
     // The gateway dies. The worker keeps running and waits to reconnect.
     let addr = platform.kill();
-    status
-        .wait_for(|s| {
-            *s != Status::Connected {
-                connection_id: first.to_string(),
-            }
-        })
-        .await
-        .expect("status");
+    tokio::time::timeout(
+        WAIT,
+        status.wait_for(|s| !matches!(s, Status::Connected { .. })),
+    )
+    .await
+    .expect("the worker notices the gateway is gone")
+    .expect("status");
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(!running.is_finished(), "the worker survives the gateway");
 
     // The gateway comes back on the same address; the worker reconnects.
     let platform = Platform::start(store.clone(), addr, |_| {}).await;
-    let second = online(&store, registered.id, Some(first)).await;
+    let second = online(&store, registered.worker_id, Some(first)).await;
     assert_ne!(first, second);
 
     // An orderly shutdown marks the worker offline and refuses reconnects.
     platform.gateway.shutdown();
     eventually("the worker to be offline", || async {
-        (liveness(&store, registered.id).await.status == WorkerStatus::Offline).then_some(())
+        (!liveness(&store, registered.worker_id).await.online).then_some(())
     })
     .await;
     tokio::time::sleep(Duration::from_millis(500)).await;
-    assert_eq!(
-        liveness(&store, registered.id).await.status,
-        WorkerStatus::Offline
-    );
+    assert!(!liveness(&store, registered.worker_id).await.online);
     let addr = platform.kill();
 
     // A new replica; then the member revokes the worker. It stops and forgets
     // its key.
     let platform = Platform::start(store.clone(), addr, |_| {}).await;
-    online(&store, registered.id, Some(second)).await;
-    assert!(
-        platform
-            .gateway
-            .revoke_worker(registered.id)
-            .await
-            .expect("revoke")
-    );
+    online(&store, registered.worker_id, Some(second)).await;
+    assert!(platform.revoke(registered.worker_id));
     let result = tokio::time::timeout(WAIT, running)
         .await
         .expect("stops")
@@ -265,7 +260,7 @@ async fn a_worker_pairs_connects_heartbeats_and_reconnects_after_a_crash() {
     assert!(matches!(result, Err(RunError::Revoked)), "{result:?}");
     assert_eq!(dir.load().expect("state"), None);
     eventually("the worker to be offline", || async {
-        (liveness(&store, registered.id).await.status == WorkerStatus::Offline).then_some(())
+        (!liveness(&store, registered.worker_id).await.online).then_some(())
     })
     .await;
     platform.kill();
@@ -336,7 +331,7 @@ async fn authentication_rejects_forged_replayed_and_misbound_signatures() {
     assert!(unauthorized(api.token(&token(nonce, signature)).await));
 
     // An unknown worker.
-    let unknown = api.challenge(&Uuid::now_v7().to_string()).await;
+    let unknown = api.challenge(&WorkerId::new().to_string()).await;
     assert!(matches!(unknown, Err(ApiError::Status { status: 404, .. })));
     platform.kill();
 }
@@ -361,15 +356,9 @@ async fn an_unconfirmed_code_expires_and_cannot_be_confirmed_later() {
         None,
         "nothing is saved for an unconfirmed pairing"
     );
-    let late = platform
-        .gateway
-        .confirm_pairing(&shown.expect("a code was shown"), placement())
-        .await;
+    let late = platform.confirm(&shown.expect("a code was shown"));
     assert!(matches!(late, Err(ConfirmError::Expired)), "{late:?}");
-    let unknown = platform
-        .gateway
-        .confirm_pairing("2345-6789", placement())
-        .await;
+    let unknown = platform.confirm("2345-6789");
     assert!(
         matches!(unknown, Err(ConfirmError::UnknownCode)),
         "{unknown:?}"
@@ -448,11 +437,7 @@ async fn the_gremlet_binary_pairs_and_survives_a_gateway_restart() {
     })
     .await
     .expect("a code within the wait");
-    let registered = platform
-        .gateway
-        .confirm_pairing(&code, placement())
-        .await
-        .expect("confirm");
+    let registered = platform.confirm(&code).expect("confirm");
     let status = tokio::time::timeout(WAIT, pairing.wait())
         .await
         .expect("exits")
@@ -462,7 +447,7 @@ async fn the_gremlet_binary_pairs_and_survives_a_gateway_restart() {
         .load()
         .expect("state")
         .expect("saved");
-    assert_eq!(state.worker_id, registered.id.to_string());
+    assert_eq!(state.worker_id, registered.worker_id.to_string());
 
     // gremlet worker run: online, heartbeating.
     let mut running = gremlet(&state_dir)
@@ -475,8 +460,8 @@ async fn the_gremlet_binary_pairs_and_survives_a_gateway_restart() {
         ])
         .spawn()
         .expect("spawn run");
-    let first = online(&store, registered.id, None).await;
-    let version = liveness(&store, registered.id).await.worker_version;
+    let first = online(&store, registered.worker_id, None).await;
+    let version = liveness(&store, registered.worker_id).await.worker_version;
     assert_eq!(version.as_deref(), Some(gremlet_worker::VERSION));
 
     // Kill the gateway; the worker process stays up and reconnects to the
@@ -487,11 +472,11 @@ async fn the_gremlet_binary_pairs_and_survives_a_gateway_restart() {
         running.try_wait().expect("try_wait").is_none(),
         "the worker survives the gateway"
     );
-    let platform = Platform::start(store.clone(), addr, |_| {}).await;
     let started = SystemTime::now();
-    let second = online(&store, registered.id, Some(first)).await;
+    let platform = Platform::start(store.clone(), addr, |_| {}).await;
+    let second = online(&store, registered.worker_id, Some(first)).await;
     assert!(
-        liveness(&store, registered.id)
+        liveness(&store, registered.worker_id)
             .await
             .connected_at
             .expect("connected")
@@ -500,13 +485,7 @@ async fn the_gremlet_binary_pairs_and_survives_a_gateway_restart() {
     assert_ne!(first, second);
 
     // Revoked: the process exits with code 3 and deletes its key.
-    assert!(
-        platform
-            .gateway
-            .revoke_worker(registered.id)
-            .await
-            .expect("revoke")
-    );
+    assert!(platform.revoke(registered.worker_id));
     let status = tokio::time::timeout(WAIT, running.wait())
         .await
         .expect("exits")

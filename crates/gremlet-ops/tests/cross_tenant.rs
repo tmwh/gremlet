@@ -14,7 +14,16 @@ use serde_json::{Value, json};
 use sqlx::AssertSqlSafe;
 use uuid::Uuid;
 
-const NOT_TENANT_DATA: &[&str] = &["_sqlx_migrations", "app_user", "client_session"];
+const NOT_TENANT_DATA: &[&str] = &[
+    "_sqlx_migrations",
+    "app_user",
+    "client_session",
+    "instance",
+    "worker_challenge",
+    "worker_key",
+    "worker_pairing",
+    "worker_token",
+];
 
 /// A fingerprint of every row an organization owns, read as that organization.
 async fn fingerprint(db: &Db, org_id: Uuid) -> Vec<(String, String)> {
@@ -85,8 +94,27 @@ async fn no_operation_reads_or_changes_another_organization() {
         .await
         .expect("bravo creates an issue");
 
+    test.open_worker_pairing("BRV23456", "bravo-host").await;
+    let bravo_worker = platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "worker_pairing.confirm",
+            json!({ "code": "brv2-3456" }),
+        )
+        .await
+        .expect("bravo pairs a worker");
+    // The code in worker_pairing.confirm's example, for alpha to confirm.
+    test.open_worker_pairing("K7Q4MXAB", "alpha-host").await;
+
     let mut markers = identifiers(&bravo.principal);
     markers.extend([
+        bravo_worker["id"].as_str().expect("id").to_owned(),
+        bravo_worker["key_fingerprint"]
+            .as_str()
+            .expect("fingerprint")
+            .to_owned(),
+        "bravo-host".to_owned(),
         bravo_issue["id"].as_str().expect("id").to_owned(),
         "Bravo's secret".to_owned(),
         "BRV".to_owned(),
@@ -130,6 +158,16 @@ async fn no_operation_reads_or_changes_another_organization() {
             .as_array()
             .is_some_and(|items| !items.is_empty()),
         "the listing is not empty, so the absence of bravo's issues means something"
+    );
+
+    let alpha_workers = platform
+        .call(alpha.principal.clone(), Via::Api, "worker.list", json!({}))
+        .await
+        .expect("worker.list");
+    assert_eq!(
+        alpha_workers["items"].as_array().map(Vec::len),
+        Some(1),
+        "alpha sees its own worker and not bravo's"
     );
 
     let switched = platform

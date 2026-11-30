@@ -11,6 +11,8 @@ use axum::routing::{get, post};
 use prost::Message;
 use uuid::Uuid;
 
+use gremlet_core::id::WorkerId;
+use gremlet_core::worker::{NewPairing, Registration, StoreError, WorkerCredential};
 use gremlet_proto::v1::{
     ChallengeRequest, ChallengeResponse, PairingState, PairingStatus, StartPairingRequest,
     StartPairingResponse, TokenRequest, TokenResponse,
@@ -18,7 +20,6 @@ use gremlet_proto::v1::{
 use gremlet_proto::{CONTENT_TYPE, auth_message, paths};
 
 use crate::credentials::{self, display_code, fingerprint, sha256};
-use crate::store::{NewPairing, Registration, StoreError};
 use crate::{Gateway, session};
 
 pub(crate) fn router(gateway: Gateway) -> Router {
@@ -61,6 +62,16 @@ impl From<StoreError> for Failure {
     }
 }
 
+const UNAUTHORIZED_TOKEN: Failure = Failure(
+    StatusCode::UNAUTHORIZED,
+    "missing, expired, or unknown access token",
+);
+const UNAUTHORIZED_SIGNATURE: Failure = Failure(
+    StatusCode::UNAUTHORIZED,
+    "the challenge or signature is invalid",
+);
+const NO_PAIRING: Failure = Failure(StatusCode::NOT_FOUND, "no such pairing");
+
 fn decode<T: Message + Default>(body: Bytes) -> Result<T, Failure> {
     T::decode(body).map_err(|_| Failure(StatusCode::BAD_REQUEST, "malformed protobuf body"))
 }
@@ -96,12 +107,40 @@ fn public_key(bytes: &[u8]) -> Result<[u8; 32], Failure> {
         ))
 }
 
-fn worker_id(id: &str) -> Result<Uuid, Failure> {
-    Uuid::parse_str(id).map_err(|_| Failure(StatusCode::BAD_REQUEST, "malformed worker id"))
+fn worker_id(id: &str) -> Result<WorkerId, Failure> {
+    id.parse()
+        .map_err(|_| Failure(StatusCode::BAD_REQUEST, "malformed worker id"))
+}
+
+/// A worker's credential, refused when it is unknown or revoked.
+async fn live_credential(gateway: &Gateway, id: WorkerId) -> Result<WorkerCredential, Failure> {
+    let credential = gateway
+        .store()
+        .credential(id)
+        .await?
+        .ok_or(Failure(StatusCode::NOT_FOUND, "no such worker"))?;
+    if credential.revoked_at.is_some() {
+        return Err(Failure(StatusCode::FORBIDDEN, "the worker was revoked"));
+    }
+    Ok(credential)
+}
+
+/// The origin members open: the configured one, or the one this request came to.
+fn public_url(gateway: &Gateway, headers: &HeaderMap) -> String {
+    if let Some(url) = &gateway.config().public_url {
+        return url.clone();
+    }
+    let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
+    let scheme = header("x-forwarded-proto").unwrap_or("http");
+    let host = header("x-forwarded-host")
+        .or_else(|| header(header::HOST.as_str()))
+        .unwrap_or("localhost");
+    format!("{scheme}://{host}")
 }
 
 async fn start_pairing(
     State(gateway): State<Gateway>,
+    headers: HeaderMap,
     body: Bytes,
 ) -> Result<Proto<StartPairingResponse>, Failure> {
     let request: StartPairingRequest = decode(body)?;
@@ -139,7 +178,10 @@ async fn start_pairing(
     tracing::info!(pairing_id = %id, hostname = %registration.hostname, "pairing started");
     Ok(Proto(StartPairingResponse {
         pairing_id: id.to_string(),
-        confirm_url: format!("{}/workers/pair?code={code}", config.public_url),
+        confirm_url: format!(
+            "{}/workers/pair?code={code}",
+            public_url(&gateway, &headers)
+        ),
         code,
         expires_at: Some(expires_at.into()),
         poll_secret,
@@ -152,8 +194,7 @@ async fn poll_pairing(
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Result<Proto<PairingStatus>, Failure> {
-    let not_found = Failure(StatusCode::NOT_FOUND, "no such pairing");
-    let id = Uuid::parse_str(&id).map_err(|_| Failure(StatusCode::NOT_FOUND, "no such pairing"))?;
+    let id = Uuid::parse_str(&id).map_err(|_| NO_PAIRING)?;
     let secret =
         bearer(&headers).ok_or(Failure(StatusCode::UNAUTHORIZED, "missing poll secret"))?;
     let secret_hash = sha256(secret.as_bytes());
@@ -162,7 +203,7 @@ async fn poll_pairing(
     loop {
         let pairing = gateway.store().pairing(id).await?;
         let Some(pairing) = pairing.filter(|p| p.pairing.poll_secret_hash == secret_hash) else {
-            return Err(not_found);
+            return Err(NO_PAIRING);
         };
         let status = |state: PairingState| PairingStatus {
             state: state.into(),
@@ -193,14 +234,7 @@ async fn challenge(
 ) -> Result<Proto<ChallengeResponse>, Failure> {
     let request: ChallengeRequest = decode(body)?;
     let id = worker_id(&request.worker_id)?;
-    let worker = gateway
-        .store()
-        .worker(id)
-        .await?
-        .ok_or(Failure(StatusCode::NOT_FOUND, "no such worker"))?;
-    if worker.revoked_at.is_some() {
-        return Err(Failure(StatusCode::FORBIDDEN, "the worker was revoked"));
-    }
+    live_credential(&gateway, id).await?;
     let nonce = credentials::random::<32>();
     let expires_at = SystemTime::now() + gateway.config().challenge_ttl;
     gateway
@@ -219,36 +253,23 @@ async fn token(
 ) -> Result<Proto<TokenResponse>, Failure> {
     let request: TokenRequest = decode(body)?;
     let id = worker_id(&request.worker_id)?;
-    let unauthorized = Failure(
-        StatusCode::UNAUTHORIZED,
-        "the challenge or signature is invalid",
-    );
-    let nonce: [u8; 32] = request.nonce.as_slice().try_into().map_err(|_| {
-        Failure(
-            StatusCode::UNAUTHORIZED,
-            "the challenge or signature is invalid",
-        )
-    })?;
-    let now = SystemTime::now();
-    if !gateway.store().take_challenge(id, nonce, now).await? {
-        return Err(unauthorized);
-    }
-    let worker = gateway
+    let nonce: [u8; 32] = request
+        .nonce
+        .as_slice()
+        .try_into()
+        .map_err(|_| UNAUTHORIZED_SIGNATURE)?;
+    if !gateway
         .store()
-        .worker(id)
+        .take_challenge(id, nonce, SystemTime::now())
         .await?
-        .ok_or(Failure(StatusCode::NOT_FOUND, "no such worker"))?;
-    if worker.revoked_at.is_some() {
-        return Err(Failure(StatusCode::FORBIDDEN, "the worker was revoked"));
+    {
+        return Err(UNAUTHORIZED_SIGNATURE);
     }
+    let credential = live_credential(&gateway, id).await?;
     let message = auth_message(&gateway.config().instance_id, &nonce);
-    if !credentials::verify(
-        &worker.registration.public_key,
-        &message,
-        &request.signature,
-    ) {
+    if !credentials::verify(&credential.public_key, &message, &request.signature) {
         tracing::warn!(worker_id = %id, "rejected an authentication signature");
-        return Err(unauthorized);
+        return Err(UNAUTHORIZED_SIGNATURE);
     }
     let (access_token, expires_at) = mint_token(&gateway, id).await?;
     Ok(Proto(TokenResponse {
@@ -260,7 +281,7 @@ async fn token(
 /// A new access token for a worker, stored by its hash.
 pub(crate) async fn mint_token(
     gateway: &Gateway,
-    worker_id: Uuid,
+    worker_id: WorkerId,
 ) -> Result<(String, SystemTime), StoreError> {
     let token = credentials::new_secret("gwt_");
     let expires_at = SystemTime::now() + gateway.config().token_ttl;
@@ -282,32 +303,18 @@ async fn connect(
             "this gateway is shutting down",
         ));
     }
-    let unauthorized = Failure(
-        StatusCode::UNAUTHORIZED,
-        "missing, expired, or unknown access token",
-    );
-    let token = bearer(&headers).ok_or(Failure(
-        StatusCode::UNAUTHORIZED,
-        "missing, expired, or unknown access token",
-    ))?;
+    let token = bearer(&headers).ok_or(UNAUTHORIZED_TOKEN)?;
     let Some((worker_id, token_expires_at)) = gateway
         .store()
         .token(sha256(token.as_bytes()), SystemTime::now())
         .await?
     else {
-        return Err(unauthorized);
+        return Err(UNAUTHORIZED_TOKEN);
     };
-    let revoked = gateway
-        .store()
-        .worker(worker_id)
-        .await?
-        .is_none_or(|worker| worker.revoked_at.is_some());
-    if revoked {
-        return Err(Failure(StatusCode::FORBIDDEN, "the worker was revoked"));
-    }
+    let credential = live_credential(&gateway, worker_id).await?;
     let max = usize::try_from(gateway.config().max_frame_bytes).unwrap_or(usize::MAX);
     Ok(upgrade
         .max_message_size(max)
         .max_frame_size(max)
-        .on_upgrade(move |socket| session::run(gateway, worker_id, token_expires_at, socket)))
+        .on_upgrade(move |socket| session::run(gateway, credential, token_expires_at, socket)))
 }

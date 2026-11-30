@@ -5,6 +5,7 @@ use std::sync::Arc;
 use gremlet_core::id::{MemberId, OrganizationId, UserId};
 use gremlet_core::model::Role;
 use gremlet_core::principal::Principal;
+use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::testing::TestDatabase;
 use time::{Duration, OffsetDateTime};
 
@@ -81,6 +82,33 @@ impl TestPlatform {
             },
             token: session.token,
         }
+    }
+
+    /// A machine waiting for a member to confirm `code` (eight characters, no
+    /// separator), as the gateway stores it. The public key is derived from the
+    /// code, so each code is a different machine.
+    pub async fn open_worker_pairing(&self, code: &str, hostname: &str) {
+        let mut public_key = [7; 32];
+        public_key[..code.len()].copy_from_slice(code.as_bytes());
+        let now = std::time::SystemTime::now();
+        self.platform
+            .db()
+            .create_pairing(NewPairing {
+                id: uuid_v7(),
+                code: code.to_owned(),
+                poll_secret_hash: [1; 32],
+                registration: Registration {
+                    public_key,
+                    hostname: hostname.to_owned(),
+                    os: "linux".to_owned(),
+                    arch: "x86_64".to_owned(),
+                    worker_version: "0.0.0".to_owned(),
+                },
+                created_at: now,
+                expires_at: now + std::time::Duration::from_secs(600),
+            })
+            .await
+            .expect("a pairing is stored");
     }
 
     pub fn database(&self) -> &gremlet_db::Db {

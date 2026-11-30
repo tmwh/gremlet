@@ -105,6 +105,8 @@ async fn the_generated_routes_serve_the_operations() {
     let organization = send(&app, Method::GET, "/v1/organization", auth, None).await;
     assert_eq!(organization.json()["slug"], "alpha");
 
+    // The machine whose code worker_pairing.confirm's example confirms.
+    test.open_worker_pairing("K7Q4MXAB", "example-host").await;
     let registry = gremlet_ops::Registry::standard();
     for def in registry.definitions().filter(|def| def.exposure.api) {
         let example: Value = serde_json::from_str(def.example).expect("example");

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE worker_pairing SET worker_id = $1, confirmed_at = now() WHERE id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "950664d8cc1fee3c2cc6fd938e56b54fa7cdaf6610e0f8bdb5cf814fca130666"
+}

@@ -113,12 +113,15 @@ impl HttpBinding {
 pub enum Capability {
     /// Read and write the issues and comments the team can see.
     Issues,
+    /// See and add the machines that run the organization's agents.
+    Workers,
 }
 
 impl Capability {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Issues => "issues",
+            Self::Workers => "workers",
         }
     }
 }

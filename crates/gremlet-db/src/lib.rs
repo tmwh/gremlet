@@ -12,10 +12,9 @@ mod registry;
 mod system;
 #[cfg(feature = "testing")]
 pub mod testing;
+mod worker;
 
 use std::time::Duration;
-
-use gremlet_core as _;
 
 use sqlx::migrate::Migrator;
 use sqlx::postgres::PgPoolOptions;
@@ -28,6 +27,7 @@ pub use registry::{AuditLink, NewAuditEvent, NewChangeEvent, audit_hash};
 pub use sqlx::Error;
 pub use sqlx::migrate::MigrateError;
 pub use system::System;
+pub use worker::{PairingConfirmation, WorkerPlacement, WorkerRow};
 
 /// The embedded migrations. Versions are the UTC timestamp of creation
 /// (`sqlx migrate add -r <name>` in this crate), each with an `up` and a `down`.

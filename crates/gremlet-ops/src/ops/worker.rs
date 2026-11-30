@@ -1,0 +1,305 @@
+use std::collections::BTreeMap;
+
+use base64::Engine;
+use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE_NO_PAD};
+use gremlet_core::id::{MemberId, WorkerId};
+use gremlet_core::model::{Role, WorkerStatus};
+use gremlet_core::principal::Principal;
+use gremlet_core::timestamp::Timestamp;
+use gremlet_core::{Error, Result};
+use gremlet_db::{PairingConfirmation, WorkerPlacement, WorkerRow};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use crate::operation::{
+    Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
+    OperationDef,
+};
+use crate::platform::internal;
+
+const LIST_DEFAULT_LIMIT: u32 = 50;
+const LIST_MAX_LIMIT: u32 = 200;
+const MAX_LABELS: usize = 20;
+
+/// Members confirm pairings through the API and the CLI. Teams never pair
+/// machines, so the operation is not in the MCP toolsets.
+const MEMBERS_ONLY: Exposure = Exposure {
+    api: true,
+    mcp_remote: false,
+    mcp_injected: false,
+    cli: true,
+};
+
+/// A machine that runs agents for the organization.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct Worker {
+    /// The worker's identifier.
+    pub id: WorkerId,
+    /// The machine's host name, as it reported at pairing.
+    pub hostname: String,
+    /// The operating system: `macos`, `linux`, or `windows`.
+    pub os: String,
+    /// The CPU architecture: `aarch64` or `x86_64`.
+    pub arch: String,
+    /// The member a personal worker belongs to. Null for a worker of the whole organization.
+    pub owner_member_id: Option<MemberId>,
+    /// The pool the worker is in, if any.
+    pub pool: Option<String>,
+    /// Operator labels.
+    pub labels: BTreeMap<String, String>,
+    /// The SHA-256 fingerprint of the worker's public key, as the machine showed it at pairing.
+    pub key_fingerprint: String,
+    /// Whether the worker is connected.
+    pub status: WorkerStatus,
+    /// The worker program's version at its last connection.
+    pub worker_version: Option<String>,
+    /// The member who confirmed the pairing.
+    pub created_by_member_id: Option<MemberId>,
+    /// When the worker was paired.
+    pub created_at: Timestamp,
+    /// When the current or last connection started.
+    pub connected_at: Option<Timestamp>,
+    /// When the worker was last heard from.
+    pub last_seen_at: Option<Timestamp>,
+    /// When the worker was revoked.
+    pub revoked_at: Option<Timestamp>,
+}
+
+impl Worker {
+    fn from_row(row: WorkerRow) -> Result<Self> {
+        let status = if row.revoked_at.is_some() {
+            WorkerStatus::Revoked
+        } else {
+            row.status.parse().map_err(internal)?
+        };
+        Ok(Self {
+            id: WorkerId::from_uuid(row.id),
+            hostname: row.hostname,
+            os: row.os,
+            arch: row.arch,
+            owner_member_id: row.owner_member_id.map(MemberId::from_uuid),
+            pool: row.pool,
+            labels: serde_json::from_value(row.labels).map_err(internal)?,
+            key_fingerprint: format!(
+                "SHA256:{}",
+                STANDARD_NO_PAD.encode(Sha256::digest(&row.public_key))
+            ),
+            status,
+            worker_version: row.worker_version,
+            created_by_member_id: row.created_by_member_id.map(MemberId::from_uuid),
+            created_at: row.created_at.into(),
+            connected_at: row.connected_at.map(Into::into),
+            last_seen_at: row.last_seen_at.map(Into::into),
+            revoked_at: row.revoked_at.map(Into::into),
+        })
+    }
+}
+
+/// Who a newly paired worker belongs to.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkerOwner {
+    /// The confirming member: a personal worker that runs only their work.
+    #[default]
+    Me,
+    /// The whole organization. Owners and admins only.
+    Organization,
+}
+
+/// A pairing code shown by a machine, and where the machine goes.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPairingConfirmInput {
+    /// The code the machine printed, such as `K7Q4-MXAB`. Case and separators do not matter.
+    pub code: String,
+    /// Who the worker belongs to. Defaults to `me`.
+    pub owner: Option<WorkerOwner>,
+    /// The pool to put the worker in.
+    pub pool: Option<String>,
+    /// Operator labels, at most 20.
+    pub labels: Option<BTreeMap<String, String>>,
+}
+
+pub struct WorkerPairingConfirm;
+
+impl Operation for WorkerPairingConfirm {
+    type Input = WorkerPairingConfirmInput;
+    type Output = Worker;
+
+    const DEF: OperationDef = OperationDef {
+        name: "worker_pairing.confirm",
+        summary: "Confirm a worker pairing code",
+        description: "Registers the machine that is showing this pairing code as a worker of the current \
+            organization, and returns the worker. Check that the host name and key fingerprint in the \
+            result are the machine in front of you: the code lets that machine run the organization's \
+            agents. On a personal computer, agents run as its user and are not confined to their \
+            workspaces. A code is valid for ten minutes and once.",
+        http: HttpBinding::post("/v1/worker-pairings/confirm").created(),
+        capability: Capability::Workers,
+        effect: Effect::Write,
+        exposure: MEMBERS_ONLY,
+        example: r#"{"code": "K7Q4-MXAB", "labels": {"location": "office"}}"#,
+    };
+
+    async fn authorize(cx: &mut Cx, input: &Self::Input) -> Result<Decision> {
+        let Principal::Member { role, .. } = cx.principal();
+        if input.owner.unwrap_or_default() == WorkerOwner::Organization
+            && !matches!(role, Role::Owner | Role::Admin)
+        {
+            return Ok(Decision::Deny(
+                "only owners and admins add workers for the whole organization".to_owned(),
+            ));
+        }
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let code: String = input
+            .code
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .map(|c| c.to_ascii_uppercase())
+            .collect();
+        if code.len() != 8 {
+            return Err(Error::invalid_input(
+                "code must be the eight characters the worker printed",
+            ));
+        }
+        let pool = input.pool.as_deref().map(str::trim);
+        if pool.is_some_and(|pool| pool.is_empty() || pool.chars().count() > 100) {
+            return Err(Error::invalid_input("pool must be 1 to 100 characters"));
+        }
+        let labels = input.labels.unwrap_or_default();
+        if labels.len() > MAX_LABELS
+            || labels
+                .iter()
+                .any(|(key, value)| key.is_empty() || key.len() > 63 || value.len() > 255)
+        {
+            return Err(Error::invalid_input(format!(
+                "labels: at most {MAX_LABELS}, keys 1 to 63 bytes, values up to 255 bytes"
+            )));
+        }
+        let Principal::Member { member_id, .. } = *cx.principal();
+        let owner = match input.owner.unwrap_or_default() {
+            WorkerOwner::Me => Some(member_id.uuid()),
+            WorkerOwner::Organization => None,
+        };
+        let labels = serde_json::to_value(&labels).map_err(internal)?;
+        let confirmation = cx
+            .tenant()
+            .confirm_worker_pairing(
+                &code,
+                WorkerId::new().uuid(),
+                &WorkerPlacement {
+                    owner_member_id: owner,
+                    pool,
+                    labels: &labels,
+                    created_by_member_id: Some(member_id.uuid()),
+                },
+            )
+            .await
+            .map_err(internal)?;
+        let row = match confirmation {
+            PairingConfirmation::Confirmed(row) => *row,
+            PairingConfirmation::UnknownCode => {
+                return Err(Error::not_found("no open pairing has this code"));
+            }
+            PairingConfirmation::Expired => {
+                return Err(Error::invalid_input(
+                    "the pairing code expired; start the pairing again on the machine",
+                ));
+            }
+        };
+        let worker = Worker::from_row(row)?;
+        let label = format!("{} {}", worker.id, worker.hostname);
+        cx.changed(Change::new(
+            "worker",
+            worker.id.uuid(),
+            ChangeKind::Created,
+            label,
+            &worker,
+        )?);
+        Ok(worker)
+    }
+}
+
+/// Which workers to list.
+#[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerListInput {
+    /// How many workers to return, 1 to 200. Defaults to 50.
+    #[schemars(range(min = 1, max = 200))]
+    pub limit: Option<u32>,
+    /// The `next_cursor` of the previous page.
+    pub cursor: Option<String>,
+}
+
+/// One page of workers, newest first.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct WorkerPage {
+    /// The workers on this page.
+    pub items: Vec<Worker>,
+    /// Pass as `cursor` to get the next page. Null on the last page.
+    pub next_cursor: Option<String>,
+}
+
+pub struct WorkerList;
+
+impl Operation for WorkerList {
+    type Input = WorkerListInput;
+    type Output = WorkerPage;
+
+    const DEF: OperationDef = OperationDef {
+        name: "worker.list",
+        summary: "List workers",
+        description: "Lists the workers of the current organization, newest first, with whether each is \
+            online and when it was last heard from. Pages with next_cursor.",
+        http: HttpBinding::get("/v1/workers"),
+        capability: Capability::Workers,
+        effect: Effect::Read,
+        exposure: Exposure::ALL,
+        example: r#"{"limit": 20}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let limit = input.limit.unwrap_or(LIST_DEFAULT_LIMIT);
+        if !(1..=LIST_MAX_LIMIT).contains(&limit) {
+            return Err(Error::invalid_input(format!(
+                "limit must be 1 to {LIST_MAX_LIMIT}"
+            )));
+        }
+        let before = input.cursor.as_deref().map(decode_cursor).transpose()?;
+        let mut rows = cx
+            .tenant()
+            .list_workers(before.map(WorkerId::uuid), i64::from(limit) + 1)
+            .await
+            .map_err(internal)?;
+        let more = rows.len() > limit as usize;
+        rows.truncate(limit as usize);
+        let next_cursor = rows
+            .last()
+            .filter(|_| more)
+            .map(|row| URL_SAFE_NO_PAD.encode(WorkerId::from_uuid(row.id).to_string()));
+        Ok(WorkerPage {
+            items: rows
+                .into_iter()
+                .map(Worker::from_row)
+                .collect::<Result<_>>()?,
+            next_cursor,
+        })
+    }
+}
+
+fn decode_cursor(cursor: &str) -> Result<WorkerId> {
+    URL_SAFE_NO_PAD
+        .decode(cursor)
+        .ok()
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .and_then(|text| text.parse().ok())
+        .ok_or_else(|| Error::invalid_input("cursor is not one this API returned"))
+}

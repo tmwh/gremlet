@@ -1,0 +1,186 @@
+//! Worker registration, authentication, and liveness (architecture sections 4.2
+//! and 4.6): what the gateway persists, and the store it persists it through.
+//!
+//! Pairings, worker keys, nonces, and access tokens are instance-level, like
+//! sessions: the gateway reads them before it knows a worker's organization.
+//! A worker's description and liveness belong to its organization.
+
+use std::time::SystemTime;
+
+use async_trait::async_trait;
+use uuid::Uuid;
+
+use crate::id::{OrganizationId, WorkerId};
+
+/// A storage failure.
+#[derive(Debug, thiserror::Error)]
+pub enum StoreError {
+    /// An unexpired, unconfirmed pairing already uses this code; draw another.
+    #[error("an open pairing already uses this code")]
+    CodeTaken,
+    /// The backend failed.
+    #[error("worker store: {0}")]
+    Backend(String),
+}
+
+/// What a machine says about itself when it registers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Registration {
+    /// The Ed25519 public key; the private half never leaves the machine.
+    pub public_key: [u8; 32],
+    /// The machine's host name.
+    pub hostname: String,
+    /// "macos", "linux", or "windows".
+    pub os: String,
+    /// "aarch64" or "x86_64".
+    pub arch: String,
+    /// The worker binary's version.
+    pub worker_version: String,
+}
+
+/// A pairing to create.
+#[derive(Clone, Debug)]
+pub struct NewPairing {
+    /// The pairing's id.
+    pub id: Uuid,
+    /// The code without separators, eight characters.
+    pub code: String,
+    /// SHA-256 of the secret the worker polls with.
+    pub poll_secret_hash: [u8; 32],
+    /// The machine asking to be paired.
+    pub registration: Registration,
+    /// When the pairing started.
+    pub created_at: SystemTime,
+    /// When the code stops being accepted.
+    pub expires_at: SystemTime,
+}
+
+/// A pairing as stored.
+#[derive(Clone, Debug)]
+pub struct Pairing {
+    /// The pairing as it was created.
+    pub pairing: NewPairing,
+    /// Set once a member confirmed the code.
+    pub confirmed: Option<ConfirmedPairing>,
+}
+
+/// The outcome of a confirmed pairing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ConfirmedPairing {
+    /// The worker the pairing created.
+    pub worker_id: WorkerId,
+    /// The organization it belongs to.
+    pub organization_id: OrganizationId,
+}
+
+/// What the gateway needs to authenticate a worker.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorkerCredential {
+    /// The worker.
+    pub worker_id: WorkerId,
+    /// Its organization.
+    pub organization_id: OrganizationId,
+    /// Its Ed25519 public key.
+    pub public_key: [u8; 32],
+    /// Set when it was revoked; a revoked worker is never accepted again.
+    pub revoked_at: Option<SystemTime>,
+}
+
+/// A new connection of a worker.
+#[derive(Clone, Debug)]
+pub struct Connection {
+    /// The connection's id.
+    pub connection_id: Uuid,
+    /// The gateway replica that holds it.
+    pub gateway_replica: String,
+    /// When it was established.
+    pub at: SystemTime,
+    /// The worker binary's version, from Hello.
+    pub worker_version: String,
+}
+
+/// What a heartbeat learns about the connection it arrived on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Presence {
+    /// This connection is the worker's current one.
+    Current,
+    /// A newer connection of the same worker took over.
+    Replaced,
+    /// The worker was revoked.
+    Revoked,
+    /// The worker does not exist.
+    Unknown,
+}
+
+/// Persistence for pairing, authentication, and liveness. Confirming a
+/// pairing and revoking a worker are operations of the registry, not of this
+/// store.
+#[async_trait]
+pub trait WorkerStore: Send + Sync + 'static {
+    /// Store a new pairing. Fails with [`StoreError::CodeTaken`] when an open
+    /// pairing already uses the code.
+    async fn create_pairing(&self, pairing: NewPairing) -> Result<(), StoreError>;
+
+    /// A pairing by id.
+    async fn pairing(&self, id: Uuid) -> Result<Option<Pairing>, StoreError>;
+
+    /// A worker's credential, before its organization is known.
+    async fn credential(&self, worker_id: WorkerId)
+    -> Result<Option<WorkerCredential>, StoreError>;
+
+    /// Store a single-use authentication nonce.
+    async fn create_challenge(
+        &self,
+        worker_id: WorkerId,
+        nonce: [u8; 32],
+        expires_at: SystemTime,
+    ) -> Result<(), StoreError>;
+
+    /// Consume a nonce. True when it existed for this worker and had not
+    /// expired; it can never be consumed again either way.
+    async fn take_challenge(
+        &self,
+        worker_id: WorkerId,
+        nonce: [u8; 32],
+        now: SystemTime,
+    ) -> Result<bool, StoreError>;
+
+    /// Store an access token by its SHA-256.
+    async fn create_token(
+        &self,
+        token_hash: [u8; 32],
+        worker_id: WorkerId,
+        expires_at: SystemTime,
+    ) -> Result<(), StoreError>;
+
+    /// The worker an unexpired access token belongs to, and when it expires.
+    async fn token(
+        &self,
+        token_hash: [u8; 32],
+        now: SystemTime,
+    ) -> Result<Option<(WorkerId, SystemTime)>, StoreError>;
+
+    /// Record a new connection: the worker is online on it.
+    async fn connected(
+        &self,
+        worker: &WorkerCredential,
+        connection: Connection,
+    ) -> Result<(), StoreError>;
+
+    /// Record that a worker was heard from on a connection.
+    async fn heartbeat(
+        &self,
+        worker: &WorkerCredential,
+        connection_id: Uuid,
+        now: SystemTime,
+    ) -> Result<Presence, StoreError>;
+
+    /// Record that a connection ended. Does nothing when the worker has
+    /// connected again since.
+    async fn disconnected(
+        &self,
+        worker: &WorkerCredential,
+        connection_id: Uuid,
+        now: SystemTime,
+    ) -> Result<(), StoreError>;
+}

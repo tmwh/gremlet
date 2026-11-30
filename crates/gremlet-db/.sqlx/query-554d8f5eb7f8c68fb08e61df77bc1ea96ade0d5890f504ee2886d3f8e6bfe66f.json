@@ -1,0 +1,148 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                p.code, p.poll_secret_hash, p.public_key, p.hostname, p.os, p.arch,\n                p.worker_version, p.created_at, p.expires_at, p.worker_id,\n                k.org_id AS \"org_id?\"\n            FROM worker_pairing p\n            LEFT JOIN worker_key k ON k.worker_id = p.worker_id\n            WHERE p.id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "worker_pairing",
+            "name": "code"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "poll_secret_hash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "worker_pairing",
+            "name": "poll_secret_hash"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "public_key",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "worker_pairing",
+            "name": "public_key"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "hostname",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "worker_pairing",
+            "name": "hostname"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "os",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "worker_pairing",
+            "name": "os"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "arch",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "worker_pairing",
+            "name": "arch"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "worker_version",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "worker_pairing",
+            "name": "worker_version"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "worker_pairing",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "expires_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "worker_pairing",
+            "name": "expires_at"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "worker_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "worker_pairing",
+            "name": "worker_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "org_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "worker_key",
+            "name": "org_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "554d8f5eb7f8c68fb08e61df77bc1ea96ade0d5890f504ee2886d3f8e6bfe66f"
+}

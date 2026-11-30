@@ -120,6 +120,8 @@ impl Registry {
             .with::<crate::ops::OrganizationGet>()
             .with::<crate::ops::IssueCreate>()
             .with::<crate::ops::IssueList>()
+            .with::<crate::ops::WorkerPairingConfirm>()
+            .with::<crate::ops::WorkerList>()
     }
 
     /// Adds an operation. Panics on a duplicate name, which is a programming error.

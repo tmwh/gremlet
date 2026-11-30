@@ -102,6 +102,18 @@ vocabulary!(
 );
 
 vocabulary!(
+    /// Whether a worker can take work (architecture section 4.6).
+    WorkerStatus, "worker status" {
+        /// Connected to the platform.
+        Online => "online",
+        /// Not connected: never connected, disconnected, or silent for too long.
+        Offline => "offline",
+        /// Revoked: never accepted again.
+        Revoked => "revoked",
+    }
+);
+
+vocabulary!(
     /// The surface a call arrived through, recorded in the audit log.
     Via, "surface" {
         /// The web app or another first-party client.

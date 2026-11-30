@@ -16,7 +16,6 @@ use tracing_subscriber::EnvFilter;
 
 use crate::config::{Config, LogFormat, Role};
 
-use gremlet_gateway as _;
 use gremlet_integrations as _;
 use gremlet_orchestrator as _;
 
@@ -72,8 +71,17 @@ async fn run(config: Config) -> anyhow::Result<()> {
     for role in &config.roles.0 {
         match role {
             Role::Api => app = app.merge(gremlet_api::router(platform.clone())),
-            // The worker WebSocket (/worker/v1) mounts here with gremlet-gateway (M0 B6).
-            Role::Gateway => {}
+            Role::Gateway => {
+                let instance_id = platform.instance_id().await?;
+                let config = gremlet_gateway::GatewayConfig::new(instance_id.to_string(), None);
+                let gateway = gremlet_gateway::Gateway::new(config, platform.worker_store());
+                app = app.merge(gateway.router());
+                // Workers get going_away and are marked offline before the process exits.
+                tokio::spawn(async move {
+                    shutdown().await;
+                    gateway.shutdown();
+                });
+            }
             // The reconcilers start here with gremlet-orchestrator (M1).
             Role::Orchestrator => {}
         }
