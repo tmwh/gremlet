@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT k.revoked_at, w.connection_id\n            FROM worker w\n            JOIN worker_key k ON k.worker_id = w.id\n            WHERE w.id = $1\n            FOR UPDATE OF w\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "revoked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "worker_key",
+            "name": "revoked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "connection_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "connection_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "f62b43b660949b5491ffbf8aad95ab0da608fa9c1b899f6185d5947d9425e650"
+}

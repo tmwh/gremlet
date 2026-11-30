@@ -8,7 +8,8 @@ use std::time::SystemTime;
 
 use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::{
-    Db, NewAuditEvent, NewChangeEvent, NewIssue, PairingConfirmation, WorkerPlacement,
+    Db, NewAuditEvent, NewChangeEvent, NewEnrollmentToken, NewIssue, PairingConfirmation,
+    WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{Duration, OffsetDateTime};
@@ -126,6 +127,19 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         .await
         .expect("worker");
     assert!(matches!(confirmed, PairingConfirmation::Confirmed(_)));
+    tenant
+        .create_enrollment_token(&NewEnrollmentToken {
+            id: Uuid::now_v7(),
+            token_hash: &[prefix.as_bytes()[0]; 32],
+            description: "seed",
+            pool: None,
+            labels: &serde_json::json!({}),
+            max_uses: 1,
+            expires_at: OffsetDateTime::now_utc() + Duration::hours(1),
+            created_by_member_id: Some(org.member_id),
+        })
+        .await
+        .expect("enrollment token");
     let issue = tenant
         .insert_issue(&NewIssue {
             id: Uuid::now_v7(),

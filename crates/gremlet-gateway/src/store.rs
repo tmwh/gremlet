@@ -10,9 +10,10 @@ use async_trait::async_trait;
 use uuid::Uuid;
 
 use gremlet_core::id::{OrganizationId, WorkerId};
+use gremlet_core::model::WorkerAvailability;
 use gremlet_core::worker::{
-    ConfirmedPairing, Connection, NewPairing, Pairing, Presence, StoreError, WorkerCredential,
-    WorkerStore,
+    ConfirmedPairing, Connection, Enrollment, NewPairing, Pairing, Presence, Registration,
+    StoreError, WorkerCredential, WorkerStore,
 };
 
 /// Why a pairing code could not be confirmed.
@@ -39,6 +40,18 @@ pub struct Liveness {
     pub last_seen_at: Option<SystemTime>,
     /// The worker binary's version at the last connection.
     pub worker_version: Option<String>,
+    /// Whether the worker takes new runs, as it last said.
+    pub availability: Option<WorkerAvailability>,
+}
+
+/// An enrollment token in a [`MemoryStore`].
+#[derive(Clone, Debug)]
+struct EnrollmentToken {
+    organization_id: OrganizationId,
+    max_uses: u32,
+    uses: u32,
+    expires_at: SystemTime,
+    revoked: bool,
 }
 
 /// A [`WorkerStore`] in memory. Shared between gateway instances, it plays the
@@ -55,6 +68,7 @@ struct MemoryState {
     liveness: HashMap<WorkerId, Liveness>,
     challenges: HashMap<(WorkerId, [u8; 32]), SystemTime>,
     tokens: HashMap<[u8; 32], (WorkerId, SystemTime)>,
+    enrollment_tokens: HashMap<[u8; 32], EnrollmentToken>,
 }
 
 impl MemoryStore {
@@ -115,6 +129,40 @@ impl MemoryStore {
         true
     }
 
+    /// Create an enrollment token for `organization_id`, stored by its SHA-256,
+    /// as the member-facing operation does on Postgres. Returns the token.
+    pub fn add_enrollment_token(
+        &self,
+        organization_id: OrganizationId,
+        max_uses: u32,
+        expires_at: SystemTime,
+    ) -> String {
+        let token = gremlet_core::worker::enrollment_token(
+            organization_id,
+            &crate::credentials::new_secret(""),
+        );
+        self.state().enrollment_tokens.insert(
+            crate::credentials::sha256(token.as_bytes()),
+            EnrollmentToken {
+                organization_id,
+                max_uses,
+                uses: 0,
+                expires_at,
+                revoked: false,
+            },
+        );
+        token
+    }
+
+    /// Revoke an enrollment token. False when it does not exist.
+    pub fn revoke_enrollment_token(&self, token: &str) -> bool {
+        self.state()
+            .enrollment_tokens
+            .get_mut(&crate::credentials::sha256(token.as_bytes()))
+            .map(|token| token.revoked = true)
+            .is_some()
+    }
+
     /// A worker's connection state.
     pub fn liveness(&self, id: WorkerId) -> Option<Liveness> {
         self.state().liveness.get(&id).cloned()
@@ -150,6 +198,47 @@ impl WorkerStore for MemoryStore {
 
     async fn pairing(&self, id: Uuid) -> Result<Option<Pairing>, StoreError> {
         Ok(self.state().pairings.get(&id).cloned())
+    }
+
+    async fn enroll(
+        &self,
+        organization_id: OrganizationId,
+        token_hash: [u8; 32],
+        worker_id: WorkerId,
+        registration: Registration,
+        now: SystemTime,
+    ) -> Result<Enrollment, StoreError> {
+        let mut state = self.state();
+        if state
+            .credentials
+            .values()
+            .any(|c| c.public_key == registration.public_key)
+        {
+            return Ok(Enrollment::KeyTaken);
+        }
+        let Some(token) = state.enrollment_tokens.get_mut(&token_hash).filter(|t| {
+            t.organization_id == organization_id
+                && !t.revoked
+                && now < t.expires_at
+                && t.uses < t.max_uses
+        }) else {
+            return Ok(Enrollment::Refused);
+        };
+        token.uses += 1;
+        state.credentials.insert(
+            worker_id,
+            WorkerCredential {
+                worker_id,
+                organization_id,
+                public_key: registration.public_key,
+                revoked_at: None,
+            },
+        );
+        state.liveness.insert(worker_id, Liveness::default());
+        Ok(Enrollment::Enrolled(ConfirmedPairing {
+            worker_id,
+            organization_id,
+        }))
     }
 
     async fn credential(
@@ -221,6 +310,7 @@ impl WorkerStore for MemoryStore {
                 connected_at: Some(connection.at),
                 last_seen_at: Some(connection.at),
                 worker_version: Some(connection.worker_version),
+                availability: Some(connection.availability),
             },
         );
         Ok(())
@@ -244,6 +334,26 @@ impl WorkerStore for MemoryStore {
         }
         liveness.online = true;
         liveness.last_seen_at = Some(now);
+        Ok(Presence::Current)
+    }
+
+    async fn set_availability(
+        &self,
+        worker: &WorkerCredential,
+        connection_id: Uuid,
+        availability: WorkerAvailability,
+    ) -> Result<Presence, StoreError> {
+        let mut state = self.state();
+        match state.credentials.get(&worker.worker_id) {
+            None => return Ok(Presence::Unknown),
+            Some(credential) if credential.revoked_at.is_some() => return Ok(Presence::Revoked),
+            Some(_) => {}
+        }
+        let liveness = state.liveness.entry(worker.worker_id).or_default();
+        if liveness.connection_id != Some(connection_id) {
+            return Ok(Presence::Replaced);
+        }
+        liveness.availability = Some(availability);
         Ok(Presence::Current)
     }
 

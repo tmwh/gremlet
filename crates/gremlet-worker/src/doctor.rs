@@ -1,0 +1,505 @@
+//! `gremlet worker doctor`: checks that a worker can run, each with one fix.
+
+use std::time::{Duration, Instant, SystemTime};
+
+use serde::Serialize;
+
+use gremlet_proto::{PROTOCOL_VERSION, negotiate};
+
+use crate::api::{Api, ApiError};
+use crate::connection::authenticate;
+use crate::control::{ControlClient, ControlError};
+use crate::state::{KeyStore, StateDir, WorkerState, fingerprint};
+
+/// Skew above which the clock check warns, and above which it fails.
+const CLOCK_WARN: Duration = Duration::from_secs(5);
+const CLOCK_FAIL: Duration = Duration::from_secs(60);
+
+/// How a check came out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    /// Fine.
+    Pass,
+    /// Works, but should be fixed.
+    Warn,
+    /// Stops the worker from running.
+    Fail,
+    /// Not checked because an earlier check failed.
+    Skip,
+}
+
+/// One check of [`doctor`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Check {
+    /// What was checked, such as `"server"`.
+    pub name: &'static str,
+    /// How it came out.
+    pub outcome: Outcome,
+    /// What was found.
+    pub detail: String,
+    /// The one thing to do about a warning or a failure.
+    pub fix: Option<String>,
+}
+
+impl Check {
+    fn pass(name: &'static str, detail: impl Into<String>) -> Self {
+        Self {
+            name,
+            outcome: Outcome::Pass,
+            detail: detail.into(),
+            fix: None,
+        }
+    }
+
+    fn warn(name: &'static str, detail: impl Into<String>, fix: impl Into<String>) -> Self {
+        Self {
+            name,
+            outcome: Outcome::Warn,
+            detail: detail.into(),
+            fix: Some(fix.into()),
+        }
+    }
+
+    fn fail(name: &'static str, detail: impl Into<String>, fix: impl Into<String>) -> Self {
+        Self {
+            name,
+            outcome: Outcome::Fail,
+            detail: detail.into(),
+            fix: Some(fix.into()),
+        }
+    }
+
+    fn skip(name: &'static str, because: &str) -> Self {
+        Self {
+            name,
+            outcome: Outcome::Skip,
+            detail: format!("not checked: {because}"),
+            fix: None,
+        }
+    }
+}
+
+const REGISTER: &str = "register this machine with `gremlet worker pair --server <address>` or `gremlet worker enroll --server <address>`";
+const REREGISTER: &str = "run `gremlet worker forget`, then register this machine again with `gremlet worker pair` or `gremlet worker enroll`";
+
+/// Check the state directory, the registration, the key, the lock, the server,
+/// the instance, the clock, protocol compatibility, and that the platform
+/// accepts the key. Changes nothing, except that the platform mints an access
+/// token it is never asked to use.
+pub async fn doctor(dir: &StateDir) -> Vec<Check> {
+    let mut checks = Vec::new();
+    let skip_from = |checks: &mut Vec<Check>, names: &[&'static str], because: &str| {
+        checks.extend(names.iter().map(|name| Check::skip(name, because)));
+    };
+
+    let directory = state_directory(dir);
+    let missing = directory.outcome == Outcome::Fail && !dir.path().exists();
+    checks.push(directory);
+    if missing {
+        skip_from(
+            &mut checks,
+            &[
+                "registration",
+                "key",
+                "process",
+                "server",
+                "instance",
+                "clock",
+                "protocol",
+                "authentication",
+            ],
+            "there is no state directory",
+        );
+        return checks;
+    }
+
+    let state = match dir.load() {
+        Ok(Some(state)) => {
+            checks.push(Check::pass(
+                "registration",
+                format!("worker {} of {}", state.worker_id, state.server_url),
+            ));
+            state
+        }
+        Ok(None) => {
+            checks.push(Check::fail(
+                "registration",
+                "this machine is not registered",
+                REGISTER,
+            ));
+            skip_from(
+                &mut checks,
+                &[
+                    "key",
+                    "process",
+                    "server",
+                    "instance",
+                    "clock",
+                    "protocol",
+                    "authentication",
+                ],
+                "there is no registration",
+            );
+            return checks;
+        }
+        Err(error) => {
+            checks.push(Check::fail("registration", error.to_string(), REREGISTER));
+            skip_from(
+                &mut checks,
+                &[
+                    "key",
+                    "process",
+                    "server",
+                    "instance",
+                    "clock",
+                    "protocol",
+                    "authentication",
+                ],
+                "the registration is unreadable",
+            );
+            return checks;
+        }
+    };
+
+    let key = match dir.load_key(state.key_store) {
+        Ok(key) if fingerprint(&key.verifying_key().to_bytes()) == state.key_fingerprint => {
+            checks.push(key_permissions(dir, &state));
+            Some(key)
+        }
+        Ok(_) => {
+            checks.push(Check::fail(
+                "key",
+                "the private key does not match the registration's fingerprint",
+                REREGISTER,
+            ));
+            None
+        }
+        Err(error) => {
+            checks.push(Check::fail("key", error.to_string(), REREGISTER));
+            None
+        }
+    };
+
+    checks.push(process(dir).await);
+
+    let api = match Api::new(&state.server_url) {
+        Ok(api) => api,
+        Err(error) => {
+            checks.push(Check::fail(
+                "server",
+                error.to_string(),
+                "check the TLS setup of this machine",
+            ));
+            skip_from(
+                &mut checks,
+                &["instance", "clock", "protocol", "authentication"],
+                "the server is unreachable",
+            );
+            return checks;
+        }
+    };
+    let sent = SystemTime::now();
+    let started = Instant::now();
+    let info = match api.info().await {
+        Ok(info) => info,
+        Err(ApiError::Status { status: 404, .. }) => {
+            checks.push(Check::fail(
+                "server",
+                format!("{} does not answer /worker/v1/info", state.server_url),
+                "check that the address is the Gremlet platform and that it runs this worker's version or newer",
+            ));
+            skip_from(
+                &mut checks,
+                &["instance", "clock", "protocol", "authentication"],
+                "the server is not a compatible platform",
+            );
+            return checks;
+        }
+        Err(error) => {
+            checks.push(Check::fail(
+                "server",
+                error.to_string(),
+                format!(
+                    "check that {} is the platform's address and that this machine can reach it (network, proxy, firewall, DNS)",
+                    state.server_url
+                ),
+            ));
+            skip_from(
+                &mut checks,
+                &["instance", "clock", "protocol", "authentication"],
+                "the server is unreachable",
+            );
+            return checks;
+        }
+    };
+    let round_trip = started.elapsed();
+    checks.push(Check::pass(
+        "server",
+        format!(
+            "{} answered in {} ms",
+            state.server_url,
+            round_trip.as_millis()
+        ),
+    ));
+
+    checks.push(if info.instance_id == state.instance_id {
+        Check::pass("instance", format!("instance {}", info.instance_id))
+    } else {
+        Check::fail(
+            "instance",
+            format!(
+                "registered with instance {}, but the server is instance {}",
+                state.instance_id, info.instance_id
+            ),
+            REREGISTER,
+        )
+    });
+
+    checks.push(clock(info.server_time, sent + round_trip / 2));
+    checks.push(protocol(&info));
+
+    checks.push(match key {
+        None => Check::skip("authentication", "the key is unusable"),
+        Some(key) => match authenticate(&api, &state, &key).await {
+            Ok(_) => Check::pass("authentication", "the platform accepts this worker's key"),
+            Err(ApiError::Status { status: 403, .. }) => Check::fail(
+                "authentication",
+                "the platform revoked this worker",
+                REREGISTER,
+            ),
+            Err(ApiError::Status { status: 404, .. }) => Check::fail(
+                "authentication",
+                "the platform does not know this worker",
+                REREGISTER,
+            ),
+            Err(error) => Check::fail(
+                "authentication",
+                error.to_string(),
+                "run `gremlet worker doctor` again; if it keeps failing, check the platform's logs",
+            ),
+        },
+    });
+    checks
+}
+
+fn state_directory(dir: &StateDir) -> Check {
+    let path = dir.path().display();
+    let metadata = match std::fs::metadata(dir.path()) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Check::fail(
+                "state directory",
+                format!("{path} does not exist"),
+                REGISTER,
+            );
+        }
+        Err(error) => {
+            return Check::fail(
+                "state directory",
+                format!("{path}: {error}"),
+                "give this user access to the directory, or pass another one with --state-dir",
+            );
+        }
+    };
+    if !metadata.is_dir() {
+        return Check::fail(
+            "state directory",
+            format!("{path} is not a directory"),
+            "move the file away, or pass another directory with --state-dir",
+        );
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = metadata.permissions().mode() & 0o777;
+        if mode & 0o077 != 0 {
+            return Check::fail(
+                "state directory",
+                format!("{path} has mode {mode:o}; other users can enter it"),
+                format!("chmod 700 '{path}'"),
+            );
+        }
+    }
+    Check::pass("state directory", format!("{path}"))
+}
+
+fn key_permissions(dir: &StateDir, state: &WorkerState) -> Check {
+    let detail = format!(
+        "{} in the {:?} key store",
+        state.key_fingerprint, state.key_store
+    );
+    #[cfg(unix)]
+    if state.key_store == KeyStore::File {
+        use std::os::unix::fs::PermissionsExt as _;
+        let path = dir.path().join(crate::state::KEY_FILE_NAME);
+        if let Ok(metadata) = std::fs::metadata(&path) {
+            let mode = metadata.permissions().mode() & 0o777;
+            if mode & 0o077 != 0 {
+                return Check::fail(
+                    "key",
+                    format!(
+                        "{} has mode {mode:o}; other users can read it",
+                        path.display()
+                    ),
+                    format!("chmod 600 '{}'", path.display()),
+                );
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = (dir, KeyStore::File);
+    Check::pass("key", detail)
+}
+
+async fn process(dir: &StateDir) -> Check {
+    match ControlClient::connect(dir).await {
+        Ok(mut client) => match client.status().await {
+            Ok(snapshot) => Check::pass(
+                "process",
+                format!(
+                    "running in process {}: {}, {}",
+                    snapshot.pid,
+                    match snapshot.status {
+                        crate::Status::Connected { .. } => "connected",
+                        crate::Status::Connecting => "connecting",
+                        crate::Status::Disconnected => "disconnected",
+                    },
+                    snapshot.availability.as_str()
+                ),
+            ),
+            Err(error) => Check::warn(
+                "process",
+                format!("a worker process is running but its control socket failed: {error}"),
+                "restart the worker",
+            ),
+        },
+        Err(ControlError::NotRunning | ControlError::Unsupported) => match dir.lock() {
+            Ok(Some(_)) => Check::pass("process", "no process is running this worker"),
+            Ok(None) => Check::warn(
+                "process",
+                "another process holds the worker's lock but has no control socket",
+                "stop that process (an older gremlet, or the desktop app) and start the worker again",
+            ),
+            Err(error) => Check::fail(
+                "process",
+                error.to_string(),
+                "give this user write access to the state directory",
+            ),
+        },
+        Err(error) => Check::warn("process", error.to_string(), "restart the worker"),
+    }
+}
+
+fn clock(server_time: Option<prost_types::Timestamp>, local: SystemTime) -> Check {
+    let Some(server) = server_time.and_then(|at| SystemTime::try_from(at).ok()) else {
+        return Check::skip("clock", "the server did not send its time");
+    };
+    let (skew, ahead) = match local.duration_since(server) {
+        Ok(skew) => (skew, "ahead of"),
+        Err(error) => (error.duration(), "behind"),
+    };
+    let detail = format!("{:.1} s {ahead} the server", skew.as_secs_f64());
+    let fix = "turn on automatic time synchronization (NTP) on this machine";
+    if skew > CLOCK_FAIL {
+        Check::fail("clock", detail, fix)
+    } else if skew > CLOCK_WARN {
+        Check::warn("clock", detail, fix)
+    } else {
+        Check::pass("clock", detail)
+    }
+}
+
+fn protocol(info: &gremlet_proto::v1::ServerInfo) -> Check {
+    let ours = PROTOCOL_VERSION;
+    let Some(theirs) = info.protocol else {
+        return Check::fail(
+            "protocol",
+            "the server did not say which protocol it speaks",
+            "upgrade the platform",
+        );
+    };
+    if negotiate(ours, theirs).is_none() {
+        let fix = if (theirs.major, theirs.minor) > (ours.major, ours.minor) {
+            "upgrade this worker"
+        } else {
+            "upgrade the platform"
+        };
+        return Check::fail(
+            "protocol",
+            format!(
+                "the platform speaks protocol {}.{}, this worker {}.{}",
+                theirs.major, theirs.minor, ours.major, ours.minor
+            ),
+            fix,
+        );
+    }
+    let version = parse_version(crate::VERSION);
+    if parse_version(&info.min_worker_version) > version {
+        return Check::fail(
+            "protocol",
+            format!(
+                "the platform needs worker {} or newer; this is {}",
+                info.min_worker_version,
+                crate::VERSION
+            ),
+            format!("upgrade this worker to {}", info.recommended_worker_version),
+        );
+    }
+    if parse_version(&info.recommended_worker_version) > version {
+        return Check::warn(
+            "protocol",
+            format!(
+                "the platform recommends worker {}; this is {}",
+                info.recommended_worker_version,
+                crate::VERSION
+            ),
+            format!("upgrade this worker to {}", info.recommended_worker_version),
+        );
+    }
+    Check::pass(
+        "protocol",
+        format!(
+            "protocol {}.{}, worker {}",
+            theirs.major,
+            theirs.minor,
+            crate::VERSION
+        ),
+    )
+}
+
+/// The numeric part of a semantic version, ignoring pre-release and build
+/// suffixes; missing parts are zero.
+fn parse_version(text: &str) -> (u64, u64, u64) {
+    let core = text.split(['-', '+']).next().unwrap_or_default();
+    let mut parts = core.split('.').map(|part| part.parse().unwrap_or(0));
+    (
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn versions_compare_by_number() {
+        assert!(parse_version("0.10.0") > parse_version("0.9.3"));
+        assert_eq!(parse_version("1.2.3-beta.1"), (1, 2, 3));
+        assert_eq!(parse_version("2"), (2, 0, 0));
+    }
+
+    #[test]
+    fn clock_skew_is_judged_both_ways() {
+        let now = SystemTime::now();
+        assert_eq!(clock(Some(now.into()), now).outcome, Outcome::Pass);
+        let behind = clock(Some((now + Duration::from_secs(30)).into()), now);
+        assert_eq!(behind.outcome, Outcome::Warn);
+        assert!(behind.detail.contains("behind"), "{}", behind.detail);
+        let ahead = clock(Some(now.into()), now + Duration::from_secs(120));
+        assert_eq!(ahead.outcome, Outcome::Fail);
+        assert!(ahead.fix.is_some());
+    }
+}

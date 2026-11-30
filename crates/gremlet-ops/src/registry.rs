@@ -122,6 +122,9 @@ impl Registry {
             .with::<crate::ops::IssueList>()
             .with::<crate::ops::WorkerPairingConfirm>()
             .with::<crate::ops::WorkerList>()
+            .with::<crate::ops::EnrollmentTokenCreate>()
+            .with::<crate::ops::EnrollmentTokenList>()
+            .with::<crate::ops::EnrollmentTokenRevoke>()
     }
 
     /// Adds an operation. Panics on a duplicate name, which is a programming error.

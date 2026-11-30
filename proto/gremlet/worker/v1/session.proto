@@ -19,6 +19,9 @@ message Hello {
   Inventory inventory = 5;
   // Every run attempt this worker still has.
   repeated RunResume runs = 6;
+  // Whether the worker takes new runs on this connection. Unspecified means
+  // accepting.
+  AvailabilityState availability = 7;
 }
 
 message RunResume {
@@ -142,6 +145,25 @@ message RunAck {
 // Worker to platform: commands applied, by PlatformFrame.command_id.
 message CommandAck {
   repeated string command_ids = 1;
+}
+
+// Whether a worker takes new runs (section 12.5). The host, the desktop app or
+// the CLI, pauses and resumes the worker; draining is pausing until the
+// current runs end, after which the worker stops.
+enum AvailabilityState {
+  AVAILABILITY_STATE_UNSPECIFIED = 0;
+  AVAILABILITY_STATE_ACCEPTING = 1;
+  // No new runs; the current ones continue. Resuming accepts runs again.
+  AVAILABILITY_STATE_PAUSED = 2;
+  // No new runs; the worker stops once the current ones end.
+  AVAILABILITY_STATE_DRAINING = 3;
+}
+
+// Worker to platform, with the feature "availability.v1": the worker's
+// availability changed. Hello carries the availability a connection starts
+// with.
+message Availability {
+  AvailabilityState state = 1;
 }
 
 // Platform to worker: accept no new runs; finish or hand back the current ones.

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE_NO_PAD};
 use gremlet_core::id::{MemberId, WorkerId};
-use gremlet_core::model::{Role, WorkerStatus};
+use gremlet_core::model::{Role, WorkerAvailability, WorkerStatus};
 use gremlet_core::principal::Principal;
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
@@ -24,7 +24,7 @@ const MAX_LABELS: usize = 20;
 
 /// Members confirm pairings through the API and the CLI. Teams never pair
 /// machines, so the operation is not in the MCP toolsets.
-const MEMBERS_ONLY: Exposure = Exposure {
+pub(super) const MEMBERS_ONLY: Exposure = Exposure {
     api: true,
     mcp_remote: false,
     mcp_injected: false,
@@ -52,6 +52,9 @@ pub struct Worker {
     pub key_fingerprint: String,
     /// Whether the worker is connected.
     pub status: WorkerStatus,
+    /// Whether the worker takes new runs, as its host last reported it: `accepting`, `paused`,
+    /// or `draining`.
+    pub availability: WorkerAvailability,
     /// The worker program's version at its last connection.
     pub worker_version: Option<String>,
     /// The member who confirmed the pairing.
@@ -86,6 +89,7 @@ impl Worker {
                 STANDARD_NO_PAD.encode(Sha256::digest(&row.public_key))
             ),
             status,
+            availability: row.availability.parse().map_err(internal)?,
             worker_version: row.worker_version,
             created_by_member_id: row.created_by_member_id.map(MemberId::from_uuid),
             created_at: row.created_at.into(),
@@ -166,26 +170,13 @@ impl Operation for WorkerPairingConfirm {
                 "code must be the eight characters the worker printed",
             ));
         }
-        let pool = input.pool.as_deref().map(str::trim);
-        if pool.is_some_and(|pool| pool.is_empty() || pool.chars().count() > 100) {
-            return Err(Error::invalid_input("pool must be 1 to 100 characters"));
-        }
-        let labels = input.labels.unwrap_or_default();
-        if labels.len() > MAX_LABELS
-            || labels
-                .iter()
-                .any(|(key, value)| key.is_empty() || key.len() > 63 || value.len() > 255)
-        {
-            return Err(Error::invalid_input(format!(
-                "labels: at most {MAX_LABELS}, keys 1 to 63 bytes, values up to 255 bytes"
-            )));
-        }
+        let pool = pool(input.pool.as_deref())?;
+        let labels = labels(input.labels)?;
         let Principal::Member { member_id, .. } = *cx.principal();
         let owner = match input.owner.unwrap_or_default() {
             WorkerOwner::Me => Some(member_id.uuid()),
             WorkerOwner::Organization => None,
         };
-        let labels = serde_json::to_value(&labels).map_err(internal)?;
         let confirmation = cx
             .tenant()
             .confirm_worker_pairing(
@@ -267,12 +258,7 @@ impl Operation for WorkerList {
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
-        let limit = input.limit.unwrap_or(LIST_DEFAULT_LIMIT);
-        if !(1..=LIST_MAX_LIMIT).contains(&limit) {
-            return Err(Error::invalid_input(format!(
-                "limit must be 1 to {LIST_MAX_LIMIT}"
-            )));
-        }
+        let limit = limit(input.limit)?;
         let before = input.cursor.as_deref().map(decode_cursor).transpose()?;
         let mut rows = cx
             .tenant()
@@ -293,6 +279,41 @@ impl Operation for WorkerList {
             next_cursor,
         })
     }
+}
+
+/// A pool name from input: trimmed, 1 to 100 characters.
+pub(super) fn pool(pool: Option<&str>) -> Result<Option<&str>> {
+    let pool = pool.map(str::trim);
+    if pool.is_some_and(|pool| pool.is_empty() || pool.chars().count() > 100) {
+        return Err(Error::invalid_input("pool must be 1 to 100 characters"));
+    }
+    Ok(pool)
+}
+
+/// Operator labels from input, as stored.
+pub(super) fn labels(labels: Option<BTreeMap<String, String>>) -> Result<serde_json::Value> {
+    let labels = labels.unwrap_or_default();
+    if labels.len() > MAX_LABELS
+        || labels
+            .iter()
+            .any(|(key, value)| key.is_empty() || key.len() > 63 || value.len() > 255)
+    {
+        return Err(Error::invalid_input(format!(
+            "labels: at most {MAX_LABELS}, keys 1 to 63 bytes, values up to 255 bytes"
+        )));
+    }
+    serde_json::to_value(&labels).map_err(internal)
+}
+
+/// A list page size from input.
+pub(super) fn limit(limit: Option<u32>) -> Result<u32> {
+    let limit = limit.unwrap_or(LIST_DEFAULT_LIMIT);
+    if !(1..=LIST_MAX_LIMIT).contains(&limit) {
+        return Err(Error::invalid_input(format!(
+            "limit must be 1 to {LIST_MAX_LIMIT}"
+        )));
+    }
+    Ok(limit)
 }
 
 fn decode_cursor(cursor: &str) -> Result<WorkerId> {

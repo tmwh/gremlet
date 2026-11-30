@@ -3,6 +3,7 @@ syntax = "proto3";
 package gremlet.worker.v1;
 
 import "google/protobuf/timestamp.proto";
+import "gremlet/worker/v1/protocol.proto";
 
 // Registration and authentication (section 4.2). These are the bodies of
 // HTTPS requests under /worker/v1/, sent and answered as
@@ -65,6 +66,19 @@ message EnrollResponse {
   string worker_id = 1;
   string organization_id = 2;
   string instance_id = 3;
+}
+
+// GET /worker/v1/info, unauthenticated: what a worker checks before it
+// connects, such as `gremlet worker doctor`.
+message ServerInfo {
+  // The protocol version the platform speaks.
+  ProtocolVersion protocol = 1;
+  string min_worker_version = 2;
+  string recommended_worker_version = 3;
+  // The platform's clock, for detecting skew.
+  google.protobuf.Timestamp server_time = 4;
+  // The instance a registration belongs to.
+  string instance_id = 5;
 }
 
 // POST /worker/v1/challenge

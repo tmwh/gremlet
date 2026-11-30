@@ -10,9 +10,10 @@ use std::time::SystemTime;
 
 use async_trait::async_trait;
 use gremlet_core::id::{OrganizationId, WorkerId};
+use gremlet_core::model::WorkerAvailability;
 use gremlet_core::worker::{
-    ConfirmedPairing, Connection, NewPairing, Pairing, Presence, Registration, StoreError,
-    WorkerCredential, WorkerStore,
+    ConfirmedPairing, Connection, Enrollment, NewPairing, Pairing, Presence, Registration,
+    StoreError, WorkerCredential, WorkerStore,
 };
 use sqlx::{Postgres, Transaction};
 use time::OffsetDateTime;
@@ -35,6 +36,7 @@ pub struct WorkerRow {
     pub created_at: OffsetDateTime,
     pub revoked_at: Option<OffsetDateTime>,
     pub status: String,
+    pub availability: String,
     pub worker_version: Option<String>,
     pub connected_at: Option<OffsetDateTime>,
     pub last_seen_at: Option<OffsetDateTime>,
@@ -144,7 +146,7 @@ impl Tenant {
             SELECT
                 w.id, w.owner_member_id, w.pool, w.labels, w.hostname, w.os, w.arch,
                 k.public_key, w.created_by_member_id, w.created_at, k.revoked_at, w.status,
-                w.worker_version, w.connected_at, w.last_seen_at, w.disconnected_at
+                w.availability, w.worker_version, w.connected_at, w.last_seen_at, w.disconnected_at
             FROM worker w
             JOIN worker_key k ON k.worker_id = w.id
             WHERE w.org_id = $1
@@ -283,6 +285,81 @@ impl WorkerStore for Db {
         }))
     }
 
+    async fn enroll(
+        &self,
+        organization_id: OrganizationId,
+        token_hash: [u8; 32],
+        worker_id: WorkerId,
+        registration: Registration,
+        now: SystemTime,
+    ) -> Result<Enrollment, StoreError> {
+        let org_id = organization_id.uuid();
+        let mut tenant = self.begin_tenant(org_id).await.map_err(backend)?;
+        let token = sqlx::query!(
+            r#"
+            SELECT id, pool, labels
+            FROM enrollment_token
+            WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > $2 AND uses < max_uses
+            FOR UPDATE
+            "#,
+            &token_hash[..],
+            at(now),
+        )
+        .fetch_optional(tenant.conn())
+        .await
+        .map_err(backend)?;
+        let Some(token) = token else {
+            return Ok(Enrollment::Refused);
+        };
+        let key_taken = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM worker_key WHERE public_key = $1) AS "taken!""#,
+            &registration.public_key[..],
+        )
+        .fetch_one(tenant.conn())
+        .await
+        .map_err(backend)?;
+        if key_taken {
+            return Ok(Enrollment::KeyTaken);
+        }
+        sqlx::query!(
+            "UPDATE enrollment_token SET uses = uses + 1 WHERE id = $1",
+            token.id,
+        )
+        .execute(tenant.conn())
+        .await
+        .map_err(backend)?;
+        sqlx::query!(
+            "INSERT INTO worker_key (worker_id, org_id, public_key) VALUES ($1, $2, $3)",
+            worker_id.uuid(),
+            org_id,
+            &registration.public_key[..],
+        )
+        .execute(tenant.conn())
+        .await
+        .map_err(backend)?;
+        sqlx::query!(
+            r#"
+            INSERT INTO worker (id, org_id, pool, labels, hostname, os, arch)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            "#,
+            worker_id.uuid(),
+            org_id,
+            token.pool,
+            token.labels,
+            registration.hostname,
+            registration.os,
+            registration.arch,
+        )
+        .execute(tenant.conn())
+        .await
+        .map_err(backend)?;
+        tenant.commit().await.map_err(backend)?;
+        Ok(Enrollment::Enrolled(ConfirmedPairing {
+            worker_id,
+            organization_id,
+        }))
+    }
+
     async fn credential(
         &self,
         worker_id: WorkerId,
@@ -408,7 +485,7 @@ impl WorkerStore for Db {
             r#"
             UPDATE worker
             SET status = 'online', connection_id = $2, gateway_replica = $3, worker_version = $4,
-                connected_at = $5, last_seen_at = $5, disconnected_at = NULL
+                connected_at = $5, last_seen_at = $5, disconnected_at = NULL, availability = $6
             WHERE id = $1
             "#,
             worker.worker_id.uuid(),
@@ -416,6 +493,7 @@ impl WorkerStore for Db {
             connection.gateway_replica,
             connection.worker_version,
             at(connection.at),
+            connection.availability.as_str(),
         )
         .execute(tenant.conn())
         .await
@@ -460,6 +538,49 @@ impl WorkerStore for Db {
                     "UPDATE worker SET status = 'online', last_seen_at = $2 WHERE id = $1",
                     worker.worker_id.uuid(),
                     at(now),
+                )
+                .execute(tenant.conn())
+                .await
+                .map_err(backend)?;
+                Presence::Current
+            }
+        };
+        tenant.commit().await.map_err(backend)?;
+        Ok(presence)
+    }
+
+    async fn set_availability(
+        &self,
+        worker: &WorkerCredential,
+        connection_id: Uuid,
+        availability: WorkerAvailability,
+    ) -> Result<Presence, StoreError> {
+        let mut tenant = self
+            .begin_tenant(worker.organization_id.uuid())
+            .await
+            .map_err(backend)?;
+        let row = sqlx::query!(
+            r#"
+            SELECT k.revoked_at, w.connection_id
+            FROM worker w
+            JOIN worker_key k ON k.worker_id = w.id
+            WHERE w.id = $1
+            FOR UPDATE OF w
+            "#,
+            worker.worker_id.uuid(),
+        )
+        .fetch_optional(tenant.conn())
+        .await
+        .map_err(backend)?;
+        let presence = match row {
+            None => Presence::Unknown,
+            Some(row) if row.revoked_at.is_some() => Presence::Revoked,
+            Some(row) if row.connection_id != Some(connection_id) => Presence::Replaced,
+            Some(_) => {
+                sqlx::query!(
+                    "UPDATE worker SET availability = $2 WHERE id = $1",
+                    worker.worker_id.uuid(),
+                    availability.as_str(),
                 )
                 .execute(tenant.conn())
                 .await

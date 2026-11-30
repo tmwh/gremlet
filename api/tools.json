@@ -664,6 +664,26 @@
                   "description": "The CPU architecture: `aarch64` or `x86_64`.",
                   "type": "string"
                 },
+                "availability": {
+                  "description": "Whether the worker takes new runs, as its host last reported it: `accepting`, `paused`,\nor `draining`.",
+                  "oneOf": [
+                    {
+                      "const": "accepting",
+                      "description": "Takes new runs.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "paused",
+                      "description": "Paused by its host: no new runs; the current ones continue.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "draining",
+                      "description": "Draining: no new runs, and the worker stops once the current ones end.",
+                      "type": "string"
+                    }
+                  ]
+                },
                 "connected_at": {
                   "description": "When the current or last connection started.",
                   "format": "date-time",
@@ -785,6 +805,7 @@
                 "labels",
                 "key_fingerprint",
                 "status",
+                "availability",
                 "created_at"
               ],
               "type": "object"

@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 const STATE_FILE: &str = "worker.json";
 const KEY_FILE: &str = "worker.key";
 const LOCK_FILE: &str = "worker.lock";
+/// The private key's file in the state directory, for the file key store.
+pub(crate) const KEY_FILE_NAME: &str = KEY_FILE;
 #[cfg(target_os = "macos")]
 const KEYCHAIN_SERVICE: &str = "dev.gremlet.worker";
 
@@ -277,6 +279,17 @@ impl StateDir {
 #[cfg(target_os = "macos")]
 const fn security_framework_sys_item_not_found() -> i32 {
     -25300
+}
+
+/// The fingerprint of a public key as the platform shows it:
+/// `SHA256:` and the unpadded base64 of its SHA-256.
+pub fn fingerprint(public_key: &[u8; 32]) -> String {
+    use base64::Engine as _;
+    use sha2::Digest as _;
+    format!(
+        "SHA256:{}",
+        base64::engine::general_purpose::STANDARD_NO_PAD.encode(sha2::Sha256::digest(public_key))
+    )
 }
 
 fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {

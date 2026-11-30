@@ -11,6 +11,7 @@ use async_trait::async_trait;
 use uuid::Uuid;
 
 use crate::id::{OrganizationId, WorkerId};
+use crate::model::WorkerAvailability;
 
 /// A storage failure.
 #[derive(Debug, thiserror::Error)]
@@ -97,6 +98,8 @@ pub struct Connection {
     pub at: SystemTime,
     /// The worker binary's version, from Hello.
     pub worker_version: String,
+    /// Whether the worker takes new runs, from Hello.
+    pub availability: WorkerAvailability,
 }
 
 /// What a heartbeat learns about the connection it arrived on.
@@ -112,6 +115,45 @@ pub enum Presence {
     Unknown,
 }
 
+/// The prefix of every enrollment token.
+pub const ENROLLMENT_TOKEN_PREFIX: &str = "gwe_";
+
+/// An enrollment token for `organization_id`: the prefix, the organization's
+/// id as 32 hex digits, an underscore, and `secret` (URL-safe base64). The
+/// organization is in clear so that the gateway can look the token up inside
+/// it; the whole token is hashed, so changing it finds nothing.
+pub fn enrollment_token(organization_id: OrganizationId, secret: &str) -> String {
+    format!(
+        "{ENROLLMENT_TOKEN_PREFIX}{}_{secret}",
+        organization_id.uuid().simple()
+    )
+}
+
+/// The organization an enrollment token names, or None when it is not shaped
+/// like one.
+pub fn enrollment_token_organization(token: &str) -> Option<OrganizationId> {
+    let (organization, secret) = token
+        .strip_prefix(ENROLLMENT_TOKEN_PREFIX)?
+        .split_once('_')?;
+    if organization.len() != 32 || secret.is_empty() {
+        return None;
+    }
+    Uuid::try_parse(organization)
+        .ok()
+        .map(OrganizationId::from_uuid)
+}
+
+/// The outcome of registering with an enrollment token.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Enrollment {
+    /// The worker was created in the token's organization and pool.
+    Enrolled(ConfirmedPairing),
+    /// The token is unknown, expired, revoked, or used up.
+    Refused,
+    /// Another worker already has this public key.
+    KeyTaken,
+}
+
 /// Persistence for pairing, authentication, and liveness. Confirming a
 /// pairing and revoking a worker are operations of the registry, not of this
 /// store.
@@ -123,6 +165,18 @@ pub trait WorkerStore: Send + Sync + 'static {
 
     /// A pairing by id.
     async fn pairing(&self, id: Uuid) -> Result<Option<Pairing>, StoreError>;
+
+    /// Register a machine with the enrollment token of `organization_id` whose
+    /// SHA-256 is `token_hash`, using one of its uses, and create worker
+    /// `worker_id` in that organization with the token's pool and labels.
+    async fn enroll(
+        &self,
+        organization_id: OrganizationId,
+        token_hash: [u8; 32],
+        worker_id: WorkerId,
+        registration: Registration,
+        now: SystemTime,
+    ) -> Result<Enrollment, StoreError>;
 
     /// A worker's credential, before its organization is known.
     async fn credential(&self, worker_id: WorkerId)
@@ -173,6 +227,14 @@ pub trait WorkerStore: Send + Sync + 'static {
         worker: &WorkerCredential,
         connection_id: Uuid,
         now: SystemTime,
+    ) -> Result<Presence, StoreError>;
+
+    /// Record a worker's availability, sent on a connection.
+    async fn set_availability(
+        &self,
+        worker: &WorkerCredential,
+        connection_id: Uuid,
+        availability: WorkerAvailability,
     ) -> Result<Presence, StoreError>;
 
     /// Record that a connection ended. Does nothing when the worker has

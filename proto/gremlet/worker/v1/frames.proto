@@ -39,6 +39,9 @@ message WorkerFrame {
     TerminalOutput terminal_output = 13;
     Unsupported unsupported = 14;
     Close close = 15;
+    // Sent when the host pauses, resumes, or drains the worker, with the
+    // feature "availability.v1".
+    Availability availability = 16;
   }
 }
 

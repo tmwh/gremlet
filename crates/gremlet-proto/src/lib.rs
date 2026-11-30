@@ -31,8 +31,19 @@ pub mod paths {
     pub const CHALLENGE: &str = "/worker/v1/challenge";
     /// POST: exchange a signed nonce for an access token.
     pub const TOKEN: &str = "/worker/v1/token";
+    /// POST: register with an enrollment token.
+    pub const ENROLL: &str = "/worker/v1/enroll";
+    /// GET: the platform's protocol version, worker versions, and clock.
+    pub const INFO: &str = "/worker/v1/info";
     /// GET with a WebSocket upgrade: the worker's connection.
     pub const CONNECT: &str = "/worker/v1/connect";
+}
+
+/// Feature strings exchanged in Hello and Welcome (section 4.3, rule 2).
+pub mod features {
+    /// The worker reports pausing, resuming, and draining with the
+    /// `Availability` frame.
+    pub const AVAILABILITY: &str = "availability.v1";
 }
 
 /// Domain separation for the authentication signature (section 4.2).
@@ -79,7 +90,7 @@ pub fn unknown_field(mut encoded: &[u8], known: &[u32]) -> Option<u32> {
 }
 
 /// The field numbers of [`v1::WorkerFrame`] that this build knows.
-pub const WORKER_FRAME_FIELDS: &[u32] = &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+pub const WORKER_FRAME_FIELDS: &[u32] = &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
 
 /// The field numbers of [`v1::PlatformFrame`] that this build knows.
 pub const PLATFORM_FRAME_FIELDS: &[u32] = &[
@@ -106,6 +117,7 @@ impl v1::worker_frame::Frame {
             Frame::TerminalOutput(_) => "TerminalOutput",
             Frame::Unsupported(_) => "Unsupported",
             Frame::Close(_) => "Close",
+            Frame::Availability(_) => "Availability",
         }
     }
 }

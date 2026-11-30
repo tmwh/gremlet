@@ -2,26 +2,36 @@
 //!
 //! What exists so far is the worker's side of the protocol of
 //! docs/architecture.md section 4: [`pair`] registers this machine with a
-//! platform by a code a member confirms, and [`Worker::run`] authenticates with
-//! the stored key, holds the WebSocket, sends heartbeats, and reconnects with
-//! backoff for as long as it runs. The library has no binary of its own so that
+//! platform by a code a member confirms, [`enroll`] registers it with an
+//! enrollment token, and [`Worker::run`] authenticates with the stored key,
+//! holds the WebSocket, sends heartbeats, and reconnects with backoff for as
+//! long as it runs. The host pauses, resumes, drains, and stops it with
+//! [`WorkerControl`]; other processes of the same user do the same through
+//! the control socket with [`ControlClient`]. [`doctor`] checks that a worker
+//! can run. The library has no binary of its own so that
 //! the desktop app can embed it (DSK-2); `gremlet worker` is the CLI around it.
 
 mod api;
 mod backoff;
 mod connection;
+mod control;
+mod doctor;
+mod enroll;
 mod inventory;
 mod pairing;
 mod state;
 
-use gremlet_core as _;
 use gremlet_harness as _;
 
 pub use api::{Api, ApiError};
 pub use backoff::Backoff;
 pub use connection::{RunError, RunOptions, Status, Worker};
+pub use control::{ControlClient, ControlError, Snapshot, WorkerControl};
+pub use doctor::{Check, Outcome, doctor};
+pub use enroll::{EnrollError, enroll};
+pub use gremlet_core::model::WorkerAvailability;
 pub use pairing::{PairError, PairingCode, pair};
-pub use state::{KeyStore, StateDir, StateError, WorkerState};
+pub use state::{KeyStore, StateDir, StateError, WorkerState, fingerprint};
 
 /// The worker binary's version, reported in Hello and at pairing.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

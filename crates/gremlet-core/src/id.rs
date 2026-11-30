@@ -125,6 +125,12 @@ id_type!(
     "A session's identifier."
 );
 id_type!(
+    /// A token that registers machines as workers without a person (section 4.2).
+    EnrollmentTokenId,
+    "enr",
+    "An enrollment token's identifier."
+);
+id_type!(
     /// An issue.
     IssueId,
     "iss",

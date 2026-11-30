@@ -6,8 +6,8 @@ use prost::Message;
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE};
 
 use gremlet_proto::v1::{
-    ChallengeRequest, ChallengeResponse, PairingStatus, StartPairingRequest, StartPairingResponse,
-    TokenRequest, TokenResponse,
+    ChallengeRequest, ChallengeResponse, EnrollRequest, EnrollResponse, PairingStatus, ServerInfo,
+    StartPairingRequest, StartPairingResponse, TokenRequest, TokenResponse,
 };
 use gremlet_proto::{CONTENT_TYPE as PROTOBUF, paths};
 
@@ -139,6 +139,20 @@ impl Api {
             ))
             .header(AUTHORIZATION, format!("Bearer {poll_secret}"))
             .timeout(std::time::Duration::from_secs(90));
+        self.send(request).await
+    }
+
+    /// POST /worker/v1/enroll.
+    pub async fn enroll(&self, request: &EnrollRequest) -> Result<EnrollResponse, ApiError> {
+        self.send(self.post(paths::ENROLL, request)).await
+    }
+
+    /// GET /worker/v1/info.
+    pub async fn info(&self) -> Result<ServerInfo, ApiError> {
+        let request = self
+            .http
+            .get(format!("{}{}", self.origin, paths::INFO))
+            .timeout(std::time::Duration::from_secs(20));
         self.send(request).await
     }
 

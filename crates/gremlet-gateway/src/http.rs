@@ -12,12 +12,16 @@ use prost::Message;
 use uuid::Uuid;
 
 use gremlet_core::id::WorkerId;
-use gremlet_core::worker::{NewPairing, Registration, StoreError, WorkerCredential};
-use gremlet_proto::v1::{
-    ChallengeRequest, ChallengeResponse, PairingState, PairingStatus, StartPairingRequest,
-    StartPairingResponse, TokenRequest, TokenResponse,
+use gremlet_core::worker::{
+    Enrollment, NewPairing, Registration, StoreError, WorkerCredential,
+    enrollment_token_organization,
 };
-use gremlet_proto::{CONTENT_TYPE, auth_message, paths};
+use gremlet_proto::v1::{
+    ChallengeRequest, ChallengeResponse, EnrollRequest, EnrollResponse, PairingState,
+    PairingStatus, ServerInfo, StartPairingRequest, StartPairingResponse, TokenRequest,
+    TokenResponse,
+};
+use gremlet_proto::{CONTENT_TYPE, PROTOCOL_VERSION, auth_message, paths};
 
 use crate::credentials::{self, display_code, fingerprint, sha256};
 use crate::{Gateway, session};
@@ -26,6 +30,8 @@ pub(crate) fn router(gateway: Gateway) -> Router {
     Router::new()
         .route(paths::PAIRINGS, post(start_pairing))
         .route("/worker/v1/pairings/{id}", get(poll_pairing))
+        .route(paths::ENROLL, post(enroll))
+        .route(paths::INFO, get(info))
         .route(paths::CHALLENGE, post(challenge))
         .route(paths::TOKEN, post(token))
         .route(paths::CONNECT, get(connect))
@@ -138,19 +144,96 @@ fn public_url(gateway: &Gateway, headers: &HeaderMap) -> String {
     format!("{scheme}://{host}")
 }
 
+fn registration(
+    public_key_bytes: &[u8],
+    hostname: String,
+    os: String,
+    arch: String,
+    worker_version: String,
+) -> Result<Registration, Failure> {
+    Ok(Registration {
+        public_key: public_key(public_key_bytes)?,
+        hostname: short(hostname)?,
+        os: short(os)?,
+        arch: short(arch)?,
+        worker_version: short(worker_version)?,
+    })
+}
+
+async fn info(State(gateway): State<Gateway>) -> Proto<ServerInfo> {
+    let config = gateway.config();
+    Proto(ServerInfo {
+        protocol: Some(PROTOCOL_VERSION),
+        min_worker_version: config.min_worker_version.clone(),
+        recommended_worker_version: config.recommended_worker_version.clone(),
+        server_time: Some(SystemTime::now().into()),
+        instance_id: config.instance_id.clone(),
+    })
+}
+
+async fn enroll(
+    State(gateway): State<Gateway>,
+    body: Bytes,
+) -> Result<Proto<EnrollResponse>, Failure> {
+    let request: EnrollRequest = decode(body)?;
+    let registration = registration(
+        &request.public_key,
+        request.hostname,
+        request.os,
+        request.arch,
+        request.worker_version,
+    )?;
+    let refused = Failure(
+        StatusCode::UNAUTHORIZED,
+        "the enrollment token is unknown, expired, revoked, or used up",
+    );
+    let Some(organization_id) = enrollment_token_organization(&request.enrollment_token) else {
+        return Err(refused);
+    };
+    let hostname = registration.hostname.clone();
+    let enrollment = gateway
+        .store()
+        .enroll(
+            organization_id,
+            sha256(request.enrollment_token.as_bytes()),
+            WorkerId::new(),
+            registration,
+            SystemTime::now(),
+        )
+        .await?;
+    match enrollment {
+        Enrollment::Enrolled(enrolled) => {
+            tracing::info!(worker_id = %enrolled.worker_id, %hostname, "worker enrolled");
+            Ok(Proto(EnrollResponse {
+                worker_id: enrolled.worker_id.to_string(),
+                organization_id: enrolled.organization_id.to_string(),
+                instance_id: gateway.config().instance_id.clone(),
+            }))
+        }
+        Enrollment::Refused => {
+            tracing::warn!(%hostname, "refused an enrollment token");
+            Err(refused)
+        }
+        Enrollment::KeyTaken => Err(Failure(
+            StatusCode::CONFLICT,
+            "another worker already has this public key",
+        )),
+    }
+}
+
 async fn start_pairing(
     State(gateway): State<Gateway>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Proto<StartPairingResponse>, Failure> {
     let request: StartPairingRequest = decode(body)?;
-    let registration = Registration {
-        public_key: public_key(&request.public_key)?,
-        hostname: short(request.hostname)?,
-        os: short(request.os)?,
-        arch: short(request.arch)?,
-        worker_version: short(request.worker_version)?,
-    };
+    let registration = registration(
+        &request.public_key,
+        request.hostname,
+        request.os,
+        request.arch,
+        request.worker_version,
+    )?;
     let config = gateway.config();
     let now = SystemTime::now();
     let expires_at = now + config.pairing_ttl;

@@ -4,6 +4,50 @@
  */
 
 export interface paths {
+    "/v1/enrollment-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List enrollment tokens
+         * @description Lists the current organization's enrollment tokens, newest first, including expired, used up, and revoked ones, without the tokens themselves. Pages with next_cursor. Owners and admins only.
+         */
+        get: operations["enrollment_token_list"];
+        put?: never;
+        /**
+         * Create an enrollment token
+         * @description Creates a token that registers machines as workers of the current organization without anyone confirming them, for servers and autoscaled workers: run `gremlet worker enroll` with it on each machine. Every worker it enrolls belongs to the organization and joins its pool with its labels. It is accepted until it expires, is revoked, or has been used max_uses times. The token is returned only once and stored only as a hash. Owners and admins only.
+         */
+        post: operations["enrollment_token_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/enrollment-tokens/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke an enrollment token
+         * @description Stops an enrollment token from registering more machines. Workers it already enrolled keep running; revoke those separately. Revoking a revoked token changes nothing. Owners and admins only.
+         */
+        post: operations["enrollment_token_revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/issues": {
         parameters: {
             query?: never;
@@ -40,94 +84,6 @@ export interface paths {
          * @description Returns the organization this call is made in: its name, its slug, and the prefix of its issue keys.
          */
         get: operations["organization_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/session": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get the current session
-         * @description Returns the session the request is authenticated by, its person, and the organizations they belong to. Use an organization's `id` as the `Gremlet-Organization` header of other calls.
-         */
-        get: operations["session_get"];
-        put?: never;
-        post?: never;
-        /**
-         * Sign out
-         * @description Revokes the session the request is authenticated by; the next request with it fails with 401. Clears the cookie for the web app.
-         */
-        delete: operations["session_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/sessions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Sign in with an email and a password
-         * @description Signs a person in and creates a session: 14 days for `web`, 90 days for `cli` and `native`. A wrong email and a wrong password both fail with the same 401. Repeated failures for one account or from one address fail with 429 `rate_limited` and a `Retry-After` header.
-         */
-        post: operations["session_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/setup": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Check whether the instance needs first-run setup
-         * @description Returns whether the instance still waits for its first administrator. Needs no session.
-         */
-        get: operations["setup_get"];
-        put?: never;
-        /**
-         * Create the first administrator
-         * @description Creates the first administrator, their organization (with them as its owner), and a session, with the one-time setup code the server logs at startup while no user exists (INS-2). Fails with 409 `conflict` once any user exists, 403 `forbidden` for a wrong code, and 429 `rate_limited` after repeated wrong codes.
-         */
-        post: operations["setup_complete"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/stream": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Stream the organization's changes
-         * @description Server-Sent Events (architecture section 11.5). The topic `org` is the organization's change feed: every entity a committed operation created, updated, or deleted, in transaction order, never skipped. Events: `ready` first, with the cursor the stream continues after; `change` for each entity change, whose `id` is the topic's cursor (only the last change of a transaction carries one); `heartbeat` every 15 seconds; `reset` when the requested cursor cannot be continued from, after which the client refetches through REST and keeps reading. Resume with the `Last-Event-ID` header, which browsers send on reconnect, or the `cursors` parameter; without either the stream starts at the current head. The stream ends when the session is revoked. Every event's `data` is one JSON object: see `x-gremlet-events`.
-         */
-        get: operations["stream_open"];
         put?: never;
         post?: never;
         delete?: never;
@@ -180,8 +136,104 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @description The kind of client a session belongs to (section 10.1). */
-        ClientKind: "web" | "cli" | "native";
+        /**
+         * @description A token that registers machines as workers of the organization without a person, for servers
+         *     and autoscaled workers. The token itself is shown once, when it is created.
+         */
+        EnrollmentToken: {
+            /**
+             * Format: date-time
+             * @description When it was created.
+             */
+            created_at: string;
+            /** @description The member who created it. */
+            created_by_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description What the token is for. */
+            description: string;
+            /**
+             * Format: date-time
+             * @description When it stops being accepted.
+             */
+            expires_at: string;
+            /** @description The token's identifier. Not the token. */
+            id: components["schemas"]["EnrollmentTokenId"];
+            /** @description The labels every worker enrolled with it gets. */
+            labels: {
+                [key: string]: string;
+            };
+            /**
+             * Format: uint32
+             * @description How many machines may enroll with it.
+             */
+            max_uses: number;
+            /** @description The pool every worker enrolled with it joins, if any. */
+            pool?: string | null;
+            /**
+             * Format: date-time
+             * @description When it was revoked.
+             */
+            revoked_at?: string | null;
+            /**
+             * Format: uint32
+             * @description How many machines have enrolled with it.
+             */
+            uses: number;
+        };
+        /** @description A new enrollment token. */
+        EnrollmentTokenCreateInput: {
+            /** @description What the token is for, up to 200 characters. */
+            description?: string | null;
+            /**
+             * Format: uint32
+             * @description How long it is accepted, in minutes, up to 30 days. Defaults to 60.
+             */
+            expires_in_minutes?: number | null;
+            /** @description The labels every worker enrolled with it gets, at most 20. */
+            labels?: {
+                [key: string]: string;
+            } | null;
+            /**
+             * Format: uint32
+             * @description How many machines may enroll with it, 1 to 10000. Defaults to 1.
+             */
+            max_uses?: number | null;
+            /** @description The pool every worker enrolled with it joins. */
+            pool?: string | null;
+        };
+        /** @description A created enrollment token, with the token itself. */
+        EnrollmentTokenCreated: {
+            /** @description The token as it is listed from now on. */
+            enrollment_token: components["schemas"]["EnrollmentToken"];
+            /** @description The token, shown only now. Pass it to `gremlet worker enroll` on each machine. */
+            token: string;
+        };
+        /**
+         * @description An enrollment token's identifier.
+         * @example enr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        EnrollmentTokenId: string;
+        /** @description Which enrollment tokens to list. */
+        EnrollmentTokenListInput: {
+            /** @description The `next_cursor` of the previous page. */
+            cursor?: string | null;
+            /**
+             * Format: uint32
+             * @description How many tokens to return, 1 to 200. Defaults to 50.
+             */
+            limit?: number | null;
+        };
+        /** @description One page of enrollment tokens, newest first. */
+        EnrollmentTokenPage: {
+            /** @description The tokens on this page. */
+            items: components["schemas"]["EnrollmentToken"][];
+            /** @description Pass as `cursor` to get the next page. Null on the last page. */
+            next_cursor?: string | null;
+        };
+        /** @description The enrollment token to revoke. */
+        EnrollmentTokenRevokeInput: {
+            /** @description The token's identifier. */
+            id: components["schemas"]["EnrollmentTokenId"];
+        };
         /** @description An issue: the unit of work and its record. */
         Issue: {
             /**
@@ -260,21 +312,6 @@ export interface components {
          * @example mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
          */
         MemberId: string;
-        /** @description An organization the person belongs to, with their membership. */
-        MembershipView: {
-            /** @description The organization's identifier: send it as `Gremlet-Organization`. */
-            id: components["schemas"]["OrganizationId"];
-            /** @description The prefix of the organization's issue keys. */
-            issue_prefix: string;
-            /** @description The person's membership in the organization. */
-            member_id: components["schemas"]["MemberId"];
-            /** @description The organization's display name. */
-            name: string;
-            /** @description The person's role in the organization. */
-            role: components["schemas"]["Role"];
-            /** @description The organization's URL-safe name. */
-            slug: string;
-        };
         /** @description An organization: the tenant that owns teams, projects, issues, and workers. */
         Organization: {
             /**
@@ -304,7 +341,7 @@ export interface components {
              * @description The stable error code.
              * @enum {string}
              */
-            code: "invalid_input" | "unauthenticated" | "forbidden" | "not_found" | "conflict" | "rate_limited" | "internal";
+            code: "invalid_input" | "unauthenticated" | "forbidden" | "not_found" | "internal";
             /** @description An explanation specific to this occurrence. */
             detail?: string;
             /** @description The HTTP status code. */
@@ -314,146 +351,15 @@ export interface components {
             /** @description A URI reference that identifies the problem type. */
             type: string;
         };
-        /** @description A member's role in an organization. */
-        Role: "owner" | "admin" | "member";
-        /**
-         * @description A session's identifier.
-         * @example ses_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
-         */
-        SessionId: string;
-        /** @description The current session, its person, and their organizations. */
-        SessionInfo: {
-            /** @description The organizations the person belongs to, by name. */
-            organizations: components["schemas"]["MembershipView"][];
-            /** @description The session. */
-            session: components["schemas"]["SessionView"];
-            /** @description The signed-in person. */
-            user: components["schemas"]["UserView"];
-        };
-        /** @description A signed-in client session. */
-        SessionView: {
-            /** @description The name the client gave, if any. */
-            client_name?: string | null;
-            /**
-             * Format: date-time
-             * @description When the session was created.
-             */
-            created_at: string;
-            /**
-             * Format: date-time
-             * @description When the session expires unless it is revoked first.
-             */
-            expires_at: string;
-            /** @description The session's identifier. */
-            id: components["schemas"]["SessionId"];
-            /** @description The kind of client the session belongs to. */
-            kind: components["schemas"]["ClientKind"];
-        };
-        /** @description Creates the first administrator of a new instance, with the setup code the server printed (INS-2). */
-        SetupInput: {
-            /** @description The kind of client, as in sign-in. */
-            client: components["schemas"]["ClientKind"];
-            /** @description A name for the client, as in sign-in. */
-            client_name?: string | null;
-            /** @description The administrator's email address. */
-            email: string;
-            /** @description The administrator's name. */
-            name: string;
-            /** @description The first organization; the administrator becomes its owner. */
-            organization: components["schemas"]["SetupOrganization"];
-            /** @description The administrator's password, 10 to 1024 characters. */
-            password: string;
-            /** @description The one-time setup code from the install script or the server's log. */
-            setup_code: string;
-        };
-        /** @description The organization first-run setup creates. */
-        SetupOrganization: {
-            /** @description The prefix of issue keys: an uppercase letter and up to nine uppercase letters or digits. */
-            issue_prefix: string;
-            /** @description The display name. */
-            name: string;
-            /** @description A URL-safe name: lowercase letters and digits in groups joined by hyphens. */
-            slug: string;
-        };
-        /** @description Whether the instance still needs first-run setup. */
-        SetupStatus: {
-            /** @description True while no user exists: create the first administrator with `POST /v1/setup`. */
-            required: boolean;
-        };
-        /** @description Signs a person in with an email and a password. */
-        SignInInput: {
-            /** @description The kind of client. `web` gets the session in a cookie; `cli` and `native` get a bearer token in the response. */
-            client: components["schemas"]["ClientKind"];
-            /** @description A name for the client, shown in the list of sessions, such as `MacBook Pro`. */
-            client_name?: string | null;
-            /** @description The email address of the account. */
-            email: string;
-            /** @description The account's password. */
-            password: string;
-        };
-        /** @description A new session. */
-        SignedIn: {
-            /** @description The organizations the person belongs to, by name. */
-            organizations: components["schemas"]["MembershipView"][];
-            /** @description The session. */
-            session: components["schemas"]["SessionView"];
-            /** @description The bearer token, for `cli` and `native` clients only; shown once. Null for `web`, whose token is in the cookie. */
-            token?: string | null;
-            /** @description The signed-in person. */
-            user: components["schemas"]["UserView"];
-        };
-        /** @description The `data` of a `change` event: one entity a committed operation changed. */
-        StreamChange: {
-            /** @description The entity's new public representation, exactly as the REST API returns it. */
-            data: unknown;
-            /** @description The entity's identifier, as the REST API returns it. */
-            entity_id: string;
-            /** @description The kind of entity, such as `issue` or `organization`. */
-            entity_type: string;
-            /**
-             * Format: date-time
-             * @description When the change was made.
-             */
-            occurred_at: string;
-            /** @description What happened to the entity: `created`, `updated`, or `deleted`. */
-            operation: string;
-            /** @description The topic the event belongs to: `org`. */
-            topic: string;
-        };
-        /** @description The `data` of a `heartbeat` event, sent every 15 seconds. */
-        StreamHeartbeat: Record<string, never>;
-        /** @description The `data` of the `ready` event, sent first on every connection. */
-        StreamReady: {
-            /** @description Each topic's cursor: the stream continues after it. Pass it back as `cursors` or `Last-Event-ID` to resume. */
-            cursors: {
-                [key: string]: string;
-            };
-        };
-        /** @description The `data` of a `reset` event: the topic's cursor is unknown or older than the feed keeps. */
-        StreamReset: {
-            /** @description The topic to refetch through REST. The stream continues from the topic's current head. */
-            topic: string;
-        };
-        /**
-         * @description A person's identifier on the instance.
-         * @example usr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
-         */
-        UserId: string;
-        /** @description A person on the instance. */
-        UserView: {
-            /** @description The person's email address. */
-            email: string;
-            /** @description The person's identifier. */
-            id: components["schemas"]["UserId"];
-            /** @description Whether the person administers the instance. Grants nothing inside an organization. */
-            is_instance_admin: boolean;
-            /** @description The person's name. */
-            name: string;
-        };
         /** @description A machine that runs agents for the organization. */
         Worker: {
             /** @description The CPU architecture: `aarch64` or `x86_64`. */
             arch: string;
+            /**
+             * @description Whether the worker takes new runs, as its host last reported it: `accepting`, `paused`,
+             *     or `draining`.
+             */
+            availability: components["schemas"]["WorkerAvailability"];
             /**
              * Format: date-time
              * @description When the current or last connection started.
@@ -497,6 +403,8 @@ export interface components {
             /** @description The worker program's version at its last connection. */
             worker_version?: string | null;
         };
+        /** @description Whether a worker takes new runs, as its host set it (section 12.5). */
+        WorkerAvailability: "accepting" | "paused" | "draining";
         /**
          * @description A worker's identifier.
          * @example wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
@@ -558,6 +466,107 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    enrollment_token_list: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /**
+                 * @description How many tokens to return, 1 to 200. Defaults to 50.
+                 * @example 20
+                 */
+                limit?: number | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List enrollment tokens */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnrollmentTokenPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    enrollment_token_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "description": "build servers",
+                 *       "expires_in_minutes": 1440,
+                 *       "max_uses": 5,
+                 *       "pool": "linux"
+                 *     }
+                 */
+                "application/json": components["schemas"]["EnrollmentTokenCreateInput"];
+            };
+        };
+        responses: {
+            /** @description Create an enrollment token */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnrollmentTokenCreated"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    enrollment_token_revoke: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "enr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": components["schemas"]["EnrollmentTokenRevokeInput"];
+            };
+        };
+        responses: {
+            /** @description Revoke an enrollment token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnrollmentToken"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     issue_list: {
         parameters: {
             query?: {
@@ -648,163 +657,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Organization"];
-                };
-            };
-            default: components["responses"]["Problem"];
-        };
-    };
-    session_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The current session. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SessionInfo"];
-                };
-            };
-            default: components["responses"]["Problem"];
-        };
-    };
-    session_delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Required as `web` when the client is `web` or the request is authenticated by the cookie. */
-                "Gremlet-Client"?: "web";
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Signed out. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            default: components["responses"]["Problem"];
-        };
-    };
-    session_create: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Required as `web` when the client is `web` or the request is authenticated by the cookie. */
-                "Gremlet-Client"?: "web";
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SignInInput"];
-            };
-        };
-        responses: {
-            /** @description Signed in. A `web` client gets the session in the `__Host-gremlet_session` cookie and `token: null`; `cli` and `native` get the bearer token in `token`, once. */
-            201: {
-                headers: {
-                    /** @description For `web` only: `__Host-gremlet_session=<token>; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=<seconds>`. */
-                    "Set-Cookie"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SignedIn"];
-                };
-            };
-            default: components["responses"]["Problem"];
-        };
-    };
-    setup_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The setup status. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SetupStatus"];
-                };
-            };
-            default: components["responses"]["Problem"];
-        };
-    };
-    setup_complete: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Required as `web` when the client is `web` or the request is authenticated by the cookie. */
-                "Gremlet-Client"?: "web";
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetupInput"];
-            };
-        };
-        responses: {
-            /** @description Signed in. A `web` client gets the session in the `__Host-gremlet_session` cookie and `token: null`; `cli` and `native` get the bearer token in `token`, once. */
-            201: {
-                headers: {
-                    /** @description For `web` only: `__Host-gremlet_session=<token>; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=<seconds>`. */
-                    "Set-Cookie"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SignedIn"];
-                };
-            };
-            default: components["responses"]["Problem"];
-        };
-    };
-    stream_open: {
-        parameters: {
-            query?: {
-                /** @description The organization to stream, as its identifier. Required unless the Gremlet-Organization header names it; a browser's EventSource cannot set headers. */
-                organization?: components["schemas"]["OrganizationId"];
-                /** @description The topics to stream, comma-separated. Only `org` exists today, and it is the default. */
-                topics?: string;
-                /** @description Where to resume each topic, comma-separated, such as `org:9123`: an event `id` the client received. */
-                cursors?: string;
-            };
-            header?: {
-                /** @description The last event `id` the client received; takes precedence over `cursors`. */
-                "Last-Event-ID"?: string;
-                /** @description The organization to stream, when the `organization` parameter is not given. */
-                "Gremlet-Organization"?: components["schemas"]["OrganizationId"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description An event stream. Responses set `Cache-Control: no-store` and `X-Accel-Buffering: no`. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/event-stream": string;
                 };
             };
             default: components["responses"]["Problem"];

@@ -126,6 +126,18 @@ vocabulary!(
 );
 
 vocabulary!(
+    /// Whether a worker takes new runs, as its host set it (section 12.5).
+    WorkerAvailability, "worker availability" {
+        /// Takes new runs.
+        Accepting => "accepting",
+        /// Paused by its host: no new runs; the current ones continue.
+        Paused => "paused",
+        /// Draining: no new runs, and the worker stops once the current ones end.
+        Draining => "draining",
+    }
+);
+
+vocabulary!(
     /// The surface a call arrived through, recorded in the audit log.
     Via, "surface" {
         /// The web app or another first-party client.

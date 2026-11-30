@@ -16,21 +16,26 @@ use tokio_tungstenite::tungstenite::{self, Message};
 use tokio_tungstenite::{Connector, MaybeTlsStream, WebSocketStream};
 use tokio_util::sync::CancellationToken;
 
+use gremlet_core::model::WorkerAvailability;
 use gremlet_proto::v1::{
-    Close, CloseCode, Hello, PlatformFrame, TokenRequest, Unsupported, Welcome, WorkerFrame,
-    platform_frame, worker_frame,
+    Availability, AvailabilityState, Close, CloseCode, Hello, PlatformFrame, TokenRequest,
+    Unsupported, Welcome, WorkerFrame, platform_frame, worker_frame,
 };
-use gremlet_proto::{PLATFORM_FRAME_FIELDS, PROTOCOL_VERSION, auth_message, unknown_field};
+use gremlet_proto::{
+    PLATFORM_FRAME_FIELDS, PROTOCOL_VERSION, auth_message, features, unknown_field,
+};
+use serde::{Deserialize, Serialize};
 
 use crate::api::{Api, ApiError};
 use crate::backoff::Backoff;
+use crate::control::{Snapshot, Source, WorkerControl};
 use crate::inventory;
 use crate::state::{StateDir, StateError, WorkerState};
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
-/// Feature strings this worker offers. None yet.
-const FEATURES: &[&str] = &[];
+/// Feature strings this worker offers.
+const FEATURES: &[&str] = &[features::AVAILABILITY];
 
 /// Used until Welcome says otherwise.
 const DEFAULT_HEARTBEAT: Duration = Duration::from_secs(15);
@@ -57,7 +62,8 @@ impl Default for RunOptions {
 }
 
 /// The connection's state, for whoever embeds the worker.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
 pub enum Status {
     /// Authenticating or opening the WebSocket.
     Connecting,
@@ -101,6 +107,7 @@ pub enum RunError {
 /// How one connection ended.
 enum Ended {
     Shutdown,
+    Drained,
     Revoked,
     UnknownWorker,
     Replaced,
@@ -117,6 +124,7 @@ pub struct Worker {
     api: Api,
     options: RunOptions,
     status: watch::Sender<Status>,
+    control: WorkerControl,
 }
 
 impl Worker {
@@ -136,6 +144,7 @@ impl Worker {
             api,
             options,
             status: watch::Sender::new(Status::Disconnected),
+            control: WorkerControl::default(),
         })
     }
 
@@ -149,19 +158,71 @@ impl Worker {
         self.status.subscribe()
     }
 
-    /// Stay connected until `shutdown` is cancelled or the platform ends this
-    /// worker for good.
+    /// Pause, resume, drain, or stop this worker from the process that runs
+    /// it. Other processes use the control socket.
+    pub fn control(&self) -> WorkerControl {
+        self.control.clone()
+    }
+
+    /// The worker's state, as the control socket reports it.
+    pub fn snapshot(&self) -> Snapshot {
+        self.source().snapshot()
+    }
+
+    fn source(&self) -> Source {
+        Source {
+            state: self.state.clone(),
+            status: self.status.subscribe(),
+            control: self.control.clone(),
+        }
+    }
+
+    /// Stay connected until `shutdown` is cancelled, the worker is stopped or
+    /// drained through its controls, or the platform ends this worker for
+    /// good. While it runs, the worker answers on its control socket.
     pub async fn run(self, shutdown: CancellationToken) -> Result<(), RunError> {
+        #[cfg(unix)]
+        let _control = match crate::control::serve(&self.dir, self.source()) {
+            Ok(server) => Some(server),
+            Err(error) => {
+                tracing::warn!(%error, "could not open the control socket");
+                None
+            }
+        };
+        let quit = shutdown.child_token();
+        let stop = self.control.stopped().clone();
+        let forward = tokio::spawn({
+            let quit = quit.clone();
+            async move {
+                stop.cancelled().await;
+                quit.cancel();
+            }
+        });
+        let result = self.run_until(&quit).await;
+        forward.abort();
+        result
+    }
+
+    async fn run_until(&self, shutdown: &CancellationToken) -> Result<(), RunError> {
         let mut backoff = Backoff::new(self.options.reconnect_min, self.options.reconnect_max);
+        let mut availability = self.control.availability();
         loop {
+            if self.control.current() == WorkerAvailability::Draining {
+                tracing::info!("drained");
+                return Ok(());
+            }
             self.status.send_replace(Status::Connecting);
             let ended = tokio::select! {
                 () = shutdown.cancelled() => Ended::Shutdown,
-                ended = self.connect_once(&shutdown) => ended,
+                ended = self.connect_once(shutdown) => ended,
             };
             self.status.send_replace(Status::Disconnected);
             let delay = match ended {
                 Ended::Shutdown => return Ok(()),
+                Ended::Drained => {
+                    tracing::info!("drained");
+                    return Ok(());
+                }
                 Ended::Revoked => {
                     self.dir.forget()?;
                     return Err(RunError::Revoked);
@@ -179,26 +240,10 @@ impl Worker {
             tracing::info!(delay_ms = delay.as_millis(), "reconnecting after a delay");
             tokio::select! {
                 () = shutdown.cancelled() => return Ok(()),
+                _ = availability.wait_for(|a| *a == WorkerAvailability::Draining) => {}
                 () = tokio::time::sleep(delay) => {}
             }
         }
-    }
-
-    /// Challenge and response: a fresh access token.
-    async fn authenticate(&self) -> Result<String, ApiError> {
-        let challenge = self.api.challenge(&self.state.worker_id).await?;
-        let signature = self
-            .key
-            .sign(&auth_message(&self.state.instance_id, &challenge.nonce));
-        let token = self
-            .api
-            .token(&TokenRequest {
-                worker_id: self.state.worker_id.clone(),
-                nonce: challenge.nonce,
-                signature: signature.to_bytes().to_vec(),
-            })
-            .await?;
-        Ok(token.access_token)
     }
 
     async fn open(&self, token: &str) -> Result<Socket, Ended> {
@@ -238,7 +283,7 @@ impl Worker {
     }
 
     async fn connect_once(&self, shutdown: &CancellationToken) -> Ended {
-        let token = match self.authenticate().await {
+        let token = match authenticate(&self.api, &self.state, &self.key).await {
             Ok(token) => token,
             Err(ApiError::Status { status: 403, .. }) => return Ended::Revoked,
             Err(ApiError::Status { status: 404, .. }) => return Ended::UnknownWorker,
@@ -251,6 +296,7 @@ impl Worker {
             Ok(socket) => socket,
             Err(ended) => return ended,
         };
+        let mut availability = self.control.availability();
 
         let hello = Hello {
             worker_id: self.state.worker_id.clone(),
@@ -259,6 +305,7 @@ impl Worker {
             features: FEATURES.iter().map(|&feature| feature.to_owned()).collect(),
             inventory: Some(inventory::collect(self.dir.path())),
             runs: Vec::new(),
+            availability: availability_state(*availability.borrow_and_update()).into(),
         };
         if send(&mut socket, worker_frame::Frame::Hello(hello))
             .await
@@ -282,13 +329,15 @@ impl Worker {
         self.status.send_replace(Status::Connected {
             connection_id: welcome.connection_id.clone(),
         });
-        self.serve(&mut socket, &welcome, shutdown).await
+        self.serve(&mut socket, &welcome, availability, shutdown)
+            .await
     }
 
     async fn serve(
         &self,
         socket: &mut Socket,
         welcome: &Welcome,
+        mut availability: watch::Receiver<WorkerAvailability>,
         shutdown: &CancellationToken,
     ) -> Ended {
         let lost = Ended::Lost { welcomed: true };
@@ -306,13 +355,33 @@ impl Worker {
         let mut heartbeat = tokio::time::interval(heartbeat_every);
         heartbeat.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut last_heard = Instant::now();
+        let reports_availability = welcome
+            .features
+            .iter()
+            .any(|feature| feature == features::AVAILABILITY);
+        if *availability.borrow() == WorkerAvailability::Draining {
+            close(socket, "the worker drained").await;
+            return Ended::Drained;
+        }
         loop {
             tokio::select! {
                 () = shutdown.cancelled() => {
-                    let close = Close { code: CloseCode::Normal.into(), message: "the worker is stopping".to_owned(), upgrade_url: String::new() };
-                    let _ = send(socket, worker_frame::Frame::Close(close)).await;
-                    let _ = socket.close(None).await;
+                    close(socket, "the worker is stopping").await;
                     return Ended::Shutdown;
+                }
+                Ok(()) = availability.changed() => {
+                    let state = *availability.borrow_and_update();
+                    tracing::info!(availability = state.as_str(), "availability changed");
+                    if reports_availability {
+                        let frame = Availability { state: availability_state(state).into() };
+                        if send(socket, worker_frame::Frame::Availability(frame)).await.is_err() {
+                            return lost;
+                        }
+                    }
+                    if state == WorkerAvailability::Draining {
+                        close(socket, "the worker drained").await;
+                        return Ended::Drained;
+                    }
                 }
                 _ = heartbeat.tick() => {
                     let frame = worker_frame::Frame::Heartbeat(inventory::heartbeat(self.dir.path()));
@@ -374,7 +443,8 @@ impl Worker {
             }
             platform_frame::Frame::Welcome(_) | platform_frame::Frame::Ack(_) => None,
             platform_frame::Frame::Drain(drain) => {
-                tracing::info!(reason = %drain.reason, "asked to drain; no runs to finish");
+                tracing::info!(reason = %drain.reason, "the platform asked the worker to drain");
+                self.control.drain();
                 None
             }
             other => {
@@ -390,6 +460,43 @@ impl Worker {
             }
         }
     }
+}
+
+/// Challenge and response: a fresh access token for a registered worker.
+pub(crate) async fn authenticate(
+    api: &Api,
+    state: &WorkerState,
+    key: &SigningKey,
+) -> Result<String, ApiError> {
+    let challenge = api.challenge(&state.worker_id).await?;
+    let signature = key.sign(&auth_message(&state.instance_id, &challenge.nonce));
+    let token = api
+        .token(&TokenRequest {
+            worker_id: state.worker_id.clone(),
+            nonce: challenge.nonce,
+            signature: signature.to_bytes().to_vec(),
+        })
+        .await?;
+    Ok(token.access_token)
+}
+
+fn availability_state(availability: WorkerAvailability) -> AvailabilityState {
+    match availability {
+        WorkerAvailability::Accepting => AvailabilityState::Accepting,
+        WorkerAvailability::Paused => AvailabilityState::Paused,
+        WorkerAvailability::Draining => AvailabilityState::Draining,
+    }
+}
+
+/// End the connection in an orderly way.
+async fn close(socket: &mut Socket, message: &str) {
+    let close = Close {
+        code: CloseCode::Normal.into(),
+        message: message.to_owned(),
+        upgrade_url: String::new(),
+    };
+    let _ = send(socket, worker_frame::Frame::Close(close)).await;
+    let _ = socket.close(None).await;
 }
 
 fn closed(close: &Close) -> Ended {

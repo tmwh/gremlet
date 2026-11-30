@@ -107,6 +107,9 @@ async fn the_generated_routes_serve_the_operations() {
 
     // The machine whose code worker_pairing.confirm's example confirms.
     test.open_worker_pairing("K7Q4MXAB", "example-host").await;
+    // The token whose id enrollment_token.revoke's example revokes.
+    test.enrollment_token_fixture(alpha.id, "enr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30")
+        .await;
     let registry = gremlet_ops::Registry::standard();
     for def in registry.definitions().filter(|def| def.exposure.api) {
         let example: Value = serde_json::from_str(def.example).expect("example");

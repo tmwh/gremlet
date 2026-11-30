@@ -9,17 +9,29 @@ use tokio::time::{Instant, sleep_until, timeout};
 use uuid::Uuid;
 
 use gremlet_proto::v1::{
-    Close, CloseCode, Hello, Limits, PlatformFrame, RunReconcile, RunReconcileAction, TokenRefresh,
-    Unsupported, Welcome, WorkerFrame, platform_frame, worker_frame,
+    AvailabilityState, Close, CloseCode, Hello, Limits, PlatformFrame, RunReconcile,
+    RunReconcileAction, TokenRefresh, Unsupported, Welcome, WorkerFrame, platform_frame,
+    worker_frame,
 };
 use gremlet_proto::{PROTOCOL_VERSION, WORKER_FRAME_FIELDS, negotiate, unknown_field};
 
 use crate::{Gateway, http};
 use gremlet_core::id::WorkerId;
+use gremlet_core::model::WorkerAvailability;
 use gremlet_core::worker::{Connection, Presence, WorkerCredential};
 
-/// Feature strings this gateway accepts. None yet.
-const FEATURES: &[&str] = &[];
+/// Feature strings this gateway accepts.
+const FEATURES: &[&str] = &[gremlet_proto::features::AVAILABILITY];
+
+fn availability(state: AvailabilityState) -> WorkerAvailability {
+    match state {
+        AvailabilityState::Unspecified | AvailabilityState::Accepting => {
+            WorkerAvailability::Accepting
+        }
+        AvailabilityState::Paused => WorkerAvailability::Paused,
+        AvailabilityState::Draining => WorkerAvailability::Draining,
+    }
+}
 
 /// How a session ended.
 enum End {
@@ -85,6 +97,7 @@ pub(crate) async fn run(
                 gateway_replica: config.replica_id.clone(),
                 at: SystemTime::now(),
                 worker_version: hello.worker_version.clone(),
+                availability: availability(hello.availability()),
             },
         )
         .await;
@@ -277,29 +290,25 @@ async fn handle(
         return None;
     };
     match frame {
-        worker_frame::Frame::Heartbeat(_) => {
-            match gateway
+        worker_frame::Frame::Heartbeat(_) => presence(
+            gateway
                 .store()
                 .heartbeat(credential, connection_id, SystemTime::now())
-                .await
-            {
-                Ok(Presence::Current) => None,
-                Ok(Presence::Replaced) => Some(End::Close(
-                    CloseCode::Replaced,
-                    "a newer connection took over",
-                )),
-                Ok(Presence::Revoked) => {
-                    Some(End::Close(CloseCode::Revoked, "the worker was revoked"))
-                }
-                Ok(Presence::Unknown) => Some(End::Close(
-                    CloseCode::Revoked,
-                    "the worker no longer exists",
-                )),
-                Err(error) => {
-                    tracing::error!(%error, %worker_id, "could not record a heartbeat");
-                    None
-                }
-            }
+                .await,
+            worker_id,
+            "heartbeat",
+        ),
+        worker_frame::Frame::Availability(frame) => {
+            let availability = availability(frame.state());
+            tracing::info!(%worker_id, availability = availability.as_str(), "worker availability changed");
+            presence(
+                gateway
+                    .store()
+                    .set_availability(credential, connection_id, availability)
+                    .await,
+                worker_id,
+                "availability",
+            )
         }
         worker_frame::Frame::Hello(_) => Some(End::Close(
             CloseCode::ProtocolError,
@@ -325,6 +334,30 @@ async fn handle(
                 .await
                 .err()
                 .map(|()| End::Gone)
+        }
+    }
+}
+
+/// How a session goes on after the store recorded a frame.
+fn presence(
+    recorded: Result<Presence, gremlet_core::worker::StoreError>,
+    worker_id: WorkerId,
+    what: &str,
+) -> Option<End> {
+    match recorded {
+        Ok(Presence::Current) => None,
+        Ok(Presence::Replaced) => Some(End::Close(
+            CloseCode::Replaced,
+            "a newer connection took over",
+        )),
+        Ok(Presence::Revoked) => Some(End::Close(CloseCode::Revoked, "the worker was revoked")),
+        Ok(Presence::Unknown) => Some(End::Close(
+            CloseCode::Revoked,
+            "the worker no longer exists",
+        )),
+        Err(error) => {
+            tracing::error!(%error, %worker_id, what, "could not record a frame");
+            None
         }
     }
 }

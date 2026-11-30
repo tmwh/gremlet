@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use gremlet_core::id::{MemberId, OrganizationId, UserId};
+use gremlet_core::id::{EnrollmentTokenId, MemberId, OrganizationId, UserId};
 use gremlet_core::model::Role;
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
@@ -109,6 +109,32 @@ impl TestPlatform {
             })
             .await
             .expect("a pairing is stored");
+    }
+
+    /// An enrollment token of `org` with the id `id` (`enr_…`), such as the one
+    /// in enrollment_token.revoke's example. Its token is never shown.
+    pub async fn enrollment_token_fixture(&self, org: OrganizationId, id: &str) {
+        let id: EnrollmentTokenId = id.parse().expect("an enrollment token id");
+        let mut tenant = self
+            .platform
+            .db()
+            .begin_tenant(org.uuid())
+            .await
+            .expect("a tenant transaction");
+        tenant
+            .create_enrollment_token(&gremlet_db::NewEnrollmentToken {
+                id: id.uuid(),
+                token_hash: id.uuid().as_bytes().repeat(2).as_slice(),
+                description: "fixture",
+                pool: None,
+                labels: &serde_json::json!({}),
+                max_uses: 1,
+                expires_at: OffsetDateTime::now_utc() + Duration::hours(1),
+                created_by_member_id: None,
+            })
+            .await
+            .expect("an enrollment token is stored");
+        tenant.commit().await.expect("commit");
     }
 
     pub fn database(&self) -> &gremlet_db::Db {

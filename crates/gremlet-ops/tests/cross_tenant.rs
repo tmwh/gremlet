@@ -107,6 +107,18 @@ async fn no_operation_reads_or_changes_another_organization() {
         .expect("bravo pairs a worker");
     // The code in worker_pairing.confirm's example, for alpha to confirm.
     test.open_worker_pairing("K7Q4MXAB", "alpha-host").await;
+    let bravo_enrollment = platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "enrollment_token.create",
+            json!({ "description": "bravo's build servers" }),
+        )
+        .await
+        .expect("bravo creates an enrollment token");
+    // The token in enrollment_token.revoke's example, for alpha to revoke.
+    test.enrollment_token_fixture(alpha.id, "enr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30")
+        .await;
 
     let mut markers = identifiers(&bravo.principal);
     markers.extend([
@@ -116,6 +128,15 @@ async fn no_operation_reads_or_changes_another_organization() {
             .expect("fingerprint")
             .to_owned(),
         "bravo-host".to_owned(),
+        bravo_enrollment["token"]
+            .as_str()
+            .expect("token")
+            .to_owned(),
+        bravo_enrollment["enrollment_token"]["id"]
+            .as_str()
+            .expect("id")
+            .to_owned(),
+        "bravo's build servers".to_owned(),
         bravo_issue["id"].as_str().expect("id").to_owned(),
         "Bravo's secret".to_owned(),
         "BRV".to_owned(),

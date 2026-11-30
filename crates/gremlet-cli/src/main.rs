@@ -1,7 +1,7 @@
 //! The gremlet binary: worker daemon, client, MCP shim, and git credential helper.
 //!
-//! Only `gremlet worker` exists so far: pair this machine with a platform,
-//! then run it as a worker.
+//! Only `gremlet worker` exists so far: register this machine with a
+//! platform, run it as a worker, control the running worker, and check it.
 
 use std::io::Write as _;
 use std::path::PathBuf;
@@ -14,7 +14,10 @@ use tokio_util::sync::CancellationToken;
 use gremlet_harness_claude_code as _;
 use gremlet_harness_codex as _;
 use gremlet_harness_omp as _;
-use gremlet_worker::{KeyStore, RunError, RunOptions, StateDir, Worker, pair};
+use gremlet_worker::{
+    ControlClient, ControlError, KeyStore, Outcome, RunError, RunOptions, Snapshot, StateDir,
+    Status, Worker, doctor, enroll, pair,
+};
 
 #[derive(Parser)]
 #[command(
@@ -54,6 +57,19 @@ enum WorkerCommand {
         #[arg(long, value_enum)]
         key_store: Option<KeyStoreArg>,
     },
+    /// Register this machine with an enrollment token, without anyone confirming it.
+    Enroll {
+        /// The platform's address, for example https://gremlet.example.com.
+        #[arg(long, env = "GREMLET_SERVER")]
+        server: String,
+        /// A file holding the enrollment token. Without it, the token is read from
+        /// GREMLET_ENROLLMENT_TOKEN.
+        #[arg(long)]
+        token_file: Option<PathBuf>,
+        /// Where to keep the private key [default: keychain on macOS, file elsewhere].
+        #[arg(long, value_enum)]
+        key_store: Option<KeyStoreArg>,
+    },
     /// Connect to the platform and stay connected.
     Run {
         /// The first reconnect delay's ceiling, in milliseconds.
@@ -63,8 +79,18 @@ enum WorkerCommand {
         #[arg(long, default_value_t = 60_000, hide = true)]
         reconnect_max_ms: u64,
     },
-    /// Show this machine's registration.
+    /// Show this machine's registration and the running worker's state.
     Status,
+    /// Take no new runs until `gremlet worker resume`; current runs continue.
+    Pause,
+    /// Take new runs again after `gremlet worker pause`.
+    Resume,
+    /// Take no new runs, and stop the worker once the current ones end.
+    Drain,
+    /// Stop the running worker now.
+    Stop,
+    /// Check that this machine can run its worker, with a fix for each problem.
+    Doctor,
     /// Delete this machine's key and registration.
     Forget,
 }
@@ -86,6 +112,9 @@ impl From<KeyStoreArg> for KeyStore {
 
 /// The exit code of a worker that was revoked: a supervisor must not restart it.
 const EXIT_REVOKED: u8 = 3;
+
+/// The environment variable `gremlet worker enroll` reads the token from.
+const ENROLLMENT_TOKEN_ENV: &str = "GREMLET_ENROLLMENT_TOKEN";
 
 fn main() -> ExitCode {
     tracing_subscriber::fmt()
@@ -147,6 +176,35 @@ async fn worker(args: WorkerArgs) -> ExitCode {
                 Err(error) => fail(&error.to_string()),
             }
         }
+        WorkerCommand::Enroll {
+            server,
+            token_file,
+            key_store,
+        } => {
+            let token = match token_file {
+                Some(path) => match std::fs::read_to_string(&path) {
+                    Ok(token) => token,
+                    Err(error) => return fail(&format!("{}: {error}", path.display())),
+                },
+                None => match std::env::var(ENROLLMENT_TOKEN_ENV) {
+                    Ok(token) => token,
+                    Err(_) => {
+                        return fail(&format!(
+                            "pass --token-file or set {ENROLLMENT_TOKEN_ENV} to the enrollment token"
+                        ));
+                    }
+                },
+            };
+            let key_store = key_store.map_or_else(KeyStore::platform_default, KeyStore::from);
+            match enroll(&server, &dir, key_store, &token).await {
+                Ok(state) => {
+                    println!("Enrolled as worker {}.", state.worker_id);
+                    println!("Start it with: gremlet worker run");
+                    ExitCode::SUCCESS
+                }
+                Err(error) => fail(&error.to_string()),
+            }
+        }
         WorkerCommand::Run {
             reconnect_min_ms,
             reconnect_max_ms,
@@ -180,11 +238,64 @@ async fn worker(args: WorkerArgs) -> ExitCode {
                     state.key_fingerprint, state.key_store
                 );
                 println!("State:        {}", dir.path().display());
+                match running(&dir).await {
+                    Ok(Some(snapshot)) => print_running(&snapshot),
+                    Ok(None) => println!("Running:      no"),
+                    Err(error) => println!("Running:      unknown ({error})"),
+                }
                 ExitCode::SUCCESS
             }
             Ok(None) => fail("this machine is not paired; run `gremlet worker pair`"),
             Err(error) => fail(&error.to_string()),
         },
+        WorkerCommand::Pause => {
+            control(
+                &dir,
+                "Paused",
+                |mut client| async move { client.pause().await },
+            )
+            .await
+        }
+        WorkerCommand::Resume => {
+            control(&dir, "Resumed", |mut client| async move {
+                client.resume().await
+            })
+            .await
+        }
+        WorkerCommand::Drain => {
+            control(&dir, "Draining", |mut client| async move {
+                client.drain().await
+            })
+            .await
+        }
+        WorkerCommand::Stop => {
+            control(
+                &dir,
+                "Stopping",
+                |mut client| async move { client.stop().await },
+            )
+            .await
+        }
+        WorkerCommand::Doctor => {
+            let checks = doctor(&dir).await;
+            for check in &checks {
+                let mark = match check.outcome {
+                    Outcome::Pass => "ok  ",
+                    Outcome::Warn => "warn",
+                    Outcome::Fail => "FAIL",
+                    Outcome::Skip => "skip",
+                };
+                println!("{mark}  {:<16} {}", check.name, check.detail);
+                if let Some(fix) = &check.fix {
+                    println!("      {:<16} fix: {fix}", "");
+                }
+            }
+            if checks.iter().any(|check| check.outcome == Outcome::Fail) {
+                ExitCode::FAILURE
+            } else {
+                ExitCode::SUCCESS
+            }
+        }
         WorkerCommand::Forget => match dir.forget() {
             Ok(true) => {
                 println!("Deleted this machine's worker key and registration.");
@@ -196,6 +307,50 @@ async fn worker(args: WorkerArgs) -> ExitCode {
             }
             Err(error) => fail(&error.to_string()),
         },
+    }
+}
+
+/// The running worker's state, or None when no process runs it.
+async fn running(dir: &StateDir) -> Result<Option<Snapshot>, ControlError> {
+    let mut client = match ControlClient::connect(dir).await {
+        Ok(client) => client,
+        Err(ControlError::NotRunning) => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    client.status().await.map(Some)
+}
+
+fn print_running(snapshot: &Snapshot) {
+    let connection = match &snapshot.status {
+        Status::Connected { connection_id } => format!("connected ({connection_id})"),
+        Status::Connecting => "connecting".to_owned(),
+        Status::Disconnected => "disconnected, reconnecting".to_owned(),
+    };
+    println!("Running:      yes, process {}", snapshot.pid);
+    println!("Connection:   {connection}");
+    println!("Availability: {}", snapshot.availability.as_str());
+}
+
+/// Send one request to the running worker and print its state.
+async fn control<F, Fut>(dir: &StateDir, done: &str, request: F) -> ExitCode
+where
+    F: FnOnce(ControlClient) -> Fut,
+    Fut: std::future::Future<Output = Result<Snapshot, ControlError>>,
+{
+    let client = match ControlClient::connect(dir).await {
+        Ok(client) => client,
+        Err(ControlError::NotRunning) => {
+            return fail("no process is running this worker; start it with `gremlet worker run`");
+        }
+        Err(error) => return fail(&error.to_string()),
+    };
+    match request(client).await {
+        Ok(snapshot) => {
+            println!("{done}: worker {}.", snapshot.worker_id);
+            print_running(&snapshot);
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail(&error.to_string()),
     }
 }
 
