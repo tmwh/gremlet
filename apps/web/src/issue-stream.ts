@@ -1,0 +1,232 @@
+import { type components, resolveApiCredentials } from "@gremlet/api-client";
+import {
+  createFetchEventSource,
+  type EventSourceFactory,
+  EventSourceResponseError,
+} from "@gremlet/sync";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useEffectEvent } from "react";
+import type { ApiSession } from "./api-session";
+import { issueListKey } from "./use-issue-list";
+
+type CursorStore = {
+  read: (key: string) => Promise<string | undefined>;
+  write: (key: string, cursor: string | undefined) => Promise<void>;
+};
+
+let database: Promise<IDBDatabase | undefined> | undefined;
+
+function openCursorDatabase() {
+  database ??= new Promise<IDBDatabase | undefined>((resolve) => {
+    if (!globalThis.indexedDB) {
+      resolve(undefined);
+      return;
+    }
+    const request = indexedDB.open("gremlet-sync", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("cursors");
+    let blocked = false;
+    request.onerror = () => resolve(undefined);
+    request.onblocked = () => {
+      blocked = true;
+      resolve(undefined);
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      if (blocked) {
+        db.close();
+        database = undefined;
+        return;
+      }
+      db.onversionchange = () => {
+        db.close();
+        database = undefined;
+      };
+      resolve(db);
+    };
+  });
+  return database;
+}
+
+const browserCursors: CursorStore = {
+  async read(key) {
+    const db = await openCursorDatabase();
+    if (!db) return;
+    return new Promise((resolve, reject) => {
+      const request = db.transaction("cursors").objectStore("cursors").get(key);
+      request.onsuccess = () => resolve(isOrgCursor(request.result) ? request.result : undefined);
+      request.onerror = () => reject(request.error);
+    });
+  },
+  async write(key, cursor) {
+    const db = await openCursorDatabase();
+    if (!db) return;
+    const transaction = db.transaction("cursors", "readwrite");
+    const store = transaction.objectStore("cursors");
+    if (cursor === undefined) store.delete(key);
+    else store.put(cursor, key);
+    return new Promise((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error);
+    });
+  },
+};
+
+function isOrgCursor(cursor: unknown): cursor is string {
+  return typeof cursor === "string" && cursor.startsWith("org:") && cursor.length > 4;
+}
+
+function waitToReconnect(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    const timer = setTimeout(finish, ms);
+    signal.addEventListener("abort", finish, { once: true });
+    function finish() {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    }
+  });
+}
+
+type Schemas = components["schemas"];
+
+export async function runIssueStream({
+  instance,
+  session,
+  queryClient,
+  signal,
+  onUnauthorized,
+  open = createFetchEventSource(),
+  cursors = browserCursors,
+}: {
+  instance: URL;
+  session: ApiSession;
+  queryClient: QueryClient;
+  signal: AbortSignal;
+  onUnauthorized: () => void;
+  open?: EventSourceFactory;
+  cursors?: CursorStore;
+}): Promise<void> {
+  const queryKey = issueListKey(instance, session);
+  const filter = { queryKey, exact: true };
+  const storageKey = JSON.stringify([instance.origin, session.organizationId, session.memberId]);
+  const url = new URL("/v1/stream?topics=org", instance.origin);
+  let cursor = await cursors.read(storageKey).catch(() => undefined);
+  let backoff = 500;
+  let refreshing = false;
+  let pending = false;
+  let stopped = false;
+
+  function saveCursor(next: string | undefined) {
+    if (next === cursor) return;
+    cursor = next;
+    void cursors.write(storageKey, next).catch(() => {});
+  }
+
+  async function invalidateIssues() {
+    pending = true;
+    if (refreshing || signal.aborted || stopped) return;
+    refreshing = true;
+    try {
+      while (pending && !signal.aborted && !stopped) {
+        await queryClient.cancelQueries({ ...filter, type: "active" });
+        if (signal.aborted || stopped) return;
+        pending = false;
+        await queryClient.invalidateQueries(filter);
+      }
+    } finally {
+      refreshing = false;
+    }
+  }
+
+  while (!signal.aborted) {
+    try {
+      const auth = await resolveApiCredentials(session.credential);
+      if (signal.aborted) return;
+      const result = await open(
+        {
+          url,
+          init: {
+            credentials: auth.credentials,
+            headers: { ...auth.headers, "Gremlet-Organization": session.organizationId },
+            redirect: "error",
+          },
+          lastEventId: cursor,
+          signal,
+        },
+        {
+          onEvent: ({ type, data }) => {
+            if (signal.aborted) return;
+            if (type === "heartbeat") {
+              backoff = 500;
+            } else if (type === "ready") {
+              void invalidateIssues();
+            } else if (type === "reset" || type === "change") {
+              let payload: Schemas["StreamReset"] | Schemas["StreamChange"] | null;
+              try {
+                payload = JSON.parse(data);
+              } catch {
+                return;
+              }
+              if (payload?.topic !== "org") return;
+              if (type === "reset") {
+                saveCursor(undefined);
+                void invalidateIssues();
+              } else if (
+                "entity_type" in payload &&
+                payload.entity_type === "issue" &&
+                typeof payload.entity_id === "string" &&
+                ["created", "updated", "deleted"].includes(payload.operation)
+              ) {
+                void invalidateIssues();
+              }
+            }
+          },
+          onCursor: (id) => {
+            if (signal.aborted) return;
+            if (id === "") saveCursor(undefined);
+            else if (isOrgCursor(id)) saveCursor(id);
+          },
+        },
+      );
+      if (result !== "eof") {
+        stopped = true;
+        return;
+      }
+    } catch (error) {
+      if (signal.aborted) return;
+      if (error instanceof EventSourceResponseError && error.status === 401) {
+        stopped = true;
+        onUnauthorized();
+        return;
+      }
+    }
+    await waitToReconnect(backoff, signal);
+    backoff = Math.min(backoff * 2, 30_000);
+  }
+}
+
+export function useIssueStream(
+  instance: URL,
+  session: ApiSession | null,
+  onUnauthorized: () => void,
+) {
+  const queryClient = useQueryClient();
+  const origin = instance.origin;
+  const handleUnauthorized = useEffectEvent(onUnauthorized);
+  useEffect(() => {
+    if (!session) return;
+    const controller = new AbortController();
+    void runIssueStream({
+      instance: new URL(origin),
+      session,
+      queryClient,
+      signal: controller.signal,
+      onUnauthorized: handleUnauthorized,
+    });
+    return () => controller.abort();
+  }, [origin, session, queryClient]);
+}

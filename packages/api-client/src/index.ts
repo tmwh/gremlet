@@ -37,6 +37,12 @@ export function createApiClient({
       const headers = new Headers(request.headers);
       headers.delete("Authorization");
       if (auth.headers) headers.set("Authorization", auth.headers.Authorization);
+      if (
+        credential.kind === "cookie" &&
+        ["POST", "PUT", "PATCH", "DELETE"].includes(request.method)
+      ) {
+        headers.set("Gremlet-Client", "web");
+      }
       return transport(request, { credentials: auth.credentials, headers, redirect: "error" });
     },
   });

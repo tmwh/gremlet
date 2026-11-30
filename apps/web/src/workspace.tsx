@@ -18,10 +18,12 @@ import {
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { Component, Laptop, LogIn } from "lucide-react";
+import { Component, Laptop, LogIn, LogOut } from "lucide-react";
+import { useState } from "react";
 import { hostBridge } from "./host-bridge";
 import { surfaces } from "./surfaces";
 import { ThemeMenu } from "./theme-menu";
+import { useWebAuth } from "./web-auth";
 
 const groups = [
   { label: msg`Work`, items: [surfaces.inbox, surfaces.issues, surfaces.teams, surfaces.projects] },
@@ -37,6 +39,7 @@ const groups = [
 ];
 
 function WorkspaceNavigation() {
+  const auth = useWebAuth();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { setOpenMobile } = useSidebar();
   const { i18n, t } = useLingui();
@@ -100,17 +103,21 @@ function WorkspaceNavigation() {
               </span>
             </SidebarMenuButton>
           </SidebarMenuItem>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              className="h-9 gap-3 px-2.5"
-              render={<Link to="/sign-in" onClick={closeMobile} />}
-            >
-              <LogIn aria-hidden />
-              <span>
-                <Trans>Sign in</Trans>
-              </span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
+          {auth?.state.kind === "signed-in" ? (
+            <SignOutItem signOut={auth.signOut} />
+          ) : (
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                className="h-9 gap-3 px-2.5"
+                render={<Link to="/sign-in" onClick={closeMobile} />}
+              >
+                <LogIn aria-hidden />
+                <span>
+                  <Trans>Sign in</Trans>
+                </span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
         </SidebarMenu>
       </SidebarFooter>
     </Sidebar>
@@ -118,16 +125,19 @@ function WorkspaceNavigation() {
 }
 
 export function Workspace() {
+  const auth = useWebAuth();
+  const organization =
+    auth?.state.kind === "signed-in" ? auth.state.info.organizations[0] : undefined;
   return (
     <SidebarProvider>
       <WorkspaceNavigation />
       <SidebarInset id="main-content" tabIndex={-1} className="min-w-0">
         <header className="flex h-15 items-center justify-between gap-4 border-b bg-card/55 px-4 sm:px-7">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <SidebarTrigger />
             <div className="h-4 w-px bg-border" aria-hidden />
-            <span className="text-sm font-medium">
-              <Trans>Workspace preview</Trans>
+            <span className="truncate text-sm font-medium">
+              {organization?.name ?? <Trans>Workspace</Trans>}
             </span>
           </div>
           <ThemeMenu />
@@ -135,5 +145,38 @@ export function Workspace() {
         <Outlet />
       </SidebarInset>
     </SidebarProvider>
+  );
+}
+
+function SignOutItem({ signOut }: { signOut: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        type="button"
+        className="h-9 gap-3 px-2.5"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setFailed(false);
+          try {
+            await signOut();
+          } catch {
+            setFailed(true);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <LogOut aria-hidden />
+        <span>{busy ? <Trans>Signing out…</Trans> : <Trans>Sign out</Trans>}</span>
+      </SidebarMenuButton>
+      {failed && (
+        <p className="px-2.5 text-xs text-destructive" role="alert">
+          <Trans>Could not sign out. Try again.</Trans>
+        </p>
+      )}
+    </SidebarMenuItem>
   );
 }

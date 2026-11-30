@@ -21,6 +21,7 @@ import { getInstanceUrl } from "./instance-config";
 import { SurfaceEmptyState, SurfacePage } from "./surface-page";
 import { surfaces } from "./surfaces";
 import { useIssueList } from "./use-issue-list";
+import { useWebAuth } from "./web-auth";
 
 const statusLabels = {
   backlog: msg`Backlog`,
@@ -34,6 +35,7 @@ const statusLabels = {
 } satisfies Record<components["schemas"]["IssueStatus"], MessageDescriptor>;
 
 export function IssueListPage() {
+  const auth = useWebAuth();
   const session = useContext(ApiSessionContext);
   const instance = getInstanceUrl();
 
@@ -43,7 +45,11 @@ export function IssueListPage() {
         <IssueResults instance={instance} session={session} />
       ) : (
         <IssueNotice>
-          {instance ? (
+          {auth?.state.kind === "signed-in" ? (
+            <p>
+              <Trans>This account does not belong to an organization yet.</Trans>
+            </p>
+          ) : instance ? (
             <>
               <p>
                 <Trans>Sign in to view issues for your organization.</Trans>

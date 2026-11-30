@@ -1,0 +1,210 @@
+import {
+  type EventSourceFactory,
+  type EventSourceHandlers,
+  EventSourceResponseError,
+  type EventSourceResult,
+} from "@gremlet/sync";
+import { InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
+import { afterEach, expect, test, vi } from "vitest";
+import type { ApiSession } from "./api-session";
+import { runIssueStream } from "./issue-stream";
+import { issueListKey } from "./use-issue-list";
+
+const instance = new URL("https://gremlet.example");
+const session: ApiSession = {
+  organizationId: "org_00000000000000000000000000000001",
+  memberId: "mem_00000000000000000000000000000001",
+  credential: { kind: "cookie" },
+};
+const key = issueListKey(instance, session);
+const ready = { type: "ready", data: '{"cursors":{"org":"org:10"}}', id: "org:10" };
+const issueCreated = {
+  type: "change",
+  data: JSON.stringify({
+    topic: "org",
+    entity_type: "issue",
+    entity_id: "iss_00000000000000000000000000000001",
+    operation: "created",
+    occurred_at: "2026-11-30T22:30:00Z",
+    data: {},
+  }),
+};
+
+function setup() {
+  const queryClient = new QueryClient();
+  const controller = new AbortController();
+  return {
+    instance,
+    session,
+    queryClient,
+    controller,
+    signal: controller.signal,
+    onUnauthorized: vi.fn(),
+    cursors: {
+      read: vi.fn<(key: string) => Promise<string | undefined>>().mockResolvedValue(undefined),
+      write: vi
+        .fn<(key: string, cursor: string | undefined) => Promise<void>>()
+        .mockResolvedValue(undefined),
+    },
+  };
+}
+
+afterEach(() => vi.useRealTimers());
+
+test("ready replaces an in-flight initial REST snapshot and changes refetch only the active issue list", async () => {
+  const options = setup();
+  const queryFn = vi
+    .fn<(context: { signal: AbortSignal }) => Promise<string[]>>()
+    .mockImplementationOnce(
+      ({ signal }) =>
+        new Promise((resolve) => signal.addEventListener("abort", () => resolve(["old"]))),
+    )
+    .mockResolvedValueOnce(["after ready"])
+    .mockResolvedValueOnce(["after change"]);
+  const observer = new InfiniteQueryObserver(options.queryClient, {
+    queryKey: key,
+    queryFn,
+    initialPageParam: undefined,
+    getNextPageParam: () => undefined,
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  let connect!: (handlers: EventSourceHandlers) => void;
+  const connected = new Promise<EventSourceHandlers>((resolve) => {
+    connect = resolve;
+  });
+  const open = vi.fn<EventSourceFactory>().mockImplementation((request, handlers) => {
+    connect(handlers);
+    return new Promise<EventSourceResult>((stop) =>
+      request.signal?.addEventListener("abort", () => stop("aborted"), { once: true }),
+    );
+  });
+  const running = runIssueStream({ ...options, open });
+  try {
+    const handlers = await connected;
+    const request = open.mock.calls[0]?.[0];
+    if (!request) throw new Error("Expected the stream to open.");
+    expect(new URL(request.url).href).toBe("https://gremlet.example/v1/stream?topics=org");
+    expect(request.init).toEqual({
+      credentials: "same-origin",
+      headers: { "Gremlet-Organization": session.organizationId },
+      redirect: "error",
+    });
+    expect(queryFn).toHaveBeenCalledOnce();
+    await handlers.onEvent(ready);
+    await vi.waitFor(() =>
+      expect(observer.getCurrentResult().data?.pages).toEqual([["after ready"]]),
+    );
+    expect(queryFn.mock.calls[0]?.[0].signal.aborted).toBe(true);
+
+    const invalidate = vi.spyOn(options.queryClient, "invalidateQueries");
+    await handlers.onEvent({ type: "heartbeat", data: "{}" });
+    await handlers.onEvent({ ...issueCreated, data: '{"topic":"org","entity_type":"team"}' });
+    await handlers.onEvent({ ...issueCreated, data: "not JSON" });
+    expect(invalidate).not.toHaveBeenCalled();
+    await handlers.onEvent(issueCreated);
+    await vi.waitFor(() =>
+      expect(observer.getCurrentResult().data?.pages).toEqual([["after change"]]),
+    );
+    expect(invalidate).toHaveBeenCalledExactlyOnceWith({ queryKey: key, exact: true });
+    expect(queryFn).toHaveBeenCalledTimes(3);
+  } finally {
+    unsubscribe();
+    options.controller.abort();
+    await running;
+  }
+});
+
+test("reset clears the scoped cursor and refreshes before the next connection resumes after the last complete transaction", async () => {
+  vi.useFakeTimers();
+  const options = setup();
+  const storageKey = JSON.stringify([instance.origin, session.organizationId, session.memberId]);
+  const invalidate = vi.spyOn(options.queryClient, "invalidateQueries");
+  options.cursors.read.mockResolvedValue("org:100");
+  const open = vi
+    .fn<EventSourceFactory>()
+    .mockImplementationOnce(async ({ lastEventId }, { onEvent, onCursor }) => {
+      expect(lastEventId).toBe("org:100");
+      await onEvent({ type: "reset", data: '{"topic":"org"}' });
+      expect(options.cursors.write).toHaveBeenCalledExactlyOnceWith(storageKey, undefined);
+      await onEvent(ready);
+      onCursor?.("org:10");
+      await onEvent(issueCreated);
+      await onEvent({ type: "change", data: '{"topic":"org","entity_type":"organization"}' });
+      onCursor?.("org:11");
+      await onEvent(issueCreated);
+      return "eof";
+    })
+    .mockResolvedValueOnce("stopped");
+
+  const running = runIssueStream({ ...options, open });
+  await vi.advanceTimersByTimeAsync(499);
+  expect(open).toHaveBeenCalledOnce();
+  expect(invalidate).toHaveBeenCalled();
+  expect(options.cursors.read).toHaveBeenCalledExactlyOnceWith(storageKey);
+  expect(options.cursors.write.mock.calls).toEqual([
+    [storageKey, undefined],
+    [storageKey, "org:10"],
+    [storageKey, "org:11"],
+  ]);
+  await vi.advanceTimersByTimeAsync(1);
+  await running;
+  expect(open).toHaveBeenCalledTimes(2);
+  expect(open.mock.calls[1]?.[0].lastEventId).toBe("org:11");
+});
+
+test("repeated failures back off to a bounded interval and cancellation stops retrying", async () => {
+  vi.useFakeTimers();
+  const options = setup();
+  options.cursors.read.mockRejectedValue(new Error("Storage is unavailable."));
+  const open = vi.fn<EventSourceFactory>().mockRejectedValue(new Error("Offline."));
+  const running = runIssueStream({ ...options, open });
+
+  await vi.advanceTimersByTimeAsync(0);
+  for (const [index, delay] of [
+    500, 1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000,
+  ].entries()) {
+    await vi.advanceTimersByTimeAsync(delay - 1);
+    expect(open).toHaveBeenCalledTimes(index + 1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(open).toHaveBeenCalledTimes(index + 2);
+  }
+  options.controller.abort();
+  await running;
+  expect(vi.getTimerCount()).toBe(0);
+  expect(options.onUnauthorized).not.toHaveBeenCalled();
+});
+
+test("a bearer 401 notifies once and stops", async () => {
+  const options = setup();
+  const nativeSession: ApiSession = {
+    ...session,
+    credential: { kind: "bearer", getToken: async () => "fixture" },
+  };
+  const open = vi
+    .fn<EventSourceFactory>()
+    .mockRejectedValue(new EventSourceResponseError(401, "Unauthenticated."));
+  await runIssueStream({ ...options, session: nativeSession, open });
+  expect(open).toHaveBeenCalledOnce();
+  expect(open.mock.calls[0]?.[0].init).toMatchObject({
+    credentials: "omit",
+    headers: { Authorization: "Bearer fixture", "Gremlet-Organization": session.organizationId },
+  });
+  expect(options.onUnauthorized).toHaveBeenCalledOnce();
+});
+
+test("aborting the connection ignores late events and auth failures", async () => {
+  const options = setup();
+  const invalidate = vi.spyOn(options.queryClient, "invalidateQueries");
+  const open = vi.fn<EventSourceFactory>().mockImplementation(async (request, handlers) => {
+    expect(request.signal).toBe(options.signal);
+    options.controller.abort();
+    await handlers.onEvent(ready);
+    handlers.onCursor?.("org:10");
+    throw new EventSourceResponseError(401, "Unauthenticated.");
+  });
+  await runIssueStream({ ...options, open });
+  expect(open).toHaveBeenCalledOnce();
+  expect(invalidate).not.toHaveBeenCalled();
+  expect(options.cursors.write).not.toHaveBeenCalled();
+  expect(options.onUnauthorized).not.toHaveBeenCalled();
+});

@@ -4,6 +4,7 @@ import { Trans } from "@lingui/react/macro";
 import { createRootRoute, Link, Outlet, redirect } from "@tanstack/react-router";
 import { hostBridge } from "../host-bridge";
 import { getInstanceUrl } from "../instance-config";
+import { WebAuthProvider } from "../web-auth";
 
 export const Route = createRootRoute({
   beforeLoad: ({ location }) => {
@@ -39,7 +40,9 @@ function Root() {
           {skipLabel}
         </a>
       )}
-      <Outlet />
+      <WebAuthProvider>
+        <Outlet />
+      </WebAuthProvider>
       <Toaster />
     </TooltipProvider>
   );

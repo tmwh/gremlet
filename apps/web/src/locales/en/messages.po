@@ -23,11 +23,15 @@ msgstr "Activity"
 msgid "Activity and costs will appear here after your teams run their first issues."
 msgstr "Activity and costs will appear here after your teams run their first issues."
 
+#: src/routes/setup.tsx:53
+msgid "Administrator"
+msgstr "Administrator"
+
 #: src/design-reference.tsx:514
 msgid "Agent"
 msgstr "Agent"
 
-#: src/workspace.tsx:57
+#: src/workspace.tsx:60
 msgid "Agent workspace"
 msgstr "Agent workspace"
 
@@ -47,13 +51,17 @@ msgstr "Assigned to Operations."
 msgid "Avatars and skeleton"
 msgstr "Avatars and skeleton"
 
-#: src/issue-list-page.tsx:26
+#: src/issue-list-page.tsx:27
 msgid "Backlog"
 msgstr "Backlog"
 
-#: src/issue-list-page.tsx:31
+#: src/issue-list-page.tsx:32
 msgid "Blocked"
 msgstr "Blocked"
+
+#: src/routes/sign-in.tsx:16
+msgid "Browser sign-in is not available inside the desktop app."
+msgstr "Browser sign-in is not available inside the desktop app."
 
 #: src/design-reference.tsx:240
 msgid "Cancel"
@@ -63,7 +71,7 @@ msgstr "Cancel"
 msgid "Cancel pairing"
 msgstr "Cancel pairing"
 
-#: src/issue-list-page.tsx:33
+#: src/issue-list-page.tsx:34
 msgid "Canceled"
 msgstr "Canceled"
 
@@ -75,6 +83,10 @@ msgstr "Card, label, input, and button"
 msgid "Change status"
 msgstr "Change status"
 
+#: src/auth-page.tsx:117
+msgid "Check the fields and try again."
+msgstr "Check the fields and try again."
+
 #: src/design-reference.tsx:120
 msgid "Check the worker build"
 msgstr "Check the worker build"
@@ -82,6 +94,10 @@ msgstr "Check the worker build"
 #: src/desktop/this-computer.tsx:49
 msgid "Check these details, then confirm the pairing from a signed-in session. Signing in from the app is not available yet."
 msgstr "Check these details, then confirm the pairing from a signed-in session. Signing in from the app is not available yet."
+
+#: src/auth-page.tsx:60
+msgid "Checking your session"
+msgstr "Checking your session"
 
 #: ../../packages/ui/src/components/dialog.tsx:64
 #: ../../packages/ui/src/components/dialog.tsx:99
@@ -105,7 +121,7 @@ msgstr "Computer"
 msgid "Confirm"
 msgstr "Confirm"
 
-#: src/issue-list-page.tsx:57
+#: src/issue-list-page.tsx:63
 msgid "Connect to a Gremlet instance to view issues."
 msgstr "Connect to a Gremlet instance to view issues."
 
@@ -133,13 +149,29 @@ msgstr "Continue"
 msgid "Controls"
 msgstr "Controls"
 
-#: src/issue-list-page.tsx:74
+#: src/issue-list-page.tsx:80
 msgid "Could not load issues."
 msgstr "Could not load issues."
 
-#: src/issue-list-page.tsx:137
+#: src/issue-list-page.tsx:143
 msgid "Could not load more issues."
 msgstr "Could not load more issues."
+
+#: src/auth-page.tsx:51
+msgid "Could not reach the instance"
+msgstr "Could not reach the instance"
+
+#: src/auth-page.tsx:132
+msgid "Could not reach the instance. Try again."
+msgstr "Could not reach the instance. Try again."
+
+#: src/workspace.tsx:177
+msgid "Could not sign out. Try again."
+msgstr "Could not sign out. Try again."
+
+#: src/routes/setup.tsx:30
+msgid "Create workspace"
+msgstr "Create workspace"
 
 #: src/design-reference.tsx:427
 msgid "Current status"
@@ -153,11 +185,11 @@ msgstr "Dark"
 msgid "Data and states"
 msgstr "Data and states"
 
-#: src/workspace.tsx:99
+#: src/workspace.tsx:102
 msgid "Design system"
 msgstr "Design system"
 
-#: src/workspace.tsx:32
+#: src/workspace.tsx:34
 msgid "Desktop"
 msgstr "Desktop"
 
@@ -165,7 +197,7 @@ msgstr "Desktop"
 msgid "Dialog"
 msgstr "Dialog"
 
-#: src/issue-list-page.tsx:32
+#: src/issue-list-page.tsx:33
 msgid "Done"
 msgstr "Done"
 
@@ -177,7 +209,8 @@ msgstr "Dropdown menu"
 msgid "Edit an issue"
 msgstr "Edit an issue"
 
-#: src/routes/sign-in.tsx:63
+#: src/routes/setup.tsx:63
+#: src/routes/sign-in.tsx:43
 msgid "Email"
 msgstr "Email"
 
@@ -193,7 +226,12 @@ msgstr "Enter the address of the Gremlet instance your organization runs. You ca
 msgid "Example issue list"
 msgstr "Example issue list"
 
-#: src/routes/__root.tsx:55
+#: src/routes/setup.tsx:57
+msgid "Full name"
+msgstr "Full name"
+
+#: src/routes/__root.tsx:58
+#: src/routes/sign-in.tsx:19
 msgid "Go to inbox"
 msgstr "Go to inbox"
 
@@ -206,12 +244,12 @@ msgid "Identity, fallback, and loading states."
 msgstr "Identity, fallback, and loading states."
 
 #: src/design-reference.tsx:113
-#: src/issue-list-page.tsx:28
+#: src/issue-list-page.tsx:29
 msgid "In progress"
 msgstr "In progress"
 
 #: src/design-reference.tsx:114
-#: src/issue-list-page.tsx:29
+#: src/issue-list-page.tsx:30
 msgid "In review"
 msgstr "In review"
 
@@ -232,6 +270,10 @@ msgstr "Instance address"
 msgid "Issue"
 msgstr "Issue"
 
+#: src/routes/setup.tsx:119
+msgid "Issue key prefix"
+msgstr "Issue key prefix"
+
 #: src/design-reference.tsx:260
 msgid "Issue status"
 msgstr "Issue status"
@@ -249,7 +291,7 @@ msgstr "Issue views"
 msgid "Issues"
 msgstr "Issues"
 
-#: src/issue-list-page.tsx:107
+#: src/issue-list-page.tsx:113
 msgid "Key"
 msgstr "Key"
 
@@ -262,15 +304,15 @@ msgstr "Key fingerprint"
 msgid "Light"
 msgstr "Light"
 
-#: src/issue-list-page.tsx:148
+#: src/issue-list-page.tsx:154
 msgid "Load more"
 msgstr "Load more"
 
-#: src/issue-list-page.tsx:86
+#: src/issue-list-page.tsx:92
 msgid "Loading issues"
 msgstr "Loading issues"
 
-#: src/issue-list-page.tsx:146
+#: src/issue-list-page.tsx:152
 msgid "Loading more issues"
 msgstr "Loading more issues"
 
@@ -278,6 +320,7 @@ msgstr "Loading more issues"
 msgid "Loading worker details"
 msgstr "Loading worker details"
 
+#: src/auth-page.tsx:62
 #: src/desktop/this-computer.tsx:137
 msgid "Loading…"
 msgstr "Loading…"
@@ -286,7 +329,7 @@ msgstr "Loading…"
 msgid "M0 · Foundations"
 msgstr "M0 · Foundations"
 
-#: src/workspace.tsx:28
+#: src/workspace.tsx:30
 msgid "Manage"
 msgstr "Manage"
 
@@ -306,7 +349,7 @@ msgstr "Member"
 msgid "Navigation"
 msgstr "Navigation"
 
-#: src/issue-list-page.tsx:30
+#: src/issue-list-page.tsx:31
 msgid "Needs you"
 msgstr "Needs you"
 
@@ -362,9 +405,21 @@ msgstr "OPS-12 · Operations"
 msgid "OPS-12 belongs to Operations."
 msgstr "OPS-12 belongs to Operations."
 
-#: src/issue-list-page.tsx:103
+#: src/routes/setup.tsx:88
+msgid "Organization"
+msgstr "Organization"
+
+#: src/issue-list-page.tsx:109
 msgid "Organization issues"
 msgstr "Organization issues"
+
+#: src/routes/setup.tsx:92
+msgid "Organization name"
+msgstr "Organization name"
+
+#: src/routes/setup.tsx:104
+msgid "Organization slug"
+msgstr "Organization slug"
 
 #: src/surfaces.ts:49
 msgid "Organize the context and resources teams need to do their work."
@@ -378,7 +433,7 @@ msgstr "Overlays"
 msgid "Overview"
 msgstr "Overview"
 
-#: src/routes/__root.tsx:52
+#: src/routes/__root.tsx:55
 msgid "Page not found"
 msgstr "Page not found"
 
@@ -391,7 +446,8 @@ msgstr "Pair this computer"
 msgid "Pairing id"
 msgstr "Pairing id"
 
-#: src/routes/sign-in.tsx:69
+#: src/routes/setup.tsx:69
+#: src/routes/sign-in.tsx:49
 msgid "Password"
 msgstr "Password"
 
@@ -459,9 +515,17 @@ msgstr "Save title"
 msgid "See the machines your teams can run on."
 msgstr "See the machines your teams can run on."
 
+#: src/routes/setup.tsx:21
+msgid "Set up Gremlet"
+msgstr "Set up Gremlet"
+
 #: src/surfaces.ts:63
 msgid "Settings"
 msgstr "Settings"
+
+#: src/routes/setup.tsx:47
+msgid "Setup code"
+msgstr "Setup code"
 
 #: src/design-reference.tsx:305
 msgid "Sheet"
@@ -487,22 +551,27 @@ msgstr "Sidebar"
 msgid "Sidebar and separator"
 msgstr "Sidebar and separator"
 
-#: src/issue-list-page.tsx:52
-#: src/routes/sign-in.tsx:44
-#: src/routes/sign-in.tsx:79
-#: src/workspace.tsx:110
+#: src/issue-list-page.tsx:58
+#: src/routes/sign-in.tsx:15
+#: src/routes/sign-in.tsx:31
+#: src/routes/sign-in.tsx:33
+#: src/workspace.tsx:116
 msgid "Sign in"
 msgstr "Sign in"
 
-#: src/issue-list-page.tsx:49
+#: src/issue-list-page.tsx:55
 msgid "Sign in to view issues for your organization."
 msgstr "Sign in to view issues for your organization."
 
-#: src/routes/sign-in.tsx:82
-msgid "Sign-in is not connected yet. Nothing was sent."
-msgstr "Sign-in is not connected yet. Nothing was sent."
+#: src/workspace.tsx:173
+msgid "Sign out"
+msgstr "Sign out"
 
-#: src/routes/__root.tsx:23
+#: src/workspace.tsx:173
+msgid "Signing out…"
+msgstr "Signing out…"
+
+#: src/routes/__root.tsx:24
 msgid "Skip to content"
 msgstr "Skip to content"
 
@@ -510,10 +579,18 @@ msgstr "Skip to content"
 msgid "Sonner"
 msgstr "Sonner"
 
+#: src/routes/setup.tsx:130
+msgid "Start with a capital letter, like OPS."
+msgstr "Start with a capital letter, like OPS."
+
 #: src/design-reference.tsx:464
-#: src/issue-list-page.tsx:113
+#: src/issue-list-page.tsx:119
 msgid "Status"
 msgstr "Status"
+
+#: src/auth-page.tsx:102
+msgid "Submitting…"
+msgstr "Submitting…"
 
 #: src/design-reference.tsx:126
 msgid "Summarize provider updates"
@@ -544,6 +621,14 @@ msgstr "Team"
 msgid "Teams"
 msgstr "Teams"
 
+#: src/auth-page.tsx:119
+msgid "The email or password is incorrect."
+msgstr "The email or password is incorrect."
+
+#: src/auth-page.tsx:122
+msgid "The request was rejected. For first-run setup, check the current setup code in the server log."
+msgstr "The request was rejected. For first-run setup, check the current setup code in the server log."
+
 #: src/desktop/this-computer.tsx:107
 msgid "The worker on this computer keeps running in the menu bar when you close the window."
 msgstr "The worker on this computer keeps running in the menu bar when you close the window."
@@ -551,6 +636,10 @@ msgstr "The worker on this computer keeps running in the menu bar when you close
 #: src/theme-menu.tsx:28
 msgid "Theme"
 msgstr "Theme"
+
+#: src/issue-list-page.tsx:50
+msgid "This account does not belong to an organization yet."
+msgstr "This account does not belong to an organization yet."
 
 #: src/desktop/this-computer.tsx:163
 msgid "This app is connected to {current}."
@@ -561,13 +650,13 @@ msgid "This app is not connected to an instance."
 msgstr "This app is not connected to an instance."
 
 #: src/routes/_workspace.this-computer.tsx:12
-#: src/workspace.tsx:33
+#: src/workspace.tsx:35
 msgid "This computer"
 msgstr "This computer"
 
-#: src/routes/sign-in.tsx:48
-msgid "This form is a preview. It does not connect to a server or send your credentials."
-msgstr "This form is a preview. It does not connect to a server or send your credentials."
+#: src/auth-page.tsx:128
+msgid "This instance has already been set up."
+msgstr "This instance has already been set up."
 
 #: src/design-reference.tsx:235
 msgid "This moves {title} to In review in the example table."
@@ -577,12 +666,12 @@ msgstr "This moves {title} to In review in the example table."
 msgid "This screen is only available in the Gremlet desktop app."
 msgstr "This screen is only available in the Gremlet desktop app."
 
-#: src/issue-list-page.tsx:110
+#: src/issue-list-page.tsx:116
 msgid "Title"
 msgstr "Title"
 
 #: src/design-reference.tsx:112
-#: src/issue-list-page.tsx:27
+#: src/issue-list-page.tsx:28
 msgid "To do"
 msgstr "To do"
 
@@ -592,6 +681,10 @@ msgstr "To do"
 msgid "Toggle sidebar"
 msgstr "Toggle sidebar"
 
+#: src/auth-page.tsx:130
+msgid "Too many attempts. Wait before trying again."
+msgstr "Too many attempts. Wait before trying again."
+
 #: src/design-reference.tsx:281
 msgid "Tooltip"
 msgstr "Tooltip"
@@ -600,7 +693,8 @@ msgstr "Tooltip"
 msgid "Track work from the first conversation to the final deliverable."
 msgstr "Track work from the first conversation to the final deliverable."
 
-#: src/issue-list-page.tsx:77
+#: src/auth-page.tsx:53
+#: src/issue-list-page.tsx:83
 msgid "Try again"
 msgstr "Try again"
 
@@ -611,6 +705,18 @@ msgstr "Try the building blocks of the Gremlet workspace. Changes affect only th
 #: src/surfaces.ts:55
 msgid "Usage"
 msgstr "Usage"
+
+#: src/routes/setup.tsx:82
+msgid "Use at least 10 characters."
+msgstr "Use at least 10 characters."
+
+#: src/routes/setup.tsx:114
+msgid "Use lowercase letters, numbers, and hyphens."
+msgstr "Use lowercase letters, numbers, and hyphens."
+
+#: src/routes/setup.tsx:23
+msgid "Use the one-time code from the server log to create the first administrator and organization."
+msgstr "Use the one-time code from the server log to create the first administrator and organization."
 
 #: src/design-reference.tsx:309
 msgid "View issue details"
@@ -632,7 +738,7 @@ msgstr "Waiting for confirmation"
 msgid "When a team needs your input or finishes work for you to review, it will appear here."
 msgstr "When a team needs your input or finishes work for you to review, it will appear here."
 
-#: src/workspace.tsx:27
+#: src/workspace.tsx:29
 msgid "Work"
 msgstr "Work"
 
@@ -654,21 +760,17 @@ msgstr "Workers"
 
 #: src/design-reference.tsx:355
 #: src/surface-page.tsx:20
+#: src/workspace.tsx:140
 msgid "Workspace"
 msgstr "Workspace"
 
-#: src/workspace.tsx:63
+#: src/workspace.tsx:66
 msgid "Workspace navigation"
 msgstr "Workspace navigation"
 
 #: ../../packages/ui/src/components/sidebar.tsx:189
 msgid "Workspace navigation on mobile."
 msgstr "Workspace navigation on mobile."
-
-#: src/routes/sign-in.tsx:31
-#: src/workspace.tsx:130
-msgid "Workspace preview"
-msgstr "Workspace preview"
 
 #: src/surfaces.ts:67
 msgid "You can already change your appearance from the theme menu in the header."

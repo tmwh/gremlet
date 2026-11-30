@@ -15,6 +15,7 @@
   "dependencies": {
     "@gremlet/api-client": "workspace:*",
     "@gremlet/domain": "workspace:*",
+    "@gremlet/sync": "workspace:*",
     "@gremlet/tokens": "workspace:*",
     "@gremlet/ui": "workspace:*",
     "@lingui/core": "^6.12.0",

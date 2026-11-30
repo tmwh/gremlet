@@ -209,6 +209,9 @@ importers:
       '@gremlet/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@gremlet/sync':
+        specifier: workspace:*
+        version: link:../../packages/sync
       '@gremlet/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens
