@@ -226,7 +226,11 @@ jobs:
             sbom="$(jq -er '.layers[] | select(.annotations["in-toto.io/predicate-type"] | startswith("https://spdx.dev/Document")) | .digest' "$arch/blobs/sha256/${attestation#sha256:}")"
             jq -e '.predicate | select(.spdxVersion | startswith("SPDX-"))' \
               "$arch/blobs/sha256/${sbom#sha256:}" > "release/gremlet-server-linux-$arch.spdx.json"
-            cp "$arch"/blobs/sha256/* oci/blobs/sha256/
+            for blob in "$arch"/blobs/sha256/*; do
+              if [[ ! -e "oci/blobs/sha256/${blob##*/}" ]]; then
+                cp "$blob" oci/blobs/sha256/
+              fi
+            done
           done
           cp amd64/oci-layout oci/
           jq -s '{schemaVersion: 2, mediaType: "application/vnd.oci.image.index.v1+json", manifests: [.[].manifests[]]}' \
@@ -239,6 +243,13 @@ jobs:
           tar cf gremlet-server.oci.tar -C oci index.json oci-layout blobs
           image="ghcr.io/${GITHUB_REPOSITORY,,}/gremlet-server"
           printf '%s@sha256:%s\n' "$image" "$digest" > release/gremlet-server.image.txt
+      - name: Verify that the OCI archive can be copied intact
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends skopeo
+          skopeo copy --all --preserve-digests --digestfile "$RUNNER_TEMP/verified-digest" \
+            oci-archive:gremlet-server.oci.tar "oci:$RUNNER_TEMP/verified-oci:smoke"
+          test "$(cat "$RUNNER_TEMP/verified-digest")" = "$(cut -d @ -f 2 release/gremlet-server.image.txt)"
       - name: Check and inventory the bundle
         working-directory: release
         run: |
