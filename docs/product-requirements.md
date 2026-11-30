@@ -2,7 +2,7 @@
 
 | | |
 | - | - |
-| Status | Approved v1.3 (2026-11-30). The owner's decisions D1-D55 are in section 13.1. v1.3 adds D55: small behaviors of the interface and the API that make existing requirements usable (receipts for messages, an ask card and an attention flag, a wake policy per event, issue keys, read state, safer pairing and moves, setup that degrades, service identities and retry-safe APIs). v1.2 adds D44-D54: the context model (rules, skills, and memory addressed by owner, addressee, and load mode; section 8.19), harnesses that speak the Agent Client Protocol, Railway as a deployment target, and the worker in two complete variants, a desktop app and a CLI, and corrects the requirements they change. v1.1 added D28-D43, taken after the architecture research. |
+| Status | Approved v1.3 (2026-11-30). The owner's decisions D1-D56 are in section 13.1. v1.3 adds D55 and D56 (Agent Plugins as the plugin format, section 8.20): small behaviors of the interface and the API that make existing requirements usable (receipts for messages, an ask card and an attention flag, a wake policy per event, issue keys, read state, safer pairing and moves, setup that degrades, service identities and retry-safe APIs). v1.2 adds D44-D54: the context model (rules, skills, and memory addressed by owner, addressee, and load mode; section 8.19), harnesses that speak the Agent Client Protocol, Railway as a deployment target, and the worker in two complete variants, a desktop app and a CLI, and corrects the requirements they change. v1.1 added D28-D43, taken after the architecture research. |
 | Date | 2026-11-30 |
 | Owner | tmwh |
 | Repository | tmwh/gremlet |
@@ -435,7 +435,7 @@ The app and the PWA are the only channels for directing agents through v1.0 (dec
 | INT-1 | Slack: create issues from mentions and DMs, mirror comments, notify. | P2 |
 | INT-2 | Telegram and Discord connectors with the same model. | P2 |
 | INT-3 | Linear: delegate an issue to an agent, mirror activity. | P2 |
-| INT-4 | Plugin format: a package of MCP servers, skills, and adapters, installable from a git repository; a community index. | P2 |
+| INT-4 | Plugins follow the open Agent Plugins specification, version 1.0.0 (D56); Gremlet defines no plugin format of its own. Section 8.20 holds the requirements. A community index of plugins is later. | P1 (installation, section 8.20), P2 (index) |
 | INT-5 | Outgoing webhooks for issue, run, and pull request events. | P1 |
 | INT-6 | Private network access for workers (Tailscale or WireGuard) is documented, not built in. | P1 |
 
@@ -572,9 +572,28 @@ A repository's AGENTS.md is read by a management team and a development team ali
 | CTX-12 | Team memory, minimal: the lead lists, reads, writes, and deletes its team's memory entries through the toolset, without a person's approval. An entry has a key, a one-line description, and a body. People can read, edit, delete, and restore every entry from the team page (D48). | P0 |
 | CTX-13 | Agents propose, people approve: an agent may propose a new or changed rule or skill (on the platform through the toolset, in a repository by pull request). The change takes effect only when a person approves it, like every change that widens an agent's own powers. Memory is the one exception (CTX-12) (D49). | P0 |
 | CTX-14 | Storage: every rule, skill, and memory entry is stored on the platform and versioned, and one rule can be rolled back to any earlier version. The compiled bundle is materialized on the worker for each run, outside the repository, so context travels with a team to another worker and survives a change of harness (D50). | P0 (versions, rollback of one rule), P1 (diffs, bulk rollback) |
-| CTX-15 | Skills: a skill is a rule in index mode with attached files and scripts, delivered as the harness's native skill where it has one. Skills can be imported from a repository and from plugins (AGT-12). | P1 |
+| CTX-15 | Skills: a skill is a rule in index mode with attached files and scripts, delivered as the harness's native skill where it has one. Skills can be imported from a repository and from Agent Plugins (PLG-6, AGT-12). | P1 |
 | CTX-16 | Effective context: for any team and any subagent, a view of the compiled context that lists every rule that applies with its owner, source, version, selector, and load mode and how the team's harness delivers it, and every rule that does not apply with the reason. For any run, the bundle it used. The same view is an operation in the toolset and the API (D51). The view shows a context budget meter and marks every rule that was truncated. The composer lists skills with their source and the precedence between them. | P0 |
 | CTX-17 | The interface states per harness which load modes it delivers natively and which through the toolset, and what that changes (for example, that a rule triggered by a file path can arrive one step after the agent touched the file), the way D39 does for tool limits. | P0 |
+
+### 8.20 Plugins (Agent Plugins)
+
+Gremlet is a conforming client of the Agent Plugins specification v1.0.0 (D56): a plugin is a directory with a required manifest, Agent Skills, and MCP servers. The specification leaves distribution, installation, permissions, and the interface to each client; these requirements decide them. Every requirement in this section has the same priority so that moving the whole feature to another milestone is a change of the priority cells only. The context compiler (section 8.19) and the connection model (AGT-13) built in M0 and M1 must be able to take plugin components without redesign.
+
+| ID | Requirement | Pri |
+| - | - | - |
+| PLG-1 | Sources: a plugin is installed from a git repository, pinned to a commit, or from an uploaded archive. The platform stores the pinned package; a worker never fetches a plugin on its own. A browsable index is INT-4 and later. | P1 |
+| PLG-2 | Scope and authority: a plugin is installed for the organization, a project, or a team, by whoever may edit rules at that level (CTX-2). An agent may propose an installation or an update; it takes effect only when a person approves it (CTX-13). | P1 |
+| PLG-3 | Conformance: loading follows the specification. A fatal manifest violation rejects the plugin and nothing in it is discovered or run; an unknown manifest field is reported and ignored; no schema is fetched while loading; component types and extension namespaces Gremlet does not support are ignored; paths that leave the plugin directory are refused. The result lists what was ignored and why, on the review screen (PLG-7) and on the installed plugin. | P1 |
+| PLG-4 | Components become Gremlet objects: each skill is a rule in index mode (CTX-15) owned by the installing scope, with a selector chosen at installation (CTX-4); each MCP server is a connection (AGT-13) available to the teams in scope, with the variables it asks for supplied as secrets (SEC-1) and its health shown like any other connection. | P1 |
+| PLG-5 | Delivery: the adapter delivers skills and servers through each harness's native mechanism where one exists and through the Gremlet toolset where none does (CTX-8), to the lead and to the subagents the team's roster allows. The interface states per harness which way it is delivered (CTX-17). | P1 |
+| PLG-6 | Skills that carry files and scripts keep them; the compiled bundle for a run materializes them on the worker outside the repository (CTX-14). | P1 |
+| PLG-7 | Review before trust: before installing or updating, a person sees what the plugin adds: its skills, its MCP servers and the commands they start, the variables they ask for, and the remote endpoints they reach. An update that adds a server, a variable, or an endpoint waits for a person. | P1 |
+| PLG-8 | Versions are pinned and an installed plugin can be rolled back to its previous version. A plugin can be switched off for a single team without removing it, and removed for its whole scope. | P1 |
+| PLG-9 | Visibility: the effective-context view (CTX-16) names the plugin as the source of a rule or a connection, with its pinned version. | P1 |
+| PLG-10 | Safety statement: a plugin's stdio servers and skill scripts run on workers with the team's workspace permissions, so the statement of D34 applies, and the review screen says so in those words for personal workers and for container workers. | P1 |
+| PLG-11 | A Gremlet extension namespace (a reverse-domain identifier) is reserved for later Gremlet-specific components. Its contents are not defined yet, and plugins that use it are not required to work elsewhere. | P2 |
+
 
 ## 9. Release plan
 
@@ -697,6 +716,7 @@ Gremlet is developed with agents from day one. Until M1 the work runs on an exis
 | D53 | Railway is a supported deployment target for the platform: the repository has a Dockerfile in its root, and the platform runs on a container host that provides the port and the database address (INS-12). |
 | D54 | The worker's client must be as good as the web client: it repeats the whole functionality of the web. The worker ships in two variants: a GUI on Tauri (the desktop app) and a CLI. |
 | D55 | The owner adopted the 25 proposals of the interface review (2026-11-30) at their proposed priorities; they are written into these requirements: RUN-2, RUN-5, RUN-15, ISS-1, ISS-2, ISS-3, ISS-6, ISS-8, ISS-9, ISS-10, ISS-14, CLI-3, WRK-3, WRK-12, WRK-13, WRK-20, AGT-6, AGT-10, AGT-13, GIT-4, AUT-1, AUT-2, TEAM-12, SEC-1, DRV-1, CTX-16, NTF-1, API-3, API-4, API-5, MCP-1, GOV-12, NCW-10. |
+| D56 | Gremlet is a conforming client of the Agent Plugins open specification, version 1.0.0 (https://agent-plugins.org/specification). It replaces any plugin format of its own (INT-4). Distribution, installation, permissions, and the interface are Gremlet's to decide and are written in section 8.20, as P1 after the MVP; the context compiler and the connection model built earlier must fit it. |
 
 ### 13.2 Open questions
 
