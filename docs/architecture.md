@@ -2,9 +2,9 @@
 
 | | |
 | - | - |
-| Status | Proposed v0.5 (2026-12-01), for the owner's approval. v0.5 places teams inside projects (D58): the data model of section 8 (`team.project_id`, an issue's project taken from its team, issue keys per project), visibility in section 10.2, and the toolset, budget, and context text that assumed teams at organization level. v0.4 adds section 21, plugins as Agent Plugins 1.0.0 packages (D56). v0.2 took in the owner's decisions D28 to D39 on all nine questions v0.1 raised, and D40 to D43 (shadcn/ui on Base UI primitives, the spike test of oh-my-pi's subscription logins, the organization switch for unofficial clients). v0.3 adds section 20, the context compiler, for the context model of D44 to D51, and section 12.5, the worker's two variants, desktop app and CLI, both complete clients (D54). Sections 3 and 6 are revised after the M0 spike. |
-| Implements | [Product requirements](product-requirements.md) v1.4, decisions D1 to D56 and D58 |
-| Decisions | [Architecture decision records](adr/README.md), ADR-0001 to ADR-0033 |
+| Status | Proposed v0.5 (2026-12-01), for the owner's approval. v0.5 places teams inside projects (D58): the data model of section 8 (`team.project_id`, an issue's project taken from its team, issue keys per project), visibility in section 10.2, and the toolset, budget, and context text that assumed teams at organization level; and it adds sections 9.7 to 9.10, the toolset by capability group, the worker-side tools, the floor across harnesses, and scripted calls (D57, ADR-0034). v0.4 adds section 21, plugins as Agent Plugins 1.0.0 packages (D56). v0.2 took in the owner's decisions D28 to D39 on all nine questions v0.1 raised, and D40 to D43 (shadcn/ui on Base UI primitives, the spike test of oh-my-pi's subscription logins, the organization switch for unofficial clients). v0.3 adds section 20, the context compiler, for the context model of D44 to D51, and section 12.5, the worker's two variants, desktop app and CLI, both complete clients (D54). Sections 3 and 6 are revised after the M0 spike. |
+| Implements | [Product requirements](product-requirements.md) v1.4, decisions D1 to D58 |
+| Decisions | [Architecture decision records](adr/README.md), ADR-0001 to ADR-0034 |
 | Evidence | [Harness capabilities research](research/harness-capabilities.md) |
 | Audience | Engineers and agents who will build Gremlet from this document |
 
@@ -1273,7 +1273,7 @@ erDiagram
 
 ## 9. The Gremlet toolset
 
-Requirements: MCP-1 to MCP-8, AGT-5, CLI-0, API-1, API-4, API-5, GOV-3, ORG-1. Decisions: ADR-0005 (operation registry), ADR-0015 (injected server).
+Requirements: MCP-1 to MCP-12, AGT-5, CLI-0, API-1, API-4, API-5, GOV-3, ORG-1, D57. Decisions: ADR-0005 (operation registry), ADR-0015 (injected server), ADR-0034 (scripted calls instead of a program tool).
 
 ### 9.1 One registry, four surfaces
 
@@ -1336,13 +1336,17 @@ A team's grants are **capability groups**, not individual operations, so that gr
 
 | Capability | Operations | Default |
 | - | - | - |
-| `issues` | Read and write issues and comments the team can see, submit deliverables, ask, wait, read and write the Drives in scope | Every team |
+| `issues` | Read and write issues and comments the team can see, read other issues' sessions within its visibility, list members, submit deliverables, ask, wait, read and write the Drives in scope | Every team |
 | `delegation` | Create issues and sub-issues for other teams, within the reporting lines (TEAM-6) and the visibility of the responsible member, in the team's own project or another one; an issue belongs to the project of the team it is assigned to (TEAM-5, D58) | Every team |
-| `pull_requests` | Open and update pull requests on the team's project's repositories | Teams in projects with repositories |
+| `pull_requests` | Open, edit, and read pull requests on the team's project's repositories, their checks, failed job logs, comments, and review threads (MCP-9) | Teams in projects with repositories |
 | `projects.manage` | Create and edit projects and repositories | Granted, for example to the management team |
 | `teams.manage` | Hire teams into projects the principal can see, from scratch or from a template; edit rosters and instructions | Granted |
 | `budgets.manage` | Set budgets of scopes below the team | Granted |
 | `workers.read` | List workers and pools | Granted |
+| `usage.read` | Read usage and budgets of the scopes the team can see (P1) | Granted |
+| `routines.manage` | Create, edit, enable, disable, and fire routines; creating one is `Guarded(routine_create)` (P1) | Granted |
+
+Section 21.10 adds `plugins.propose`. Section 9.7 lists the operations each group needs.
 
 ### 9.3 Inside: the injected server (MCP-2)
 
@@ -1382,15 +1386,15 @@ The tool list a team sees is deliberately short, because every tool definition c
 
 | Group | Tools |
 | - | - |
-| Context | `run_context` (who am I, which issue, which roster, what budgets remain), `team_list`, `project_get` |
+| Context | `run_context` (who am I, which issue, which roster, what budgets remain), `team_list`, `project_get`, `member_list`, `issue_session_read` |
 | Issues | `issue_get`, `issue_list`, `issue_create`, `issue_update`, `comment_list`, `comment_create` |
-| Deliverables | `deliverable_submit`, `deliverable_list`, `pull_request_create`, `pull_request_get` |
-| Asks | `ask_question`, `ask_approval`, `ask_secret`, `ask_manual_step` |
-| Waits | `wait_timer`, `wait_command`, `wait_cancel` |
+| Deliverables | `deliverable_submit`, `deliverable_list`, `pull_request_create`, `pull_request_get`; with `pull_requests` also `pull_request_update`, `pull_request_checks`, `pull_request_check_log`, `pull_request_comment_list`, `pull_request_comment_create`, `pull_request_thread_resolve` (MCP-9) |
+| Asks | `ask_question`, `ask_approval`, `ask_secret`, `ask_manual_step`, `ask_withdraw`; `run_report` ends a run with its outcome and a note (RUN-8) |
+| Waits | `wait_timer`, `wait_command`, `wait_cancel`; a CI result on the issue's own pull request wakes the team without a call |
 | Drive | `drive_list`, `drive_read`, `drive_write` |
 | Rules and memory | `rule_read`, `rule_propose`, `memory_list`, `memory_read`, `memory_write`, `memory_delete` (lead only); section 20 |
 | Repository, for teams without a checkout | `repo_tree`, `repo_read`, `repo_search`, `repo_log` (worker-local, read-only); section 20.8 |
-| Local | `command_start_background`, `command_status`, `command_stop` |
+| Local | `command_start_background`, `command_status`, `command_stop`, `command_list`; `web_fetch` only on a harness without a native fetch (section 9.9) |
 
 Management tools (`project_create`, `team_create`, `agent_upsert`, `budget_set`, `worker_list`, …) appear only for teams with the matching grant.
 
@@ -1417,6 +1421,75 @@ A member sees the tools their role allows. The same tool called by a member and 
 ### 9.6 Versioning and compatibility
 
 The REST API is versioned in the path (`/v1`). Within a major version changes are additive: new operations, new optional fields, new enum values that clients must tolerate. The tool catalog carries the same version. Removing or changing an operation needs a new major version, served alongside the old one for at least one minor release. The generated `api/openapi.json` and `api/tools.json` are committed, so every change to the public surface is visible in review.
+
+### 9.7 The tool catalogue by capability group (D57)
+
+PRD section 8.18 writes the toolset a team gets as capability groups (D57). This is the same list as the registry and the worker will serve it. The **operations** column names the registry operations each group needs that do not exist yet, in the registry's naming; tool names follow from them (section 9.1). The **worker** column names tools the worker answers or serves itself (section 9.8). "Who" is the default of MCP-11: the lead gets every group the team is granted, subagents get the reading and workspace tools, and the roster can widen that (TEAM-3) as far as the harness lets the toolset attribute a call (section 9.3, D39).
+
+| Group | Capability | Operations still needed | Worker | Who | Pri |
+| - | - | - | - | - | - |
+| People and asks | `issues` | `ask.withdraw` (with an optional replacement ask in the same call), `run.report` (outcome and a one-line note, RUN-8), `member.list` | | Lead | P0; a desktop step P1 |
+| Issues and comments | `issues` | `comment.update` (an author edits their own comment; the old text stays as a version), replies as `comment.create` with `reply_to` | | Lead writes, subagents read | P0; replies and edits P1 |
+| Delegation and other teams' work | `delegation`, `issues` | `issue.session_read` (status, comments, and session events, paged by cursor, within visibility and a size limit, without a trigger; `query` is P1) | | Lead; subagents read | P0 |
+| Waits and wakes | `issues` | `wait.event` (an event the team does not own: a pull request or CI run elsewhere, a git host event), `webhook.mint` (a one-off URL whose first delivery resolves the wait) | `command_*` as today | Lead; commands both | P0 for the own pull request's CI result, which needs no operation (GIT-3); the rest P1 |
+| Pull requests and CI | `pull_requests` | `pull_request.update`, `pull_request.checks` (one verdict, failing checks), `pull_request.check_log` (a failed job's log, tail first, size-limited), `pull_request.comment_list`, `pull_request.comment_create` (with `reply_to` for a review thread), `pull_request.thread_resolve` (resolve or reopen); later `review_finding.list`, `review_finding.triage`, `pull_request.search`, `media.publish` | | Lead writes, subagents read | P0; findings, search, media P1 |
+| Secrets and manual steps | `issues` | none: `ask_secret` and `ask_manual_step` exist; the terminal kind gains the restricted terminal of section 9.8 | restricted terminal | Lead | P0; browser and desktop steps P1 |
+| Memory, rules, skills, Drive | `issues` | `drive.history`, `drive.restore` | | Lead writes, subagents read | P0; history and restore P1 |
+| Workspace: shell and files | none (GOV-10) | | `command_list`; `repo_*` as today | Both | P0 |
+| Web | none | | `web_fetch` where the harness has no fetch (section 9.9); search through a connection | Both | P0 fetch, P1 search |
+| Browser and desktop | `issues`; external actions gated | | the `browser` and `desktop` servers (section 9.8) | Both | P1 |
+| Previews and moving work | `issues` | `preview.publish`, `preview.withdraw`, `issue.move` (`Guarded(worker_move)`, a gate fixed on for teams: a team can only request a move) | `port_list` | Lead; previews both | P1 |
+| Company management | `teams.manage`, `projects.manage`, `budgets.manage`, `workers.read`, `usage.read` | `team_template.list` (`team.create` takes the project and, optionally, a template, D58), `usage.get`, `project_setup.get`, `project_setup.propose` (always `approval_required` for a team; refused when the setup is a file in the repository, WRK-13) | | Lead | P0 as section 9.3; usage and setup P1 |
+| Routines | `routines.manage` | `routine.create` (`Guarded(routine_create)`, run-as is the team's responsible member), `routine.update`, `routine.list`, `routine.trigger` | | Lead | P1 |
+| Connections, plugins, media | per connection (GOV-4); `plugins.propose` | `connection.propose` (always `approval_required`); `plugin_propose` is section 21.10 | connections behind the shim (section 21.7) | Per roster; proposals by the lead | P1 |
+| Scripted calls | the caller's own | none | the workspace CLI (section 9.10) | Both | P1 |
+
+Two groups the PRD names need no new operation at all. Image generation is a plugin's MCP server (section 21), because Gremlet hosts no models. Passing files between workspaces is the Drive, read and written with the tools that exist.
+
+Delegation and hiring follow the project model of D58: a sub-issue can go to a team in any project the responsible member can see, within the reporting lines, and belongs to that team's project; hiring always names the project, and hiring from a template records the template and its version (section 8.4).
+
+Each new tool joins a team's list only with its group, so a team without `pull_requests` does not pay for six pull request tool definitions in every turn (section 9.3).
+
+### 9.8 Worker-side tools and how they are injected
+
+Some tools must act on the machine and cannot be platform operations. They reach the harness in one of three ways, all through the shim of section 3.7, so no harness needs a second mechanism:
+
+1. **Worker-local tools inside the `gremlet` server.** Small tools the worker answers itself, merged into the same tool list as platform tools (section 9.3): `command_start_background`, `command_status`, `command_stop`, `command_list`, `repo_tree`, `repo_read`, `repo_search`, `repo_log`, `port_list` (listening ports in the workspace runtime, with the process behind each), and `web_fetch` (a page as readable text, through the worker's own egress, size-limited, with the URL as its provenance, section 9.5 rule 6). `web_fetch` is listed only for a team whose harness has no native fetch.
+2. **Worker-managed MCP servers behind the shim.** Larger toolkits are separate MCP servers that the worker runs inside the workspace runtime and attaches as further shim entries, exactly like an external connection (section 21.7): `gremlet mcp-shim <socket> --server browser` and `--server desktop`. The worker installs each at an exact version in a directory it owns and launches it by full path, as it does harnesses (section 3.2), so a team behaves the same on every worker. The browser server drives a headless browser with one profile per workspace, kept with the workspace and never shared; it streams its screen to the platform for the person's live view (NCW-7) and captures screenshots and recordings for `media.publish`. The desktop server exists only on workers that advertise a display (WRK-5). On a personal worker it controls the member's real screen, so it is off until the member turns it on in the worker's settings, and the statement of D34 is shown again when they do. Both are listed for a team only on a worker that offers them; the scheduler can require them by label (WRK-8).
+3. **Platform operations with a worker-side half.** `preview.publish` records the preview and gives it an authenticated URL on the platform. Requests to that URL are carried to the port as streams over the worker's own outbound connection (section 4.4, D35), so no inbound port is opened. The terminal kind of `ask_manual_step` starts the named command in a pseudo-terminal in the workspace runtime and attaches the answering member's client through the gateway, the same path as the restricted sign-in terminal (section 10.4, D36). The agent receives only the exit code and the last lines of output, never the keystrokes.
+
+The browser and desktop tools are grouped by server, not split into a dozen top-level tools in the `gremlet` server, so a team that is not granted them sees none of their definitions.
+
+### 9.9 The floor across harnesses
+
+MCP-10 promises the same floor on every harness: shell, files including images, web fetch, web search, and the lead's subagents. Gremlet uses a harness's native tool wherever one exists, because the harness's model is trained on it, and supplies its own only where one is missing. The adapter records the native tools in its capability descriptor (section 3.4), so the team page and the tool list follow a harness upgrade by themselves.
+
+| Capability | Claude Code | Codex CLI | oh-my-pi | What Gremlet supplies |
+| - | - | - | - | - |
+| Shell, foreground | `Bash` (verified) | the shell tool behind `commandExecution` (verified; in a container only with the sandbox setting of section 3.8) | `bash` (verified) | Nothing. |
+| Work that outlives the run | background `Bash` dies with the process and is not restored (research) | none known | long tools moved to the background die with the process | Always `command_start_background` and its siblings (RUN-9), named in the standing instructions as the only way to leave something running. |
+| Read, write, edit files | `Read`, `Write`, `Edit`, `Glob`, `Grep` (verified, S10) | `apply_patch` and the shell (verified, S10) | `read`, `write`, `edit`, `grep`, `glob` (verified) | Nothing. |
+| Read an image | `Read` **(unverified)** | `view_image` **(unverified)** | `read` **(unverified)** | If a harness lacks it, a worker-local `image_read` returning MCP image content (P1). |
+| Fetch a page | `WebFetch` (verified by `--restricted` dropping it) | none known **(unverified)** | **(unverified)** | `web_fetch` (section 9.8) where there is none. |
+| Search the web | `WebSearch` **(unverified)** | the `web_search` feature (documented; `webSearch` items) | **(unverified)** | A search connection the operator adds (AGT-13); Gremlet runs no search service of its own. |
+| Subagents | `Agent`, with every roster entry `background: true` (verified, S4) | `spawn_agent`, `wait_agent` (verified, S4) | `task`, then `wait` (verified, S4) | Nothing; the roster (section 3.5). |
+| Plan and to-do lists | native **(unverified)** | `plan` and `todo_list` items (documented) | **(unverified)** | Nothing; they stay inside the session. |
+| Ask the user | native question tool **(unverified)** | **(unverified)** | **(unverified)** | The native tool is switched off where a switch exists (`--disallowedTools`, Codex feature switches, omp `--tools` allow-list) and the standing instructions route every question to `ask_*`, so it becomes an ask card (ISS-9). |
+| Browser | none | none | **(unverified)** | The `browser` server on every harness (section 9.8), so the live view and `media.publish` work the same; a native browser tool is switched off where a switch exists. |
+| MCP client | yes (verified, S5) | yes (verified, S5) | yes, through `--plugin-dir` (verified, S5) | The shim (section 3.7). |
+
+The rows marked **(unverified)** are checked by the adapter's contract tests (AGT-14) at every pinned version, which record the native tool list a harness actually presents; a missing native tool switches the fallback on without a code change. The ACP adapter (P1) gets the floor entirely from Gremlet except shell and files, because ACP does not describe an agent's own tools (section 3.4).
+
+### 9.10 Scripted calls: the workspace CLI instead of a program tool (MCP-12, ADR-0034)
+
+A model that needs twenty toolset calls makes twenty tool calls, each a full turn of context. Some agent environments add a tool that runs one script which calls many tools. Gremlet does not add one: the `gremlet` CLI already has one command per operation (section 12.5), and the workspace already has an authenticated channel to the worker, the socket the shim uses (section 9.3).
+
+- **The CLI in a workspace.** The worker puts the `gremlet` binary on the workspace's `PATH` (bind-mounted read-only into a container) and sets `GREMLET_TOOLSET_SOCKET` to the workspace's socket. When that variable is set, the CLI's client commands do not go to an instance over HTTPS: they send `tools/call` over the socket, the way the shim does, so `gremlet issue list --json` runs as the team, with the team's grants, in the current run.
+- **Same rules as a tool call.** Each command is one call through the same path: the worker stamps run, attempt, and a call id; the registry authorizes, audits, applies approval gates and the per-run write limits (section 9.5). A command for an operation outside the team's tool list fails with the same error as the tool would. There is still no credential in the workspace.
+- **Batching is the shell's.** An agent writes a script in whatever its shell has (bash, Python), runs independent calls in parallel, keeps intermediate results in files, retries, and sleeps. Section 9.5's rate limits bound a runaway script exactly as they bound a runaway loop of tool calls.
+- **Subagent calls.** A command run from a subagent's shell arrives on the same socket. It is attributed to the subagent where the harness's shell call can be attributed (section 3.5), otherwise to the team, as for MCP calls.
+
+The reasons and the alternatives are in ADR-0034.
 
 ## 10. Identity and access
 

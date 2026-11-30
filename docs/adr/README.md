@@ -39,6 +39,7 @@ A new decision gets the next number. A decision that replaces an earlier one say
 | [0031](0031-memory-by-index-no-subagent-memory.md) | Memory is organization, project, and team rules, read by index; no subagent memory |
 | [0032](0032-desktop-app-and-cli.md) | The worker ships as a Tauri desktop app and as a CLI, both complete clients running the same worker library |
 | [0033](0033-agent-plugins.md) | Plugins are Agent Plugins 1.0.0 packages, pinned by digest, turned into rules and brokered connections |
+| [0034](0034-scripted-calls-through-workspace-cli.md) | Scripted toolset calls go through the workspace CLI over the shim's socket; no program tool |
 
 ## Template
 
