@@ -5,30 +5,30 @@
 //! the keychain: the host runs isolated in a temporary directory.
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use tokio::net::TcpListener;
-use uuid::Uuid;
 
+use gremlet_core::id::OrganizationId;
 use gremlet_desktop_host::{DesktopHost, HostError, Paths, WorkerPhase};
-use gremlet_gateway::store::WorkerStatus;
-use gremlet_gateway::{Gateway, GatewayConfig, MemoryStore, WorkerPlacement, WorkerStore};
+use gremlet_gateway::{Gateway, GatewayConfig, MemoryStore, normalize_code};
 use gremlet_worker::RunOptions;
 
-const WAIT: Duration = Duration::from_secs(20);
+const WAIT: Duration = Duration::from_secs(60);
 
-async fn platform() -> (Gateway, Arc<MemoryStore>, String) {
+async fn platform() -> (Arc<MemoryStore>, String) {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let addr = listener.local_addr().expect("addr");
-    let mut config = GatewayConfig::new("test-instance", format!("http://{addr}"));
+    let mut config = GatewayConfig::new("test-instance", Some(format!("http://{addr}")));
     config.heartbeat_interval = Duration::from_millis(100);
+    config.offline_after = Duration::from_secs(10);
     config.pairing_poll_timeout = Duration::from_secs(2);
     config.pairing_poll_interval = Duration::from_millis(20);
     let store = Arc::new(MemoryStore::new());
     let gateway = Gateway::new(config, store.clone());
     let router = gateway.router();
     tokio::spawn(async move { axum::serve(listener, router).await.expect("serve") });
-    (gateway, store, format!("http://{addr}"))
+    (store, format!("http://{addr}"))
 }
 
 fn host(home: &std::path::Path) -> Arc<DesktopHost> {
@@ -49,7 +49,7 @@ async fn phase(host: &DesktopHost, wanted: WorkerPhase) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_host_pairs_runs_yields_to_another_process_and_stops_cleanly() {
-    let (gateway, store, url) = platform().await;
+    let (store, url) = platform().await;
     let home = tempfile::tempdir().expect("tempdir");
     let app = host(home.path());
 
@@ -75,25 +75,21 @@ async fn the_host_pairs_runs_yields_to_another_process_and_stops_cleanly() {
         Err(HostError::PairingInProgress)
     ));
 
-    let confirmed = gateway
+    let confirmed = store
         .confirm_pairing(
-            &info.code,
-            WorkerPlacement {
-                organization_id: Uuid::now_v7(),
-                owner_member_id: Some(Uuid::now_v7()),
-                ..WorkerPlacement::default()
-            },
+            &normalize_code(&info.code),
+            OrganizationId::new(),
+            SystemTime::now(),
         )
-        .await
         .expect("confirm");
     assert_eq!(
-        gremlet_gateway::fingerprint(&confirmed.registration.public_key),
+        gremlet_gateway::fingerprint(&confirmed.public_key),
         info.key_fingerprint
     );
 
     phase(&app, WorkerPhase::Online).await;
     let view = app.view();
-    assert_eq!(view.worker_id, Some(confirmed.id.to_string()));
+    assert_eq!(view.worker_id, Some(confirmed.worker_id.to_string()));
     assert_eq!(view.server_url, Some(url.clone()));
     assert!(view.pairing.is_none());
     assert!(matches!(
@@ -113,15 +109,7 @@ async fn the_host_pairs_runs_yields_to_another_process_and_stops_cleanly() {
 
     app.stop_worker().await;
     let deadline = Instant::now() + WAIT;
-    while store
-        .worker(confirmed.id)
-        .await
-        .expect("store")
-        .expect("worker")
-        .liveness
-        .status
-        == WorkerStatus::Online
-    {
+    while store.liveness(confirmed.worker_id).expect("worker").online {
         assert!(Instant::now() < deadline, "the platform never saw it leave");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -135,7 +123,7 @@ async fn the_host_pairs_runs_yields_to_another_process_and_stops_cleanly() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn cancelling_a_pairing_leaves_the_computer_unpaired() {
-    let (_gateway, _store, url) = platform().await;
+    let (_store, url) = platform().await;
     let home = tempfile::tempdir().expect("tempdir");
     let app = host(home.path());
     app.set_instance_url(&url).expect("set");
