@@ -125,6 +125,10 @@ The prototype column names the function or CSS class that draws the component in
 | `RuleRow`, `RuleEditor`, `SelectorPreview` | A rule with its "why" chips; the editor; the live "who gets this" line | `screens-context.js` | The preview is a pure function of selector and roster; share it with the server's compiler tests if possible. |
 | `Chip`, `Kbd` | Small labelled value, optionally a button; a key cap | `.chip`, `kbd()` | |
 | `ProjectNavGroup`, `TeamNavRow`, `TabStrip`, `BottomBar` | Sidebar group of a project, foldable, with its team rows inside; sidebar row of a team; open tabs; phone navigation | `Sidebar()`, `TabStrip()`, `BottomBar()` in `app.js` | `BottomBar` respects the safe-area inset. |
+| `OrgChart`, `OrgNode`, `BranchFold` | The organization chart: people, then teams in reporting order; a team's node; the control that folds a branch into a count | `Screens.org`, `OrgNode()` in `screens-projects.js`, `.oc-*` | A nested list in the markup (`role="tree"` with `aria-expanded` on a folded branch); the connectors are decoration. Under 760 px the same list is an indented outline. A node is a link to the team. No pan or zoom in M1. |
+| `TemplateTree` | What a template hires: the managing team and each kind of team under it with its range | `TemplateTree()` in `screens-teams.js`, `.tt-*` | One component in three places: the hire dialog, Add a project, and the template browser. It renders the resolved tree the server returns, so the preview and the hire cannot differ. |
+| `StaffingBlock`, `RangeRow` | A managing team's staffing: mode, a range per kind of team, budget, what hired teams run on, dismissal | `StaffingBlock()` in `screens-teams.js` | The mode is a toggle group. A range row shows how many teams exist now and whether the range is at its top. |
+| `OnDemandBanner`, `DismissedRow` | The banner on a team hired on demand, with "Keep this team"; a dismissed team on its project, with "Hire again" | `.banner` in `Screens.team`, `ProjectTeams()` | |
 | `IssueRow`, `BoardColumn`, `BoardCard` | Issues list and board | `screens-work.js` | The list is a grid of rows with roving focus for J and K. |
 
 **Icons.** The app already uses lucide-react; the prototype's 16 px, 1.5 px-stroke icons were drawn to match that style, and each maps to the lucide icon of the same meaning. Only the status glyphs and the gremlins are Gremlet's own.
@@ -135,11 +139,16 @@ Every status sentence in the interface ("Waiting on a limit · resets 16:40", "P
 
 ### 2.4 Projects, teams and templates as the screens assume them
 
-The navigation is a tree, so three facts have to hold in the API (ux.md section 3.1):
+The navigation is a tree, so these facts have to hold in the API (ux.md sections 3.1 and 6.4). The last four follow the owner's decisions on staffing and on the team tree, which the PRD does not carry yet; ux.md section 17 lists what the design assumed, so treat them as the shape the screens need and not as settled.
 
-- A team belongs to exactly one project, set when it is hired. The sidebar, the Projects page and the hire dialog all read teams through their project.
+- A team belongs to exactly one project, set when it is hired. The sidebar, the By project view and the hire dialog all read teams through their project.
 - An issue carries its own project, and can be assigned only to a team of that project or to a person. The new-issue dialog offers the project first and then that project's teams.
 - A template belongs to the organization and records nothing about a project. Hiring copies it; the team keeps the name of the template it came from, for display only.
+- A team has at most one parent team. A team with none reports to its responsible member. A team has a project of its own or works in its parent's, and the API returns the effective project together with whether it is the team's own. The chart needs, per team: status with its reason (2.3), the current issue, the count of other open issues, the roster, the harness.
+- A template may be a tree: a root template and children by reference, each with a standing number and a maximum. The server resolves a template into the list of teams it would create; the preview and the hire use that same answer.
+- A managing team carries its staffing: a mode (only people hire, proposes, hires inside the ranges), and per range the template, the project, the standing number, the maximum and how many exist now; what hired teams run on; the idle time before dismissal. Changing it is a person's action and is audited.
+- A team hired by a managing team records who hired it, for which issue and when, and when it will be dismissed. A dismissed team stays readable with its issues, and can be hired again. A hire request has to be safe to repeat: a retry after a lost answer must not create a second team.
+- A hire that passes a range, or any hire in the proposing mode, is an ask of kind Hire whose payload is the resolved creation: why, the range and its count, the template and roster, harness, worker or pool with free slots, the paying account, the budget and the project budget it sits inside, and the dismissal rule. Approving creates exactly that.
 
 Budgets, approval levels and visibility are read as a chain (organization, project, team), and each screen states the level above in a sentence, so the API should return the effective value together with the level it comes from.
 
@@ -149,17 +158,17 @@ Ordered so that each step ends in something a person can use, and so that the pa
 
 | # | Build | Ends with | Needs from the platform |
 | - | - | - | - |
-| 0 | Tokens, fonts, `GremlinAvatar`, `Status`, `Chip`, `Kbd`, `EmptyState`, `ErrorState`; restyle the existing shell to the new sidebar (the project tree with team rows) and bottom bar | The existing shell in the new look | nothing new |
+| 0 | Tokens, fonts, `GremlinAvatar`, `Status`, `Chip`, `Kbd`, `EmptyState`, `ErrorState`; restyle the existing shell to the new sidebar (Organization, then the project tree with team rows in reporting order) and bottom bar | The existing shell in the new look | nothing new |
 | 1 | **Issue view, reading**: conversation with streaming, work blocks, run dividers, system lines; context pane Overview | Watching a run live | Issue, run events over the stream (RUN-4, API-2) |
 | 2 | **Issue view, writing**: composer, steer and interrupt, pending strip and receipts, status line with Stop and Resume | Steering and stopping a run | Message delivery with receipts (RUN-5), stop (RUN-11) |
 | 3 | **New issue** and **Issues list** | Giving work and finding it | Create and assign (ISS-4, ISS-10), list with filters |
 | 4 | **Ask card** (approval and choice first) in the conversation, then the **Inbox** with its three tabs, confirm and undo | Deciding from one place | Asks (ISS-9), read state (NTF-1) |
 | 5 | **Workers**: list, worker page, **add a worker**, **sign-in terminal** | A paired, signed-in worker with no command line | Pairing (WRK-3), accounts (AGT-4), the restricted terminal (D36) |
-| 6 | **Projects and teams**: the Projects page, add a project, the project page, the team page with Chat and Queue, **hire a team** into a project from a template, pause and resume | A project with a hired team that takes an issue | Projects (WEB-2), teams that belong to a project, organization-level templates (ORG-1, ORG-2), queue (TEAM-7) |
+| 6 | **Projects and teams**: the Organization page (the chart and the By project view), add a project with its staffing, the project page, the team page with Chat and Queue, **hire** a team or a tree of teams from a template, pause and resume | A project with hired teams that take an issue | Projects (WEB-2), teams that belong to a project and report to a team, organization-level templates including trees (ORG-1, ORG-2), queue (TEAM-7) |
 | 7 | **Empty instance** checklist | The whole first-run path, joined up | the steps above |
 | 8 | **Roster editor**; **Context**: effective context, rules, rule editor, memory | Seeing and changing what agents are told | Roster (TEAM-3), compiled context (CTX-16), rules, memory |
 | 9 | **Usage and budgets**, the limit and budget states of the issue view, the limit and raise asks, **Accounts and limits** in Settings | Limits and budgets that explain themselves | Usage (AGT-9), limits (AGT-10), budgets (GOV-1, GOV-2) |
-| 10 | The rest of **Settings**; **move a team**; pause all | Governance in the interface | Approval gates (GOV-3), move (WRK-12), global stop (GOV-9) |
+| 10 | The rest of **Settings**, with the template browser; **staffing** on a managing team, teams hired on demand and their dismissal, the ask at the limit; **move a team**; pause all | Governance in the interface | Approval gates (GOV-3), the staffing grant with its ranges, hiring and dismissal by a managing team, move (WRK-12), global stop (GOV-9) |
 | 11 | Issues **board**; the Session, Changes and Context panes; the remaining ask kinds | The full issue view | Sessions per agent (RUN-10), workspace diff |
 | 12 | **Phone pass** on every screen above; install as an app; **web push** | Deciding from a phone | Push subscription (NTF-2) |
 | 13 | **Desktop additions**: first start, lend this computer, local worker status, tray, native notifications, quit dialog, deep links | The desktop app as a worker and a client | Architecture 12.5 |
@@ -173,5 +182,8 @@ Each screen has the same checklist; the prototype's demo bar switches through it
 
 - Issue view: live run, needs you, stopped, worker offline, waiting on a limit, paused by budget, session re-seeded, failed; with and without pending messages; pane open and closed; phone.
 - Lists and pages: loaded, loading, empty, error, the person offline.
+- Organization: the chart and the outline; a folded branch; a team with its own project and one that inherits; a team hired on demand; a dismissed team on its project.
+- Staffing: each of the three modes; a range with room and a range at its top; the ask at the limit, approved and denied.
+- Hiring: one team and a tree, each with the preview matching what is created.
 - Asks: each kind; answerable and not; reversible (undo) and irreversible (second press).
 - Themes: light and dark; reduced motion.

@@ -244,7 +244,7 @@ button.chip:hover { background: color-mix(in oklab, var(--secondary) 80%, var(--
 .tab[aria-selected="true"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; background: var(--foreground); border-radius: 2px 2px 0 0; }
 .count { font-size: 11px; font-weight: 600; color: var(--faint-foreground); font-variant-numeric: tabular-nums; }
 .seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: 7px; background: var(--secondary); }
-.seg button { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 5px; font-weight: 500; font-size: 12px; color: var(--muted-foreground); }
+.seg button { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; height: 24px; padding: 0 9px; border-radius: 5px; font-weight: 500; font-size: 12px; color: var(--muted-foreground); }
 .seg button[aria-pressed="true"] { background: var(--card); color: var(--foreground); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
 
 /* ---------- shell ---------- */
@@ -273,6 +273,9 @@ button.chip:hover { background: color-mix(in oklab, var(--secondary) 80%, var(--
 .proj-a .ic { color: var(--muted-foreground); flex: none; }
 .proj-teams { margin-left: 11px; padding-left: 5px; border-left: 1px solid var(--sidebar-border); }
 .proj-teams .sb-none { padding: 6px 8px; }
+.team-nav.nested { margin-left: 12px; width: calc(100% - 12px); }
+.od { display: inline-flex; vertical-align: -1px; margin-left: 5px; color: var(--faint-foreground); }
+.od .ic { width: 11px; height: 11px; }
 .nav { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 8px; border-radius: 6px; font-weight: 500; color: var(--sidebar-foreground); width: 100%; }
 .nav .ic { color: var(--muted-foreground); }
 .nav:hover { background: var(--sidebar-accent); }
@@ -534,6 +537,35 @@ a.tile:hover, button.tile:hover { background: var(--muted); }
 .proj-tile .ic { width: 22px; height: 22px; }
 .proj-sec-h { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; min-height: 28px; }
 .proj-sec-h .ic { color: var(--muted-foreground); }
+.dialog.wide { width: min(860px, calc(100vw - 32px)); max-width: none; }
+.hire-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.pick.tight { grid-template-columns: 28px minmax(0, 1fr) auto; padding: 7px 10px; }
+.tt { border-radius: 8px; box-shadow: inset 0 0 0 1px var(--border); background: var(--inset); padding: 6px; }
+.tt-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 8px; }
+.tt-row.sub { margin-left: 21px; padding-left: 14px; border-left: 1px solid var(--input); }
+.oc { display: flex; flex-direction: column; align-items: center; }
+.oc-kids { display: flex; justify-content: center; gap: 16px; }
+.oc-kid { position: relative; display: flex; flex-direction: column; align-items: center; padding-top: 22px; }
+.oc-kid::before { content: ""; position: absolute; top: 0; left: 50%; width: 1px; height: 22px; background: var(--input); }
+.oc-kid::after { content: ""; position: absolute; top: 0; left: -8px; right: -8px; height: 1px; background: var(--input); }
+.oc-kid:first-child::after { left: 50%; }
+.oc-kid:last-child::after { right: 50%; }
+.oc-kid:only-child::after { display: none; }
+.oc-node { display: flex; flex-direction: column; gap: 8px; width: 208px; padding: 12px; border-radius: 10px; background: var(--card); box-shadow: inset 0 0 0 1px var(--border); text-align: left; }
+a.oc-node:hover { box-shadow: inset 0 0 0 1px var(--input); }
+.oc-node .t2 { font-size: 12px; color: var(--muted-foreground); display: flex; align-items: center; gap: 5px; min-width: 0; }
+.oc-node .t2 .ic { width: 12px; height: 12px; flex: none; }
+.oc-node.od-node { background: none; box-shadow: none; border: 1px dashed var(--input); }
+.oc-node.person-node { width: auto; min-width: 208px; }
+.oc-iss { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--muted-foreground); }
+.oc-iss .key { font-family: var(--font-mono); font-size: 11px; white-space: nowrap; flex: none; }
+.oc-iss .faint { flex: none; }
+.oc-fold { position: relative; display: inline-flex; align-items: center; gap: 4px; height: 22px; margin: 8px 0; padding: 0 8px 0 5px; border-radius: 11px; background: var(--card); box-shadow: inset 0 0 0 1px var(--border); font-size: 11.5px; color: var(--muted-foreground); white-space: nowrap; }
+.oc-fold:hover { color: var(--foreground); box-shadow: inset 0 0 0 1px var(--input); }
+.oc-fold::before, .oc-fold[aria-expanded="true"]::after { content: ""; position: absolute; left: 50%; width: 1px; height: 8px; background: var(--input); }
+.oc-fold::before { top: -8px; }
+.oc-fold::after { bottom: -8px; }
+.tpl-cols { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 .tbl tr.grp td { background: var(--inset); padding-top: 6px; padding-bottom: 6px; font-size: 12.5px; }
 .tbl tr.grp .ic { color: var(--muted-foreground); }
 .hire-card { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; padding: 14px; text-align: left; background: none; box-shadow: none; border: 1px dashed var(--input); min-height: 150px; }
@@ -656,6 +688,24 @@ button.rule:hover { background: var(--muted); }
   .hero { grid-template-columns: 40px minmax(0, 1fr); padding: 12px 16px; }
   .proj-tile { width: 40px; height: 40px; }
   .proj-sec-h { flex-wrap: wrap; }
+  .hire-cols { grid-template-columns: minmax(0, 1fr); }
+  .dialog.wide { width: 100vw; }
+  .tt-row.sub { grid-template-columns: 28px minmax(0, 1fr); }
+  .tt-row.sub .chip { grid-column: 2; justify-self: start; }
+  .block-h { flex-wrap: wrap; }
+  .setrow .d { grid-column: 1 / -1; }
+  .setrow.one-col { grid-template-columns: minmax(0, 1fr); }
+  .seg.seg-stack { display: flex; flex-direction: column; width: 100%; }
+  .seg.seg-stack button { justify-content: flex-start; }
+  .vh .seg .ic { display: none; }
+  .oc-fold { align-self: flex-start; margin: 6px 0 0 14px; }
+  .oc-fold::before, .oc-fold[aria-expanded="true"]::after { display: none; }
+  .oc { align-items: stretch; }
+  .oc-kids { flex-direction: column; gap: 8px; margin: 8px 0 0 14px; padding-left: 12px; border-left: 1px solid var(--input); }
+  .oc > .oc-kids { margin-left: 0; padding-left: 0; border-left: 0; }
+  .oc-kid { padding-top: 0; align-items: stretch; }
+  .oc-kid::before, .oc-kid::after { display: none; }
+  .oc-node, .oc-node.person-node { width: auto; }
   .hero .acts { grid-column: 1 / -1; margin-top: 8px; }
   .hero .acts .btn { flex: 1; }
   .roster, .ctx-grid { grid-template-columns: minmax(0, 1fr); }
@@ -698,9 +748,10 @@ button.rule:hover { background: var(--muted); }
 Gremlet prototype, direction A "Soot". This page is generated by docs/design/build.mjs from prototype/src; edit the sources, not this file.
 
 Screens: Issue view (conversation, live run, pending strip, context pane: overview, session, changes, context) -> Inbox (needs you,
-         waiting on others, updates) -> Issues (list, board) -> New issue -> Command palette -> Projects -> Project (teams, issues, context, settings)
-         -> Add a project -> Team (chat, queue, roster,
-         context: effective context, rules, memory; settings) -> Hire a team into a project -> Team templates -> Move a team (preflight) -> Pause -> Workers -> Worker
+         waiting on others, updates) -> Issues (list, board) -> New issue -> Command palette -> Organization (chart, by project) -> Project (teams, issues, context, settings)
+         -> Add a project (project, staffing, setup) -> Team (chat, queue, roster,
+         context: effective context, rules, memory; settings, with staffing on a managing team) -> Hire a team or a tree from a template
+         -> A team hired on demand -> The ask to hire past the limit -> Team templates (browser) -> Move a team (preflight) -> Pause -> Workers -> Worker
          -> Add a worker (pair by code) -> Sign in to a harness -> Usage and budgets -> Raise a budget -> Settings
          -> Empty instance (first-run checklist) -> Desktop additions (tray, notification, quit).
 State:   one state object; the address after # is the route, and its query holds theme, pane, run, scenario, dialog.
@@ -709,8 +760,10 @@ Demo:    the bar at the top jumps between screens and puts a screen in a state (
 Faked:   a message sent to a working run waits in the pending strip, then is acknowledged; approvals and answers update the inbox
          count and can be undone for 5 s unless the action is irreversible; pairing accepts any 8-character code; sign-in ends when
          you say you finished.
-Data:    "Gremlet builds Gremlet": two projects. Gremlet (a repository): Management on Claude Code, Core team on oh-my-pi, Web team on
-         Codex CLI. Launch (no repository): Launch team on Claude Code. Every team belongs to one project. Three people; two laptops, one server.
+Data:    "Gremlet builds Gremlet": five teams in a tree, two projects. Management (Claude Code) reports to a person and hires inside its
+         ranges. Under it in Gremlet (a repository): Core team on oh-my-pi, Web team on Codex CLI, and Core team 2 on Claude Code, hired
+         on demand. Under it in Launch (no repository): Launch team on Claude Code. Every team has one project and at most one team it
+         reports to. Three people; two laptops, one server.
 -->
 <div id="root"></div>
 <script>
@@ -898,7 +951,11 @@ var DATA = {
   },
   teams: {
     mgmt: {
-      id: "mgmt", project: "GRM", template: "Management", name: "Management", purpose: "Plans the work, breaks it into issues, and reviews what comes back.",
+      id: "mgmt", project: "GRM", parent: null, template: "Product organization", name: "Management",
+      // Staffing: Management gives each issue to a free team of its subtree, or hires another from a template, inside ranges a person set.
+      staffing: { mode: "auto", runAs: "Claude Code · pool servers · Mira's accounts", idle: "a day", ranges: [
+        { tpl: "dev", name: "Development", project: "GRM", min: 2, max: 3, now: 3 },
+        { tpl: "writing", name: "Writing", project: "LCH", min: 1, max: 2, now: 1 }] }, purpose: "Plans the work, breaks it into issues, and reviews what comes back.",
       harness: "Claude Code", harnessVersion: "2.1.332", disciplines: ["management"], lead: "Sprocket", worker: "atlas",
       responsible: "mira", reportsTo: "Mira Kovač", state: "waiting", line: "Waiting on Core team · GRM-142", issue: "GRM-120", ago: "6m",
       roster: [
@@ -911,7 +968,7 @@ var DATA = {
       account: { owner: "mira", label: "Claude Max", kind: "subscription", window: "5-hour window", used: 38, resets: "16:40", seen: "14:02" },
     },
     core: {
-      id: "core", project: "GRM", template: "Development", name: "Core team", purpose: "Builds the platform and the worker in Rust.",
+      id: "core", project: "GRM", parent: "mgmt", template: "Development", name: "Core team", purpose: "Builds the platform and the worker in Rust.",
       harness: "oh-my-pi", harnessVersion: "0.74.2", disciplines: ["engineering"], lead: "Rivet", worker: "mira-mbp",
       responsible: "mira", reportsTo: "Management", state: "working", line: "Fizz is running tests", issue: "GRM-142", ago: "4m",
       roster: [
@@ -924,7 +981,7 @@ var DATA = {
       account: { owner: "mira", label: "Claude Max", kind: "subscription", risk: true, window: "5-hour window", used: 62, resets: "16:40", seen: "14:05" },
     },
     web: {
-      id: "web", project: "GRM", template: "Development", name: "Web team", purpose: "Builds the web app, the PWA, and the desktop shell.",
+      id: "web", project: "GRM", parent: "mgmt", template: "Development", name: "Web team", purpose: "Builds the web app, the PWA, and the desktop shell.",
       harness: "Codex CLI", harnessVersion: "0.98.0", disciplines: ["engineering", "design"], lead: "Cog", worker: "tomas-mbp",
       responsible: "tomas", reportsTo: "Management", state: "limit", line: "Waiting on a limit · resets 14:20", issue: "GRM-138", ago: "22m",
       roster: [
@@ -935,10 +992,24 @@ var DATA = {
       budget: { label: "Run time this week", used: 9.2, limit: 20, unit: "h" },
       account: { owner: "tomas", label: "ChatGPT Pro", kind: "subscription", window: "5-hour window", used: 100, resets: "14:20", seen: "13:44" },
     },
+    core2: {
+      id: "core2", project: "GRM", parent: "mgmt", template: "Development", name: "Core team 2", purpose: "A second development team, hired by Management to work in parallel.",
+      onDemand: { by: "Sprocket", byTeam: "mgmt", forIssue: "GRM-144", ago: "12 minutes ago" },
+      harness: "Claude Code", harnessVersion: "2.1.332", disciplines: ["engineering"], lead: "Latch", worker: "atlas",
+      responsible: "mira", reportsTo: "Management", state: "working", line: "Wick is reading the code", issue: "GRM-144", ago: "2m",
+      roster: [
+        { handle: "lead", name: "Latch", role: "Team lead", model: "Opus 5.5", effort: "high", tags: ["engineering"] },
+        { handle: "eng-manager", name: "Shim", role: "Engineering manager", model: "Opus 5.5", effort: "medium", tags: ["engineering", "management"] },
+        { handle: "developer", name: "Wick", role: "Developer", model: "Sonnet 5.5", effort: "high", tags: ["engineering"] },
+        { handle: "qa", name: "Ember", role: "QA", model: "Sonnet 5.5", effort: "medium", tags: ["qa"] },
+      ],
+      budget: { label: "Run time this week", used: 0.2, limit: 10, unit: "h" },
+      account: { owner: "mira", label: "Claude Max", kind: "subscription", window: "5-hour window", used: 38, resets: "16:40", seen: "14:02" },
+    },
     launch: {
-      id: "launch", project: "LCH", template: "Writing", name: "Launch team", purpose: "Writes the launch post, the pricing page, and the announcement.",
+      id: "launch", project: "LCH", ownProject: true, parent: "mgmt", template: "Writing", name: "Launch team", purpose: "Writes the launch post, the pricing page, and the announcement.",
       harness: "Claude Code", harnessVersion: "2.1.332", disciplines: ["writing"], lead: "Quill", worker: "atlas",
-      responsible: "mira", reportsTo: "Mira Kovač", state: "needs", line: "Needs you · LCH-12", issue: "LCH-12", ago: "1h",
+      responsible: "mira", reportsTo: "Management", state: "needs", line: "Needs you · LCH-12", issue: "LCH-12", ago: "1h",
       roster: [
         { handle: "lead", name: "Quill", role: "Team lead", model: "Opus 5.5", effort: "high", tags: ["writing"] },
         { handle: "writer", name: "Blot", role: "Writer", model: "Sonnet 5.5", effort: "high", tags: ["writing"] },
@@ -957,8 +1028,9 @@ var DATA = {
       harnesses: [{ name: "Claude Code", version: "2.1.332", accounts: [{ owner: "mira", label: "Claude Max", state: "signed in" }, { owner: "tomas", label: "Anthropic API key", state: "API key" }] }, { name: "Codex CLI", version: "0.98.0", accounts: [{ owner: "tomas", label: "ChatGPT Pro", state: "needs sign-in" }] }, { name: "oh-my-pi", version: "0.74.2", accounts: [] }] },
   },
   projects: {
-    GRM: { key: "GRM", name: "Gremlet", purpose: "The platform, the worker, and the clients.", repo: "gremlet/gremlet", pool: "laptops", open: 14, budget: "31.7 of 55 h" },
-    LCH: { key: "LCH", name: "Launch", purpose: "Everything written for the launch. No repository: its files live in the project Drive.", repo: null, pool: "servers", open: 5, budget: "2.1 of 6 h" },
+    GRM: { key: "GRM", name: "Gremlet", purpose: "The platform, the worker, and the clients.", repo: "gremlet/gremlet", pool: "laptops", open: 14, budget: "31.9 of 55 h", staffedBy: "mgmt",
+      dismissed: [{ name: "Docs team", lead: "Inkwell", template: "Writing", hired: "Thursday", when: "Friday", did: "GRM-118 and GRM-126" }] },
+    LCH: { key: "LCH", name: "Launch", purpose: "Everything written for the launch. No repository: its files live in the project Drive.", repo: null, pool: "servers", open: 5, budget: "2.1 of 6 h", staffedBy: "mgmt" },
   },
   issues: [
     { key: "GRM-142", title: "Worker pairing by short-lived code", status: "working", statusLabel: "In progress", team: "core", project: "GRM", priority: "High", labels: ["feature", "worker"], parent: "GRM-120", by: "Sprocket", updated: "now", run: "Run 3 live · Fizz is running tests" },
@@ -968,7 +1040,7 @@ var DATA = {
     { key: "GRM-139", title: "Restore a Codex session after a move", status: "failed", statusLabel: "Blocked", team: "web", project: "GRM", priority: "Urgent", labels: ["bug"], by: "tomas", updated: "48m", run: "Run failed · harness exited with code 1" },
     { key: "GRM-141", title: "Budget bar on the team page", status: "review", statusLabel: "In review", team: "web", project: "GRM", priority: "Medium", labels: ["feature"], by: "Sprocket", updated: "1h", run: "Waiting on review of gremlet#30" },
     { key: "LCH-12", title: "Launch post: why a company of gremlins", status: "needs", statusLabel: "Needs you", team: "launch", project: "LCH", priority: "Medium", labels: ["writing"], by: "mira", updated: "1h", run: "Needs you · review the draft" },
-    { key: "GRM-144", title: "Sign-in terminal closes when the harness exits", status: "queued", statusLabel: "Todo", team: "core", project: "GRM", priority: "Medium", labels: ["feature"], by: "Sprocket", updated: "2h", run: "3rd in Core team's queue" },
+    { key: "GRM-144", title: "Sign-in terminal closes when the harness exits", status: "working", statusLabel: "In progress", team: "core2", project: "GRM", priority: "Medium", labels: ["feature"], by: "Sprocket", updated: "2m", run: "Run 1 live · Wick is reading the code" },
     { key: "GRM-137", title: "Change feed over server-sent events", status: "done", statusLabel: "Done", team: "core", project: "GRM", priority: "High", labels: ["feature"], by: "Sprocket", updated: "3h", run: "Finished · gremlet#28 merged" },
     { key: "LCH-9", title: "Pricing page copy for the hosted waitlist, three variants with a short and a long headline each", status: "backlog", statusLabel: "Backlog", team: null, project: "LCH", priority: "Low", labels: ["writing"], by: "wen", updated: "1d", run: "Not assigned" },
     { key: "GRM-131", title: "Team memory: list, read, write, delete", status: "done", statusLabel: "Done", team: "core", project: "GRM", priority: "Medium", labels: ["feature", "context"], by: "Sprocket", updated: "1d", run: "Finished · gremlet#24 merged" },
@@ -977,8 +1049,8 @@ var DATA = {
   inbox: [
     { id: "n1", kind: "approval", risk: "irreversible", team: "core", verb: "asks to merge", title: "Merge gremlet#31 into master", issue: "GRM-142", ago: "2m",
       facts: [["Change", "+412 −38 in 9 files"], ["Checks", "5 of 5 passed"], ["Reviewed by", "Management · approved"]], confirm: "Merge into master" },
-    { id: "n2", kind: "question", team: "mgmt", verb: "asks", title: "Which pool should the second development team run on?", issue: "GRM-120", ago: "14m",
-      options: [["Servers", "atlas · containers · 5 of 8 slots free"], ["Laptops", "tomas-mbp · worktree · only while it is awake"], ["Decide later", "The hire waits"]] },
+    { id: "n2", kind: "question", team: "mgmt", verb: "asks", title: "Which pool should the teams I hire on demand run on?", issue: "GRM-120", ago: "11m",
+      options: [["Servers", "atlas · containers · 4 of 8 slots free"], ["Laptops", "tomas-mbp · worktree · only while it is awake"], ["Ask me each time", "Every on-demand hire waits for your answer"]] },
     { id: "n3", kind: "review", team: "launch", verb: "submitted for review", title: "Launch post, second draft", issue: "LCH-12", ago: "1h",
       facts: [["Document", "launch/post.md · 1,240 words"], ["Changed", "Opening rewritten, pricing removed"]] },
     { id: "n4", kind: "limit", team: "core", verb: "will wait at", title: "Your Claude Max limit is at 62% with 2h 34m to reset", issue: "GRM-142", ago: "now", fyi: true },
@@ -986,24 +1058,37 @@ var DATA = {
       facts: [["Why", "A subscription login exists only on the worker where you signed in"]] },
     { id: "n6", kind: "failed", team: "web", verb: "run failed on", title: "Restore a Codex session after a move", issue: "GRM-139", ago: "48m", who: "tomas",
       facts: [["Error", "Codex CLI exited with code 1 after 14s"], ["Tried", "2 of 2 attempts"]] },
-    { id: "n7", kind: "hire", risk: "external", team: "launch", verb: "asks to hire", title: "Hire “Docs team” into Launch from the Writing template", issue: "LCH-12", ago: "3h",
-      facts: [["Harness", "Claude Code on atlas"], ["Budget", "6 h of run time a week"], ["Pays", "Mira's Claude Max"]], confirm: "Hire Docs team" },
+    { id: "n7", kind: "hire", risk: "external", team: "mgmt", verb: "asks to hire past the limit", title: "Hire “Web team 2” into Gremlet as a 4th development team", issue: "GRM-120", ago: "3h",
+      facts: [["Why", "GRM-138 and GRM-139 wait on Web team; Core team and Core team 2 are busy"], ["Limit", "Management has 3 of 3 development teams. You set the range."], ["Team", "Development template: lead, engineering manager, developer, QA"], ["Runs on", "Claude Code on atlas, in containers · 4 of 8 slots free"], ["Pays", "Mira's Claude Max, as for every team Management hires"], ["Budget", "10 h a week, inside Gremlet's 55 h (31.9 used)"], ["Afterwards", "Dismissed after a day with no open issue. The range stays 3."]], confirm: "Hire as a 4th team" },
   ],
   updates: [
+    { id: "u0", team: "mgmt", text: "hired Core team 2 for GRM-144", sub: "On demand, from the Development template · 3 of 3 development teams under Management", ago: "12m" },
     { id: "u1", team: "core", text: "finished GRM-137", sub: "gremlet#28 merged by Tomás", ago: "3h" },
     { id: "u2", team: "web", text: "mentioned you on GRM-141", sub: "“Mira, the bar turns amber at 80%. Is that the threshold you meant?”", ago: "1h" },
     { id: "u3", team: "mgmt", text: "created 3 issues under GRM-120", sub: "GRM-142, GRM-143, GRM-144 for Core team", ago: "5h" },
   ],
 };
-// Templates belong to the organization; a team is hired from one into a project.
+// Templates belong to the organization. A template is one team, or a tree: a team with child templates taken by
+// reference, each with a range (how many stand from the start, how many the managing team may hire on demand).
 DATA.templates = [
+  { id: "org", name: "Product organization", builtin: true, lead: "Sprocket", roles: "A management team with development and writing teams under it", desc: "Management gives work to its teams and hires more of them on demand, inside the ranges.", root: "mgmt", children: [{ tpl: "dev", min: 1, max: 3 }, { tpl: "writing", min: 0, max: 1 }] },
   { id: "mgmt", name: "Management", builtin: true, lead: "Sprocket", roles: "Lead, CEO, CTO, COO", desc: "Breaks goals into issues for the project's other teams and reviews what comes back." },
   { id: "dev", name: "Development", builtin: true, lead: "Rivet", roles: "Lead, engineering manager, developer, QA", desc: "Works in a checkout of the project's repository and opens pull requests." },
   { id: "writing", name: "Writing", builtin: false, lead: "Quill", roles: "Lead, writer, editor", desc: "Drafts, edits, and checks documents. Saved from Launch team by Mira." },
 ];
+function template(id) { return DATA.templates.filter(function (x) { return x.id === id; })[0]; }
 function team(id) { return DATA.teams[id]; }
+function kids(id) { return Object.keys(DATA.teams).filter(function (k) { return DATA.teams[k].parent === id; }); }
+function orgRoots() { return Object.keys(DATA.teams).filter(function (k) { return !DATA.teams[k].parent; }); }
+// A project's teams in reporting order: each team is followed by the teams of the same project that report to it.
+function projectTree(key) {
+  var ids = projectTeams(key), out = [];
+  var walk = function (id, depth) { out.push([id, depth]); kids(id).filter(function (k) { return ids.indexOf(k) >= 0; }).forEach(function (k) { walk(k, depth + 1); }); };
+  ids.filter(function (id) { var p = DATA.teams[id].parent; return !p || ids.indexOf(p) < 0; }).forEach(function (id) { walk(id, 0); });
+  return out;
+}
 function projectTeams(key) { return Object.keys(DATA.teams).filter(function (id) { return DATA.teams[id].project === key; }); }
-function templateUses(name) { return Object.keys(DATA.teams).filter(function (id) { return DATA.teams[id].template === name; }); }
+function templateUses(name) { return Object.keys(DATA.teams).filter(function (id) { return DATA.teams[id].template === name || (name === "Management" && DATA.teams[id].template === "Product organization"); }); }
 function person(id) { return DATA.people[id]; }
 function issueByKey(key) { return DATA.issues.filter(function (i) { return i.key === key; })[0]; }
 
@@ -1107,6 +1192,7 @@ function applyTheme() {
   document.documentElement.setAttribute("data-dir", state.dir);
 }
 
+function freshInstance() { return state.route.name === "welcome" && (state.wstep || 1) < 5; }
 function needsCount() {
   return DATA.inbox.filter(function (n) { return !n.who && !n.fyi && !state.answered[n.id]; }).length;
 }
@@ -1114,28 +1200,28 @@ function needsCount() {
 function Sidebar() {
   var r = state.route;
   var cur = function (name, arg) { return r.name === name && (arg == null || r.args[0] === arg) ? ' aria-current="page"' : ""; };
-  var teamRow = function (id) {
+  var teamRow = function (id, depth) {
     var t = team(id);
     var st = state.paused[id] ? "paused" : t.state;
     var line = state.paused[id] ? "Paused by you" : t.line;
-    return '<a class="team-nav" href="' + href("team/" + id) + '"' + cur("team", id) + ">" +
+    return '<a class="team-nav' + (depth ? " nested" : "") + '" href="' + href("team/" + id) + '"' + cur("team", id) + ">" +
       teamAv(id, 28, st === "paused" ? "asleep" : null) +
-      '<span class="col"><span class="t1 trunc">' + esc(t.name) + '</span><span class="t2">' + statusIcon(st) + '<span class="trunc">' + esc(line) + "</span></span></span>" +
+      '<span class="col"><span class="t1 trunc">' + esc(t.name) + (t.onDemand ? '<span class="od" title="Hired on demand by ' + esc(team(t.onDemand.byTeam).name) + '">' + icon("bolt", "sm") + '<span class="sr">hired on demand</span></span>' : "") + '</span><span class="t2">' + statusIcon(st) + '<span class="trunc">' + esc(line) + "</span></span></span>" +
       "<time>" + esc(t.ago) + "</time></a>";
   };
   var n = needsCount();
-  var fresh = r.name === "welcome" && (state.wstep || 1) < 6, ws = state.wstep || 1;
+  var fresh = freshInstance(), ws = state.wstep || 1;
   if (fresh) n = 0;
   // A project is a group; its teams live inside it. A team never appears outside its project.
   var keys = Object.keys(DATA.projects);
   if (fresh) keys = ws < 4 ? [] : keys.slice(0, 1);
   var projects = keys.map(function (k) {
-    var p = DATA.projects[k], ids = projectTeams(k), shut = !!state.shut[k];
-    if (fresh) ids = ws < 5 ? [] : ids.slice(0, 1);
+    var p = DATA.projects[k], ids = projectTree(k), shut = !!state.shut[k];
+    if (fresh) ids = ids.slice(0, 2);
     return '<div class="proj"><div class="proj-h"><button class="proj-caret" aria-expanded="' + !shut + '" aria-label="' + (shut ? "Show" : "Hide") + " the teams of " + esc(p.name) + '"' + act("proj-toggle", k) + ">" + icon(shut ? "right" : "down", "sm") + "</button>" +
       '<a class="proj-a" href="' + href("project/" + k) + '"' + cur("project", k) + ">" + icon(p.repo ? "branch" : "folder") + '<span class="trunc">' + esc(p.name) + "</span></a>" +
       '<span class="count">' + (fresh ? 0 : p.open) + '</span><button class="btn btn-ghost btn-sm btn-icon" title="Hire a team into ' + esc(p.name) + '"' + act("dialog", "hire") + ' data-arg2="' + k + '">' + icon("plus", "sm") + '<span class="sr">Hire a team into ' + esc(p.name) + "</span></button></div>" +
-      (shut ? "" : '<div class="proj-teams">' + (ids.length ? ids.map(teamRow).join("") : '<div class="sb-none">No teams yet</div>') + "</div>") + "</div>";
+      (shut ? "" : '<div class="proj-teams">' + (ids.length ? ids.map(function (x) { return teamRow(x[0], x[1]); }).join("") : '<div class="sb-none">No teams yet</div>') + "</div>") + "</div>";
   }).join("") || '<div class="sb-none">No projects yet</div>';
   return '<nav class="sidebar" aria-label="Main">' +
     '<div class="sb-top"><button class="org"' + act("menu", "org") + ">" + Gremlin.svg("Gremlet", { size: 22, hue: "lime" }) + '<span class="trunc">' + esc(DATA.org.name) + "</span>" + icon("down", "sm") + "</button>" +
@@ -1144,6 +1230,7 @@ function Sidebar() {
     '<div class="sb-scroll">' +
     '<a class="nav" href="' + href("inbox") + '"' + cur("inbox") + ">" + icon("inbox") + "Inbox" + (n ? '<span class="count hot">' + n + "</span>" : "") + "</a>" +
     '<a class="nav" href="' + href("issues") + '"' + cur("issues") + ">" + icon("issues") + "Issues</a>" +
+    '<a class="nav" href="' + href("org") + '"' + cur("org") + ">" + icon("teams") + "Organization</a>" +
     '<div class="sb-sec"><div class="sb-h"><a class="sb-ha" href="' + href("projects") + '"' + cur("projects") + '>Projects</a><button class="btn btn-ghost btn-sm btn-icon" title="Add a project"' + act("dialog", "project") + ">" + icon("plus", "sm") + '<span class="sr">Add a project</span></button></div>' + projects + "</div>" +
     "</div>" +
     '<div class="sb-foot">' +
@@ -1161,7 +1248,7 @@ function TabStrip() {
     { path: "inbox", label: "Inbox", ic: "inbox", on: r.name === "inbox" },
     { path: "team/mgmt", label: "Management", av: "mgmt", on: r.name === "team" && r.args[0] === "mgmt" },
   ];
-  if (r.name === "welcome" && (state.wstep || 1) < 6) tabs = [];
+  if (freshInstance()) tabs = [];
   if (!tabs.some(function (t) { return t.on; })) {
     var s = Screens[r.name];
     tabs.push({ path: [r.name].concat(r.args).join("/"), label: s && s.title ? (typeof s.title === "function" ? s.title(r.args) : s.title) : r.name, on: true });
@@ -1179,9 +1266,9 @@ function BottomBar() {
     return '<a class="bb" href="' + href(path) + '"' + (on ? ' aria-current="page"' : "") + ">" + icon(ic) + label + (pip ? '<span class="pip">' + pip + "</span>" : "") + "</a>";
   };
   return '<nav class="bottombar" aria-label="Main">' +
-    item("inbox", "inbox", "Inbox", r === "inbox", r === "welcome" && (state.wstep || 1) < 6 ? 0 : needsCount()) +
+    item("inbox", "inbox", "Inbox", r === "inbox", freshInstance() ? 0 : needsCount()) +
     item("issues", "issues", "Issues", r === "issues" || r === "issue") +
-    item("projects", "folder", "Projects", r === "projects" || r === "project" || r === "teams" || r === "team") +
+    item("org", "teams", "Organization", r === "projects" || r === "project" || r === "teams" || r === "team" || r === "org") +
     item("workers", "server", "Workers", r === "workers" || r === "worker") +
     item("more", "menu", "More", r === "more" || r === "usage" || r === "settings") + "</nav>";
 }
@@ -1601,7 +1688,7 @@ function InboxRow(n, phone) {
     }
   }
   if (n.who) acts = '<span class="row muted" style="font-size:12.5px">' + personAv(n.who, 18) + "Waiting on " + esc(person(n.who).name.split(" ")[0]) + '</span><span class="grow"></span><button class="btn btn-ghost btn-sm"' + act("toast", "Nudge sent to " + person(n.who).name.split(" ")[0]) + ">" + icon("bell", "sm") + "Nudge</button>";
-  var facts = n.facts && (phone || n.who) ? '<dl class="facts" style="margin-top:8px">' + n.facts.slice(0, 3).map(function (f) { return "<dt>" + esc(f[0]) + "</dt><dd>" + esc(f[1]) + "</dd>"; }).join("") + "</dl>" : "";
+  var facts = n.facts && (phone || n.who) ? '<dl class="facts" style="margin-top:8px">' + (n.kind === "hire" ? n.facts : n.facts.slice(0, 3)).map(function (f) { return "<dt>" + esc(f[0]) + "</dt><dd>" + esc(f[1]) + "</dd>"; }).join("") + "</dl>" : "";
   return '<div class="irow' + (done ? " is-done" : "") + '" role="listitem"' + (sel ? ' aria-current="true"' : "") + act("inbox-sel", n.id) + ">" +
     teamAv(n.team, phone ? 32 : 28) +
     '<div class="col"><span class="verb trunc">' + esc(t.name) + " " + esc(n.verb) + '</span><h3>' + esc(n.title) + "</h3>" +
@@ -1616,9 +1703,9 @@ function InboxDetail() {
   var lead = t.lead;
   var say = {
     n1: "Expiry, single use, and case-insensitive codes are in, with 14 tests. All five checks pass on <code>9c41e7a</code>, and Management approved the change. Merging is yours to approve.",
-    n2: "Core team is at 80% of its weekly run time, and GRM-143 and GRM-144 are still queued. I want to hire a second development team from the same template. It needs a pool to run on.",
+    n2: "Core team is at 80% of its weekly run time and two issues were queued behind GRM-142, so I hired Core team 2 for GRM-144. It runs on atlas for now. Where should the teams I hire on demand run from here on?",
     n3: "Second draft is in. I rewrote the opening around one person running a company of gremlins, and took pricing out until the hosted plan is decided.",
-    n7: "The launch needs an install guide and a short user guide by Friday, and nobody on the roster writes documentation. A writing team on Claude Code can share atlas with us.",
+    n7: "Two of Web team's issues are stuck: GRM-138 waits on a limit until 14:20 and GRM-139 is blocked. Core team and Core team 2 are both busy. A second web team could take them today. That would be a 4th development team, one more than my range, so I am asking instead of hiring.",
   }[n.id] || "";
   return '<section class="convo" aria-label="Selected item"><header class="vh"><span class="key">' + n.issue + '</span><h1 class="trunc">' + esc(i ? i.title : "") + '</h1><span class="grow"></span><a class="btn btn-outline btn-sm" href="' + href("issue/" + n.issue) + '">Open issue ' + kbd("⏎") + "</a></header>" +
     '<div class="stream"><div class="stream-in">' +
@@ -1749,8 +1836,14 @@ function IssueOther(i) {
     h += '<div class="card" style="margin-left:40px;overflow:hidden"><div class="block-h">' + icon("file") + '<h3 class="grow">launch/post.md</h3><span class="chip line">Rendered</span><span class="chip line">Changes since draft 1</span></div><div class="block-b prose" style="font-size:14px"><h3 style="font-size:17px;margin-bottom:8px">A company of gremlins</h3><p>You already pay for the agents. What you do not have is a company for them to work in: somewhere work is handed out, checked, paid for, and stopped when it should stop.</p><p class="muted">Gremlet is that company. You install it once, connect your machines, and hire teams…</p></div></div>';
     h += AskCard(DATA.inbox[2]);
     bar = state.answered.n3 ? "" : '<div class="needbar">' + status("needs", "Needs you") + '<span class="grow trunc">Review the second draft of the launch post</span></div>';
+  } else if (i.status === "working") {
+    if (t.onDemand) h += '<div class="notice">' + icon("bolt") + "<span>" + esc(t.onDemand.by) + " of " + esc(team(t.onDemand.byTeam).name) + " hired " + esc(t.name) + " for this issue " + t.onDemand.ago + ": Core team had two issues queued behind GRM-142, and the staffing range had room for one more development team.</span></div>";
+    h += runDiv(1, "the issue being assigned", "14:04", "2m · 11k tokens", status("working", "Working"));
+    h += agentMsg(lead, t.name + " lead", "14:04", "<p>Picked up. " + esc(t.roster[2] ? t.roster[2].name : lead) + " is reading how the sign-in dialog starts the harness before changing anything.</p>");
+    bar = '<div class="runbar">' + status("working", "Working") + '<span class="what grow trunc">' + esc(i.run) + "</span></div>";
+    hint = "Steers the run. " + lead + " reads it after its current step."; send = "Steer";
   } else if (i.status === "queued") {
-    var pos = i.key === "GRM-143" ? "Next" : "3rd";
+    var pos = i.key === "GRM-143" ? "Next" : "2nd";
     h += '<div class="notice">' + icon("st-queued") + "<span>Not started. " + pos + " in " + t.name + "'s queue: a team works on one issue at a time, by priority and then by age.</span></div>";
     bar = '<div class="runbar">' + status("queued", "Queued") + '<span class="what grow trunc">' + pos + " in " + t.name + '\'s queue, behind GRM-142</span><a class="btn btn-ghost btn-sm" href="' + href("team/" + i.team + "/issues") + '">See the queue</a></div>';
     hint = t.lead + " reads this when the team gets to this issue."; ph = "Add to " + i.key + " before " + t.name + " starts";
@@ -1832,7 +1925,7 @@ function PaneContext() {
 Actions["ctx-agent"] = function (n) { state.ctxAgent = n; };
 
 // ---- new issue: one sentence, a project, and one of its teams ----
-var NEW_SAY = { core: ["Core team is working on GRM-142.", "This will be 3rd in its queue, after GRM-143."], web: ["Web team is waiting on a limit until 14:20.", "It starts this as soon as the limit resets."], mgmt: ["Management is free.", "Sprocket starts on it right away."], launch: ["Launch team is waiting for your review of LCH-12.", "That does not hold it: Quill starts on this right away."] };
+var NEW_SAY = { core: ["Core team is working on GRM-142.", "This will be 2nd in its queue, after GRM-143."], web: ["Web team is waiting on a limit until 14:20.", "It starts this as soon as the limit resets."], mgmt: ["Management is free.", "Sprocket starts on it right away."], core2: ["Core team 2 is working on GRM-144.", "This will be next in its queue."], launch: ["Launch team is waiting for your review of LCH-12.", "That does not hold it: Quill starts on this right away."] };
 function newIssuePick() {
   var pk = state.newProject || "GRM", ids = projectTeams(pk);
   var pick = state.newTeam && ids.indexOf(state.newTeam) >= 0 ? state.newTeam : pk === "GRM" ? "core" : ids[0];
@@ -1849,7 +1942,7 @@ Dialogs["new-issue"] = function (arg) {
     '<div class="row" style="flex-wrap:wrap">' + ids.map(function (id) {
       return '<button class="chip' + (pick === id ? "" : " line") + '" aria-pressed="' + (pick === id) + '"' + act("new-team", id) + ">" + teamAv(id, 16) + team(id).name + "</button>";
     }).join("") + '<span class="grow"></span><button class="chip line">' + icon("chart", "sm") + "Medium</button></div>" +
-    '<div class="callout">' + statusIcon(pick === "core" ? "working" : pick === "web" ? "waiting" : "idle") + "<span><b>" + say[0] + "</b> " + say[1] + (pk === "GRM" && pick !== "mgmt" ? ' <button class="link"' + act("new-team", "mgmt") + ">Management is free.</button>" : "") + "</span></div>" +
+    '<div class="callout">' + statusIcon(pick === "core" || pick === "core2" ? "working" : pick === "web" ? "waiting" : "idle") + "<span><b>" + say[0] + "</b> " + say[1] + (pk === "GRM" && pick !== "mgmt" ? ' <button class="link"' + act("new-team", "mgmt") + ">Management is free.</button>" : "") + "</span></div>" +
     (state.newErr ? '<div class="err" role="alert">' + icon("alert", "sm") + "Write what needs doing first.</div>" : "") +
     '</div><div class="dlg-f"><span class="faint grow" style="font-size:12px">Becomes ' + pk + "-" + (pk === "GRM" ? 146 : 13) + '. The title comes from your first line.</span><button class="btn btn-primary"' + act("create-issue") + ">Give to " + esc(t.name) + ' <span class="only-desk" style="opacity:.6;font-weight:400">⌘⏎</span></button></div></div>';
 };
@@ -1869,8 +1962,8 @@ Actions["create-issue"] = function () {
 Dialogs.palette = function () {
   var q = (state.palQ || "").toLowerCase();
   var rows = [
-    ["Go to", "inbox", "Inbox", "inbox", "G I"], ["Go to", "issues", "Issues", "issues", "G S"], ["Go to", "projects", "Projects", "folder", "G P"], ["Go to", "project/GRM", "Gremlet", "branch", ""], ["Go to", "project/LCH", "Launch", "folder", ""], ["Go to", "workers", "Workers", "server", "G W"], ["Go to", "usage", "Usage and budgets", "gauge", "G U"], ["Go to", "settings", "Settings", "gear", "G ,"],
-    ["Teams", "team/core", "Chat with Core team", "teams", ""], ["Teams", "team/mgmt", "Chat with Management", "teams", ""], ["Teams", "team/web", "Chat with Web team", "teams", ""], ["Teams", "team/launch", "Chat with Launch team", "teams", ""],
+    ["Go to", "inbox", "Inbox", "inbox", "G I"], ["Go to", "issues", "Issues", "issues", "G S"], ["Go to", "org", "Organization", "teams", "G O"], ["Go to", "projects", "Projects", "folder", "G P"], ["Go to", "project/GRM", "Gremlet", "branch", ""], ["Go to", "project/LCH", "Launch", "folder", ""], ["Go to", "workers", "Workers", "server", "G W"], ["Go to", "usage", "Usage and budgets", "gauge", "G U"], ["Go to", "settings", "Settings", "gear", "G ,"],
+    ["Teams", "team/core", "Chat with Core team", "teams", ""], ["Teams", "team/mgmt", "Chat with Management", "teams", ""], ["Teams", "team/web", "Chat with Web team", "teams", ""], ["Teams", "team/core2", "Chat with Core team 2", "teams", ""], ["Teams", "team/launch", "Chat with Launch team", "teams", ""],
     ["Issues", "issue/GRM-142", "GRM-142 Worker pairing by short-lived code", "issues", ""], ["Issues", "issue/LCH-12", "LCH-12 Launch post: why a company of gremlins", "issues", ""], ["Issues", "issue/GRM-139", "GRM-139 Restore a Codex session after a move", "issues", ""],
   ].filter(function (r) { return !q || r[2].toLowerCase().indexOf(q) >= 0; });
   var last = "";
@@ -1907,7 +2000,7 @@ function onKey(ev) {
   if (k === "?") { ev.preventDefault(); state.dialog = { name: "keys" }; render(); }
 }
 Dialogs.keys = function () {
-  var rows = [["⌘ K", "Search and commands"], ["C", "New issue"], ["G then I", "Inbox"], ["G then S", "Issues"], ["G then T", "Teams"], ["G then W", "Workers"], ["/", "Write to the team"], ["⏎", "Send: steer while a run is working"], ["⌘ ⇧ ⏎", "Send as an interrupt"], ["⌘ .", "Stop the run"], ["J / K", "Next and previous in a list"], ["A / D", "Approve or deny the selected ask"], ["1 to 9", "Choose an option of a question"], ["⌘ \\", "Show or hide the context pane"], ["?", "This list"]];
+  var rows = [["⌘ K", "Search and commands"], ["C", "New issue"], ["G then I", "Inbox"], ["G then S", "Issues"], ["G then O", "Organization"], ["G then P", "Projects"], ["G then W", "Workers"], ["/", "Write to the team"], ["⏎", "Send: steer while a run is working"], ["⌘ ⇧ ⏎", "Send as an interrupt"], ["⌘ .", "Stop the run"], ["J / K", "Next and previous in a list"], ["A / D", "Approve or deny the selected ask"], ["1 to 9", "Choose an option of a question"], ["⌘ \\", "Show or hide the context pane"], ["?", "This list"]];
   return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="k-h"><div class="dlg-h"><h2 id="k-h">Keyboard</h2><span class="grow"></span><button class="btn btn-ghost btn-icon"' + act("close-dialog", "force") + ' aria-label="Close">' + icon("x") + '</button></div><div class="dlg-b"><dl class="facts" style="grid-template-columns:120px 1fr;row-gap:8px">' + rows.map(function (r) { return "<dt>" + r[0].split(" ").map(function (p) { return p.length <= 2 || p === "Tab" ? kbd(p) : p; }).join(" ") + "</dt><dd>" + r[1] + "</dd>"; }).join("") + "</dl></div></div>";
 };
 
@@ -1922,7 +2015,7 @@ function TeamCard(id) {
       var t = team(id), st = teamState(id), b = t.budget, pct = Math.round((b.used / b.limit) * 100);
       return '<a class="block" style="display:block" href="' + href("team/" + id) + '"><div class="hero" style="padding:14px">' + teamAv(id, 44, st[0] === "paused" ? "asleep" : null) +
         '<div class="col"><h2 class="h2">' + esc(t.name) + '</h2><span class="muted trunc">' + esc(t.purpose) + '</span></div><span class="stack">' + t.roster.slice(1).map(function (a) { return gremlinAv(a.name, 24); }).join("") + "</span></div>" +
-        '<div class="block-b" style="padding-top:0;display:flex;flex-direction:column;gap:10px"><span class="row">' + status(st[0], st[1]) + '</span><span class="row" style="flex-wrap:wrap"><span class="chip line">' + esc(t.harness) + '</span><span class="chip line">' + icon(DATA.workers[t.worker].kind === "Server" ? "server" : "laptop", "sm") + esc(t.worker) + '</span><span class="chip line">' + personAv(t.responsible, 14) + esc(person(t.responsible).name.split(" ")[0]) + " pays</span></span>" +
+        '<div class="block-b" style="padding-top:0;display:flex;flex-direction:column;gap:10px"><span class="row">' + status(st[0], st[1]) + '</span><span class="row" style="flex-wrap:wrap"><span class="chip line">' + esc(t.harness) + '</span><span class="chip line">' + icon(DATA.workers[t.worker].kind === "Server" ? "server" : "laptop", "sm") + esc(t.worker) + '</span><span class="chip line">' + personAv(t.responsible, 14) + esc(person(t.responsible).name.split(" ")[0]) + " pays</span>" + (t.onDemand ? '<span class="chip line">' + icon("bolt", "sm") + "On demand</span>" : "") + "</span>" +
         '<span class="col" style="gap:4px"><span class="meter' + (pct >= 100 ? " bad" : pct >= 80 ? " warn" : "") + '"><i style="width:' + Math.min(pct, 100) + '%"></i></span><span class="faint num" style="font-size:12px">' + b.used + " of " + b.limit + " " + b.unit + " of run time this week</span></span></div></a>";
 }
 
@@ -1933,6 +2026,7 @@ Screens.team = {
     var id = team(a[0]) ? a[0] : "core", t = team(id), tab = a[1] || "chat", st = teamState(id), paused = st[0] === "paused";
     var body = { chat: TeamChat, issues: TeamQueue, roster: TeamRoster, context: TeamContext, settings: TeamSettings }[tab](id);
     return ScenarioBanner() + (paused && !state.stopAll ? '<div class="banner">' + icon("st-paused") + '<span class="grow"><b>' + esc(t.name) + " is paused.</b> You paused it at 14:06. Its run was stopped with the session saved. Nothing starts until you resume.</span><button class=\"btn btn-outline btn-sm\"" + act("resume-team", id) + ">" + icon("play", "sm") + "Resume</button></div>" : "") +
+      (t.onDemand ? '<div class="banner">' + icon("bolt") + '<span class="grow"><b>Hired on demand.</b> ' + esc(t.onDemand.by) + " of " + esc(team(t.onDemand.byTeam).name) + " hired this team " + t.onDemand.ago + " for " + t.onDemand.forIssue + ", inside its staffing range. It is dismissed after a day with no open issue.</span><button class=\"btn btn-outline btn-sm\"" + act("toast", t.name + " is now a standing team. It will not be dismissed.") + ">Keep this team</button></div>" : "") +
       '<div class="hero">' + teamAv(id, 48, paused ? "asleep" : null) + '<div class="col"><h1><a class="crumb" href="' + href("project/" + t.project) + '">' + esc(DATA.projects[t.project].name) + '</a><span class="crumb-s">/</span>' + esc(t.name) + '</h1><span class="row muted" style="flex-wrap:wrap;gap:6px">' + status(st[0], st[1]) + '<span class="sep only-desk"></span><span class="only-desk">' + esc(t.harness) + '</span><span class="sep only-desk"></span><a class="only-desk link" style="color:inherit" href="' + href("worker/" + t.worker) + '">' + esc(t.worker) + '</a><span class="sep only-desk"></span><span class="only-desk">' + esc(person(t.responsible).name) + " is responsible</span></span></div>" +
       '<div class="acts">' + (paused ? '<button class="btn btn-outline"' + act("resume-team", id) + ">" + icon("play", "sm") + "Resume</button>" : '<button class="btn btn-outline"' + act("dialog", "pause") + ' data-arg2="' + id + '">' + icon("pause", "sm") + "Pause</button>") +
       '<button class="btn btn-outline"' + act("dialog", "move") + ' data-arg2="' + id + '">' + icon("move", "sm") + "Move</button></div></div>" +
@@ -1968,9 +2062,9 @@ function TeamChat(id) {
     convo = '<section class="convo"><header class="vh" style="height:40px"><span class="faint" style="font-size:12px">Working on</span><a class="row link" style="color:inherit" href="' + href("issue/GRM-142") + '"><span class="key">GRM-142</span><span class="trunc" style="font-weight:600">Worker pairing by short-lived code</span></a><span class="grow"></span><button class="btn btn-ghost btn-sm only-phone"' + act("rail") + '>Queue</button><a class="btn btn-ghost btn-sm only-desk" href="' + href("issue/GRM-142") + '">Open issue</a></header>' +
       '<div class="stream" data-scroll="stream" data-stick><div class="stream-in">' + issueStream() + "</div></div>" + Dock() + "</section>";
   } else {
-    var free = id === "mgmt", ask = id === "launch";
-    convo = '<section class="convo"><header class="vh" style="height:40px"><span class="faint" style="font-size:12px">' + (free ? "Free" : ask ? "Needs you" : "Waiting") + '</span><span class="trunc muted">' + (free ? "Its last issue, GRM-120, waits on two others" : ask ? "LCH-12 waits for your review of the draft" : "GRM-138 waits on a limit until 14:20") + '</span><span class="grow"></span><button class="btn btn-ghost btn-sm only-phone"' + act("rail") + ">Queue</button></header>" +
-      '<div class="stream"><div class="stream-in"><div class="empty" style="padding:64px 0 24px">' + teamAv(id, 64, free ? null : "asleep") + "<h2>" + (free ? esc(t.lead) + " has nothing on its desk" : ask ? esc(t.lead) + " is waiting for you" : esc(t.lead) + " is waiting for a limit to reset") + "</h2><p>" + (free ? "Say what you need. Your first message becomes a new issue and " + esc(t.lead) + " starts on it." : ask ? "The second draft of the launch post is ready for your review on LCH-12. You can also give the team something else to do meanwhile." : "You can still give it work. It starts when Tomás's ChatGPT Pro resets at 14:20.") + "</p>" + (ask ? '<a class="btn btn-outline" href="' + href("issue/LCH-12") + '">Open LCH-12</a>' : "") + "</div></div></div>" +
+    var free = id === "mgmt" || t.state === "idle", ask = id === "launch", busy = t.state === "working";
+    convo = '<section class="convo"><header class="vh" style="height:40px"><span class="faint" style="font-size:12px">' + (free ? "Free" : ask ? "Needs you" : busy ? "Working on" : "Waiting") + '</span><span class="trunc muted">' + (id === "mgmt" ? "Its last issue, GRM-120, waits on two others" : free ? "Nothing in its queue" : ask ? "LCH-12 waits for your review of the draft" : busy ? esc(t.issue + " · " + issueByKey(t.issue).title) : "GRM-138 waits on a limit until 14:20") + '</span><span class="grow"></span><button class="btn btn-ghost btn-sm only-phone"' + act("rail") + ">Queue</button></header>" +
+      '<div class="stream"><div class="stream-in"><div class="empty" style="padding:64px 0 24px">' + teamAv(id, 64, free || busy ? null : "asleep") + "<h2>" + (free ? esc(t.lead) + " has nothing on its desk" : ask ? esc(t.lead) + " is waiting for you" : busy ? esc(t.lead) + " is working on " + t.issue : esc(t.lead) + " is waiting for a limit to reset") + "</h2><p>" + (free ? "Say what you need. Your first message becomes a new issue and " + esc(t.lead) + " starts on it." : busy ? "Run 1 started two minutes ago. Open the issue to follow it or to steer it. What you write here waits in the queue as a new issue." : ask ? "The second draft of the launch post is ready for your review on LCH-12. You can also give the team something else to do meanwhile." : "You can still give it work. It starts when Tomás's ChatGPT Pro resets at 14:20.") + "</p>" + (ask || busy ? '<a class="btn btn-outline" href="' + href("issue/" + t.issue) + '">Open ' + t.issue + "</a>" : "") + "</div></div></div>" +
       '<div class="dock"><div class="dock-in"><div class="composer"><label class="sr" for="composer2">Message</label><textarea id="composer2" rows="1" placeholder="Give ' + esc(t.name) + ' something to do"></textarea><div class="comp-f"><button class="btn btn-ghost btn-sm btn-icon">' + icon("attach") + '<span class="sr">Attach</span></button><div class="ctx"><span class="chip line">' + teamAv(id, 16) + esc(t.name) + '</span><span class="chip line only-desk">' + esc(t.harness) + " · " + esc(t.roster[0].model) + '</span><span class="chip line only-desk">' + esc(t.worker) + '</span><span class="chip line only-desk">' + icon(DATA.projects[t.project].repo ? "branch" : "folder", "sm") + esc(DATA.projects[t.project].name) + '</span></div><button class="btn btn-primary btn-sm"' + act("chat-new", id) + '>New issue <span class="only-desk" style="opacity:.6;font-weight:400">⏎</span></button></div></div><div class="hint only-desk">Opens a new issue for ' + esc(t.name) + ". The title is written from your first line.</div></div></div></section>";
   }
   return '<div class="teamchat" data-rail="' + (state.rail ? "open" : "closed") + '">' + QRail(id, t.issue) + convo + "</div>";
@@ -2018,48 +2112,79 @@ Actions["roster-sel"] = function (h) { state.rosterSel = h; };
 function TeamSettings(id) {
   var t = team(id), b = t.budget, w = DATA.workers[t.worker], pr = DATA.projects[t.project];
   var slug = t.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-  return '<div class="page"><div class="page-in stack-v" style="max-width:720px">' +
+  return '<div class="page"><div class="page-in stack-v" style="max-width:720px">' + (t.staffing ? StaffingBlock(id) : "") +
     '<div class="block"><div class="block-h"><h3>Project</h3></div><div class="setrow"><span class="row">' + icon(pr.repo ? "branch" : "folder") + '<b style="font-weight:600">' + esc(pr.name) + '</b><span class="muted">· ' + (pr.repo ? esc(pr.repo) : "no repository") + '</span></span><a class="btn btn-outline btn-sm" href="' + href("project/" + pr.key) + '">Open project</a><span class="d">A team belongs to one project and takes only that project\'s issues. ' + (pr.repo ? "Its workspaces are checkouts of the project\'s repository." : "Its workspaces hold the project\'s Drive.") + " To have the same team in another project, hire it there from its template.</span></div></div>" +
     '<div class="block"><div class="block-h"><h3>Where it runs</h3></div><div class="setrow"><span><b style="font-weight:600">' + esc(t.worker) + '</b> <span class="muted">· ' + w.kind + " · " + w.isolation + '</span></span><button class="btn btn-outline btn-sm"' + act("dialog", "move") + ' data-arg2="' + id + '">Move to another worker</button><span class="d">Sessions and workspaces follow the team. A subscription login does not: each person signs in on the new worker.</span></div>' +
     '<div class="setrow"><span>Harness</span><span class="muted">' + esc(t.harness) + " " + t.harnessVersion + '</span><span class="d">Every agent of the team runs on it. Rules and memory do not depend on the harness; sessions do.</span></div></div>' +
-    '<div class="block"><div class="block-h"><h3>Who pays and who it answers to</h3></div><div class="setrow"><span>Responsible member</span><span class="row">' + personAv(t.responsible, 20) + esc(person(t.responsible).name) + '</span><span class="d">Runs use this person\'s accounts unless an issue has another responsible member.</span></div><div class="setrow"><span>Reports to</span><span class="muted">' + esc(t.reportsTo) + "</span></div></div>" +
+    '<div class="block"><div class="block-h"><h3>Who pays and who it answers to</h3></div><div class="setrow"><span>Responsible member</span><span class="row">' + personAv(t.responsible, 20) + esc(person(t.responsible).name) + '</span><span class="d">Runs use this person\'s accounts unless an issue has another responsible member.</span></div><div class="setrow"><span>Reports to</span><span class="muted">' + esc(t.reportsTo) + '</span><span class="d">Work comes down from there as issues, and what blocks this team goes back up. <a class="link" href="' + href("org") + '">See the organization</a></span></div></div>' +
     '<div class="block"><div class="block-h"><h3 class="grow">Budget</h3><button class="btn btn-outline btn-sm"' + act("dialog", "raise") + '>Change</button></div><div class="block-b col" style="gap:6px"><span class="row"><b class="num" style="font-size:16px">' + b.used + " of " + b.limit + " " + b.unit + '</b><span class="muted">of run time this week</span></span><span class="meter' + (b.used / b.limit >= 0.8 ? " warn" : "") + '"><i style="width:' + Math.round((b.used / b.limit) * 100) + '%"></i></span><span class="faint" style="font-size:12px">You are told at 50% and 80%. At 100% the team is paused until someone raises the limit. A team cannot raise its own budget.</span></div></div>' +
     '<div class="block"><div class="block-h"><h3>What it may do without asking</h3></div><div class="setrow"><span>Inside its workspace</span><span class="chip">Free</span><span class="d">Files, commands, commits, branches, drafts.</span></div><div class="setrow"><span>Merge, publish, send, deploy, delete</span><span class="chip">Asks first</span><span class="d">Anything that leaves the workspace or cannot be undone.</span></div><div class="setrow"><span>Hire teams, change budgets or rules</span><span class="chip">Asks first</span><span class="d">' + (id === "mgmt" ? "Management holds the management tools." : "This team does not hold the management tools.") + "</span></div></div>" +
     '<div class="block"><div class="block-h"><h3>Template</h3></div><div class="setrow"><span>Hired from</span><span class="muted">' + esc(t.template) + ' template</span><span class="d">Hiring made a copy. Later changes to the template do not reach this team, and changes here do not reach the template.</span></div><div class="setrow"><span>Save this team as a template</span><button class="btn btn-outline btn-sm"' + act("toast", "Saved as the template “" + t.name + "”. Hire it into any project.") + '>Save as a template</button><span class="d">Lead, roster, the rules the team owns, and routines. Secrets and memory are left out. The template belongs to Gremlet HQ, so it can be hired into any project.</span></div><div class="setrow"><span>Export as a file</span><button class="btn btn-outline btn-sm"' + act("toast", slug + ".gremlet-team.json exported, secrets and memory left out") + '>Export</button><span class="d">The same package as a file, for another Gremlet.</span></div></div></div></div>';
 }
 
-// ---- hire a team into a project, from a template ----
+// ---- staffing: what a managing team may hire by itself ----
+function StaffingBlock(id) {
+  var t = team(id), sf = t.staffing, mode = state.staffMode || sf.mode;
+  var modes = [["off", "Only people hire"], ["propose", "Proposes"], ["auto", "Hires inside the ranges"]];
+  var say = { off: t.name + " gives work to the teams it has. Hiring is done by people.", propose: t.name + " asks for each team it wants. Nothing is hired until a person approves the ask.", auto: t.name + " gives each issue to a free team of its subtree, or hires another from the template to work in parallel. Inside the ranges it does not ask. At the top of a range it asks you first." }[mode];
+  return '<div class="block"><div class="block-h"><h3 class="grow">Staffing</h3><span class="seg seg-stack" role="group" aria-label="Who hires under ' + esc(t.name) + '">' + modes.map(function (m) { return '<button aria-pressed="' + (mode === m[0]) + '"' + act("staff-mode", m[0]) + ">" + m[1] + "</button>"; }).join("") + '</span></div><div class="setrow"><span class="d" style="grid-column:1 / -1">' + say + "</span></div>" +
+    (mode === "off" ? "" : sf.ranges.map(function (r) {
+      var full = r.now >= r.max;
+      return '<div class="setrow one-col"><span class="col"><b style="font-weight:600">' + r.name + ' teams</b><span class="muted" style="font-size:12.5px">in ' + esc(DATA.projects[r.project].name) + " · " + r.now + " now" + (full ? " · at the top of the range" : " · room for " + (r.max - r.now) + " more") + '</span></span><span class="row" style="gap:6px"><input class="input num" style="width:52px" aria-label="Standing ' + r.name + ' teams" value="' + r.min + '"><span class="muted">standing, up to</span><input class="input num" style="width:52px" aria-label="Most ' + r.name + ' teams" value="' + r.max + '"></span></div>';
+    }).join("") +
+    '<div class="setrow one-col"><span>Budget</span><span class="muted">Inside each project\'s budget</span><span class="d">A hired team gets its budget from inside its project\'s. When nothing is left, hiring stops and ' + esc(t.name) + ' asks.</span></div>' +
+    '<div class="setrow one-col"><span>Hired teams run on</span><span class="muted">' + esc(sf.runAs) + '</span><span class="d">A team hired on demand uses the accounts of the person responsible for ' + esc(t.name) + ", so its runs count against that person\'s limits.</span></div>" +
+    '<div class="setrow one-col"><span>Dismissal</span><span class="muted">After ' + sf.idle + ' with no open issue</span><span class="d">Only teams hired on demand, and never below the standing number. Their issues, conversations and sessions are kept.</span></div>') + "</div>";
+}
+Actions["staff-mode"] = function (m) { state.staffMode = m; toast("Applies from the next issue the team takes up"); };
+
+// ---- hire: instantiate a template here (under a team, in a project) ----
+function TemplateTree(id) {
+  var x = template(id), root = x.root ? template(x.root) : x;
+  var row = function (t, range, sub) {
+    return '<div class="tt-row' + (sub ? " sub" : "") + '">' + gremlinAv(t.lead, 28) + '<span class="col"><b style="font-weight:600">' + t.name + ' team</b><span class="muted trunc" style="font-size:12px">' + t.roles + "</span></span>" + '<span class="chip line">' + (range || "1") + "</span></div>";
+  };
+  return '<div class="tt">' + row(root, null, false) + (x.children || []).map(function (c) { return row(template(c.tpl), c.min + " at the start · up to " + c.max, true); }).join("") + "</div>";
+}
 Dialogs.hire = function (arg) {
-  if (arg && DATA.projects[arg]) state.hireProject = arg;
+  if (arg && DATA.projects[arg]) { state.hireProject = arg; state.hireParent = null; state.dialog.arg = null; }
   var s = state.hireStep || 1, tpl = state.hireTpl || "dev";
   var pk = state.hireProject || "GRM", pr = DATA.projects[pk];
-  var T = DATA.templates.filter(function (x) { return x.id === tpl; })[0] || DATA.templates[1];
-  var name = { dev: "Core team 2", mgmt: "Management 2", writing: "Docs team" }[T.id];
-  var crew = { dev: ["Latch", "Shim", "Wick", "Ember"], mgmt: ["Flint", "Dial", "Gauge", "Nub"], writing: ["Inkwell", "Smudge", "Serif"] }[T.id];
+  var T = template(tpl) || template("dev"), tree = !!T.children;
+  var boss = state.hireParent != null ? state.hireParent : (pr.staffedBy && !tree ? pr.staffedBy : "");
+  var bossName = boss ? team(boss).name : "you";
+  var first = tree ? T.children.reduce(function (n, c) { return n + c.min; }, 0) : 0;
+  var name = { dev: "Core team 3", mgmt: "Management 2", writing: "Docs team", org: "Management" }[T.id];
+  var crew = { dev: ["Pivot", "Hinge", "Spoke", "Clasp"], mgmt: ["Flint", "Dial", "Gauge", "Nub"], writing: ["Inkwell", "Smudge", "Serif"], org: ["Flint", "Dial", "Gauge", "Nub", "Pivot", "Hinge", "Spoke", "Clasp"] }[T.id];
   var b = "";
   if (s === 1) {
-    b = '<div class="form"><label for="h-project">Project</label><div><select id="h-project" class="select">' + Object.keys(DATA.projects).map(function (k) { return '<option value="' + k + '"' + (k === pk ? " selected" : "") + ">" + esc(DATA.projects[k].name) + " · " + (DATA.projects[k].repo ? esc(DATA.projects[k].repo) : "no repository") + "</option>"; }).join("") + '</select><p class="help">The team works only in this project: ' + (pr.repo ? "in checkouts of " + esc(pr.repo) : "in the project\'s Drive") + ", on this project\'s issues, under its rules.</p></div></div>" +
-      '<div class="sec-h" style="margin:4px 0 0">Template</div><div class="col" style="gap:8px">' + DATA.templates.map(function (x) {
-        var used = templateUses(x.name).filter(function (id) { return team(id).project === pk; }).length;
-        return '<button class="pick" aria-pressed="' + (tpl === x.id) + '"' + (tpl === x.id ? " autofocus" : "") + act("hire-tpl", x.id) + ">" + gremlinAv(x.lead, 36) + '<span><b style="font-weight:600">' + x.name + " team</b><small>" + x.roles + ". " + x.desc + "</small></span>" + (used ? '<span class="chip line">' + used + " in " + esc(pr.name) + "</span>" : x.builtin ? '<span class="faint" style="font-size:12px">Built in</span>' : '<span class="faint" style="font-size:12px">Yours</span>') + "</button>";
-      }).join("") + '<div class="row" style="gap:8px"><button class="btn btn-ghost btn-sm"' + act("toast", "Choose a .gremlet-team.json file") + ">" + icon("file", "sm") + 'From a template file</button><button class="btn btn-ghost btn-sm"' + act("toast", "An empty team with only a lead") + ">" + icon("plus", "sm") + "Start from scratch</button></div></div>";
+    b = '<div class="form"><label for="h-project">Project</label><div><select id="h-project" class="select">' + Object.keys(DATA.projects).map(function (k) { return '<option value="' + k + '"' + (k === pk ? " selected" : "") + ">" + esc(DATA.projects[k].name) + " · " + (DATA.projects[k].repo ? esc(DATA.projects[k].repo) : "no repository") + "</option>"; }).join("") + '</select><p class="help">The team works only in this project: ' + (pr.repo ? "in checkouts of " + esc(pr.repo) : "in the project\'s Drive") + ", on this project\'s issues, under its rules.</p></div>" +
+      '<label for="h-parent">Reports to</label><div><select id="h-parent" class="select"><option value=""' + (boss ? "" : " selected") + ">Nobody: it reports to you</option>" + Object.keys(DATA.teams).filter(function (id) { return kids(id).length || team(id).staffing; }).map(function (id) { return '<option value="' + id + '"' + (boss === id ? " selected" : "") + ">" + esc(team(id).name) + " · " + esc(DATA.projects[team(id).project].name) + "</option>"; }).join("") + '</select><p class="help">Work comes down from there as issues. A managing team gives work only to the teams under it.</p></div></div>' +
+      '<div class="hire-cols"><div class="col" style="gap:6px"><div class="sec-h" style="margin:0">Template</div>' + DATA.templates.map(function (x) {
+        var used = x.children ? 0 : templateUses(x.name).filter(function (id) { return team(id).project === pk; }).length;
+        return '<button class="pick tight" aria-pressed="' + (tpl === x.id) + '"' + (tpl === x.id ? " autofocus" : "") + act("hire-tpl", x.id) + ">" + gremlinAv(x.lead, 28) + '<span class="col"><b style="font-weight:600">' + x.name + (x.children ? "" : " team") + '</b><small class="trunc">' + x.roles + "</small></span>" + (x.children ? '<span class="chip line">Tree</span>' : used ? '<span class="chip line">' + used + " here</span>" : '<span class="faint" style="font-size:12px">' + (x.builtin ? "Built in" : "Yours") + "</span>") + "</button>";
+      }).join("") + '<div class="row" style="gap:8px"><button class="btn btn-ghost btn-sm"' + act("toast", "Choose a .gremlet-team.json file") + ">" + icon("file", "sm") + 'From a file</button><button class="btn btn-ghost btn-sm"' + act("toast", "An empty team with only a lead") + ">" + icon("plus", "sm") + "From scratch</button></div></div>" +
+      '<div class="col" style="gap:6px"><div class="sec-h" style="margin:0">This hires</div>' + TemplateTree(T.id) + '<p class="muted" style="font-size:12.5px">' + (tree ? (1 + first) + " teams now, in " + esc(pr.name) + ", reporting to " + bossName + ". " + template(T.root).name + " may hire the rest on demand, inside these ranges, without asking." : "One team, in " + esc(pr.name) + ", reporting to " + bossName + "." + (boss && team(boss).staffing ? " " + esc(team(boss).name) + " can also hire this kind of team by itself, inside its ranges." : "")) + "</p></div></div>";
   } else if (s === 2) {
     b = '<div class="form"><label for="h-name">Name</label><input id="h-name" class="input" value="' + name + '">' +
-      '<label for="h-harness">Harness</label><div><select id="h-harness" class="select"><option>Codex CLI</option><option>oh-my-pi</option><option>Claude Code</option></select><p class="help">Every agent of the team runs on it.</p></div>' +
-      '<label for="h-worker">Runs on</label><div><select id="h-worker" class="select"><option>atlas · server · 5 of 8 slots free</option><option>mira-mbp · your laptop</option><option>Pool: ' + pr.pool + " · " + esc(pr.name) + '\'s default</option></select></div>' +
-      '<label for="h-resp">Responsible</label><div><select id="h-resp" class="select"><option>Mira Kovač (you)</option><option>Tomás Herrera</option></select><p class="help">Runs use this person\'s accounts.</p></div>' +
+      '<label for="h-harness">Harness</label><div><select id="h-harness" class="select"><option>Codex CLI</option><option>oh-my-pi</option><option>Claude Code</option></select><p class="help">Every agent of the team runs on it.' + (tree ? " The teams under it start on the same harness; change it per team after hiring." : "") + "</p></div>" +
+      '<label for="h-worker">Runs on</label><div><select id="h-worker" class="select"><option>atlas · server · 4 of 8 slots free</option><option>mira-mbp · your laptop</option><option>Pool: ' + pr.pool + " · " + esc(pr.name) + '\'s default</option></select></div>' +
+      '<label for="h-resp">Responsible</label><div><select id="h-resp" class="select"><option>Mira Kovač (you)</option><option>Tomás Herrera</option></select><p class="help">Runs use this person\'s accounts' + (tree ? ", and so do the teams " + template(T.root).name + " hires later." : ".") + "</p></div>" +
       '<label for="h-budget">Budget</label><div class="row"><input id="h-budget" class="input" style="width:90px" value="20"><span class="muted">hours of run time a week</span></div></div>' +
       '<div class="callout warn">' + icon("st-needs") + '<span><b>You are not signed in to Codex CLI on atlas.</b> The team can be hired now, but it cannot run until you sign in there. <button class="link"' + act("dialog", "signin") + ">Sign in on atlas</button></span></div>";
   } else {
-    b = '<dl class="facts"><dt>Team</dt><dd>' + name + ", from the " + T.name + " template</dd><dt>Project</dt><dd>" + esc(pr.name) + " · " + (pr.repo ? "works in checkouts of " + esc(pr.repo) : "works in the project\'s Drive") + '</dd><dt>Roster</dt><dd class="row" style="gap:6px">' + crew.map(function (n) { return gremlinAv(n, 22); }).join("") + '<span class="muted">' + T.roles + "</span></dd><dt>Harness</dt><dd>Codex CLI on atlas, in containers</dd><dt>Pays</dt><dd>Mira Kovač · ChatGPT Pro, once signed in on atlas</dd><dt>Budget</dt><dd>20 hours of run time a week, inside " + esc(pr.name) + "\'s " + pr.budget.split(" of ")[1] + "</dd><dt>Rules</dt><dd>4 rules come with the template. " + esc(pr.name) + "\'s rules apply on top" + (pr.repo && T.id !== "writing" ? "; the repository\'s AGENTS.md applies because the team is tagged engineering." : ".") + "</dd></dl>" +
-      '<p class="faint" style="font-size:12px">You can rename the gremlins and edit the roster after hiring. The team is a copy of the template: changing one later does not change the other.</p>';
+    b = '<dl class="facts"><dt>' + (tree ? "Teams" : "Team") + "</dt><dd>" + (tree ? name + " and " + first + " team under it now, from the " + T.name + " template" : name + ", from the " + T.name + " template") + "</dd><dt>Project</dt><dd>" + esc(pr.name) + " · " + (pr.repo ? "works in checkouts of " + esc(pr.repo) : "works in the project\'s Drive") + "</dd><dt>Reports to</dt><dd>" + (boss ? esc(team(boss).name) : "You") + '</dd><dt>Roster</dt><dd class="row" style="gap:6px;flex-wrap:wrap">' + crew.map(function (n) { return gremlinAv(n, 22); }).join("") + '<span class="muted">' + (tree ? "8 agents in 2 teams" : T.roles) + "</span></dd>" + (tree ? "<dt>On demand</dt><dd>" + template(T.root).name + " may hire up to " + T.children.map(function (c) { return c.max + " " + template(c.tpl).name.toLowerCase(); }).join(" and ") + " teams in all, without asking</dd>" : "") + "<dt>Harness</dt><dd>Codex CLI on atlas, in containers</dd><dt>Pays</dt><dd>Mira Kovač · ChatGPT Pro, once signed in on atlas</dd><dt>Budget</dt><dd>20 hours of run time a week, inside " + esc(pr.name) + "\'s " + pr.budget.split(" of ")[1] + "</dd><dt>Rules</dt><dd>4 rules come with the template. " + esc(pr.name) + "\'s rules apply on top" + (pr.repo && T.id !== "writing" ? "; the repository\'s AGENTS.md applies because the team is tagged engineering." : ".") + "</dd></dl>" +
+      '<p class="faint" style="font-size:12px">You can rename the gremlins and edit the roster after hiring. What is hired is a copy of the template: changing one later does not change the other.</p>';
   }
-  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="h-h"><div class="dlg-h"><h2 id="h-h">Hire a team into ' + esc(pr.name) + '</h2><span class="grow"></span><span class="steps"><span class="' + (s === 1 ? "on" : "") + '">Template</span>' + icon("right", "sm") + '<span class="' + (s === 2 ? "on" : "") + '">Setup</span>' + icon("right", "sm") + '<span class="' + (s === 3 ? "on" : "") + '">Review</span></span></div><div class="dlg-b">' + b + '</div><div class="dlg-f">' + (s > 1 ? '<button class="btn btn-ghost"' + act("hire-step", s - 1) + ">Back</button>" : '<button class="btn btn-ghost"' + act("close-dialog", "force") + ">Cancel</button>") + '<span class="grow"></span>' + (s < 3 ? '<button class="btn btn-primary"' + act("hire-step", s + 1) + ">Continue</button>" : '<button class="btn btn-primary"' + act("hire-done", name + " is hired into " + pr.name) + ">Hire " + name + "</button>") + "</div></div>";
+  return '<div class="dialog' + (s === 1 ? " wide" : "") + '" role="dialog" aria-modal="true" aria-labelledby="h-h"><div class="dlg-h"><h2 id="h-h">Hire into ' + esc(pr.name) + '</h2><span class="grow"></span><span class="steps"><span class="' + (s === 1 ? "on" : "") + '">Template</span>' + icon("right", "sm") + '<span class="' + (s === 2 ? "on" : "") + '">Setup</span>' + icon("right", "sm") + '<span class="' + (s === 3 ? "on" : "") + '">Review</span></span></div><div class="dlg-b">' + b + '</div><div class="dlg-f">' + (s > 1 ? '<button class="btn btn-ghost"' + act("hire-step", s - 1) + ">Back</button>" : '<button class="btn btn-ghost"' + act("close-dialog", "force") + ">Cancel</button>") + '<span class="grow"></span>' + (s < 3 ? '<button class="btn btn-primary"' + act("hire-step", s + 1) + ">Continue</button>" : '<button class="btn btn-primary"' + act("hire-done", name + (tree ? " and its first team are" : " is") + " hired into " + pr.name) + ">Hire " + name + (tree ? " and " + first + " team" : "") + "</button>") + "</div></div>";
 };
 Actions["hire-tpl"] = function (t) { state.hireTpl = t; };
 Actions["hire-step"] = function (n) { state.hireStep = Number(n); };
-Actions["hire-done"] = function (text) { state.dialog = null; state.hireStep = 1; toast(text + ". It needs a sign-in on atlas before its first run."); };
-document.addEventListener("change", function (ev) { if (ev.target.id === "h-project") { state.hireProject = ev.target.value; render(); } });
+Actions["hire-done"] = function (text) { state.dialog = null; state.hireStep = 1; toast(text + ". A sign-in on atlas is needed before the first run."); };
+document.addEventListener("change", function (ev) {
+  if (ev.target.id === "h-project") { state.hireProject = ev.target.value; state.hireParent = null; render(); }
+  if (ev.target.id === "h-parent") { state.hireParent = ev.target.value; render(); }
+});
 
 // ---- move a team: preflight first ----
 Dialogs.move = function (id) {
@@ -2084,22 +2209,53 @@ Dialogs.move = function (id) {
 Actions["move-ask"] = function () { state.moveSigned = true; toast("Tomás was asked to sign in on atlas. For the demo, he just did."); };
 Actions["move-go"] = function () { state.moveStep = 2; };
 
-// Projects: the overview, the project page (teams, issues, context, settings), adding a project.
-// A project is the container: its teams live inside it and work only there.
+// The organization (the chart of teams, and the same teams by project), the project page (teams, issues,
+// context, settings), adding a project. Every team has one project and at most one team it reports to.
 function projIcon(p, size) { return icon(p.repo ? "branch" : "folder", size); }
-Screens.projects = {
-  title: "Projects",
+function OrgHead(view) {
+  return ScenarioBanner() + '<header class="vh"><h1>Organization</h1><span class="seg"><button aria-pressed="' + (view === "org") + '"' + act("go", "org") + ">" + icon("teams", "sm") + 'Chart</button><button aria-pressed="' + (view === "projects") + '"' + act("go", "projects") + ">" + icon("folder", "sm") + 'By project</button></span><span class="grow"></span><button class="btn btn-outline only-desk"' + act("dialog", "hire") + ">" + icon("plus", "sm") + 'Hire</button><button class="btn btn-primary" aria-label="Add a project"' + act("dialog", "project") + ">" + icon("plus", "sm") + '<span class="only-desk">Add a project</span></button></header>';
+}
+function subtree(id) { return kids(id).reduce(function (a, k) { return a.concat([k], subtree(k)); }, []); }
+function OrgNode(id) {
+  var t = team(id), st = teamState(id), p = DATA.projects[t.project], ks = kids(id), own = !t.parent || t.ownProject;
+  var open = DATA.issues.filter(function (i) { return i.team === id && i.status !== "done" && i.status !== "backlog"; }), cur = open[0];
+  var all = subtree(id), shut = !!(state.orgShut || {})[id];
+  var roll = all.length + (all.length === 1 ? " team" : " teams");
+  if (shut) {
+    var needs = all.filter(function (k) { return teamState(k)[0] === "needs"; }).length;
+    var n = DATA.issues.filter(function (i) { return all.indexOf(i.team) >= 0 && i.status !== "done"; }).length;
+    roll += (needs ? " · " + needs + (needs === 1 ? " needs you" : " need you") : "") + " · " + n + " open issues";
+  }
+  return '<div class="oc-kid"><a class="oc-node' + (t.onDemand ? " od-node" : "") + '" href="' + href("team/" + id) + '"><span class="row" style="gap:10px">' + teamAv(id, 36, st[0] === "paused" ? "asleep" : null) + '<span class="col"><b class="trunc" style="font-weight:600">' + esc(t.name) + '</b><span class="t2">' + statusIcon(st[0]) + '<span class="trunc">' + esc(st[1]) + "</span></span></span></span>" +
+    (cur ? '<span class="oc-iss"><span class="key">' + cur.key + '</span><span class="trunc">' + esc(cur.title) + "</span>" + (open.length > 1 ? '<span class="faint">+' + (open.length - 1) + "</span>" : "") + "</span>" : '<span class="oc-iss"><span class="faint">No open issue</span></span>') +
+    '<span class="row" style="gap:3px">' + t.roster.map(function (a) { return gremlinAv(a.name, 18); }).join("") + '<span class="faint" style="font-size:11.5px;margin-left:4px">' + esc(t.harness) + "</span></span>" +
+    '<span class="row" style="gap:6px;flex-wrap:wrap">' + (own ? '<span class="chip">' + projIcon(p, "sm") + esc(p.name) + "</span>" : '<span class="faint" style="font-size:11.5px">in ' + esc(p.name) + "</span>") + (t.staffing ? '<span class="chip line">' + icon("bolt", "sm") + "Hires</span>" : "") + (t.onDemand ? '<span class="chip line">' + icon("bolt", "sm") + "On demand</span>" : "") + "</span></a>" +
+    (ks.length ? '<button class="oc-fold" aria-expanded="' + !shut + '"' + act("org-fold", id) + ' title="' + (shut ? "Show" : "Hide") + " the teams under " + esc(t.name) + '">' + icon(shut ? "right" : "down", "sm") + roll + "</button>" + (shut ? "" : '<div class="oc-kids">' + ks.map(OrgNode).join("") + "</div>") : "") + "</div>";
+}
+Actions["org-fold"] = function (id) { state.orgShut = state.orgShut || {}; state.orgShut[id] = !state.orgShut[id]; };
+Screens.org = {
+  title: "Organization",
   render: function () {
-    var head = ScenarioBanner() + '<header class="vh"><h1>Projects</h1><span class="grow"></span><button class="btn btn-primary"' + act("dialog", "project") + ">" + icon("plus", "sm") + "Add a project</button></header>";
+    if (state.scenario === "empty") return Screens.projects.render();
+    return OrgHead("org") + '<div class="page"><div class="page-in" style="max-width:1120px"><p class="lead" style="margin-bottom:20px">Who answers to whom. Work comes down the lines as issues, and what blocks a team goes back up. A team works in its parent\'s project unless it has its own.</p>' +
+      '<div class="oc"><div class="oc-node person-node"><span class="row" style="gap:10px">' + personAv("mira", 36) + '<span class="col"><b style="font-weight:600">Mira Kovač</b><span class="t2">Owner · responsible for 4 teams</span></span></span></div>' +
+      '<div class="oc-kids">' + orgRoots().map(OrgNode).join("") + "</div></div>" +
+      '<div class="row" style="margin-top:24px;gap:16px;flex-wrap:wrap"><span class="row faint" style="font-size:12px;gap:6px"><span class="chip">' + icon("branch", "sm") + 'Gremlet</span>a team with a project of its own; the teams under it inherit it</span><span class="row faint" style="font-size:12px;gap:6px"><span class="chip line">' + icon("bolt", "sm") + 'Hires</span>may hire teams under itself, inside its ranges</span><span class="row faint" style="font-size:12px;gap:6px"><span class="chip line">' + icon("bolt", "sm") + "On demand</span>hired that way; dismissed when idle</span>" + '<span class="row faint" style="font-size:12px;gap:6px"><span class="key">GRM-142</span>what the team is on now; +1 is one more open issue</span></div></div></div>';
+  },
+};
+Screens.projects = {
+  title: "Organization",
+  render: function () {
+    var head = OrgHead("projects");
     if (state.scenario === "empty") {
       return head + '<div class="empty">' + gremlinAv("Gremlet", 56, { mood: "asleep" }) + "<h2>No projects yet</h2><p>A project is what the work is about: a repository or a folder of documents, with its setup, its secrets, and its rules. Teams are hired into a project and work only there.</p><button class=\"btn btn-primary\"" + act("dialog", "project") + ">Add a project</button></div>";
     }
     var secs = Object.keys(DATA.projects).map(function (k) {
-      var p = DATA.projects[k], ids = projectTeams(k);
+      var p = DATA.projects[k], ids = projectTree(k).map(function (x) { return x[0]; });
       return '<section><div class="proj-sec-h"><a class="row" style="gap:8px;min-width:0" href="' + href("project/" + k) + '">' + projIcon(p) + '<h2 class="h2">' + esc(p.name) + '</h2><span class="key">' + k + '</span></a><span class="muted trunc only-desk">' + (p.repo ? esc(p.repo) : "No repository") + '</span><span class="grow"></span><a class="btn btn-ghost btn-sm" href="' + href("project/" + k + "/issues") + '">' + p.open + ' open issues</a><button class="btn btn-outline btn-sm"' + act("dialog", "hire") + ' data-arg2="' + k + '">' + icon("plus", "sm") + "Hire a team</button></div>" +
         (ids.length ? '<div class="grid3">' + ids.map(TeamCard).join("") + "</div>" : '<div class="callout">' + icon("st-idle") + "<span><b>No teams yet.</b> Issues in this project wait until a team is hired into it.</span></div>") + "</section>";
     }).join("");
-    return head + '<div class="page"><div class="page-in stack-v"><p class="lead">A project is what the work is about. Teams are hired into a project and work only there; a team is a lead and its subagents on one harness, working on one issue at a time.</p>' + secs + "</div></div>";
+    return head + '<div class="page"><div class="page-in stack-v"><p class="lead">The same teams by what they work on. A project is the work itself: a repository or a folder, its setup and its rules. A team works in exactly one.</p>' + secs + "</div></div>";
   },
 };
 Screens.teams = Screens.projects;
@@ -2124,10 +2280,20 @@ Actions["pause-project"] = function (k) {
 };
 Actions["resume-project"] = function (k) { projectTeams(k).forEach(function (id) { delete state.paused[id]; }); if (k === "GRM") state.run = "live"; toast(DATA.projects[k].name + " resumed"); };
 
+function StaffingNote(k) {
+  var p = DATA.projects[k], m = p.staffedBy && team(p.staffedBy), sf = m && m.staffing;
+  if (!sf) return '<div class="callout">' + icon("user") + "<span><b>People staff this project.</b> No managing team hires here, so a team appears only when a person hires it.</span></div>";
+  var r = sf.ranges.filter(function (x) { return x.project === k; })[0];
+  var full = r && r.now >= r.max;
+  return '<div class="callout' + (full ? " warn" : "") + '">' + icon("bolt") + "<span><b>" + esc(m.name) + " staffs this project.</b> It gives each issue to a free team, or hires another from the " + (r ? r.name : "") + " template to work in parallel: " + (r ? r.now + " of " + r.max + " " + r.name.toLowerCase() + " teams" : "") + (full ? ", so the next hire asks you first." : ", so it can hire " + (r.max - r.now) + " more without asking.") + ' <a class="link" href="' + href("team/" + p.staffedBy + "/settings") + '">Staffing of ' + esc(m.name) + "</a></span></div>";
+}
 function ProjectTeams(k) {
-  var p = DATA.projects[k], ids = projectTeams(k);
-  return '<div class="page"><div class="page-in"><p class="lead" style="margin-bottom:16px">' + (p.repo ? "Teams hired into " + esc(p.name) + ". Each works in its own checkout of " + esc(p.repo) + " and takes only this project\'s issues." : "Teams hired into " + esc(p.name) + ". They work in the project\'s Drive and take only this project\'s issues.") + '</p><div class="grid3">' + ids.map(TeamCard).join("") +
-    '<button class="block hire-card"' + act("dialog", "hire") + ' data-arg2="' + k + '"><span class="person" style="--s:44px">' + icon("plus") + '</span><b style="font-weight:600">Hire a team</b><span class="muted" style="font-size:12.5px">From a template: ' + DATA.templates.map(function (x) { return x.name; }).join(", ") + ". More capacity is more teams.</span></button></div></div></div>";
+  var p = DATA.projects[k], ids = projectTree(k).map(function (x) { return x[0]; });
+  var gone = (p.dismissed || []).map(function (d) {
+    return '<div class="setrow" style="grid-template-columns:36px minmax(0,1fr) auto">' + gremlinAv(d.lead, 36, { mood: "asleep" }) + '<span class="col"><b style="font-weight:600">' + d.name + ' <span class="muted" style="font-weight:400">· ' + d.template + ' template</span></b><span class="muted" style="font-size:12.5px">Hired on demand on ' + d.hired + ", dismissed on " + d.when + " after a day with no open issue. It finished " + d.did + '; their conversations and sessions are kept.</span></span><button class="btn btn-outline btn-sm"' + act("toast", d.name + " is hired again, with a new session") + ">Hire again</button></div>";
+  }).join("");
+  return '<div class="page"><div class="page-in stack-v" style="gap:16px">' + StaffingNote(k) + '<p class="lead">' + (p.repo ? "Teams hired into " + esc(p.name) + ". Each works in its own checkout of " + esc(p.repo) + " and takes only this project\'s issues." : "Teams hired into " + esc(p.name) + ". They work in the project\'s Drive and take only this project\'s issues.") + ' <a class="link" href="' + href("org") + '">See who reports to whom</a></p><div class="grid3">' + ids.map(TeamCard).join("") +
+    '<button class="block hire-card"' + act("dialog", "hire") + ' data-arg2="' + k + '"><span class="person" style="--s:44px">' + icon("plus") + '</span><b style="font-weight:600">Hire a team</b><span class="muted" style="font-size:12.5px">From a template: ' + DATA.templates.map(function (x) { return x.name; }).join(", ") + ". More capacity is more teams.</span></button></div>" + (gone ? '<section><div class="sec-h">Dismissed</div><div class="block">' + gone + "</div></section>" : "") + "</div></div>";
 }
 function ProjectIssues(k) {
   var f = state.q.team, ids = projectTeams(k);
@@ -2155,41 +2321,69 @@ function ProjectSettings(k) {
   var p = DATA.projects[k], ids = projectTeams(k);
   return '<div class="page"><div class="page-in stack-v" style="max-width:720px">' +
     '<div class="block"><div class="block-h"><h3>Name and keys</h3></div><div class="setrow"><label for="ps-name">Name</label><input id="ps-name" class="input" style="width:220px" value="' + esc(p.name) + '"></div><div class="setrow"><label for="ps-key">Issue key prefix</label><input id="ps-key" class="input mono" style="width:90px" value="' + k + '"><span class="d">Issues here are ' + k + "-1, " + k + "-2 and so on. If you change the prefix, keys already written in commits and comments keep working.</span></div></div>" +
-    '<div class="block"><div class="block-h"><h3 class="grow">Where the work lives</h3><button class="btn btn-outline btn-sm"' + act("toast", "Choose a repository the GitHub App can see") + ">" + (p.repo ? "Add a repository" : "Connect a repository") + "</button></div>" + (p.repo ? '<div class="setrow"><span class="row">' + icon("branch") + '<b style="font-weight:600">' + esc(p.repo) + '</b><span class="chip line">Primary</span></span><span class="muted">GitHub App · master</span><span class="d">Cloned into every workspace of this project\'s teams.</span></div><div class="setrow"><span>Setup</span><span class="muted mono" style="font-size:12px">just setup · 48 s</span><span class="d">Runs when a workspace is created. A snapshot from today 09:12 makes a new workspace ready in about 6 seconds.</span></div><div class="setrow"><span>Started with each workspace</span><span class="muted mono" style="font-size:12px">postgres · platform :8080</span></div>' : '<div class="setrow"><span class="row">' + icon("folder") + '<b style="font-weight:600">Project Drive</b></span><span class="muted">14 files</span><span class="d">This project has no repository. Its files are versioned in the project\'s Drive and mounted into every workspace.</span></div>') + "</div>" +
-    '<div class="block"><div class="block-h"><h3>Its teams</h3></div><div class="setrow"><span>Default pool</span><span class="muted">' + p.pool + '</span><span class="d">Where a team runs unless it is given another worker when hired.</span></div><div class="setrow"><span>Budget</span><span class="muted num">' + p.budget + ' of run time this week</span><span class="d">Shared by its ' + ids.length + (ids.length === 1 ? " team" : " teams") + ". A team\'s own budget fits inside it.</span></div><div class=\"setrow\"><span>Approvals</span><span class=\"chip\">As in Gremlet HQ</span><span class=\"d\">A project can only be stricter than the organization, and a team only stricter than its project.</span></div></div>" +
+    '<div class="block"><div class="block-h"><h3 class="grow">Where the work lives</h3><button class="btn btn-outline btn-sm"' + act("toast", "Choose a repository the GitHub App can see") + ">" + (p.repo ? "Add a repository" : "Connect a repository") + "</button></div>" + (p.repo ? '<div class="setrow one-col"><span class="row">' + icon("branch") + '<b style="font-weight:600">' + esc(p.repo) + '</b><span class="chip line">Primary</span></span><span class="muted">GitHub App · master</span><span class="d">Cloned into every workspace of this project\'s teams.</span></div><div class="setrow"><span>Setup</span><span class="muted mono" style="font-size:12px">just setup · 48 s</span><span class="d">Runs when a workspace is created. A snapshot from today 09:12 makes a new workspace ready in about 6 seconds.</span></div><div class="setrow"><span>Started with each workspace</span><span class="muted mono" style="font-size:12px">postgres · platform :8080</span></div>' : '<div class="setrow"><span class="row">' + icon("folder") + '<b style="font-weight:600">Project Drive</b></span><span class="muted">14 files</span><span class="d">This project has no repository. Its files are versioned in the project\'s Drive and mounted into every workspace.</span></div>') + "</div>" +
+    '<div class="block"><div class="block-h"><h3>Its teams</h3></div><div class="setrow"><span>Staffing</span>' + (p.staffedBy ? '<a class="btn btn-outline btn-sm" href="' + href("team/" + p.staffedBy + "/settings") + '">Staffing of ' + esc(team(p.staffedBy).name) + "</a>" : '<span class="muted">By people</span>') + '<span class="d">' + (p.staffedBy ? esc(team(p.staffedBy).name) + " gives this project\'s issues to its teams and may hire more of them, inside ranges set on that team." : "No managing team hires here.") + '</span></div><div class="setrow"><span>Default pool</span><span class="muted">' + p.pool + '</span><span class="d">Where a team runs unless it is given another worker when hired.</span></div><div class="setrow"><span>Budget</span><span class="muted num">' + p.budget + ' of run time this week</span><span class="d">Shared by its ' + ids.length + (ids.length === 1 ? " team" : " teams") + ". A team\'s own budget fits inside it.</span></div><div class=\"setrow\"><span>Approvals</span><span class=\"chip\">As in Gremlet HQ</span><span class=\"d\">A project can only be stricter than the organization, and a team only stricter than its project.</span></div></div>" +
     '<div class="block"><div class="block-h"><h3>Who can see it</h3></div><div class="setrow"><span>Visibility</span><span class="muted">Everyone in Gremlet HQ</span><span class="d">A team is never visible more widely than its project.</span></div><div class="setrow"><span>Secrets</span><span class="muted">' + (p.repo ? "3 values" : "None") + '</span><span class="d">Given to this project\'s runs as environment variables. Names are shown, values never.</span></div></div>' +
     '<div class="block"><div class="block-h"><h3>Archive</h3></div><div class="setrow"><span>Archive ' + esc(p.name) + '</span><button class="btn btn-outline btn-sm" style="color:var(--destructive)"' + act("toast", "Archiving asks for the project\'s name first") + '>Archive</button><span class="d">Its ' + ids.length + (ids.length === 1 ? " team is" : " teams are") + " paused and its issues become read-only. Keys keep working. It can be restored.</span></div></div></div></div>";
 }
 
-// ---- add a project: where the work lives, then the first teams ----
+// ---- add a project and pick its staffing: project, staffing, setup ----
+var PROJECT_STAFF = [["org", "Product organization"], ["dev", "One development team"], ["writing", "One writing team"], ["none", "No teams yet"]];
 Dialogs.project = function () {
-  var s = state.projStep || 1, src = state.projSrc || "github", picks = state.projTpls || { mgmt: true, dev: true };
-  var n = DATA.templates.filter(function (x) { return picks[x.id]; }).length;
+  var step = state.projStep || 1, src = state.projSrc || "github", pick = state.projTpl || "org", mode = state.projMode || "auto";
+  var T = pick === "none" ? null : template(pick), tree = T && !!T.children;
+  var n = !T ? 0 : tree ? 1 + T.children.reduce(function (x, c) { return x + c.min; }, 0) : 1;
   var b;
-  if (s === 1) {
+  if (step === 1) {
     b = '<div class="col" style="gap:8px">' + [["github", "branch", "A GitHub repository", "Teams work in checkouts and open pull requests."], ["remote", "terminal", "Another git remote", "Any host. Teams push branches; reviews happen where you do them."], ["none", "folder", "No repository", "Documents and files, kept in the project\'s Drive."]].map(function (x) {
-      return '<button class="pick" style="grid-template-columns:20px minmax(0,1fr)" aria-pressed="' + (src === x[0]) + '"' + act("proj-src", x[0]) + ">" + icon(x[1]) + '<span><b style="font-weight:600">' + x[2] + "</b><small>" + x[3] + "</small></span></button>";
+      return '<button class="pick" style="grid-template-columns:20px minmax(0,1fr)" aria-pressed="' + (src === x[0]) + '"' + (src === x[0] ? " autofocus" : "") + act("proj-src", x[0]) + ">" + icon(x[1]) + '<span><b style="font-weight:600">' + x[2] + "</b><small>" + x[3] + "</small></span></button>";
     }).join("") + "</div>" +
       '<div class="form">' + (src === "github" ? '<label for="pj-repo">Repository</label><select id="pj-repo" class="select"><option>gremlet/website</option><option>gremlet/docs</option></select>' : src === "remote" ? '<label for="pj-repo">Remote</label><input id="pj-repo" class="input mono" value="git@git.example.org:gremlet/website.git">' : "") +
       '<label for="pj-name">Name</label><input id="pj-name" class="input" value="Website">' +
       '<label for="pj-key">Issue key prefix</label><div><input id="pj-key" class="input mono" style="width:90px" value="WEB"><p class="help">Issues will be WEB-1, WEB-2 and so on.</p></div></div>';
+  } else if (step === 2) {
+    b = '<div class="hire-cols"><div class="col" style="gap:6px"><div class="sec-h" style="margin:0">Who works on it</div>' + PROJECT_STAFF.map(function (x) {
+      var t = x[0] === "none" ? null : template(x[0]);
+      return '<button class="pick tight" aria-pressed="' + (pick === x[0]) + '"' + (pick === x[0] ? " autofocus" : "") + act("proj-tpl", x[0]) + ">" + (t ? gremlinAv(t.lead, 28) : '<span class="person" style="--s:28px">' + icon("plus", "sm") + "</span>") + '<span class="col"><b style="font-weight:600">' + x[1] + '</b><small class="trunc">' + (t ? t.roles : "Hire them yourself, one at a time") + "</small></span>" + (t && t.children ? '<span class="chip line">Tree</span>' : "<span></span>") + "</button>";
+    }).join("") + '<div class="form" style="grid-template-columns:96px minmax(0,1fr);margin-top:6px"><label for="pj-parent">Reports to</label><select id="pj-parent" class="select"><option>Nobody: it reports to you</option><option>Management · Gremlet</option></select></div></div>' +
+      '<div class="col" style="gap:6px"><div class="sec-h" style="margin:0">This hires</div>' + (T ? TemplateTree(pick) : '<div class="tt"><div class="tt-row" style="grid-template-columns:minmax(0,1fr)"><span class="muted">Nothing. The project waits for its first team.</span></div></div>') +
+      (tree ? '<div class="col" style="gap:6px;margin-top:4px"><span class="seg seg-stack" role="group" aria-label="Who hires more teams">' + [["off", "Only I hire"], ["propose", "It proposes"], ["auto", "It hires inside the ranges"]].map(function (m) { return '<button aria-pressed="' + (mode === m[0]) + '"' + act("proj-mode", m[0]) + ">" + m[1] + "</button>"; }).join("") + '</span><p class="muted" style="font-size:12.5px">' + { off: "Management gives work to the teams it has. Only people hire.", propose: "Management asks for each team it wants. You approve every hire.", auto: n + " teams now. Management hires the rest when the work needs them, up to the top of each range, without asking. Beyond that it asks you." }[mode] + "</p></div>" : '<p class="muted" style="font-size:12.5px">' + (T ? "One team now, and nobody hires more unless you do." : "A project does nothing until a team is hired into it.") + "</p>") + "</div></div>";
   } else {
-    b = '<p class="muted" style="font-size:12.5px">A project does nothing until a team is hired into it. Choose the teams to start with; you set up each one next, and can hire more at any time.</p><div class="col" style="gap:8px">' + DATA.templates.map(function (x) {
-      return '<button class="pick" role="checkbox" aria-checked="' + !!picks[x.id] + '" aria-pressed="' + !!picks[x.id] + '"' + act("proj-tpl", x.id) + ">" + gremlinAv(x.lead, 36) + '<span><b style="font-weight:600">' + x.name + " team</b><small>" + x.roles + ". " + x.desc + "</small></span><span>" + (picks[x.id] ? icon("check") : "") + "</span></button>";
-    }).join("") + "</div>";
+    b = '<div class="form"><label for="pj-worker">Runs on</label><div><select id="pj-worker" class="select"><option>Pool: servers · atlas · 4 of 8 slots free</option><option>Pool: laptops</option><option>mira-mbp · your laptop</option></select><p class="help">The project\'s default. A team can be moved later.</p></div>' +
+      '<label for="pj-resp">Responsible</label><div><select id="pj-resp" class="select"><option>Mira Kovač (you)</option><option>Tomás Herrera</option></select><p class="help">Runs use this person\'s accounts' + (tree && mode !== "off" ? ", including the teams Management hires later." : ".") + "</p></div>" +
+      (tree ? '<label for="pj-h1">Management on</label><select id="pj-h1" class="select"><option>Claude Code · signed in on atlas</option><option>Codex CLI</option><option>oh-my-pi</option></select><label for="pj-h2">Development on</label><select id="pj-h2" class="select"><option>Claude Code · signed in on atlas</option><option>Codex CLI · not signed in on atlas</option><option>oh-my-pi · not signed in on atlas</option></select>' : T ? '<label for="pj-h1">Harness</label><select id="pj-h1" class="select"><option>Claude Code · signed in on atlas</option><option>Codex CLI</option><option>oh-my-pi</option></select>' : "") +
+      '<label for="pj-budget">Budget</label><div><div class="row"><input id="pj-budget" class="input" style="width:90px" value="40"><span class="muted">hours of run time a week, for the whole project</span></div><p class="help">Every team\'s budget, including teams hired on demand, comes from inside it.</p></div></div>';
   }
-  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pj-h"><div class="dlg-h"><h2 id="pj-h">Add a project</h2><span class="grow"></span><span class="steps"><span class="' + (s === 1 ? "on" : "") + '">Project</span>' + icon("right", "sm") + '<span class="' + (s === 2 ? "on" : "") + '">First teams</span></span></div><div class="dlg-b">' + b + '</div><div class="dlg-f">' + (s > 1 ? '<button class="btn btn-ghost"' + act("proj-step", 1) + ">Back</button>" : '<button class="btn btn-ghost"' + act("close-dialog", "force") + ">Cancel</button>") + '<span class="grow"></span>' + (s === 1 ? '<button class="btn btn-primary"' + act("proj-step", 2) + ">Continue</button>" : '<button class="btn btn-primary"' + act("proj-done") + ">" + (n ? "Create Website and hire " + n + (n === 1 ? " team" : " teams") : "Create Website without a team") + "</button>") + "</div></div>";
+  var steps = [[1, "Project"], [2, "Staffing"], [3, "Setup"]];
+  return '<div class="dialog' + (step === 2 ? " wide" : "") + '" role="dialog" aria-modal="true" aria-labelledby="pj-h"><div class="dlg-h"><h2 id="pj-h">Add a project</h2><span class="grow"></span><span class="steps">' + steps.map(function (x, i) { return (i ? icon("right", "sm") : "") + '<span class="' + (step === x[0] ? "on" : "") + '">' + x[1] + "</span>"; }).join("") + '</span></div><div class="dlg-b">' + b + '</div><div class="dlg-f">' + (step > 1 ? '<button class="btn btn-ghost"' + act("proj-step", step - 1) + ">Back</button>" : '<button class="btn btn-ghost"' + act("close-dialog", "force") + ">Cancel</button>") + '<span class="grow"></span>' + (step < 3 ? '<button class="btn btn-primary"' + act("proj-step", step + 1) + ">Continue</button>" : '<button class="btn btn-primary"' + act("proj-done") + ">" + (n ? "Create Website with " + n + (n === 1 ? " team" : " teams") : "Create Website without a team") + "</button>") + "</div></div>";
 };
 Actions["proj-src"] = function (v) { state.projSrc = v; };
 Actions["proj-step"] = function (n) { state.projStep = Number(n); };
-Actions["proj-tpl"] = function (id) { var p = state.projTpls || { mgmt: true, dev: true }; p[id] = !p[id]; state.projTpls = p; };
+Actions["proj-tpl"] = function (id) { state.projTpl = id; };
+Actions["proj-mode"] = function (m) { state.projMode = m; };
 Actions["proj-done"] = function () {
-  var src = state.projSrc || "github", picks = state.projTpls || { mgmt: true, dev: true };
-  DATA.projects.WEB = { key: "WEB", name: "Website", purpose: "The public site.", repo: src === "none" ? null : "gremlet/website", pool: "servers", open: 0, budget: "0 of 20 h" };
-  var first = DATA.templates.filter(function (x) { return picks[x.id]; })[0];
-  state.projStep = 1;
-  if (first) { state.hireProject = "WEB"; state.hireTpl = first.id; state.hireStep = 2; state.dialog = { name: "hire" }; toast("Website created. Set up its first team."); }
-  else { state.dialog = null; toast("Website created. It has no team yet."); go("project/WEB"); return false; }
+  var src = state.projSrc || "github", pick = state.projTpl || "org", mode = state.projMode || "auto";
+  var clone = function (from, id, name, names, parent) {
+    var t = JSON.parse(JSON.stringify(DATA.teams[from]));
+    t.id = id; t.project = "WEB"; t.name = name; t.parent = parent; t.reportsTo = parent ? DATA.teams[parent].name : "Mira Kovač"; t.lead = names[0];
+    t.roster.forEach(function (a, i) { a.name = names[i]; });
+    t.state = "idle"; t.line = "Free"; t.issue = null; t.ago = "now"; t.budget.used = 0; t.worker = "atlas"; t.harness = "Claude Code"; t.harnessVersion = "2.1.332"; t.responsible = "mira";
+    delete t.onDemand; delete t.ownProject; delete t.staffing;
+    DATA.teams[id] = t;
+    return t;
+  };
+  DATA.projects.WEB = { key: "WEB", name: "Website", purpose: "The public site.", repo: src === "none" ? null : "gremlet/website", pool: "servers", open: 0, budget: "0 of 40 h" };
+  var n = 0;
+  if (pick === "org") {
+    var m = clone("mgmt", "site-mgmt", "Site management", ["Flint", "Dial", "Gauge", "Nub"], null);
+    m.template = "Product organization";
+    if (mode !== "off") { m.staffing = { mode: mode, runAs: "Claude Code · pool servers · Mira's accounts", idle: "a day", ranges: [{ tpl: "dev", name: "Development", project: "WEB", min: 1, max: 3, now: 1 }, { tpl: "writing", name: "Writing", project: "WEB", min: 0, max: 1, now: 0 }] }; DATA.projects.WEB.staffedBy = "site-mgmt"; }
+    clone("core", "site-dev", "Site team", ["Pivot", "Hinge", "Spoke", "Clasp"], "site-mgmt"); n = 2;
+  } else if (pick === "dev") { clone("core", "site-dev", "Site team", ["Pivot", "Hinge", "Spoke", "Clasp"], null); n = 1; }
+  else if (pick === "writing") { clone("launch", "site-copy", "Copy desk", ["Inkwell", "Smudge", "Serif"], null); n = 1; }
+  state.projStep = 1; state.dialog = null;
+  toast("Website created" + (n ? " with " + n + (n === 1 ? " team" : " teams") + ". Give it its first issue." : ". It has no team yet."));
+  go("project/WEB"); return false;
 };
 
 // Workers: the list, one worker, pairing by code, and the sign-in terminal.
@@ -2410,20 +2604,20 @@ Screens.usage = {
   render: function () {
     var teamRow = function (id) {
       var t = team(id), b = t.budget, pct = Math.round((b.used / b.limit) * 100);
-      var d = { mgmt: ["412k", 9, "$7.90"], core: ["1.9M", 31, "$38.20"], web: ["1.1M", 22, "$16.40"], launch: ["0.3M", 6, "$5.10"] }[id];
+      var d = { mgmt: ["412k", 9, "$7.90"], core: ["1.9M", 31, "$38.20"], web: ["1.1M", 22, "$16.40"], core2: ["38k", 1, "$0.60"], launch: ["0.3M", 6, "$5.10"] }[id] || ["0", 0, "$0.00"];
       return '<tr><td class="full"><a class="row" href="' + href("team/" + id + "/settings") + '">' + teamAv(id, 22) + '<b style="font-weight:600">' + esc(t.name) + '</b></a></td><td class="r" data-l="Run time">' + b.used + " h</td><td class=\"r\" data-l=\"Tokens\">" + d[0] + '</td><td class="r" data-l="Runs">' + d[1] + '</td><td class="r" data-l="Cost (est.)">' + d[2] + '</td><td class="full" style="min-width:180px"><span class="col" style="gap:4px"><span class="meter' + (pct >= 100 ? " bad" : pct >= 80 ? " warn" : "") + '"><i style="width:' + Math.min(pct, 100) + '%"></i></span><span class="faint num" style="font-size:12px">' + pct + "% of " + b.limit + " h a week" + (pct >= 80 ? " · you were told at 80%" : "") + "</span></span></td></tr>";
     };
     var rows = Object.keys(DATA.projects).map(function (k) {
       var p = DATA.projects[k];
-      return '<tr class="grp"><td class="full" colspan="6"><a class="row" href="' + href("project/" + k) + '">' + icon(p.repo ? "branch" : "folder", "sm") + '<b style="font-weight:600">' + esc(p.name) + '</b><span class="faint num" style="font-weight:400">' + p.budget + " this week</span></a></td></tr>" + projectTeams(k).map(teamRow).join("");
+      return '<tr class="grp"><td class="full" colspan="6"><a class="row" href="' + href("project/" + k) + '">' + icon(p.repo ? "branch" : "folder", "sm") + '<b style="font-weight:600">' + esc(p.name) + '</b><span class="faint num" style="font-weight:400">' + p.budget + " this week</span></a></td></tr>" + projectTree(k).map(function (x) { return teamRow(x[0]); }).join("");
     }).join("");
     var budgets = [
-      ["Gremlet HQ", "Estimated cost", "month", "$67.60 of $400", 17, "ok"], ["Gremlet · project", "Run time", "week", "31.7 of 55 h", 58, "ok"], ["Core team · in Gremlet", "Run time", "week", "16.1 of 20 h", 80, "warn"], ["Web team · in Gremlet", "Runs", "day", "40 of 40", 100, "bad"], ["Launch · project", "Run time", "week", "2.1 of 6 h", 35, "ok"],
+      ["Gremlet HQ", "Estimated cost", "month", "$68.20 of $400", 17, "ok"], ["Gremlet · project", "Run time", "week", "31.9 of 55 h", 58, "ok"], ["Core team · in Gremlet", "Run time", "week", "16.1 of 20 h", 80, "warn"], ["Web team · in Gremlet", "Runs", "day", "40 of 40", 100, "bad"], ["Launch · project", "Run time", "week", "2.1 of 6 h", 35, "ok"],
     ];
     var raised = state.raised;
     return ScenarioBanner() + '<header class="vh"><h1>Usage and budgets</h1><span class="grow"></span><span class="seg"><button aria-pressed="true">This week</button><button aria-pressed="false">This month</button></span></header>' +
       '<div class="page"><div class="page-in stack-v">' +
-      '<div class="grid4 keep2"><div class="tile"><span class="cap">Run time</span><span class="big">33.8 h</span></div><div class="tile"><span class="cap">Tokens</span><span class="big">3.7M</span></div><div class="tile"><span class="cap">Runs</span><span class="big">68</span></div><div class="tile"><span class="cap">Cost <span class="badge" title="Subscriptions have no per-token price. This is what the same tokens would cost on the API.">Estimate</span></span><span class="big">$67.60</span></div></div>' +
+      '<div class="grid4 keep2"><div class="tile"><span class="cap">Run time</span><span class="big">34.0 h</span></div><div class="tile"><span class="cap">Tokens</span><span class="big">3.7M</span></div><div class="tile"><span class="cap">Runs</span><span class="big">69</span></div><div class="tile"><span class="cap">Cost <span class="badge" title="Subscriptions have no per-token price. This is what the same tokens would cost on the API.">Estimate</span></span><span class="big">$68.20</span></div></div>' +
       '<section><div class="sec-h">By project and team</div><div class="block"><table class="tbl cards"><thead><tr><th>Team</th><th class="r">Run time</th><th class="r">Tokens</th><th class="r">Runs</th><th class="r">Cost (est.)</th><th>Budget</th></tr></thead><tbody>' + rows + "</tbody></table></div></section>" +
       '<section><div class="sec-h">Budgets<span class="grow"></span><button class="btn btn-outline btn-sm"' + act("toast", "A budget is a scope, a measure, a period, and a limit") + ">" + icon("plus", "sm") + 'New budget</button></div><div class="block">' + budgets.map(function (b) {
         var hit = b[5] === "bad" && !raised;
@@ -2447,7 +2641,8 @@ Actions["do-limit"] = function () { state.run = "live"; state.dialog = null; toa
 
 var SETNAV = [["You", [["appearance", "Appearance"], ["notifications", "Notifications"], ["accounts", "Accounts and limits"]]], ["Gremlet HQ", [["members", "Members"], ["templates", "Team templates"], ["approvals", "Approvals"], ["rules", "Rules"], ["connections", "Git and connections"], ["security", "Security"]]]];
 function sw(on, label) { return '<button class="switch" role="switch" aria-checked="' + (on ? "true" : "false") + '" aria-label="' + esc(label) + '"' + act("switch") + "></button>"; }
-Actions["hire-from"] = function (id) { state.hireTpl = id; state.hireStep = 1; state.dialog = { name: "hire" }; };
+Actions["hire-from"] = function (id) { state.hireTpl = id; state.hireStep = 1; state.hireParent = null; state.dialog = { name: "hire" }; };
+Actions["tpl-sel"] = function (id) { state.tplSel = id; };
 Actions["switch"] = function (a, el) { el.setAttribute("aria-checked", el.getAttribute("aria-checked") === "true" ? "false" : "true"); return false; };
 Screens.settings = {
   title: "Settings",
@@ -2476,14 +2671,19 @@ Screens.settings = {
       body = '<h2 class="h2">Security</h2><div class="block"><div class="setrow"><span><b style="font-weight:600">Subscription logins through unofficial clients</b></span><select class="select" style="width:130px" aria-label="Unofficial client logins"><option>Allowed</option><option>Forbidden</option></select><span class="d">oh-my-pi is not any provider\'s official client. Allowed: each member decides for their own account, after a warning. Forbidden: such accounts cannot be added, and existing ones are not used for new runs.</span></div><div class="setrow"><span><b style="font-weight:600">Pause all teams</b></span><button class="btn btn-danger btn-sm"' + act("dialog", "stop-all") + '>Pause all</button><span class="d">Stops every run in Gremlet HQ and holds every queue until an admin resumes.</span></div></div>' +
         '<div class="block"><div class="block-h"><h3>Use Gremlet from another client</h3></div><div class="setrow"><span>The Gremlet toolset (MCP)</span><div class="cmd" style="padding:4px 4px 4px 10px"><code>https://gremlet.example.org/mcp</code><button class="btn btn-ghost btn-sm"' + act("toast", "Address copied") + ">" + icon("copy", "sm") + '</button></div><span class="d">Sign in with your account. Everything you can do here is a tool there, with your permissions.</span></div></div>';
     } else if (sec === "templates") {
-      body = '<h2 class="h2">Team templates</h2><p class="lead">A template is a team without a project: a lead, a roster, the rules the team owns, and its routines. Hire it into any project, as many times as you need.</p><div class="block">' + DATA.templates.map(function (x) {
-        var used = templateUses(x.name).map(function (id) { return team(id).name + " in " + DATA.projects[team(id).project].name; });
-        return '<div class="setrow" style="grid-template-columns:36px minmax(0,1fr) auto">' + gremlinAv(x.lead, 36) + '<span class="col"><span class="row" style="gap:8px"><b style="font-weight:600">' + x.name + ' team</b><span class="chip line">' + (x.builtin ? "Built in" : "Yours") + '</span></span><span class="muted" style="font-size:12.5px">' + x.roles + ". " + x.desc + '</span><span class="faint" style="font-size:12px">' + (used.length ? "Hired as " + used.join(", ") : "Not hired yet") + '</span></span><span class="row" style="gap:6px"><button class="btn btn-outline btn-sm"' + act("hire-from", x.id) + '>Hire</button><button class="btn btn-ghost btn-sm"' + act("toast", x.name.toLowerCase() + ".gremlet-team.json exported, secrets and memory left out") + ">Export</button></span></div>";
-      }).join("") + '</div><div class="row"><button class="btn btn-outline"' + act("toast", "Choose a .gremlet-team.json file") + ">" + icon("file", "sm") + 'Import a template file</button></div><div class="callout">' + icon("book") + "<span><b>To make a template, save a team as one.</b> Open a team's settings and choose “Save as a template”. Hiring makes a copy: a later change to a template does not reach the teams already hired from it.</span></div>";
+      var selT = template(state.tplSel || "org");
+      var usedAs = selT.children ? ["Management and the 4 teams under it"] : templateUses(selT.name).map(function (id) { return team(id).name + " in " + DATA.projects[team(id).project].name; });
+      body = '<h2 class="h2">Team templates</h2><p class="lead">A template is a team without a project, or a tree of them: a managing team with the kinds of team it has under it and how many of each. Hiring puts a template somewhere in the organization. What is hired is a copy.</p><div class="hire-cols tpl-cols"><div class="col" style="gap:6px">' + DATA.templates.map(function (x) {
+        return '<button class="pick tight" aria-pressed="' + (selT.id === x.id) + '"' + act("tpl-sel", x.id) + ">" + gremlinAv(x.lead, 28) + '<span class="col"><b style="font-weight:600">' + x.name + (x.children ? "" : " team") + '</b><small class="trunc">' + x.roles + "</small></span>" + (x.children ? '<span class="chip line">Tree</span>' : '<span class="faint" style="font-size:12px">' + (x.builtin ? "Built in" : "Yours") + "</span>") + "</button>";
+      }).join("") + '<button class="btn btn-ghost btn-sm" style="align-self:flex-start"' + act("toast", "Choose a .gremlet-team.json file") + ">" + icon("file", "sm") + "Import a template file</button></div>" +
+        '<div class="block"><div class="block-h"><h3 class="grow">' + selT.name + (selT.children ? "" : " team") + '</h3><button class="btn btn-ghost btn-sm"' + act("toast", selT.name.toLowerCase().replace(/ /g, "-") + ".gremlet-team.json exported, secrets and memory left out") + '>Export</button><button class="btn btn-primary btn-sm"' + act("hire-from", selT.id) + '>Hire…</button></div><div class="block-b col" style="gap:10px"><p class="muted" style="font-size:12.5px">' + selT.desc + "</p>" + TemplateTree(selT.id) +
+        (selT.children ? '<p class="muted" style="font-size:12.5px">Each line under the managing team is another template, taken by reference, with a range: how many teams stand from the start, and how many the managing team may reach by hiring on demand. The ranges can be changed on the managing team after hiring.</p><p class="faint" style="font-size:12px">Trees are composed here from existing templates. An editor for deeper trees comes later.</p>' : "") +
+        '<p class="faint" style="font-size:12px">' + (usedAs.length ? "Hired as " + usedAs.join(", ") + "." : "Not hired yet.") + "</p></div></div></div>" +
+        '<div class="callout">' + icon("book") + "<span><b>To make a template, save a team as one.</b> Open a team's settings and choose “Save as a template”. A later change to a template does not reach the teams already hired from it.</span></div>";
     } else if (sec === "members") {
       body = '<h2 class="h2">Members</h2><div class="block"><table class="tbl cards"><thead><tr><th>Person</th><th>Role</th><th>Responsible for</th><th></th></tr></thead><tbody>' + Object.keys(DATA.people).map(function (id) {
         var p = person(id);
-        return '<tr><td class="full"><span class="row">' + personAv(id, 24) + '<b style="font-weight:600">' + esc(p.name) + "</b></span></td><td>" + p.role + '</td><td class="muted">' + (id === "wen" ? "No teams" : id === "mira" ? "Management, Core team, Launch team" : "Web team") + '</td><td class="r"><button class="btn btn-ghost btn-sm btn-icon" aria-label="More">' + icon("more") + "</button></td></tr>";
+        return '<tr><td class="full"><span class="row">' + personAv(id, 24) + '<b style="font-weight:600">' + esc(p.name) + "</b></span></td><td>" + p.role + '</td><td class="muted">' + (id === "wen" ? "No teams" : id === "mira" ? "Management, Core team, Core team 2, Launch team" : "Web team") + '</td><td class="r"><button class="btn btn-ghost btn-sm btn-icon" aria-label="More">' + icon("more") + "</button></td></tr>";
       }).join("") + '</tbody></table></div><button class="btn btn-outline" style="align-self:flex-start"' + act("toast", "Invitation link copied. It works once and lasts 7 days.") + ">" + icon("plus", "sm") + "Invite a person</button>";
     } else if (sec === "appearance") {
       body = '<h2 class="h2">Appearance</h2><div class="block"><div class="setrow"><span>Theme</span><span class="seg"><button aria-pressed="false"' + act("set-theme", "light") + '>Light</button><button aria-pressed="false"' + act("set-theme", "dark") + '>Dark</button><button aria-pressed="true">System</button></span></div><div class="setrow"><span>Gremlins blink and fidget while they work</span>' + sw(true, "Gremlin motion") + '<span class="d">Off when your system asks for reduced motion.</span></div></div>';
@@ -2511,16 +2711,15 @@ Screens.welcome = {
       ["Create your organization", "Gremlet HQ, with you as its owner.", null],
       ["Add a worker", "A machine your gremlins live in. This computer, a server, or both.", ["Add a worker", "pair"]],
       ["Sign in a harness", "Claude Code, Codex CLI, or oh-my-pi, with your own subscription or an API key.", ["Sign in", "signin"]],
-      ["Add a project", "What the work is about: a repository, or just a folder for documents. Teams are hired into a project, so there is always at least one.", ["Add a project", "project"]],
-      ["Hire a team into it", "From a template: a management team, a development team, or both.", ["Hire a team", "hire"]],
-      ["Give the team its first issue", "One sentence is enough.", ["Write it", "new-issue"]],
+      ["Add a project and pick its staffing", "What the work is about: a repository, or just a folder for documents. Then who works on it: one team, or a managing team with teams under it, from a template.", ["Add a project", "project"]],
+      ["Give it its first issue", "One sentence is enough. A managing team gives it to a free team, or hires one.", ["Write it", "new-issue"]],
     ];
-    return '<div class="page"><div class="welcome">' + '<div class="row" style="gap:16px">' + gremlinAv("Gremlet", 64, { mood: done >= 5 ? null : "asleep" }) + '<div class="col"><h1 style="font-size:22px">Nobody home yet</h1><p class="lead">Six steps from an empty instance to a team that works while you do something else. About ten minutes.</p></div></div>' +
+    return '<div class="page"><div class="welcome">' + '<div class="row" style="gap:16px">' + gremlinAv("Gremlet", 64, { mood: done >= 4 ? null : "asleep" }) + '<div class="col"><h1 style="font-size:22px">Nobody home yet</h1><p class="lead">Five steps from an empty instance to teams that work while you do something else. About ten minutes.</p></div></div>' +
       '<div class="block">' + steps.map(function (s, n) {
         var isDone = n < done, cur = n === done;
         return '<div class="todo' + (isDone ? " done" : cur ? "" : " locked") + '"><span class="n">' + (isDone ? icon("check", "sm") : n + 1) + "</span><h3>" + s[0] + "</h3>" + (cur && s[2] ? '<span class="row"><button class="btn btn-primary btn-sm"' + act("wstep", s[2][1] || "") + ">" + s[2][0] + "</button></span>" : "<span></span>") + "<p>" + s[1] + "</p></div>";
       }).join("") + "</div>" +
-      (done >= 6 ? '<div class="callout">' + icon("st-done") + '<span><b>That is everything.</b> Your team is working. You will hear from it when it needs a decision. <a class="link" href="' + href("inbox") + '">Open the inbox</a></span></div>' : '<p class="faint" style="font-size:12px">You can also set all of this up by asking: connect any MCP client to this instance and say what you want.</p>') + "</div></div>";
+      (done >= 5 ? '<div class="callout">' + icon("st-done") + '<span><b>That is everything.</b> Your team is working. You will hear from it when it needs a decision. <a class="link" href="' + href("inbox") + '">Open the inbox</a></span></div>' : '<p class="faint" style="font-size:12px">You can also set all of this up by asking: connect any MCP client to this instance and say what you want.</p>') + "</div></div>";
   },
 };
 Actions.wstep = function () { state.wstep = (state.wstep || 1) + 1; toast("Step done"); };
@@ -2569,7 +2768,7 @@ Dialogs.quit = function () {
 
 
 // The demo bar: jump to a screen, and put the screen in a state.
-var JUMP = [["issue/GRM-142", "Issue with a live run"], ["inbox", "Inbox"], ["issues", "Issues"], ["team/core", "Team: chat"], ["team/core/issues", "Team: queue"], ["team/core/roster", "Team: roster"], ["team/core/context", "Team: context"], ["team/mgmt", "Team: free, chat-first"], ["projects", "Projects"], ["project/GRM", "Project: teams"], ["project/GRM/issues", "Project: issues"], ["project/GRM/context", "Project: context"], ["project/GRM/settings", "Project: settings"], ["team/launch", "Team: needs you"], ["settings/templates", "Team templates"], ["workers", "Workers"], ["worker/atlas", "Worker"], ["usage", "Usage and budgets"], ["settings/notifications", "Settings"], ["welcome", "Empty instance"], ["desktop", "Desktop tray"]];
+var JUMP = [["issue/GRM-142", "Issue with a live run"], ["inbox", "Inbox"], ["issues", "Issues"], ["team/core", "Team: chat"], ["team/core/issues", "Team: queue"], ["team/core/roster", "Team: roster"], ["team/core/context", "Team: context"], ["team/mgmt", "Team: free, chat-first"], ["org", "Organization: chart"], ["projects", "Organization: by project"], ["project/GRM", "Project: teams"], ["project/GRM/issues", "Project: issues"], ["project/GRM/context", "Project: context"], ["project/GRM/settings", "Project: settings"], ["team/launch", "Team: needs you"], ["team/mgmt/settings", "Team: staffing"], ["team/core2", "Team: hired on demand"], ["settings/templates", "Team templates"], ["workers", "Workers"], ["worker/atlas", "Worker"], ["usage", "Usage and budgets"], ["settings/notifications", "Settings"], ["welcome", "Empty instance"], ["desktop", "Desktop tray"]];
 var RUNS = [["live", "Live run"], ["needs", "Needs you"], ["stopped", "Stopped"], ["worker-offline", "Worker offline"], ["limit", "Waiting on a limit"], ["budget", "Paused by budget"], ["reseeded", "Session re-seeded"]];
 var SCEN = [["normal", "Loaded"], ["loading", "Loading"], ["empty", "Empty"], ["error", "Error"], ["offline", "You are offline"]];
 function demoControls() {

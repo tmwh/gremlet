@@ -4,13 +4,13 @@
 | - | - |
 | Status | Proposed. The interaction design is this document's; the visual direction is the owner's choice (see [directions.md](directions.md)). |
 | Covers | Every P0 surface of PRD section 8.13 on web, desktop and phone, and the P1 pieces that shape the P0 layout. |
-| Built on | PRD v1.3 (D1 to D56), architecture sections 4.2, 11, 12, 12.4, 12.5 and 20, and the owner's decision of 2026-12-01 that a team belongs to one project (section 3.1). |
+| Built on | PRD v1.3 (D1 to D56), architecture sections 4.2, 11, 12, 12.4, 12.5 and 20, and three decisions the owner made on 2026-12-01: a team belongs to one project; a managing team may hire teams by itself within limits a person sets; teams, and the templates they are hired from, form a tree (sections 3.1 and 6.4). |
 | Prototype | [prototype/index.html](prototype/index.html): one self-contained file, open it in a browser. Built by `node docs/design/build.mjs` from [prototype/src](prototype/src). |
 | For engineers | [handoff.md](handoff.md): token changes, missing components, build order for M1. |
 
 This document says how Gremlet behaves in front of a person. Where it names a requirement (ISS-3, RUN-5) it means the row of that name in the PRD. Where it says "the prototype" it means the file above; every screen named here has a route in it, listed in section 5.
 
-Nothing here changes the product, with one exception that is the owner's: on 2026-12-01 he decided that teams live inside projects and are hired from templates, and this document follows that decision while the PRD is brought in line. Section 16 lists the places where the design needed something the PRD does not say, or says differently; those are for the owner.
+Nothing here changes the product, with one exception that is the owner's. On 2026-12-01 he decided that teams live inside projects and are hired from templates, that a managing team may hire teams by itself within limits, and that teams and templates are hierarchical. This document follows those decisions while the PRD is brought in line. Section 16 lists the places where the design needed something the PRD does not say, or says differently. Section 17 lists what the design had to assume where the three decisions are silent. Both are for the owner.
 
 ## 1. Design principles
 
@@ -26,13 +26,16 @@ Nothing here changes the product, with one exception that is the owner's: on 202
 
 ## 2. Vocabulary
 
-The interface uses the PRD's nouns and no others: organization, project, team, team lead, subagent, roster, issue, run, session, workspace, worker, pool, harness, account, rule, memory, budget, approval, deliverable. Five clarifications the interface has to keep straight:
+The interface uses the PRD's nouns and no others: organization, project, team, team lead, subagent, roster, issue, run, session, workspace, worker, pool, harness, account, rule, memory, budget, approval, deliverable. The clarifications the interface has to keep straight:
 
 | Word | Means | Never called |
 | - | - | - |
 | Project | What the work is about and where it lives: a repository or a folder of documents, with its setup, secrets and rules. It is the container: teams are hired into a project and work only there. | Workspace, repo, space |
-| Team | A lead and its subagents on one harness, in one project, working on one issue at a time. The thing a person talks to and gives work to. | Agent, bot, assistant |
-| Template | A team without a project: a lead, a roster, the rules the team owns, its routines. Belongs to the organization. Hiring copies it into a project. | Preset, blueprint |
+| Team | A lead and its subagents on one harness, in one project, working on one issue at a time. The thing a person talks to and gives work to. It reports to at most one other team. | Agent, bot, assistant |
+| Template | A team without a project: a lead, a roster, the rules the team owns, its routines. Or a tree of them: a managing team with the kinds of team it has under it and how many of each. Belongs to the organization. Hiring copies it into a project. | Preset, blueprint |
+| Managing team | A team with teams under it. It gives them work as issues and, when a person allows it, hires more of them. "Management" is the built-in one. | Orchestrator, supervisor |
+| Staffing | What a managing team may hire by itself: a mode, and for each kind of team under it a range (how many always stand, and up to how many). Set by a person. | Scaling, autoscaling |
+| On demand | The mark of a team that a managing team hired by itself. It is an ordinary team, and it is dismissed after a set time with no open issue. | Temporary, ephemeral |
 | Gremlin | Any single agent: a lead or a subagent. Has a name, a role and a generated square pixel avatar. Used where one agent is meant ("Fizz is running tests"). | Used for a team |
 | Run | One stretch of work by a team on an issue, from a trigger to an outcome. Numbered per issue ("Run 3"). | Session, job, task |
 | Session | The harness's memory of an issue. Persists across runs. A person meets the word only when it matters: when it is saved, moved, or could not be resumed. | Conversation |
@@ -46,13 +49,13 @@ People and gremlins are told apart at a glance by shape: **people are round** (i
 ### 3.1 Objects and where they live
 
 ```
-Organization
+Gremlet HQ (an organization)
 ├─ Inbox                    what needs me, what I wait on, what happened; across all projects
 ├─ Issues                   list and board across projects; filters by project, then by its teams
 │   └─ Issue                the conversation, the live run, the context pane
-├─ Projects                 every project with its teams
-│   └─ Project              Teams · Issues · Context · Settings
-│       └─ Team             Chat · Queue · Roster · Context · Settings
+├─ Organization             the chart: who reports to whom, from people down; the same teams by project
+│   ├─ Project              Teams · Issues · Context · Settings
+│   └─ Team                 Chat · Queue · Roster · Context · Settings
 ├─ Workers
 │   └─ Worker               harnesses and accounts, load, what runs here
 ├─ Usage and budgets
@@ -65,8 +68,10 @@ Rules that keep this small:
 - **An issue has one address** and opens the same view from the inbox, a list, a team's chat, a notification, a link in a comment or the palette. The team's Chat tab is that same view of the team's current issue with the team's queue beside it.
 - **A team owns its people-facing configuration**: roster, rules, memory, budget, worker, responsible member. There is no separate "agents" surface.
 - **A project is the container, and a team lives in exactly one.** A project holds what the work is about (a repository or a Drive folder, setup, secrets, rules, budget, the issue key prefix) and the teams hired to do it. A team takes only its project's issues and works in that project's workspaces.
+- **Teams form a tree.** A team reports to at most one other team; a team with none above it reports to the member responsible for it. Work goes down the lines as issues, and what blocks a team goes back up. The tree is the primary map of the organization (6.4).
+- **A team works in its parent's project unless it has its own.** Every team still has exactly one project. A managing team can therefore sit above teams that work in different projects, and a top team can live in a project with no repository. The chart marks a team that has a project of its own.
 - **An issue is created in a project and keeps the project as its own field.** An issue can wait in the backlog with no team, or be assigned to a person, so its project cannot be read from its team. Only the teams of its project can be given it.
-- **Templates carry a team across projects.** A team is never shared between projects. The same kind of team in a second project is a second team hired from the same template (ORG-1, ORG-2, TEAM-18), with its own queue, memory and budget.
+- **Templates carry a team across projects.** A team is never shared between projects. The same kind of team in a second project is a second team hired from the same template (ORG-1, ORG-2, TEAM-18), with its own queue, memory and budget. A template can be a tree, so a whole branch of the organization is hired in one step.
 - **Workers, accounts and people belong to the organization**, not to a project: one laptop or one subscription serves teams of several projects.
 - **Accounts and limits are personal**, so they live under "You" in Settings and are surfaced, read-only, wherever they affect work: the issue's context pane, the team card, the worker page, Usage.
 
@@ -79,7 +84,8 @@ Every state a person might want to return to or send to someone has a URL. The p
 | `/inbox`, `/inbox?tab=others` | Inbox, on a tab |
 | `/issues`, `/issues?team=core&view=board` | Issues, filtered, as list or board |
 | `/issue/GRM-142`, `/issue/GRM-142?pane=changes`, `…#event-<id>` | An issue, a pane of it, a moment in its conversation |
-| `/projects`, `/project/GRM`, `/project/GRM/issues`, `/project/GRM/context`, `/project/GRM/settings` | Every project with its teams; a project and its tabs |
+| `/org` | The organization chart |
+| `/projects`, `/project/GRM`, `/project/GRM/issues`, `/project/GRM/context`, `/project/GRM/settings` | The same teams by project; a project and its tabs |
 | `/team/core`, `/team/core/roster`, `/team/core/context` | A team and its tabs. The address does not contain the project, so a link to a team does not depend on a key prefix. |
 | `/workers`, `/worker/atlas` | Workers |
 | `/usage`, `/settings/accounts` | Usage; a settings section |
@@ -92,7 +98,7 @@ Three regions, left to right:
 
 | Region | Width | Holds |
 | - | - | - |
-| Sidebar | 248 px, collapsible to hidden with `⌘B` | Organization switcher, search, new issue. Inbox (with the count of what needs me), Issues. Then **Projects** as a tree. Each project is a row (repository or folder icon, name, open issues, a button that hires a team into it) that opens the project and can be folded. Under it are its **teams**, each as a row: lead avatar, name, one status line, time of last change. The heading opens the page of all projects and carries "Add a project". At the bottom: Workers (count online), Usage and budgets, Settings, me. |
+| Sidebar | 248 px, collapsible to hidden with `⌘B` | Organization switcher, search, new issue. Inbox (with the count of what needs me), Issues, Organization (the chart). Then **Projects** as a tree. Each project is a row (repository or folder icon, name, open issues, a button that hires a team into it) that opens the project and can be folded. Under it are its **teams** in reporting order, a team indented under the team it reports to, each as a row: lead avatar, name, one status line, time of last change. A team hired on demand has a small bolt after its name. The heading opens the page of all projects and carries "Add a project". At the bottom: Workers (count online), Usage and budgets, Settings, me. |
 | Main | fluid, content column capped at 820 px for conversation and 920 px for pages | A strip of open tabs, then the view: a 44 px header (title, status, primary action) and the body. |
 | Context pane | 400 px, toggled with `⌘\` | Only on an issue. Overview, Session, Changes, Context. |
 
@@ -102,7 +108,7 @@ The sidebar's team rows are the product's heartbeat: without opening anything a 
 
 ### 3.4 The shell on a phone (under 760 px)
 
-- The sidebar becomes a bottom bar: **Inbox** (with the count), **Issues**, **Projects** (every project with its teams), **Workers**, **More** (usage, notifications, accounts, settings, pause all).
+- The sidebar becomes a bottom bar: **Inbox** (with the count), **Issues**, **Organization** (the chart as an outline, with a switch to the same teams by project), **Workers**, **More** (usage, notifications, accounts, settings, pause all).
 - A view is one column. Lists push to detail; the header gets a back button.
 - The context pane becomes a sheet from the header's pane button; on an issue that needs the person, the ask is in the conversation and pinned above the composer, so the sheet is never required to act.
 - Tables become cards with labelled values. The tab strip is gone. Touch targets are at least 44 px; text inputs are 16 px so the browser does not zoom.
@@ -168,7 +174,7 @@ The kinds are fixed (ISS-9), so that every client draws the same seven cards:
 | Raise a budget | Raise · leave paused | Only a person with rights over that budget; a team never raises its own (GOV-2). |
 | Limit run-out | Wait until 16:40 · Continue on the API key | Only the responsible member can answer (AGT-10). |
 
-Three approvals carry a body of their own: a **deliverable to review** (Open draft · Approve; opening comes first), a **rule change** proposed by an agent (the diff of the rule text; Decline · Approve; a proposal never applies itself, CTX-13), and a **hire** (template, harness, worker, who pays).
+Three approvals carry a body of their own: a **deliverable to review** (Open draft · Approve; opening comes first), a **rule change** proposed by an agent (the diff of the rule text; Decline · Approve; a proposal never applies itself, CTX-13), and a **hire** (why, the limit it passes, the team that would be created, where it runs, who pays, its budget and what happens afterwards; 6.4).
 
 Each button says what it will do, on the button or in the line under it. An ask names **who may answer it**. For everyone else the card is disabled with the reason ("Only Tomás can answer: it is his account") and a Nudge button, which mentions that person and creates no second ask.
 
@@ -223,13 +229,13 @@ Every P0 surface, its layout, what it holds, its states, and its route in the pr
 | 4 | **Issue** | Header; conversation; status line and composer; context pane | Section 6.1 | live, needs you, stopped, worker offline, waiting on a limit, paused by budget, session re-seeded | ISS-3, ISS-7, ISS-9, ISS-11, RUN-4, RUN-5, RUN-8, RUN-10, RUN-11 | `/issue/GRM-142`, `?run=…`, `?pane=…` |
 | 5 | **New issue** | A small dialog (a sheet on a phone) | One text box, the project, one of its teams, priority, the key it will get, and where it will land in the team's queue | no team free, a project with no team | ISS-10, ISS-4, TEAM-7 | `?dialog=new-issue` |
 | 6 | **Command palette** | Centered list under a search field | Go to, teams, issues, actions; creates an issue from typed text | no match | CLI-3, ISS-10 | `?dialog=palette` |
-| 7 | **Projects** | A section per project with its teams as cards | Project: name, key, repository, open issues, "Hire a team". Team card: lead, purpose, roster avatars, status sentence, harness, worker, who pays, budget bar | no projects; a project with no team | WEB-2, TEAM-1, TEAM-8, AGT-15 | `/projects`, `?scenario=empty` |
+| 7 | **Organization: by project** | A section per project with its teams as cards, in reporting order | Project: name, key, repository, open issues, "Hire a team". Team card: lead, purpose, roster avatars, status sentence, harness, worker, who pays, budget bar | no projects; a project with no team | WEB-2, TEAM-1, TEAM-8, AGT-15 | `/projects`, `?scenario=empty` |
 | 8 | **Team: chat** | Team header; left column of the team's issues (now, up next, waiting, done); the current issue's conversation and composer | Section 6.2 | working (steers), free (first message opens an issue), paused | TEAM-14 to TEAM-17 | `/team/core`, `/team/mgmt` |
 | 9 | **Team: queue** | Now · Up next (ordered) · Not holding the team | The one active issue, the queue by priority then wait, issues waiting on something | empty queue | TEAM-7 | `/team/core/issues` |
 | 10 | **Team: roster** | List of agents; editor for the selected one | Name, role and handle, what it does, disciplines, model and effort, tools; what the harness does not enforce | unsaved changes; add a subagent | TEAM-3, AGT-6, AGT-18, ORG-4 | `/team/core/roster` |
 | 11 | **Team: context** | Sub-tabs: Effective context · Rules · Memory | Section 6.6 | a proposal waiting for approval; a newer version waiting for the next run | CTX-1 to CTX-17, TEAM-11 | `/team/core/context` |
-| 12 | **Team: settings** | Stacked blocks | Its project; where it runs; who pays and who it answers to; budget; what it may do without asking; its template (hired from, save as a template, export) | | TEAM-6, TEAM-9, TEAM-10, GOV-1, GOV-10, ORG-2 | `/team/core/settings` |
-| 13 | **Hire a team** | Three-step dialog, opened for a project: Template · Setup · Review | Section 6.4 | not signed in on the chosen worker | ORG-1, ORG-2, TEAM-18 | `?dialog=hire&arg=GRM` |
+| 12 | **Team: settings** | Stacked blocks | Its project; where it runs; who pays and who it answers to; budget; what it may do without asking; its template (hired from, save as a template, export); who it reports to. On a managing team, Staffing comes first (row 29) | | TEAM-6, TEAM-9, TEAM-10, GOV-1, GOV-10, ORG-2 | `/team/core/settings`, `/team/mgmt/settings` |
+| 13 | **Hire** | Three-step dialog: Template · Setup · Review. The first step sets the project and who the team reports to, and shows what the chosen template hires | Section 6.4 | one team; a tree of teams; not signed in on the chosen worker | ORG-1, ORG-2, TEAM-18 | `?dialog=hire&arg=GRM` |
 | 14 | **Pause a team / pause all** | Confirm dialogs that list what stops and what is kept | | | TEAM-9, GOV-9, RUN-11 | `?dialog=pause`, `?dialog=stop-all` |
 | 15 | **Move a team** | Preflight dialog, then progress | Section 6.4 | blocked by a missing sign-in; session cannot be resumed | TEAM-10, WRK-12, D30, D32 | `/team/web/settings?dialog=move&arg=web` |
 | 16 | **Workers** | Table (cards on a phone) | Name, kind and owner, isolation, state, load, harnesses, pool | empty, a worker offline, sign-in needed | WRK-4, WRK-5, WRK-9, WRK-20 | `/workers` |
@@ -238,12 +244,16 @@ Every P0 surface, its layout, what it holds, its states, and its route in the pr
 | 19 | **Sign in to a harness** | Three-step dialog: Account · Terms · Sign in (a terminal) | Section 6.5 | subscription or API key; unofficial client warning | AGT-4, WRK-17, D28, D33, D36 | `?dialog=signin` |
 | 20 | **Usage and budgets** | Tiles; by team; budgets; your accounts | Section 6.7 | 80% reached, paused at 100% | AGT-9, GOV-1, GOV-2 | `/usage`, `?dialog=raise` |
 | 21 | **Settings** | Section list beside a page (a list that pushes on a phone) | Section 6.8 | | NTF-2, AGT-10, GOV-3, GOV-11, IAM-2, GIT-1, GIT-9, MCP-3 | `/settings/notifications` and siblings |
-| 22 | **Empty instance** | A six-step checklist in the normal shell | Section 6.9 | each step done, current or locked | INS-2 | `/welcome` |
+| 22 | **Empty instance** | A five-step checklist in the normal shell | Section 6.9 | each step done, current or locked | INS-2 | `/welcome` |
 | 23 | **Desktop additions** | Tray menu, native notification | Section 12 | | DSK-1, DSK-2 | `/desktop` |
 | 24 | **More** (phone) | A list | Usage, notifications, accounts, settings, pause all | | WEB-4 | `/more` |
 | 25 | **Project** | Header; tabs Teams · Issues · Context · Settings | Section 6.4 | no team yet; paused; with and without a repository | WEB-2, WRK-9, WRK-13, CTX-9, CTX-10, GOV-1, GOV-9, IAM-4, NCW-1 | `/project/GRM`, `/project/LCH`, `/issues`, `/context`, `/settings` |
-| 26 | **Add a project** | Two-step dialog: Project · First teams | Section 6.4 | repository, plain remote, no repository; no team chosen | NCW-1, GIT-1, ORG-1 | `?dialog=project` |
-| 27 | **Team templates** | A list in Settings | Built-in and the organization's own, where each is hired, Hire, Export, Import | | ORG-2, ORG-3, TEAM-18 | `/settings/templates` |
+| 26 | **Add a project** | Three-step dialog: Project · Staffing · Setup | Section 6.4 | repository, plain remote, no repository; staffed by a tree, by one team, or by nobody yet | NCW-1, GIT-1, ORG-1 | `?dialog=project` |
+| 27 | **Team templates** | A browser in Settings: the templates on the left, the selected one on the right | The tree the template hires, with the range on each branch; where it is hired; Hire, Export, Import | one team; a tree | ORG-2, ORG-3, TEAM-18 | `/settings/templates` |
+| 28 | **Organization: chart** | People at the top, then teams in reporting order; an outline on a phone | Per team: status sentence, current issue, roster, harness, its project (own or inherited), whether it hires, whether it was hired on demand. A branch folds into a count | no teams; a folded branch | TEAM-5, WEB-3 | `/org` |
+| 29 | **Staffing** | The first block of a managing team's settings | Mode; a range per kind of team; budget; what hired teams run on; dismissal (6.4) | only people hire; proposes; hires inside the ranges; a range at its top | TEAM-18, GOV-3 | `/team/mgmt/settings` |
+| 30 | **A team hired on demand** | The team page with a banner; a mark in the sidebar, on cards and in the chart; a Dismissed list on its project | Who hired it, for which issue, when it will be dismissed; Keep this team; Hire again | working; dismissed | TEAM-18 | `/team/core2`, `/project/GRM` |
+| 31 | **Ask to hire past the limit** | An ask card of kind Hire, in the inbox and in the issue | Why, the limit, the team that would be created, where it runs, who pays, its budget, what happens afterwards | | ISS-9, GOV-3 | `/inbox` |
 
 Specified here but not drawn in the prototype: the sign-in page of the instance (exists in the app shell already), the member invitation page, and the Drive browser (P1).
 
@@ -299,7 +309,7 @@ There are three ways, and they converge on the same thing: an issue assigned to 
 
 1. **From anywhere:** `C`, the pencil in the sidebar, the palette, or the desktop global shortcut opens **New issue**. One text box ("What needs doing? One sentence is enough."). In the header: the project, preset to the one the person is in. Under the box: that project's teams as chips, each with its lead's avatar, and priority. Changing the project changes the teams offered, because an issue can only be given to a team of its project. The title is written from the first line and can be changed later; the footer says the key the issue will get ("Becomes GRM-146"). Before sending, one line says where the issue lands: "Core team is working on GRM-142. This will be 3rd in its queue, after GRM-143. **Management is free.**" The button names the team: "Give to Core team". `⌘⏎` sends.
 2. **From a team's chat:** if the team is free, the composer says "Give Management something to do", the button says **New issue**, and the hint says "Opens a new issue for Management. The title is written from your first line." If the team is working, the composer steers its current issue, and says so ("Steer Core team on GRM-142"); the queue beside it has "New issue" for work that should wait its turn.
-3. **By delegation:** a team or a person breaks an issue into sub-issues for other teams (ISS-6). In the conversation this is a tool step ("`issue_create` GRM-143 · Show the key fingerprint…") and the parent's Overview lists children with their status sentences.
+3. **By delegation:** a team or a person breaks an issue into sub-issues for other teams (ISS-6). In the conversation this is a tool step ("`issue_create` GRM-143 · Show the key fingerprint…") and the parent's Overview lists children with their status sentences. A managing team does this with every issue it takes: it gives the work to a free team under it, or, when its staffing allows, hires another team to work in parallel (6.4).
 
 The **team's Chat tab** is where a person "talks to a team". Its left column lists the team's issues in the order that matters: *Now* (the one active issue), *Needs you*, *Up next* (the queue, numbered), *Waiting*, *Done*. Its right side is the selected issue's conversation with the same composer as the issue view and an "Open issue" link. So TEAM-17's "current issue first, queue and past issues one step away" is literal.
 
@@ -326,18 +336,44 @@ Read state and the three lists are kept on the server per member, so the phone, 
 
 ### 6.4 Projects and teams
 
-**Projects.** One page lists every project as a section: icon (repository or folder), name, key, repository, open issues and "Hire a team"; under it the project's teams as cards. A team card has the lead avatar, name, purpose, roster avatars, the status sentence, chips for harness, worker and who pays ("Mira pays"), and the budget bar with its figure. "Add a project" is the page's primary action. A project with no team says so: "No teams yet. Issues in this project wait until a team is hired into it."
+**The organization chart.** The Organization page is the primary map: who answers to whom. It shows the same teams in two ways behind one switch, *Chart* and *By project*, and carries two actions, **Hire** and **Add a project**.
+
+The chart starts with people. Each member who is responsible for a top team is a round node ("Mira Kovač · Owner · responsible for 4 teams") with that team under them, and under a team are the teams that report to it. The page's first sentence says what the lines mean: "Who answers to whom. Work comes down the lines as issues, and what blocks a team goes back up. A team works in its parent's project unless it has its own."
+
+A team's node holds, top to bottom:
+
+| Line | Shows |
+| - | - |
+| Lead avatar, name, status sentence | The same sentence as the sidebar row and the issue's status line. |
+| Current issue | Key and title of what the team is on, and "+2" for the other open issues it has; "No open issue" when it is free. |
+| Roster and harness | The agents' avatars and the harness name. |
+| Project | A chip with the project's icon and name when the team has a project of its own; the words "in Gremlet" when it works in its parent's. |
+| Marks | **Hires** on a managing team that may hire by itself. **On demand** on a team hired that way; its node also has a dashed outline. |
+
+Clicking a node opens the team. Under a managing team a small control says how many teams are below it ("4 teams") and folds the branch. Folded, it carries what would otherwise be hidden: "4 teams · 1 needs you · 8 open issues". A legend under the chart explains the chips.
+
+On a phone the chart is an indented outline of the same nodes with the same fold control. The outline is also the compact layout for a desktop window too narrow for the tree, or an organization too wide for it (about a dozen teams on one level). Nothing is panned or zoomed in M1. The desktop switch to the outline is specified here and not drawn.
+
+The chart is for reading and for starting things. **Hire** opens the hire dialog, where "Reports to" places the new team in the tree. A team's settings name the team it reports to and link back to the chart.
+
+**By project.** The second view lists every project as a section: icon (repository or folder), name, key, repository, open issues and "Hire a team"; under it the project's teams as cards. A team card has the lead avatar, name, purpose, roster avatars, the status sentence, chips for harness, worker and who pays ("Mira pays"), and the budget bar with its figure. Teams are in reporting order, and a team hired on demand has an **On demand** chip. "Add a project" is the page's primary action. A project with no team says so: "No teams yet. Issues in this project wait until a team is hired into it."
 
 **Project page.** Header: name, key, repository, number of teams, open issues, default pool; **Pause project** and **Hire a team**. Four tabs:
 
 | Tab | Holds |
 | - | - |
-| Teams | The project's team cards and a "Hire a team" card that names the templates. |
+| Teams | First a line that says who staffs the project: "Management staffs this project. It gives each issue to a free team, or hires another from the Development template to work in parallel: 3 of 3 development teams, so the next hire asks you first." It links to that team's staffing; a project nobody staffs says "People staff this project." Then the project's team cards in reporting order, a "Hire a team" card that names the templates, and **Dismissed**: teams that were hired on demand and let go, each with what it finished and "Hire again". |
 | Issues | The project's issues grouped by status, filtered by its teams. "New issue" opens with the project set. |
 | Context | The rules the project owns, each with who it is for and how it loads; then, for each team, how many of them reach it, with a link to that team's effective context (6.6). In a project with a repository the rules are files in it and "Propose a rule" opens a pull request (CTX-10). In a project without one they are edited here. |
-| Settings | Name and issue key prefix ("keys already written in commits and comments keep working"); where the work lives (repositories, setup, what starts with each workspace; or the project Drive); default pool; budget ("shared by its 3 teams; a team's own budget fits inside it"); approvals ("a project can only be stricter than the organization, and a team only stricter than its project"); visibility ("a team is never visible more widely than its project"); secrets by name; archive. |
+| Settings | Name and issue key prefix ("keys already written in commits and comments keep working"); where the work lives (repositories, setup, what starts with each workspace; or the project Drive); who staffs it, with a link to that team's staffing; default pool; budget ("shared by its 3 teams; a team's own budget fits inside it"); approvals ("a project can only be stricter than the organization, and a team only stricter than its project"); visibility ("a team is never visible more widely than its project"); secrets by name; archive. |
 
-**Adding a project.** Two steps in one dialog. *Project*: where the work lives (a GitHub repository, another git remote, or no repository), name, issue key prefix. *First teams*: the templates as a checklist under the sentence "A project does nothing until a team is hired into it." The button says what happens: "Create Website and hire 2 teams". It creates the project and opens the hire dialog on Setup for the first team chosen. A project can be created with no team; its page then offers the hire.
+**Adding a project.** Three steps in one dialog, because a project does nothing until someone works on it.
+
+1. *Project*: where the work lives (a GitHub repository, another git remote, or no repository), name, issue key prefix.
+2. *Staffing*: "Who works on it". The choices are the organization's templates, a tree first: **Product organization** ("A management team with development and writing teams under it"), **One development team**, **One writing team**, and **No teams yet** ("Hire them yourself, one at a time"). Beside the list, **This hires** shows exactly what the choice creates: the managing team, and under it each kind of team with its range ("1 at the start · up to 3"). For a tree, a three-way switch sets how more teams are hired ("Only I hire", "It proposes", "It hires inside the ranges"), and a sentence says what the choice means: "2 teams now. Management hires the rest when the work needs them, up to the top of each range, without asking. Beyond that it asks you." **Reports to** places the new teams in the tree: under nobody ("it reports to you") or under an existing managing team.
+3. *Setup*: what every team hired now or later will use. The pool they run on, the responsible member ("Runs use this person's accounts, including the teams Management hires later."), the harness for each kind of team, and the project's budget ("Every team's budget, including teams hired on demand, comes from inside it.").
+
+The button says what happens: "Create Website with 2 teams". A project can be created with no team; its page then offers the hire.
 
 **Team header** (on every tab): avatar, the project as a link before the name ("Gremlet / Core team"), status sentence, harness, worker, responsible member; **Pause** and **Move**.
 
@@ -354,15 +390,50 @@ Read state and the three lists are kept on the server per member, so the phone, 
 
 Changes are saved explicitly ("Save", "Discard") and "apply from the team's next run"; a run in progress keeps the roster it started with.
 
-**Hiring** (ORG-1, ORG-2, TEAM-18). A team is always hired into a project. The dialog is opened from a project (its page, its row in the sidebar, the Projects page) and its title says so: "Hire a team into Gremlet". Three steps:
+**Hiring** (ORG-1, ORG-2, TEAM-18). Hiring is putting a template somewhere in the organization: into a project, under a team. The dialog is opened from a project (its page, its row in the sidebar, the By project view), from the chart, or from a template, and its title names the project: "Hire into Gremlet". Three steps:
 
-1. *Template*: the project, changeable, with what it means ("The team works only in this project: in checkouts of gremlet/gremlet, on this project's issues, under its rules."). Then the organization's templates. Each says who is in it and what it does, and shows whether it is built in or the organization's own and how many teams of this project were hired from it ("2 in Gremlet"). Below them: "From a template file" and "Start from scratch".
-2. *Setup*: name; **harness** ("Every agent of the team runs on it."); runs on (a worker or pool, with free slots; the project's default pool is offered); responsible member ("Runs use this person's accounts."); budget. If the responsible member is not signed in to that harness on that worker, a warning says so and links to the sign-in: "The team can be hired now, but it cannot run until you sign in there."
-3. *Review*: the team and its template; the project and where the team will work; the roster with avatars; harness and worker; who pays; the budget and the project budget it sits inside; the rules that come with the template and the project's rules on top; and the button "Hire Core team 2". A line says the team is a copy of the template.
+1. *Template*: the project, changeable, with what it means ("The team works only in this project: in checkouts of gremlet/gremlet, on this project's issues, under its rules."). **Reports to**: nobody ("it reports to you") or a managing team, preset to the team that staffs the project. Then the organization's templates on the left. Each says who is in it, and is marked **Tree** if it hires more than one team; otherwise it shows how many teams of this project came from it ("3 here"), or whether it is built in or the organization's own. On the right, **This hires** shows what the selected template creates before anything is created: one team, or the managing team with each kind of team under it and its range. A sentence under it counts: "2 teams now, in Gremlet, reporting to you. Management may hire the rest on demand, inside these ranges, without asking." Below the list: "From a file" and "From scratch".
+2. *Setup*: name; **harness** ("Every agent of the team runs on it."); runs on (a worker or pool, with free slots; the project's default pool is offered); responsible member ("Runs use this person's accounts."); budget. If the responsible member is not signed in to that harness on that worker, a warning says so and links to the sign-in: "The team can be hired now, but it cannot run until you sign in there." For a tree, the same choices apply to every team hired now and later, and the help under each field says so.
+3. *Review*: the team and its template; the project and where the team will work; the roster with avatars; harness and worker; who pays; the budget and the project budget it sits inside; the rules that come with the template and the project's rules on top; and the button "Hire Core team 3". For a tree the review lists every team that is created now and every range, so nothing is hired that the review did not show. A line says the team is a copy of the template.
 
-A team asking to hire another team is an ask of kind Hire (4.3) with the same review content, and its title names the project: "Hire Docs team into Launch from the Writing template".
+**Staffing** (the owner's decision of 2026-12-01; assumptions in section 17). A managing team can be allowed to hire the teams under it by itself. The setting is the first block of that team's settings, because it is the largest thing the team may do without a person.
 
-**Templates** (ORG-2). A template is a team without a project: a lead, a roster, the rules the team owns, its routines; no secrets and no memory. Templates belong to the organization and are listed in Settings → Team templates: the built-in ones and the organization's own, each with where it is hired ("Core team in Gremlet, Web team in Gremlet"), **Hire**, **Export**, and "Import a template file". A template is made from a team: team Settings → "Save as a template". Hiring makes a copy. A later change to the template does not reach teams already hired from it, and a team's Settings say which template it came from. This is how one kind of team exists in several projects: one template, one team per project, each with its own queue, memory and budget.
+| Part | Behaviour |
+| - | - |
+| Mode | **Only people hire**: the team gives work to the teams it has. **Proposes**: it asks for each team it wants, and nothing is hired until a person approves. **Hires inside the ranges**: it hires without asking up to the top of each range, and asks beyond it. One sentence under the switch says what the chosen mode means. |
+| Ranges | One row per kind of team the managing team has under it, taken from its template: "Development teams · in Gremlet · 3 now · at the top of the range", with two numbers, **standing** and **up to**. Standing teams always exist. Between the two numbers the managing team hires and dismisses as the work needs. |
+| Budget | "Inside each project's budget": a hired team gets its budget from inside its project's. When nothing is left, hiring stops and the managing team asks. |
+| Hired teams run on | The harness, the pool, and whose accounts: "A team hired on demand uses the accounts of the person responsible for Management, so its runs count against that person's limits." |
+| Dismissal | "After a day with no open issue. Only teams hired on demand, and never below the standing number. Their issues, conversations and sessions are kept." |
+
+A change applies from the next issue the managing team takes up, and the toast says so. The project shows the same facts from its side: the line at the top of its Teams tab and "who staffs it" in its settings both link here.
+
+For each issue it takes, the managing team gives the work to a free team under it. If none is free and a range has room, it hires another from the template to work in parallel. The hire is a step in the conversation of the issue that caused it, and the new team's first issue says why the team exists: "Sprocket of Management hired Core team 2 for this issue 12 minutes ago: Core team had two issues queued behind GRM-142, and the staffing range had room for one more development team." The inbox's Updates tab gets one line: "Management hired Core team 2 for GRM-144 · On demand, from the Development template · 3 of 3 development teams under Management". Nothing asks the person.
+
+**Teams hired on demand.** Such a team is an ordinary team: it has a page, a queue, a roster and a budget, and a person can talk to it. Three things mark it.
+
+- A small bolt follows its name in the sidebar, and an **On demand** chip is on its card and on its chart node.
+- Its page opens with a banner: "Hired on demand. Sprocket of Management hired this team 12 minutes ago for GRM-144, inside its staffing range. It is dismissed after a day with no open issue." The banner's button, **Keep this team**, makes it a standing team.
+- When it is dismissed it leaves the sidebar and the chart and moves to **Dismissed** on its project's Teams tab: "Docs team · Writing template. Hired on demand on Thursday, dismissed on Friday after a day with no open issue. It finished GRM-118 and GRM-126; their conversations and sessions are kept." **Hire again** brings it back. Its issues keep their links to it.
+
+**At the limit.** When the managing team wants a team beyond the top of a range, or any team in the Proposes mode, it raises an ask of kind Hire (4.3) to the member responsible for it. The card shows everything that would be created, and nothing is created that the card did not show. It shows all of its facts wherever it appears, also in the phone's inbox, where other cards show their first three:
+
+| Fact | Example |
+| - | - |
+| Title | Hire "Web team 2" into Gremlet as a 4th development team |
+| Why | GRM-138 and GRM-139 wait on Web team; Core team and Core team 2 are busy |
+| Limit | Management has 3 of 3 development teams. You set the range. |
+| Team | Development template: lead, engineering manager, developer, QA |
+| Runs on | Claude Code on atlas, in containers · 4 of 8 slots free |
+| Pays | Mira's Claude Max, as for every team Management hires |
+| Budget | 10 h a week, inside Gremlet's 55 h (31.9 used) |
+| Afterwards | Dismissed after a day with no open issue. The range stays 3. |
+
+**Approve** hires that one team and leaves the range as it is. It needs the second press ("Hire as a 4th team"), because a hire spends a person's limits (4.5). **Deny** sends the managing team back to the teams it has. A typed reply can go with either answer, which is how a person says "not this, but that". While the ask is open the work waits in an existing team's queue, and its status sentence says what it waits for. The same card serves any hire that has to ask, for example in an organization whose approvals set "Hire a team" to "Asks first".
+
+**Templates** (ORG-2). A template is a team without a project: a lead, a roster, the rules the team owns, its routines; no secrets and no memory. A template can also be a **tree**: a managing team's template, and under it other templates taken by reference, each with a range. The range says how many teams of that kind stand from the start and how many the managing team may reach by hiring on demand ("1 at the start · up to 3"). "Product organization" is the built-in tree: a Management team with Development teams (1 to 3) and Writing teams (0 to 1) under it.
+
+Templates belong to the organization and live in Settings → Team templates, which is a browser: the templates on the left (built in, the organization's own, and trees marked **Tree**), the selected one on the right. The right side shows the tree the template hires, exactly as the hire dialog will show it, a paragraph on what the ranges mean, where the template is hired now ("Hired as Management and the 4 teams under it"), and **Hire…**, **Export** and "Import a template file". Picking a template and hiring it is M1. In M1 a tree is one managing team with templates under it, composed from the templates that exist; an editor for deeper trees comes later (section 14), and the browser says so. A template is made from a team: team Settings → "Save as a template". Hiring makes a copy. A later change to the template does not reach teams already hired from it, and a team's Settings say which template it came from. This is how one kind of team exists in several projects: one template, one team per project, each with its own queue, memory and budget.
 
 **Pause and resume** (TEAM-9, GOV-9). Pause a team: "Its run on GRM-142 stops now, after saving the session and the workspace. Nothing new starts until someone resumes the team." Two facts: the queue stays as it is; answers to waiting issues are kept and read after resume. Reversible, so the dialog is short and the toast offers Undo. The paused team's gremlin is asleep everywhere it appears. **Pause project**, on the project page, pauses every team of that project the same way with one Undo. **Pause all teams** (Settings → Security, More on the phone, the palette) lists what stops and what is held and uses the destructive button; while it is in force a banner on every screen says who paused and when, with "Resume all".
 
@@ -434,7 +505,7 @@ The issue's Context pane (6.1) is the same information for one run, frozen at th
 **Usage and budgets** has four blocks:
 
 1. **Tiles** for the period (this week / this month): run time, tokens, runs, cost. Cost carries the badge **Estimate** whenever any of it comes from a subscription: "Subscriptions have no per-token price. This is what the same tokens would cost on the API."
-2. **By project and team**: a row per project with its budget for the period, then its teams: run time, tokens, runs, cost, and the team's budget as a bar with its sentence ("81% of 20 h a week · you were told at 80%").
+2. **By project and team**: a row per project with its budget for the period, then its teams in reporting order: run time, tokens, runs, cost, and the team's budget as a bar with its sentence ("81% of 20 h a week · you were told at 80%").
 3. **Budgets**: every budget as scope, measure, period, bar and state: *Within budget*, *80% reached*, or *Paused N issues* with **Raise**. "New budget" asks for exactly those four things (GOV-1). Budgets nest: a team's budget fits inside its project's, and a project's inside the organization's; reaching any of them pauses that scope.
 4. **Your accounts**: each account with its limit as last seen and a link to the order and fallback settings. A footnote keeps the figures honest: "Limits are what the harness last reported. An account used outside Gremlet moves without Gremlet seeing it."
 
@@ -459,7 +530,7 @@ Two groups, so that nobody has to wonder whether a switch is theirs or everybody
 | Section | Holds |
 | - | - |
 | Members | People, roles, what each is responsible for; invite by link ("works once and lasts 7 days"). |
-| Team templates | The organization's templates: built in and its own, where each is hired, Hire, Export, Import (6.4). |
+| Team templates | A browser of the organization's templates, single teams and trees: what each hires, where it is hired, Hire, Export, Import (6.4). |
 | Approvals | The gated actions (merge, publish or deploy, send a message outside, delete what cannot be restored, hire a team, spend above a budget), each set to Allowed, Asks first or Never; a team or a project can only be stricter. Two rows are locked with the reason: changing a rule or a skill always asks, "an agent never widens its own powers without a person". |
 | Rules | Organization rules and the list of disciplines. |
 | Git and connections | The GitHub App with a **Test** button that reports which step worked; the plain git remote as the always-available fallback. |
@@ -469,18 +540,17 @@ Every setting that changes what an agent may do says when it takes effect (now, 
 
 ### 6.9 From an empty instance to a working team
 
-The first screen after creating the admin account is the normal shell with an empty sidebar ("No projects yet") and one page: **"Nobody home yet. Six steps from an empty instance to a team that works while you do something else. About ten minutes."**
+The first screen after creating the admin account is the normal shell with an empty sidebar ("No projects yet") and one page: **"Nobody home yet. Five steps from an empty instance to teams that work while you do something else. About ten minutes."**
 
 | Step | What it opens | Done when |
 | - | - | - |
 | 1. Create your organization | (done by the setup wizard, INS-2) | Always done on arrival |
 | 2. Add a worker | The pairing dialog; in the desktop app the first choice is "This computer" | A worker is online |
 | 3. Sign in a harness | The sign-in dialog on that worker | One account works there |
-| 4. Add a project | Repository (GitHub App or a plain remote) or "just a folder for documents". Required: teams are hired into a project, so there is always at least one. The sidebar then shows the project with "No teams yet" under it. | A project exists |
-| 5. Hire a team into it | The hire dialog for that project, with the worker and account from steps 2 and 3 preselected | A team exists |
-| 6. Give the team its first issue | New issue, addressed to that team | The first run starts |
+| 4. Add a project and pick its staffing | The Add a project dialog (6.4). Where the work lives: a repository (GitHub App or a plain remote) or "just a folder for documents". Then who works on it: a managing team with teams under it, or one team, from a template, with the worker and account from steps 2 and 3 preselected. Required: teams are hired into a project, so there is always at least one. | A project exists and has a team |
+| 5. Give it its first issue | New issue in that project. "One sentence is enough. A managing team gives it to a free team, or hires one." | The first run starts |
 
-Only the current step has a button; done steps are ticked and later ones are dimmed, so there is one obvious thing to do. Each step can also be done from its normal place and the checklist notices. After step 6 the page says "That is everything. Your team is working. You will hear from it when it needs a decision." and links to the inbox; the checklist then disappears from the sidebar. Below the list, one line for people who prefer to ask: "You can also set all of this up by asking: connect any MCP client to this instance and say what you want."
+Only the current step has a button; done steps are ticked and later ones are dimmed, so there is one obvious thing to do. Each step can also be done from its normal place and the checklist notices. After step 5 the page says "That is everything. Your team is working. You will hear from it when it needs a decision." and links to the inbox; the checklist then disappears from the sidebar. Below the list, one line for people who prefer to ask: "You can also set all of this up by asking: connect any MCP client to this instance and say what you want."
 
 A person invited to an existing organization skips to a shorter list: sign in a harness on a worker they may use, then "Say hello to a team".
 
@@ -492,7 +562,7 @@ One model on web and desktop. Shortcuts never fire while a text field has focus,
 | - | - |
 | `⌘K` | Command palette |
 | `C` | New issue |
-| `G` then `I` / `S` / `P` / `W` / `U` / `,` | Go to Inbox / Issues / Projects / Workers / Usage / Settings |
+| `G` then `I` / `S` / `O` / `P` / `W` / `U` / `,` | Go to Inbox / Issues / Organization / Projects / Workers / Usage / Settings |
 | `/` | Focus the composer |
 | `⏎` · `⇧⏎` | Send (steer while a run works) · new line |
 | `⌘⇧⏎` | Send as an interrupt |
@@ -624,6 +694,7 @@ The phone is for deciding, following and saying one sentence. It is the same web
 - **Following a run.** The issue is one column: conversation, status line, composer. Work blocks are collapsed by default on a phone and tool lines truncate in the middle of paths. The pane button opens Overview, Session, Changes and Context as a sheet.
 - **Saying something.** The composer keeps the team chip and the send button; model, effort and worker move into the sheet. The delivery menu is the same. Dictation uses the keyboard's own microphone in M1.
 - **Giving work.** New issue is a sheet with the text box first and the keyboard up; team chips scroll sideways.
+- **The organization** is the chart as an indented outline: a managing team, then the teams under it behind a fold that says how many there are. The switch above it shows the same teams by project.
 - **Everything else** is reachable and readable: teams, roster, context, workers, usage, settings. Long forms (the rule editor, hiring) work but are not optimised; they are single-column versions of the desktop dialogs.
 - **Offline.** The last state stays readable with the banner of 4.6; a message written offline waits in the pending strip.
 
@@ -638,7 +709,9 @@ These are not M1, and the layout already has a place for each, so adding them mo
 | Run panel: processes, previews, terminal (RUN-12), inline diff comments (RUN-13) | New tabs of the context pane; Changes gains a comment gutter. |
 | Team digest and the organization digest (TEAM-12) | The top of the team's Chat tab and of the inbox. |
 | Pins, folders, bulk actions, saved views (ISS-2 P1) | The filter row of Issues; pinned issues above the Teams section of the sidebar. |
-| Org chart, goals, routines, Drive (WEB-3) | New entries in the sidebar's first group and new tabs on a team. |
+| Goals, routines, Drive (WEB-3) | New entries in the sidebar's first group and new tabs on a team. |
+| An editor for template trees | Settings → Team templates: the tree on the right becomes editable in place. Add a branch from an existing template, set its range, nest a tree under a tree. M1 only picks and hires. |
+| Pan and zoom on the chart, moving a team by dragging | The chart's own canvas. M1 folds branches and falls back to the outline. |
 | Per-event wake policy (RUN-2 P1) | A table in team settings, with the personal override under You. |
 | Plugins (section 8.20 of the PRD) | Settings → Plugins for the organization, a Plugins block on project and team settings. The **install review** is a dialog with the anatomy of the hire review: what the plugin adds (its skills, its MCP servers and the commands they start, the environment variables and headers they set, the endpoints they reach), a field for each credential the installer has to bind to a secret or to the connection's own sign-in, what was ignored and why, the D34 statement in the words for this kind of worker, and the button "Install for Core team". An update that adds a server, an environment variable or header, a credential binding or an endpoint arrives as an Approval ask with the difference. The effective context names the plugin and its pinned version as a rule's source. |
 | Sharing a personal worker (WRK-20 P1) | The worker page's "Who may run here", with the owner's approve / deny / always allow as an ask. |
@@ -665,7 +738,7 @@ Calls made in this document that are not dictated by the PRD. Each can be revers
 | 13 | Accounts and limits live under "You", and appear read-only wherever they affect work. | They are personal (AGT-17); showing them in place stops surprises. |
 | 14 | Limits and worker figures always carry when they were last seen. | The platform observes them; it does not own them. |
 | 15 | Cost on a subscription is labelled Estimate everywhere, including in budgets. | It is not money spent. |
-| 16 | Onboarding is a six-step checklist in the normal shell, not a wizard that hides the app. | Each step is a real screen the person will use again. |
+| 16 | Onboarding is a five-step checklist in the normal shell, not a wizard that hides the app. | Each step is a real screen the person will use again. |
 | 17 | Reasoning summaries are one line ("thought for 8s") and open on demand. | They are long, and rarely what the reader came for. |
 | 18 | Quiet hours for push. | Asks at night are the cost of running agents; the person should set the price. |
 | 19 | Roster, rule and setting changes apply from the next run, and the interface says so each time. | A run should not change its instructions in the middle. |
@@ -674,7 +747,14 @@ Calls made in this document that are not dictated by the PRD. Each can be revers
 | 22 | A team's address is `/team/<id>`, not nested under its project. | Links in comments and notifications should not depend on a project's key prefix. |
 | 23 | Hiring copies a template. A template change does not reach the teams hired from it. | A working team should not change because someone edited a library entry. |
 | 24 | Budgets, approvals and visibility nest: organization, project, team. Each level can only be smaller or stricter than the one above. | With teams inside projects the three scopes form one chain, which the interface can state in a sentence. |
-| 25 | A project cannot be skipped in the first-run checklist, and "Add a project" offers the first teams in the same dialog. | A team cannot work without a project, and a project does nothing without a team. |
+| 25 | A project cannot be skipped in the first-run checklist, and "Add a project" picks its staffing in the same dialog. | A team cannot work without a project, and a project does nothing without a team. |
+| 26 | The organization chart is the primary map, and the sidebar stays a list of projects with their teams in reporting order. | The chart answers "who answers to whom" and is looked at now and then. The sidebar answers "what is happening in my work" all day, and work is by project. |
+| 27 | A chart node shows what the team is doing: its status sentence, current issue, roster and project. A branch folds into a count of teams, asks and open issues. | A chart of names is read once. A chart of work is worth opening, and folding keeps a large organization on one screen. |
+| 28 | Staffing is set on the managing team: a mode and a range per kind of team under it. The project's budget is the ceiling in money. | The grant is the managing team's, and one managing team can staff several projects. A second number of teams on the project would be a second place to keep the same limit. |
+| 29 | A team hired on demand is an ordinary team with a mark, a banner that says who hired it and why, and "Keep this team". Dismissed teams stay listed on their project with "Hire again". | Teams that appear and vanish by themselves need a visible reason and a record, or the list stops being trusted. |
+| 30 | At the top of a range the managing team raises one ask per team. Approving hires that team and does not move the range. | Raising a limit is a different decision from making one exception, and it has its own place (Staffing). |
+| 31 | One dialog hires a team and a tree. Its right side always shows what will be created before anything is. The same picture is in the template browser and in "Add a project". | A person should never learn what a template contains by hiring it. |
+| 32 | In M1 a template tree is one managing team with templates under it, composed by reference. Hiring a tree is in M1; editing deeper trees is not. | Picking and hiring is what a new organization needs on day one. |
 
 ## 16. Open product questions
 
@@ -685,7 +765,7 @@ Places where the design needed something the PRD (v1.3) does not say, or says di
 | 1 | Which visual direction? | 7.1 leaves the identity open. | Three directions in [directions.md](directions.md); A is recommended. |
 | 2 | Is there an assistant called Gremlet? | 7.1: "The default assistant a new user first talks to is called Gremlet." | Before a worker and an account exist nothing can answer, so first run is a checklist. Either the first Management team's lead is named Gremlet by default, or the sentence in 7.1 goes. |
 | 3 | Can a team's harness be changed after hiring? | D50 says rules and memory "survive a change of harness"; no requirement describes the change. | Not offered in M1. If wanted: allowed while the team has no active run, with open issues continuing in new sessions seeded from their conversations (as D32), stated in the dialog. |
-| 4 | Where does a company-wide team live? | The owner decided on 2026-12-01 that a team belongs to one project. The PRD (v1.3) still describes teams beside projects: TEAM-1 gives a team a "default project". | Every project hires its own management team from the template. A team that serves the whole company lives in a project of its own with no repository (NCW-1). |
+| 4 | Where does a company-wide team live? | The owner decided on 2026-12-01 that a team belongs to one project. The PRD (v1.3) still describes teams beside projects: TEAM-1 gives a team a "default project". | Teams form a tree, and a team works in its parent's project unless it has its own. So a company-wide managing team lives in a project of its own with no repository (NCW-1) and sits above the teams of the other projects. A small organization can keep its managing team in its one project, as the sample data does. |
 | 5 | Should a budget in currency pause work when the cost is an estimate? | GOV-1 allows currency "where cost is reported"; a subscription reports none. | Yes, labelled "Estimated cost"; or make estimated-cost budgets alert-only. |
 | 6 | Waiting on others, and Updates. | NTF-1 defines the inbox as what needs the member. | Two more tabs built on the same read state; Updates covers issues the member is responsible for until following (P1) exists. |
 | 7 | Nudge. | Not in the PRD. | A button on an ask that waits on another member; it mentions them, once per hour at most. |
@@ -699,3 +779,31 @@ Places where the design needed something the PRD (v1.3) does not say, or says di
 | 15 | Can a team be moved to another project? | Not in the PRD. | Not offered. Save the team as a template and hire it there; its memory does not travel (ORG-2). |
 | 16 | Should a template change be offered to the teams hired from it? | ORG-2 describes export and import, not a link between a template and its teams. | No link in M1: hiring is a copy. Later, an ask on each team that shows the difference. |
 | 17 | When an issue moves to another project, does its key change? | ISS-1: the key is the project prefix and a number, and keeps working after the issue is archived. | It gets a new key, and the old one keeps resolving. Not drawn. |
+
+## 17. Assumptions about staffing and the team tree
+
+On 2026-12-01 the owner decided that a managing team may hire teams by itself within a limit, and that teams and templates are hierarchical. The PRD is being brought in line. The decisions leave the points below open, and the design had to assume something to draw a screen. None of these is decided. Each row says what was assumed and where it shows, so that it can be changed in one place.
+
+| # | The decisions do not say | The design assumes | Where it shows |
+| - | - | - | - |
+| 1 | Where the limit on the number of teams is set: on the project, or on each branch of the tree. | On the managing team, as a range per kind of team under it (standing, and up to). Each range names the project its teams are hired into. There is no separate "most teams" number on the project. | Team settings → Staffing; the line on the project's Teams tab |
+| 2 | What the ceiling in money is. | The project's budget. A hired team's budget comes from inside it; when it does not fit, the hire becomes an ask. No separate staffing budget. | Staffing → Budget; the ask's Budget line |
+| 3 | Whether the hiring mode belongs to the project or to the managing team. | To the managing team. A managing team that staffs two projects has one mode. | Staffing → Mode; Add a project → Staffing |
+| 4 | Whose accounts a team hired on demand runs on. | Those of the member responsible for the managing team, who also becomes responsible for the hired team. On-demand hiring therefore spends that person's limits, and the setting says so. | Staffing → Hired teams run on; the ask's Pays line |
+| 5 | Which worker such a team runs on, and what happens when none is free. | The project's default pool unless staffing names another. If no slot is free, or the responsible member is not signed in there, the hire becomes an ask instead of failing. | Staffing; the ask's Runs on line |
+| 6 | When a team hired on demand is dismissed, and what is kept. | After a set time with no open issue (a day by default), never below the standing number. Its issues, conversations, sessions and memory are kept, and "Hire again" restores the team with them. | Staffing → Dismissal; the banner; Dismissed on the project |
+| 7 | Whether a person can keep a team that was hired on demand. | Yes: "Keep this team" makes it a standing team and raises the standing number by one. | The banner on the team page |
+| 8 | What approving an ask at the limit does to the limit. | Nothing. It hires that one team. The range is changed only in Staffing. | The ask's Limit and Afterwards lines |
+| 9 | Who receives the ask. | The member responsible for the managing team. Others see it disabled with the reason, as any ask. | Inbox |
+| 10 | What the Proposes mode asks for. | Every hire, with the same card, also inside the range. | Staffing → Mode |
+| 11 | Who is at the top of the tree. | People. A team with no team above it reports to the member responsible for it, and the chart draws that member above it. | The chart |
+| 12 | How a team gets its project in a tree. | It has a project of its own or works in its parent's. A top team has its own. A range can name another project than the managing team's (Writing teams of Management are hired into Launch). | The chart's project chip and "in Gremlet"; Staffing ranges |
+| 13 | What a managing team may hire. | Only the kinds of team its ranges name, and only under itself. A person can hire any template anywhere. | Staffing; the hire dialog's Reports to |
+| 14 | Whether the team a person reports a new team to can be changed later. | Shown in the team's settings; changing it after hiring is not drawn. | Team settings → Reports to |
+| 15 | How deep a template tree is, and how it is edited. | Any depth in the data, by reference. The M1 interface shows a tree and hires it; composing is limited to one managing team with templates under it, and an editor for deeper trees comes later. | Settings → Team templates |
+| 16 | What hiring a tree creates at once. | The managing team and the standing number of each kind under it, all in the chosen project, with the mode chosen in the dialog. The rest are hired on demand. | Hire and Add a project → This hires |
+| 17 | What a team hired on demand is called. | The name of the kind with the next number ("Core team 2"); a person can rename it. | Sidebar, chart |
+| 18 | Whether an ask to hire has a third answer besides Approve and Deny. | No. A typed reply with either answer says what to change, and the managing team may ask again. A hire that waits as a draft a person can edit is not designed. | The ask card |
+| 19 | Whether the sidebar should follow the tree instead of projects. | It stays by project, with teams in reporting order inside each project. | Sidebar; decision 26 in section 15 |
+
+Two earlier calls of this document interact with the new decisions and are repeated here so that they are judged together: an issue keeps its project as its own field (decision 21), and a managing team needs no project of its own unless it stands above several projects (question 4 in section 16).

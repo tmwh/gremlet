@@ -13,7 +13,11 @@ var DATA = {
   },
   teams: {
     mgmt: {
-      id: "mgmt", project: "GRM", template: "Management", name: "Management", purpose: "Plans the work, breaks it into issues, and reviews what comes back.",
+      id: "mgmt", project: "GRM", parent: null, template: "Product organization", name: "Management",
+      // Staffing: Management gives each issue to a free team of its subtree, or hires another from a template, inside ranges a person set.
+      staffing: { mode: "auto", runAs: "Claude Code · pool servers · Mira's accounts", idle: "a day", ranges: [
+        { tpl: "dev", name: "Development", project: "GRM", min: 2, max: 3, now: 3 },
+        { tpl: "writing", name: "Writing", project: "LCH", min: 1, max: 2, now: 1 }] }, purpose: "Plans the work, breaks it into issues, and reviews what comes back.",
       harness: "Claude Code", harnessVersion: "2.1.332", disciplines: ["management"], lead: "Sprocket", worker: "atlas",
       responsible: "mira", reportsTo: "Mira Kovač", state: "waiting", line: "Waiting on Core team · GRM-142", issue: "GRM-120", ago: "6m",
       roster: [
@@ -26,7 +30,7 @@ var DATA = {
       account: { owner: "mira", label: "Claude Max", kind: "subscription", window: "5-hour window", used: 38, resets: "16:40", seen: "14:02" },
     },
     core: {
-      id: "core", project: "GRM", template: "Development", name: "Core team", purpose: "Builds the platform and the worker in Rust.",
+      id: "core", project: "GRM", parent: "mgmt", template: "Development", name: "Core team", purpose: "Builds the platform and the worker in Rust.",
       harness: "oh-my-pi", harnessVersion: "0.74.2", disciplines: ["engineering"], lead: "Rivet", worker: "mira-mbp",
       responsible: "mira", reportsTo: "Management", state: "working", line: "Fizz is running tests", issue: "GRM-142", ago: "4m",
       roster: [
@@ -39,7 +43,7 @@ var DATA = {
       account: { owner: "mira", label: "Claude Max", kind: "subscription", risk: true, window: "5-hour window", used: 62, resets: "16:40", seen: "14:05" },
     },
     web: {
-      id: "web", project: "GRM", template: "Development", name: "Web team", purpose: "Builds the web app, the PWA, and the desktop shell.",
+      id: "web", project: "GRM", parent: "mgmt", template: "Development", name: "Web team", purpose: "Builds the web app, the PWA, and the desktop shell.",
       harness: "Codex CLI", harnessVersion: "0.98.0", disciplines: ["engineering", "design"], lead: "Cog", worker: "tomas-mbp",
       responsible: "tomas", reportsTo: "Management", state: "limit", line: "Waiting on a limit · resets 14:20", issue: "GRM-138", ago: "22m",
       roster: [
@@ -50,10 +54,24 @@ var DATA = {
       budget: { label: "Run time this week", used: 9.2, limit: 20, unit: "h" },
       account: { owner: "tomas", label: "ChatGPT Pro", kind: "subscription", window: "5-hour window", used: 100, resets: "14:20", seen: "13:44" },
     },
+    core2: {
+      id: "core2", project: "GRM", parent: "mgmt", template: "Development", name: "Core team 2", purpose: "A second development team, hired by Management to work in parallel.",
+      onDemand: { by: "Sprocket", byTeam: "mgmt", forIssue: "GRM-144", ago: "12 minutes ago" },
+      harness: "Claude Code", harnessVersion: "2.1.332", disciplines: ["engineering"], lead: "Latch", worker: "atlas",
+      responsible: "mira", reportsTo: "Management", state: "working", line: "Wick is reading the code", issue: "GRM-144", ago: "2m",
+      roster: [
+        { handle: "lead", name: "Latch", role: "Team lead", model: "Opus 5.5", effort: "high", tags: ["engineering"] },
+        { handle: "eng-manager", name: "Shim", role: "Engineering manager", model: "Opus 5.5", effort: "medium", tags: ["engineering", "management"] },
+        { handle: "developer", name: "Wick", role: "Developer", model: "Sonnet 5.5", effort: "high", tags: ["engineering"] },
+        { handle: "qa", name: "Ember", role: "QA", model: "Sonnet 5.5", effort: "medium", tags: ["qa"] },
+      ],
+      budget: { label: "Run time this week", used: 0.2, limit: 10, unit: "h" },
+      account: { owner: "mira", label: "Claude Max", kind: "subscription", window: "5-hour window", used: 38, resets: "16:40", seen: "14:02" },
+    },
     launch: {
-      id: "launch", project: "LCH", template: "Writing", name: "Launch team", purpose: "Writes the launch post, the pricing page, and the announcement.",
+      id: "launch", project: "LCH", ownProject: true, parent: "mgmt", template: "Writing", name: "Launch team", purpose: "Writes the launch post, the pricing page, and the announcement.",
       harness: "Claude Code", harnessVersion: "2.1.332", disciplines: ["writing"], lead: "Quill", worker: "atlas",
-      responsible: "mira", reportsTo: "Mira Kovač", state: "needs", line: "Needs you · LCH-12", issue: "LCH-12", ago: "1h",
+      responsible: "mira", reportsTo: "Management", state: "needs", line: "Needs you · LCH-12", issue: "LCH-12", ago: "1h",
       roster: [
         { handle: "lead", name: "Quill", role: "Team lead", model: "Opus 5.5", effort: "high", tags: ["writing"] },
         { handle: "writer", name: "Blot", role: "Writer", model: "Sonnet 5.5", effort: "high", tags: ["writing"] },
@@ -72,8 +90,9 @@ var DATA = {
       harnesses: [{ name: "Claude Code", version: "2.1.332", accounts: [{ owner: "mira", label: "Claude Max", state: "signed in" }, { owner: "tomas", label: "Anthropic API key", state: "API key" }] }, { name: "Codex CLI", version: "0.98.0", accounts: [{ owner: "tomas", label: "ChatGPT Pro", state: "needs sign-in" }] }, { name: "oh-my-pi", version: "0.74.2", accounts: [] }] },
   },
   projects: {
-    GRM: { key: "GRM", name: "Gremlet", purpose: "The platform, the worker, and the clients.", repo: "gremlet/gremlet", pool: "laptops", open: 14, budget: "31.7 of 55 h" },
-    LCH: { key: "LCH", name: "Launch", purpose: "Everything written for the launch. No repository: its files live in the project Drive.", repo: null, pool: "servers", open: 5, budget: "2.1 of 6 h" },
+    GRM: { key: "GRM", name: "Gremlet", purpose: "The platform, the worker, and the clients.", repo: "gremlet/gremlet", pool: "laptops", open: 14, budget: "31.9 of 55 h", staffedBy: "mgmt",
+      dismissed: [{ name: "Docs team", lead: "Inkwell", template: "Writing", hired: "Thursday", when: "Friday", did: "GRM-118 and GRM-126" }] },
+    LCH: { key: "LCH", name: "Launch", purpose: "Everything written for the launch. No repository: its files live in the project Drive.", repo: null, pool: "servers", open: 5, budget: "2.1 of 6 h", staffedBy: "mgmt" },
   },
   issues: [
     { key: "GRM-142", title: "Worker pairing by short-lived code", status: "working", statusLabel: "In progress", team: "core", project: "GRM", priority: "High", labels: ["feature", "worker"], parent: "GRM-120", by: "Sprocket", updated: "now", run: "Run 3 live · Fizz is running tests" },
@@ -83,7 +102,7 @@ var DATA = {
     { key: "GRM-139", title: "Restore a Codex session after a move", status: "failed", statusLabel: "Blocked", team: "web", project: "GRM", priority: "Urgent", labels: ["bug"], by: "tomas", updated: "48m", run: "Run failed · harness exited with code 1" },
     { key: "GRM-141", title: "Budget bar on the team page", status: "review", statusLabel: "In review", team: "web", project: "GRM", priority: "Medium", labels: ["feature"], by: "Sprocket", updated: "1h", run: "Waiting on review of gremlet#30" },
     { key: "LCH-12", title: "Launch post: why a company of gremlins", status: "needs", statusLabel: "Needs you", team: "launch", project: "LCH", priority: "Medium", labels: ["writing"], by: "mira", updated: "1h", run: "Needs you · review the draft" },
-    { key: "GRM-144", title: "Sign-in terminal closes when the harness exits", status: "queued", statusLabel: "Todo", team: "core", project: "GRM", priority: "Medium", labels: ["feature"], by: "Sprocket", updated: "2h", run: "3rd in Core team's queue" },
+    { key: "GRM-144", title: "Sign-in terminal closes when the harness exits", status: "working", statusLabel: "In progress", team: "core2", project: "GRM", priority: "Medium", labels: ["feature"], by: "Sprocket", updated: "2m", run: "Run 1 live · Wick is reading the code" },
     { key: "GRM-137", title: "Change feed over server-sent events", status: "done", statusLabel: "Done", team: "core", project: "GRM", priority: "High", labels: ["feature"], by: "Sprocket", updated: "3h", run: "Finished · gremlet#28 merged" },
     { key: "LCH-9", title: "Pricing page copy for the hosted waitlist, three variants with a short and a long headline each", status: "backlog", statusLabel: "Backlog", team: null, project: "LCH", priority: "Low", labels: ["writing"], by: "wen", updated: "1d", run: "Not assigned" },
     { key: "GRM-131", title: "Team memory: list, read, write, delete", status: "done", statusLabel: "Done", team: "core", project: "GRM", priority: "Medium", labels: ["feature", "context"], by: "Sprocket", updated: "1d", run: "Finished · gremlet#24 merged" },
@@ -92,8 +111,8 @@ var DATA = {
   inbox: [
     { id: "n1", kind: "approval", risk: "irreversible", team: "core", verb: "asks to merge", title: "Merge gremlet#31 into master", issue: "GRM-142", ago: "2m",
       facts: [["Change", "+412 −38 in 9 files"], ["Checks", "5 of 5 passed"], ["Reviewed by", "Management · approved"]], confirm: "Merge into master" },
-    { id: "n2", kind: "question", team: "mgmt", verb: "asks", title: "Which pool should the second development team run on?", issue: "GRM-120", ago: "14m",
-      options: [["Servers", "atlas · containers · 5 of 8 slots free"], ["Laptops", "tomas-mbp · worktree · only while it is awake"], ["Decide later", "The hire waits"]] },
+    { id: "n2", kind: "question", team: "mgmt", verb: "asks", title: "Which pool should the teams I hire on demand run on?", issue: "GRM-120", ago: "11m",
+      options: [["Servers", "atlas · containers · 4 of 8 slots free"], ["Laptops", "tomas-mbp · worktree · only while it is awake"], ["Ask me each time", "Every on-demand hire waits for your answer"]] },
     { id: "n3", kind: "review", team: "launch", verb: "submitted for review", title: "Launch post, second draft", issue: "LCH-12", ago: "1h",
       facts: [["Document", "launch/post.md · 1,240 words"], ["Changed", "Opening rewritten, pricing removed"]] },
     { id: "n4", kind: "limit", team: "core", verb: "will wait at", title: "Your Claude Max limit is at 62% with 2h 34m to reset", issue: "GRM-142", ago: "now", fyi: true },
@@ -101,23 +120,36 @@ var DATA = {
       facts: [["Why", "A subscription login exists only on the worker where you signed in"]] },
     { id: "n6", kind: "failed", team: "web", verb: "run failed on", title: "Restore a Codex session after a move", issue: "GRM-139", ago: "48m", who: "tomas",
       facts: [["Error", "Codex CLI exited with code 1 after 14s"], ["Tried", "2 of 2 attempts"]] },
-    { id: "n7", kind: "hire", risk: "external", team: "launch", verb: "asks to hire", title: "Hire “Docs team” into Launch from the Writing template", issue: "LCH-12", ago: "3h",
-      facts: [["Harness", "Claude Code on atlas"], ["Budget", "6 h of run time a week"], ["Pays", "Mira's Claude Max"]], confirm: "Hire Docs team" },
+    { id: "n7", kind: "hire", risk: "external", team: "mgmt", verb: "asks to hire past the limit", title: "Hire “Web team 2” into Gremlet as a 4th development team", issue: "GRM-120", ago: "3h",
+      facts: [["Why", "GRM-138 and GRM-139 wait on Web team; Core team and Core team 2 are busy"], ["Limit", "Management has 3 of 3 development teams. You set the range."], ["Team", "Development template: lead, engineering manager, developer, QA"], ["Runs on", "Claude Code on atlas, in containers · 4 of 8 slots free"], ["Pays", "Mira's Claude Max, as for every team Management hires"], ["Budget", "10 h a week, inside Gremlet's 55 h (31.9 used)"], ["Afterwards", "Dismissed after a day with no open issue. The range stays 3."]], confirm: "Hire as a 4th team" },
   ],
   updates: [
+    { id: "u0", team: "mgmt", text: "hired Core team 2 for GRM-144", sub: "On demand, from the Development template · 3 of 3 development teams under Management", ago: "12m" },
     { id: "u1", team: "core", text: "finished GRM-137", sub: "gremlet#28 merged by Tomás", ago: "3h" },
     { id: "u2", team: "web", text: "mentioned you on GRM-141", sub: "“Mira, the bar turns amber at 80%. Is that the threshold you meant?”", ago: "1h" },
     { id: "u3", team: "mgmt", text: "created 3 issues under GRM-120", sub: "GRM-142, GRM-143, GRM-144 for Core team", ago: "5h" },
   ],
 };
-// Templates belong to the organization; a team is hired from one into a project.
+// Templates belong to the organization. A template is one team, or a tree: a team with child templates taken by
+// reference, each with a range (how many stand from the start, how many the managing team may hire on demand).
 DATA.templates = [
+  { id: "org", name: "Product organization", builtin: true, lead: "Sprocket", roles: "A management team with development and writing teams under it", desc: "Management gives work to its teams and hires more of them on demand, inside the ranges.", root: "mgmt", children: [{ tpl: "dev", min: 1, max: 3 }, { tpl: "writing", min: 0, max: 1 }] },
   { id: "mgmt", name: "Management", builtin: true, lead: "Sprocket", roles: "Lead, CEO, CTO, COO", desc: "Breaks goals into issues for the project's other teams and reviews what comes back." },
   { id: "dev", name: "Development", builtin: true, lead: "Rivet", roles: "Lead, engineering manager, developer, QA", desc: "Works in a checkout of the project's repository and opens pull requests." },
   { id: "writing", name: "Writing", builtin: false, lead: "Quill", roles: "Lead, writer, editor", desc: "Drafts, edits, and checks documents. Saved from Launch team by Mira." },
 ];
+function template(id) { return DATA.templates.filter(function (x) { return x.id === id; })[0]; }
 function team(id) { return DATA.teams[id]; }
+function kids(id) { return Object.keys(DATA.teams).filter(function (k) { return DATA.teams[k].parent === id; }); }
+function orgRoots() { return Object.keys(DATA.teams).filter(function (k) { return !DATA.teams[k].parent; }); }
+// A project's teams in reporting order: each team is followed by the teams of the same project that report to it.
+function projectTree(key) {
+  var ids = projectTeams(key), out = [];
+  var walk = function (id, depth) { out.push([id, depth]); kids(id).filter(function (k) { return ids.indexOf(k) >= 0; }).forEach(function (k) { walk(k, depth + 1); }); };
+  ids.filter(function (id) { var p = DATA.teams[id].parent; return !p || ids.indexOf(p) < 0; }).forEach(function (id) { walk(id, 0); });
+  return out;
+}
 function projectTeams(key) { return Object.keys(DATA.teams).filter(function (id) { return DATA.teams[id].project === key; }); }
-function templateUses(name) { return Object.keys(DATA.teams).filter(function (id) { return DATA.teams[id].template === name; }); }
+function templateUses(name) { return Object.keys(DATA.teams).filter(function (id) { return DATA.teams[id].template === name || (name === "Management" && DATA.teams[id].template === "Product organization"); }); }
 function person(id) { return DATA.people[id]; }
 function issueByKey(key) { return DATA.issues.filter(function (i) { return i.key === key; })[0]; }

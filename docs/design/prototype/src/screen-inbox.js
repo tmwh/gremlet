@@ -20,7 +20,7 @@ function InboxRow(n, phone) {
     }
   }
   if (n.who) acts = '<span class="row muted" style="font-size:12.5px">' + personAv(n.who, 18) + "Waiting on " + esc(person(n.who).name.split(" ")[0]) + '</span><span class="grow"></span><button class="btn btn-ghost btn-sm"' + act("toast", "Nudge sent to " + person(n.who).name.split(" ")[0]) + ">" + icon("bell", "sm") + "Nudge</button>";
-  var facts = n.facts && (phone || n.who) ? '<dl class="facts" style="margin-top:8px">' + n.facts.slice(0, 3).map(function (f) { return "<dt>" + esc(f[0]) + "</dt><dd>" + esc(f[1]) + "</dd>"; }).join("") + "</dl>" : "";
+  var facts = n.facts && (phone || n.who) ? '<dl class="facts" style="margin-top:8px">' + (n.kind === "hire" ? n.facts : n.facts.slice(0, 3)).map(function (f) { return "<dt>" + esc(f[0]) + "</dt><dd>" + esc(f[1]) + "</dd>"; }).join("") + "</dl>" : "";
   return '<div class="irow' + (done ? " is-done" : "") + '" role="listitem"' + (sel ? ' aria-current="true"' : "") + act("inbox-sel", n.id) + ">" +
     teamAv(n.team, phone ? 32 : 28) +
     '<div class="col"><span class="verb trunc">' + esc(t.name) + " " + esc(n.verb) + '</span><h3>' + esc(n.title) + "</h3>" +
@@ -35,9 +35,9 @@ function InboxDetail() {
   var lead = t.lead;
   var say = {
     n1: "Expiry, single use, and case-insensitive codes are in, with 14 tests. All five checks pass on <code>9c41e7a</code>, and Management approved the change. Merging is yours to approve.",
-    n2: "Core team is at 80% of its weekly run time, and GRM-143 and GRM-144 are still queued. I want to hire a second development team from the same template. It needs a pool to run on.",
+    n2: "Core team is at 80% of its weekly run time and two issues were queued behind GRM-142, so I hired Core team 2 for GRM-144. It runs on atlas for now. Where should the teams I hire on demand run from here on?",
     n3: "Second draft is in. I rewrote the opening around one person running a company of gremlins, and took pricing out until the hosted plan is decided.",
-    n7: "The launch needs an install guide and a short user guide by Friday, and nobody on the roster writes documentation. A writing team on Claude Code can share atlas with us.",
+    n7: "Two of Web team's issues are stuck: GRM-138 waits on a limit until 14:20 and GRM-139 is blocked. Core team and Core team 2 are both busy. A second web team could take them today. That would be a 4th development team, one more than my range, so I am asking instead of hiring.",
   }[n.id] || "";
   return '<section class="convo" aria-label="Selected item"><header class="vh"><span class="key">' + n.issue + '</span><h1 class="trunc">' + esc(i ? i.title : "") + '</h1><span class="grow"></span><a class="btn btn-outline btn-sm" href="' + href("issue/" + n.issue) + '">Open issue ' + kbd("⏎") + "</a></header>" +
     '<div class="stream"><div class="stream-in">' +

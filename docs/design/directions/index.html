@@ -244,7 +244,7 @@ button.chip:hover { background: color-mix(in oklab, var(--secondary) 80%, var(--
 .tab[aria-selected="true"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; background: var(--foreground); border-radius: 2px 2px 0 0; }
 .count { font-size: 11px; font-weight: 600; color: var(--faint-foreground); font-variant-numeric: tabular-nums; }
 .seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: 7px; background: var(--secondary); }
-.seg button { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 5px; font-weight: 500; font-size: 12px; color: var(--muted-foreground); }
+.seg button { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; height: 24px; padding: 0 9px; border-radius: 5px; font-weight: 500; font-size: 12px; color: var(--muted-foreground); }
 .seg button[aria-pressed="true"] { background: var(--card); color: var(--foreground); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
 
 /* ---------- shell ---------- */
@@ -273,6 +273,9 @@ button.chip:hover { background: color-mix(in oklab, var(--secondary) 80%, var(--
 .proj-a .ic { color: var(--muted-foreground); flex: none; }
 .proj-teams { margin-left: 11px; padding-left: 5px; border-left: 1px solid var(--sidebar-border); }
 .proj-teams .sb-none { padding: 6px 8px; }
+.team-nav.nested { margin-left: 12px; width: calc(100% - 12px); }
+.od { display: inline-flex; vertical-align: -1px; margin-left: 5px; color: var(--faint-foreground); }
+.od .ic { width: 11px; height: 11px; }
 .nav { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 8px; border-radius: 6px; font-weight: 500; color: var(--sidebar-foreground); width: 100%; }
 .nav .ic { color: var(--muted-foreground); }
 .nav:hover { background: var(--sidebar-accent); }
@@ -534,6 +537,35 @@ a.tile:hover, button.tile:hover { background: var(--muted); }
 .proj-tile .ic { width: 22px; height: 22px; }
 .proj-sec-h { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; min-height: 28px; }
 .proj-sec-h .ic { color: var(--muted-foreground); }
+.dialog.wide { width: min(860px, calc(100vw - 32px)); max-width: none; }
+.hire-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.pick.tight { grid-template-columns: 28px minmax(0, 1fr) auto; padding: 7px 10px; }
+.tt { border-radius: 8px; box-shadow: inset 0 0 0 1px var(--border); background: var(--inset); padding: 6px; }
+.tt-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 8px; }
+.tt-row.sub { margin-left: 21px; padding-left: 14px; border-left: 1px solid var(--input); }
+.oc { display: flex; flex-direction: column; align-items: center; }
+.oc-kids { display: flex; justify-content: center; gap: 16px; }
+.oc-kid { position: relative; display: flex; flex-direction: column; align-items: center; padding-top: 22px; }
+.oc-kid::before { content: ""; position: absolute; top: 0; left: 50%; width: 1px; height: 22px; background: var(--input); }
+.oc-kid::after { content: ""; position: absolute; top: 0; left: -8px; right: -8px; height: 1px; background: var(--input); }
+.oc-kid:first-child::after { left: 50%; }
+.oc-kid:last-child::after { right: 50%; }
+.oc-kid:only-child::after { display: none; }
+.oc-node { display: flex; flex-direction: column; gap: 8px; width: 208px; padding: 12px; border-radius: 10px; background: var(--card); box-shadow: inset 0 0 0 1px var(--border); text-align: left; }
+a.oc-node:hover { box-shadow: inset 0 0 0 1px var(--input); }
+.oc-node .t2 { font-size: 12px; color: var(--muted-foreground); display: flex; align-items: center; gap: 5px; min-width: 0; }
+.oc-node .t2 .ic { width: 12px; height: 12px; flex: none; }
+.oc-node.od-node { background: none; box-shadow: none; border: 1px dashed var(--input); }
+.oc-node.person-node { width: auto; min-width: 208px; }
+.oc-iss { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--muted-foreground); }
+.oc-iss .key { font-family: var(--font-mono); font-size: 11px; white-space: nowrap; flex: none; }
+.oc-iss .faint { flex: none; }
+.oc-fold { position: relative; display: inline-flex; align-items: center; gap: 4px; height: 22px; margin: 8px 0; padding: 0 8px 0 5px; border-radius: 11px; background: var(--card); box-shadow: inset 0 0 0 1px var(--border); font-size: 11.5px; color: var(--muted-foreground); white-space: nowrap; }
+.oc-fold:hover { color: var(--foreground); box-shadow: inset 0 0 0 1px var(--input); }
+.oc-fold::before, .oc-fold[aria-expanded="true"]::after { content: ""; position: absolute; left: 50%; width: 1px; height: 8px; background: var(--input); }
+.oc-fold::before { top: -8px; }
+.oc-fold::after { bottom: -8px; }
+.tpl-cols { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 .tbl tr.grp td { background: var(--inset); padding-top: 6px; padding-bottom: 6px; font-size: 12.5px; }
 .tbl tr.grp .ic { color: var(--muted-foreground); }
 .hire-card { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; padding: 14px; text-align: left; background: none; box-shadow: none; border: 1px dashed var(--input); min-height: 150px; }
@@ -656,6 +688,24 @@ button.rule:hover { background: var(--muted); }
   .hero { grid-template-columns: 40px minmax(0, 1fr); padding: 12px 16px; }
   .proj-tile { width: 40px; height: 40px; }
   .proj-sec-h { flex-wrap: wrap; }
+  .hire-cols { grid-template-columns: minmax(0, 1fr); }
+  .dialog.wide { width: 100vw; }
+  .tt-row.sub { grid-template-columns: 28px minmax(0, 1fr); }
+  .tt-row.sub .chip { grid-column: 2; justify-self: start; }
+  .block-h { flex-wrap: wrap; }
+  .setrow .d { grid-column: 1 / -1; }
+  .setrow.one-col { grid-template-columns: minmax(0, 1fr); }
+  .seg.seg-stack { display: flex; flex-direction: column; width: 100%; }
+  .seg.seg-stack button { justify-content: flex-start; }
+  .vh .seg .ic { display: none; }
+  .oc-fold { align-self: flex-start; margin: 6px 0 0 14px; }
+  .oc-fold::before, .oc-fold[aria-expanded="true"]::after { display: none; }
+  .oc { align-items: stretch; }
+  .oc-kids { flex-direction: column; gap: 8px; margin: 8px 0 0 14px; padding-left: 12px; border-left: 1px solid var(--input); }
+  .oc > .oc-kids { margin-left: 0; padding-left: 0; border-left: 0; }
+  .oc-kid { padding-top: 0; align-items: stretch; }
+  .oc-kid::before, .oc-kid::after { display: none; }
+  .oc-node, .oc-node.person-node { width: auto; }
   .hero .acts { grid-column: 1 / -1; margin-top: 8px; }
   .hero .acts .btn { flex: 1; }
   .roster, .ctx-grid { grid-template-columns: minmax(0, 1fr); }
@@ -1054,7 +1104,11 @@ var DATA = {
   },
   teams: {
     mgmt: {
-      id: "mgmt", project: "GRM", template: "Management", name: "Management", purpose: "Plans the work, breaks it into issues, and reviews what comes back.",
+      id: "mgmt", project: "GRM", parent: null, template: "Product organization", name: "Management",
+      // Staffing: Management gives each issue to a free team of its subtree, or hires another from a template, inside ranges a person set.
+      staffing: { mode: "auto", runAs: "Claude Code · pool servers · Mira's accounts", idle: "a day", ranges: [
+        { tpl: "dev", name: "Development", project: "GRM", min: 2, max: 3, now: 3 },
+        { tpl: "writing", name: "Writing", project: "LCH", min: 1, max: 2, now: 1 }] }, purpose: "Plans the work, breaks it into issues, and reviews what comes back.",
       harness: "Claude Code", harnessVersion: "2.1.332", disciplines: ["management"], lead: "Sprocket", worker: "atlas",
       responsible: "mira", reportsTo: "Mira Kovač", state: "waiting", line: "Waiting on Core team · GRM-142", issue: "GRM-120", ago: "6m",
       roster: [
@@ -1067,7 +1121,7 @@ var DATA = {
       account: { owner: "mira", label: "Claude Max", kind: "subscription", window: "5-hour window", used: 38, resets: "16:40", seen: "14:02" },
     },
     core: {
-      id: "core", project: "GRM", template: "Development", name: "Core team", purpose: "Builds the platform and the worker in Rust.",
+      id: "core", project: "GRM", parent: "mgmt", template: "Development", name: "Core team", purpose: "Builds the platform and the worker in Rust.",
       harness: "oh-my-pi", harnessVersion: "0.74.2", disciplines: ["engineering"], lead: "Rivet", worker: "mira-mbp",
       responsible: "mira", reportsTo: "Management", state: "working", line: "Fizz is running tests", issue: "GRM-142", ago: "4m",
       roster: [
@@ -1080,7 +1134,7 @@ var DATA = {
       account: { owner: "mira", label: "Claude Max", kind: "subscription", risk: true, window: "5-hour window", used: 62, resets: "16:40", seen: "14:05" },
     },
     web: {
-      id: "web", project: "GRM", template: "Development", name: "Web team", purpose: "Builds the web app, the PWA, and the desktop shell.",
+      id: "web", project: "GRM", parent: "mgmt", template: "Development", name: "Web team", purpose: "Builds the web app, the PWA, and the desktop shell.",
       harness: "Codex CLI", harnessVersion: "0.98.0", disciplines: ["engineering", "design"], lead: "Cog", worker: "tomas-mbp",
       responsible: "tomas", reportsTo: "Management", state: "limit", line: "Waiting on a limit · resets 14:20", issue: "GRM-138", ago: "22m",
       roster: [
@@ -1091,10 +1145,24 @@ var DATA = {
       budget: { label: "Run time this week", used: 9.2, limit: 20, unit: "h" },
       account: { owner: "tomas", label: "ChatGPT Pro", kind: "subscription", window: "5-hour window", used: 100, resets: "14:20", seen: "13:44" },
     },
+    core2: {
+      id: "core2", project: "GRM", parent: "mgmt", template: "Development", name: "Core team 2", purpose: "A second development team, hired by Management to work in parallel.",
+      onDemand: { by: "Sprocket", byTeam: "mgmt", forIssue: "GRM-144", ago: "12 minutes ago" },
+      harness: "Claude Code", harnessVersion: "2.1.332", disciplines: ["engineering"], lead: "Latch", worker: "atlas",
+      responsible: "mira", reportsTo: "Management", state: "working", line: "Wick is reading the code", issue: "GRM-144", ago: "2m",
+      roster: [
+        { handle: "lead", name: "Latch", role: "Team lead", model: "Opus 5.5", effort: "high", tags: ["engineering"] },
+        { handle: "eng-manager", name: "Shim", role: "Engineering manager", model: "Opus 5.5", effort: "medium", tags: ["engineering", "management"] },
+        { handle: "developer", name: "Wick", role: "Developer", model: "Sonnet 5.5", effort: "high", tags: ["engineering"] },
+        { handle: "qa", name: "Ember", role: "QA", model: "Sonnet 5.5", effort: "medium", tags: ["qa"] },
+      ],
+      budget: { label: "Run time this week", used: 0.2, limit: 10, unit: "h" },
+      account: { owner: "mira", label: "Claude Max", kind: "subscription", window: "5-hour window", used: 38, resets: "16:40", seen: "14:02" },
+    },
     launch: {
-      id: "launch", project: "LCH", template: "Writing", name: "Launch team", purpose: "Writes the launch post, the pricing page, and the announcement.",
+      id: "launch", project: "LCH", ownProject: true, parent: "mgmt", template: "Writing", name: "Launch team", purpose: "Writes the launch post, the pricing page, and the announcement.",
       harness: "Claude Code", harnessVersion: "2.1.332", disciplines: ["writing"], lead: "Quill", worker: "atlas",
-      responsible: "mira", reportsTo: "Mira Kovač", state: "needs", line: "Needs you · LCH-12", issue: "LCH-12", ago: "1h",
+      responsible: "mira", reportsTo: "Management", state: "needs", line: "Needs you · LCH-12", issue: "LCH-12", ago: "1h",
       roster: [
         { handle: "lead", name: "Quill", role: "Team lead", model: "Opus 5.5", effort: "high", tags: ["writing"] },
         { handle: "writer", name: "Blot", role: "Writer", model: "Sonnet 5.5", effort: "high", tags: ["writing"] },
@@ -1113,8 +1181,9 @@ var DATA = {
       harnesses: [{ name: "Claude Code", version: "2.1.332", accounts: [{ owner: "mira", label: "Claude Max", state: "signed in" }, { owner: "tomas", label: "Anthropic API key", state: "API key" }] }, { name: "Codex CLI", version: "0.98.0", accounts: [{ owner: "tomas", label: "ChatGPT Pro", state: "needs sign-in" }] }, { name: "oh-my-pi", version: "0.74.2", accounts: [] }] },
   },
   projects: {
-    GRM: { key: "GRM", name: "Gremlet", purpose: "The platform, the worker, and the clients.", repo: "gremlet/gremlet", pool: "laptops", open: 14, budget: "31.7 of 55 h" },
-    LCH: { key: "LCH", name: "Launch", purpose: "Everything written for the launch. No repository: its files live in the project Drive.", repo: null, pool: "servers", open: 5, budget: "2.1 of 6 h" },
+    GRM: { key: "GRM", name: "Gremlet", purpose: "The platform, the worker, and the clients.", repo: "gremlet/gremlet", pool: "laptops", open: 14, budget: "31.9 of 55 h", staffedBy: "mgmt",
+      dismissed: [{ name: "Docs team", lead: "Inkwell", template: "Writing", hired: "Thursday", when: "Friday", did: "GRM-118 and GRM-126" }] },
+    LCH: { key: "LCH", name: "Launch", purpose: "Everything written for the launch. No repository: its files live in the project Drive.", repo: null, pool: "servers", open: 5, budget: "2.1 of 6 h", staffedBy: "mgmt" },
   },
   issues: [
     { key: "GRM-142", title: "Worker pairing by short-lived code", status: "working", statusLabel: "In progress", team: "core", project: "GRM", priority: "High", labels: ["feature", "worker"], parent: "GRM-120", by: "Sprocket", updated: "now", run: "Run 3 live · Fizz is running tests" },
@@ -1124,7 +1193,7 @@ var DATA = {
     { key: "GRM-139", title: "Restore a Codex session after a move", status: "failed", statusLabel: "Blocked", team: "web", project: "GRM", priority: "Urgent", labels: ["bug"], by: "tomas", updated: "48m", run: "Run failed · harness exited with code 1" },
     { key: "GRM-141", title: "Budget bar on the team page", status: "review", statusLabel: "In review", team: "web", project: "GRM", priority: "Medium", labels: ["feature"], by: "Sprocket", updated: "1h", run: "Waiting on review of gremlet#30" },
     { key: "LCH-12", title: "Launch post: why a company of gremlins", status: "needs", statusLabel: "Needs you", team: "launch", project: "LCH", priority: "Medium", labels: ["writing"], by: "mira", updated: "1h", run: "Needs you · review the draft" },
-    { key: "GRM-144", title: "Sign-in terminal closes when the harness exits", status: "queued", statusLabel: "Todo", team: "core", project: "GRM", priority: "Medium", labels: ["feature"], by: "Sprocket", updated: "2h", run: "3rd in Core team's queue" },
+    { key: "GRM-144", title: "Sign-in terminal closes when the harness exits", status: "working", statusLabel: "In progress", team: "core2", project: "GRM", priority: "Medium", labels: ["feature"], by: "Sprocket", updated: "2m", run: "Run 1 live · Wick is reading the code" },
     { key: "GRM-137", title: "Change feed over server-sent events", status: "done", statusLabel: "Done", team: "core", project: "GRM", priority: "High", labels: ["feature"], by: "Sprocket", updated: "3h", run: "Finished · gremlet#28 merged" },
     { key: "LCH-9", title: "Pricing page copy for the hosted waitlist, three variants with a short and a long headline each", status: "backlog", statusLabel: "Backlog", team: null, project: "LCH", priority: "Low", labels: ["writing"], by: "wen", updated: "1d", run: "Not assigned" },
     { key: "GRM-131", title: "Team memory: list, read, write, delete", status: "done", statusLabel: "Done", team: "core", project: "GRM", priority: "Medium", labels: ["feature", "context"], by: "Sprocket", updated: "1d", run: "Finished · gremlet#24 merged" },
@@ -1133,8 +1202,8 @@ var DATA = {
   inbox: [
     { id: "n1", kind: "approval", risk: "irreversible", team: "core", verb: "asks to merge", title: "Merge gremlet#31 into master", issue: "GRM-142", ago: "2m",
       facts: [["Change", "+412 −38 in 9 files"], ["Checks", "5 of 5 passed"], ["Reviewed by", "Management · approved"]], confirm: "Merge into master" },
-    { id: "n2", kind: "question", team: "mgmt", verb: "asks", title: "Which pool should the second development team run on?", issue: "GRM-120", ago: "14m",
-      options: [["Servers", "atlas · containers · 5 of 8 slots free"], ["Laptops", "tomas-mbp · worktree · only while it is awake"], ["Decide later", "The hire waits"]] },
+    { id: "n2", kind: "question", team: "mgmt", verb: "asks", title: "Which pool should the teams I hire on demand run on?", issue: "GRM-120", ago: "11m",
+      options: [["Servers", "atlas · containers · 4 of 8 slots free"], ["Laptops", "tomas-mbp · worktree · only while it is awake"], ["Ask me each time", "Every on-demand hire waits for your answer"]] },
     { id: "n3", kind: "review", team: "launch", verb: "submitted for review", title: "Launch post, second draft", issue: "LCH-12", ago: "1h",
       facts: [["Document", "launch/post.md · 1,240 words"], ["Changed", "Opening rewritten, pricing removed"]] },
     { id: "n4", kind: "limit", team: "core", verb: "will wait at", title: "Your Claude Max limit is at 62% with 2h 34m to reset", issue: "GRM-142", ago: "now", fyi: true },
@@ -1142,24 +1211,37 @@ var DATA = {
       facts: [["Why", "A subscription login exists only on the worker where you signed in"]] },
     { id: "n6", kind: "failed", team: "web", verb: "run failed on", title: "Restore a Codex session after a move", issue: "GRM-139", ago: "48m", who: "tomas",
       facts: [["Error", "Codex CLI exited with code 1 after 14s"], ["Tried", "2 of 2 attempts"]] },
-    { id: "n7", kind: "hire", risk: "external", team: "launch", verb: "asks to hire", title: "Hire “Docs team” into Launch from the Writing template", issue: "LCH-12", ago: "3h",
-      facts: [["Harness", "Claude Code on atlas"], ["Budget", "6 h of run time a week"], ["Pays", "Mira's Claude Max"]], confirm: "Hire Docs team" },
+    { id: "n7", kind: "hire", risk: "external", team: "mgmt", verb: "asks to hire past the limit", title: "Hire “Web team 2” into Gremlet as a 4th development team", issue: "GRM-120", ago: "3h",
+      facts: [["Why", "GRM-138 and GRM-139 wait on Web team; Core team and Core team 2 are busy"], ["Limit", "Management has 3 of 3 development teams. You set the range."], ["Team", "Development template: lead, engineering manager, developer, QA"], ["Runs on", "Claude Code on atlas, in containers · 4 of 8 slots free"], ["Pays", "Mira's Claude Max, as for every team Management hires"], ["Budget", "10 h a week, inside Gremlet's 55 h (31.9 used)"], ["Afterwards", "Dismissed after a day with no open issue. The range stays 3."]], confirm: "Hire as a 4th team" },
   ],
   updates: [
+    { id: "u0", team: "mgmt", text: "hired Core team 2 for GRM-144", sub: "On demand, from the Development template · 3 of 3 development teams under Management", ago: "12m" },
     { id: "u1", team: "core", text: "finished GRM-137", sub: "gremlet#28 merged by Tomás", ago: "3h" },
     { id: "u2", team: "web", text: "mentioned you on GRM-141", sub: "“Mira, the bar turns amber at 80%. Is that the threshold you meant?”", ago: "1h" },
     { id: "u3", team: "mgmt", text: "created 3 issues under GRM-120", sub: "GRM-142, GRM-143, GRM-144 for Core team", ago: "5h" },
   ],
 };
-// Templates belong to the organization; a team is hired from one into a project.
+// Templates belong to the organization. A template is one team, or a tree: a team with child templates taken by
+// reference, each with a range (how many stand from the start, how many the managing team may hire on demand).
 DATA.templates = [
+  { id: "org", name: "Product organization", builtin: true, lead: "Sprocket", roles: "A management team with development and writing teams under it", desc: "Management gives work to its teams and hires more of them on demand, inside the ranges.", root: "mgmt", children: [{ tpl: "dev", min: 1, max: 3 }, { tpl: "writing", min: 0, max: 1 }] },
   { id: "mgmt", name: "Management", builtin: true, lead: "Sprocket", roles: "Lead, CEO, CTO, COO", desc: "Breaks goals into issues for the project's other teams and reviews what comes back." },
   { id: "dev", name: "Development", builtin: true, lead: "Rivet", roles: "Lead, engineering manager, developer, QA", desc: "Works in a checkout of the project's repository and opens pull requests." },
   { id: "writing", name: "Writing", builtin: false, lead: "Quill", roles: "Lead, writer, editor", desc: "Drafts, edits, and checks documents. Saved from Launch team by Mira." },
 ];
+function template(id) { return DATA.templates.filter(function (x) { return x.id === id; })[0]; }
 function team(id) { return DATA.teams[id]; }
+function kids(id) { return Object.keys(DATA.teams).filter(function (k) { return DATA.teams[k].parent === id; }); }
+function orgRoots() { return Object.keys(DATA.teams).filter(function (k) { return !DATA.teams[k].parent; }); }
+// A project's teams in reporting order: each team is followed by the teams of the same project that report to it.
+function projectTree(key) {
+  var ids = projectTeams(key), out = [];
+  var walk = function (id, depth) { out.push([id, depth]); kids(id).filter(function (k) { return ids.indexOf(k) >= 0; }).forEach(function (k) { walk(k, depth + 1); }); };
+  ids.filter(function (id) { var p = DATA.teams[id].parent; return !p || ids.indexOf(p) < 0; }).forEach(function (id) { walk(id, 0); });
+  return out;
+}
 function projectTeams(key) { return Object.keys(DATA.teams).filter(function (id) { return DATA.teams[id].project === key; }); }
-function templateUses(name) { return Object.keys(DATA.teams).filter(function (id) { return DATA.teams[id].template === name; }); }
+function templateUses(name) { return Object.keys(DATA.teams).filter(function (id) { return DATA.teams[id].template === name || (name === "Management" && DATA.teams[id].template === "Product organization"); }); }
 function person(id) { return DATA.people[id]; }
 function issueByKey(key) { return DATA.issues.filter(function (i) { return i.key === key; })[0]; }
 
@@ -1263,6 +1345,7 @@ function applyTheme() {
   document.documentElement.setAttribute("data-dir", state.dir);
 }
 
+function freshInstance() { return state.route.name === "welcome" && (state.wstep || 1) < 5; }
 function needsCount() {
   return DATA.inbox.filter(function (n) { return !n.who && !n.fyi && !state.answered[n.id]; }).length;
 }
@@ -1270,28 +1353,28 @@ function needsCount() {
 function Sidebar() {
   var r = state.route;
   var cur = function (name, arg) { return r.name === name && (arg == null || r.args[0] === arg) ? ' aria-current="page"' : ""; };
-  var teamRow = function (id) {
+  var teamRow = function (id, depth) {
     var t = team(id);
     var st = state.paused[id] ? "paused" : t.state;
     var line = state.paused[id] ? "Paused by you" : t.line;
-    return '<a class="team-nav" href="' + href("team/" + id) + '"' + cur("team", id) + ">" +
+    return '<a class="team-nav' + (depth ? " nested" : "") + '" href="' + href("team/" + id) + '"' + cur("team", id) + ">" +
       teamAv(id, 28, st === "paused" ? "asleep" : null) +
-      '<span class="col"><span class="t1 trunc">' + esc(t.name) + '</span><span class="t2">' + statusIcon(st) + '<span class="trunc">' + esc(line) + "</span></span></span>" +
+      '<span class="col"><span class="t1 trunc">' + esc(t.name) + (t.onDemand ? '<span class="od" title="Hired on demand by ' + esc(team(t.onDemand.byTeam).name) + '">' + icon("bolt", "sm") + '<span class="sr">hired on demand</span></span>' : "") + '</span><span class="t2">' + statusIcon(st) + '<span class="trunc">' + esc(line) + "</span></span></span>" +
       "<time>" + esc(t.ago) + "</time></a>";
   };
   var n = needsCount();
-  var fresh = r.name === "welcome" && (state.wstep || 1) < 6, ws = state.wstep || 1;
+  var fresh = freshInstance(), ws = state.wstep || 1;
   if (fresh) n = 0;
   // A project is a group; its teams live inside it. A team never appears outside its project.
   var keys = Object.keys(DATA.projects);
   if (fresh) keys = ws < 4 ? [] : keys.slice(0, 1);
   var projects = keys.map(function (k) {
-    var p = DATA.projects[k], ids = projectTeams(k), shut = !!state.shut[k];
-    if (fresh) ids = ws < 5 ? [] : ids.slice(0, 1);
+    var p = DATA.projects[k], ids = projectTree(k), shut = !!state.shut[k];
+    if (fresh) ids = ids.slice(0, 2);
     return '<div class="proj"><div class="proj-h"><button class="proj-caret" aria-expanded="' + !shut + '" aria-label="' + (shut ? "Show" : "Hide") + " the teams of " + esc(p.name) + '"' + act("proj-toggle", k) + ">" + icon(shut ? "right" : "down", "sm") + "</button>" +
       '<a class="proj-a" href="' + href("project/" + k) + '"' + cur("project", k) + ">" + icon(p.repo ? "branch" : "folder") + '<span class="trunc">' + esc(p.name) + "</span></a>" +
       '<span class="count">' + (fresh ? 0 : p.open) + '</span><button class="btn btn-ghost btn-sm btn-icon" title="Hire a team into ' + esc(p.name) + '"' + act("dialog", "hire") + ' data-arg2="' + k + '">' + icon("plus", "sm") + '<span class="sr">Hire a team into ' + esc(p.name) + "</span></button></div>" +
-      (shut ? "" : '<div class="proj-teams">' + (ids.length ? ids.map(teamRow).join("") : '<div class="sb-none">No teams yet</div>') + "</div>") + "</div>";
+      (shut ? "" : '<div class="proj-teams">' + (ids.length ? ids.map(function (x) { return teamRow(x[0], x[1]); }).join("") : '<div class="sb-none">No teams yet</div>') + "</div>") + "</div>";
   }).join("") || '<div class="sb-none">No projects yet</div>';
   return '<nav class="sidebar" aria-label="Main">' +
     '<div class="sb-top"><button class="org"' + act("menu", "org") + ">" + Gremlin.svg("Gremlet", { size: 22, hue: "lime" }) + '<span class="trunc">' + esc(DATA.org.name) + "</span>" + icon("down", "sm") + "</button>" +
@@ -1300,6 +1383,7 @@ function Sidebar() {
     '<div class="sb-scroll">' +
     '<a class="nav" href="' + href("inbox") + '"' + cur("inbox") + ">" + icon("inbox") + "Inbox" + (n ? '<span class="count hot">' + n + "</span>" : "") + "</a>" +
     '<a class="nav" href="' + href("issues") + '"' + cur("issues") + ">" + icon("issues") + "Issues</a>" +
+    '<a class="nav" href="' + href("org") + '"' + cur("org") + ">" + icon("teams") + "Organization</a>" +
     '<div class="sb-sec"><div class="sb-h"><a class="sb-ha" href="' + href("projects") + '"' + cur("projects") + '>Projects</a><button class="btn btn-ghost btn-sm btn-icon" title="Add a project"' + act("dialog", "project") + ">" + icon("plus", "sm") + '<span class="sr">Add a project</span></button></div>' + projects + "</div>" +
     "</div>" +
     '<div class="sb-foot">' +
@@ -1317,7 +1401,7 @@ function TabStrip() {
     { path: "inbox", label: "Inbox", ic: "inbox", on: r.name === "inbox" },
     { path: "team/mgmt", label: "Management", av: "mgmt", on: r.name === "team" && r.args[0] === "mgmt" },
   ];
-  if (r.name === "welcome" && (state.wstep || 1) < 6) tabs = [];
+  if (freshInstance()) tabs = [];
   if (!tabs.some(function (t) { return t.on; })) {
     var s = Screens[r.name];
     tabs.push({ path: [r.name].concat(r.args).join("/"), label: s && s.title ? (typeof s.title === "function" ? s.title(r.args) : s.title) : r.name, on: true });
@@ -1335,9 +1419,9 @@ function BottomBar() {
     return '<a class="bb" href="' + href(path) + '"' + (on ? ' aria-current="page"' : "") + ">" + icon(ic) + label + (pip ? '<span class="pip">' + pip + "</span>" : "") + "</a>";
   };
   return '<nav class="bottombar" aria-label="Main">' +
-    item("inbox", "inbox", "Inbox", r === "inbox", r === "welcome" && (state.wstep || 1) < 6 ? 0 : needsCount()) +
+    item("inbox", "inbox", "Inbox", r === "inbox", freshInstance() ? 0 : needsCount()) +
     item("issues", "issues", "Issues", r === "issues" || r === "issue") +
-    item("projects", "folder", "Projects", r === "projects" || r === "project" || r === "teams" || r === "team") +
+    item("org", "teams", "Organization", r === "projects" || r === "project" || r === "teams" || r === "team" || r === "org") +
     item("workers", "server", "Workers", r === "workers" || r === "worker") +
     item("more", "menu", "More", r === "more" || r === "usage" || r === "settings") + "</nav>";
 }
@@ -1757,7 +1841,7 @@ function InboxRow(n, phone) {
     }
   }
   if (n.who) acts = '<span class="row muted" style="font-size:12.5px">' + personAv(n.who, 18) + "Waiting on " + esc(person(n.who).name.split(" ")[0]) + '</span><span class="grow"></span><button class="btn btn-ghost btn-sm"' + act("toast", "Nudge sent to " + person(n.who).name.split(" ")[0]) + ">" + icon("bell", "sm") + "Nudge</button>";
-  var facts = n.facts && (phone || n.who) ? '<dl class="facts" style="margin-top:8px">' + n.facts.slice(0, 3).map(function (f) { return "<dt>" + esc(f[0]) + "</dt><dd>" + esc(f[1]) + "</dd>"; }).join("") + "</dl>" : "";
+  var facts = n.facts && (phone || n.who) ? '<dl class="facts" style="margin-top:8px">' + (n.kind === "hire" ? n.facts : n.facts.slice(0, 3)).map(function (f) { return "<dt>" + esc(f[0]) + "</dt><dd>" + esc(f[1]) + "</dd>"; }).join("") + "</dl>" : "";
   return '<div class="irow' + (done ? " is-done" : "") + '" role="listitem"' + (sel ? ' aria-current="true"' : "") + act("inbox-sel", n.id) + ">" +
     teamAv(n.team, phone ? 32 : 28) +
     '<div class="col"><span class="verb trunc">' + esc(t.name) + " " + esc(n.verb) + '</span><h3>' + esc(n.title) + "</h3>" +
@@ -1772,9 +1856,9 @@ function InboxDetail() {
   var lead = t.lead;
   var say = {
     n1: "Expiry, single use, and case-insensitive codes are in, with 14 tests. All five checks pass on <code>9c41e7a</code>, and Management approved the change. Merging is yours to approve.",
-    n2: "Core team is at 80% of its weekly run time, and GRM-143 and GRM-144 are still queued. I want to hire a second development team from the same template. It needs a pool to run on.",
+    n2: "Core team is at 80% of its weekly run time and two issues were queued behind GRM-142, so I hired Core team 2 for GRM-144. It runs on atlas for now. Where should the teams I hire on demand run from here on?",
     n3: "Second draft is in. I rewrote the opening around one person running a company of gremlins, and took pricing out until the hosted plan is decided.",
-    n7: "The launch needs an install guide and a short user guide by Friday, and nobody on the roster writes documentation. A writing team on Claude Code can share atlas with us.",
+    n7: "Two of Web team's issues are stuck: GRM-138 waits on a limit until 14:20 and GRM-139 is blocked. Core team and Core team 2 are both busy. A second web team could take them today. That would be a 4th development team, one more than my range, so I am asking instead of hiring.",
   }[n.id] || "";
   return '<section class="convo" aria-label="Selected item"><header class="vh"><span class="key">' + n.issue + '</span><h1 class="trunc">' + esc(i ? i.title : "") + '</h1><span class="grow"></span><a class="btn btn-outline btn-sm" href="' + href("issue/" + n.issue) + '">Open issue ' + kbd("⏎") + "</a></header>" +
     '<div class="stream"><div class="stream-in">' +

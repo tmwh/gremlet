@@ -84,8 +84,14 @@ function IssueOther(i) {
     h += '<div class="card" style="margin-left:40px;overflow:hidden"><div class="block-h">' + icon("file") + '<h3 class="grow">launch/post.md</h3><span class="chip line">Rendered</span><span class="chip line">Changes since draft 1</span></div><div class="block-b prose" style="font-size:14px"><h3 style="font-size:17px;margin-bottom:8px">A company of gremlins</h3><p>You already pay for the agents. What you do not have is a company for them to work in: somewhere work is handed out, checked, paid for, and stopped when it should stop.</p><p class="muted">Gremlet is that company. You install it once, connect your machines, and hire teams…</p></div></div>';
     h += AskCard(DATA.inbox[2]);
     bar = state.answered.n3 ? "" : '<div class="needbar">' + status("needs", "Needs you") + '<span class="grow trunc">Review the second draft of the launch post</span></div>';
+  } else if (i.status === "working") {
+    if (t.onDemand) h += '<div class="notice">' + icon("bolt") + "<span>" + esc(t.onDemand.by) + " of " + esc(team(t.onDemand.byTeam).name) + " hired " + esc(t.name) + " for this issue " + t.onDemand.ago + ": Core team had two issues queued behind GRM-142, and the staffing range had room for one more development team.</span></div>";
+    h += runDiv(1, "the issue being assigned", "14:04", "2m · 11k tokens", status("working", "Working"));
+    h += agentMsg(lead, t.name + " lead", "14:04", "<p>Picked up. " + esc(t.roster[2] ? t.roster[2].name : lead) + " is reading how the sign-in dialog starts the harness before changing anything.</p>");
+    bar = '<div class="runbar">' + status("working", "Working") + '<span class="what grow trunc">' + esc(i.run) + "</span></div>";
+    hint = "Steers the run. " + lead + " reads it after its current step."; send = "Steer";
   } else if (i.status === "queued") {
-    var pos = i.key === "GRM-143" ? "Next" : "3rd";
+    var pos = i.key === "GRM-143" ? "Next" : "2nd";
     h += '<div class="notice">' + icon("st-queued") + "<span>Not started. " + pos + " in " + t.name + "'s queue: a team works on one issue at a time, by priority and then by age.</span></div>";
     bar = '<div class="runbar">' + status("queued", "Queued") + '<span class="what grow trunc">' + pos + " in " + t.name + '\'s queue, behind GRM-142</span><a class="btn btn-ghost btn-sm" href="' + href("team/" + i.team + "/issues") + '">See the queue</a></div>';
     hint = t.lead + " reads this when the team gets to this issue."; ph = "Add to " + i.key + " before " + t.name + " starts";
@@ -167,7 +173,7 @@ function PaneContext() {
 Actions["ctx-agent"] = function (n) { state.ctxAgent = n; };
 
 // ---- new issue: one sentence, a project, and one of its teams ----
-var NEW_SAY = { core: ["Core team is working on GRM-142.", "This will be 3rd in its queue, after GRM-143."], web: ["Web team is waiting on a limit until 14:20.", "It starts this as soon as the limit resets."], mgmt: ["Management is free.", "Sprocket starts on it right away."], launch: ["Launch team is waiting for your review of LCH-12.", "That does not hold it: Quill starts on this right away."] };
+var NEW_SAY = { core: ["Core team is working on GRM-142.", "This will be 2nd in its queue, after GRM-143."], web: ["Web team is waiting on a limit until 14:20.", "It starts this as soon as the limit resets."], mgmt: ["Management is free.", "Sprocket starts on it right away."], core2: ["Core team 2 is working on GRM-144.", "This will be next in its queue."], launch: ["Launch team is waiting for your review of LCH-12.", "That does not hold it: Quill starts on this right away."] };
 function newIssuePick() {
   var pk = state.newProject || "GRM", ids = projectTeams(pk);
   var pick = state.newTeam && ids.indexOf(state.newTeam) >= 0 ? state.newTeam : pk === "GRM" ? "core" : ids[0];
@@ -184,7 +190,7 @@ Dialogs["new-issue"] = function (arg) {
     '<div class="row" style="flex-wrap:wrap">' + ids.map(function (id) {
       return '<button class="chip' + (pick === id ? "" : " line") + '" aria-pressed="' + (pick === id) + '"' + act("new-team", id) + ">" + teamAv(id, 16) + team(id).name + "</button>";
     }).join("") + '<span class="grow"></span><button class="chip line">' + icon("chart", "sm") + "Medium</button></div>" +
-    '<div class="callout">' + statusIcon(pick === "core" ? "working" : pick === "web" ? "waiting" : "idle") + "<span><b>" + say[0] + "</b> " + say[1] + (pk === "GRM" && pick !== "mgmt" ? ' <button class="link"' + act("new-team", "mgmt") + ">Management is free.</button>" : "") + "</span></div>" +
+    '<div class="callout">' + statusIcon(pick === "core" || pick === "core2" ? "working" : pick === "web" ? "waiting" : "idle") + "<span><b>" + say[0] + "</b> " + say[1] + (pk === "GRM" && pick !== "mgmt" ? ' <button class="link"' + act("new-team", "mgmt") + ">Management is free.</button>" : "") + "</span></div>" +
     (state.newErr ? '<div class="err" role="alert">' + icon("alert", "sm") + "Write what needs doing first.</div>" : "") +
     '</div><div class="dlg-f"><span class="faint grow" style="font-size:12px">Becomes ' + pk + "-" + (pk === "GRM" ? 146 : 13) + '. The title comes from your first line.</span><button class="btn btn-primary"' + act("create-issue") + ">Give to " + esc(t.name) + ' <span class="only-desk" style="opacity:.6;font-weight:400">⌘⏎</span></button></div></div>';
 };
@@ -204,8 +210,8 @@ Actions["create-issue"] = function () {
 Dialogs.palette = function () {
   var q = (state.palQ || "").toLowerCase();
   var rows = [
-    ["Go to", "inbox", "Inbox", "inbox", "G I"], ["Go to", "issues", "Issues", "issues", "G S"], ["Go to", "projects", "Projects", "folder", "G P"], ["Go to", "project/GRM", "Gremlet", "branch", ""], ["Go to", "project/LCH", "Launch", "folder", ""], ["Go to", "workers", "Workers", "server", "G W"], ["Go to", "usage", "Usage and budgets", "gauge", "G U"], ["Go to", "settings", "Settings", "gear", "G ,"],
-    ["Teams", "team/core", "Chat with Core team", "teams", ""], ["Teams", "team/mgmt", "Chat with Management", "teams", ""], ["Teams", "team/web", "Chat with Web team", "teams", ""], ["Teams", "team/launch", "Chat with Launch team", "teams", ""],
+    ["Go to", "inbox", "Inbox", "inbox", "G I"], ["Go to", "issues", "Issues", "issues", "G S"], ["Go to", "org", "Organization", "teams", "G O"], ["Go to", "projects", "Projects", "folder", "G P"], ["Go to", "project/GRM", "Gremlet", "branch", ""], ["Go to", "project/LCH", "Launch", "folder", ""], ["Go to", "workers", "Workers", "server", "G W"], ["Go to", "usage", "Usage and budgets", "gauge", "G U"], ["Go to", "settings", "Settings", "gear", "G ,"],
+    ["Teams", "team/core", "Chat with Core team", "teams", ""], ["Teams", "team/mgmt", "Chat with Management", "teams", ""], ["Teams", "team/web", "Chat with Web team", "teams", ""], ["Teams", "team/core2", "Chat with Core team 2", "teams", ""], ["Teams", "team/launch", "Chat with Launch team", "teams", ""],
     ["Issues", "issue/GRM-142", "GRM-142 Worker pairing by short-lived code", "issues", ""], ["Issues", "issue/LCH-12", "LCH-12 Launch post: why a company of gremlins", "issues", ""], ["Issues", "issue/GRM-139", "GRM-139 Restore a Codex session after a move", "issues", ""],
   ].filter(function (r) { return !q || r[2].toLowerCase().indexOf(q) >= 0; });
   var last = "";
@@ -242,6 +248,6 @@ function onKey(ev) {
   if (k === "?") { ev.preventDefault(); state.dialog = { name: "keys" }; render(); }
 }
 Dialogs.keys = function () {
-  var rows = [["⌘ K", "Search and commands"], ["C", "New issue"], ["G then I", "Inbox"], ["G then S", "Issues"], ["G then T", "Teams"], ["G then W", "Workers"], ["/", "Write to the team"], ["⏎", "Send: steer while a run is working"], ["⌘ ⇧ ⏎", "Send as an interrupt"], ["⌘ .", "Stop the run"], ["J / K", "Next and previous in a list"], ["A / D", "Approve or deny the selected ask"], ["1 to 9", "Choose an option of a question"], ["⌘ \\", "Show or hide the context pane"], ["?", "This list"]];
+  var rows = [["⌘ K", "Search and commands"], ["C", "New issue"], ["G then I", "Inbox"], ["G then S", "Issues"], ["G then O", "Organization"], ["G then P", "Projects"], ["G then W", "Workers"], ["/", "Write to the team"], ["⏎", "Send: steer while a run is working"], ["⌘ ⇧ ⏎", "Send as an interrupt"], ["⌘ .", "Stop the run"], ["J / K", "Next and previous in a list"], ["A / D", "Approve or deny the selected ask"], ["1 to 9", "Choose an option of a question"], ["⌘ \\", "Show or hide the context pane"], ["?", "This list"]];
   return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="k-h"><div class="dlg-h"><h2 id="k-h">Keyboard</h2><span class="grow"></span><button class="btn btn-ghost btn-icon"' + act("close-dialog", "force") + ' aria-label="Close">' + icon("x") + '</button></div><div class="dlg-b"><dl class="facts" style="grid-template-columns:120px 1fr;row-gap:8px">' + rows.map(function (r) { return "<dt>" + r[0].split(" ").map(function (p) { return p.length <= 2 || p === "Tab" ? kbd(p) : p; }).join(" ") + "</dt><dd>" + r[1] + "</dd>"; }).join("") + "</dl></div></div>";
 };

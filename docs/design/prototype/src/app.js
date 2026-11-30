@@ -98,6 +98,7 @@ function applyTheme() {
   document.documentElement.setAttribute("data-dir", state.dir);
 }
 
+function freshInstance() { return state.route.name === "welcome" && (state.wstep || 1) < 5; }
 function needsCount() {
   return DATA.inbox.filter(function (n) { return !n.who && !n.fyi && !state.answered[n.id]; }).length;
 }
@@ -105,28 +106,28 @@ function needsCount() {
 function Sidebar() {
   var r = state.route;
   var cur = function (name, arg) { return r.name === name && (arg == null || r.args[0] === arg) ? ' aria-current="page"' : ""; };
-  var teamRow = function (id) {
+  var teamRow = function (id, depth) {
     var t = team(id);
     var st = state.paused[id] ? "paused" : t.state;
     var line = state.paused[id] ? "Paused by you" : t.line;
-    return '<a class="team-nav" href="' + href("team/" + id) + '"' + cur("team", id) + ">" +
+    return '<a class="team-nav' + (depth ? " nested" : "") + '" href="' + href("team/" + id) + '"' + cur("team", id) + ">" +
       teamAv(id, 28, st === "paused" ? "asleep" : null) +
-      '<span class="col"><span class="t1 trunc">' + esc(t.name) + '</span><span class="t2">' + statusIcon(st) + '<span class="trunc">' + esc(line) + "</span></span></span>" +
+      '<span class="col"><span class="t1 trunc">' + esc(t.name) + (t.onDemand ? '<span class="od" title="Hired on demand by ' + esc(team(t.onDemand.byTeam).name) + '">' + icon("bolt", "sm") + '<span class="sr">hired on demand</span></span>' : "") + '</span><span class="t2">' + statusIcon(st) + '<span class="trunc">' + esc(line) + "</span></span></span>" +
       "<time>" + esc(t.ago) + "</time></a>";
   };
   var n = needsCount();
-  var fresh = r.name === "welcome" && (state.wstep || 1) < 6, ws = state.wstep || 1;
+  var fresh = freshInstance(), ws = state.wstep || 1;
   if (fresh) n = 0;
   // A project is a group; its teams live inside it. A team never appears outside its project.
   var keys = Object.keys(DATA.projects);
   if (fresh) keys = ws < 4 ? [] : keys.slice(0, 1);
   var projects = keys.map(function (k) {
-    var p = DATA.projects[k], ids = projectTeams(k), shut = !!state.shut[k];
-    if (fresh) ids = ws < 5 ? [] : ids.slice(0, 1);
+    var p = DATA.projects[k], ids = projectTree(k), shut = !!state.shut[k];
+    if (fresh) ids = ids.slice(0, 2);
     return '<div class="proj"><div class="proj-h"><button class="proj-caret" aria-expanded="' + !shut + '" aria-label="' + (shut ? "Show" : "Hide") + " the teams of " + esc(p.name) + '"' + act("proj-toggle", k) + ">" + icon(shut ? "right" : "down", "sm") + "</button>" +
       '<a class="proj-a" href="' + href("project/" + k) + '"' + cur("project", k) + ">" + icon(p.repo ? "branch" : "folder") + '<span class="trunc">' + esc(p.name) + "</span></a>" +
       '<span class="count">' + (fresh ? 0 : p.open) + '</span><button class="btn btn-ghost btn-sm btn-icon" title="Hire a team into ' + esc(p.name) + '"' + act("dialog", "hire") + ' data-arg2="' + k + '">' + icon("plus", "sm") + '<span class="sr">Hire a team into ' + esc(p.name) + "</span></button></div>" +
-      (shut ? "" : '<div class="proj-teams">' + (ids.length ? ids.map(teamRow).join("") : '<div class="sb-none">No teams yet</div>') + "</div>") + "</div>";
+      (shut ? "" : '<div class="proj-teams">' + (ids.length ? ids.map(function (x) { return teamRow(x[0], x[1]); }).join("") : '<div class="sb-none">No teams yet</div>') + "</div>") + "</div>";
   }).join("") || '<div class="sb-none">No projects yet</div>';
   return '<nav class="sidebar" aria-label="Main">' +
     '<div class="sb-top"><button class="org"' + act("menu", "org") + ">" + Gremlin.svg("Gremlet", { size: 22, hue: "lime" }) + '<span class="trunc">' + esc(DATA.org.name) + "</span>" + icon("down", "sm") + "</button>" +
@@ -135,6 +136,7 @@ function Sidebar() {
     '<div class="sb-scroll">' +
     '<a class="nav" href="' + href("inbox") + '"' + cur("inbox") + ">" + icon("inbox") + "Inbox" + (n ? '<span class="count hot">' + n + "</span>" : "") + "</a>" +
     '<a class="nav" href="' + href("issues") + '"' + cur("issues") + ">" + icon("issues") + "Issues</a>" +
+    '<a class="nav" href="' + href("org") + '"' + cur("org") + ">" + icon("teams") + "Organization</a>" +
     '<div class="sb-sec"><div class="sb-h"><a class="sb-ha" href="' + href("projects") + '"' + cur("projects") + '>Projects</a><button class="btn btn-ghost btn-sm btn-icon" title="Add a project"' + act("dialog", "project") + ">" + icon("plus", "sm") + '<span class="sr">Add a project</span></button></div>' + projects + "</div>" +
     "</div>" +
     '<div class="sb-foot">' +
@@ -152,7 +154,7 @@ function TabStrip() {
     { path: "inbox", label: "Inbox", ic: "inbox", on: r.name === "inbox" },
     { path: "team/mgmt", label: "Management", av: "mgmt", on: r.name === "team" && r.args[0] === "mgmt" },
   ];
-  if (r.name === "welcome" && (state.wstep || 1) < 6) tabs = [];
+  if (freshInstance()) tabs = [];
   if (!tabs.some(function (t) { return t.on; })) {
     var s = Screens[r.name];
     tabs.push({ path: [r.name].concat(r.args).join("/"), label: s && s.title ? (typeof s.title === "function" ? s.title(r.args) : s.title) : r.name, on: true });
@@ -170,9 +172,9 @@ function BottomBar() {
     return '<a class="bb" href="' + href(path) + '"' + (on ? ' aria-current="page"' : "") + ">" + icon(ic) + label + (pip ? '<span class="pip">' + pip + "</span>" : "") + "</a>";
   };
   return '<nav class="bottombar" aria-label="Main">' +
-    item("inbox", "inbox", "Inbox", r === "inbox", r === "welcome" && (state.wstep || 1) < 6 ? 0 : needsCount()) +
+    item("inbox", "inbox", "Inbox", r === "inbox", freshInstance() ? 0 : needsCount()) +
     item("issues", "issues", "Issues", r === "issues" || r === "issue") +
-    item("projects", "folder", "Projects", r === "projects" || r === "project" || r === "teams" || r === "team") +
+    item("org", "teams", "Organization", r === "projects" || r === "project" || r === "teams" || r === "team" || r === "org") +
     item("workers", "server", "Workers", r === "workers" || r === "worker") +
     item("more", "menu", "More", r === "more" || r === "usage" || r === "settings") + "</nav>";
 }
