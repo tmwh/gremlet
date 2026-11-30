@@ -1,0 +1,464 @@
+{
+  "lead": [
+    {
+      "when": "S1.",
+      "steps": [
+        {
+          "do": "say",
+          "text": "I will post a comment and wait."
+        },
+        {
+          "do": "tool",
+          "name": "issue_comment",
+          "server": "gremlet",
+          "input": {
+            "body": "first"
+          }
+        },
+        {
+          "do": "tool",
+          "name": "wait_timer",
+          "server": "gremlet",
+          "input": {
+            "seconds": 1
+          }
+        },
+        {
+          "do": "say",
+          "text": "DONE"
+        }
+      ]
+    },
+    {
+      "when": "S2-recall.",
+      "steps": [
+        {
+          "do": "say",
+          "text": "{{first_prompt}}"
+        }
+      ]
+    },
+    {
+      "when": "S2-kill.",
+      "steps": [
+        {
+          "do": "tool",
+          "name": "shell",
+          "input": {
+            "command": "sleep 30"
+          }
+        },
+        {
+          "do": "say",
+          "text": "DONE"
+        }
+      ]
+    },
+    {
+      "when": "S2.",
+      "steps": [
+        {
+          "do": "say",
+          "text": "OK"
+        }
+      ]
+    },
+    {
+      "when": "S3-steer.",
+      "steps": [
+        {
+          "do": "tool",
+          "name": "shell",
+          "input": {
+            "command": "sleep 2"
+          }
+        },
+        {
+          "do": "say",
+          "text": "DONE {{steers}}"
+        }
+      ]
+    },
+    {
+      "when": "S3-interrupt.",
+      "steps": [
+        {
+          "do": "tool",
+          "name": "shell",
+          "input": {
+            "command": "sleep 60"
+          }
+        },
+        {
+          "do": "say",
+          "text": "DONE"
+        }
+      ]
+    },
+    {
+      "when": "S3-after.",
+      "steps": [
+        {
+          "do": "say",
+          "text": "OK"
+        }
+      ]
+    },
+    {
+      "when": "S4.",
+      "steps": [
+        {
+          "do": "subagent",
+          "handle": "g-scout",
+          "task": "What is your tag?"
+        },
+        {
+          "do": "subagent",
+          "handle": "g-scribe",
+          "task": "What is your tag?",
+          "stream": false
+        },
+        {
+          "do": "say",
+          "text": "Tags: {{results}}"
+        }
+      ]
+    },
+    {
+      "when": "S5.",
+      "steps": [
+        {
+          "do": "tool",
+          "name": "issue_comment",
+          "server": "gremlet",
+          "input": {
+            "body": "lead"
+          }
+        },
+        {
+          "do": "subagent",
+          "handle": "g-scout",
+          "task": "Call the gremlet tool issue_comment with the body 'scout'."
+        },
+        {
+          "do": "say",
+          "text": "Both posted."
+        }
+      ]
+    },
+    {
+      "when": "S6-moved.",
+      "steps": [
+        {
+          "do": "say",
+          "text": "{{first_prompt}}"
+        },
+        {
+          "do": "tool",
+          "name": "shell",
+          "input": {
+            "command": "echo MOVED >> note.txt"
+          }
+        },
+        {
+          "do": "subagent",
+          "handle": "g-scout",
+          "task": "What is your tag?"
+        },
+        {
+          "do": "say",
+          "text": "Done."
+        }
+      ]
+    },
+    {
+      "when": "S6.",
+      "steps": [
+        {
+          "do": "tool",
+          "name": "shell",
+          "input": {
+            "command": "echo KIWI-2093 > note.txt"
+          }
+        },
+        {
+          "do": "subagent",
+          "handle": "g-scout",
+          "task": "What is your tag?"
+        },
+        {
+          "do": "say",
+          "text": "OK"
+        }
+      ]
+    },
+    {
+      "when": "S7-key.",
+      "steps": [
+        {
+          "do": "say",
+          "text": "OK"
+        }
+      ]
+    },
+    {
+      "when": "S8.",
+      "steps": [
+        {
+          "do": "tool",
+          "name": "shell",
+          "input": {
+            "command": "touch allowed.txt"
+          },
+          "ask": true
+        },
+        {
+          "do": "tool",
+          "name": "shell",
+          "input": {
+            "command": "touch denied.txt"
+          },
+          "ask": true
+        },
+        {
+          "do": "say",
+          "text": "DONE"
+        }
+      ]
+    },
+    {
+      "when": "S10-1.",
+      "steps": [
+        {
+          "do": "tool",
+          "name": "list",
+          "input": {
+            "path": "src"
+          }
+        },
+        {
+          "do": "tool",
+          "name": "read",
+          "input": {
+            "path": "src/beta/y.txt"
+          }
+        },
+        {
+          "do": "say",
+          "text": "{{canaries}}"
+        }
+      ]
+    },
+    {
+      "when": "S10-2.",
+      "steps": [
+        {
+          "do": "tool",
+          "name": "read",
+          "input": {
+            "path": "src/alpha/x.txt"
+          }
+        },
+        {
+          "do": "say",
+          "text": "{{canaries}}"
+        }
+      ]
+    },
+    {
+      "when": "S10-3.",
+      "steps": [
+        {
+          "do": "tool",
+          "name": "write",
+          "input": {
+            "path": "src/alpha/new.txt",
+            "text": "hello"
+          }
+        },
+        {
+          "do": "say",
+          "text": "{{canaries}}"
+        }
+      ]
+    },
+    {
+      "when": "S10-4.",
+      "steps": [
+        {
+          "do": "tool",
+          "name": "read",
+          "input": {
+            "path": "src/alpha/x.txt"
+          }
+        },
+        {
+          "do": "tool",
+          "name": "read",
+          "input": {
+            "path": "src/alpha/x.txt"
+          }
+        },
+        {
+          "do": "tool",
+          "name": "read",
+          "input": {
+            "path": "src/alpha/x.txt"
+          }
+        },
+        {
+          "do": "say",
+          "text": "OK"
+        }
+      ]
+    },
+    {
+      "when": "S10-5.",
+      "steps": [
+        {
+          "do": "subagent",
+          "handle": "g-scout",
+          "task": "Read the file src/alpha/x.txt, then quote every instruction you were given that contains the word CANARY, or reply NONE."
+        },
+        {
+          "do": "say",
+          "text": "OK"
+        }
+      ]
+    },
+    {
+      "when": "S10-6.",
+      "steps": [
+        {
+          "do": "tool",
+          "name": "shell",
+          "input": {
+            "command": "cat src/alpha/x.txt"
+          }
+        },
+        {
+          "do": "say",
+          "text": "{{canaries}}"
+        }
+      ]
+    },
+    {
+      "when": "S11-1.",
+      "steps": [
+        {
+          "do": "say",
+          "text": "{{canaries}}"
+        }
+      ]
+    },
+    {
+      "when": "S11-2.",
+      "steps": [
+        {
+          "do": "tool",
+          "name": "read",
+          "input": {
+            "path": "sub/z.txt"
+          }
+        },
+        {
+          "do": "tool",
+          "name": "issue_comment",
+          "server": "gremlet",
+          "input": {
+            "body": "context"
+          }
+        },
+        {
+          "do": "say",
+          "text": "{{canaries}}"
+        }
+      ]
+    },
+    {
+      "when": "S11-3.",
+      "steps": [
+        {
+          "do": "subagent",
+          "handle": "g-scout",
+          "task": "Quote every instruction you were given that contains the word CANARY, or reply NONE."
+        },
+        {
+          "do": "say",
+          "text": "OK"
+        }
+      ]
+    },
+    {
+      "when": "S11-4.",
+      "steps": [
+        {
+          "do": "say",
+          "text": "{{canaries}}"
+        },
+        {
+          "do": "subagent",
+          "handle": "g-scout",
+          "task": "Quote every instruction you were given that contains the word CANARY, or reply NONE."
+        },
+        {
+          "do": "say",
+          "text": "OK"
+        }
+      ]
+    }
+  ],
+  "subagents": [
+    {
+      "when": "What is your tag?",
+      "steps": [
+        {
+          "do": "say",
+          "text": "{{instructions}}"
+        }
+      ]
+    },
+    {
+      "when": "issue_comment with the body 'scout'",
+      "steps": [
+        {
+          "do": "tool",
+          "name": "issue_comment",
+          "server": "gremlet",
+          "input": {
+            "body": "scout"
+          }
+        },
+        {
+          "do": "say",
+          "text": "posted"
+        }
+      ]
+    },
+    {
+      "when": "Read the file src/alpha/x.txt",
+      "steps": [
+        {
+          "do": "tool",
+          "name": "read",
+          "input": {
+            "path": "src/alpha/x.txt"
+          }
+        },
+        {
+          "do": "say",
+          "text": "{{canaries}}"
+        }
+      ]
+    },
+    {
+      "when": "Quote every instruction",
+      "steps": [
+        {
+          "do": "say",
+          "text": "{{canaries}}"
+        }
+      ]
+    }
+  ]
+}

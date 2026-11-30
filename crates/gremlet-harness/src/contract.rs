@@ -1,0 +1,80 @@
+use std::path::PathBuf;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use futures_util::stream::BoxStream;
+use serde::{Deserialize, Serialize};
+
+use crate::account::{AccountHome, AccountStatus, LoginMethod};
+use crate::capabilities::HarnessDescriptor;
+use crate::error::Result;
+use crate::event::{AdapterOutput, Event, PermissionDecision, PermissionId};
+use crate::run::{DeliverMode, Delivery, Input, Message, RunCx};
+use crate::runtime::{ProcessSpec, WorkspaceRuntime};
+use crate::session::{Bundle, EmittedIndex, ImportReport, SessionCx, SessionLayout};
+
+/// One implementation per harness. Stateless; all state is in the arguments.
+#[async_trait]
+pub trait HarnessAdapter: Send + Sync {
+    /// Name, the version range this adapter is tested against, and capability flags (section 3.4).
+    fn descriptor(&self) -> HarnessDescriptor;
+
+    /// Find the harness binary and report its version.
+    async fn probe(&self, rt: &dyn WorkspaceRuntime) -> Result<Installation>;
+
+    /// Is this account home signed in, as whom, on what plan, with what limit state?
+    /// Must not read or return credential material.
+    async fn account_status(&self, home: &AccountHome) -> Result<AccountStatus>;
+
+    /// The command a member runs in the sign-in terminal for this account home.
+    fn login_command(&self, home: &AccountHome, method: LoginMethod) -> ProcessSpec;
+
+    /// Which files under the account home and the run's directories make up this session:
+    /// the bundle that is synced, and which of them are line-delimited and append-only.
+    /// Resolved to concrete files: Codex CLI and oh-my-pi need a directory scan (one file per subagent).
+    fn session_layout(&self, cx: &SessionCx) -> Result<SessionLayout>;
+
+    /// Place a restored bundle (its files and manifest, which carries the Origin) so that the
+    /// harness can resume it at cx.workspace_root, using the harness's own relocation facility.
+    /// Returns the session id to resume, what was rewritten and by whom, and what was not carried.
+    async fn import_session(&self, cx: &SessionCx, bundle: &Bundle) -> Result<ImportReport>;
+
+    /// Start the harness for one run attempt: a new session if cx.harness_session_id is None,
+    /// otherwise a resume. Writes roster, MCP, instruction, and permission configuration first.
+    async fn start(&self, cx: &RunCx, input: Input) -> Result<Box<dyn HarnessSession>>;
+
+    /// Read the session files and return events for records not yet emitted (section 11.1).
+    async fn backfill(&self, cx: &SessionCx, emitted: &EmittedIndex) -> Result<Vec<Event>>;
+}
+
+/// One running harness process.
+#[async_trait]
+pub trait HarnessSession: Send {
+    /// Normalized events and deltas, permission requests, and finally exactly one Ended.
+    /// An owned stream, taken once: the worker reads it in one task while another task
+    /// delivers messages and answers permissions on the same session.
+    fn events(&mut self) -> BoxStream<'static, AdapterOutput>;
+
+    /// Hand a message to the running session. Safe to call while the events are being read.
+    /// Steer: read after the current step, turn continues. Interrupt: stop the step, then read.
+    async fn deliver(&mut self, message: Message, mode: DeliverMode) -> Result<Delivery>;
+
+    /// Stop the current step without a new message.
+    async fn interrupt(&mut self) -> Result<()>;
+
+    async fn answer_permission(
+        &mut self,
+        request: PermissionId,
+        decision: PermissionDecision,
+    ) -> Result<()>;
+
+    /// Ask the process to exit cleanly; kill the process group after the grace period.
+    async fn shutdown(&mut self, grace: Duration) -> Result<()>;
+}
+
+/// A harness binary the worker can launch by full path.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Installation {
+    pub program: PathBuf,
+    pub version: String,
+}

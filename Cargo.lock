@@ -1709,7 +1709,15 @@ dependencies = [
 name = "gremlet-harness"
 version = "0.0.0"
 dependencies = [
- "gremlet-core",
+ "anyhow",
+ "async-trait",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]

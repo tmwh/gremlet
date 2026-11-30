@@ -11,5 +11,17 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[[bin]]
+name = "gremlet-stub-harness"
+path = "src/bin/gremlet-stub-harness.rs"
+
 [dependencies]
-gremlet-core.workspace = true
+anyhow.workspace = true
+async-trait.workspace = true
+futures-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+uuid.workspace = true

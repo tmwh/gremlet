@@ -1,3 +1,47 @@
-//! The harness adapter trait, shared stream and file-tailing code, and the contract test suite.
+//! The harness adapter contract of docs/architecture.md section 3.3, as code.
+//!
+//! - [`HarnessAdapter`] and [`HarnessSession`] are the trait an adapter implements, one per
+//!   harness (section 3.3). Their argument and result types are in the modules below.
+//! - [`Capabilities`] are the flags of section 3.4 and the context flags of section 20.6.
+//! - [`WorkspaceRuntime`] is the interface of section 7.1 through which an adapter starts its
+//!   harness; [`host::HostRuntime`] runs processes in plain directories on this machine.
+//! - [`stub`] is a scripted stand-in harness (the `gremlet-stub-harness` binary) and its adapter.
+//! - [`suite`] is the contract test suite, one test per spike scenario S1 to S11. It runs against
+//!   the stub in CI, and against a real pinned harness only when an environment variable selects
+//!   it (see the crate's README).
 
-use gremlet_core as _;
+mod account;
+mod capabilities;
+mod contract;
+mod error;
+mod event;
+pub mod host;
+mod run;
+mod runtime;
+mod session;
+pub mod stub;
+pub mod suite;
+
+pub use account::{AccountHome, AccountStatus, Credential, LimitWindow, LoginMethod, Secret};
+pub use capabilities::{
+    Capabilities, HarnessDescriptor, LimitReport, NativeFilesHide, PathTriggerDelivery,
+    PermissionPrompts, Reasoning, Relocation, Sandbox, Steer, SubagentEvents, SubagentTools,
+};
+pub use contract::{HarnessAdapter, HarnessSession, Installation};
+pub use error::{Error, Result};
+pub use event::{
+    AdapterOutput, AgentRef, Brief, Delta, DeltaKind, EndReason, EndReport, Event, EventKind,
+    InputSource, NoticeLevel, PermissionDecision, PermissionId, PermissionRequest, ToolOrigin,
+    ToolStatus, Usage, UsageTotals,
+};
+pub use run::{
+    ContextSpec, DeliverMode, Delivery, Input, LeadAgent, McpServer, Message, NativeFiles,
+    PathTrigger, RosterAgent, RunCx, TeamSnapshot,
+};
+pub use runtime::{
+    ChildProcess, ExitStatus, IsolationLevel, ProcessSpec, Signal, WorkspaceHandle, WorkspacePaths,
+    WorkspaceRuntime, WorkspaceSpec,
+};
+pub use session::{
+    Bundle, BundleFile, BundleRoot, EmittedIndex, ImportReport, Origin, SessionCx, SessionLayout,
+};
