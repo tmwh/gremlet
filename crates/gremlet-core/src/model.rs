@@ -64,6 +64,18 @@ vocabulary!(
 );
 
 vocabulary!(
+    /// The kind of client a session belongs to (section 10.1).
+    ClientKind, "client kind" {
+        /// The web app: the session lives in the `__Host-gremlet_session` cookie.
+        Web => "web",
+        /// The command-line client: a bearer token.
+        Cli => "cli",
+        /// The desktop and mobile apps: a bearer token kept in the system keychain.
+        Native => "native",
+    }
+);
+
+vocabulary!(
     /// Where an issue is in its life (ISS-8).
     IssueStatus, "issue status" {
         /// Worth keeping, not planned.

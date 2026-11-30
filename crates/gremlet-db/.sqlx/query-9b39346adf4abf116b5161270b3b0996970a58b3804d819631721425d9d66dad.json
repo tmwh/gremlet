@@ -1,16 +1,17 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO app_user (id, email, name) VALUES ($1, $2, $3)",
+  "query": "INSERT INTO app_user (id, email, name, password_hash) VALUES ($1, $2, $3, $4)",
   "describe": {
     "columns": [],
     "parameters": {
       "Left": [
         "Uuid",
         "Text",
+        "Text",
         "Text"
       ]
     },
     "nullable": []
   },
-  "hash": "c50d4fd0b03a3ac47f132e167b6370ea502a41f554c4d85a570f83e8bcf50494"
+  "hash": "9b39346adf4abf116b5161270b3b0996970a58b3804d819631721425d9d66dad"
 }

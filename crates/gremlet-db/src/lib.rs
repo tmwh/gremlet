@@ -2,10 +2,11 @@
 //!
 //! Every request runs in a [`Tenant`] transaction: the role `gremlet_app`, which
 //! cannot bypass row-level security, with `gremlet.org_id` set to one
-//! organization. The only other ways in are [`Db::session_user`], which reads the
-//! identity tables before an organization is known, and [`System`], the named
+//! organization. The only other ways in are the identity queries (sessions, sign-in,
+//! a person's own memberships), which run before an organization is known, and [`System`], the named
 //! module for work that is not a request.
 
+mod identity;
 mod issue;
 mod organization;
 mod registry;
@@ -21,12 +22,13 @@ use sqlx::postgres::PgPoolOptions;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
+pub use identity::{Credentials, MembershipRow, NewSession, SessionRow, UserRow};
 pub use issue::{IssueRow, NewIssue};
 pub use organization::{MemberRow, OrganizationRow};
-pub use registry::{AuditLink, NewAuditEvent, NewChangeEvent, audit_hash};
+pub use registry::{AuditLink, ChangeRow, NewAuditEvent, NewChangeEvent, audit_hash};
 pub use sqlx::Error;
 pub use sqlx::migrate::MigrateError;
-pub use system::System;
+pub use system::{FirstAdministrator, SetupOutcome, System};
 pub use worker::{PairingConfirmation, WorkerPlacement, WorkerRow};
 
 /// The embedded migrations. Versions are the UTC timestamp of creation
@@ -35,7 +37,7 @@ pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
 #[derive(Clone, Debug)]
 pub struct Db {
-    pool: PgPool,
+    pub(crate) pool: PgPool,
 }
 
 impl Db {
@@ -78,30 +80,6 @@ impl Db {
             .execute(&mut *tx)
             .await?;
         Ok(Tenant { tx, org_id })
-    }
-
-    /// The user a live session token belongs to, read before any organization is known.
-    pub async fn session_user(&self, token_hash: &[u8]) -> Result<Option<Uuid>, Error> {
-        let mut tx = self.pool.begin().await?;
-        sqlx::query("SELECT set_config('role', 'gremlet_app', true)")
-            .execute(&mut *tx)
-            .await?;
-        let user_id = sqlx::query_scalar!(
-            r#"
-            SELECT s.user_id
-            FROM client_session s
-            JOIN app_user u ON u.id = s.user_id
-            WHERE s.token_hash = $1
-              AND s.revoked_at IS NULL
-              AND s.expires_at > now()
-              AND u.disabled_at IS NULL
-            "#,
-            token_hash,
-        )
-        .fetch_optional(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        Ok(user_id)
     }
 
     /// Work that is not a request: onboarding and fixtures. Each call is confined to

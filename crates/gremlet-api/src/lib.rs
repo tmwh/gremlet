@@ -1,9 +1,13 @@
 //! axum routers: REST, SSE, authentication, the OAuth server, remote MCP, and the static web app.
 //!
 //! The REST routes are generated from the operation registry: one route per
-//! operation exposed on the API, each a thin caller of [`Platform::call`].
+//! operation exposed on the API, each a thin caller of [`Platform::call`]. Sign-in,
+//! first-run setup, the current session, and the change stream are written by hand.
 
+mod cors;
 mod problem;
+mod session;
+mod stream;
 mod web;
 
 use std::sync::Arc;
@@ -11,9 +15,9 @@ use std::sync::Arc;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{RawPathParams, RawQuery, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{MethodFilter, get, on};
+use axum::routing::{MethodFilter, get, on, post};
 use gremlet_core::id::OrganizationId;
 use gremlet_core::model::Via;
 use gremlet_core::{Error, Result};
@@ -71,9 +75,20 @@ pub fn router(platform: Arc<Platform>) -> Router {
         router = router.route(def.http.path, on(filter, handler));
     }
     router
+        .route(
+            "/v1/setup",
+            get(session::setup_status).post(session::complete_setup),
+        )
+        .route("/v1/sessions", post(session::sign_in))
+        .route(
+            "/v1/session",
+            get(session::current).delete(session::sign_out),
+        )
+        .route("/v1/stream", get(stream::open))
         .route("/v1", axum::routing::any(api_not_found))
         .route("/v1/{*rest}", axum::routing::any(api_not_found))
         .fallback(web::serve)
+        .layer(axum::middleware::from_fn(cors::desktop_origins))
         .with_state(platform)
 }
 
@@ -85,13 +100,11 @@ async fn handle(
     query: &str,
     body: &[u8],
 ) -> Result<serde_json::Value> {
-    let token = headers
-        .get(header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "))
-        .ok_or_else(|| {
-            Error::unauthenticated("send a session token as Authorization: Bearer <token>")
-        })?;
+    let method = match def.http.method {
+        HttpMethod::Get => Method::GET,
+        HttpMethod::Post => Method::POST,
+    };
+    let token = session::session_token(headers, &method)?;
     let org_id: OrganizationId = headers
         .get(ORGANIZATION_HEADER)
         .and_then(|value| value.to_str().ok())
@@ -100,7 +113,7 @@ async fn handle(
         })?
         .parse()
         .map_err(|error| Error::invalid_input(format!("{ORGANIZATION_HEADER}: {error}")))?;
-    let principal = platform.authenticate(token, org_id).await?;
+    let principal = platform.authenticate(&token, org_id).await?;
     let input = platform
         .registry()
         .decode_http(def.name, path, query, body)?;

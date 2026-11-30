@@ -23,6 +23,7 @@ const NOT_TENANT_DATA: &[&str] = &[
     // Instance-level worker authentication, read before an organization is
     // known (architecture section 4.2). The worker table is tenant data.
     "instance",
+    "instance_setup",
     "worker_challenge",
     "worker_key",
     "worker_pairing",
@@ -68,7 +69,7 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
     };
     let user_id = Uuid::now_v7();
     system
-        .create_user(user_id, &format!("{slug}@example.com"), slug)
+        .create_user(user_id, &format!("{slug}@example.com"), slug, None)
         .await
         .expect("user");
     system

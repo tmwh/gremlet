@@ -19,6 +19,7 @@ const NOT_TENANT_DATA: &[&str] = &[
     "app_user",
     "client_session",
     "instance",
+    "instance_setup",
     "worker_challenge",
     "worker_key",
     "worker_pairing",

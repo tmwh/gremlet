@@ -13,9 +13,14 @@ workspace = true
 
 [dependencies]
 axum.workspace = true
+futures-util.workspace = true
 gremlet-core.workspace = true
 gremlet-ops.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+time.workspace = true
+tokio.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 gremlet-ops = { workspace = true, features = ["testing"] }

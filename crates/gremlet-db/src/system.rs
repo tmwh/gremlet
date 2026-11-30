@@ -7,17 +7,139 @@ use uuid::Uuid;
 
 use crate::Error;
 
+/// The first administrator and their organization, created by first-run setup.
+#[derive(Debug, Clone)]
+pub struct FirstAdministrator<'a> {
+    pub code_hash: &'a [u8],
+    pub user_id: Uuid,
+    pub email: &'a str,
+    pub name: &'a str,
+    pub password_hash: &'a str,
+    pub org_id: Uuid,
+    pub org_slug: &'a str,
+    pub org_name: &'a str,
+    pub issue_prefix: &'a str,
+    pub member_id: Uuid,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SetupOutcome {
+    Done,
+    AlreadyDone,
+    WrongCode,
+}
+
 pub struct System<'a> {
     pub(crate) pool: &'a PgPool,
 }
 
 impl System<'_> {
-    pub async fn create_user(&self, id: Uuid, email: &str, name: &str) -> Result<(), Error> {
+    /// Whether the instance still waits for its first administrator.
+    pub async fn setup_required(&self) -> Result<bool, Error> {
+        sqlx::query_scalar!(r#"SELECT NOT EXISTS (SELECT 1 FROM app_user) AS "required!""#)
+            .fetch_one(self.pool)
+            .await
+    }
+
+    /// Stores the hash of a new setup code, replacing any earlier one, while no
+    /// user exists. Returns whether it was stored.
+    pub async fn store_setup_code(&self, code_hash: &[u8]) -> Result<bool, Error> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SELECT pg_advisory_xact_lock(hashtextextended('gremlet.instance_setup', 0))")
+            .execute(&mut *tx)
+            .await?;
+        let stored = sqlx::query!(
+            r#"
+            INSERT INTO instance_setup (code_hash)
+            SELECT $1 WHERE NOT EXISTS (SELECT 1 FROM app_user)
+            ON CONFLICT (singleton) DO UPDATE SET code_hash = excluded.code_hash, created_at = now()
+            "#,
+            code_hash,
+        )
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        tx.commit().await?;
+        Ok(stored > 0)
+    }
+
+    /// Creates the first administrator, their organization, and their membership,
+    /// in one transaction, if the code matches and no user exists yet. The code is
+    /// used up.
+    pub async fn complete_setup(
+        &self,
+        first: &FirstAdministrator<'_>,
+    ) -> Result<SetupOutcome, Error> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SELECT pg_advisory_xact_lock(hashtextextended('gremlet.instance_setup', 0))")
+            .execute(&mut *tx)
+            .await?;
+        let users_exist =
+            sqlx::query_scalar!(r#"SELECT EXISTS (SELECT 1 FROM app_user) AS "exists!""#)
+                .fetch_one(&mut *tx)
+                .await?;
+        if users_exist {
+            return Ok(SetupOutcome::AlreadyDone);
+        }
+        let stored = sqlx::query_scalar!("SELECT code_hash FROM instance_setup")
+            .fetch_optional(&mut *tx)
+            .await?;
+        if stored.as_deref() != Some(first.code_hash) {
+            return Ok(SetupOutcome::WrongCode);
+        }
         sqlx::query!(
-            "INSERT INTO app_user (id, email, name) VALUES ($1, $2, $3)",
+            r#"
+            INSERT INTO app_user (id, email, name, password_hash, is_instance_admin)
+            VALUES ($1, $2, $3, $4, true)
+            "#,
+            first.user_id,
+            first.email,
+            first.name,
+            first.password_hash,
+        )
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("SELECT set_config('gremlet.org_id', $1, true)")
+            .bind(first.org_id.to_string())
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query!(
+            "INSERT INTO organization (id, slug, name, issue_prefix) VALUES ($1, $2, $3, $4)",
+            first.org_id,
+            first.org_slug,
+            first.org_name,
+            first.issue_prefix,
+        )
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query!(
+            "INSERT INTO member (id, org_id, user_id, role) VALUES ($1, $2, $3, 'owner')",
+            first.member_id,
+            first.org_id,
+            first.user_id,
+        )
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query!("DELETE FROM instance_setup")
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(SetupOutcome::Done)
+    }
+
+    pub async fn create_user(
+        &self,
+        id: Uuid,
+        email: &str,
+        name: &str,
+        password_hash: Option<&str>,
+    ) -> Result<(), Error> {
+        sqlx::query!(
+            "INSERT INTO app_user (id, email, name, password_hash) VALUES ($1, $2, $3, $4)",
             id,
             email,
             name,
+            password_hash,
         )
         .execute(self.pool)
         .await

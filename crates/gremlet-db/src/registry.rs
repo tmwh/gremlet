@@ -58,6 +58,23 @@ pub fn audit_hash(
 }
 
 #[derive(Debug, Clone)]
+pub struct ChangeRow {
+    /// The transaction that wrote the event: the change feed's cursor.
+    pub txid: i64,
+    pub entity_type: String,
+    pub entity_id: Uuid,
+    pub operation: String,
+    pub data: serde_json::Value,
+    pub audience: String,
+    pub occurred_at: OffsetDateTime,
+}
+
+fn parse_txid(text: &str) -> Result<i64, Error> {
+    text.parse()
+        .map_err(|error: std::num::ParseIntError| Error::Decode(error.into()))
+}
+
+#[derive(Debug, Clone)]
 pub struct NewChangeEvent<'a> {
     pub entity_type: &'a str,
     pub entity_id: Uuid,
@@ -126,6 +143,64 @@ impl Tenant {
         .execute(self.conn())
         .await?;
         Ok(AuditLink { seq, hash })
+    }
+
+    /// The change feed's position now: every transaction below it has finished, so
+    /// a reader that starts here misses nothing that commits later.
+    pub async fn change_feed_head(&mut self) -> Result<i64, Error> {
+        let head = sqlx::query_scalar!(
+            r#"SELECT pg_snapshot_xmin(pg_current_snapshot())::text AS "xmin!""#
+        )
+        .fetch_one(self.conn())
+        .await?;
+        Ok(parse_txid(&head)? - 1)
+    }
+
+    /// The change events of the next finished transactions after `after`, at most
+    /// `transactions` of them, in transaction order. Only transactions below the
+    /// snapshot's xmin are returned, so no transaction that is still running can
+    /// later appear before them (architecture section 11.3). Every event of a
+    /// transaction comes in the same batch.
+    pub async fn released_changes(
+        &mut self,
+        after: i64,
+        transactions: i64,
+    ) -> Result<Vec<ChangeRow>, Error> {
+        let rows = sqlx::query!(
+            r#"
+            WITH horizon AS (SELECT pg_snapshot_xmin(pg_current_snapshot()) AS xmin),
+            batch AS (
+                SELECT DISTINCT c.txid
+                FROM change_event c, horizon h
+                WHERE c.txid > $1::text::xid8 AND c.txid < h.xmin
+                ORDER BY c.txid
+                LIMIT $2
+            )
+            SELECT
+                c.txid::text AS "txid!", c.entity_type, c.entity_id, c.operation,
+                c.data, c.audience, c.occurred_at
+            FROM change_event c
+            JOIN batch b ON b.txid = c.txid
+            ORDER BY c.txid, c.id
+            "#,
+            after.to_string(),
+            transactions,
+        )
+        .fetch_all(self.conn())
+        .await?;
+        rows.into_iter()
+            .map(|row| {
+                Ok(ChangeRow {
+                    txid: parse_txid(&row.txid)?,
+                    entity_type: row.entity_type,
+                    entity_id: row.entity_id,
+                    operation: row.operation,
+                    data: row.data,
+                    audience: row.audience,
+                    occurred_at: row.occurred_at,
+                })
+            })
+            .collect()
     }
 
     pub async fn append_change_event(&mut self, event: &NewChangeEvent<'_>) -> Result<i64, Error> {

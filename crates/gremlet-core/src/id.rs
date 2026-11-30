@@ -119,6 +119,12 @@ id_type!(
     "A worker's identifier."
 );
 id_type!(
+    /// A signed-in client session.
+    SessionId,
+    "ses",
+    "A session's identifier."
+);
+id_type!(
     /// An issue.
     IssueId,
     "iss",

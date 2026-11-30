@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT NOT EXISTS (SELECT 1 FROM app_user) AS \"required!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "required!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6d29931c290e4d5816ddcc40128baed6b0eabf57c77697f4bc940977a55bd5c9"
+}

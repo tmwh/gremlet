@@ -46,7 +46,7 @@ impl TestPlatform {
         let member_id = MemberId::new();
         let session = new_session_token();
         system
-            .create_user(user_id.uuid(), &format!("owner@{slug}.example"), slug)
+            .create_user(user_id.uuid(), &format!("owner@{slug}.example"), slug, None)
             .await
             .expect("a user is created");
         system

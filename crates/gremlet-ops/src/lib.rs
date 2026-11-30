@@ -3,6 +3,7 @@
 //! OpenAPI document, and the MCP tool catalog are generated from the [`Registry`].
 
 mod auth;
+pub mod feed;
 mod operation;
 mod ops;
 mod platform;
@@ -13,7 +14,10 @@ pub mod testing;
 
 use gremlet_store as _;
 
-pub use auth::{SessionToken, new_session_token};
+pub use auth::{
+    MembershipView, SessionGrant, SessionInfo, SessionToken, SessionView, SetupInput,
+    SetupOrganization, SetupStatus, SignInInput, SignedIn, UserView, new_session_token,
+};
 pub use gremlet_core::{Error, ErrorCode, Result};
 pub use operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, HttpMethod,

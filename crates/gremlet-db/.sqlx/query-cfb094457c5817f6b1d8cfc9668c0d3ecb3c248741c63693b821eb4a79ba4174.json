@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO app_user (id, email, name, password_hash, is_instance_admin)\n            VALUES ($1, $2, $3, $4, true)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cfb094457c5817f6b1d8cfc9668c0d3ecb3c248741c63693b821eb4a79ba4174"
+}

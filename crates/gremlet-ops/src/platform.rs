@@ -1,16 +1,22 @@
 use std::fmt::Display;
 use std::sync::Arc;
 
-use gremlet_core::id::{MemberId, OrganizationId, UserId};
-use gremlet_core::model::{Role, Via};
+use gremlet_core::id::{MemberId, OrganizationId, SessionId, UserId};
+use gremlet_core::model::{ClientKind, Role, Via};
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::WorkerStore;
 use gremlet_core::{Error, Result};
-use gremlet_db::Db;
+use gremlet_db::{Db, FirstAdministrator, SessionRow, SetupOutcome, UserRow};
 use serde_json::Value;
+use time::OffsetDateTime;
+use tokio::sync::watch;
 use uuid::Uuid;
 
-use crate::auth;
+use crate::auth::{
+    self, RateLimiter, SessionGrant, SessionInfo, SetupInput, SetupStatus, SignInInput, SignedIn,
+};
+use crate::feed::{self, FeedBatch, FeedStart};
+use crate::operation::Effect;
 use crate::registry::Registry;
 
 /// Logs an internal failure and turns it into an error that tells the caller nothing more.
@@ -31,11 +37,18 @@ pub enum StartupError {
 pub struct Platform {
     db: Db,
     registry: Registry,
+    sign_in_failures: RateLimiter,
+    changes: watch::Sender<u64>,
 }
 
 impl Platform {
     pub fn new(db: Db, registry: Registry) -> Self {
-        Self { db, registry }
+        Self {
+            db,
+            registry,
+            sign_in_failures: RateLimiter::default(),
+            changes: watch::Sender::new(0),
+        }
     }
 
     pub async fn connect(database_url: &str, max_connections: u32) -> Result<Self, StartupError> {
@@ -67,18 +80,223 @@ impl Platform {
         self.db.instance_id().await.map_err(internal)
     }
 
+    /// Whether the instance still waits for its first administrator.
+    pub async fn setup_status(&self) -> Result<SetupStatus> {
+        let required = self.db.system().setup_required().await.map_err(internal)?;
+        Ok(SetupStatus { required })
+    }
+
+    /// While no user exists, makes a new one-time setup code, replacing any earlier
+    /// one, and returns it for the operator; `None` once setup is done (INS-2).
+    pub async fn prepare_setup(&self) -> Result<Option<String>> {
+        let system = self.db.system();
+        if !system.setup_required().await.map_err(internal)? {
+            return Ok(None);
+        }
+        let code = auth::new_setup_code();
+        let stored = system
+            .store_setup_code(&auth::setup_code_hash(&code))
+            .await
+            .map_err(internal)?;
+        Ok(stored.then_some(code))
+    }
+
+    /// Creates the first administrator and their organization, and signs them in.
+    pub async fn complete_setup(&self, input: SetupInput, address: &str) -> Result<SessionGrant> {
+        auth::check_email(&input.email)?;
+        auth::check_password_rules(&input.password)?;
+        auth::check_setup_organization(&input.organization)?;
+        auth::check_client_name(input.client_name.as_deref())?;
+        let name = input.name.trim();
+        if !(1..=200).contains(&name.chars().count()) {
+            return Err(Error::invalid_input("name must be 1 to 200 characters"));
+        }
+        self.sign_in_failures
+            .check(&format!("setup from {address}"), address)?;
+        let password_hash = auth::hash_password(input.password).await?;
+        let user_id = UserId::new();
+        let outcome = self
+            .db
+            .system()
+            .complete_setup(&FirstAdministrator {
+                code_hash: &auth::setup_code_hash(&input.setup_code),
+                user_id: user_id.uuid(),
+                email: input.email.trim(),
+                name,
+                password_hash: &password_hash,
+                org_id: OrganizationId::new().uuid(),
+                org_slug: &input.organization.slug,
+                org_name: input.organization.name.trim(),
+                issue_prefix: &input.organization.issue_prefix,
+                member_id: MemberId::new().uuid(),
+            })
+            .await
+            .map_err(internal)?;
+        match outcome {
+            SetupOutcome::Done => {}
+            SetupOutcome::AlreadyDone => {
+                return Err(Error::conflict(
+                    "this instance is already set up; sign in instead",
+                ));
+            }
+            SetupOutcome::WrongCode => {
+                self.sign_in_failures
+                    .failed(&format!("setup from {address}"), address);
+                return Err(Error::forbidden("the setup code is wrong"));
+            }
+        }
+        tracing::info!(user_id = %user_id, "first-run setup created the first administrator");
+        self.open_session(user_id, input.client, input.client_name.as_deref())
+            .await
+    }
+
+    /// Signs a person in with their email and password. A wrong email and a wrong
+    /// password fail the same way, in the same time.
+    pub async fn sign_in(&self, input: SignInInput, address: &str) -> Result<SessionGrant> {
+        auth::check_client_name(input.client_name.as_deref())?;
+        let email = input.email.trim();
+        self.sign_in_failures.check(email, address)?;
+        let credentials = self.db.credentials(email).await.map_err(internal)?;
+        let stored = credentials
+            .as_ref()
+            .filter(|credentials| !credentials.disabled)
+            .and_then(|credentials| credentials.password_hash.clone());
+        let user_id = credentials.as_ref().map(|credentials| credentials.user_id);
+        let verified = auth::verify_password(stored, input.password).await;
+        let Some(user_id) = user_id.filter(|_| verified) else {
+            self.sign_in_failures.failed(email, address);
+            return Err(Error::unauthenticated("the email or the password is wrong"));
+        };
+        self.sign_in_failures.succeeded(email);
+        self.open_session(
+            UserId::from_uuid(user_id),
+            input.client,
+            input.client_name.as_deref(),
+        )
+        .await
+    }
+
+    async fn open_session(
+        &self,
+        user_id: UserId,
+        kind: ClientKind,
+        client_name: Option<&str>,
+    ) -> Result<SessionGrant> {
+        let token = auth::new_session_token();
+        self.db
+            .create_session(&gremlet_db::NewSession {
+                id: SessionId::new().uuid(),
+                user_id: user_id.uuid(),
+                token_hash: &token.hash,
+                kind: kind.as_str(),
+                client_name: client_name.map(str::trim).filter(|name| !name.is_empty()),
+                expires_at: OffsetDateTime::now_utc() + auth::session_lifetime(kind),
+            })
+            .await
+            .map_err(internal)?;
+        let info = self.current_session(&token.token).await?;
+        let bearer = kind != ClientKind::Web;
+        Ok(SessionGrant {
+            signed_in: SignedIn {
+                session: info.session,
+                user: info.user,
+                organizations: info.organizations,
+                token: bearer.then(|| token.token.clone()),
+            },
+            token: token.token,
+        })
+    }
+
+    async fn live_session(&self, token: &str) -> Result<(SessionRow, UserRow)> {
+        self.db
+            .live_session(&auth::token_hash(token))
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| Error::unauthenticated("the session is missing, expired, or revoked"))
+    }
+
+    /// The session a token belongs to, its person, and their organizations.
+    pub async fn current_session(&self, token: &str) -> Result<SessionInfo> {
+        let (session, user) = self.live_session(token).await?;
+        let memberships = self.db.memberships(user.id).await.map_err(internal)?;
+        auth::session_info(session, user, memberships)
+    }
+
+    /// Revokes the session a token belongs to; the next request with it fails.
+    pub async fn sign_out(&self, token: &str) -> Result<()> {
+        let revoked = self
+            .db
+            .revoke_session(&auth::token_hash(token))
+            .await
+            .map_err(internal)?;
+        if revoked {
+            Ok(())
+        } else {
+            Err(Error::unauthenticated(
+                "the session is missing, expired, or revoked",
+            ))
+        }
+    }
+
+    /// Where a stream of the organization's change feed starts: after `cursor`
+    /// when it is one this feed can continue from, else at the head, with `reset`
+    /// set when a cursor was given.
+    pub async fn feed_start(
+        &self,
+        principal: &Principal,
+        cursor: Option<i64>,
+    ) -> Result<FeedStart> {
+        let mut tenant = self
+            .db
+            .begin_tenant(principal.org_id().uuid())
+            .await
+            .map_err(internal)?;
+        let head = tenant.change_feed_head().await.map_err(internal)?;
+        tenant.commit().await.map_err(internal)?;
+        Ok(match cursor {
+            Some(position) if position <= head => FeedStart {
+                position,
+                reset: false,
+            },
+            Some(_) => FeedStart {
+                position: head,
+                reset: true,
+            },
+            None => FeedStart {
+                position: head,
+                reset: false,
+            },
+        })
+    }
+
+    /// The changes after `position` the principal may see, from finished
+    /// transactions only (architecture section 11.3).
+    pub async fn feed(&self, principal: &Principal, position: i64) -> Result<FeedBatch> {
+        let mut tenant = self
+            .db
+            .begin_tenant(principal.org_id().uuid())
+            .await
+            .map_err(internal)?;
+        let rows = tenant
+            .released_changes(position, feed::TRANSACTIONS_PER_BATCH)
+            .await
+            .map_err(internal)?;
+        tenant.commit().await.map_err(internal)?;
+        Ok(feed::batch(rows, position))
+    }
+
+    /// Changes whenever an operation on this replica commits a write, so streams
+    /// read the feed at once instead of at their next poll.
+    pub fn change_notifications(&self) -> watch::Receiver<u64> {
+        self.changes.subscribe()
+    }
+
     /// The member behind a session token, in the organization the request names.
     /// A token that is not live is `unauthenticated`; an organization the user is
     /// not a member of is `not_found`, so its existence is not revealed.
     pub async fn authenticate(&self, token: &str, org_id: OrganizationId) -> Result<Principal> {
-        let user_id = self
-            .db
-            .session_user(&auth::token_hash(token))
-            .await
-            .map_err(internal)?
-            .ok_or_else(|| {
-                Error::unauthenticated("the session token is missing, expired, or revoked")
-            })?;
+        let (_, user) = self.live_session(token).await?;
+        let user_id = user.id;
         let mut tenant = self
             .db
             .begin_tenant(org_id.uuid())
@@ -105,9 +323,19 @@ impl Platform {
         name: &str,
         input: Value,
     ) -> Result<Value> {
-        self.registry
+        let output = self
+            .registry
             .call(&self.db, principal, via, name, input)
-            .await
+            .await?;
+        if self
+            .registry
+            .definition(name)
+            .is_some_and(|def| def.effect == Effect::Write)
+        {
+            self.changes
+                .send_modify(|count| *count = count.wrapping_add(1));
+        }
+        Ok(output)
     }
 
     #[cfg(feature = "testing")]

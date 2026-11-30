@@ -2,6 +2,7 @@
 
 mod config;
 
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -70,7 +71,15 @@ async fn run(config: Config) -> anyhow::Result<()> {
     let mut app: Router = gremlet_api::health_router(platform.clone());
     for role in &config.roles.0 {
         match role {
-            Role::Api => app = app.merge(gremlet_api::router(platform.clone())),
+            Role::Api => {
+                if let Some(code) = platform.prepare_setup().await? {
+                    tracing::warn!(
+                        setup_code = %code,
+                        "no user exists yet: create the first administrator with this one-time setup code (POST /v1/setup)"
+                    );
+                }
+                app = app.merge(gremlet_api::router(platform.clone()));
+            }
             Role::Gateway => {
                 let instance_id = platform.instance_id().await?;
                 let config = gremlet_gateway::GatewayConfig::new(instance_id.to_string(), None);
@@ -91,10 +100,13 @@ async fn run(config: Config) -> anyhow::Result<()> {
         .await
         .with_context(|| format!("cannot listen on {}:{}", config.host, config.port))?;
     tracing::info!(address = %listener.local_addr()?, roles = %config.roles, "listening");
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown())
-        .await
-        .context("the HTTP server failed")
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown())
+    .await
+    .context("the HTTP server failed")
 }
 
 /// Connects to Postgres, waiting up to half a minute for it to come up.

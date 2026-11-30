@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO instance_setup (code_hash)\n            SELECT $1 WHERE NOT EXISTS (SELECT 1 FROM app_user)\n            ON CONFLICT (singleton) DO UPDATE SET code_hash = excluded.code_hash, created_at = now()\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0523494deec22dd4980fbbaac0460e77350cc4bdb0350d4d4eac1bfb46f0d933"
+}
