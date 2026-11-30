@@ -23,3 +23,7 @@ One repository with a Cargo workspace (`crates/`) and a pnpm workspace (`apps/`,
 - A change to an operation updates the server, the OpenAPI document, the TypeScript client, and the tool catalog in one pull request.
 - Crate dependency rules keep the worker binary free of server-only dependencies.
 - Real-harness contract tests run nightly with real accounts, outside the pull request path.
+
+## Note (2026-11-30, M0 B3)
+
+The platform server's Dockerfile is in the repository root, not in `deploy/docker` as section 16.1 first placed it. INS-12 (D53) asks for a root Dockerfile, because container hosts such as Railway build the root by default. There is one server image: Compose in `deploy/compose` builds the root Dockerfile, and `deploy/docker` keeps only the worker and workspace images.

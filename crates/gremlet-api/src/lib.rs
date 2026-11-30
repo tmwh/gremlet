@@ -1,3 +1,124 @@
 //! axum routers: REST, SSE, authentication, the OAuth server, remote MCP, and the static web app.
+//!
+//! The REST routes are generated from the operation registry: one route per
+//! operation exposed on the API, each a thin caller of [`Platform::call`].
 
-use gremlet_ops as _;
+mod problem;
+mod web;
+
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::Bytes;
+use axum::extract::{RawPathParams, RawQuery, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{MethodFilter, get, on};
+use gremlet_core::id::OrganizationId;
+use gremlet_core::model::Via;
+use gremlet_core::{Error, Result};
+use gremlet_ops::schema::ORGANIZATION_HEADER;
+use gremlet_ops::{HttpMethod, OperationDef, Platform};
+use serde_json::json;
+
+use crate::problem::problem;
+
+/// `/healthz`: 200 while the database answers, 503 otherwise. Served by every role.
+pub fn health_router(platform: Arc<Platform>) -> Router {
+    Router::new()
+        .route("/healthz", get(health))
+        .with_state(platform)
+}
+
+/// The `api` role: the REST API under `/v1` and the embedded web app.
+pub fn router(platform: Arc<Platform>) -> Router {
+    let mut router = Router::new();
+    for def in platform
+        .registry()
+        .definitions()
+        .filter(|def| def.exposure.api)
+    {
+        let filter = match def.http.method {
+            HttpMethod::Get => MethodFilter::GET,
+            HttpMethod::Post => MethodFilter::POST,
+        };
+        let handler = move |State(platform): State<Arc<Platform>>,
+                            headers: HeaderMap,
+                            path: RawPathParams,
+                            RawQuery(query): RawQuery,
+                            body: Bytes| async move {
+            let path: Vec<(String, String)> = path
+                .iter()
+                .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                .collect();
+            match handle(
+                &platform,
+                def,
+                &headers,
+                &path,
+                query.as_deref().unwrap_or_default(),
+                &body,
+            )
+            .await
+            {
+                Ok(output) => {
+                    let status = StatusCode::from_u16(def.http.status).unwrap_or(StatusCode::OK);
+                    (status, axum::Json(output)).into_response()
+                }
+                Err(error) => problem(&error),
+            }
+        };
+        router = router.route(def.http.path, on(filter, handler));
+    }
+    router
+        .route("/v1", axum::routing::any(api_not_found))
+        .route("/v1/{*rest}", axum::routing::any(api_not_found))
+        .fallback(web::serve)
+        .with_state(platform)
+}
+
+async fn handle(
+    platform: &Platform,
+    def: OperationDef,
+    headers: &HeaderMap,
+    path: &[(String, String)],
+    query: &str,
+    body: &[u8],
+) -> Result<serde_json::Value> {
+    let token = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .ok_or_else(|| {
+            Error::unauthenticated("send a session token as Authorization: Bearer <token>")
+        })?;
+    let org_id: OrganizationId = headers
+        .get(ORGANIZATION_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .ok_or_else(|| {
+            Error::invalid_input(format!("the {ORGANIZATION_HEADER} header is required"))
+        })?
+        .parse()
+        .map_err(|error| Error::invalid_input(format!("{ORGANIZATION_HEADER}: {error}")))?;
+    let principal = platform.authenticate(token, org_id).await?;
+    let input = platform
+        .registry()
+        .decode_http(def.name, path, query, body)?;
+    platform.call(principal, Via::Api, def.name, input).await
+}
+
+async fn api_not_found() -> Response {
+    problem(&Error::not_found("there is no such API route"))
+}
+
+async fn health(State(platform): State<Arc<Platform>>) -> Response {
+    if platform.database_reachable().await {
+        (StatusCode::OK, axum::Json(json!({ "status": "ok" }))).into_response()
+    } else {
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            axum::Json(json!({ "status": "unavailable" })),
+        )
+            .into_response()
+    }
+}

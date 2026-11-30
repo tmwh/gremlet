@@ -1,0 +1,257 @@
+//! The REST surface generated from the registry, end to end over HTTP semantics.
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Method, Request, StatusCode, header};
+use gremlet_ops::HttpMethod;
+use gremlet_ops::testing::TestPlatform;
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+struct Reply {
+    status: StatusCode,
+    content_type: String,
+    text: String,
+}
+
+impl Reply {
+    fn json(&self) -> Value {
+        serde_json::from_str(&self.text).unwrap_or_else(|_| panic!("JSON body: {}", self.text))
+    }
+}
+
+async fn send(
+    app: &Router,
+    method: Method,
+    uri: &str,
+    auth: Option<(&str, &str)>,
+    body: Option<Value>,
+) -> Reply {
+    let mut request = Request::builder().method(method).uri(uri);
+    if let Some((token, org)) = auth {
+        request = request
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header("Gremlet-Organization", org);
+    }
+    let request = match body {
+        Some(body) => request
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string())),
+        None => request.body(Body::empty()),
+    }
+    .expect("request");
+    let response = app.clone().oneshot(request).await.expect("response");
+    let status = response.status();
+    let content_type = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_owned();
+    let bytes = response
+        .into_body()
+        .collect()
+        .await
+        .expect("body")
+        .to_bytes();
+    Reply {
+        status,
+        content_type,
+        text: String::from_utf8_lossy(&bytes).into_owned(),
+    }
+}
+
+#[tokio::test]
+async fn the_generated_routes_serve_the_operations() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let alpha = test.organization("alpha", "ALP").await;
+    let bravo = test.organization("bravo", "BRV").await;
+    let alpha_org = alpha.id.to_string();
+    let auth = Some((alpha.token.as_str(), alpha_org.as_str()));
+    let app = gremlet_api::health_router(test.platform.clone())
+        .merge(gremlet_api::router(test.platform.clone()));
+
+    let health = send(&app, Method::GET, "/healthz", None, None).await;
+    assert_eq!(
+        (health.status, health.json()),
+        (StatusCode::OK, json!({ "status": "ok" }))
+    );
+
+    let created = send(
+        &app,
+        Method::POST,
+        "/v1/issues",
+        auth,
+        Some(json!({ "title": "From HTTP" })),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+    assert_eq!(created.json()["key"], "ALP-1");
+
+    let listed = send(
+        &app,
+        Method::GET,
+        "/v1/issues?status=todo&limit=10",
+        auth,
+        None,
+    )
+    .await;
+    assert_eq!(listed.status, StatusCode::OK, "{}", listed.text);
+    assert_eq!(listed.json()["items"][0]["title"], "From HTTP");
+
+    let organization = send(&app, Method::GET, "/v1/organization", auth, None).await;
+    assert_eq!(organization.json()["slug"], "alpha");
+
+    let registry = gremlet_ops::Registry::standard();
+    for def in registry.definitions().filter(|def| def.exposure.api) {
+        let example: Value = serde_json::from_str(def.example).expect("example");
+        let reply = match def.http.method {
+            HttpMethod::Get => {
+                let query: Vec<String> = example
+                    .as_object()
+                    .expect("object")
+                    .iter()
+                    .map(|(k, v)| {
+                        format!(
+                            "{k}={}",
+                            v.as_str().map_or_else(|| v.to_string(), str::to_owned)
+                        )
+                    })
+                    .collect();
+                send(
+                    &app,
+                    Method::GET,
+                    &format!("{}?{}", def.http.path, query.join("&")),
+                    auth,
+                    None,
+                )
+                .await
+            }
+            HttpMethod::Post => send(&app, Method::POST, def.http.path, auth, Some(example)).await,
+        };
+        assert_eq!(
+            reply.status.as_u16(),
+            def.http.status,
+            "{} over HTTP: {}",
+            def.name,
+            reply.text
+        );
+        assert_eq!(reply.content_type, "application/json");
+    }
+
+    let cases = [
+        (
+            Method::GET,
+            "/v1/issues",
+            None,
+            None,
+            StatusCode::UNAUTHORIZED,
+            "unauthenticated",
+        ),
+        (
+            Method::GET,
+            "/v1/issues",
+            Some(("nope", alpha_org.as_str())),
+            None,
+            StatusCode::UNAUTHORIZED,
+            "unauthenticated",
+        ),
+        (
+            Method::GET,
+            "/v1/issues",
+            Some((alpha.token.as_str(), "org_1")),
+            None,
+            StatusCode::BAD_REQUEST,
+            "invalid_input",
+        ),
+        (
+            Method::GET,
+            "/v1/issues?limit=500",
+            auth,
+            None,
+            StatusCode::BAD_REQUEST,
+            "invalid_input",
+        ),
+        (
+            Method::GET,
+            "/v1/issues?colour=red",
+            auth,
+            None,
+            StatusCode::BAD_REQUEST,
+            "invalid_input",
+        ),
+        (
+            Method::POST,
+            "/v1/issues",
+            auth,
+            Some(json!([1])),
+            StatusCode::BAD_REQUEST,
+            "invalid_input",
+        ),
+        (
+            Method::POST,
+            "/v1/issues",
+            auth,
+            Some(json!({ "title": "" })),
+            StatusCode::BAD_REQUEST,
+            "invalid_input",
+        ),
+        (
+            Method::GET,
+            "/v1/nothing-here",
+            auth,
+            None,
+            StatusCode::NOT_FOUND,
+            "not_found",
+        ),
+        (
+            Method::DELETE,
+            "/v1/issues",
+            auth,
+            None,
+            StatusCode::METHOD_NOT_ALLOWED,
+            "",
+        ),
+    ];
+    for (method, uri, auth, body, status, code) in cases {
+        let reply = send(&app, method.clone(), uri, auth, body).await;
+        assert_eq!(reply.status, status, "{method} {uri}: {}", reply.text);
+        if !code.is_empty() {
+            assert_eq!(reply.content_type, "application/problem+json");
+            assert_eq!(reply.json()["code"], code, "{method} {uri}");
+        }
+    }
+
+    let bravo_org = bravo.id.to_string();
+    let switched = send(
+        &app,
+        Method::GET,
+        "/v1/issues",
+        Some((alpha.token.as_str(), bravo_org.as_str())),
+        None,
+    )
+    .await;
+    assert_eq!(
+        switched.status,
+        StatusCode::NOT_FOUND,
+        "alpha's token cannot act in bravo"
+    );
+
+    let page = send(&app, Method::GET, "/", None, None).await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(
+        page.content_type.starts_with("text/html"),
+        "{}",
+        page.content_type
+    );
+    let deep_link = send(&app, Method::GET, "/issues/ALP-1", None, None).await;
+    assert_eq!(
+        deep_link.text, page.text,
+        "the app's own routes get index.html"
+    );
+
+    test.drop().await;
+}

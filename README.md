@@ -8,7 +8,7 @@ See the [product requirements document](docs/product-requirements.md).
 
 ## Development
 
-Prerequisites: [rustup](https://rustup.rs) (the toolchain in `rust-toolchain.toml` installs itself), [just](https://just.systems), [cargo-nextest](https://nexte.st), [cargo-deny](https://embarkstudios.github.io/cargo-deny/), [buf](https://buf.build), Node.js 24 with pnpm (`corepack enable`), and a Postgres to point `DATABASE_URL` at, for example `postgres://postgres@localhost:5432/postgres`. Without `DATABASE_URL` the database test skips locally and fails in CI.
+Prerequisites: [rustup](https://rustup.rs) (the toolchain in `rust-toolchain.toml` installs itself), [just](https://just.systems), [cargo-nextest](https://nexte.st), [cargo-deny](https://embarkstudios.github.io/cargo-deny/), [buf](https://buf.build), [sqlx-cli](https://crates.io/crates/sqlx-cli) 0.9 (`cargo install sqlx-cli --no-default-features --features postgres,rustls`), Node.js 24 with pnpm (`corepack enable`), and a Postgres to point `DATABASE_URL` at, for example `postgres://postgres@localhost:5432/postgres`. Each database test creates and drops its own database on that server. Without `DATABASE_URL` the database tests skip locally and fail in CI, and `just generate` refuses to run, because it prepares sqlx's query metadata against a scratch database there.
 
 ```sh
 pnpm install      # once, and after dependency changes
@@ -17,6 +17,15 @@ just --list       # every recipe
 ```
 
 The recipes: `fmt-check`, `clippy`, `test`, `deny`, `crate-deps`, `proto-lint`, `proto-breaking`, `generated-check`, `lint`, `typecheck`, `web-test`, `web-build`. Fix formatting with `just fmt` (Rust) and `just format` (TypeScript); `just generate` rewrites generated files. The layout and its dependency rules are in [docs/architecture.md](docs/architecture.md) section 16.
+
+## Running the platform
+
+```sh
+pnpm build                                   # optional: the web app to embed
+DATABASE_URL=postgres://... cargo run -p gremlet-server
+```
+
+The server listens on `0.0.0.0:8080` (or `PORT`), applies migrations, and serves `/healthz`, the API under `/v1`, and the web app. Settings come from `PORT` and `DATABASE_URL`, a TOML file given with `--config`, and `GREMLET_*` variables (`GREMLET_LOG_FORMAT=text` for a terminal); an unknown key stops it. For a full installation see [deploy/](deploy/README.md) and [Railway](docs/deploy/railway.md).
 
 ## License
 

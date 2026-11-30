@@ -12,11 +12,13 @@ repository = "https://github.com/tmwh/gremlet"
 publish = false
 
 [workspace.dependencies]
+anyhow = "1.0.105"
 async-trait = "0.1"
 axum = { version = "0.8", features = ["ws"] }
 base64 = "0.22"
 clap = { version = "4", features = ["derive", "env"] }
 ed25519-dalek = "3"
+figment = { version = "0.10.19", features = ["env", "toml"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 getrandom = "0.4"
 gremlet-api = { path = "crates/gremlet-api" }
@@ -33,6 +35,7 @@ gremlet-orchestrator = { path = "crates/gremlet-orchestrator" }
 gremlet-proto = { path = "crates/gremlet-proto" }
 gremlet-store = { path = "crates/gremlet-store" }
 gremlet-worker = { path = "crates/gremlet-worker" }
+http-body-util = "0.1.5"
 prost = "0.14"
 prost-build = "0.14"
 prost-types = "0.14"
@@ -40,19 +43,24 @@ protox = "0.10"
 reqwest = { version = "0.13", default-features = false, features = ["http2", "rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["logging", "ring", "std", "tls12"] }
 rustls-platform-verifier = "0.7"
+schemars = { version = "1.2.3", features = ["uuid1"] }
 security-framework = "3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+serde_urlencoded = "0.7.1"
 sha2 = "0.11"
+sqlx = { version = "0.9.1", default-features = false, features = ["json", "macros", "migrate", "postgres", "runtime-tokio", "time", "tls-rustls-ring-native-roots", "uuid"] }
 sysinfo = { version = "0.40", default-features = false, features = ["disk", "system"] }
 tempfile = "3"
 thiserror = "2"
+time = { version = "0.3.55", features = ["formatting", "macros", "parsing", "serde"] }
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-tungstenite = { version = "0.29", features = ["rustls-tls-native-roots"] }
 tokio-util = "0.7"
+tower = { version = "0.5.3", features = ["util"] }
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-uuid = { version = "1", features = ["v7"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+uuid = { version = "1", features = ["serde", "v7"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

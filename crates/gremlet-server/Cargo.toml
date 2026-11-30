@@ -16,7 +16,19 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
+anyhow.workspace = true
+axum.workspace = true
+clap.workspace = true
+figment.workspace = true
 gremlet-api.workspace = true
 gremlet-gateway.workspace = true
 gremlet-integrations.workspace = true
+gremlet-ops.workspace = true
 gremlet-orchestrator.workspace = true
+serde.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+figment = { workspace = true, features = ["test"] }

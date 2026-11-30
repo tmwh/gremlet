@@ -1,8 +1,125 @@
 //! The platform binary: configuration and role wiring.
 
-use gremlet_api as _;
+mod config;
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::Context;
+use axum::Router;
+use clap::Parser;
+use gremlet_ops::Platform;
+use tokio::net::TcpListener;
+use tracing_subscriber::EnvFilter;
+
+use crate::config::{Config, LogFormat, Role};
+
 use gremlet_gateway as _;
 use gremlet_integrations as _;
 use gremlet_orchestrator as _;
 
-fn main() {}
+const CONNECT_ATTEMPTS: u32 = 30;
+
+/// The Gremlet platform server.
+#[derive(Parser)]
+#[command(version)]
+struct Args {
+    /// A TOML configuration file.
+    #[arg(long, env = "GREMLET_CONFIG")]
+    config: Option<PathBuf>,
+    /// The roles to run, comma-separated: api, gateway, orchestrator, or all.
+    #[arg(long)]
+    roles: Option<String>,
+}
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    let args = Args::parse();
+    let config = match Config::load(args.config.as_deref(), args.roles.as_deref()) {
+        Ok(config) => config,
+        Err(error) => {
+            eprintln!("gremlet-server: {error:#}");
+            return ExitCode::from(2);
+        }
+    };
+    let filter = EnvFilter::new(&config.log_level);
+    match config.log_format {
+        LogFormat::Json => tracing_subscriber::fmt()
+            .json()
+            .with_env_filter(filter)
+            .init(),
+        LogFormat::Text => tracing_subscriber::fmt().with_env_filter(filter).init(),
+    }
+    match run(config).await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            tracing::error!(error = format!("{error:#}"), "gremlet-server stopped");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run(config: Config) -> anyhow::Result<()> {
+    let platform = Arc::new(connect(&config).await?);
+    if config.database_migrate {
+        platform.migrate().await?;
+        tracing::info!("database migrations applied");
+    }
+
+    let mut app: Router = gremlet_api::health_router(platform.clone());
+    for role in &config.roles.0 {
+        match role {
+            Role::Api => app = app.merge(gremlet_api::router(platform.clone())),
+            // The worker WebSocket (/worker/v1) mounts here with gremlet-gateway (M0 B6).
+            Role::Gateway => {}
+            // The reconcilers start here with gremlet-orchestrator (M1).
+            Role::Orchestrator => {}
+        }
+    }
+
+    let listener = TcpListener::bind((config.host, config.port))
+        .await
+        .with_context(|| format!("cannot listen on {}:{}", config.host, config.port))?;
+    tracing::info!(address = %listener.local_addr()?, roles = %config.roles, "listening");
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown())
+        .await
+        .context("the HTTP server failed")
+}
+
+/// Connects to Postgres, waiting up to half a minute for it to come up.
+async fn connect(config: &Config) -> anyhow::Result<Platform> {
+    let mut attempt = 1;
+    loop {
+        match Platform::connect(&config.database_url, config.database_max_connections).await {
+            Ok(platform) => return Ok(platform),
+            Err(error) if attempt < CONNECT_ATTEMPTS => {
+                tracing::warn!(%error, attempt, "waiting for Postgres");
+                attempt += 1;
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+            Err(error) => return Err(error.into()),
+        }
+    }
+}
+
+async fn shutdown() {
+    let interrupt = tokio::signal::ctrl_c();
+    #[cfg(unix)]
+    let terminate = async {
+        if let Ok(mut signal) =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        {
+            signal.recv().await;
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+    tokio::select! {
+        _ = interrupt => {}
+        _ = terminate => {}
+    }
+    tracing::info!("shutting down");
+}

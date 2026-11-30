@@ -1,0 +1,51 @@
+# Gremlet with Docker Compose (architecture section 2.4, INS-1).
+#   cp .env.example .env    # then set POSTGRES_PASSWORD
+#   docker compose up --build
+# The server builds from the root Dockerfile, waits for Postgres, applies the
+# migrations, and serves the web app, the API, and /healthz on GREMLET_PORT.
+name: gremlet
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: gremlet
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: gremlet
+    command: ["postgres", "-c", "shared_buffers=512MB"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gremlet -d gremlet"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  server:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: ${GREMLET_IMAGE:-gremlet-server:dev}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://gremlet:${POSTGRES_PASSWORD}@postgres:5432/gremlet
+      GREMLET_LOG_FORMAT: ${GREMLET_LOG_FORMAT:-json}
+    ports:
+      - "${GREMLET_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - edge
+      - internal
+
+networks:
+  edge: {}
+  internal:
+    internal: true
+
+volumes:
+  pgdata: {}

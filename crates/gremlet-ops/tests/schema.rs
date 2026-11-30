@@ -1,0 +1,153 @@
+//! The generated documents are contracts with models as well as with programs:
+//! every operation, schema, property, and enum value carries a description
+//! (architecture section 9.1), and every tool is a valid MCP tool definition.
+
+use gremlet_ops::{Registry, schema};
+use serde_json::Value;
+
+fn check_described(path: &str, schema: &Value, problems: &mut Vec<String>) {
+    let Some(object) = schema.as_object() else {
+        return;
+    };
+    if let Some(properties) = object.get("properties").and_then(Value::as_object) {
+        for (name, property) in properties {
+            if property
+                .get("description")
+                .and_then(Value::as_str)
+                .is_none_or(str::is_empty)
+            {
+                problems.push(format!("{path}.{name} has no description"));
+            }
+            check_described(&format!("{path}.{name}"), property, problems);
+        }
+    }
+    for keyword in ["oneOf", "anyOf"] {
+        for (index, variant) in object
+            .get(keyword)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .enumerate()
+        {
+            if variant.get("const").is_some() && variant.get("description").is_none() {
+                problems.push(format!("{path}.{keyword}[{index}] has no description"));
+            }
+            check_described(&format!("{path}.{keyword}[{index}]"), variant, problems);
+        }
+    }
+    if let Some(items) = object.get("items") {
+        check_described(&format!("{path}[]"), items, problems);
+    }
+}
+
+#[test]
+fn every_definition_and_schema_is_described() {
+    let registry = Registry::standard();
+    let mut problems = Vec::new();
+    for def in registry.definitions() {
+        if def.summary.is_empty() || def.summary.ends_with('.') {
+            problems.push(format!(
+                "{}: the summary is one line without a final period",
+                def.name
+            ));
+        }
+        if def.description.len() < 20 {
+            problems.push(format!(
+                "{}: the description is missing or too short",
+                def.name
+            ));
+        }
+        let parts: Vec<&str> = def.name.split('.').collect();
+        if parts.len() != 2
+            || parts.iter().any(|part| {
+                part.is_empty() || !part.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+            })
+        {
+            problems.push(format!("{}: the name is noun.verb in lowercase", def.name));
+        }
+        if !serde_json::from_str::<Value>(def.example).is_ok_and(|v| v.is_object()) {
+            problems.push(format!("{}: the example is a JSON object", def.name));
+        }
+    }
+
+    let openapi = schema::openapi(&registry);
+    for (name, component) in openapi["components"]["schemas"]
+        .as_object()
+        .expect("schemas")
+    {
+        if component
+            .get("description")
+            .and_then(Value::as_str)
+            .is_none_or(str::is_empty)
+        {
+            problems.push(format!("schema {name} has no description"));
+        }
+        check_described(name, component, &mut problems);
+    }
+    for (path, methods) in openapi["paths"].as_object().expect("paths") {
+        for (method, operation) in methods.as_object().expect("methods") {
+            for parameter in operation["parameters"].as_array().expect("parameters") {
+                if parameter.get("$ref").is_none()
+                    && parameter["description"].as_str().is_none_or(str::is_empty)
+                {
+                    problems.push(format!(
+                        "{method} {path}: parameter {} has no description",
+                        parameter["name"]
+                    ));
+                }
+            }
+        }
+    }
+    assert!(problems.is_empty(), "undescribed:\n{}", problems.join("\n"));
+}
+
+#[test]
+fn every_tool_is_an_mcp_tool() {
+    let registry = Registry::standard();
+    let tools = schema::tools(&registry);
+    let tools = tools["tools"].as_array().expect("tools");
+    assert_eq!(
+        tools.len(),
+        registry
+            .definitions()
+            .filter(|def| def.exposure.mcp())
+            .count()
+    );
+    for tool in tools {
+        let name = tool["name"].as_str().expect("name");
+        assert!(
+            name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'),
+            "{name}"
+        );
+        assert_eq!(
+            tool["inputSchema"]["type"], "object",
+            "{name} takes an object"
+        );
+        assert_eq!(
+            tool["outputSchema"]["type"], "object",
+            "{name} returns an object"
+        );
+        assert!(
+            !tool.to_string().contains("$ref"),
+            "{name} is self-contained"
+        );
+        assert!(tool["description"].as_str().is_some_and(|d| !d.is_empty()));
+    }
+}
+
+#[test]
+fn routes_are_unique() {
+    let registry = Registry::standard();
+    let mut routes: Vec<(&str, &str)> = registry
+        .definitions()
+        .map(|def| (def.http.method.as_str(), def.http.path))
+        .collect();
+    let count = routes.len();
+    routes.sort_unstable();
+    routes.dedup();
+    assert_eq!(
+        routes.len(),
+        count,
+        "no two operations share a method and path"
+    );
+}

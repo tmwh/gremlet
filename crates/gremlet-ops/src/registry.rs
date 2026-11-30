@@ -1,0 +1,274 @@
+use std::collections::BTreeMap;
+use std::future::Future;
+use std::marker::PhantomData;
+use std::pin::Pin;
+
+use gremlet_core::model::Via;
+use gremlet_core::principal::Principal;
+use gremlet_core::{Error, Result};
+use gremlet_db::{Db, NewAuditEvent, NewChangeEvent};
+use schemars::{Schema, SchemaGenerator};
+use serde_json::{Map, Value};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::operation::{Change, Cx, Decision, Effect, HttpMethod, Operation, OperationDef};
+use crate::platform::internal;
+
+type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+enum Outcome {
+    Done(Value),
+    Denied(String),
+}
+
+trait Entry: Send + Sync {
+    fn def(&self) -> OperationDef;
+    fn input_schema(&self, generator: &mut SchemaGenerator) -> Schema;
+    fn output_schema(&self, generator: &mut SchemaGenerator) -> Schema;
+    fn decode_http(&self, path: &[(String, String)], query: &str, body: &[u8]) -> Result<Value>;
+    fn run<'a>(&'a self, cx: &'a mut Cx, input: Value) -> BoxFuture<'a, Result<Outcome>>;
+}
+
+struct Typed<O>(PhantomData<fn() -> O>);
+
+fn invalid(error: impl std::fmt::Display) -> Error {
+    Error::invalid_input(error.to_string())
+}
+
+impl<O: Operation> Entry for Typed<O> {
+    fn def(&self) -> OperationDef {
+        O::DEF
+    }
+
+    fn input_schema(&self, generator: &mut SchemaGenerator) -> Schema {
+        generator.subschema_for::<O::Input>()
+    }
+
+    fn output_schema(&self, generator: &mut SchemaGenerator) -> Schema {
+        generator.subschema_for::<O::Output>()
+    }
+
+    fn decode_http(&self, path: &[(String, String)], query: &str, body: &[u8]) -> Result<Value> {
+        match O::DEF.http.method {
+            HttpMethod::Get => {
+                let mut pairs: Vec<(String, String)> =
+                    serde_urlencoded::from_str(query).map_err(invalid)?;
+                if let Some((name, _)) = pairs
+                    .iter()
+                    .find(|(name, _)| path.iter().any(|(p, _)| p == name))
+                {
+                    return Err(Error::invalid_input(format!("{name} is a path parameter")));
+                }
+                pairs.extend_from_slice(path);
+                let encoded = serde_urlencoded::to_string(&pairs).map_err(invalid)?;
+                let input: O::Input = serde_urlencoded::from_str(&encoded).map_err(invalid)?;
+                serde_json::to_value(input).map_err(invalid)
+            }
+            HttpMethod::Post => {
+                let mut object = if body.is_empty() {
+                    Map::new()
+                } else {
+                    match serde_json::from_slice(body).map_err(invalid)? {
+                        Value::Object(object) => object,
+                        _ => {
+                            return Err(Error::invalid_input(
+                                "the request body is not a JSON object",
+                            ));
+                        }
+                    }
+                };
+                for (name, value) in path {
+                    if object
+                        .insert(name.clone(), Value::String(value.clone()))
+                        .is_some()
+                    {
+                        return Err(Error::invalid_input(format!("{name} is a path parameter")));
+                    }
+                }
+                Ok(Value::Object(object))
+            }
+        }
+    }
+
+    fn run<'a>(&'a self, cx: &'a mut Cx, input: Value) -> BoxFuture<'a, Result<Outcome>> {
+        Box::pin(async move {
+            let input: O::Input = serde_json::from_value(input).map_err(invalid)?;
+            if let Decision::Deny(reason) = O::authorize(cx, &input).await? {
+                return Ok(Outcome::Denied(reason));
+            }
+            let output = O::execute(cx, input).await?;
+            serde_json::to_value(output)
+                .map(Outcome::Done)
+                .map_err(internal)
+        })
+    }
+}
+
+/// The only way to run an operation. A call validates its input, opens a
+/// transaction confined to the principal's organization, authorizes, executes,
+/// writes the change-feed and audit rows, and commits (section 9.1).
+#[derive(Default)]
+pub struct Registry {
+    entries: BTreeMap<&'static str, Box<dyn Entry>>,
+}
+
+impl Registry {
+    /// Every operation Gremlet has.
+    pub fn standard() -> Self {
+        Self::default()
+            .with::<crate::ops::OrganizationGet>()
+            .with::<crate::ops::IssueCreate>()
+            .with::<crate::ops::IssueList>()
+    }
+
+    /// Adds an operation. Panics on a duplicate name, which is a programming error.
+    pub fn with<O: Operation>(mut self) -> Self {
+        let previous = self
+            .entries
+            .insert(O::DEF.name, Box::new(Typed::<O>(PhantomData)));
+        assert!(
+            previous.is_none(),
+            "operation {} is registered twice",
+            O::DEF.name
+        );
+        self
+    }
+
+    pub fn definitions(&self) -> impl Iterator<Item = OperationDef> + '_ {
+        self.entries.values().map(|entry| entry.def())
+    }
+
+    pub fn definition(&self, name: &str) -> Option<OperationDef> {
+        self.entries.get(name).map(|entry| entry.def())
+    }
+
+    pub(crate) fn schemas(
+        &self,
+        name: &str,
+        generator: &mut SchemaGenerator,
+    ) -> Option<(Schema, Schema)> {
+        let entry = self.entries.get(name)?;
+        Some((
+            entry.input_schema(generator),
+            entry.output_schema(generator),
+        ))
+    }
+
+    /// Builds an operation's input from an HTTP request: path parameters, then the
+    /// query string for a GET or the JSON body for a POST.
+    pub fn decode_http(
+        &self,
+        name: &str,
+        path: &[(String, String)],
+        query: &str,
+        body: &[u8],
+    ) -> Result<Value> {
+        self.entry(name)?.decode_http(path, query, body)
+    }
+
+    pub async fn call(
+        &self,
+        db: &Db,
+        principal: Principal,
+        via: Via,
+        name: &str,
+        input: Value,
+    ) -> Result<Value> {
+        let entry = self.entry(name)?;
+        let def = entry.def();
+        let tenant = db
+            .begin_tenant(principal.org_id().uuid())
+            .await
+            .map_err(internal)?;
+        let mut cx = Cx {
+            principal,
+            tenant,
+            changes: Vec::new(),
+        };
+        let outcome = entry.run(&mut cx, input).await?;
+        let Cx {
+            principal,
+            mut tenant,
+            changes,
+        } = cx;
+        let result = match outcome {
+            Outcome::Denied(reason) => {
+                let event = audit_event(&principal, via, &def, None, "denied", &reason);
+                tenant.append_audit_event(&event).await.map_err(internal)?;
+                Err(Error::forbidden(reason))
+            }
+            Outcome::Done(output) => {
+                match (def.effect, changes.first()) {
+                    (Effect::Read, None) => {}
+                    (Effect::Read, Some(_)) => {
+                        return Err(Error::internal(format!(
+                            "read operation {} reported a change",
+                            def.name
+                        )));
+                    }
+                    (Effect::Write, None) => {
+                        return Err(Error::internal(format!(
+                            "write operation {} reported no change",
+                            def.name
+                        )));
+                    }
+                    (Effect::Write, Some(first)) => {
+                        for change in &changes {
+                            tenant
+                                .append_change_event(&NewChangeEvent {
+                                    entity_type: change.entity_type,
+                                    entity_id: change.entity_id,
+                                    operation: change.kind.as_str(),
+                                    data: change.data.clone(),
+                                    audience: "organization",
+                                })
+                                .await
+                                .map_err(internal)?;
+                        }
+                        let summary = format!("{} {}", def.name, first.label);
+                        let event =
+                            audit_event(&principal, via, &def, Some(first), "allowed", &summary);
+                        tenant.append_audit_event(&event).await.map_err(internal)?;
+                    }
+                }
+                Ok(output)
+            }
+        };
+        tenant.commit().await.map_err(internal)?;
+        result
+    }
+
+    fn entry(&self, name: &str) -> Result<&dyn Entry> {
+        self.entries
+            .get(name)
+            .map(Box::as_ref)
+            .ok_or_else(|| Error::not_found(format!("there is no operation {name}")))
+    }
+}
+
+fn audit_event<'a>(
+    principal: &Principal,
+    via: Via,
+    def: &OperationDef,
+    resource: Option<&'a Change>,
+    decision: &'a str,
+    summary: &'a str,
+) -> NewAuditEvent<'a> {
+    let (principal_type, principal_id) = match principal {
+        Principal::Member { member_id, .. } => ("member", member_id.uuid()),
+    };
+    NewAuditEvent {
+        id: Uuid::now_v7(),
+        occurred_at: OffsetDateTime::now_utc(),
+        principal_type,
+        principal_id,
+        on_behalf_of_member_id: None,
+        via: via.as_str(),
+        operation: def.name,
+        resource_type: resource.map(|change| change.entity_type),
+        resource_id: resource.map(|change| change.entity_id),
+        decision,
+        summary,
+    }
+}

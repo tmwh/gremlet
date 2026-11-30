@@ -1,0 +1,614 @@
+{
+  "tools": [
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "issue.create"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Creates an issue in the current organization and returns it with its key. The caller becomes the issue's responsible member.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "A new issue.",
+        "properties": {
+          "description": {
+            "description": "The description, in Markdown.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "description": "How urgent an issue is. A team's queue is ordered by it (TEAM-7).",
+                "oneOf": [
+                  {
+                    "const": "none",
+                    "description": "No priority set.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "low",
+                    "description": "Can wait.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "medium",
+                    "description": "Normal.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "high",
+                    "description": "Next up.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "urgent",
+                    "description": "Blocks people now.",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The priority. Defaults to `none`."
+          },
+          "status": {
+            "anyOf": [
+              {
+                "description": "Where an issue is in its life (ISS-8).",
+                "oneOf": [
+                  {
+                    "const": "backlog",
+                    "description": "Worth keeping, not planned.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "todo",
+                    "description": "Planned, not started.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "in_progress",
+                    "description": "Being worked on.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "in_review",
+                    "description": "A deliverable waits for review.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "needs_you",
+                    "description": "Waits on a person's decision, answer, or action.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "blocked",
+                    "description": "Cannot move until something else happens.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "done",
+                    "description": "Finished.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "canceled",
+                    "description": "Dropped.",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The initial status. Defaults to `todo`."
+          },
+          "title": {
+            "description": "The title: one line, 1 to 500 characters.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      },
+      "name": "issue_create",
+      "outputSchema": {
+        "description": "An issue: the unit of work and its record.",
+        "properties": {
+          "created_at": {
+            "description": "When the issue was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by_member_id": {
+            "description": "The member who created the issue. Null when a team or the platform created it.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "description": "The description, in Markdown. Empty when there is none.",
+            "type": "string"
+          },
+          "id": {
+            "description": "The issue's identifier.",
+            "examples": [
+              "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^iss_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "key": {
+            "description": "The human key: the organization's prefix and the issue's number, as in `GRM-12`.",
+            "type": "string"
+          },
+          "number": {
+            "description": "The issue's number, unique in the organization.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "priority": {
+            "description": "How urgent the issue is.",
+            "oneOf": [
+              {
+                "const": "none",
+                "description": "No priority set.",
+                "type": "string"
+              },
+              {
+                "const": "low",
+                "description": "Can wait.",
+                "type": "string"
+              },
+              {
+                "const": "medium",
+                "description": "Normal.",
+                "type": "string"
+              },
+              {
+                "const": "high",
+                "description": "Next up.",
+                "type": "string"
+              },
+              {
+                "const": "urgent",
+                "description": "Blocks people now.",
+                "type": "string"
+              }
+            ]
+          },
+          "responsible_member_id": {
+            "description": "The member whose accounts pay for work on the issue and whose permissions bound it.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "status": {
+            "description": "Where the issue is in its life.",
+            "oneOf": [
+              {
+                "const": "backlog",
+                "description": "Worth keeping, not planned.",
+                "type": "string"
+              },
+              {
+                "const": "todo",
+                "description": "Planned, not started.",
+                "type": "string"
+              },
+              {
+                "const": "in_progress",
+                "description": "Being worked on.",
+                "type": "string"
+              },
+              {
+                "const": "in_review",
+                "description": "A deliverable waits for review.",
+                "type": "string"
+              },
+              {
+                "const": "needs_you",
+                "description": "Waits on a person's decision, answer, or action.",
+                "type": "string"
+              },
+              {
+                "const": "blocked",
+                "description": "Cannot move until something else happens.",
+                "type": "string"
+              },
+              {
+                "const": "done",
+                "description": "Finished.",
+                "type": "string"
+              },
+              {
+                "const": "canceled",
+                "description": "Dropped.",
+                "type": "string"
+              }
+            ]
+          },
+          "title": {
+            "description": "The title.",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "When the issue last changed.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "number",
+          "title",
+          "description",
+          "status",
+          "priority",
+          "responsible_member_id",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "title": "Create an issue"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "issue.list"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Lists the issues of the current organization that are not archived, newest first, optionally only those with one status. Pages with next_cursor.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Which issues to list.",
+        "properties": {
+          "cursor": {
+            "description": "The `next_cursor` of the previous page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "How many issues to return, 1 to 200. Defaults to 50.",
+            "format": "uint32",
+            "maximum": 200,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "description": "Where an issue is in its life (ISS-8).",
+                "oneOf": [
+                  {
+                    "const": "backlog",
+                    "description": "Worth keeping, not planned.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "todo",
+                    "description": "Planned, not started.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "in_progress",
+                    "description": "Being worked on.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "in_review",
+                    "description": "A deliverable waits for review.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "needs_you",
+                    "description": "Waits on a person's decision, answer, or action.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "blocked",
+                    "description": "Cannot move until something else happens.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "done",
+                    "description": "Finished.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "canceled",
+                    "description": "Dropped.",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only issues with this status."
+          }
+        },
+        "type": "object"
+      },
+      "name": "issue_list",
+      "outputSchema": {
+        "description": "One page of issues, newest first.",
+        "properties": {
+          "items": {
+            "description": "The issues on this page.",
+            "items": {
+              "description": "An issue: the unit of work and its record.",
+              "properties": {
+                "created_at": {
+                  "description": "When the issue was created.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "created_by_member_id": {
+                  "description": "The member who created the issue. Null when a team or the platform created it.",
+                  "examples": [
+                    "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^mem_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": {
+                  "description": "The description, in Markdown. Empty when there is none.",
+                  "type": "string"
+                },
+                "id": {
+                  "description": "The issue's identifier.",
+                  "examples": [
+                    "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^iss_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "key": {
+                  "description": "The human key: the organization's prefix and the issue's number, as in `GRM-12`.",
+                  "type": "string"
+                },
+                "number": {
+                  "description": "The issue's number, unique in the organization.",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "priority": {
+                  "description": "How urgent the issue is.",
+                  "oneOf": [
+                    {
+                      "const": "none",
+                      "description": "No priority set.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "low",
+                      "description": "Can wait.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "medium",
+                      "description": "Normal.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "high",
+                      "description": "Next up.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "urgent",
+                      "description": "Blocks people now.",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "responsible_member_id": {
+                  "description": "The member whose accounts pay for work on the issue and whose permissions bound it.",
+                  "examples": [
+                    "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^mem_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "status": {
+                  "description": "Where the issue is in its life.",
+                  "oneOf": [
+                    {
+                      "const": "backlog",
+                      "description": "Worth keeping, not planned.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "todo",
+                      "description": "Planned, not started.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "in_progress",
+                      "description": "Being worked on.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "in_review",
+                      "description": "A deliverable waits for review.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "needs_you",
+                      "description": "Waits on a person's decision, answer, or action.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "blocked",
+                      "description": "Cannot move until something else happens.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "done",
+                      "description": "Finished.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "canceled",
+                      "description": "Dropped.",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "title": {
+                  "description": "The title.",
+                  "type": "string"
+                },
+                "updated_at": {
+                  "description": "When the issue last changed.",
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "key",
+                "number",
+                "title",
+                "description",
+                "status",
+                "priority",
+                "responsible_member_id",
+                "created_at",
+                "updated_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` to get the next page. Null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "title": "List issues"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "organization.get"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Returns the organization this call is made in: its name, its slug, and the prefix of its issue keys.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "No input: the organization is the one the call is made in.",
+        "type": "object"
+      },
+      "name": "organization_get",
+      "outputSchema": {
+        "description": "An organization: the tenant that owns teams, projects, issues, and workers.",
+        "properties": {
+          "created_at": {
+            "description": "When the organization was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "The organization's identifier.",
+            "examples": [
+              "org_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^org_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "issue_prefix": {
+            "description": "The prefix of the organization's issue keys, as in `GRM-12`.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The display name.",
+            "type": "string"
+          },
+          "slug": {
+            "description": "A URL-safe name, unique on the instance.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "issue_prefix",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "title": "Get the current organization"
+    }
+  ],
+  "version": "0.0.0"
+}

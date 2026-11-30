@@ -23,3 +23,7 @@ Queries are hand-written SQL through `sqlx`, checked against the schema at compi
 - Every request transaction starts by setting the tenant; a pool wrapper makes it impossible to obtain a tenant connection without doing so.
 - Cross-tenant maintenance uses a separate role confined to named modules.
 - CI runs each migration up, down, and up again.
+
+## Note (2026-11-30, M0 B4)
+
+The application role is `gremlet_app`, created by the first migration without login and without `BYPASSRLS`. The server keeps one connection pool and switches each request transaction to that role with `set_config('role', 'gremlet_app', true)` before it sets `gremlet.org_id`, so the policies apply whatever role the operator's `DATABASE_URL` names, a superuser included. Platform work that is not a request (creating an organization and its first member) runs on the connecting role but still sets `gremlet.org_id` to the one organization it touches, which works under forced row-level security without `BYPASSRLS`.

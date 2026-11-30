@@ -1,0 +1,283 @@
+//! Row-level security at the database level (architecture section 8.1): every
+//! table that holds organization data is covered by a policy, and a tenant
+//! transaction can neither read nor write another organization's rows, whatever
+//! the query says. The per-operation cross-tenant suite is in gremlet-ops.
+
+use gremlet_db::testing::TestDatabase;
+use gremlet_db::{Db, NewAuditEvent, NewChangeEvent, NewIssue};
+use sqlx::{AssertSqlSafe, PgPool};
+use time::{Duration, OffsetDateTime};
+use uuid::Uuid;
+
+/// Tables that hold no organization data. Any other table needs `org_id` and the
+/// tenant policy; adding a table here is a decision a reviewer should see.
+const NOT_TENANT_DATA: &[&str] = &["_sqlx_migrations", "app_user", "client_session"];
+
+/// The column that names a tenant table's organization.
+fn tenant_column(table: &str) -> &'static str {
+    if table == "organization" {
+        "id"
+    } else {
+        "org_id"
+    }
+}
+
+async fn tables(pool: &PgPool) -> Vec<String> {
+    sqlx::query_scalar::<_, String>(
+        "SELECT relname::text FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') ORDER BY 1",
+    )
+    .fetch_all(pool)
+    .await
+    .expect("the catalog can be read")
+}
+
+async fn tenant_tables(pool: &PgPool) -> Vec<String> {
+    tables(pool)
+        .await
+        .into_iter()
+        .filter(|table| !NOT_TENANT_DATA.contains(&table.as_str()))
+        .collect()
+}
+
+struct Org {
+    id: Uuid,
+    member_id: Uuid,
+}
+
+async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
+    let system = db.system();
+    let org = Org {
+        id: Uuid::now_v7(),
+        member_id: Uuid::now_v7(),
+    };
+    let user_id = Uuid::now_v7();
+    system
+        .create_user(user_id, &format!("{slug}@example.com"), slug)
+        .await
+        .expect("user");
+    system
+        .create_session(
+            Uuid::now_v7(),
+            user_id,
+            slug.as_bytes(),
+            "web",
+            OffsetDateTime::now_utc() + Duration::days(1),
+        )
+        .await
+        .expect("session");
+    system
+        .create_organization(org.id, slug, slug, prefix)
+        .await
+        .expect("organization");
+    system
+        .add_member(org.member_id, org.id, user_id, "owner")
+        .await
+        .expect("member");
+
+    let mut tenant = db.begin_tenant(org.id).await.expect("tenant");
+    let issue = tenant
+        .insert_issue(&NewIssue {
+            id: Uuid::now_v7(),
+            title: "Seed",
+            description: "",
+            status: "todo",
+            priority: "none",
+            responsible_member_id: org.member_id,
+            created_by_member_id: Some(org.member_id),
+        })
+        .await
+        .expect("issue");
+    tenant
+        .append_audit_event(&NewAuditEvent {
+            id: Uuid::now_v7(),
+            occurred_at: OffsetDateTime::now_utc(),
+            principal_type: "member",
+            principal_id: org.member_id,
+            on_behalf_of_member_id: None,
+            via: "api",
+            operation: "issue.create",
+            resource_type: Some("issue"),
+            resource_id: Some(issue.id),
+            decision: "allowed",
+            summary: "seed",
+        })
+        .await
+        .expect("audit event");
+    tenant
+        .append_change_event(&NewChangeEvent {
+            entity_type: "issue",
+            entity_id: issue.id,
+            operation: "created",
+            data: serde_json::json!({}),
+            audience: "organization",
+        })
+        .await
+        .expect("change event");
+    tenant.commit().await.expect("commit");
+    org
+}
+
+async fn count(db: &Db, as_org: Uuid, sql: &str) -> i64 {
+    let mut tenant = db.begin_tenant(as_org).await.expect("tenant");
+    sqlx::query_scalar::<_, i64>(AssertSqlSafe(sql.to_owned()))
+        .fetch_one(tenant.connection())
+        .await
+        .expect("count")
+}
+
+#[tokio::test]
+async fn every_tenant_table_has_a_forced_tenant_policy() {
+    let Some(test) = TestDatabase::migrated().await else {
+        return;
+    };
+    let pool = test.db.pool();
+    for table in tenant_tables(pool).await {
+        let column = tenant_column(&table);
+        let has_column: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2 AND is_nullable = 'NO')",
+        )
+        .bind(&table)
+        .bind(column)
+        .fetch_one(pool)
+        .await
+        .expect("catalog");
+        assert!(
+            has_column,
+            "{table} has a non-null {column}, or is listed in NOT_TENANT_DATA"
+        );
+
+        let (enabled, forced): (bool, bool) = sqlx::query_as(
+            "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relname = $1",
+        )
+        .bind(&table)
+        .fetch_one(pool)
+        .await
+        .expect("catalog");
+        assert!(
+            enabled && forced,
+            "{table} has row-level security enabled and forced"
+        );
+
+        let policy: Option<String> = sqlx::query_scalar(
+            "SELECT qual FROM pg_policies WHERE schemaname = 'public' AND tablename = $1 AND policyname = 'tenant' AND cmd = 'ALL' AND with_check IS NULL",
+        )
+        .bind(&table)
+        .fetch_optional(pool)
+        .await
+        .expect("catalog");
+        assert_eq!(
+            policy.as_deref(),
+            Some(format!("({column} = current_org_id())").as_str()),
+            "{table} has the tenant policy on {column}"
+        );
+    }
+
+    let bypass: bool = sqlx::query_scalar(
+        "SELECT rolbypassrls OR rolsuper FROM pg_roles WHERE rolname = 'gremlet_app'",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("catalog");
+    assert!(!bypass, "gremlet_app cannot bypass row-level security");
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn a_tenant_sees_and_changes_only_its_own_rows() {
+    let Some(test) = TestDatabase::migrated().await else {
+        return;
+    };
+    let db = &test.db;
+    let a = seed(db, "alpha", "ALP").await;
+    let b = seed(db, "bravo", "BRV").await;
+
+    for table in tenant_tables(db.pool()).await {
+        let column = tenant_column(&table);
+        let own_rows = format!("SELECT count(*) FROM {table} WHERE {column} = current_org_id()");
+        assert!(
+            count(db, b.id, &own_rows).await > 0,
+            "the seed wrote {table} rows for bravo"
+        );
+        assert!(
+            count(db, a.id, &own_rows).await > 0,
+            "the seed wrote {table} rows for alpha"
+        );
+
+        let everything = format!("SELECT count(*) FROM {table}");
+        let others = format!("SELECT count(*) FROM {table} WHERE {column} = '{}'", b.id);
+        assert_eq!(
+            count(db, a.id, &others).await,
+            0,
+            "alpha reads no bravo rows from {table}"
+        );
+        assert_eq!(
+            count(db, a.id, &everything).await,
+            count(db, a.id, &own_rows).await,
+            "an unfiltered query on {table} returns only alpha's rows"
+        );
+
+        let mut no_tenant = db.pool().begin().await.expect("transaction");
+        sqlx::query("SELECT set_config('role', 'gremlet_app', true)")
+            .execute(&mut *no_tenant)
+            .await
+            .expect("role");
+        let visible: i64 = sqlx::query_scalar(AssertSqlSafe(everything.clone()))
+            .fetch_one(&mut *no_tenant)
+            .await
+            .expect("count");
+        assert_eq!(visible, 0, "without a tenant, {table} shows no rows");
+    }
+
+    let mut tenant = db.begin_tenant(a.id).await.expect("tenant");
+    let foreign_insert = sqlx::query(
+        "INSERT INTO issue (id, org_id, number, title, responsible_member_id) VALUES ($1, $2, 999, 'x', $3)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(b.id)
+    .bind(b.member_id)
+    .execute(tenant.connection())
+    .await;
+    assert!(
+        foreign_insert.is_err(),
+        "alpha cannot insert a row for bravo"
+    );
+    drop(tenant);
+
+    let mut tenant = db.begin_tenant(a.id).await.expect("tenant");
+    let updated = sqlx::query("UPDATE issue SET title = 'taken' WHERE org_id = $1")
+        .bind(b.id)
+        .execute(tenant.connection())
+        .await
+        .expect("update");
+    assert_eq!(
+        updated.rows_affected(),
+        0,
+        "alpha cannot update bravo's issues"
+    );
+    let changed_org = sqlx::query("UPDATE issue SET org_id = $1")
+        .bind(b.id)
+        .execute(tenant.connection())
+        .await;
+    assert!(changed_org.is_err(), "alpha cannot move an issue to bravo");
+    drop(tenant);
+
+    let mut tenant = db.begin_tenant(a.id).await.expect("tenant");
+    let audit_delete = sqlx::query("DELETE FROM audit_event")
+        .execute(tenant.connection())
+        .await;
+    assert!(
+        audit_delete.is_err(),
+        "the audit log is append-only for the application role"
+    );
+    drop(tenant);
+
+    let member = db
+        .begin_tenant(a.id)
+        .await
+        .expect("tenant")
+        .member_by_user(Uuid::now_v7())
+        .await
+        .expect("query");
+    assert!(member.is_none());
+    test.drop().await;
+}

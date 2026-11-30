@@ -53,8 +53,8 @@ reason = "Object storage belongs to the platform; the worker sends blobs over HT
 
 [[bans.deny]]
 crate = "gremlet-ops"
-wrappers = ["gremlet-api", "gremlet-gateway", "gremlet-orchestrator"]
-reason = "Operations run on the platform, behind the role crates."
+wrappers = ["gremlet-api", "gremlet-gateway", "gremlet-orchestrator", "gremlet-server"]
+reason = "Operations run on the platform, behind the role crates; the server builds the Platform they share."
 
 [[bans.deny]]
 crate = "gremlet-api"

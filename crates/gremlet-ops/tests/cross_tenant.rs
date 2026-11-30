@@ -1,0 +1,151 @@
+//! The cross-tenant suite (architecture section 8.1, ADR-0005). Every operation in
+//! the registry is called, with its definition's example input, by a member of one
+//! organization while another organization holds data. No call may return the
+//! other organization's data or change any of its rows. The suite reads the
+//! operations from the registry, so a new operation is covered without new code.
+
+use gremlet_core::ErrorCode;
+use gremlet_core::model::Via;
+use gremlet_core::principal::Principal;
+use gremlet_db::Db;
+use gremlet_ops::Registry;
+use gremlet_ops::testing::TestPlatform;
+use serde_json::{Value, json};
+use sqlx::AssertSqlSafe;
+use uuid::Uuid;
+
+const NOT_TENANT_DATA: &[&str] = &["_sqlx_migrations", "app_user", "client_session"];
+
+/// A fingerprint of every row an organization owns, read as that organization.
+async fn fingerprint(db: &Db, org_id: Uuid) -> Vec<(String, String)> {
+    let tables: Vec<String> = sqlx::query_scalar(
+        "SELECT relname::text FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') ORDER BY 1",
+    )
+    .fetch_all(db.pool())
+    .await
+    .expect("catalog");
+    let mut tenant = db.begin_tenant(org_id).await.expect("tenant");
+    let mut fingerprint = Vec::new();
+    for table in tables
+        .into_iter()
+        .filter(|t| !NOT_TENANT_DATA.contains(&t.as_str()))
+    {
+        let sql = format!(
+            "SELECT count(*)::text || ':' || coalesce(md5(string_agg(t::text, ',' ORDER BY t::text)), '') FROM {table} t"
+        );
+        let digest: String = sqlx::query_scalar(AssertSqlSafe(sql))
+            .fetch_one(tenant.connection())
+            .await
+            .expect("fingerprint");
+        fingerprint.push((table, digest));
+    }
+    fingerprint
+}
+
+fn identifiers(principal: &Principal) -> Vec<String> {
+    match principal {
+        Principal::Member {
+            org_id,
+            member_id,
+            user_id,
+            ..
+        } => vec![
+            org_id.to_string(),
+            member_id.to_string(),
+            user_id.to_string(),
+        ],
+    }
+}
+
+#[tokio::test]
+async fn no_operation_reads_or_changes_another_organization() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let alpha = test.organization("alpha", "ALP").await;
+    let bravo = test.organization("bravo", "BRV").await;
+    let platform = &test.platform;
+
+    platform
+        .call(
+            alpha.principal.clone(),
+            Via::Api,
+            "issue.create",
+            json!({ "title": "Alpha's issue" }),
+        )
+        .await
+        .expect("alpha creates an issue");
+    let bravo_issue = platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "issue.create",
+            json!({ "title": "Bravo's secret" }),
+        )
+        .await
+        .expect("bravo creates an issue");
+
+    let mut markers = identifiers(&bravo.principal);
+    markers.extend([
+        bravo_issue["id"].as_str().expect("id").to_owned(),
+        "Bravo's secret".to_owned(),
+        "BRV".to_owned(),
+        "bravo".to_owned(),
+    ]);
+
+    let registry = Registry::standard();
+    let mut covered = 0;
+    for def in registry.definitions() {
+        let before = fingerprint(test.database(), bravo.id.uuid()).await;
+        let input: Value = serde_json::from_str(def.example).expect("the example is JSON");
+        let output = platform
+            .call(alpha.principal.clone(), Via::Api, def.name, input)
+            .await
+            .unwrap_or_else(|error| panic!("{} accepts its own example: {error}", def.name));
+        let text = output.to_string();
+        for marker in &markers {
+            assert!(
+                !text.contains(marker.as_str()),
+                "{} as alpha returned bravo's {marker:?}: {text}",
+                def.name
+            );
+        }
+        assert_eq!(
+            fingerprint(test.database(), bravo.id.uuid()).await,
+            before,
+            "{} as alpha changed none of bravo's rows",
+            def.name
+        );
+        covered += 1;
+    }
+    assert_eq!(covered, registry.definitions().count());
+    assert!(covered >= 3);
+
+    let alpha_issues = platform
+        .call(alpha.principal.clone(), Via::Api, "issue.list", json!({}))
+        .await
+        .expect("issue.list");
+    assert!(
+        alpha_issues["items"]
+            .as_array()
+            .is_some_and(|items| !items.is_empty()),
+        "the listing is not empty, so the absence of bravo's issues means something"
+    );
+
+    let switched = platform
+        .authenticate(&alpha.token, bravo.id)
+        .await
+        .expect_err("alpha's token in bravo");
+    assert_eq!(switched.code, ErrorCode::NotFound);
+    let own = platform
+        .authenticate(&alpha.token, alpha.id)
+        .await
+        .expect("alpha's token in alpha");
+    assert_eq!(own, alpha.principal);
+    let unknown = platform
+        .authenticate("not-a-token", alpha.id)
+        .await
+        .expect_err("unknown token");
+    assert_eq!(unknown.code, ErrorCode::Unauthenticated);
+    test.drop().await;
+}

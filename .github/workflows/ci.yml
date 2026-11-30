@@ -78,9 +78,28 @@ jobs:
   generated:
     name: Generated files
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: gremlet
+          POSTGRES_PASSWORD: gremlet
+          POSTGRES_DB: gremlet
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gremlet"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://gremlet:gremlet@localhost:5432/gremlet
     steps:
       - uses: actions/checkout@v7
-      - uses: taiki-e/install-action@just
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just,sqlx-cli@0.9.1
       - run: just generated-check
 
   web:

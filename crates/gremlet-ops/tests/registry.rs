@@ -1,0 +1,261 @@
+//! The registry's contract (section 9.1): validation, the transaction, and the
+//! audit and change-feed rows that every write produces.
+
+use gremlet_core::model::Via;
+use gremlet_core::{ErrorCode, Result};
+use gremlet_db::{NewAuditEvent, audit_hash};
+use gremlet_ops::testing::TestPlatform;
+use gremlet_ops::{
+    Capability, Cx, Decision, Effect, Exposure, HttpBinding, Operation, OperationDef, Registry,
+};
+use serde_json::{Value, json};
+use sqlx::Row;
+
+#[tokio::test]
+async fn issue_operations_round_trip() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let call = |name: &'static str, input: Value| {
+        test.platform
+            .call(org.principal.clone(), Via::Api, name, input)
+    };
+
+    let organization = call("organization.get", json!({}))
+        .await
+        .expect("organization.get");
+    assert_eq!(organization["id"], json!(org.id.to_string()));
+    assert_eq!(organization["issue_prefix"], json!("ACM"));
+
+    let first = call("issue.create", json!({ "title": "  First  " }))
+        .await
+        .expect("issue.create");
+    assert_eq!(first["key"], json!("ACM-1"));
+    assert_eq!(first["title"], json!("First"));
+    assert_eq!(first["status"], json!("todo"));
+    assert_eq!(first["priority"], json!("none"));
+    let second = call(
+        "issue.create",
+        json!({ "title": "Second", "status": "backlog", "priority": "high" }),
+    )
+    .await
+    .expect("issue.create");
+    assert_eq!(second["key"], json!("ACM-2"));
+    call("issue.create", json!({ "title": "Third" }))
+        .await
+        .expect("issue.create");
+
+    let page = call("issue.list", json!({ "limit": 2 }))
+        .await
+        .expect("issue.list");
+    let keys: Vec<&str> = page["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .map(|i| i["key"].as_str().expect("key"))
+        .collect();
+    assert_eq!(keys, ["ACM-3", "ACM-2"]);
+    let cursor = page["next_cursor"].clone();
+    let page = call("issue.list", json!({ "limit": 2, "cursor": cursor }))
+        .await
+        .expect("issue.list");
+    assert_eq!(page["items"][0]["key"], json!("ACM-1"));
+    assert_eq!(page["next_cursor"], Value::Null);
+
+    let backlog = call("issue.list", json!({ "status": "backlog" }))
+        .await
+        .expect("issue.list");
+    assert_eq!(backlog["items"].as_array().map(Vec::len), Some(1));
+
+    for (name, input) in [
+        ("issue.create", json!({ "title": "   " })),
+        ("issue.create", json!({ "title": "x", "colour": "red" })),
+        ("issue.create", json!({ "title": "x", "status": "open" })),
+        ("issue.list", json!({ "limit": 0 })),
+        ("issue.list", json!({ "cursor": "not-a-cursor" })),
+        ("organization.get", json!({ "id": "x" })),
+    ] {
+        let error = call(name, input.clone())
+            .await
+            .expect_err("invalid input is refused");
+        assert_eq!(error.code, ErrorCode::InvalidInput, "{name} {input}");
+    }
+    let error = call("issue.delete", json!({}))
+        .await
+        .expect_err("unknown operation");
+    assert_eq!(error.code, ErrorCode::NotFound);
+
+    let mut tenant = test
+        .database()
+        .begin_tenant(org.id.uuid())
+        .await
+        .expect("tenant");
+    let changes =
+        sqlx::query("SELECT entity_type, entity_id, operation, data FROM change_event ORDER BY id")
+            .fetch_all(tenant.connection())
+            .await
+            .expect("change events");
+    assert_eq!(
+        changes.len(),
+        3,
+        "one change per issue created, none for reads or refusals"
+    );
+    let data: Value = changes[0].get("data");
+    assert_eq!(
+        data, first,
+        "the change feed carries the public representation"
+    );
+    assert_eq!(changes[0].get::<String, _>("operation"), "created");
+
+    let audit = sqlx::query(
+        "SELECT seq, occurred_at, principal_type, principal_id, via, operation, resource_type, resource_id, decision, summary, previous_hash, hash, id FROM audit_event ORDER BY seq",
+    )
+    .fetch_all(tenant.connection())
+    .await
+    .expect("audit events");
+    assert_eq!(audit.len(), 3, "one audit row per write");
+    let mut previous: Option<Vec<u8>> = None;
+    for row in &audit {
+        let event = NewAuditEvent {
+            id: row.get("id"),
+            occurred_at: row.get("occurred_at"),
+            principal_type: row.get("principal_type"),
+            principal_id: row.get("principal_id"),
+            on_behalf_of_member_id: None,
+            via: row.get("via"),
+            operation: row.get("operation"),
+            resource_type: row.get("resource_type"),
+            resource_id: row.get("resource_id"),
+            decision: row.get("decision"),
+            summary: row.get("summary"),
+        };
+        assert_eq!(row.get::<Option<Vec<u8>>, _>("previous_hash"), previous);
+        let hash = audit_hash(org.id.uuid(), row.get("seq"), previous.as_deref(), &event);
+        assert_eq!(
+            row.get::<Vec<u8>, _>("hash"),
+            hash,
+            "the audit chain verifies"
+        );
+        previous = Some(hash);
+    }
+    assert_eq!(
+        audit[0].get::<String, _>("summary"),
+        "issue.create ACM-1 First"
+    );
+    assert_eq!(audit[0].get::<String, _>("via"), "api");
+    drop(tenant);
+    test.drop().await;
+}
+
+struct AlwaysDenied;
+
+impl Operation for AlwaysDenied {
+    type Input = serde_json::Map<String, Value>;
+    type Output = Value;
+
+    const DEF: OperationDef = OperationDef {
+        name: "test.denied",
+        summary: "Always denied",
+        description: "A test operation that every principal is refused.",
+        http: HttpBinding::post("/v1/test/denied"),
+        capability: Capability::Issues,
+        effect: Effect::Write,
+        exposure: Exposure::ALL,
+        example: "{}",
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Deny("nobody may".into()))
+    }
+
+    async fn execute(_: &mut Cx, _: Self::Input) -> Result<Self::Output> {
+        unreachable!("a denied call never executes")
+    }
+}
+
+struct ForgetsItsChange;
+
+impl Operation for ForgetsItsChange {
+    type Input = serde_json::Map<String, Value>;
+    type Output = Value;
+
+    const DEF: OperationDef = OperationDef {
+        name: "test.forgets",
+        summary: "Writes without reporting",
+        description: "A test write operation that changes a row and reports no change.",
+        http: HttpBinding::post("/v1/test/forgets"),
+        capability: Capability::Issues,
+        effect: Effect::Write,
+        exposure: Exposure::ALL,
+        example: "{}",
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, _: Self::Input) -> Result<Self::Output> {
+        sqlx::query("UPDATE organization SET next_issue_number = 100")
+            .execute(cx.tenant().connection())
+            .await
+            .map_err(|e| gremlet_core::Error::internal(e.to_string()))?;
+        Ok(Value::Null)
+    }
+}
+
+#[tokio::test]
+async fn a_denied_call_is_audited_and_a_silent_write_is_rolled_back() {
+    let Some(test) = TestPlatform::with_registry(
+        Registry::standard()
+            .with::<AlwaysDenied>()
+            .with::<ForgetsItsChange>(),
+    )
+    .await
+    else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+
+    let error = test
+        .platform
+        .call(
+            org.principal.clone(),
+            Via::McpRemote,
+            "test.denied",
+            json!({}),
+        )
+        .await
+        .expect_err("denied");
+    assert_eq!(error.code, ErrorCode::Forbidden);
+    assert_eq!(error.message, "nobody may");
+
+    let error = test
+        .platform
+        .call(org.principal.clone(), Via::Api, "test.forgets", json!({}))
+        .await
+        .expect_err("a write without a change is an error");
+    assert_eq!(error.code, ErrorCode::Internal);
+
+    let mut tenant = test
+        .database()
+        .begin_tenant(org.id.uuid())
+        .await
+        .expect("tenant");
+    let denied: Vec<(String, String, String)> =
+        sqlx::query_as("SELECT operation, decision, via FROM audit_event ORDER BY seq")
+            .fetch_all(tenant.connection())
+            .await
+            .expect("audit events");
+    assert_eq!(
+        denied,
+        [("test.denied".into(), "denied".into(), "mcp_remote".into())]
+    );
+    let next: i64 = sqlx::query_scalar("SELECT next_issue_number FROM organization")
+        .fetch_one(tenant.connection())
+        .await
+        .expect("organization");
+    assert_eq!(next, 1, "the unreported write was rolled back");
+    drop(tenant);
+    test.drop().await;
+}

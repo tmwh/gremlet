@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!docs", "!spikes"]
+    "includes": ["**", "!docs", "!spikes", "!api", "!**/.sqlx"]
   },
   "formatter": {
     "indentStyle": "space",

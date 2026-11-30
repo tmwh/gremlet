@@ -1,0 +1,570 @@
+{
+  "components": {
+    "parameters": {
+      "Organization": {
+        "description": "The organization the request is made in, as its identifier.",
+        "in": "header",
+        "name": "Gremlet-Organization",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/OrganizationId"
+        }
+      }
+    },
+    "responses": {
+      "Problem": {
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "description": "An error, as an RFC 9457 problem document."
+      }
+    },
+    "schemas": {
+      "Issue": {
+        "description": "An issue: the unit of work and its record.",
+        "properties": {
+          "created_at": {
+            "description": "When the issue was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member who created the issue. Null when a team or the platform created it."
+          },
+          "description": {
+            "description": "The description, in Markdown. Empty when there is none.",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/IssueId",
+            "description": "The issue's identifier."
+          },
+          "key": {
+            "description": "The human key: the organization's prefix and the issue's number, as in `GRM-12`.",
+            "type": "string"
+          },
+          "number": {
+            "description": "The issue's number, unique in the organization.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/IssuePriority",
+            "description": "How urgent the issue is."
+          },
+          "responsible_member_id": {
+            "$ref": "#/components/schemas/MemberId",
+            "description": "The member whose accounts pay for work on the issue and whose permissions bound it."
+          },
+          "status": {
+            "$ref": "#/components/schemas/IssueStatus",
+            "description": "Where the issue is in its life."
+          },
+          "title": {
+            "description": "The title.",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "When the issue last changed.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "number",
+          "title",
+          "description",
+          "status",
+          "priority",
+          "responsible_member_id",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "IssueCreateInput": {
+        "additionalProperties": false,
+        "description": "A new issue.",
+        "properties": {
+          "description": {
+            "description": "The description, in Markdown.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssuePriority"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The priority. Defaults to `none`."
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssueStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The initial status. Defaults to `todo`."
+          },
+          "title": {
+            "description": "The title: one line, 1 to 500 characters.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      },
+      "IssueId": {
+        "description": "An issue's identifier.",
+        "examples": [
+          "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^iss_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "IssueListInput": {
+        "additionalProperties": false,
+        "description": "Which issues to list.",
+        "properties": {
+          "cursor": {
+            "description": "The `next_cursor` of the previous page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "How many issues to return, 1 to 200. Defaults to 50.",
+            "format": "uint32",
+            "maximum": 200,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssueStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only issues with this status."
+          }
+        },
+        "type": "object"
+      },
+      "IssuePage": {
+        "description": "One page of issues, newest first.",
+        "properties": {
+          "items": {
+            "description": "The issues on this page.",
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` to get the next page. Null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "IssuePriority": {
+        "description": "How urgent an issue is. A team's queue is ordered by it (TEAM-7).",
+        "oneOf": [
+          {
+            "const": "none",
+            "description": "No priority set.",
+            "type": "string"
+          },
+          {
+            "const": "low",
+            "description": "Can wait.",
+            "type": "string"
+          },
+          {
+            "const": "medium",
+            "description": "Normal.",
+            "type": "string"
+          },
+          {
+            "const": "high",
+            "description": "Next up.",
+            "type": "string"
+          },
+          {
+            "const": "urgent",
+            "description": "Blocks people now.",
+            "type": "string"
+          }
+        ]
+      },
+      "IssueStatus": {
+        "description": "Where an issue is in its life (ISS-8).",
+        "oneOf": [
+          {
+            "const": "backlog",
+            "description": "Worth keeping, not planned.",
+            "type": "string"
+          },
+          {
+            "const": "todo",
+            "description": "Planned, not started.",
+            "type": "string"
+          },
+          {
+            "const": "in_progress",
+            "description": "Being worked on.",
+            "type": "string"
+          },
+          {
+            "const": "in_review",
+            "description": "A deliverable waits for review.",
+            "type": "string"
+          },
+          {
+            "const": "needs_you",
+            "description": "Waits on a person's decision, answer, or action.",
+            "type": "string"
+          },
+          {
+            "const": "blocked",
+            "description": "Cannot move until something else happens.",
+            "type": "string"
+          },
+          {
+            "const": "done",
+            "description": "Finished.",
+            "type": "string"
+          },
+          {
+            "const": "canceled",
+            "description": "Dropped.",
+            "type": "string"
+          }
+        ]
+      },
+      "MemberId": {
+        "description": "A member's identifier: one person in one organization.",
+        "examples": [
+          "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^mem_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "Organization": {
+        "description": "An organization: the tenant that owns teams, projects, issues, and workers.",
+        "properties": {
+          "created_at": {
+            "description": "When the organization was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/OrganizationId",
+            "description": "The organization's identifier."
+          },
+          "issue_prefix": {
+            "description": "The prefix of the organization's issue keys, as in `GRM-12`.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The display name.",
+            "type": "string"
+          },
+          "slug": {
+            "description": "A URL-safe name, unique on the instance.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "issue_prefix",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "OrganizationGetInput": {
+        "additionalProperties": false,
+        "description": "No input: the organization is the one the call is made in.",
+        "type": "object"
+      },
+      "OrganizationId": {
+        "description": "An organization's identifier.",
+        "examples": [
+          "org_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^org_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "Problem": {
+        "description": "An RFC 9457 problem document with a stable error code.",
+        "properties": {
+          "code": {
+            "description": "The stable error code.",
+            "enum": [
+              "invalid_input",
+              "unauthenticated",
+              "forbidden",
+              "not_found",
+              "internal"
+            ],
+            "type": "string"
+          },
+          "detail": {
+            "description": "An explanation specific to this occurrence.",
+            "type": "string"
+          },
+          "status": {
+            "description": "The HTTP status code.",
+            "type": "integer"
+          },
+          "title": {
+            "description": "A short summary of the problem type.",
+            "type": "string"
+          },
+          "type": {
+            "description": "A URI reference that identifies the problem type.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "session": {
+        "description": "A session token or a personal access token.",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "The REST API of a Gremlet platform. Generated from the operation registry; do not edit.",
+    "license": {
+      "identifier": "MIT",
+      "name": "MIT"
+    },
+    "title": "Gremlet API",
+    "version": "0.0.0"
+  },
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "openapi": "3.1.1",
+  "paths": {
+    "/v1/issues": {
+      "get": {
+        "description": "Lists the issues of the current organization that are not archived, newest first, optionally only those with one status. Pages with next_cursor.",
+        "operationId": "issue_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "The `next_cursor` of the previous page.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "How many issues to return, 1 to 200. Defaults to 50.",
+            "example": 20,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "How many issues to return, 1 to 200. Defaults to 50.",
+              "format": "uint32",
+              "maximum": 200,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only issues with this status.",
+            "example": "todo",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/IssueStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only issues with this status."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuePage"
+                }
+              }
+            },
+            "description": "List issues"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "List issues",
+        "tags": [
+          "issue"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Creates an issue in the current organization and returns it with its key. The caller becomes the issue's responsible member.",
+        "operationId": "issue_create",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "priority": "high",
+                "title": "Add a retry to webhook delivery"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/IssueCreateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            },
+            "description": "Create an issue"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Create an issue",
+        "tags": [
+          "issue"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/organization": {
+      "get": {
+        "description": "Returns the organization this call is made in: its name, its slug, and the prefix of its issue keys.",
+        "operationId": "organization_get",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            },
+            "description": "Get the current organization"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Get the current organization",
+        "tags": [
+          "organization"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    }
+  }
+}

@@ -1,3 +1,140 @@
 //! sqlx queries, migrations, and row-level security setup.
+//!
+//! Every request runs in a [`Tenant`] transaction: the role `gremlet_app`, which
+//! cannot bypass row-level security, with `gremlet.org_id` set to one
+//! organization. The only other ways in are [`Db::session_user`], which reads the
+//! identity tables before an organization is known, and [`System`], the named
+//! module for work that is not a request.
+
+mod issue;
+mod organization;
+mod registry;
+mod system;
+#[cfg(feature = "testing")]
+pub mod testing;
+
+use std::time::Duration;
 
 use gremlet_core as _;
+
+use sqlx::migrate::Migrator;
+use sqlx::postgres::PgPoolOptions;
+use sqlx::{PgConnection, PgPool, Postgres, Transaction};
+use uuid::Uuid;
+
+pub use issue::{IssueRow, NewIssue};
+pub use organization::{MemberRow, OrganizationRow};
+pub use registry::{AuditLink, NewAuditEvent, NewChangeEvent, audit_hash};
+pub use sqlx::Error;
+pub use sqlx::migrate::MigrateError;
+pub use system::System;
+
+/// The embedded migrations. Versions are the UTC timestamp of creation
+/// (`sqlx migrate add -r <name>` in this crate), each with an `up` and a `down`.
+pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
+
+#[derive(Clone, Debug)]
+pub struct Db {
+    pool: PgPool,
+}
+
+impl Db {
+    pub async fn connect(url: &str, max_connections: u32) -> Result<Self, Error> {
+        let pool = PgPoolOptions::new()
+            .max_connections(max_connections)
+            .acquire_timeout(Duration::from_secs(5))
+            .connect(url)
+            .await?;
+        Ok(Self { pool })
+    }
+
+    pub fn from_pool(pool: PgPool) -> Self {
+        Self { pool }
+    }
+
+    pub async fn migrate(&self) -> Result<(), MigrateError> {
+        MIGRATOR.run(&self.pool).await
+    }
+
+    pub async fn ping(&self) -> Result<(), Error> {
+        sqlx::query("SELECT 1").execute(&self.pool).await.map(drop)
+    }
+
+    /// The pool, for tests that inspect the schema or connect without a tenant.
+    #[cfg(feature = "testing")]
+    pub fn pool(&self) -> &PgPool {
+        &self.pool
+    }
+
+    pub async fn close(&self) {
+        self.pool.close().await;
+    }
+
+    /// Opens a transaction confined to one organization.
+    pub async fn begin_tenant(&self, org_id: Uuid) -> Result<Tenant, Error> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SELECT set_config('role', 'gremlet_app', true), set_config('gremlet.org_id', $1, true)")
+            .bind(org_id.to_string())
+            .execute(&mut *tx)
+            .await?;
+        Ok(Tenant { tx, org_id })
+    }
+
+    /// The user a live session token belongs to, read before any organization is known.
+    pub async fn session_user(&self, token_hash: &[u8]) -> Result<Option<Uuid>, Error> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SELECT set_config('role', 'gremlet_app', true)")
+            .execute(&mut *tx)
+            .await?;
+        let user_id = sqlx::query_scalar!(
+            r#"
+            SELECT s.user_id
+            FROM client_session s
+            JOIN app_user u ON u.id = s.user_id
+            WHERE s.token_hash = $1
+              AND s.revoked_at IS NULL
+              AND s.expires_at > now()
+              AND u.disabled_at IS NULL
+            "#,
+            token_hash,
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(user_id)
+    }
+
+    /// Work that is not a request: onboarding and fixtures. Each call is confined to
+    /// the organization it touches, so it works whether or not the connecting role
+    /// bypasses row-level security.
+    pub fn system(&self) -> System<'_> {
+        System { pool: &self.pool }
+    }
+}
+
+/// A transaction that sees exactly one organization's rows.
+#[derive(Debug)]
+pub struct Tenant {
+    tx: Transaction<'static, Postgres>,
+    org_id: Uuid,
+}
+
+impl Tenant {
+    pub fn org_id(&self) -> Uuid {
+        self.org_id
+    }
+
+    pub async fn commit(self) -> Result<(), Error> {
+        self.tx.commit().await
+    }
+
+    /// The raw connection, for tests that probe row-level security directly.
+    #[cfg(feature = "testing")]
+    pub fn connection(&mut self) -> &mut PgConnection {
+        &mut self.tx
+    }
+
+    fn conn(&mut self) -> &mut PgConnection {
+        &mut self.tx
+    }
+}

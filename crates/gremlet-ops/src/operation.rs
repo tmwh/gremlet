@@ -1,0 +1,239 @@
+use std::future::Future;
+
+use gremlet_core::principal::Principal;
+use gremlet_core::{Error, Result};
+use gremlet_db::Tenant;
+use schemars::JsonSchema;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use uuid::Uuid;
+
+/// One action on Gremlet, with one implementation behind every surface.
+pub trait Operation: Send + Sync + 'static {
+    type Input: DeserializeOwned + Serialize + JsonSchema + Send;
+    type Output: Serialize + JsonSchema + Send;
+
+    const DEF: OperationDef;
+
+    /// May this principal do this? Runs inside the call's transaction, before `execute`.
+    fn authorize(cx: &mut Cx, input: &Self::Input)
+    -> impl Future<Output = Result<Decision>> + Send;
+
+    /// The effect, in the transaction the registry opened. A write operation reports
+    /// what it changed with [`Cx::changed`]; the registry turns that into the
+    /// change-feed and audit rows.
+    fn execute(
+        cx: &mut Cx,
+        input: Self::Input,
+    ) -> impl Future<Output = Result<Self::Output>> + Send;
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct OperationDef {
+    /// `noun.verb`, for example `issue.create`. The MCP tool name replaces `.` with `_`.
+    pub name: &'static str,
+    /// One line: the OpenAPI summary and the MCP tool title.
+    pub summary: &'static str,
+    /// Written for a model as much as for a person.
+    pub description: &'static str,
+    pub http: HttpBinding,
+    pub capability: Capability,
+    pub effect: Effect,
+    pub exposure: Exposure,
+    /// A valid input as JSON: the example in the OpenAPI document, and the input the
+    /// cross-tenant suite calls the operation with.
+    pub example: &'static str,
+}
+
+impl OperationDef {
+    pub fn tool_name(&self) -> String {
+        self.name.replace('.', "_")
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HttpMethod {
+    Get,
+    Post,
+}
+
+impl HttpMethod {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Get => "get",
+            Self::Post => "post",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct HttpBinding {
+    pub method: HttpMethod,
+    /// An axum and OpenAPI path template, for example `/v1/issues/{issue_id}`.
+    pub path: &'static str,
+    /// The status of a successful response.
+    pub status: u16,
+}
+
+impl HttpBinding {
+    pub const fn get(path: &'static str) -> Self {
+        Self {
+            method: HttpMethod::Get,
+            path,
+            status: 200,
+        }
+    }
+
+    pub const fn post(path: &'static str) -> Self {
+        Self {
+            method: HttpMethod::Post,
+            path,
+            status: 200,
+        }
+    }
+
+    pub const fn created(self) -> Self {
+        Self {
+            status: 201,
+            ..self
+        }
+    }
+
+    /// The names of the path's `{parameters}`.
+    pub fn path_parameters(&self) -> impl Iterator<Item = &'static str> {
+        self.path
+            .split('/')
+            .filter_map(|segment| segment.strip_prefix('{')?.strip_suffix('}'))
+    }
+}
+
+/// The capability group a team needs to call an operation (section 9.2). Members
+/// are bounded by their role instead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Capability {
+    /// Read and write the issues and comments the team can see.
+    Issues,
+}
+
+impl Capability {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Issues => "issues",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Effect {
+    /// Changes nothing: no audit or change-feed row.
+    Read,
+    /// Changes state: audited and published to the change feed.
+    Write,
+}
+
+/// The surfaces an operation is served on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Exposure {
+    pub api: bool,
+    pub mcp_remote: bool,
+    pub mcp_injected: bool,
+    pub cli: bool,
+}
+
+impl Exposure {
+    pub const ALL: Self = Self {
+        api: true,
+        mcp_remote: true,
+        mcp_injected: true,
+        cli: true,
+    };
+
+    pub fn mcp(self) -> bool {
+        self.mcp_remote || self.mcp_injected
+    }
+
+    pub fn surfaces(self) -> Vec<&'static str> {
+        [
+            (self.api, "api"),
+            (self.mcp_remote, "mcp_remote"),
+            (self.mcp_injected, "mcp_injected"),
+            (self.cli, "cli"),
+        ]
+        .into_iter()
+        .filter_map(|(on, name)| on.then_some(name))
+        .collect()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Decision {
+    Allow,
+    /// Refused, with a reason the caller is shown and the audit log keeps.
+    Deny(String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChangeKind {
+    Created,
+    Updated,
+}
+
+impl ChangeKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Created => "created",
+            Self::Updated => "updated",
+        }
+    }
+}
+
+/// One entity a write operation changed, with its new public representation.
+#[derive(Clone, Debug)]
+pub struct Change {
+    pub entity_type: &'static str,
+    pub entity_id: Uuid,
+    pub kind: ChangeKind,
+    /// A short human description for the audit log, such as the issue key and title.
+    pub label: String,
+    pub data: serde_json::Value,
+}
+
+impl Change {
+    pub fn new(
+        entity_type: &'static str,
+        entity_id: Uuid,
+        kind: ChangeKind,
+        label: impl Into<String>,
+        entity: &impl Serialize,
+    ) -> Result<Self> {
+        Ok(Self {
+            entity_type,
+            entity_id,
+            kind,
+            label: label.into(),
+            data: serde_json::to_value(entity)
+                .map_err(|error| Error::internal(error.to_string()))?,
+        })
+    }
+}
+
+/// What an operation sees: the principal and the call's tenant transaction.
+pub struct Cx {
+    pub(crate) principal: Principal,
+    pub(crate) tenant: Tenant,
+    pub(crate) changes: Vec<Change>,
+}
+
+impl Cx {
+    pub fn principal(&self) -> &Principal {
+        &self.principal
+    }
+
+    pub fn tenant(&mut self) -> &mut Tenant {
+        &mut self.tenant
+    }
+
+    pub fn changed(&mut self, change: Change) {
+        self.changes.push(change);
+    }
+}

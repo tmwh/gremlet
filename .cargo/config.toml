@@ -1,0 +1,5 @@
+# sqlx's query macros read the committed query metadata in crates/gremlet-db/.sqlx
+# instead of a live database, even when DATABASE_URL is set for the tests.
+# `just generate` refreshes the metadata (scripts/generate.sh).
+[env]
+SQLX_OFFLINE = "true"
