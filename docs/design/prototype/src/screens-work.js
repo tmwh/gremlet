@@ -4,10 +4,16 @@ function IssueRow(i) {
   return '<a class="lrow2" href="' + href("issue/" + i.key) + '">' + statusIcon(i.status) + '<span class="key">' + i.key + '</span><span class="trunc" style="font-weight:500">' + esc(i.title) + "</span>" +
     '<span class="runline trunc">' + esc(i.run) + '</span><span class="hide-phone">' + (i.team ? teamAv(i.team, 20) : '<span class="person" style="--s:20px;opacity:.5">?</span>') + "</span><time>" + i.updated + "</time></a>";
 }
+function IssueGroups(items) {
+  return '<div class="page" data-scroll="issues">' + GROUPS.map(function (g) {
+    var list = items.filter(function (i) { return i.status === g[0]; });
+    return list.length ? '<div class="group-h">' + statusIcon(g[0]) + g[1] + '<span class="count">' + list.length + "</span></div>" + list.map(IssueRow).join("") : "";
+  }).join("") + "</div>";
+}
 Screens.issues = {
   title: "Issues",
   render: function () {
-    var f = state.q.team, pj = state.q.project, view = state.q.view || "list";
+    var f = state.q.team, pj = state.q.project || (f && team(f) ? team(f).project : null), view = state.q.view || "list";
     var items = state.scenario === "empty" ? [] : DATA.issues.filter(function (i) { return (!f || i.team === f) && (!pj || i.project === pj); });
     var body;
     if (state.scenario === "error") {
@@ -24,15 +30,14 @@ Screens.issues = {
         }).join("") + "</section>";
       }).join("") + "</div>";
     } else {
-      body = '<div class="page" data-scroll="issues">' + GROUPS.map(function (g) {
-        var list = items.filter(function (i) { return i.status === g[0]; });
-        return list.length ? '<div class="group-h">' + statusIcon(g[0]) + g[1] + '<span class="count">' + list.length + "</span></div>" + list.map(IssueRow).join("") : "";
-      }).join("") + "</div>";
+      body = IssueGroups(items);
     }
-    var chip = function (label, on, q) { return '<a class="chip' + (on ? "" : " line") + '" href="' + href("issues", q) + '">' + label + "</a>"; };
+    var vq = function (q) { if (view === "board") q.view = "board"; return q; };
+    var chip = function (label, on, q) { return '<a class="chip' + (on ? "" : " line") + '" href="' + href("issues", vq(q)) + '">' + label + "</a>"; };
     return ScenarioBanner() + '<header class="vh"><h1>Issues</h1><span class="grow"></span><span class="seg only-desk"><button aria-pressed="' + (view === "list") + '"' + act("go", "issues") + ">" + icon("list", "sm") + 'List</button><button aria-pressed="' + (view === "board") + '"' + act("issues-view", "board") + ">" + icon("board", "sm") + "Board</button></span>" +
       '<button class="btn btn-primary"' + act("dialog", "new-issue") + ">" + icon("plus", "sm") + 'New issue <span class="only-desk" style="opacity:.6;font-weight:400">C</span></button></header>' +
-      '<div class="toolbar">' + chip("All", !f && !pj, {}) + chip("Core team", f === "core", { team: "core" }) + chip("Web team", f === "web", { team: "web" }) + chip("Management", f === "mgmt", { team: "mgmt" }) + '<span class="sep"></span>' + chip("Gremlet", pj === "GRM", { project: "GRM" }) + chip("Launch", pj === "LCH", { project: "LCH" }) +
+      '<div class="toolbar">' + chip("All projects", !pj, {}) + Object.keys(DATA.projects).map(function (k) { return chip(icon(DATA.projects[k].repo ? "branch" : "folder", "sm") + esc(DATA.projects[k].name), pj === k && !f, { project: k }); }).join("") +
+      (pj ? '<span class="sep"></span>' + projectTeams(pj).map(function (id) { return chip(teamAv(id, 14) + esc(team(id).name), f === id, { project: pj, team: id }); }).join("") : "") +
       '<span class="grow"></span><button class="btn btn-ghost btn-sm only-desk">' + icon("filter", "sm") + "Filter</button></div>" + body;
   },
 };
@@ -94,7 +99,7 @@ function IssueOther(i) {
     bar = '<div class="runbar">' + status("paused", "Paused by Tomás") + '<span class="what grow">Held until someone resumes it</span><button class="btn btn-outline btn-sm"' + act("toast", "Resumed. Web team has it in its queue.") + ">" + icon("play", "sm") + "Resume</button></div>";
     hint = "Sent now. Read when the issue is resumed.";
   } else {
-    h += '<div class="ask" style="box-shadow:inset 0 0 0 1px var(--border)"><div class="ask-b"><h3>Nobody is working on this yet</h3><p class="muted" style="font-size:12.5px">Give it to a team and its lead picks it up.</p><div class="ask-f">' + Object.keys(DATA.teams).map(function (id) { return '<button class="btn btn-outline"' + act("toast", "Assigned to " + team(id).name) + ">" + teamAv(id, 16) + team(id).name + "</button>"; }).join("") + "</div></div></div>";
+    h += '<div class="ask" style="box-shadow:inset 0 0 0 1px var(--border)"><div class="ask-b"><h3>Nobody is working on this yet</h3><p class="muted" style="font-size:12.5px">Give it to a team of ' + esc(DATA.projects[i.project].name) + ' and its lead picks it up. Only this project\'s teams can take it.</p><div class="ask-f">' + projectTeams(i.project).map(function (id) { return '<button class="btn btn-outline"' + act("toast", "Assigned to " + team(id).name) + ">" + teamAv(id, 16) + team(id).name + "</button>"; }).join("") + "</div></div></div>";
     ph = "Comment on " + i.key; hint = "A comment. Nobody is woken until a team is assigned."; send = "Comment";
   }
   return ScenarioBanner() + '<div class="issue" data-pane="' + (state.paneOpen ? "open" : "closed") + '" data-sheet="' + (state.sheet ? "open" : "closed") + '"><section class="convo"><header class="vh"><a class="btn btn-ghost btn-icon only-phone" href="' + href("issues") + '" aria-label="Back">' + icon("back") + '</a><span class="key">' + i.key + '</span><h1 class="trunc">' + esc(i.title) + '</h1><span class="only-desk">' + status(i.status, i.statusLabel) + '</span><span class="grow"></span>' +
@@ -161,36 +166,46 @@ function PaneContext() {
 }
 Actions["ctx-agent"] = function (n) { state.ctxAgent = n; };
 
-// ---- new issue: one sentence and a team ----
-Dialogs["new-issue"] = function () {
-  var pick = state.newTeam || "core";
-  var t = team(pick);
-  var say = { core: ["Core team is working on GRM-142.", "This will be 3rd in its queue, after GRM-143."], web: ["Web team is waiting on a limit until 14:20.", "It starts this as soon as the limit resets."], mgmt: ["Management is free.", "Sprocket starts on it right away."] }[pick];
-  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ni-h"><div class="dlg-h"><h2 id="ni-h">New issue</h2><span class="grow"></span><button class="btn btn-ghost btn-icon"' + act("close-dialog", "force") + ' aria-label="Close">' + icon("x") + '</button></div><div class="dlg-b">' +
-    '<label class="sr" for="ni-text">What needs doing</label><textarea id="ni-text" class="area" style="min-height:96px;font-size:14px" placeholder="What needs doing? One sentence is enough.">' + esc(state.newText || "") + "</textarea>" +
-    '<div class="row" style="flex-wrap:wrap">' + Object.keys(DATA.teams).map(function (id) {
+// ---- new issue: one sentence, a project, and one of its teams ----
+var NEW_SAY = { core: ["Core team is working on GRM-142.", "This will be 3rd in its queue, after GRM-143."], web: ["Web team is waiting on a limit until 14:20.", "It starts this as soon as the limit resets."], mgmt: ["Management is free.", "Sprocket starts on it right away."], launch: ["Launch team is waiting for your review of LCH-12.", "That does not hold it: Quill starts on this right away."] };
+function newIssuePick() {
+  var pk = state.newProject || "GRM", ids = projectTeams(pk);
+  var pick = state.newTeam && ids.indexOf(state.newTeam) >= 0 ? state.newTeam : pk === "GRM" ? "core" : ids[0];
+  return [pk, pick, ids];
+}
+Dialogs["new-issue"] = function (arg) {
+  if (arg && DATA.projects[arg]) { state.newProject = arg; state.dialog.arg = null; }
+  var x = newIssuePick(), pk = x[0], pick = x[1], ids = x[2];
+  var t = team(pick), say = NEW_SAY[pick] || [t.name + " is free.", t.lead + " starts on it right away."];
+  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ni-h"><div class="dlg-h"><h2 id="ni-h">New issue</h2><span class="seg" role="group" aria-label="Project">' + Object.keys(DATA.projects).map(function (k) {
+      return '<button aria-pressed="' + (k === pk) + '"' + act("new-project", k) + ">" + icon(DATA.projects[k].repo ? "branch" : "folder", "sm") + esc(DATA.projects[k].name) + "</button>";
+    }).join("") + '</span><span class="grow"></span><button class="btn btn-ghost btn-icon"' + act("close-dialog", "force") + ' aria-label="Close">' + icon("x") + '</button></div><div class="dlg-b">' +
+    '<label class="sr" for="ni-text">What needs doing</label><textarea id="ni-text" class="area" autofocus style="min-height:96px;font-size:14px" placeholder="What needs doing? One sentence is enough.">' + esc(state.newText || "") + "</textarea>" +
+    '<div class="row" style="flex-wrap:wrap">' + ids.map(function (id) {
       return '<button class="chip' + (pick === id ? "" : " line") + '" aria-pressed="' + (pick === id) + '"' + act("new-team", id) + ">" + teamAv(id, 16) + team(id).name + "</button>";
-    }).join("") + '<span class="grow"></span><button class="chip line">' + icon("branch", "sm") + 'Gremlet</button><button class="chip line">' + icon("chart", "sm") + "Medium</button></div>" +
-    '<div class="callout">' + statusIcon(pick === "core" ? "working" : pick === "web" ? "waiting" : "idle") + "<span><b>" + say[0] + "</b> " + say[1] + (pick !== "mgmt" ? ' <button class="link"' + act("new-team", "mgmt") + ">Management is free.</button>" : "") + "</span></div>" +
+    }).join("") + '<span class="grow"></span><button class="chip line">' + icon("chart", "sm") + "Medium</button></div>" +
+    '<div class="callout">' + statusIcon(pick === "core" ? "working" : pick === "web" ? "waiting" : "idle") + "<span><b>" + say[0] + "</b> " + say[1] + (pk === "GRM" && pick !== "mgmt" ? ' <button class="link"' + act("new-team", "mgmt") + ">Management is free.</button>" : "") + "</span></div>" +
     (state.newErr ? '<div class="err" role="alert">' + icon("alert", "sm") + "Write what needs doing first.</div>" : "") +
-    '</div><div class="dlg-f"><span class="faint grow" style="font-size:12px">The title is written from your first line. You can change it later.</span><button class="btn btn-primary"' + act("create-issue") + ">Give to " + esc(t.name) + ' <span class="only-desk" style="opacity:.6;font-weight:400">⌘⏎</span></button></div></div>';
+    '</div><div class="dlg-f"><span class="faint grow" style="font-size:12px">Becomes ' + pk + "-" + (pk === "GRM" ? 146 : 13) + '. The title comes from your first line.</span><button class="btn btn-primary"' + act("create-issue") + ">Give to " + esc(t.name) + ' <span class="only-desk" style="opacity:.6;font-weight:400">⌘⏎</span></button></div></div>';
 };
 Actions["new-team"] = function (id) { var ta = document.getElementById("ni-text"); if (ta) state.newText = ta.value; state.newTeam = id; };
+Actions["new-project"] = function (k) { var ta = document.getElementById("ni-text"); if (ta) state.newText = ta.value; state.newProject = k; state.newTeam = null; };
 Actions["create-issue"] = function () {
   var ta = document.getElementById("ni-text"); var text = ta ? ta.value.trim() : "";
   if (!text) { state.newErr = true; return; }
-  var id = state.newTeam || "core";
-  DATA.issues.unshift({ key: "GRM-146", title: text.split("\n")[0].slice(0, 80), status: id === "mgmt" ? "working" : "queued", statusLabel: id === "mgmt" ? "In progress" : "Todo", team: id, project: "GRM", priority: "Medium", labels: [], by: "mira", updated: "now", run: id === "mgmt" ? "Run 1 starting" : "In " + team(id).name + "'s queue" });
+  var x = newIssuePick(), pk = x[0], id = x[1], key = pk + "-" + (pk === "GRM" ? 146 : 13), now = id === "mgmt" || id === "launch";
+  DATA.issues.unshift({ key: key, title: text.split("\n")[0].slice(0, 80), status: now ? "working" : "queued", statusLabel: now ? "In progress" : "Todo", team: id, project: pk, priority: "Medium", labels: [], by: "mira", updated: "now", run: now ? "Run 1 starting" : "In " + team(id).name + "'s queue" });
   state.dialog = null; state.newText = ""; state.newErr = false;
-  toast("GRM-146 created for " + team(id).name);
-  go("issue/GRM-146"); return false;
+  toast(key + " created for " + team(id).name);
+  go("issue/" + key); return false;
 };
+
 
 Dialogs.palette = function () {
   var q = (state.palQ || "").toLowerCase();
   var rows = [
-    ["Go to", "inbox", "Inbox", "inbox", "G I"], ["Go to", "issues", "Issues", "issues", "G S"], ["Go to", "teams", "Teams", "teams", "G T"], ["Go to", "workers", "Workers", "server", "G W"], ["Go to", "usage", "Usage and budgets", "gauge", "G U"], ["Go to", "settings", "Settings", "gear", "G ,"],
-    ["Teams", "team/core", "Chat with Core team", "teams", ""], ["Teams", "team/mgmt", "Chat with Management", "teams", ""], ["Teams", "team/web", "Chat with Web team", "teams", ""],
+    ["Go to", "inbox", "Inbox", "inbox", "G I"], ["Go to", "issues", "Issues", "issues", "G S"], ["Go to", "projects", "Projects", "folder", "G P"], ["Go to", "project/GRM", "Gremlet", "branch", ""], ["Go to", "project/LCH", "Launch", "folder", ""], ["Go to", "workers", "Workers", "server", "G W"], ["Go to", "usage", "Usage and budgets", "gauge", "G U"], ["Go to", "settings", "Settings", "gear", "G ,"],
+    ["Teams", "team/core", "Chat with Core team", "teams", ""], ["Teams", "team/mgmt", "Chat with Management", "teams", ""], ["Teams", "team/web", "Chat with Web team", "teams", ""], ["Teams", "team/launch", "Chat with Launch team", "teams", ""],
     ["Issues", "issue/GRM-142", "GRM-142 Worker pairing by short-lived code", "issues", ""], ["Issues", "issue/LCH-12", "LCH-12 Launch post: why a company of gremlins", "issues", ""], ["Issues", "issue/GRM-139", "GRM-139 Restore a Codex session after a move", "issues", ""],
   ].filter(function (r) { return !q || r[2].toLowerCase().indexOf(q) >= 0; });
   var last = "";

@@ -2,19 +2,23 @@
 Screens.usage = {
   title: "Usage and budgets",
   render: function () {
-    var rows = Object.keys(DATA.teams).map(function (id) {
+    var teamRow = function (id) {
       var t = team(id), b = t.budget, pct = Math.round((b.used / b.limit) * 100);
-      var d = { mgmt: ["412k", 9, "$7.90"], core: ["1.9M", 31, "$38.20"], web: ["1.1M", 22, "$16.40"] }[id];
+      var d = { mgmt: ["412k", 9, "$7.90"], core: ["1.9M", 31, "$38.20"], web: ["1.1M", 22, "$16.40"], launch: ["0.3M", 6, "$5.10"] }[id];
       return '<tr><td class="full"><a class="row" href="' + href("team/" + id + "/settings") + '">' + teamAv(id, 22) + '<b style="font-weight:600">' + esc(t.name) + '</b></a></td><td class="r" data-l="Run time">' + b.used + " h</td><td class=\"r\" data-l=\"Tokens\">" + d[0] + '</td><td class="r" data-l="Runs">' + d[1] + '</td><td class="r" data-l="Cost (est.)">' + d[2] + '</td><td class="full" style="min-width:180px"><span class="col" style="gap:4px"><span class="meter' + (pct >= 100 ? " bad" : pct >= 80 ? " warn" : "") + '"><i style="width:' + Math.min(pct, 100) + '%"></i></span><span class="faint num" style="font-size:12px">' + pct + "% of " + b.limit + " h a week" + (pct >= 80 ? " · you were told at 80%" : "") + "</span></span></td></tr>";
+    };
+    var rows = Object.keys(DATA.projects).map(function (k) {
+      var p = DATA.projects[k];
+      return '<tr class="grp"><td class="full" colspan="6"><a class="row" href="' + href("project/" + k) + '">' + icon(p.repo ? "branch" : "folder", "sm") + '<b style="font-weight:600">' + esc(p.name) + '</b><span class="faint num" style="font-weight:400">' + p.budget + " this week</span></a></td></tr>" + projectTeams(k).map(teamRow).join("");
     }).join("");
     var budgets = [
-      ["Gremlet HQ", "Estimated cost", "month", "$62.50 of $400", 16, "ok"], ["Core team", "Run time", "week", "16.1 of 20 h", 80, "warn"], ["Web team", "Runs", "day", "40 of 40", 100, "bad"], ["Launch (project)", "Tokens", "month", "0.4M of 5M", 8, "ok"],
+      ["Gremlet HQ", "Estimated cost", "month", "$67.60 of $400", 17, "ok"], ["Gremlet · project", "Run time", "week", "31.7 of 55 h", 58, "ok"], ["Core team · in Gremlet", "Run time", "week", "16.1 of 20 h", 80, "warn"], ["Web team · in Gremlet", "Runs", "day", "40 of 40", 100, "bad"], ["Launch · project", "Run time", "week", "2.1 of 6 h", 35, "ok"],
     ];
     var raised = state.raised;
     return ScenarioBanner() + '<header class="vh"><h1>Usage and budgets</h1><span class="grow"></span><span class="seg"><button aria-pressed="true">This week</button><button aria-pressed="false">This month</button></span></header>' +
       '<div class="page"><div class="page-in stack-v">' +
-      '<div class="grid4 keep2"><div class="tile"><span class="cap">Run time</span><span class="big">31.7 h</span></div><div class="tile"><span class="cap">Tokens</span><span class="big">3.4M</span></div><div class="tile"><span class="cap">Runs</span><span class="big">62</span></div><div class="tile"><span class="cap">Cost <span class="badge" title="Subscriptions have no per-token price. This is what the same tokens would cost on the API.">Estimate</span></span><span class="big">$62.50</span></div></div>' +
-      '<section><div class="sec-h">By team</div><div class="block"><table class="tbl cards"><thead><tr><th>Team</th><th class="r">Run time</th><th class="r">Tokens</th><th class="r">Runs</th><th class="r">Cost (est.)</th><th>Budget</th></tr></thead><tbody>' + rows + "</tbody></table></div></section>" +
+      '<div class="grid4 keep2"><div class="tile"><span class="cap">Run time</span><span class="big">33.8 h</span></div><div class="tile"><span class="cap">Tokens</span><span class="big">3.7M</span></div><div class="tile"><span class="cap">Runs</span><span class="big">68</span></div><div class="tile"><span class="cap">Cost <span class="badge" title="Subscriptions have no per-token price. This is what the same tokens would cost on the API.">Estimate</span></span><span class="big">$67.60</span></div></div>' +
+      '<section><div class="sec-h">By project and team</div><div class="block"><table class="tbl cards"><thead><tr><th>Team</th><th class="r">Run time</th><th class="r">Tokens</th><th class="r">Runs</th><th class="r">Cost (est.)</th><th>Budget</th></tr></thead><tbody>' + rows + "</tbody></table></div></section>" +
       '<section><div class="sec-h">Budgets<span class="grow"></span><button class="btn btn-outline btn-sm"' + act("toast", "A budget is a scope, a measure, a period, and a limit") + ">" + icon("plus", "sm") + 'New budget</button></div><div class="block">' + budgets.map(function (b) {
         var hit = b[5] === "bad" && !raised;
         return '<div class="setrow" style="grid-template-columns:minmax(0,1fr) minmax(120px,200px) auto"><span class="col"><b style="font-weight:600">' + b[0] + '</b><span class="muted" style="font-size:12px">' + b[1] + " per " + b[2] + '</span></span><span class="col" style="gap:4px"><span class="meter ' + (hit ? "bad" : b[5] === "bad" ? "" : b[5]) + '"><i style="width:' + (b[5] === "bad" && raised ? 67 : b[4]) + '%"></i></span><span class="faint num" style="font-size:12px">' + (b[5] === "bad" && raised ? "40 of 60" : b[3]) + "</span></span>" +
@@ -35,8 +39,9 @@ Dialogs.limit = function () {
 };
 Actions["do-limit"] = function () { state.run = "live"; state.dialog = null; toast("Run 3 resumed on your Anthropic API key"); };
 
-var SETNAV = [["You", [["appearance", "Appearance"], ["notifications", "Notifications"], ["accounts", "Accounts and limits"]]], ["Gremlet HQ", [["members", "Members"], ["approvals", "Approvals"], ["rules", "Rules"], ["connections", "Git and connections"], ["security", "Security"]]]];
+var SETNAV = [["You", [["appearance", "Appearance"], ["notifications", "Notifications"], ["accounts", "Accounts and limits"]]], ["Gremlet HQ", [["members", "Members"], ["templates", "Team templates"], ["approvals", "Approvals"], ["rules", "Rules"], ["connections", "Git and connections"], ["security", "Security"]]]];
 function sw(on, label) { return '<button class="switch" role="switch" aria-checked="' + (on ? "true" : "false") + '" aria-label="' + esc(label) + '"' + act("switch") + "></button>"; }
+Actions["hire-from"] = function (id) { state.hireTpl = id; state.hireStep = 1; state.dialog = { name: "hire" }; };
 Actions["switch"] = function (a, el) { el.setAttribute("aria-checked", el.getAttribute("aria-checked") === "true" ? "false" : "true"); return false; };
 Screens.settings = {
   title: "Settings",
@@ -64,10 +69,15 @@ Screens.settings = {
     } else if (sec === "security") {
       body = '<h2 class="h2">Security</h2><div class="block"><div class="setrow"><span><b style="font-weight:600">Subscription logins through unofficial clients</b></span><select class="select" style="width:130px" aria-label="Unofficial client logins"><option>Allowed</option><option>Forbidden</option></select><span class="d">oh-my-pi is not any provider\'s official client. Allowed: each member decides for their own account, after a warning. Forbidden: such accounts cannot be added, and existing ones are not used for new runs.</span></div><div class="setrow"><span><b style="font-weight:600">Pause all teams</b></span><button class="btn btn-danger btn-sm"' + act("dialog", "stop-all") + '>Pause all</button><span class="d">Stops every run in Gremlet HQ and holds every queue until an admin resumes.</span></div></div>' +
         '<div class="block"><div class="block-h"><h3>Use Gremlet from another client</h3></div><div class="setrow"><span>The Gremlet toolset (MCP)</span><div class="cmd" style="padding:4px 4px 4px 10px"><code>https://gremlet.example.org/mcp</code><button class="btn btn-ghost btn-sm"' + act("toast", "Address copied") + ">" + icon("copy", "sm") + '</button></div><span class="d">Sign in with your account. Everything you can do here is a tool there, with your permissions.</span></div></div>';
+    } else if (sec === "templates") {
+      body = '<h2 class="h2">Team templates</h2><p class="lead">A template is a team without a project: a lead, a roster, the rules the team owns, and its routines. Hire it into any project, as many times as you need.</p><div class="block">' + DATA.templates.map(function (x) {
+        var used = templateUses(x.name).map(function (id) { return team(id).name + " in " + DATA.projects[team(id).project].name; });
+        return '<div class="setrow" style="grid-template-columns:36px minmax(0,1fr) auto">' + gremlinAv(x.lead, 36) + '<span class="col"><span class="row" style="gap:8px"><b style="font-weight:600">' + x.name + ' team</b><span class="chip line">' + (x.builtin ? "Built in" : "Yours") + '</span></span><span class="muted" style="font-size:12.5px">' + x.roles + ". " + x.desc + '</span><span class="faint" style="font-size:12px">' + (used.length ? "Hired as " + used.join(", ") : "Not hired yet") + '</span></span><span class="row" style="gap:6px"><button class="btn btn-outline btn-sm"' + act("hire-from", x.id) + '>Hire</button><button class="btn btn-ghost btn-sm"' + act("toast", x.name.toLowerCase() + ".gremlet-team.json exported, secrets and memory left out") + ">Export</button></span></div>";
+      }).join("") + '</div><div class="row"><button class="btn btn-outline"' + act("toast", "Choose a .gremlet-team.json file") + ">" + icon("file", "sm") + 'Import a template file</button></div><div class="callout">' + icon("book") + "<span><b>To make a template, save a team as one.</b> Open a team's settings and choose “Save as a template”. Hiring makes a copy: a later change to a template does not reach the teams already hired from it.</span></div>";
     } else if (sec === "members") {
       body = '<h2 class="h2">Members</h2><div class="block"><table class="tbl cards"><thead><tr><th>Person</th><th>Role</th><th>Responsible for</th><th></th></tr></thead><tbody>' + Object.keys(DATA.people).map(function (id) {
         var p = person(id);
-        return '<tr><td class="full"><span class="row">' + personAv(id, 24) + '<b style="font-weight:600">' + esc(p.name) + "</b></span></td><td>" + p.role + '</td><td class="muted">' + (id === "wen" ? "No teams" : id === "mira" ? "Management, Core team" : "Web team") + '</td><td class="r"><button class="btn btn-ghost btn-sm btn-icon" aria-label="More">' + icon("more") + "</button></td></tr>";
+        return '<tr><td class="full"><span class="row">' + personAv(id, 24) + '<b style="font-weight:600">' + esc(p.name) + "</b></span></td><td>" + p.role + '</td><td class="muted">' + (id === "wen" ? "No teams" : id === "mira" ? "Management, Core team, Launch team" : "Web team") + '</td><td class="r"><button class="btn btn-ghost btn-sm btn-icon" aria-label="More">' + icon("more") + "</button></td></tr>";
       }).join("") + '</tbody></table></div><button class="btn btn-outline" style="align-self:flex-start"' + act("toast", "Invitation link copied. It works once and lasts 7 days.") + ">" + icon("plus", "sm") + "Invite a person</button>";
     } else if (sec === "appearance") {
       body = '<h2 class="h2">Appearance</h2><div class="block"><div class="setrow"><span>Theme</span><span class="seg"><button aria-pressed="false"' + act("set-theme", "light") + '>Light</button><button aria-pressed="false"' + act("set-theme", "dark") + '>Dark</button><button aria-pressed="true">System</button></span></div><div class="setrow"><span>Gremlins blink and fidget while they work</span>' + sw(true, "Gremlin motion") + '<span class="d">Off when your system asks for reduced motion.</span></div></div>';
@@ -95,14 +105,14 @@ Screens.welcome = {
       ["Create your organization", "Gremlet HQ, with you as its owner.", null],
       ["Add a worker", "A machine your gremlins live in. This computer, a server, or both.", ["Add a worker", "pair"]],
       ["Sign in a harness", "Claude Code, Codex CLI, or oh-my-pi, with your own subscription or an API key.", ["Sign in", "signin"]],
-      ["Add a project", "A repository, or just a folder for documents. You can skip this.", ["Add a project", null]],
-      ["Hire a team", "Start with a management team or a development team from a template.", ["Hire a team", "hire"]],
-      ["Give it its first issue", "One sentence is enough.", ["Write it", "new-issue"]],
+      ["Add a project", "What the work is about: a repository, or just a folder for documents. Teams are hired into a project, so there is always at least one.", ["Add a project", "project"]],
+      ["Hire a team into it", "From a template: a management team, a development team, or both.", ["Hire a team", "hire"]],
+      ["Give the team its first issue", "One sentence is enough.", ["Write it", "new-issue"]],
     ];
     return '<div class="page"><div class="welcome">' + '<div class="row" style="gap:16px">' + gremlinAv("Gremlet", 64, { mood: done >= 5 ? null : "asleep" }) + '<div class="col"><h1 style="font-size:22px">Nobody home yet</h1><p class="lead">Six steps from an empty instance to a team that works while you do something else. About ten minutes.</p></div></div>' +
       '<div class="block">' + steps.map(function (s, n) {
         var isDone = n < done, cur = n === done;
-        return '<div class="todo' + (isDone ? " done" : cur ? "" : " locked") + '"><span class="n">' + (isDone ? icon("check", "sm") : n + 1) + "</span><h3>" + s[0] + "</h3>" + (cur && s[2] ? '<span class="row">' + (n === 3 ? '<button class="btn btn-ghost btn-sm"' + act("wstep") + ">Skip</button>" : "") + '<button class="btn btn-primary btn-sm"' + act("wstep", s[2][1] || "") + ">" + s[2][0] + "</button></span>" : "<span></span>") + "<p>" + s[1] + "</p></div>";
+        return '<div class="todo' + (isDone ? " done" : cur ? "" : " locked") + '"><span class="n">' + (isDone ? icon("check", "sm") : n + 1) + "</span><h3>" + s[0] + "</h3>" + (cur && s[2] ? '<span class="row"><button class="btn btn-primary btn-sm"' + act("wstep", s[2][1] || "") + ">" + s[2][0] + "</button></span>" : "<span></span>") + "<p>" + s[1] + "</p></div>";
       }).join("") + "</div>" +
       (done >= 6 ? '<div class="callout">' + icon("st-done") + '<span><b>That is everything.</b> Your team is working. You will hear from it when it needs a decision. <a class="link" href="' + href("inbox") + '">Open the inbox</a></span></div>' : '<p class="faint" style="font-size:12px">You can also set all of this up by asking: connect any MCP client to this instance and say what you want.</p>') + "</div></div>";
   },

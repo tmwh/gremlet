@@ -124,7 +124,7 @@ The prototype column names the function or CSS class that draws the component in
 | `SignInTerminal` | A terminal restricted to one command | `Dialogs.signin` | xterm.js in the browser; in the desktop app the same component fed by the local pseudo-terminal. Read-only except for what the command asks. |
 | `RuleRow`, `RuleEditor`, `SelectorPreview` | A rule with its "why" chips; the editor; the live "who gets this" line | `screens-context.js` | The preview is a pure function of selector and roster; share it with the server's compiler tests if possible. |
 | `Chip`, `Kbd` | Small labelled value, optionally a button; a key cap | `.chip`, `kbd()` | |
-| `TeamNavRow`, `TabStrip`, `BottomBar` | Sidebar row of a team; open tabs; phone navigation | `Sidebar()`, `TabStrip()`, `BottomBar()` in `app.js` | `BottomBar` respects the safe-area inset. |
+| `ProjectNavGroup`, `TeamNavRow`, `TabStrip`, `BottomBar` | Sidebar group of a project, foldable, with its team rows inside; sidebar row of a team; open tabs; phone navigation | `Sidebar()`, `TabStrip()`, `BottomBar()` in `app.js` | `BottomBar` respects the safe-area inset. |
 | `IssueRow`, `BoardColumn`, `BoardCard` | Issues list and board | `screens-work.js` | The list is a grid of rows with roving focus for J and K. |
 
 **Icons.** The app already uses lucide-react; the prototype's 16 px, 1.5 px-stroke icons were drawn to match that style, and each maps to the lucide icon of the same meaning. Only the status glyphs and the gremlins are Gremlet's own.
@@ -133,19 +133,29 @@ The prototype column names the function or CSS class that draws the component in
 
 Every status sentence in the interface ("Waiting on a limit · resets 16:40", "Paused by Tomás") is composed in the client from a **typed reason and its parameters**, never taken as text from the server. The API should return, for a run, an issue and a team: the status, a reason code (`limit`, `budget`, `worker_offline`, `waiting_on_issues`, `waiting_on_review`, `stopped_by`, ...), its parameters (account, reset time, who, which issues), and when the fact was observed. That is what makes the sentences translatable, consistent between the row, the status line and the notification, and testable.
 
+### 2.4 Projects, teams and templates as the screens assume them
+
+The navigation is a tree, so three facts have to hold in the API (ux.md section 3.1):
+
+- A team belongs to exactly one project, set when it is hired. The sidebar, the Projects page and the hire dialog all read teams through their project.
+- An issue carries its own project, and can be assigned only to a team of that project or to a person. The new-issue dialog offers the project first and then that project's teams.
+- A template belongs to the organization and records nothing about a project. Hiring copies it; the team keeps the name of the template it came from, for display only.
+
+Budgets, approval levels and visibility are read as a chain (organization, project, team), and each screen states the level above in a sentence, so the API should return the effective value together with the level it comes from.
+
 ## 3. Build order for M1
 
 Ordered so that each step ends in something a person can use, and so that the path "empty instance to a team that works" is whole as early as possible. The prototype route for each screen is in ux.md section 5.
 
 | # | Build | Ends with | Needs from the platform |
 | - | - | - | - |
-| 0 | Tokens, fonts, `GremlinAvatar`, `Status`, `Chip`, `Kbd`, `EmptyState`, `ErrorState`; restyle the existing shell to the new sidebar (team rows) and bottom bar | The existing shell in the new look | nothing new |
+| 0 | Tokens, fonts, `GremlinAvatar`, `Status`, `Chip`, `Kbd`, `EmptyState`, `ErrorState`; restyle the existing shell to the new sidebar (the project tree with team rows) and bottom bar | The existing shell in the new look | nothing new |
 | 1 | **Issue view, reading**: conversation with streaming, work blocks, run dividers, system lines; context pane Overview | Watching a run live | Issue, run events over the stream (RUN-4, API-2) |
 | 2 | **Issue view, writing**: composer, steer and interrupt, pending strip and receipts, status line with Stop and Resume | Steering and stopping a run | Message delivery with receipts (RUN-5), stop (RUN-11) |
 | 3 | **New issue** and **Issues list** | Giving work and finding it | Create and assign (ISS-4, ISS-10), list with filters |
 | 4 | **Ask card** (approval and choice first) in the conversation, then the **Inbox** with its three tabs, confirm and undo | Deciding from one place | Asks (ISS-9), read state (NTF-1) |
 | 5 | **Workers**: list, worker page, **add a worker**, **sign-in terminal** | A paired, signed-in worker with no command line | Pairing (WRK-3), accounts (AGT-4), the restricted terminal (D36) |
-| 6 | **Teams**: list, team page with Chat and Queue, **hire a team**, pause and resume | A hired team that takes an issue | Teams, templates (ORG-1, ORG-2), queue (TEAM-7) |
+| 6 | **Projects and teams**: the Projects page, add a project, the project page, the team page with Chat and Queue, **hire a team** into a project from a template, pause and resume | A project with a hired team that takes an issue | Projects (WEB-2), teams that belong to a project, organization-level templates (ORG-1, ORG-2), queue (TEAM-7) |
 | 7 | **Empty instance** checklist | The whole first-run path, joined up | the steps above |
 | 8 | **Roster editor**; **Context**: effective context, rules, rule editor, memory | Seeing and changing what agents are told | Roster (TEAM-3), compiled context (CTX-16), rules, memory |
 | 9 | **Usage and budgets**, the limit and budget states of the issue view, the limit and raise asks, **Accounts and limits** in Settings | Limits and budgets that explain themselves | Usage (AGT-9), limits (AGT-10), budgets (GOV-1, GOV-2) |

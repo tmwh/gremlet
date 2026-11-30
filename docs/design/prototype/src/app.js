@@ -21,6 +21,7 @@ var state = {
   dialog: null,
   toast: null,
   paused: {},
+  shut: {},
   loading: false,
 };
 var Screens = {};
@@ -104,7 +105,7 @@ function needsCount() {
 function Sidebar() {
   var r = state.route;
   var cur = function (name, arg) { return r.name === name && (arg == null || r.args[0] === arg) ? ' aria-current="page"' : ""; };
-  var teams = Object.keys(DATA.teams).map(function (id) {
+  var teamRow = function (id) {
     var t = team(id);
     var st = state.paused[id] ? "paused" : t.state;
     var line = state.paused[id] ? "Paused by you" : t.line;
@@ -112,14 +113,21 @@ function Sidebar() {
       teamAv(id, 28, st === "paused" ? "asleep" : null) +
       '<span class="col"><span class="t1 trunc">' + esc(t.name) + '</span><span class="t2">' + statusIcon(st) + '<span class="trunc">' + esc(line) + "</span></span></span>" +
       "<time>" + esc(t.ago) + "</time></a>";
-  }).join("");
-  var projects = Object.keys(DATA.projects).map(function (k) {
-    var p = DATA.projects[k];
-    return '<a class="nav" href="' + href("issues", { project: k }) + '">' + icon(p.repo ? "branch" : "folder") + '<span class="trunc">' + esc(p.name) + '</span><span class="count">' + p.open + "</span></a>";
-  }).join("");
+  };
   var n = needsCount();
   var fresh = r.name === "welcome" && (state.wstep || 1) < 6, ws = state.wstep || 1;
-  if (fresh) { n = 0; if (ws < 5) teams = '<div class="sb-none">No teams yet</div>'; else teams = teams.split("</a>")[0] + "</a>"; projects = ws < 4 ? '<div class="sb-none">No projects yet</div>' : projects.split("</a>")[0] + "</a>"; }
+  if (fresh) n = 0;
+  // A project is a group; its teams live inside it. A team never appears outside its project.
+  var keys = Object.keys(DATA.projects);
+  if (fresh) keys = ws < 4 ? [] : keys.slice(0, 1);
+  var projects = keys.map(function (k) {
+    var p = DATA.projects[k], ids = projectTeams(k), shut = !!state.shut[k];
+    if (fresh) ids = ws < 5 ? [] : ids.slice(0, 1);
+    return '<div class="proj"><div class="proj-h"><button class="proj-caret" aria-expanded="' + !shut + '" aria-label="' + (shut ? "Show" : "Hide") + " the teams of " + esc(p.name) + '"' + act("proj-toggle", k) + ">" + icon(shut ? "right" : "down", "sm") + "</button>" +
+      '<a class="proj-a" href="' + href("project/" + k) + '"' + cur("project", k) + ">" + icon(p.repo ? "branch" : "folder") + '<span class="trunc">' + esc(p.name) + "</span></a>" +
+      '<span class="count">' + (fresh ? 0 : p.open) + '</span><button class="btn btn-ghost btn-sm btn-icon" title="Hire a team into ' + esc(p.name) + '"' + act("dialog", "hire") + ' data-arg2="' + k + '">' + icon("plus", "sm") + '<span class="sr">Hire a team into ' + esc(p.name) + "</span></button></div>" +
+      (shut ? "" : '<div class="proj-teams">' + (ids.length ? ids.map(teamRow).join("") : '<div class="sb-none">No teams yet</div>') + "</div>") + "</div>";
+  }).join("") || '<div class="sb-none">No projects yet</div>';
   return '<nav class="sidebar" aria-label="Main">' +
     '<div class="sb-top"><button class="org"' + act("menu", "org") + ">" + Gremlin.svg("Gremlet", { size: 22, hue: "lime" }) + '<span class="trunc">' + esc(DATA.org.name) + "</span>" + icon("down", "sm") + "</button>" +
     '<button class="btn btn-ghost btn-icon" title="Search and commands"' + act("palette") + ">" + icon("search") + '<span class="sr">Search and commands</span></button>' +
@@ -127,9 +135,7 @@ function Sidebar() {
     '<div class="sb-scroll">' +
     '<a class="nav" href="' + href("inbox") + '"' + cur("inbox") + ">" + icon("inbox") + "Inbox" + (n ? '<span class="count hot">' + n + "</span>" : "") + "</a>" +
     '<a class="nav" href="' + href("issues") + '"' + cur("issues") + ">" + icon("issues") + "Issues</a>" +
-    '<a class="nav" href="' + href("teams") + '"' + cur("teams") + ">" + icon("teams") + "Teams</a>" +
-    '<div class="sb-sec"><div class="sb-h">Teams<button class="btn btn-ghost btn-sm btn-icon" title="Hire a team"' + act("dialog", "hire") + ">" + icon("plus", "sm") + '<span class="sr">Hire a team</span></button></div>' + teams + "</div>" +
-    '<div class="sb-sec"><div class="sb-h">Projects</div>' + projects + "</div>" +
+    '<div class="sb-sec"><div class="sb-h"><a class="sb-ha" href="' + href("projects") + '"' + cur("projects") + '>Projects</a><button class="btn btn-ghost btn-sm btn-icon" title="Add a project"' + act("dialog", "project") + ">" + icon("plus", "sm") + '<span class="sr">Add a project</span></button></div>' + projects + "</div>" +
     "</div>" +
     '<div class="sb-foot">' +
     '<a class="nav" href="' + href("workers") + '"' + cur("workers") + ">" + icon("server") + 'Workers<span class="count" style="display:inline-flex;align-items:center;gap:5px"><span class="dot" style="color:var(--status-' + (fresh && ws < 2 ? "idle" : "done") + ')"></span>' + (fresh ? (ws < 2 ? 0 : 1) : 3) + "</span></a>" +
@@ -166,7 +172,7 @@ function BottomBar() {
   return '<nav class="bottombar" aria-label="Main">' +
     item("inbox", "inbox", "Inbox", r === "inbox", r === "welcome" && (state.wstep || 1) < 6 ? 0 : needsCount()) +
     item("issues", "issues", "Issues", r === "issues" || r === "issue") +
-    item("teams", "teams", "Teams", r === "teams" || r === "team") +
+    item("projects", "folder", "Projects", r === "projects" || r === "project" || r === "teams" || r === "team") +
     item("workers", "server", "Workers", r === "workers" || r === "worker") +
     item("more", "menu", "More", r === "more" || r === "usage" || r === "settings") + "</nav>";
 }
@@ -207,7 +213,7 @@ function render() {
   });
   state.stick = false;
   if (focusId) { var f = document.getElementById(focusId); if (f) { f.focus(); try { f.setSelectionRange(selStart, selStart); } catch (e) {} } }
-  if (state.dialog) { var d = root.querySelector(".dialog [autofocus], .dialog input, .dialog textarea, .dialog button"); if (d && !root.querySelector(".dialog :focus")) d.focus(); }
+  if (state.dialog) { var d = root.querySelector(".dialog [autofocus]") || root.querySelector(".dialog input, .dialog textarea, .dialog button"); if (d && !root.querySelector(".dialog :focus")) d.focus(); }
   document.title = (typeof s.title === "function" ? s.title(state.route.args) : s.title) + " · Gremlet";
 }
 
@@ -237,6 +243,7 @@ Actions.undo = function () { if (state.toast && state.toast.undo) state.toast.un
 Actions.go = function (path) { go(path); return false; };
 Actions.toast = function (text) { toast(text); };
 Actions.palette = function () { state.dialog = { name: "palette" }; };
+Actions["proj-toggle"] = function (k) { state.shut[k] = !state.shut[k]; };
 
 document.addEventListener("click", function (ev) {
   var el = ev.target.closest("[data-act]");

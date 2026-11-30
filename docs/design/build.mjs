@@ -13,7 +13,7 @@ const optional = (name) => (existsSync(join(here, "prototype/src", name)) ? src(
 
 const css = ["tokens.css", "base.css", "screens.css"].map(optional).join("\n");
 const core = ["gremlin.js", "icons.js", "data.js", "app.js", "screen-issue.js", "screen-inbox.js"].map(src).join("\n");
-const rest = ["data-more.js", "screens-work.js", "screens-teams.js", "screens-workers.js", "screens-context.js", "screens-admin.js", "dialogs.js", "demo.js"].map(optional).join("\n");
+const rest = ["data-more.js", "screens-work.js", "screens-teams.js", "screens-projects.js", "screens-workers.js", "screens-context.js", "screens-admin.js", "dialogs.js", "demo.js"].map(optional).join("\n");
 
 const page = ({ title, plan, styles, scripts }) =>
   '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n<meta name="color-scheme" content="light dark">\n<title>' +

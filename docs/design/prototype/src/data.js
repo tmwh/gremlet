@@ -1,10 +1,11 @@
-// Sample data: "Gremlet builds Gremlet". A management team on Claude Code, development teams on
-// oh-my-pi and Codex CLI, three people, two laptops and a server. Fixed "now": Tue 1 Dec, 14:06.
+// Sample data: "Gremlet builds Gremlet". Two projects. Gremlet has a repository and three teams: management on
+// Claude Code, development on oh-my-pi and Codex CLI. Launch has no repository and one writing team. Every team
+// belongs to exactly one project. Three people, two laptops and a server. Fixed "now": Tue 1 Dec, 14:06.
 var DATA = {
   org: { name: "Gremlet HQ" },
   me: "mira",
   // A person can re-roll a gremlin; these are the looks this company settled on.
-  hues: { Sprocket: "amber", Brass: "rust", Tock: "teal", Pip: "rose", Rivet: "lime", Gasket: "moss", Fizz: "violet", Snag: "sky", Cog: "indigo", Nib: "teal", Mote: "amber", Gremlet: "lime", Quill: "rose" },
+  hues: { Sprocket: "amber", Brass: "rust", Tock: "teal", Pip: "rose", Rivet: "lime", Gasket: "moss", Fizz: "violet", Snag: "sky", Cog: "indigo", Nib: "teal", Mote: "amber", Gremlet: "lime", Quill: "rose", Blot: "sky", Tack: "moss" },
   people: {
     mira: { name: "Mira Kovač", initials: "MK", role: "Owner" },
     tomas: { name: "Tomás Herrera", initials: "TH", role: "Admin" },
@@ -12,7 +13,7 @@ var DATA = {
   },
   teams: {
     mgmt: {
-      id: "mgmt", name: "Management", purpose: "Plans the work, breaks it into issues, and reviews what comes back.",
+      id: "mgmt", project: "GRM", template: "Management", name: "Management", purpose: "Plans the work, breaks it into issues, and reviews what comes back.",
       harness: "Claude Code", harnessVersion: "2.1.332", disciplines: ["management"], lead: "Sprocket", worker: "atlas",
       responsible: "mira", reportsTo: "Mira Kovač", state: "waiting", line: "Waiting on Core team · GRM-142", issue: "GRM-120", ago: "6m",
       roster: [
@@ -25,7 +26,7 @@ var DATA = {
       account: { owner: "mira", label: "Claude Max", kind: "subscription", window: "5-hour window", used: 38, resets: "16:40", seen: "14:02" },
     },
     core: {
-      id: "core", name: "Core team", purpose: "Builds the platform and the worker in Rust.",
+      id: "core", project: "GRM", template: "Development", name: "Core team", purpose: "Builds the platform and the worker in Rust.",
       harness: "oh-my-pi", harnessVersion: "0.74.2", disciplines: ["engineering"], lead: "Rivet", worker: "mira-mbp",
       responsible: "mira", reportsTo: "Management", state: "working", line: "Fizz is running tests", issue: "GRM-142", ago: "4m",
       roster: [
@@ -38,7 +39,7 @@ var DATA = {
       account: { owner: "mira", label: "Claude Max", kind: "subscription", risk: true, window: "5-hour window", used: 62, resets: "16:40", seen: "14:05" },
     },
     web: {
-      id: "web", name: "Web team", purpose: "Builds the web app, the PWA, and the desktop shell.",
+      id: "web", project: "GRM", template: "Development", name: "Web team", purpose: "Builds the web app, the PWA, and the desktop shell.",
       harness: "Codex CLI", harnessVersion: "0.98.0", disciplines: ["engineering", "design"], lead: "Cog", worker: "tomas-mbp",
       responsible: "tomas", reportsTo: "Management", state: "limit", line: "Waiting on a limit · resets 14:20", issue: "GRM-138", ago: "22m",
       roster: [
@@ -48,6 +49,18 @@ var DATA = {
       ],
       budget: { label: "Run time this week", used: 9.2, limit: 20, unit: "h" },
       account: { owner: "tomas", label: "ChatGPT Pro", kind: "subscription", window: "5-hour window", used: 100, resets: "14:20", seen: "13:44" },
+    },
+    launch: {
+      id: "launch", project: "LCH", template: "Writing", name: "Launch team", purpose: "Writes the launch post, the pricing page, and the announcement.",
+      harness: "Claude Code", harnessVersion: "2.1.332", disciplines: ["writing"], lead: "Quill", worker: "atlas",
+      responsible: "mira", reportsTo: "Mira Kovač", state: "needs", line: "Needs you · LCH-12", issue: "LCH-12", ago: "1h",
+      roster: [
+        { handle: "lead", name: "Quill", role: "Team lead", model: "Opus 5.5", effort: "high", tags: ["writing"] },
+        { handle: "writer", name: "Blot", role: "Writer", model: "Sonnet 5.5", effort: "high", tags: ["writing"] },
+        { handle: "editor", name: "Tack", role: "Editor", model: "Sonnet 5.5", effort: "medium", tags: ["writing", "qa"] },
+      ],
+      budget: { label: "Run time this week", used: 2.1, limit: 6, unit: "h" },
+      account: { owner: "mira", label: "Claude Max", kind: "subscription", window: "5-hour window", used: 38, resets: "16:40", seen: "14:02" },
     },
   },
   workers: {
@@ -59,8 +72,8 @@ var DATA = {
       harnesses: [{ name: "Claude Code", version: "2.1.332", accounts: [{ owner: "mira", label: "Claude Max", state: "signed in" }, { owner: "tomas", label: "Anthropic API key", state: "API key" }] }, { name: "Codex CLI", version: "0.98.0", accounts: [{ owner: "tomas", label: "ChatGPT Pro", state: "needs sign-in" }] }, { name: "oh-my-pi", version: "0.74.2", accounts: [] }] },
   },
   projects: {
-    GRM: { key: "GRM", name: "Gremlet", repo: "gremlet/gremlet", open: 14 },
-    LCH: { key: "LCH", name: "Launch", repo: null, open: 5 },
+    GRM: { key: "GRM", name: "Gremlet", purpose: "The platform, the worker, and the clients.", repo: "gremlet/gremlet", pool: "laptops", open: 14, budget: "31.7 of 55 h" },
+    LCH: { key: "LCH", name: "Launch", purpose: "Everything written for the launch. No repository: its files live in the project Drive.", repo: null, pool: "servers", open: 5, budget: "2.1 of 6 h" },
   },
   issues: [
     { key: "GRM-142", title: "Worker pairing by short-lived code", status: "working", statusLabel: "In progress", team: "core", project: "GRM", priority: "High", labels: ["feature", "worker"], parent: "GRM-120", by: "Sprocket", updated: "now", run: "Run 3 live · Fizz is running tests" },
@@ -69,7 +82,7 @@ var DATA = {
     { key: "GRM-143", title: "Show the key fingerprint when a worker is confirmed", status: "queued", statusLabel: "Todo", team: "core", project: "GRM", priority: "Medium", labels: ["feature", "worker"], parent: "GRM-120", by: "Sprocket", updated: "31m", run: "Next in Core team's queue" },
     { key: "GRM-139", title: "Restore a Codex session after a move", status: "failed", statusLabel: "Blocked", team: "web", project: "GRM", priority: "Urgent", labels: ["bug"], by: "tomas", updated: "48m", run: "Run failed · harness exited with code 1" },
     { key: "GRM-141", title: "Budget bar on the team page", status: "review", statusLabel: "In review", team: "web", project: "GRM", priority: "Medium", labels: ["feature"], by: "Sprocket", updated: "1h", run: "Waiting on review of gremlet#30" },
-    { key: "LCH-12", title: "Launch post: why a company of gremlins", status: "needs", statusLabel: "Needs you", team: "mgmt", project: "LCH", priority: "Medium", labels: ["writing"], by: "mira", updated: "1h", run: "Needs you · review the draft" },
+    { key: "LCH-12", title: "Launch post: why a company of gremlins", status: "needs", statusLabel: "Needs you", team: "launch", project: "LCH", priority: "Medium", labels: ["writing"], by: "mira", updated: "1h", run: "Needs you · review the draft" },
     { key: "GRM-144", title: "Sign-in terminal closes when the harness exits", status: "queued", statusLabel: "Todo", team: "core", project: "GRM", priority: "Medium", labels: ["feature"], by: "Sprocket", updated: "2h", run: "3rd in Core team's queue" },
     { key: "GRM-137", title: "Change feed over server-sent events", status: "done", statusLabel: "Done", team: "core", project: "GRM", priority: "High", labels: ["feature"], by: "Sprocket", updated: "3h", run: "Finished · gremlet#28 merged" },
     { key: "LCH-9", title: "Pricing page copy for the hosted waitlist, three variants with a short and a long headline each", status: "backlog", statusLabel: "Backlog", team: null, project: "LCH", priority: "Low", labels: ["writing"], by: "wen", updated: "1d", run: "Not assigned" },
@@ -81,14 +94,14 @@ var DATA = {
       facts: [["Change", "+412 −38 in 9 files"], ["Checks", "5 of 5 passed"], ["Reviewed by", "Management · approved"]], confirm: "Merge into master" },
     { id: "n2", kind: "question", team: "mgmt", verb: "asks", title: "Which pool should the second development team run on?", issue: "GRM-120", ago: "14m",
       options: [["Servers", "atlas · containers · 5 of 8 slots free"], ["Laptops", "tomas-mbp · worktree · only while it is awake"], ["Decide later", "The hire waits"]] },
-    { id: "n3", kind: "review", team: "mgmt", verb: "submitted for review", title: "Launch post, second draft", issue: "LCH-12", ago: "1h",
+    { id: "n3", kind: "review", team: "launch", verb: "submitted for review", title: "Launch post, second draft", issue: "LCH-12", ago: "1h",
       facts: [["Document", "launch/post.md · 1,240 words"], ["Changed", "Opening rewritten, pricing removed"]] },
     { id: "n4", kind: "limit", team: "core", verb: "will wait at", title: "Your Claude Max limit is at 62% with 2h 34m to reset", issue: "GRM-142", ago: "now", fyi: true },
     { id: "n5", kind: "signin", team: "web", verb: "cannot move until", title: "Sign in to Codex CLI on atlas", issue: "GRM-145", ago: "2d", who: "tomas",
       facts: [["Why", "A subscription login exists only on the worker where you signed in"]] },
     { id: "n6", kind: "failed", team: "web", verb: "run failed on", title: "Restore a Codex session after a move", issue: "GRM-139", ago: "48m", who: "tomas",
       facts: [["Error", "Codex CLI exited with code 1 after 14s"], ["Tried", "2 of 2 attempts"]] },
-    { id: "n7", kind: "hire", risk: "external", team: "mgmt", verb: "asks to hire", title: "Hire “Docs team” from the Writing template", issue: "LCH-12", ago: "3h",
+    { id: "n7", kind: "hire", risk: "external", team: "launch", verb: "asks to hire", title: "Hire “Docs team” into Launch from the Writing template", issue: "LCH-12", ago: "3h",
       facts: [["Harness", "Claude Code on atlas"], ["Budget", "6 h of run time a week"], ["Pays", "Mira's Claude Max"]], confirm: "Hire Docs team" },
   ],
   updates: [
@@ -97,6 +110,14 @@ var DATA = {
     { id: "u3", team: "mgmt", text: "created 3 issues under GRM-120", sub: "GRM-142, GRM-143, GRM-144 for Core team", ago: "5h" },
   ],
 };
+// Templates belong to the organization; a team is hired from one into a project.
+DATA.templates = [
+  { id: "mgmt", name: "Management", builtin: true, lead: "Sprocket", roles: "Lead, CEO, CTO, COO", desc: "Breaks goals into issues for the project's other teams and reviews what comes back." },
+  { id: "dev", name: "Development", builtin: true, lead: "Rivet", roles: "Lead, engineering manager, developer, QA", desc: "Works in a checkout of the project's repository and opens pull requests." },
+  { id: "writing", name: "Writing", builtin: false, lead: "Quill", roles: "Lead, writer, editor", desc: "Drafts, edits, and checks documents. Saved from Launch team by Mira." },
+];
 function team(id) { return DATA.teams[id]; }
+function projectTeams(key) { return Object.keys(DATA.teams).filter(function (id) { return DATA.teams[id].project === key; }); }
+function templateUses(name) { return Object.keys(DATA.teams).filter(function (id) { return DATA.teams[id].template === name; }); }
 function person(id) { return DATA.people[id]; }
 function issueByKey(key) { return DATA.issues.filter(function (i) { return i.key === key; })[0]; }
