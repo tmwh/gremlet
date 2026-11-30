@@ -48,6 +48,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/worker-pairings/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm a worker pairing code
+         * @description Registers the machine that is showing this pairing code as a worker of the current organization, and returns the worker. Check that the host name and key fingerprint in the result are the machine in front of you: the code lets that machine run the organization's agents. On a personal computer, agents run as its user and are not confined to their workspaces. A code is valid for ten minutes and once.
+         */
+        post: operations["worker_pairing_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List workers
+         * @description Lists the workers of the current organization, newest first, with whether each is online and when it was last heard from. Pages with next_cursor.
+         */
+        get: operations["worker_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -169,6 +209,92 @@ export interface components {
             /** @description A URI reference that identifies the problem type. */
             type: string;
         };
+        /** @description A machine that runs agents for the organization. */
+        Worker: {
+            /** @description The CPU architecture: `aarch64` or `x86_64`. */
+            arch: string;
+            /**
+             * Format: date-time
+             * @description When the current or last connection started.
+             */
+            connected_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When the worker was paired.
+             */
+            created_at: string;
+            /** @description The member who confirmed the pairing. */
+            created_by_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The machine's host name, as it reported at pairing. */
+            hostname: string;
+            /** @description The worker's identifier. */
+            id: components["schemas"]["WorkerId"];
+            /** @description The SHA-256 fingerprint of the worker's public key, as the machine showed it at pairing. */
+            key_fingerprint: string;
+            /** @description Operator labels. */
+            labels: {
+                [key: string]: string;
+            };
+            /**
+             * Format: date-time
+             * @description When the worker was last heard from.
+             */
+            last_seen_at?: string | null;
+            /** @description The operating system: `macos`, `linux`, or `windows`. */
+            os: string;
+            /** @description The member a personal worker belongs to. Null for a worker of the whole organization. */
+            owner_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The pool the worker is in, if any. */
+            pool?: string | null;
+            /**
+             * Format: date-time
+             * @description When the worker was revoked.
+             */
+            revoked_at?: string | null;
+            /** @description Whether the worker is connected. */
+            status: components["schemas"]["WorkerStatus"];
+            /** @description The worker program's version at its last connection. */
+            worker_version?: string | null;
+        };
+        /**
+         * @description A worker's identifier.
+         * @example wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        WorkerId: string;
+        /** @description Which workers to list. */
+        WorkerListInput: {
+            /** @description The `next_cursor` of the previous page. */
+            cursor?: string | null;
+            /**
+             * Format: uint32
+             * @description How many workers to return, 1 to 200. Defaults to 50.
+             */
+            limit?: number | null;
+        };
+        /** @description Who a newly paired worker belongs to. */
+        WorkerOwner: "me" | "organization";
+        /** @description One page of workers, newest first. */
+        WorkerPage: {
+            /** @description The workers on this page. */
+            items: components["schemas"]["Worker"][];
+            /** @description Pass as `cursor` to get the next page. Null on the last page. */
+            next_cursor?: string | null;
+        };
+        /** @description A pairing code shown by a machine, and where the machine goes. */
+        WorkerPairingConfirmInput: {
+            /** @description The code the machine printed, such as `K7Q4-MXAB`. Case and separators do not matter. */
+            code: string;
+            /** @description Operator labels, at most 20. */
+            labels?: {
+                [key: string]: string;
+            } | null;
+            /** @description Who the worker belongs to. Defaults to `me`. */
+            owner?: components["schemas"]["WorkerOwner"] | null;
+            /** @description The pool to put the worker in. */
+            pool?: string | null;
+        };
+        /** @description Whether a worker can take work (architecture section 4.6). */
+        WorkerStatus: "online" | "offline" | "revoked";
     };
     responses: {
         /** @description An error, as an RFC 9457 problem document. */
@@ -281,6 +407,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Organization"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    worker_pairing_confirm: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "code": "K7Q4-MXAB",
+                 *       "labels": {
+                 *         "location": "office"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["WorkerPairingConfirmInput"];
+            };
+        };
+        responses: {
+            /** @description Confirm a worker pairing code */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Worker"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    worker_list: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /**
+                 * @description How many workers to return, 1 to 200. Defaults to 50.
+                 * @example 20
+                 */
+                limit?: number | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List workers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerPage"];
                 };
             };
             default: components["responses"]["Problem"];
