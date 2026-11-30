@@ -24,6 +24,26 @@
       }
     },
     "schemas": {
+      "ClientKind": {
+        "description": "The kind of client a session belongs to (section 10.1).",
+        "oneOf": [
+          {
+            "const": "web",
+            "description": "The web app: the session lives in the `__Host-gremlet_session` cookie.",
+            "type": "string"
+          },
+          {
+            "const": "cli",
+            "description": "The command-line client: a bearer token.",
+            "type": "string"
+          },
+          {
+            "const": "native",
+            "description": "The desktop and mobile apps: a bearer token kept in the system keychain.",
+            "type": "string"
+          }
+        ]
+      },
       "Issue": {
         "description": "An issue: the unit of work and its record.",
         "properties": {
@@ -288,6 +308,44 @@
         "pattern": "^mem_[0-9a-f]{32}$",
         "type": "string"
       },
+      "MembershipView": {
+        "description": "An organization the person belongs to, with their membership.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/OrganizationId",
+            "description": "The organization's identifier: send it as `Gremlet-Organization`."
+          },
+          "issue_prefix": {
+            "description": "The prefix of the organization's issue keys.",
+            "type": "string"
+          },
+          "member_id": {
+            "$ref": "#/components/schemas/MemberId",
+            "description": "The person's membership in the organization."
+          },
+          "name": {
+            "description": "The organization's display name.",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role",
+            "description": "The person's role in the organization."
+          },
+          "slug": {
+            "description": "The organization's URL-safe name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "issue_prefix",
+          "member_id",
+          "role"
+        ],
+        "type": "object"
+      },
       "Organization": {
         "description": "An organization: the tenant that owns teams, projects, issues, and workers.",
         "properties": {
@@ -345,6 +403,8 @@
               "unauthenticated",
               "forbidden",
               "not_found",
+              "conflict",
+              "rate_limited",
               "internal"
             ],
             "type": "string"
@@ -371,6 +431,351 @@
           "title",
           "status",
           "code"
+        ],
+        "type": "object"
+      },
+      "Role": {
+        "description": "A member's role in an organization.",
+        "oneOf": [
+          {
+            "const": "owner",
+            "description": "Owns the organization: everything an admin can do, and transferring ownership.",
+            "type": "string"
+          },
+          {
+            "const": "admin",
+            "description": "Administers the organization: members, settings, and every project and team.",
+            "type": "string"
+          },
+          {
+            "const": "member",
+            "description": "Works in the organization within the projects and teams they can see.",
+            "type": "string"
+          }
+        ]
+      },
+      "SessionId": {
+        "description": "A session's identifier.",
+        "examples": [
+          "ses_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^ses_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "SessionInfo": {
+        "description": "The current session, its person, and their organizations.",
+        "properties": {
+          "organizations": {
+            "description": "The organizations the person belongs to, by name.",
+            "items": {
+              "$ref": "#/components/schemas/MembershipView"
+            },
+            "type": "array"
+          },
+          "session": {
+            "$ref": "#/components/schemas/SessionView",
+            "description": "The session."
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserView",
+            "description": "The signed-in person."
+          }
+        },
+        "required": [
+          "session",
+          "user",
+          "organizations"
+        ],
+        "type": "object"
+      },
+      "SessionView": {
+        "description": "A signed-in client session.",
+        "properties": {
+          "client_name": {
+            "description": "The name the client gave, if any.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When the session was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "When the session expires unless it is revoked first.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/SessionId",
+            "description": "The session's identifier."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ClientKind",
+            "description": "The kind of client the session belongs to."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "created_at",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "SetupInput": {
+        "additionalProperties": false,
+        "description": "Creates the first administrator of a new instance, with the setup code the server printed (INS-2).",
+        "properties": {
+          "client": {
+            "$ref": "#/components/schemas/ClientKind",
+            "description": "The kind of client, as in sign-in."
+          },
+          "client_name": {
+            "description": "A name for the client, as in sign-in.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "description": "The administrator's email address.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The administrator's name.",
+            "type": "string"
+          },
+          "organization": {
+            "$ref": "#/components/schemas/SetupOrganization",
+            "description": "The first organization; the administrator becomes its owner."
+          },
+          "password": {
+            "description": "The administrator's password, 10 to 1024 characters.",
+            "type": "string"
+          },
+          "setup_code": {
+            "description": "The one-time setup code from the install script or the server's log.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "setup_code",
+          "email",
+          "name",
+          "password",
+          "organization",
+          "client"
+        ],
+        "type": "object"
+      },
+      "SetupOrganization": {
+        "additionalProperties": false,
+        "description": "The organization first-run setup creates.",
+        "properties": {
+          "issue_prefix": {
+            "description": "The prefix of issue keys: an uppercase letter and up to nine uppercase letters or digits.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The display name.",
+            "type": "string"
+          },
+          "slug": {
+            "description": "A URL-safe name: lowercase letters and digits in groups joined by hyphens.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "slug",
+          "issue_prefix"
+        ],
+        "type": "object"
+      },
+      "SetupStatus": {
+        "description": "Whether the instance still needs first-run setup.",
+        "properties": {
+          "required": {
+            "description": "True while no user exists: create the first administrator with `POST /v1/setup`.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "required"
+        ],
+        "type": "object"
+      },
+      "SignInInput": {
+        "additionalProperties": false,
+        "description": "Signs a person in with an email and a password.",
+        "properties": {
+          "client": {
+            "$ref": "#/components/schemas/ClientKind",
+            "description": "The kind of client. `web` gets the session in a cookie; `cli` and `native` get a bearer token in the response."
+          },
+          "client_name": {
+            "description": "A name for the client, shown in the list of sessions, such as `MacBook Pro`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "description": "The email address of the account.",
+            "type": "string"
+          },
+          "password": {
+            "description": "The account's password.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password",
+          "client"
+        ],
+        "type": "object"
+      },
+      "SignedIn": {
+        "description": "A new session.",
+        "properties": {
+          "organizations": {
+            "description": "The organizations the person belongs to, by name.",
+            "items": {
+              "$ref": "#/components/schemas/MembershipView"
+            },
+            "type": "array"
+          },
+          "session": {
+            "$ref": "#/components/schemas/SessionView",
+            "description": "The session."
+          },
+          "token": {
+            "description": "The bearer token, for `cli` and `native` clients only; shown once. Null for `web`, whose token is in the cookie.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserView",
+            "description": "The signed-in person."
+          }
+        },
+        "required": [
+          "session",
+          "user",
+          "organizations"
+        ],
+        "type": "object"
+      },
+      "StreamChange": {
+        "description": "The `data` of a `change` event: one entity a committed operation changed.",
+        "properties": {
+          "data": {
+            "description": "The entity's new public representation, exactly as the REST API returns it."
+          },
+          "entity_id": {
+            "description": "The entity's identifier, as the REST API returns it.",
+            "type": "string"
+          },
+          "entity_type": {
+            "description": "The kind of entity, such as `issue` or `organization`.",
+            "type": "string"
+          },
+          "occurred_at": {
+            "description": "When the change was made.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "operation": {
+            "description": "What happened to the entity: `created`, `updated`, or `deleted`.",
+            "type": "string"
+          },
+          "topic": {
+            "description": "The topic the event belongs to: `org`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic",
+          "entity_type",
+          "entity_id",
+          "operation",
+          "occurred_at",
+          "data"
+        ],
+        "type": "object"
+      },
+      "StreamHeartbeat": {
+        "description": "The `data` of a `heartbeat` event, sent every 15 seconds.",
+        "type": "object"
+      },
+      "StreamReady": {
+        "description": "The `data` of the `ready` event, sent first on every connection.",
+        "properties": {
+          "cursors": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Each topic's cursor: the stream continues after it. Pass it back as `cursors` or `Last-Event-ID` to resume.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "cursors"
+        ],
+        "type": "object"
+      },
+      "StreamReset": {
+        "description": "The `data` of a `reset` event: the topic's cursor is unknown or older than the feed keeps.",
+        "properties": {
+          "topic": {
+            "description": "The topic to refetch through REST. The stream continues from the topic's current head.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic"
+        ],
+        "type": "object"
+      },
+      "UserId": {
+        "description": "A person's identifier on the instance.",
+        "examples": [
+          "usr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^usr_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "UserView": {
+        "description": "A person on the instance.",
+        "properties": {
+          "email": {
+            "description": "The person's email address.",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/UserId",
+            "description": "The person's identifier."
+          },
+          "is_instance_admin": {
+            "description": "Whether the person administers the instance. Grants nothing inside an organization.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The person's name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "name",
+          "is_instance_admin"
         ],
         "type": "object"
       },
@@ -620,8 +1025,14 @@
       }
     },
     "securitySchemes": {
+      "cookie": {
+        "description": "The web app's session, set by `POST /v1/sessions` with client `web`. Every POST, PUT, PATCH, and DELETE authenticated by the cookie must send `Gremlet-Client: web`, and its `Origin`, when present, must be the instance's own; otherwise it is refused with 403.",
+        "in": "cookie",
+        "name": "__Host-gremlet_session",
+        "type": "apiKey"
+      },
       "session": {
-        "description": "A session token or a personal access token.",
+        "description": "A session token from `POST /v1/sessions` with client `cli` or `native`, or a personal access token.",
         "scheme": "bearer",
         "type": "http"
       }
@@ -714,6 +1125,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "List issues",
@@ -763,6 +1177,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "Create an issue",
@@ -800,6 +1217,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "Get the current organization",
@@ -808,6 +1228,314 @@
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/session": {
+      "delete": {
+        "description": "Revokes the session the request is authenticated by; the next request with it fails with 401. Clears the cookie for the web app.",
+        "operationId": "session_delete",
+        "parameters": [
+          {
+            "description": "Required as `web` when the client is `web` or the request is authenticated by the cookie.",
+            "in": "header",
+            "name": "Gremlet-Client",
+            "required": false,
+            "schema": {
+              "enum": [
+                "web"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Signed out."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Sign out",
+        "tags": [
+          "session"
+        ]
+      },
+      "get": {
+        "description": "Returns the session the request is authenticated by, its person, and the organizations they belong to. Use an organization's `id` as the `Gremlet-Organization` header of other calls.",
+        "operationId": "session_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            },
+            "description": "The current session."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Get the current session",
+        "tags": [
+          "session"
+        ]
+      }
+    },
+    "/v1/sessions": {
+      "post": {
+        "description": "Signs a person in and creates a session: 14 days for `web`, 90 days for `cli` and `native`. A wrong email and a wrong password both fail with the same 401. Repeated failures for one account or from one address fail with 429 `rate_limited` and a `Retry-After` header.",
+        "operationId": "session_create",
+        "parameters": [
+          {
+            "description": "Required as `web` when the client is `web` or the request is authenticated by the cookie.",
+            "in": "header",
+            "name": "Gremlet-Client",
+            "required": false,
+            "schema": {
+              "enum": [
+                "web"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedIn"
+                }
+              }
+            },
+            "description": "Signed in. A `web` client gets the session in the `__Host-gremlet_session` cookie and `token: null`; `cli` and `native` get the bearer token in `token`, once.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "For `web` only: `__Host-gremlet_session=<token>; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=<seconds>`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [],
+        "summary": "Sign in with an email and a password",
+        "tags": [
+          "session"
+        ]
+      }
+    },
+    "/v1/setup": {
+      "get": {
+        "description": "Returns whether the instance still waits for its first administrator. Needs no session.",
+        "operationId": "setup_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupStatus"
+                }
+              }
+            },
+            "description": "The setup status."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [],
+        "summary": "Check whether the instance needs first-run setup",
+        "tags": [
+          "session"
+        ]
+      },
+      "post": {
+        "description": "Creates the first administrator, their organization (with them as its owner), and a session, with the one-time setup code the server logs at startup while no user exists (INS-2). Fails with 409 `conflict` once any user exists, 403 `forbidden` for a wrong code, and 429 `rate_limited` after repeated wrong codes.",
+        "operationId": "setup_complete",
+        "parameters": [
+          {
+            "description": "Required as `web` when the client is `web` or the request is authenticated by the cookie.",
+            "in": "header",
+            "name": "Gremlet-Client",
+            "required": false,
+            "schema": {
+              "enum": [
+                "web"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedIn"
+                }
+              }
+            },
+            "description": "Signed in. A `web` client gets the session in the `__Host-gremlet_session` cookie and `token: null`; `cli` and `native` get the bearer token in `token`, once.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "For `web` only: `__Host-gremlet_session=<token>; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=<seconds>`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [],
+        "summary": "Create the first administrator",
+        "tags": [
+          "session"
+        ]
+      }
+    },
+    "/v1/stream": {
+      "get": {
+        "description": "Server-Sent Events (architecture section 11.5). The topic `org` is the organization's change feed: every entity a committed operation created, updated, or deleted, in transaction order, never skipped. Events: `ready` first, with the cursor the stream continues after; `change` for each entity change, whose `id` is the topic's cursor (only the last change of a transaction carries one); `heartbeat` every 15 seconds; `reset` when the requested cursor cannot be continued from, after which the client refetches through REST and keeps reading. Resume with the `Last-Event-ID` header, which browsers send on reconnect, or the `cursors` parameter; without either the stream starts at the current head. The stream ends when the session is revoked. Every event's `data` is one JSON object: see `x-gremlet-events`.",
+        "operationId": "stream_open",
+        "parameters": [
+          {
+            "description": "The organization to stream, as its identifier. Required unless the Gremlet-Organization header names it; a browser's EventSource cannot set headers.",
+            "in": "query",
+            "name": "organization",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/OrganizationId"
+            }
+          },
+          {
+            "description": "The topics to stream, comma-separated. Only `org` exists today, and it is the default.",
+            "in": "query",
+            "name": "topics",
+            "required": false,
+            "schema": {
+              "default": "org",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Where to resume each topic, comma-separated, such as `org:9123`: an event `id` the client received.",
+            "in": "query",
+            "name": "cursors",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The last event `id` the client received; takes precedence over `cursors`.",
+            "in": "header",
+            "name": "Last-Event-ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The organization to stream, when the `organization` parameter is not given.",
+            "in": "header",
+            "name": "Gremlet-Organization",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/OrganizationId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "An event stream. Responses set `Cache-Control: no-store` and `X-Accel-Buffering: no`."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Stream the organization's changes",
+        "tags": [
+          "stream"
+        ],
+        "x-gremlet-events": {
+          "change": {
+            "$ref": "#/components/schemas/StreamChange"
+          },
+          "heartbeat": {
+            "$ref": "#/components/schemas/StreamHeartbeat"
+          },
+          "ready": {
+            "$ref": "#/components/schemas/StreamReady"
+          },
+          "reset": {
+            "$ref": "#/components/schemas/StreamReset"
+          }
+        }
       }
     },
     "/v1/worker-pairings/confirm": {
@@ -853,6 +1581,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "Confirm a worker pairing code",
@@ -920,6 +1651,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "cookie": []
           }
         ],
         "summary": "List workers",
