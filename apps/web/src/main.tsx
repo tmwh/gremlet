@@ -1,6 +1,23 @@
+import "@gremlet/ui/globals.css";
+import { ThemeProvider } from "@gremlet/ui/gremlet/theme-provider";
+import { setupI18n } from "@lingui/core";
+import { I18nProvider } from "@lingui/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./app";
+import { messages } from "./locales/en/messages.po";
+import { routeTree } from "./routeTree.gen";
+
+const i18n = setupI18n({ locale: "en", messages: { en: messages } });
+const queryClient = new QueryClient();
+const router = createRouter({ routeTree, scrollRestoration: true });
+
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: typeof router;
+  }
+}
 
 const root = document.getElementById("root");
 if (!root) {
@@ -9,6 +26,12 @@ if (!root) {
 
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <I18nProvider i18n={i18n}>
+      <ThemeProvider>
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>
+      </ThemeProvider>
+    </I18nProvider>
   </StrictMode>,
 );

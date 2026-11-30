@@ -1,0 +1,22 @@
+{
+  "$schema": "https://ui.shadcn.com/schema.json",
+  "style": "base-nova",
+  "rsc": false,
+  "tsx": true,
+  "iconLibrary": "lucide",
+  "registries": {},
+  "tailwind": {
+    "config": "",
+    "css": "src/styles/globals.css",
+    "baseColor": "neutral",
+    "cssVariables": true,
+    "prefix": ""
+  },
+  "aliases": {
+    "components": "@gremlet/ui/components",
+    "utils": "@gremlet/ui/lib/utils",
+    "ui": "@gremlet/ui/components",
+    "lib": "@gremlet/ui/lib",
+    "hooks": "@gremlet/ui/hooks"
+  }
+}

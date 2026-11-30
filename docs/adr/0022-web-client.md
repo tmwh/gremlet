@@ -32,5 +32,6 @@ What changed from the first version of this record: it chose Tailwind with Radix
 - Component code is in the repository: Gremlet can change anything, and taking an upstream improvement is a reviewed change, not a version bump.
 - Non-visual packages (api-client, sync, domain, tokens) are written without DOM dependencies so that React Native reuses them.
 - Mobile does not get shadcn/ui. Consistency there rests on the shared tokens. React Native Reusables covers about half of the web's component list, follows shadcn/ui's earlier Radix-based style, and has released slowly in 2026, so some mobile components are written by hand. Checked on 2026-11-30 from the projects' own documentation and release pages and one third-party survey dated 2026-10-26; checked again when mobile work starts.
+- The M0 token source is a typed TypeScript module; native clients can consume it directly without generating a second module. The generator writes only the committed web CSS, and the web job checks that file against the source with Vitest.
 - Web push needs HTTPS with a trusted certificate and outbound access to the push services; LAN-only installs with self-signed certificates do not get push (PRD note N-6).
 - iOS delivers web push only to an installed web app.

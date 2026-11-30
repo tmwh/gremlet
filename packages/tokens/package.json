@@ -6,9 +6,14 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./themes.css": "./src/themes.css"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "generate": "node src/generate.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11"
   }
 }

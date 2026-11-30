@@ -1,0 +1,498 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-11-30 22:34+0100\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: en\n"
+
+#: src/design-reference.tsx:447
+msgid "A sample list of team assignments."
+msgstr "A sample list of team assignments."
+
+#: src/design-reference.tsx:285
+msgid "About this issue"
+msgstr "About this issue"
+
+#: src/design-reference.tsx:410
+msgid "Activity"
+msgstr "Activity"
+
+#: src/surfaces.ts:59
+msgid "Activity and costs will appear here after your teams run their first issues."
+msgstr "Activity and costs will appear here after your teams run their first issues."
+
+#: src/design-reference.tsx:514
+msgid "Agent"
+msgstr "Agent"
+
+#: src/workspace.tsx:48
+msgid "Agent workspace"
+msgstr "Agent workspace"
+
+#: src/theme-menu.tsx:31
+msgid "Appearance"
+msgstr "Appearance"
+
+#: src/design-reference.tsx:419
+msgid "Assigned to Operations."
+msgstr "Assigned to Operations."
+
+#: src/design-reference.tsx:504
+msgid "Avatars and skeleton"
+msgstr "Avatars and skeleton"
+
+#: src/design-reference.tsx:240
+msgid "Cancel"
+msgstr "Cancel"
+
+#: src/design-reference.tsx:166
+msgid "Card, label, input, and button"
+msgstr "Card, label, input, and button"
+
+#: src/design-reference.tsx:255
+msgid "Change status"
+msgstr "Change status"
+
+#: src/design-reference.tsx:120
+msgid "Check the worker build"
+msgstr "Check the worker build"
+
+#: ../../packages/ui/src/components/dialog.tsx:64
+#: ../../packages/ui/src/components/dialog.tsx:99
+#: ../../packages/ui/src/components/sheet.tsx:69
+msgid "Close"
+msgstr "Close"
+
+#: src/design-reference.tsx:323
+msgid "Close details"
+msgstr "Close details"
+
+#: src/design-reference.tsx:146
+msgid "Component reference"
+msgstr "Component reference"
+
+#: src/design-reference.tsx:243
+msgid "Confirm"
+msgstr "Confirm"
+
+#: src/design-reference.tsx:545
+msgid "Connected"
+msgstr "Connected"
+
+#: src/surfaces.ts:43
+msgid "Connected workers will appear here with their status and capacity."
+msgstr "Connected workers will appear here with their status and capacity."
+
+#: src/design-reference.tsx:157
+msgid "Controls"
+msgstr "Controls"
+
+#: src/design-reference.tsx:427
+msgid "Current status"
+msgstr "Current status"
+
+#: src/theme-menu.tsx:17
+msgid "Dark"
+msgstr "Dark"
+
+#: src/design-reference.tsx:437
+msgid "Data and states"
+msgstr "Data and states"
+
+#: src/workspace.tsx:90
+msgid "Design system"
+msgstr "Design system"
+
+#: src/design-reference.tsx:223
+msgid "Dialog"
+msgstr "Dialog"
+
+#: src/design-reference.tsx:251
+msgid "Dropdown menu"
+msgstr "Dropdown menu"
+
+#: src/design-reference.tsx:162
+msgid "Edit an issue"
+msgstr "Edit an issue"
+
+#: src/routes/sign-in.tsx:63
+msgid "Email"
+msgstr "Email"
+
+#: src/design-reference.tsx:121
+msgid "Engineering"
+msgstr "Engineering"
+
+#: src/design-reference.tsx:453
+msgid "Example issue list"
+msgstr "Example issue list"
+
+#: src/routes/__root.tsx:33
+msgid "Go to inbox"
+msgstr "Go to inbox"
+
+#: src/design-reference.tsx:138
+msgid "Gremlet design system"
+msgstr "Gremlet design system"
+
+#: src/design-reference.tsx:508
+msgid "Identity, fallback, and loading states."
+msgstr "Identity, fallback, and loading states."
+
+#: src/design-reference.tsx:113
+msgid "In progress"
+msgstr "In progress"
+
+#: src/design-reference.tsx:114
+msgid "In review"
+msgstr "In review"
+
+#: src/surfaces.ts:15
+msgid "Inbox"
+msgstr "Inbox"
+
+#: src/design-reference.tsx:458
+msgid "Issue"
+msgstr "Issue"
+
+#: src/design-reference.tsx:260
+msgid "Issue status"
+msgstr "Issue status"
+
+#: src/design-reference.tsx:182
+msgid "Issue title"
+msgstr "Issue title"
+
+#: src/design-reference.tsx:405
+msgid "Issue views"
+msgstr "Issue views"
+
+#: src/design-reference.tsx:365
+#: src/surfaces.ts:23
+msgid "Issues"
+msgstr "Issues"
+
+#: src/theme-menu.tsx:16
+msgid "Light"
+msgstr "Light"
+
+#: src/design-reference.tsx:528
+msgid "Loading worker details"
+msgstr "Loading worker details"
+
+#: src/design-reference.tsx:141
+msgid "M0 · Foundations"
+msgstr "M0 · Foundations"
+
+#: src/workspace.tsx:27
+msgid "Manage"
+msgstr "Manage"
+
+#: src/surfaces.ts:33
+msgid "Manage the teams that take on work in this workspace."
+msgstr "Manage the teams that take on work in this workspace."
+
+#: src/surfaces.ts:65
+msgid "Manage your preferences and workspace configuration."
+msgstr "Manage your preferences and workspace configuration."
+
+#: src/design-reference.tsx:520
+msgid "Member"
+msgstr "Member"
+
+#: src/design-reference.tsx:334
+msgid "Navigation"
+msgstr "Navigation"
+
+#: src/surfaces.ts:26
+msgid "No issues yet"
+msgstr "No issues yet"
+
+#: src/surfaces.ts:50
+msgid "No projects yet"
+msgstr "No projects yet"
+
+#: src/surfaces.ts:34
+msgid "No teams yet"
+msgstr "No teams yet"
+
+#: src/surfaces.ts:58
+msgid "No usage recorded"
+msgstr "No usage recorded"
+
+#: src/surfaces.ts:42
+msgid "No workers connected"
+msgstr "No workers connected"
+
+#: src/surfaces.ts:66
+msgid "No workspace settings yet"
+msgstr "No workspace settings yet"
+
+#: ../../packages/ui/src/components/sonner.tsx:21
+msgid "Notifications"
+msgstr "Notifications"
+
+#: src/design-reference.tsx:117
+msgid "Operations"
+msgstr "Operations"
+
+#: src/design-reference.tsx:315
+msgid "OPS-12 · Operations"
+msgstr "OPS-12 · Operations"
+
+#: src/design-reference.tsx:288
+msgid "OPS-12 belongs to Operations."
+msgstr "OPS-12 belongs to Operations."
+
+#: src/surfaces.ts:49
+msgid "Organize the context and resources teams need to do their work."
+msgstr "Organize the context and resources teams need to do their work."
+
+#: src/design-reference.tsx:218
+msgid "Overlays"
+msgstr "Overlays"
+
+#: src/design-reference.tsx:407
+msgid "Overview"
+msgstr "Overview"
+
+#: src/routes/__root.tsx:30
+msgid "Page not found"
+msgstr "Page not found"
+
+#: src/routes/sign-in.tsx:69
+msgid "Password"
+msgstr "Password"
+
+#: src/design-reference.tsx:344
+msgid "Pick an area of the sample workspace."
+msgstr "Pick an area of the sample workspace."
+
+#: src/design-reference.tsx:298
+msgid "Preview notification sent"
+msgstr "Preview notification sent"
+
+#: src/surfaces.ts:47
+msgid "Projects"
+msgstr "Projects"
+
+#: src/surfaces.ts:51
+msgid "Projects bring issues, instructions, environments, and optional repositories together."
+msgstr "Projects bring issues, instructions, environments, and optional repositories together."
+
+#: src/design-reference.tsx:542
+msgid "Release worker"
+msgstr "Release worker"
+
+#: src/design-reference.tsx:232
+msgid "Request a review?"
+msgstr "Request a review?"
+
+#: src/design-reference.tsx:227
+msgid "Request review"
+msgstr "Request review"
+
+#: src/surfaces.ts:17
+msgid "Requests, approvals, and updates that need your attention."
+msgstr "Requests, approvals, and updates that need your attention."
+
+#: src/design-reference.tsx:127
+msgid "Research"
+msgstr "Research"
+
+#: src/design-reference.tsx:200
+msgid "Reset"
+msgstr "Reset"
+
+#: src/surfaces.ts:57
+msgid "Review activity and spending across your teams."
+msgstr "Review activity and spending across your teams."
+
+#: src/design-reference.tsx:109
+msgid "Review the release checklist"
+msgstr "Review the release checklist"
+
+#: src/design-reference.tsx:197
+msgid "Save title"
+msgstr "Save title"
+
+#: src/surfaces.ts:41
+msgid "See the machines your teams can run on."
+msgstr "See the machines your teams can run on."
+
+#: src/surfaces.ts:63
+msgid "Settings"
+msgstr "Settings"
+
+#: src/design-reference.tsx:305
+msgid "Sheet"
+msgstr "Sheet"
+
+#: src/design-reference.tsx:551
+msgid "Show loaded state"
+msgstr "Show loaded state"
+
+#: src/design-reference.tsx:551
+msgid "Show loading state"
+msgstr "Show loading state"
+
+#: src/design-reference.tsx:300
+msgid "Show toast"
+msgstr "Show toast"
+
+#: ../../packages/ui/src/components/sidebar.tsx:186
+msgid "Sidebar"
+msgstr "Sidebar"
+
+#: src/design-reference.tsx:340
+msgid "Sidebar and separator"
+msgstr "Sidebar and separator"
+
+#: src/routes/sign-in.tsx:44
+#: src/routes/sign-in.tsx:79
+#: src/workspace.tsx:101
+msgid "Sign in"
+msgstr "Sign in"
+
+#: src/routes/sign-in.tsx:82
+msgid "Sign-in is not connected yet. Nothing was sent."
+msgstr "Sign-in is not connected yet. Nothing was sent."
+
+#: src/routes/__root.tsx:18
+msgid "Skip to content"
+msgstr "Skip to content"
+
+#: src/design-reference.tsx:294
+msgid "Sonner"
+msgstr "Sonner"
+
+#: src/design-reference.tsx:464
+msgid "Status"
+msgstr "Status"
+
+#: src/design-reference.tsx:126
+msgid "Summarize provider updates"
+msgstr "Summarize provider updates"
+
+#: src/design-reference.tsx:400
+msgid "Switch views without leaving the issue."
+msgstr "Switch views without leaving the issue."
+
+#: src/theme-menu.tsx:15
+msgid "System"
+msgstr "System"
+
+#: src/design-reference.tsx:443
+msgid "Table and badges"
+msgstr "Table and badges"
+
+#: src/design-reference.tsx:396
+msgid "Tabs"
+msgstr "Tabs"
+
+#: src/design-reference.tsx:461
+msgid "Team"
+msgstr "Team"
+
+#: src/design-reference.tsx:375
+#: src/surfaces.ts:31
+msgid "Teams"
+msgstr "Teams"
+
+#: src/theme-menu.tsx:28
+msgid "Theme"
+msgstr "Theme"
+
+#: src/routes/sign-in.tsx:48
+msgid "This form is a preview. It does not connect to a server or send your credentials."
+msgstr "This form is a preview. It does not connect to a server or send your credentials."
+
+#: src/design-reference.tsx:235
+msgid "This moves {title} to In review in the example table."
+msgstr "This moves {title} to In review in the example table."
+
+#: src/design-reference.tsx:112
+msgid "To do"
+msgstr "To do"
+
+#: ../../packages/ui/src/components/sidebar.tsx:264
+#: ../../packages/ui/src/components/sidebar.tsx:278
+#: ../../packages/ui/src/components/sidebar.tsx:281
+msgid "Toggle sidebar"
+msgstr "Toggle sidebar"
+
+#: src/design-reference.tsx:281
+msgid "Tooltip"
+msgstr "Tooltip"
+
+#: src/surfaces.ts:25
+msgid "Track work from the first conversation to the final deliverable."
+msgstr "Track work from the first conversation to the final deliverable."
+
+#: src/design-reference.tsx:149
+msgid "Try the building blocks of the Gremlet workspace. Changes affect only this preview."
+msgstr "Try the building blocks of the Gremlet workspace. Changes affect only this preview."
+
+#: src/surfaces.ts:55
+msgid "Usage"
+msgstr "Usage"
+
+#: src/design-reference.tsx:309
+msgid "View issue details"
+msgstr "View issue details"
+
+#: src/design-reference.tsx:384
+msgid "Viewing issues"
+msgstr "Viewing issues"
+
+#: src/design-reference.tsx:386
+msgid "Viewing teams"
+msgstr "Viewing teams"
+
+#: src/surfaces.ts:19
+msgid "When a team needs your input or finishes work for you to review, it will appear here."
+msgstr "When a team needs your input or finishes work for you to review, it will appear here."
+
+#: src/workspace.tsx:26
+msgid "Work"
+msgstr "Work"
+
+#: src/surfaces.ts:27
+msgid "Work assigned to a team will appear here with its conversation, runs, and deliverables."
+msgstr "Work assigned to a team will appear here with its conversation, runs, and deliverables."
+
+#: src/surfaces.ts:39
+msgid "Workers"
+msgstr "Workers"
+
+#: src/design-reference.tsx:355
+#: src/surface-page.tsx:19
+msgid "Workspace"
+msgstr "Workspace"
+
+#: src/workspace.tsx:54
+msgid "Workspace navigation"
+msgstr "Workspace navigation"
+
+#: ../../packages/ui/src/components/sidebar.tsx:189
+msgid "Workspace navigation on mobile."
+msgstr "Workspace navigation on mobile."
+
+#: src/routes/sign-in.tsx:31
+#: src/workspace.tsx:121
+msgid "Workspace preview"
+msgstr "Workspace preview"
+
+#: src/surfaces.ts:67
+msgid "You can already change your appearance from the theme menu in the header."
+msgstr "You can already change your appearance from the theme menu in the header."
+
+#: src/surfaces.ts:18
+msgid "You're all caught up"
+msgstr "You're all caught up"
+
+#: src/surfaces.ts:35
+msgid "Your team leads and their rosters will appear here once teams are set up."
+msgstr "Your team leads and their rosters will appear here once teams are set up."
