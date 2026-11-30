@@ -3,6 +3,10 @@ resolver = "3"
 members = ["crates/*", "apps/desktop/host", "apps/desktop/src-tauri"]
 exclude = ["spikes"]
 
+[profile.dist]
+inherits = "release"
+lto = "thin"
+
 [workspace.package]
 version = "0.0.0"
 edition = "2024"

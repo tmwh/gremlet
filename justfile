@@ -70,3 +70,6 @@ web-test:
 
 web-build:
     pnpm build
+
+release-plan:
+    dist plan
