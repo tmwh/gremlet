@@ -2,7 +2,7 @@
 
 | | |
 | - | - |
-| Status | Approved v1.1 (2026-11-30). The owner's decisions D1-D39 are in section 13.1. v1.1 adds D28-D39, taken after the architecture research, and corrects the requirements they change. |
+| Status | Approved v1.1 (2026-11-30). The owner's decisions D1-D40 are in section 13.1. v1.1 adds D28-D40, taken after the architecture research, and corrects the requirements they change. |
 | Date | 2026-11-30 |
 | Owner | tmwh |
 | Repository | tmwh/gremlet |
@@ -564,7 +564,7 @@ Gremlet is developed with agents from day one. Until M1 the work runs on an exis
 | **Performance** | Agent output visible to clients within 500 ms of the harness emitting it. The issue list loads in under 300 ms at 10,000 issues. A new workspace from a cached image is ready in under 20 seconds. |
 | **Scale targets (v1.0)** | One instance: 200 connected workers, 1,000 concurrent runs, 100 members. A single 4 CPU / 8 GB host: 5 workers and 50 concurrent runs. |
 | **Footprint** | The minimal install runs on 2 CPU and 4 GB RAM. The worker idles under 100 MB of memory. |
-| **Technology** | Platform and worker in Rust; web, mobile, and desktop UI in TypeScript. Details and ADRs in the architecture document. |
+| **Technology** | Platform and worker in Rust; web, mobile, and desktop UI in TypeScript. The UI is built on shadcn/ui (React, Tailwind CSS), with its components copied into the repository (D40). Details and ADRs in the architecture document. |
 | **Portability** | Platform on Linux x64 and arm64 (and macOS for evaluation). Postgres as the only required stateful dependency; object storage on local disk or any S3-compatible store. |
 | **Compatibility** | Worker and platform tolerate one minor version of skew. The public API is versioned and keeps backward compatibility within a major version. |
 | **Privacy** | No telemetry by default. Any telemetry is opt-in, documented, and anonymous. |
@@ -644,6 +644,7 @@ Gremlet is developed with agents from day one. Until M1 the work runs on an exis
 | D37 | The "try it" mode is one container with Postgres bundled in the image, not a second, embedded database engine. |
 | D38 | Accepted for M1: on Codex CLI the brief a lead gives a subagent is not readable. The interface shows this plainly. |
 | D39 | Accepted for M1: per-subagent tool limits are enforced only in part on Codex CLI and oh-my-pi. The interface shows plainly which limits a team's harness enforces. |
+| D40 | The UI is built on shadcn/ui (https://ui.shadcn.com/): it is the component foundation of the web app and the PWA, and the desktop app reuses the web UI. The React Native apps cannot use it directly and keep the same look through shared design tokens. |
 
 ### 13.2 Open questions
 

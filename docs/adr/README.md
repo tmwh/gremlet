@@ -1,6 +1,6 @@
 # Architecture decision records
 
-One short file per significant decision in the [architecture](../architecture.md): the context, the decision, the alternatives that were considered, and the consequences. All records below are **proposed** and are approved together with the architecture document. ADR-0002, ADR-0006, ADR-0009, ADR-0019, ADR-0026, and ADR-0028 name the decisions the owner made on 2026-11-30 (PRD D28 to D39). ADR-0008 to ADR-0011 are revised after the M0 harness spike.
+One short file per significant decision in the [architecture](../architecture.md): the context, the decision, the alternatives that were considered, and the consequences. All records below are **proposed** and are approved together with the architecture document. ADR-0002, ADR-0006, ADR-0009, ADR-0019, ADR-0022, ADR-0026, and ADR-0028 name the decisions the owner made on 2026-11-30 (PRD D28 to D40). ADR-0008 to ADR-0011 are revised after the M0 harness spike.
 
 A new decision gets the next number. A decision that replaces an earlier one says so in both files; records are never deleted.
 
@@ -27,7 +27,7 @@ A new decision gets the next number. A decision that replaces an earlier one say
 | [0019](0019-responsible-member-and-account-homes.md) | Responsible member and per-account harness homes |
 | [0020](0020-envelope-encryption.md) | Envelope encryption with an operator-held master key |
 | [0021](0021-workspace-runtimes.md) | Workspace runtimes on the worker and a capacity provider interface on the platform |
-| [0022](0022-web-client.md) | Web client: a React single-page app embedded in the server, PWA with VAPID web push |
+| [0022](0022-web-client.md) | Web client: a React single-page app on shadcn/ui, embedded in the server, PWA with VAPID web push |
 | [0023](0023-monorepo-build.md) | One repository: Cargo and pnpm workspaces, just, GitHub Actions, cargo-dist |
 | [0024](0024-identifiers-encodings.md) | Identifiers and wire encodings |
 | [0025](0025-object-storage.md) | Object storage through one interface: local disk or S3-compatible |
