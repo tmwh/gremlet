@@ -1,8 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useMemo } from "react";
-import { ApiSessionContext } from "../api-session";
+import { type ApiSession, ApiSessionContext } from "../api-session";
 import { hostBridge } from "../host-bridge";
 import { getInstanceUrl } from "../instance-config";
+import { useIssueStream } from "../issue-stream";
+import { desktop } from "./api";
 import { desktopCredential, loadSession } from "./session";
 
 export const desktopSessionKey = (origin: string | undefined) => ["desktop", "session", origin];
@@ -16,6 +18,15 @@ export function useDesktopSession() {
     enabled: hostBridge.isDesktop() && origin !== undefined,
     retry: false,
   });
+}
+
+function DesktopStream({ instance, session }: { instance: URL; session: ApiSession }) {
+  const queryClient = useQueryClient();
+  useIssueStream(instance, session, () => {
+    void desktop.clearApiToken();
+    queryClient.setQueryData(desktopSessionKey(instance.origin), null);
+  });
+  return null;
 }
 
 export function DesktopSessionProvider({ children }: { children: ReactNode }) {
@@ -33,5 +44,11 @@ export function DesktopSessionProvider({ children }: { children: ReactNode }) {
     [organization],
   );
   if (!hostBridge.isDesktop()) return <>{children}</>;
-  return <ApiSessionContext.Provider value={value}>{children}</ApiSessionContext.Provider>;
+  const instance = getInstanceUrl();
+  return (
+    <ApiSessionContext.Provider value={value}>
+      {instance && value ? <DesktopStream instance={instance} session={value} /> : null}
+      {children}
+    </ApiSessionContext.Provider>
+  );
 }

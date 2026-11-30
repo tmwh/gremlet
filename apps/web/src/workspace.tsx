@@ -103,7 +103,7 @@ function WorkspaceNavigation() {
               </span>
             </SidebarMenuButton>
           </SidebarMenuItem>
-          {auth?.state.kind === "signed-in" ? (
+          {hostBridge.isDesktop() ? null : auth?.state.kind === "signed-in" ? (
             <SignOutItem signOut={auth.signOut} />
           ) : (
             <SidebarMenuItem>
