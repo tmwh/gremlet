@@ -20,6 +20,9 @@ use gremlet_core::id::WorkerId;
 use gremlet_core::model::WorkerAvailability;
 use gremlet_core::worker::{Connection, Presence, WorkerCredential};
 
+/// How long a closing side waits for the other to close.
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// Feature strings this gateway accepts.
 const FEATURES: &[&str] = &[gremlet_proto::features::AVAILABILITY];
 
@@ -378,4 +381,14 @@ async fn close(socket: &mut WebSocket, code: CloseCode, message: &str) {
     };
     let _ = send(socket, platform_frame::Frame::Close(frame)).await;
     let _ = socket.send(Message::Close(None)).await;
+    // Wait for the worker to close its side, so that resetting a socket with
+    // unread data cannot discard the Close the worker has not read yet.
+    let _ = timeout(CLOSE_TIMEOUT, async {
+        while let Some(Ok(message)) = socket.recv().await {
+            if matches!(message, Message::Close(_)) {
+                break;
+            }
+        }
+    })
+    .await;
 }

@@ -41,6 +41,7 @@ const FEATURES: &[&str] = &[features::AVAILABILITY];
 const DEFAULT_HEARTBEAT: Duration = Duration::from_secs(15);
 const DEFAULT_OFFLINE_AFTER: Duration = Duration::from_secs(45);
 const WELCOME_TIMEOUT: Duration = Duration::from_secs(10);
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
 
 /// How the worker reconnects.
@@ -497,6 +498,13 @@ async fn close(socket: &mut Socket, message: &str) {
     };
     let _ = send(socket, worker_frame::Frame::Close(close)).await;
     let _ = socket.close(None).await;
+    // Wait for the platform to close its side. Dropping a socket with unread
+    // data resets the connection, and a reset can discard frames the platform
+    // has received but not yet read, such as the Availability just sent.
+    let _ = timeout(CLOSE_TIMEOUT, async {
+        while let Some(Ok(_)) = socket.next().await {}
+    })
+    .await;
 }
 
 fn closed(close: &Close) -> Ended {
