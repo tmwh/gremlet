@@ -22,4 +22,5 @@ Two interfaces. On the worker, `WorkspaceRuntime` (ensure, spawn, suspend, destr
 
 - Containers mount the workspace at /workspace everywhere, which also solves the stable-path problem there (ADR-0011).
 - The worker that manages containers holds the Docker socket and is part of the trusted computing base.
-- Harness binaries are mounted from version-pinned volumes, not baked into project images.
+- Harness binaries are mounted from version-pinned volumes, not baked into project images, with their helpers (Codex CLI on Linux needs `codex-code-mode-host` and `codex-exec-server` beside `codex`).
+- Codex CLI's own sandbox (bubblewrap) needs unprivileged user namespaces and a mountable `/proc` inside the container; Docker's defaults forbid both. A container runtime either allows them for Codex containers or runs Codex with its sandbox off and the container as the only boundary (architecture section 3.8; M0 spike test S6).

@@ -269,7 +269,7 @@ What changes from Compose, and what does not:
 
 ## 3. Harness adapters
 
-Requirements: AGT-1, AGT-2, AGT-5 to AGT-11, AGT-14, AGT-15, AGT-18, RUN-5, RUN-6, RUN-10, D3, D17, D23. Decisions: ADR-0008 (how harnesses are driven), ADR-0009 (the contract). Evidence for every statement about a harness in this section is in [docs/research/harness-capabilities.md](research/harness-capabilities.md) and the three per-harness reports beside it; statements the research could not verify hands-on are marked **(unverified)** here and are tested by the M0 spike (section 17.1).
+Requirements: AGT-1, AGT-2, AGT-5 to AGT-11, AGT-14, AGT-15, AGT-18, RUN-5, RUN-6, RUN-10, D3, D17, D23. Decisions: ADR-0008 (how harnesses are driven), ADR-0009 (the contract). Evidence for every statement about a harness in this section is in [docs/research/harness-capabilities.md](research/harness-capabilities.md) and the three per-harness reports beside it, and in the M0 spike's results, [docs/research/spike-results.md](research/spike-results.md) (section 17.1), which ran the contract against the pinned harnesses with real models on 2026-11-30. Statements still marked **(unverified)** were not exercised by the spike either. The generic ACP adapter is assessed in [docs/research/harness-acp.md](research/harness-acp.md).
 
 ### 3.1 What the research established
 
@@ -283,15 +283,15 @@ All three harnesses can be driven as a **long-lived child process speaking a str
 | Session state | JSONL transcript per session plus a `subagents/` directory, under the config root | One append-only "rollout" JSONL per thread (lead and each subagent); SQLite indexes are rebuilt from it | JSONL tree file plus an artifacts directory with one transcript per subagent, plus content-addressed blobs |
 | Config root per process | `CLAUDE_CONFIG_DIR` | `CODEX_HOME` | `PI_CODING_AGENT_DIR` |
 | Resume in another directory | Yes, by id; the harness tells the model the directory changed | Yes, `thread/resume` with a new `cwd` | Yes, `omp session pack` and `unpack --cwd` rewrite the header and tell the model |
-| Steer inside a running turn | Yes, at the next model call after the running tool finishes | Yes, `turn/steer` | Yes, `steer`; a long foreground tool is moved to the background |
+| Steer inside a running turn | Yes, with `priority: "next"`, at the next model call after the running tool finishes (`"now"` aborts the tool, section 3.6) | Yes, `turn/steer` | Yes, `steer`; a long foreground tool is moved to the background |
 | Roster per session | `--agents` JSON | `thread/start.config.agents` pointing at role files | A per-process extension directory with `agents/*.md` |
-| MCP server per session | `--mcp-config` with `--strict-mcp-config` | `thread/start.config.mcp_servers` | No flag: a private plugin directory, a workspace file, or host tools over the RPC connection |
-| Permission prompts | `can_use_tool` control requests | Server-to-client approval requests **(round trip unverified)** | `extension_ui_request` frames; the default mode never asks |
+| MCP server per session | `--mcp-config` with `--strict-mcp-config` | `thread/start.config.mcp_servers` | A private plugin directory passed with `--plugin-dir`, holding `plugin.json` and `.mcp.json` |
+| Permission prompts | `can_use_tool` control requests | Server-to-client approval requests, answered by the client | `extension_ui_request` frames; the default mode never asks |
 
 The consequences for the design:
 
 1. **One adapter shape fits all three**: spawn a process, exchange JSON lines, tail files. The contract below is that shape.
-2. **Sessions move.** Every harness resumed a session after its files were placed under a different config root and working directory on the same machine. Across operating systems, and across accounts, is untested (section 6.7).
+2. **Sessions move.** Every harness resumed a session after its files were placed under a different config root and working directory, between macOS and a Linux container with another user and home, in both directions (spike test S6). Across accounts is untested (section 6.7).
 3. **The harness's config root holds both credentials and sessions** (for Claude Code and Codex). The design therefore has one Gremlet-owned config root per member account per worker, the *account home* (section 10.4), and treats session files as something to copy in and out of it.
 4. **The gaps are specific and bounded** (section 3.10). The largest is not technical: it is what providers' terms allow (section 3.11).
 
@@ -299,6 +299,7 @@ The consequences for the design:
 
 - **One harness process per run attempt.** It starts when the attempt starts and exits when the run ends. It is long-lived *within* the run, which is what makes steering, interrupting, and answering permission prompts possible. It is not kept across runs: roster, MCP, and tool configuration are launch-time inputs for two of the three harnesses, so a fresh process per run is also how configuration changes take effect.
 - **The process runs inside the workspace runtime** (section 7.1), with the workspace root as its working directory and the account home as its config root. Its environment is built from nothing (section 7.6); provider variables such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` are present only when the selected account is an API key, because every harness lets an environment key override or sit beside a stored login.
+- **The harness runs at an exact, pinned version, from a directory the worker owns.** An account home does not pin a version: Claude Code keeps its versions per user (`~/.local/share/claude/versions`) and updated the member's install during a sign-in in an account home; oh-my-pi replaces its own binary in place; oh-my-pi's Google login downloads the newest `agy` at sign-in. The worker installs each supported version side by side, launches it by full path, and turns every updater off (`DISABLE_AUTOUPDATER=1` for Claude Code, `PI_SKIP_VERSION_CHECK=1` for oh-my-pi, a versioned path for Codex CLI). The member's own installs are never used or updated. A harness's helpers come with it: Codex CLI on Linux needs `codex-code-mode-host` and `codex-exec-server` beside `codex`, or its shell tool fails closed without telling the model.
 - **The member's own harness configuration is never used.** An account home is created by Gremlet with a minimal managed configuration: no user MCP servers, plugins, hooks, or agents other than what the adapter writes. This is the only way a team behaves the same on every worker, and it keeps Gremlet out of `~/.claude`, `~/.codex`, and `~/.omp`.
 - **Everything the adapter writes for a run** (roster files, MCP configuration, appended instructions, permission settings) goes into the run's meta directory outside the workspace, or is passed on the command line or in the protocol. Nothing is written into the repository unless a harness leaves no other way (section 3.7, oh-my-pi).
 
@@ -323,11 +324,13 @@ pub trait HarnessAdapter: Send + Sync {
 
     /// Which files under the account home and the run's directories make up this session:
     /// the bundle that is synced, and which of them are line-delimited and append-only.
-    fn session_layout(&self, cx: &SessionCx) -> SessionLayout;
+    /// Resolved to concrete files: Codex CLI and oh-my-pi need a directory scan (one file per subagent).
+    fn session_layout(&self, cx: &SessionCx) -> Result<SessionLayout>;
 
-    /// Place a restored bundle so that the harness can resume it at cx.workspace_root,
-    /// using the harness's own relocation facility. Reports what could not be carried over.
-    async fn import_session(&self, cx: &SessionCx, bundle: &Path, origin: &Origin) -> Result<ImportReport>;
+    /// Place a restored bundle (its files and manifest, which carries the Origin) so that the
+    /// harness can resume it at cx.workspace_root, using the harness's own relocation facility.
+    /// Returns the session id to resume, what was rewritten and by whom, and what was not carried.
+    async fn import_session(&self, cx: &SessionCx, bundle: &Bundle) -> Result<ImportReport>;
 
     /// Start the harness for one run attempt: a new session if cx.harness_session_id is None,
     /// otherwise a resume. Writes roster, MCP, instruction, and permission configuration first.
@@ -341,9 +344,11 @@ pub trait HarnessAdapter: Send + Sync {
 #[async_trait]
 pub trait HarnessSession: Send {
     /// Normalized events and deltas, permission requests, and finally exactly one Ended.
-    fn events(&mut self) -> BoxStream<'_, AdapterOutput>;
+    /// An owned stream, taken once: the worker reads it in one task while another task
+    /// delivers messages and answers permissions on the same session.
+    fn events(&mut self) -> BoxStream<'static, AdapterOutput>;
 
-    /// Hand a message to the running session.
+    /// Hand a message to the running session. Safe to call while the events are being read.
     /// Steer: read after the current step, turn continues. Interrupt: stop the step, then read.
     async fn deliver(&mut self, message: Message, mode: DeliverMode) -> Result<Delivery>; // Accepted | NotRunning
 
@@ -373,26 +378,28 @@ pub struct EndReport {
 
 `RunCx` carries the workspace paths, the account home, the session reference, the team snapshot (lead instructions, roster, model and effort for each agent, permission policy), the toolset shim's socket path, and the instruction layers of AGT-7.
 
+The M0 spike implemented this contract for all three harnesses and for a generic ACP adapter (`spikes/harness/crates/core/src/contract.rs`). The changes above are what it needed: a fallible, resolved `session_layout`; an `import_session` that reports what was rewritten; and an owned event stream, because a stream that borrows the session mutably makes steering and answering permissions during a run impossible. An adapter's event mapper also keeps the account home and run directory, because some mappings need a file the harness has just written (section 3.5, Codex CLI). The end reasons were sufficient: a killed process ends as `HarnessError{code: "process_exited", retryable: true}`.
+
 The contract maps one-to-one onto AGT-1: start and resume are `start`; deliver a message and interrupt are `deliver` and `interrupt`; stream events is `events`; report usage is `usage` events plus `EndReport.usage`; why the run ended is `EndReport.reason`. Session export and import (PRD section 12, risk 3) are `session_layout` and `import_session`.
 
 ### 3.4 Capabilities
 
-An adapter declares what its harness can do, so the platform and the clients adapt instead of assuming. The values below are what the research supports for the three MVP adapters.
+An adapter declares what its harness can do, so the platform and the clients adapt instead of assuming. The values below are what the research and the M0 spike support for the three MVP adapters, and for the generic ACP adapter (P1) as specified by ACP v1 and as `omp acp` 19.2.1 implements it ([harness-acp.md](research/harness-acp.md)). Section 20.6 adds the context flags.
 
-| Capability flag | Claude Code | Codex CLI | oh-my-pi |
-| - | - | - | - |
-| `text_deltas` | yes | yes | yes |
-| `reasoning` | readable thinking blocks, may be summarized by the provider | summaries only, when enabled **(unverified)**; raw reasoning is encrypted | thinking blocks when the provider returns them **(unverified)** |
-| `steer` | at tool boundary | yes | yes, backgrounds a long tool |
-| `interrupt` | yes | yes | yes |
-| `subagent_events` | live, attributed | live, attributed | live after subscribing, attributed |
-| `subagent_model` | yes | yes | yes |
-| `subagent_tools` | allow and deny lists, per-subagent MCP | feature groups only | built-in tools only; MCP tools always available |
-| `permission_prompts` | yes | yes **(unverified)** | yes; none for subagents |
-| `sandbox` | not examined | read-only, workspace-write, full access | none |
-| `cost_reported` | yes, list-price estimate | no, tokens only | yes, catalog estimate |
-| `limit_report` | events on subscription **(unverified)**; nothing on API keys | on demand, without a turn | on demand through a CLI command |
-| `relocation` | native | native | native |
+| Capability flag | Claude Code | Codex CLI | oh-my-pi | ACP (generic adapter, P1) |
+| - | - | - | - | - |
+| `text_deltas` | yes | yes | yes | yes |
+| `reasoning` | readable thinking blocks, may be summarized by the provider | summaries only, when enabled **(unverified)**; raw reasoning is encrypted | thinking blocks when the provider returns them **(unverified)** | when the agent sends thought chunks |
+| `steer` | after the running tool (priority `next`) | yes | yes, backgrounds a long tool | no in v1; the `_session/steering` extension where advertised |
+| `interrupt` | yes | yes | yes | yes, `session/cancel` |
+| `subagent_events` | live, attributed | live, attributed; the role is read from the child's rollout file | live after subscribing, attributed | only when the agent exposes child sessions; `omp acp` does not |
+| `subagent_model` | yes | yes | yes | no: the client defines no roster |
+| `subagent_tools` | allow and deny lists, per-subagent MCP | feature groups only | built-in tools only; MCP tools always available | no; `omp acp` gives subagents no MCP tools |
+| `permission_prompts` | yes | yes | yes; none for subagents | `session/request_permission`, and form elicitation where the agent uses it |
+| `sandbox` | not examined | read-only, workspace-write, full access; in a container only with user namespaces allowed (section 3.8) | none | none |
+| `cost_reported` | yes, list-price estimate | no, tokens only | yes, catalog estimate | cumulative per session, where sent |
+| `limit_report` | on demand without a turn (`get_usage` on the control channel, `claude auth status`); nothing on API keys | on demand, without a turn | on demand through a CLI command | no |
+| `relocation` | native; verified across operating systems | native; verified across operating systems | native; verified across operating systems | no: a moved issue starts a seeded session |
 
 ### 3.5 Roster to native subagents (AGT-18)
 
@@ -404,9 +411,9 @@ The common roster schema is the `agent` table: handle, role description, instruc
 | Instructions | `prompt` | `developer_instructions` | Markdown body |
 | Model, effort | `model`, `effort` | `model`, `model_reasoning_effort` | `model`, `thinking-level` |
 | Tools | `tools`, `disallowedTools`, `mcpServers`, `permissionMode` | `[features]` switches for tool groups; MCP servers and sandbox are session-wide | `tools` allow-list for built-ins; MCP and extension tools are additive |
-| How the lead calls one | `Agent` tool; custom subagents run in the background and report in a later turn of the same process | `spawn_agent`, then `wait_agent` | `task` tool; detached under RPC, then `wait` |
+| How the lead calls one | `Agent` tool; the adapter defines every subagent with `background: true`, so it runs in the background and reports in a later turn of the same process (a subagent the lead runs in the foreground streams none of its messages or usage) | `spawn_agent`, then `wait_agent` | `task` tool; detached under RPC, then `wait` |
 | Name collisions | Built-in agents can be disabled with an environment variable | Built-in roles `default`, `worker`, `explorer` remain | Bundled and user-level agents win on a name clash: the adapter prefixes handles and disables bundled agents in its configuration overlay |
-| Attribution in the stream | `system/task_started` with `subagent_type` and `task_id`; the subagent's messages carry `parent_tool_use_id` | `subAgentActivity` items with the child thread id; child events arrive with that thread id and the lead's turn as `rootTurnId` | `subagent_lifecycle` with id, agent name, and parent tool call; `subagent_event` wraps the child's events |
+| Attribution in the stream | `system/task_started` with `subagent_type` and `task_id`; the subagent's messages carry `parent_tool_use_id` | `subAgentActivity` items with the child thread id and model; child events arrive with that thread id and the lead's turn as `rootTurnId`. The item names the child by the task name the lead chose, not by its role: the adapter reads the role from `session_meta.agent_role` in the child's rollout file when the child starts | `subagent_lifecycle` with id, agent name, and parent tool call; `subagent_event` wraps the child's events |
 | Transcript at rest | `<session>/subagents/agent-<id>.jsonl`, complete | A rollout file per child thread; complete except for the task text (below) | `<artifacts>/<AgentId>.jsonl`, complete |
 
 Each subagent instance the harness starts becomes a `session_agent` row (section 8.6) carrying the roster entry it came from and the native reference, and every event it produces carries that row's id. That is "which subagent did what".
@@ -417,7 +424,7 @@ Because subagents can outlive the lead's turn (Claude Code and oh-my-pi run them
 
 | | Claude Code | Codex CLI | oh-my-pi |
 | - | - | - | - |
-| Steer | A `user` line with `priority: "now"` and a human origin. A running tool finishes first; its result and the steer text go to the model together. | `turn/steer` with the active turn id. The text becomes a user message inside the same turn. | `steer`. With the adapter's setting `interruptMode: wait` a running tool finishes first; with the default it is moved to the background. |
+| Steer | A `user` line with `priority: "next"` and no origin. A running tool finishes first; its result and the steer text go to the model together. The research's `priority: "now"` with a human origin aborted the running tool and ended the turn `aborted_tools` in the spike. | `turn/steer` with the active turn id. The text becomes a user message inside the same turn. | `steer`. With the adapter's setting `interruptMode: wait` a running tool finishes first; with the default it is moved to the background. |
 | Acknowledgement (`steer.accepted`) | The message appears in the next model request and in the transcript | `userMessage` item in the turn | `queue_update` with `liveSteered`, then the user `message_end` |
 | Interrupt | `control_request interrupt`; the turn ends as `aborted_streaming` or `aborted_tools`; the process stays up | `turn/interrupt`; the turn ends `interrupted` within milliseconds; the running tool item gets no completion event, so the adapter closes it | `abort`; the tool reports "Command aborted" and the prompt ends `aborted` |
 | Steer when nothing is running | Would start a new turn | Rejected: "no active turn to steer" | Would start a new run |
@@ -434,7 +441,7 @@ The injected server is always the same stdio command, `gremlet mcp-shim <socket>
 | - | - | - |
 | Claude Code | `--mcp-config <file> --strict-mcp-config`, with `--allowedTools mcp__gremlet` | `--strict-mcp-config` excludes every other MCP source. MCP calls need an allow rule, which the adapter supplies. |
 | Codex CLI | `thread/start.config.mcp_servers.gremlet = {command, args, required: true}` | `required` makes the thread fail to start if the shim does not, instead of running without the toolset. |
-| oh-my-pi | First choice: a private plugin directory passed with `--plugin-dir` containing `plugin.json` and `mcp.json` **(unverified)**. Verified fallback: `.omp/mcp.json` in the workspace, excluded from checkpoints. Alternative to MCP altogether: RPC host tools **(unverified)**. | The adapter's configuration overlay sets `mcp.shared: false`, so the server is not hosted by oh-my-pi's per-user daemon and shared between sessions, and `tools.commands: false`, so MCP tools appear as tools and not as shell sub-commands. |
+| oh-my-pi | A private plugin directory passed with `--plugin-dir`, containing `plugin.json` and `.mcp.json` (the leading dot matters: `mcp.json` is ignored). Verified for the lead and a subagent in the spike. `.omp/mcp.json` in the workspace also works and is not used. | The adapter's configuration overlay sets `mcp.shared: false`, so the server is not hosted by oh-my-pi's per-user daemon and shared between sessions, and `tools.commands: false`, so MCP tools appear as tools and not as shell sub-commands. |
 
 External MCP connections (AGT-13), including the servers of installed plugins, are further stdio entries of exactly this kind: the same shim with a `--server <key>` argument, behind which the worker's connection proxy runs or reaches the real server (section 21.7). Each harness takes them through the mechanism in this table.
 
@@ -461,6 +468,7 @@ GOV-10's default is: free inside the workspace, approval for external-facing and
 - The worker answers from the team's **permission policy** without a round trip when it can: allow within the workspace root, deny outside it, plus per-tool rules. This rule engine is P0, because without it nothing runs unattended.
 - A prompt the policy marks "ask" becomes a `PermissionRequest` frame and an `approval` with gate `harness_permission`; the member's answer returns as `PermissionDecision` (AGT-11, P1). Until P1 ships, "ask" resolves to deny with a message telling the agent to use `ask_approval`.
 - **No harness times out a pending prompt.** The worker does: after the policy's limit it answers deny, so a run can never hang on a question nobody saw.
+- **Codex CLI's sandbox inside a container.** On Linux the sandbox is bubblewrap, which needs unprivileged user namespaces and a mountable `/proc`. Docker's default seccomp profile and masked paths forbid both, and then every command fails ("No permissions to create new namespace") while the model only sees empty output. The container runtime (section 7.3) therefore starts Codex containers with user namespaces allowed (in Docker: `--security-opt seccomp=unconfined --security-opt systempaths=unconfined`, verified in the spike) or, where the operator will not relax that, runs Codex with `danger-full-access` and relies on the container alone. Which one is a worker setting, shown on the worker's page.
 - Confinement differs by harness and the design does not pretend otherwise. Codex has an operating-system sandbox. Claude Code's permission rules are checks inside the harness. oh-my-pi has no sandbox, subagents there cannot prompt and run without asking, and its documentation says approval is not containment. **On a host-directory workspace, "free inside the workspace" is a policy the harness applies to its own tools, not a boundary.** The boundary is the container (section 7.3). This is PRD note N-9.
 
 ### 3.9 Accounts, usage, and limits per harness
@@ -470,11 +478,11 @@ GOV-10's default is: free inside the workspace, approval for external-facing and
 | Account home | `CLAUDE_CONFIG_DIR` | `CODEX_HOME` | `PI_CODING_AGENT_DIR` |
 | Where the login is kept | macOS Keychain item specific to that config root; `.credentials.json` in the root on Linux | `auth.json` in the home (or the OS keyring, keyed by the home's path) | `agent.db` in the agent directory |
 | Sign-in command | `claude auth login`: a URL, then a code pasted into the terminal | `codex login --device-auth`: a URL and a user code entered in the browser | `omp login <provider>`: a URL, then a pasted code |
-| Status without reading the token | `claude auth status --json` | `account/read` over the protocol | `omp usage accounts` |
+| Status without reading the token | `claude auth status --json` (identity, plan) | `account/read` over the protocol | `omp usage accounts` |
 | API key instead | `ANTHROPIC_API_KEY` in the environment | `account/login/start {type: apiKey}` with the ephemeral credential store, so the key is never written to disk | The provider's variable in the environment |
 | Usage per model request | `result.usage` per turn; cumulative per-process totals must be differenced | `thread/tokenUsage/updated.last` | `message_end.message.usage` |
 | Cost | Reported, as a list-price estimate | Not reported; estimated by Gremlet | Reported, as an estimate from its own catalog |
-| Limit state | `rate_limit_event` with status and reset time, on subscriptions **(unverified)**; with API keys only HTTP 429 retries | `account/rateLimits/read` and `…/updated`: used percent and reset time per window, readable while idle | `omp usage --json`: used fraction and reset time per window; no event |
+| Limit state | `get_usage` on the control channel, without a turn: named windows with used percentage and reset time (spike S7); `rate_limit_event` during a run **(unverified)**; with API keys only HTTP 429 retries | `account/rateLimits/read` and `…/updated`: used percent and reset time per window, readable while idle | `omp usage --json`: used fraction and reset time per window; no event |
 | Limit reached | Synthetic assistant error `rate_limit`; `result` with `is_error` and status 429 after about three minutes of retries | Turn fails with `usageLimitExceeded` | `prompt_result` error with HTTP status 429 |
 | Constraint | The login in one config root must not be shared between members | One `auth.json` must be used by one machine at a time; tokens refresh in place | oh-my-pi rotates between several logins inside one agent directory by itself, so a home must hold exactly one |
 
@@ -486,16 +494,18 @@ Each row is a place where the PRD asks for something the research shows a harnes
 
 | # | Requirement | Harness | What it cannot do | Nearest thing, and what the design does |
 | - | - | - | - | - |
-| G-1 | RUN-10: the full session of each subagent | Codex CLI | The task text the lead gives a subagent is stored and transmitted only in encrypted form; the spawn call is not an event. | The subagent's own messages, tool calls, results, and its answer are readable and attributed. The lead's standing instructions ask it to state each delegation in a visible message first. The transcript marks the missing brief instead of hiding the gap (D38). |
+| G-1 | RUN-10: the full session of each subagent | Codex CLI | The task text the lead gives a subagent is stored and transmitted only in encrypted form; the spawn call is not an event; the stream names a subagent by the lead's task name, not its roster role (the adapter reads the role from the child's rollout file). | The subagent's own messages, tool calls, results, and its answer are readable and attributed. The lead's standing instructions ask it to state each delegation in a visible message first. The transcript marks the missing brief instead of hiding the gap (D38). |
 | G-2 | RUN-10: reasoning | All | Raw reasoning is opaque (encrypted or signed, possibly summarized by the provider). | Reasoning summaries, which is what RUN-10 names. Where a provider returns none, there is nothing to show. |
 | G-3 | AGT-18, TEAM-3: tools per subagent | Codex CLI, oh-my-pi | Codex can only switch off tool groups per role; MCP servers and sandbox are session-wide. In oh-my-pi MCP tools are available to every subagent. | The Gremlet toolset enforces a subagent's allowed Gremlet tools itself where the call can be attributed to a subagent (section 9.3); built-in tool limits are best effort per harness, and the roster editor shows which limits the team's harness will honour (D39). |
 | G-4 | AGT-9: cost | Codex CLI | Reports tokens, never cost. | Estimated cost from the price table, labelled as an estimate. |
 | G-5 | AGT-10: limit state | Claude Code with an API key; oh-my-pi during a run | No limit windows exist for API keys; oh-my-pi emits no limit event. | For API keys, limits are 429 errors only. For oh-my-pi the worker polls its usage command between runs. |
-| G-6 | AGT-5, MCP-2: an MCP server for one session without touching the workspace | oh-my-pi | No command-line or protocol option was verified. | A private plugin directory or host tools, to be proven in the spike; otherwise a file in the workspace that Gremlet excludes from checkpoints and git. |
+| G-6 | AGT-5, MCP-2: an MCP server for one session without touching the workspace | oh-my-pi | Closed by the spike: no dedicated flag exists, but a private plugin directory works. | `--plugin-dir` with `.mcp.json` (section 3.7), verified for the lead and a subagent. |
 | G-7 | GOV-10: free *inside the workspace* | oh-my-pi; partly Claude Code | No operating-system confinement. | Container isolation is the boundary; on personal workers the member accepts that the agent runs as them, which is stated at pairing (section 3.8, D34). |
-| G-8 | AGT-8, WRK-12: restore anywhere | All | Old absolute paths stay inside the history; some side stores do not travel (Claude Code file checkpoints and background-task output, Codex's queue and memory databases, oh-my-pi's daemon cache). Resuming under another account or operating system is untested. | The harness's own relocation, a continuation message that states the old and new paths, containers at a fixed path, and a seeded new session as the fallback (section 6.7). |
+| G-8 | AGT-8, WRK-12: restore anywhere | All | Old absolute paths stay inside the history; some side stores do not travel (Claude Code file checkpoints and background-task output, Codex's queue and memory databases, oh-my-pi's daemon cache). Resuming across operating systems, users, and roots works (spike S6); under another account is untested. | The harness's own relocation, a continuation message that states the old and new paths, containers at a fixed path, and a seeded new session as the fallback (section 6.7). |
 | G-9 | AGT-10 as first written: continue on another harness | All | A session belongs to one harness. | Another account on the same harness, or a new session on another harness seeded from the transcript, which is a different team (PRD note N-3). PRD v1.1 removed the words: a team runs on one harness. |
 | G-10 | AGT-4, D11: subscriptions through the provider's official CLI and official login | oh-my-pi | It is a third-party client of every provider's subscription login. | Allowed at the member's own risk (D28): a warning that names the risk for that provider, and an explicit acknowledgement recorded in the audit log before the first use (section 10.4). API keys remain the one path no provider restricts. See section 3.11. |
+| G-11 | AGT-4: oh-my-pi's Google (Antigravity) login | oh-my-pi 19.2.1 | Cannot sign in. omp downloads the newest `agy` at sign-in (1.5.20 on 2026-11-30) but reads the credential file format of `agy` 1.5.9, which 1.5.20 no longer writes; 1.5.9 is no longer published. The login also writes under the member's `~/.omp`, outside the account home. | The Google login is not offered for oh-my-pi teams until a pinned omp and `agy` pair signs in inside an account home; re-tested at every omp upgrade (spike S9). |
+| G-12 | AGT-3 (P1): any ACP harness | Generic ACP | ACP has no client-defined roster, no account or limit state, no session export, and no steer in v1 (G-ACP-1 to G-ACP-9 in [harness-acp.md](research/harness-acp.md)). | A generic ACP team has a lead only, its moves are seeded sessions, and its capabilities say so. A per-harness launch recipe can lift a gap for a known agent. |
 
 **The two limits the owner accepted for M1 are shown plainly in the interface (D38, D39)**, not left for a person to discover:
 
@@ -520,7 +530,7 @@ This is the finding with the widest consequences, and it is not an engineering o
 1. A provider's enforcement falls on the member's whole account with that provider, including everything they do with it outside Gremlet. The warning says so.
 2. Gremlet ships, and its M1 demo would show, a path that Anthropic and Google prohibit. A hosted Gremlet service (PRD section 3.2) cannot offer oh-my-pi's subscription logins, for the same reason it cannot offer members' consumer logins on the other two harnesses.
 3. The facts in each warning come from reading oh-my-pi 19.2.1's source and the providers' pages on one day. Notices therefore carry a version and are reviewed at every harness upgrade (section 10.4).
-4. The research deliberately did not use oh-my-pi's Anthropic or Google logins, so their behaviour under Gremlet (sign-in in an account home, limit reporting, resuming a moved session) is unverified until the M0 spike. The owner decided that the spike tests them on the owner's main account, signed in by the owner, with the risk accepted knowingly (D41; section 17.1, test S9).
+4. The research deliberately did not use oh-my-pi's Anthropic or Google logins. The owner decided that the spike tests them on the owner's main account, signed in by the owner, with the risk accepted knowingly (D41; section 17.1, test S9). With the Anthropic login, sign-in in an account home, runs, steering, subagents, the toolset, limit reporting, and a move between two roots all worked; Anthropic did not refuse or restrict the account during the spike, which says nothing about later enforcement. The Google login could not be signed in at all (G-11).
 
 ## 4. Worker protocol
 
@@ -873,6 +883,10 @@ Restoring is the adapter's `import_session`, and it uses each harness's own faci
 
 The first input of the first run after a restore also carries Gremlet's own notice: the workspace moved from the old root to the new root, files are at the same relative paths, and any absolute path in earlier messages must be re-based. This is the same text for every harness.
 
+Spike test S6 ran exactly this between macOS (one user, root under the home directory) and a Linux container (another user, `/workspace`), in both directions, on all three harnesses: the lead recalled the earlier turns without tools, a subagent was called again, a shell edit landed at the new path, no tool call used the old root, and the restored files were afterwards only appended to. Gremlet rewrote nothing inside a session file; the only rewrites were oh-my-pi's own (the journal header's directory and its "arrived" entry) and, for oh-my-pi, moving the unpacked journal from the account home into the run's session directory ([spike-results.md](research/spike-results.md), section 4).
+
+**A run that died in the middle of a tool call** leaves a tool call without a result in the session. Each harness closes it on resume by itself (oh-my-pi inserts "No result provided"), and a model can read that as unfinished work and run the call again: in the spike, Haiku 5.5 on oh-my-pi repeated a killed command although the next prompt said not to. When the worker resumes a session whose last attempt did not end cleanly, the adapter therefore closes every dangling tool call itself, where the harness allows it, with an explicit result ("interrupted: the process ended before this call finished; do not repeat it unless the task still needs it"), and the resume input says the same.
+
 Before a restore, the scheduler checks what the target needs: the same harness at a version the adapter supports and not older than the one that wrote the session; the responsible member's account present there (section 10.4); and a workspace, restored from the latest checkpoint (section 6.5).
 
 ### 6.5 Workspace checkpoints (WRK-11)
@@ -939,11 +953,11 @@ The design therefore has two regimes:
 
 A fixed path on personal computers was considered and rejected: there is no directory that exists, is writable without administrator rights, and has the same absolute name on macOS, Linux, and Windows; and WRK-20 explicitly lets an agent work in the member's own checkout, whose path Gremlet does not choose. An operator who wants identical paths on machines they administer can set the same `worker root` everywhere. This is PRD note N-8.
 
-**What is not yet proven**, and is the purpose of spike test S6 (section 17.1):
+**What spike test S6 proved, and what it did not** (section 17.1, [spike-results.md](research/spike-results.md)):
 
-- Restore across operating systems and home directories (the research had one Mac).
-- Whether the provider accepts a session's signed or encrypted reasoning when it is resumed under **another account** (which AGT-10's account switching needs) or after a move. If not, the adapter's fallback is the harness's own repair path where one exists (Codex `thread/fork`, oh-my-pi's strip option), and otherwise a seeded new session.
-- Reviving a subagent that was mid-task when the session moved. The design does not rely on it: a move cuts the run at a step boundary and running subagents are reported to the lead as interrupted.
+- **Proven:** restore across operating systems, users, and home directories, in both directions, on all three harnesses, with the provider accepting the moved session's signed and encrypted reasoning on the same account (separate sign-ins on each machine). oh-my-pi also resumed a session between two roots on one machine, and a session begun on its OpenAI login continued on its Anthropic login.
+- **Not proven:** resuming under **another account** of the same provider (which AGT-10's account switching needs). If a provider refuses, the adapter's fallback is the harness's own repair path where one exists (Codex `thread/fork`, oh-my-pi's strip option), and otherwise a seeded new session.
+- **Not relied on:** reviving a subagent that was mid-task when the session moved. A move cuts the run at a step boundary and running subagents are reported to the lead as interrupted.
 
 **The fallback that always exists** is a new session seeded from the platform's transcript: the issue, its conversation, the deliverables, and a digest of what the agents did. It loses the harness's exact memory and keeps the work. The same mechanism serves reassignment, a session whose bundle has passed retention, and a harness version that can no longer read an old session. The owner accepted this fallback as a way to continue when a harness cannot resume a moved session (D32). Whenever an issue continues in a seeded session instead of its own, the run records a `notice` event with code `session_reseeded` and the reason, and from that point the issue's conversation and the full-session view show that the team is working from a summary, not from its earlier memory. A move's preflight says in advance when it will have to do this.
 

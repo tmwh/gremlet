@@ -24,4 +24,4 @@ Each adapter names the files that make up a session (the bundle). The worker syn
 - A lost worker costs at most the last two seconds of the harness's writing.
 - A session is bound to a harness, and to a harness version at least as new as the one that wrote it.
 - Side stores outside the bundle do not travel (file-edit checkpoints, harness-internal queues and memory databases); the design does not depend on them.
-- Resuming under another account or on another operating system is unproven until the M0 spike.
+- Resuming on another operating system and as another user is proven by M0 spike test S6 for all three harnesses; resuming under another account is still unproven.

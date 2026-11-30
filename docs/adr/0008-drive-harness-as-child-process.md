@@ -23,6 +23,7 @@ The worker starts the unmodified harness binary as a child process, one per run 
 ## Consequences
 
 - Three protocol clients to maintain, each pinned to tested harness versions and covered by the contract suite (AGT-14).
+- Pinning is the worker's job, not the account home's: the M0 spike saw Claude Code update the member's install during a sign-in, oh-my-pi replace its own binary, and oh-my-pi's Google login download the newest `agy`. The worker installs exact versions in its own directory, launches them by full path, and switches every updater off (architecture section 3.2).
 - The harness binary is never modified or wrapped, which is the condition under which providers permit subscription sign-in.
 - Claude Code's line format is documented as internal and changes between releases; unknown events are stored raw and never dropped.
 - Codex's queue API and some fields require its experimental capability flag; the adapter uses only what the contract needs.

@@ -4,6 +4,7 @@
 - Date: 2026-11-30
 - Architecture: sections 3.3, 3.4, 11.1
 - PRD decisions: D38, D39 (the owner, 2026-11-30)
+- Revised: 2026-11-30, after the M0 harness spike ([spike-results.md](../research/spike-results.md))
 
 ## Context
 
@@ -23,4 +24,5 @@ One Rust trait pair, `HarnessAdapter` (probe, account status, login command, ses
 
 - A new harness is one crate and one passing test suite.
 - Clients must handle absent capabilities (no cost, no reasoning, partial tool limits) as normal cases, and show the two the owner accepted for M1 plainly: the unreadable brief on Codex CLI (D38) and partial per-subagent tool limits on Codex CLI and oh-my-pi (D39).
-- The contract is revised after the M0 spike, before anything is built on it.
+- The contract was revised after the M0 spike, before anything was built on it. The spike implemented it for Claude Code, Codex CLI, oh-my-pi, and a generic ACP adapter, and needed four changes: `session_layout` returns concrete files and can fail (two harnesses need a directory scan); `import_session` takes the loaded bundle and returns the session id and what was rewritten; `HarnessSession::events` returns an owned stream taken once, so the worker can steer and answer permissions while it reads events; and an adapter's event mapper keeps the account home and run directory, because some mappings need a file the harness just wrote (Codex CLI's subagent roles). No end reason was missing.
+- A generic ACP adapter (AGT-3, P1) fits the contract without changes to the trait, at reduced capability values: no roster, no account or limit state, no relocation, no steer in ACP v1 ([harness-acp.md](../research/harness-acp.md)). The capability flags carry the difference, which is what they are for.

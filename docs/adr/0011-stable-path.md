@@ -3,6 +3,7 @@
 - Status: Proposed (approved together with the architecture document)
 - Date: 2026-11-30
 - Architecture: section 6.7
+- Confirmed: 2026-11-30 by M0 spike test S6 ([spike-results.md](../research/spike-results.md))
 
 ## Context
 
@@ -25,3 +26,4 @@ Wherever Gremlet controls the filesystem (containers, pods, microVMs) the worksp
 - After a move to or from a host directory, the model sees old paths in its history and a notice; it may try an old path once.
 - An operator who administers all machines can set the same worker root everywhere and get exact paths on hosts too.
 - If a harness fails to resume after a move, the fallback is a new session seeded from the transcript.
+- Spike test S6 confirmed the decision: all three harnesses resumed sessions moved between macOS (a root under the user's home) and a Linux container (another user, `/workspace`), in both directions, with Gremlet rewriting nothing inside the session files, and no model used an old path. Resuming under another account remains unproven.
