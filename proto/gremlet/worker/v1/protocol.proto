@@ -3,8 +3,7 @@ syntax = "proto3";
 package gremlet.worker.v1;
 
 // The version of the worker protocol that one side speaks (architecture
-// section 4.3). The frames of section 4.4 are defined beside it as the worker
-// protocol is built.
+// section 4.3). The frames of section 4.4 are in frames.proto.
 message ProtocolVersion {
   uint32 major = 1;
   uint32 minor = 2;

@@ -25,6 +25,11 @@ allow = [
 ]
 confidence-threshold = 0.9
 unused-allowed-license = "allow"
+exceptions = [
+    # Mozilla's root certificates as data. rustls-platform-verifier, which
+    # reqwest's rustls support requires, depends on it for wasm32 only.
+    { allow = ["CDLA-Permissive-2.0"], crate = "webpki-root-certs" },
+]
 
 [bans]
 multiple-versions = "warn"

@@ -12,6 +12,28 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+ed25519-dalek.workspace = true
+futures-util.workspace = true
+getrandom.workspace = true
 gremlet-core.workspace = true
 gremlet-harness.workspace = true
 gremlet-proto.workspace = true
+prost.workspace = true
+prost-types.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+rustls-platform-verifier.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sysinfo.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

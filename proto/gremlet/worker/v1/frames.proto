@@ -1,0 +1,111 @@
+syntax = "proto3";
+
+package gremlet.worker.v1;
+
+import "gremlet/worker/v1/run.proto";
+import "gremlet/worker/v1/session.proto";
+import "gremlet/worker/v1/terminal.proto";
+import "gremlet/worker/v1/toolset.proto";
+import "gremlet/worker/v1/workspace.proto";
+
+// The worker protocol, version 1 (docs/architecture.md section 4).
+//
+// A worker holds one WebSocket to /worker/v1/connect. Every WebSocket binary
+// message carries exactly one frame: a WorkerFrame from the worker, a
+// PlatformFrame from the platform. Text messages are not used.
+//
+// Evolution rules (section 4.3): fields are only added, numbers are never
+// reused, a removed field's number is reserved, and behaviour is gated on the
+// feature strings exchanged in Hello and Welcome, never on version numbers. A
+// receiver that finds a frame case it does not know answers with Unsupported
+// and keeps the connection open.
+
+// A frame from the worker to the platform.
+message WorkerFrame {
+  oneof frame {
+    // The first frame on every connection.
+    Hello hello = 1;
+    Heartbeat heartbeat = 2;
+    RunStatus run_status = 3;
+    EventBatch event_batch = 4;
+    DeltaBatch delta_batch = 5;
+    ToolCall tool_call = 6;
+    PermissionRequest permission_request = 7;
+    SessionManifest session_manifest = 8;
+    CheckpointReady checkpoint_ready = 9;
+    Signal signal = 10;
+    Inventory inventory = 11;
+    CommandAck command_ack = 12;
+    TerminalOutput terminal_output = 13;
+    Unsupported unsupported = 14;
+    Close close = 15;
+  }
+}
+
+// A frame from the platform to the worker.
+message PlatformFrame {
+  // Set on every command (section 4.5): a row in worker_command, delivered at
+  // least once. The worker acknowledges it with CommandAck and ignores an id it
+  // has already applied. Empty on frames that are not commands (Welcome, Ack,
+  // TokenRefresh, Unsupported, Close).
+  string command_id = 1;
+
+  oneof frame {
+    // The first frame on every connection, the answer to Hello.
+    Welcome welcome = 2;
+    Assign assign = 3;
+    Deliver deliver = 4;
+    Cancel cancel = 5;
+    PermissionDecision permission_decision = 6;
+    ToolResult tool_result = 7;
+    WorkspaceCommand workspace_command = 8;
+    TerminalOpen terminal_open = 9;
+    TerminalInput terminal_input = 10;
+    TerminalResize terminal_resize = 11;
+    TerminalClose terminal_close = 12;
+    Ack ack = 13;
+    Drain drain = 14;
+    TokenRefresh token_refresh = 15;
+    TerminalOutput terminal_output = 16;
+    Unsupported unsupported = 17;
+    Close close = 18;
+  }
+}
+
+// The answer to a frame whose case the receiver does not know (section 4.3,
+// rule 3). The connection stays open.
+message Unsupported {
+  // The field number of the unknown case in the sender's envelope.
+  uint32 frame_field = 1;
+  // A human-readable name when the receiver can tell, else empty.
+  string frame_kind = 2;
+}
+
+// Sent before the sender closes the WebSocket.
+message Close {
+  CloseCode code = 1;
+  string message = 2;
+  // With CLOSE_CODE_UPGRADE_REQUIRED: where to download a compatible worker.
+  string upgrade_url = 3;
+}
+
+enum CloseCode {
+  CLOSE_CODE_UNSPECIFIED = 0;
+  // An orderly shutdown of either side. Reconnect.
+  CLOSE_CODE_NORMAL = 1;
+  // The protocol versions are more than one minor apart. Retry slowly.
+  CLOSE_CODE_UPGRADE_REQUIRED = 2;
+  // The worker was revoked. Delete the key and stop; never reconnect.
+  CLOSE_CODE_REVOKED = 3;
+  // The access token is missing, expired, or unknown. Authenticate again.
+  CLOSE_CODE_UNAUTHENTICATED = 4;
+  // A malformed frame or a frame out of order, such as no Hello first.
+  CLOSE_CODE_PROTOCOL_ERROR = 5;
+  // A newer connection of the same worker took over. Do not reconnect from
+  // this process.
+  CLOSE_CODE_REPLACED = 6;
+  // The gateway replica is shutting down. Reconnect to any replica.
+  CLOSE_CODE_GOING_AWAY = 7;
+  // No frame arrived within Limits.offline_after.
+  CLOSE_CODE_TIMEOUT = 8;
+}

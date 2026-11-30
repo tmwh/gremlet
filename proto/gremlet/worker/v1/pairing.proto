@@ -1,0 +1,95 @@
+syntax = "proto3";
+
+package gremlet.worker.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Registration and authentication (section 4.2). These are the bodies of
+// HTTPS requests under /worker/v1/, sent and answered as
+// application/x-protobuf. They are not WebSocket frames.
+
+// POST /worker/v1/pairings
+message StartPairingRequest {
+  // The worker's Ed25519 public key, 32 bytes.
+  bytes public_key = 1;
+  string hostname = 2;
+  string os = 3;
+  string arch = 4;
+  string worker_version = 5;
+}
+
+message StartPairingResponse {
+  string pairing_id = 1;
+  // Eight characters, shown as "XXXX-XXXX". Single use.
+  string code = 2;
+  google.protobuf.Timestamp expires_at = 3;
+  // Presented as a bearer token when polling. Known only to this worker.
+  string poll_secret = 4;
+  // Where a member confirms the code.
+  string confirm_url = 5;
+  // The SHA-256 fingerprint of the public key, as the member will see it.
+  string key_fingerprint = 6;
+}
+
+// GET /worker/v1/pairings/{pairing_id} with Authorization: Bearer
+// <poll_secret>. A long poll: the platform answers when the state changes or
+// after about 30 seconds with PAIRING_STATE_PENDING.
+message PairingStatus {
+  PairingState state = 1;
+  // With PAIRING_STATE_CONFIRMED.
+  string worker_id = 2;
+  string organization_id = 3;
+  // The platform instance the worker is now registered with. Bound into every
+  // authentication signature.
+  string instance_id = 4;
+}
+
+enum PairingState {
+  PAIRING_STATE_UNSPECIFIED = 0;
+  PAIRING_STATE_PENDING = 1;
+  PAIRING_STATE_CONFIRMED = 2;
+  PAIRING_STATE_EXPIRED = 3;
+}
+
+// POST /worker/v1/enroll: unattended registration with an enrollment token.
+message EnrollRequest {
+  string enrollment_token = 1;
+  bytes public_key = 2;
+  string hostname = 3;
+  string os = 4;
+  string arch = 5;
+  string worker_version = 6;
+}
+
+message EnrollResponse {
+  string worker_id = 1;
+  string organization_id = 2;
+  string instance_id = 3;
+}
+
+// POST /worker/v1/challenge
+message ChallengeRequest {
+  string worker_id = 1;
+}
+
+message ChallengeResponse {
+  // 32 random bytes, valid once and for 30 seconds.
+  bytes nonce = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+// POST /worker/v1/token
+message TokenRequest {
+  string worker_id = 1;
+  bytes nonce = 2;
+  // Ed25519 over "gremlet-worker-auth-v1" || instance_id || nonce, where
+  // instance_id is the UTF-8 string the worker received at registration.
+  bytes signature = 3;
+}
+
+message TokenResponse {
+  // Opaque. Presented as Authorization: Bearer on /worker/v1/connect and on
+  // blob requests.
+  string access_token = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}

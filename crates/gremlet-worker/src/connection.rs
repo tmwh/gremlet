@@ -1,0 +1,415 @@
+//! The connection: authenticate, hold the WebSocket, send heartbeats, and
+//! reconnect with backoff (sections 4.2, 4.3, and 4.6).
+
+use std::time::{Duration, SystemTime};
+
+use ed25519_dalek::{Signer as _, SigningKey};
+use futures_util::{SinkExt as _, StreamExt as _};
+use prost::Message as _;
+use tokio::net::TcpStream;
+use tokio::sync::watch;
+use tokio::time::{Instant, MissedTickBehavior, sleep_until, timeout};
+use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
+use tokio_tungstenite::tungstenite::http::HeaderValue;
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
+use tokio_tungstenite::tungstenite::{self, Message};
+use tokio_tungstenite::{Connector, MaybeTlsStream, WebSocketStream};
+use tokio_util::sync::CancellationToken;
+
+use gremlet_proto::v1::{
+    Close, CloseCode, Hello, PlatformFrame, TokenRequest, Unsupported, Welcome, WorkerFrame,
+    platform_frame, worker_frame,
+};
+use gremlet_proto::{PLATFORM_FRAME_FIELDS, PROTOCOL_VERSION, auth_message, unknown_field};
+
+use crate::api::{Api, ApiError};
+use crate::backoff::Backoff;
+use crate::inventory;
+use crate::state::{StateDir, StateError, WorkerState};
+
+type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
+
+/// Feature strings this worker offers. None yet.
+const FEATURES: &[&str] = &[];
+
+/// Used until Welcome says otherwise.
+const DEFAULT_HEARTBEAT: Duration = Duration::from_secs(15);
+const DEFAULT_OFFLINE_AFTER: Duration = Duration::from_secs(45);
+const WELCOME_TIMEOUT: Duration = Duration::from_secs(10);
+const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
+
+/// How the worker reconnects.
+#[derive(Clone, Debug)]
+pub struct RunOptions {
+    /// The first reconnect delay's ceiling.
+    pub reconnect_min: Duration,
+    /// The largest reconnect delay.
+    pub reconnect_max: Duration,
+}
+
+impl Default for RunOptions {
+    fn default() -> Self {
+        Self {
+            reconnect_min: Duration::from_secs(1),
+            reconnect_max: Duration::from_secs(60),
+        }
+    }
+}
+
+/// The connection's state, for whoever embeds the worker.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Status {
+    /// Authenticating or opening the WebSocket.
+    Connecting,
+    /// Welcomed by the platform on this connection.
+    Connected {
+        /// The connection id from Welcome.
+        connection_id: String,
+    },
+    /// Waiting to reconnect.
+    Disconnected,
+}
+
+/// Why the worker stopped for good.
+#[derive(Debug, thiserror::Error)]
+pub enum RunError {
+    /// The platform revoked this worker. Its key and registration were
+    /// deleted; adding the machine again is a new pairing.
+    #[error("this worker was revoked by the platform; its key was deleted")]
+    Revoked,
+    /// The platform does not know this worker.
+    #[error("the platform does not know this worker; pair it again")]
+    UnknownWorker,
+    /// Another process connected as this worker and took over.
+    #[error("another process connected as this worker")]
+    Replaced,
+    /// The state directory has no registration.
+    #[error("this machine is not paired; run `gremlet worker pair` first")]
+    NotPaired,
+    /// The state could not be read or deleted.
+    #[error(transparent)]
+    State(#[from] StateError),
+    /// The client could not be built.
+    #[error(transparent)]
+    Api(#[from] ApiError),
+}
+
+/// How one connection ended.
+enum Ended {
+    Shutdown,
+    Revoked,
+    UnknownWorker,
+    Replaced,
+    UpgradeRequired,
+    Lost { welcomed: bool },
+}
+
+/// A paired worker, ready to connect.
+pub struct Worker {
+    dir: StateDir,
+    state: WorkerState,
+    key: SigningKey,
+    api: Api,
+    options: RunOptions,
+    status: watch::Sender<Status>,
+}
+
+impl Worker {
+    /// Load the registration and key from `dir`.
+    pub fn load(dir: StateDir, options: RunOptions) -> Result<Self, RunError> {
+        let state = dir.load()?.ok_or(RunError::NotPaired)?;
+        let key = dir.load_key(state.key_store)?;
+        let api = Api::new(&state.server_url)?;
+        Ok(Self {
+            dir,
+            state,
+            key,
+            api,
+            options,
+            status: watch::Sender::new(Status::Disconnected),
+        })
+    }
+
+    /// The registration.
+    pub fn state(&self) -> &WorkerState {
+        &self.state
+    }
+
+    /// Follow the connection's state.
+    pub fn status(&self) -> watch::Receiver<Status> {
+        self.status.subscribe()
+    }
+
+    /// Stay connected until `shutdown` is cancelled or the platform ends this
+    /// worker for good.
+    pub async fn run(self, shutdown: CancellationToken) -> Result<(), RunError> {
+        let mut backoff = Backoff::new(self.options.reconnect_min, self.options.reconnect_max);
+        loop {
+            self.status.send_replace(Status::Connecting);
+            let ended = tokio::select! {
+                () = shutdown.cancelled() => Ended::Shutdown,
+                ended = self.connect_once(&shutdown) => ended,
+            };
+            self.status.send_replace(Status::Disconnected);
+            let delay = match ended {
+                Ended::Shutdown => return Ok(()),
+                Ended::Revoked => {
+                    self.dir.forget()?;
+                    return Err(RunError::Revoked);
+                }
+                Ended::UnknownWorker => return Err(RunError::UnknownWorker),
+                Ended::Replaced => return Err(RunError::Replaced),
+                Ended::UpgradeRequired => self.options.reconnect_max,
+                Ended::Lost { welcomed } => {
+                    if welcomed {
+                        backoff.reset();
+                    }
+                    backoff.next_delay()
+                }
+            };
+            tracing::info!(delay_ms = delay.as_millis(), "reconnecting after a delay");
+            tokio::select! {
+                () = shutdown.cancelled() => return Ok(()),
+                () = tokio::time::sleep(delay) => {}
+            }
+        }
+    }
+
+    /// Challenge and response: a fresh access token.
+    async fn authenticate(&self) -> Result<String, ApiError> {
+        let challenge = self.api.challenge(&self.state.worker_id).await?;
+        let signature = self
+            .key
+            .sign(&auth_message(&self.state.instance_id, &challenge.nonce));
+        let token = self
+            .api
+            .token(&TokenRequest {
+                worker_id: self.state.worker_id.clone(),
+                nonce: challenge.nonce,
+                signature: signature.to_bytes().to_vec(),
+            })
+            .await?;
+        Ok(token.access_token)
+    }
+
+    async fn open(&self, token: &str) -> Result<Socket, Ended> {
+        let lost = Ended::Lost { welcomed: false };
+        let mut request = match self.api.connect_url().into_client_request() {
+            Ok(request) => request,
+            Err(error) => {
+                tracing::error!(%error, "the server URL is not a WebSocket URL");
+                return Err(lost);
+            }
+        };
+        let Ok(authorization) = HeaderValue::from_str(&format!("Bearer {token}")) else {
+            return Err(lost);
+        };
+        request.headers_mut().insert("authorization", authorization);
+        let config = WebSocketConfig::default()
+            .max_message_size(Some(MAX_FRAME_BYTES))
+            .max_frame_size(Some(MAX_FRAME_BYTES));
+        let connector = Connector::Rustls(self.api.tls());
+        match tokio_tungstenite::connect_async_tls_with_config(
+            request,
+            Some(config),
+            false,
+            Some(connector),
+        )
+        .await
+        {
+            Ok((socket, _)) => Ok(socket),
+            Err(tungstenite::Error::Http(response)) if response.status() == 403 => {
+                Err(Ended::Revoked)
+            }
+            Err(error) => {
+                tracing::warn!(%error, "could not open the WebSocket");
+                Err(lost)
+            }
+        }
+    }
+
+    async fn connect_once(&self, shutdown: &CancellationToken) -> Ended {
+        let token = match self.authenticate().await {
+            Ok(token) => token,
+            Err(ApiError::Status { status: 403, .. }) => return Ended::Revoked,
+            Err(ApiError::Status { status: 404, .. }) => return Ended::UnknownWorker,
+            Err(error) => {
+                tracing::warn!(%error, "could not authenticate");
+                return Ended::Lost { welcomed: false };
+            }
+        };
+        let mut socket = match self.open(&token).await {
+            Ok(socket) => socket,
+            Err(ended) => return ended,
+        };
+
+        let hello = Hello {
+            worker_id: self.state.worker_id.clone(),
+            protocol: Some(PROTOCOL_VERSION),
+            worker_version: crate::VERSION.to_owned(),
+            features: FEATURES.iter().map(|&feature| feature.to_owned()).collect(),
+            inventory: Some(inventory::collect(self.dir.path())),
+            runs: Vec::new(),
+        };
+        if send(&mut socket, worker_frame::Frame::Hello(hello))
+            .await
+            .is_err()
+        {
+            return Ended::Lost { welcomed: false };
+        }
+        let welcome = match timeout(WELCOME_TIMEOUT, next_frame(&mut socket)).await {
+            Ok(Some(platform_frame::Frame::Welcome(welcome))) => welcome,
+            Ok(Some(platform_frame::Frame::Close(close))) => return closed(&close),
+            _ => {
+                tracing::warn!("the platform did not answer Hello with Welcome");
+                return Ended::Lost { welcomed: false };
+            }
+        };
+        tracing::info!(
+            worker_id = %self.state.worker_id,
+            connection_id = %welcome.connection_id,
+            "connected"
+        );
+        self.status.send_replace(Status::Connected {
+            connection_id: welcome.connection_id.clone(),
+        });
+        self.serve(&mut socket, &welcome, shutdown).await
+    }
+
+    async fn serve(
+        &self,
+        socket: &mut Socket,
+        welcome: &Welcome,
+        shutdown: &CancellationToken,
+    ) -> Ended {
+        let lost = Ended::Lost { welcomed: true };
+        let limits = welcome.limits.unwrap_or_default();
+        let heartbeat_every = limits
+            .heartbeat_interval
+            .and_then(|d| Duration::try_from(d).ok())
+            .filter(|d| !d.is_zero())
+            .unwrap_or(DEFAULT_HEARTBEAT);
+        let offline_after = limits
+            .offline_after
+            .and_then(|d| Duration::try_from(d).ok())
+            .filter(|d| !d.is_zero())
+            .unwrap_or(DEFAULT_OFFLINE_AFTER);
+        let mut heartbeat = tokio::time::interval(heartbeat_every);
+        heartbeat.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let mut last_heard = Instant::now();
+        loop {
+            tokio::select! {
+                () = shutdown.cancelled() => {
+                    let close = Close { code: CloseCode::Normal.into(), message: "the worker is stopping".to_owned(), upgrade_url: String::new() };
+                    let _ = send(socket, worker_frame::Frame::Close(close)).await;
+                    let _ = socket.close(None).await;
+                    return Ended::Shutdown;
+                }
+                _ = heartbeat.tick() => {
+                    let frame = worker_frame::Frame::Heartbeat(inventory::heartbeat(self.dir.path()));
+                    if send(socket, frame).await.is_err() || socket.send(Message::Ping(Vec::new().into())).await.is_err() {
+                        return lost;
+                    }
+                }
+                () = sleep_until(last_heard + offline_after) => {
+                    tracing::warn!("nothing heard from the platform within the offline limit");
+                    return lost;
+                }
+                message = socket.next() => {
+                    let bytes = match message {
+                        None | Some(Err(_)) | Some(Ok(Message::Close(_))) => return lost,
+                        Some(Ok(Message::Binary(bytes))) => bytes,
+                        Some(Ok(_)) => {
+                            last_heard = Instant::now();
+                            continue;
+                        }
+                    };
+                    last_heard = Instant::now();
+                    if let Some(ended) = self.handle(socket, &bytes).await {
+                        return ended;
+                    }
+                }
+            }
+        }
+    }
+
+    async fn handle(&self, socket: &mut Socket, bytes: &[u8]) -> Option<Ended> {
+        let Ok(frame) = PlatformFrame::decode(bytes) else {
+            tracing::warn!("the platform sent a malformed frame");
+            return Some(Ended::Lost { welcomed: true });
+        };
+        let Some(frame) = frame.frame else {
+            let field = unknown_field(bytes, PLATFORM_FRAME_FIELDS)?;
+            let unsupported = Unsupported {
+                frame_field: field,
+                frame_kind: String::new(),
+            };
+            return send(socket, worker_frame::Frame::Unsupported(unsupported))
+                .await
+                .err();
+        };
+        match frame {
+            platform_frame::Frame::Close(close) => Some(closed(&close)),
+            platform_frame::Frame::TokenRefresh(refresh) => {
+                // The connection needs no token after the upgrade; blob
+                // transfers, which arrive with session sync, will use it.
+                let expires_at = refresh
+                    .expires_at
+                    .and_then(|at| SystemTime::try_from(at).ok());
+                tracing::debug!(?expires_at, "access token refreshed");
+                None
+            }
+            platform_frame::Frame::Unsupported(unsupported) => {
+                tracing::warn!(field = unsupported.frame_field, kind = %unsupported.frame_kind, "the platform does not support a frame");
+                None
+            }
+            platform_frame::Frame::Welcome(_) | platform_frame::Frame::Ack(_) => None,
+            platform_frame::Frame::Drain(drain) => {
+                tracing::info!(reason = %drain.reason, "asked to drain; no runs to finish");
+                None
+            }
+            other => {
+                // Runs, workspaces, and terminals arrive with later
+                // deliverables; until then the platform is told so.
+                let unsupported = Unsupported {
+                    frame_field: unknown_field(bytes, &[1]).unwrap_or_default(),
+                    frame_kind: other.kind().to_owned(),
+                };
+                send(socket, worker_frame::Frame::Unsupported(unsupported))
+                    .await
+                    .err()
+            }
+        }
+    }
+}
+
+fn closed(close: &Close) -> Ended {
+    tracing::info!(code = ?close.code(), message = %close.message, "the platform closed the connection");
+    match close.code() {
+        CloseCode::Revoked => Ended::Revoked,
+        CloseCode::Replaced => Ended::Replaced,
+        CloseCode::UpgradeRequired => {
+            tracing::error!(url = %close.upgrade_url, "this worker is too old or too new for the platform");
+            Ended::UpgradeRequired
+        }
+        _ => Ended::Lost { welcomed: true },
+    }
+}
+
+async fn next_frame(socket: &mut Socket) -> Option<platform_frame::Frame> {
+    loop {
+        match socket.next().await? {
+            Ok(Message::Binary(bytes)) => return PlatformFrame::decode(bytes).ok()?.frame,
+            Ok(Message::Ping(_) | Message::Pong(_)) => {}
+            _ => return None,
+        }
+    }
+}
+
+async fn send(socket: &mut Socket, frame: worker_frame::Frame) -> Result<(), Ended> {
+    let bytes = WorkerFrame::from(frame).encode_to_vec();
+    socket
+        .send(Message::Binary(bytes.into()))
+        .await
+        .map_err(|_| Ended::Lost { welcomed: true })
+}

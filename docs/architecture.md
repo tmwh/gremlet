@@ -535,7 +535,7 @@ Why WebSocket and not gRPC or QUIC: it passes every reverse proxy, tunnel, and c
 
 A worker's identity is an **Ed25519 key pair generated on the worker**. The private key never leaves the machine (OS keychain on macOS and Windows, a `0600` file under the worker's state directory on Linux). The platform stores only the public key, so a database leak does not leak a worker credential.
 
-Two ways to register the public key:
+Two ways to register the public key. The request and response bodies of every `/worker/v1` HTTPS endpoint are Protocol Buffers messages too (`proto/gremlet/worker/v1/pairing.proto`, content type `application/x-protobuf`), so they evolve under the same rules as the frames:
 
 ```mermaid
 sequenceDiagram
@@ -545,7 +545,7 @@ sequenceDiagram
   participant M as Member in a client
   Note over W,M: Pairing by short-lived code (interactive)
   W->>P: POST /worker/v1/pairings {public_key, hostname, os, arch}
-  P-->>W: {pairing_id, code "K7Q-4MX", expires in 10 min, poll_secret}
+  P-->>W: {pairing_id, code "K7Q4-MXAB", expires in 10 min, poll_secret}
   W->>W: print the code and the pairing URL
   M->>P: POST /v1/worker-pairings/confirm {code, owner: org or me, pool, labels}
   P->>P: check the member may add workers, create worker row
@@ -627,6 +627,7 @@ The message set, grouped by purpose. Each frame carries a `run_id` and an `attem
 | W to P | `Signal` | A local event that is a trigger: a background command exited, a port opened. |
 | W to P | `Inventory` | Capability or account presence changed. |
 | W to P | `Heartbeat` | Load, free disk, running attempts. Every 15 seconds. |
+| W to P | `CommandAck` | Commands applied, by the `command_id` that every platform-to-worker command carries in its envelope (section 4.5). |
 | Both | `TerminalOutput`, `Unsupported`, `Close` | |
 
 ### 4.5 Delivery guarantees, flow control, and backpressure

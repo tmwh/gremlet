@@ -16,7 +16,12 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
+clap.workspace = true
 gremlet-harness-claude-code.workspace = true
 gremlet-harness-codex.workspace = true
 gremlet-harness-omp.workspace = true
 gremlet-worker.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

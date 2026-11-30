@@ -1,0 +1,237 @@
+syntax = "proto3";
+
+package gremlet.worker.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+import "gremlet/worker/v1/workspace.proto";
+
+// Run attempts: assignment, messages to a running session, and what the
+// worker reports back (sections 4.4, 4.5, 5, and 11.1). Every frame about a
+// run carries run_id and attempt; the attempt is the fencing token (5.6).
+// The shapes of the nested messages grow with the deliverables that use them.
+
+// Platform to worker: start a run attempt.
+message Assign {
+  string run_id = 1;
+  uint32 attempt = 2;
+  string issue_id = 3;
+  // The adapter contract version the run needs (section 4.3, rule 4). A worker
+  // that cannot satisfy it answers RunStatus with RUN_PHASE_REJECTED.
+  string adapter_contract = 4;
+  // Checked against the worker's allow list (section 4.2, ownership).
+  string responsible_member_id = 5;
+  TeamSnapshot team = 6;
+  WorkspaceSpec workspace = 7;
+  SessionRef session = 8;
+  // In order of preference.
+  repeated AccountChoice accounts = 9;
+  RunInput input = 10;
+  ToolsetManifest toolset = 11;
+  LocalCaps caps = 12;
+}
+
+message TeamSnapshot {
+  string team_id = 1;
+  // "claude-code", "codex", or "omp".
+  string harness = 2;
+  AgentSpec lead = 3;
+  repeated AgentSpec roster = 4;
+  // Instruction layers in the order of AGT-7: instance, organization, project,
+  // member, team, lead role.
+  repeated InstructionLayer instructions = 5;
+}
+
+message AgentSpec {
+  string agent_id = 1;
+  string handle = 2;
+  string description = 3;
+  string instructions = 4;
+  string model = 5;
+  string effort = 6;
+  repeated string tools = 7;
+}
+
+message InstructionLayer {
+  string scope = 1;
+  string text = 2;
+}
+
+message SessionRef {
+  string session_id = 1;
+  // The harness's own session id; empty for a new session.
+  string harness_session_id = 2;
+  // The manifest to restore when the session is not on this worker.
+  uint64 manifest_version = 3;
+}
+
+message AccountChoice {
+  string account_id = 1;
+  string harness = 2;
+}
+
+message RunInput {
+  repeated InputItem items = 1;
+}
+
+message InputItem {
+  // "trigger", "steer", "interrupt", or "system".
+  string source = 1;
+  string text = 2;
+  string comment_id = 3;
+  string trigger_id = 4;
+}
+
+message ToolsetManifest {
+  // The catalog version of the Gremlet toolset (section 9.6).
+  string version = 1;
+  repeated string tools = 2;
+}
+
+message LocalCaps {
+  google.protobuf.Duration max_duration = 1;
+  uint64 max_spool_bytes = 2;
+}
+
+// Platform to worker: a message for a running session (RUN-5).
+message Deliver {
+  string run_id = 1;
+  uint32 attempt = 2;
+  DeliverMode mode = 3;
+  string text = 4;
+  repeated string attachment_ids = 5;
+  string comment_id = 6;
+}
+
+enum DeliverMode {
+  DELIVER_MODE_UNSPECIFIED = 0;
+  DELIVER_MODE_STEER = 1;
+  DELIVER_MODE_INTERRUPT = 2;
+}
+
+// Platform to worker: stop a run attempt.
+message Cancel {
+  string run_id = 1;
+  uint32 attempt = 2;
+  CancelReason reason = 3;
+  // How long the harness may take to exit before its process group is killed.
+  google.protobuf.Duration grace = 4;
+}
+
+enum CancelReason {
+  CANCEL_REASON_UNSPECIFIED = 0;
+  CANCEL_REASON_STOPPED = 1;
+  CANCEL_REASON_BUDGET = 2;
+  CANCEL_REASON_FENCED = 3;
+  CANCEL_REASON_MIGRATING = 4;
+}
+
+// Worker to platform: a harness permission prompt the local policy could not
+// answer (section 3.8).
+message PermissionRequest {
+  string run_id = 1;
+  uint32 attempt = 2;
+  string request_id = 3;
+  string agent_id = 4;
+  string tool = 5;
+  // The tool input as JSON.
+  bytes input_json = 6;
+}
+
+// Platform to worker: the answer to a PermissionRequest.
+message PermissionDecision {
+  string run_id = 1;
+  uint32 attempt = 2;
+  string request_id = 3;
+  bool allow = 4;
+  string message = 5;
+}
+
+// Worker to platform: a phase change of an attempt (section 5.4).
+message RunStatus {
+  string run_id = 1;
+  uint32 attempt = 2;
+  RunPhase phase = 3;
+  google.protobuf.Timestamp at = 4;
+  // With RUN_PHASE_ENDED.
+  EndReport end = 5;
+  // With RUN_PHASE_REJECTED: why the worker refused the assignment.
+  string reason = 6;
+}
+
+enum RunPhase {
+  RUN_PHASE_UNSPECIFIED = 0;
+  RUN_PHASE_PREPARING = 1;
+  RUN_PHASE_RESTORING_SESSION = 2;
+  RUN_PHASE_LAUNCHING = 3;
+  RUN_PHASE_RUNNING = 4;
+  RUN_PHASE_ENDING = 5;
+  RUN_PHASE_ENDED = 6;
+  RUN_PHASE_REJECTED = 7;
+}
+
+message EndReport {
+  // "completed", "interrupted", "limit", "auth_required", "context_overflow",
+  // or "harness_error" (section 3.3).
+  string reason = 1;
+  string harness_session_id = 2;
+  // With reason "limit".
+  google.protobuf.Timestamp resets_at = 3;
+  // With reason "harness_error".
+  string error_code = 4;
+  string error_message = 5;
+  bool retryable = 6;
+  // Usage totals as JSON (section 13.1).
+  bytes usage_json = 7;
+}
+
+// Worker to platform: durable transcript events with consecutive sequence
+// numbers (sections 4.5 and 11.1).
+message EventBatch {
+  string run_id = 1;
+  uint32 attempt = 2;
+  repeated Event events = 3;
+}
+
+message Event {
+  // Worker-assigned, consecutive per attempt, starting at 1.
+  uint64 seq = 1;
+  // The session_agent the event belongs to: the lead or one subagent.
+  string agent_id = 2;
+  // One of the kinds of section 11.1, for example "message" or "tool.call".
+  string kind = 3;
+  // Groups the events and deltas of one item; pairs a call with its result.
+  string item_id = 4;
+  google.protobuf.Timestamp occurred_at = 5;
+  // The kind-specific payload as JSON.
+  bytes payload_json = 6;
+  // Recovered from the session files at the end of the run.
+  bool backfilled = 7;
+}
+
+// Worker to platform: ephemeral increments of items still being produced.
+// May be dropped; the completing Event always carries the whole text.
+message DeltaBatch {
+  string run_id = 1;
+  uint32 attempt = 2;
+  repeated Delta deltas = 3;
+}
+
+message Delta {
+  string agent_id = 1;
+  string item_id = 2;
+  // "message" or "reasoning".
+  string kind = 3;
+  string text = 4;
+}
+
+// Worker to platform: a local event that is a trigger, such as a background
+// command that exited or a port that opened (section 5.8).
+message Signal {
+  string run_id = 1;
+  uint32 attempt = 2;
+  string signal_id = 3;
+  string kind = 4;
+  google.protobuf.Timestamp at = 5;
+  bytes payload_json = 6;
+}

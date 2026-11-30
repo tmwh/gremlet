@@ -1,0 +1,71 @@
+syntax = "proto3";
+
+package gremlet.worker.v1;
+
+// Workspaces, session manifests, and checkpoints (sections 6 and 7). Bytes
+// travel over HTTPS to /worker/v1/blobs/; these frames carry only references.
+
+message WorkspaceSpec {
+  string workspace_id = 1;
+  // "host_dir" or "docker".
+  string runtime = 2;
+  repeated RepositorySpec repositories = 3;
+  // The workspace checkpoint to restore when the workspace is not here.
+  string checkpoint_id = 4;
+}
+
+message RepositorySpec {
+  string url = 1;
+  string base_ref = 2;
+  string branch = 3;
+  // Relative to the workspace root.
+  string path = 4;
+}
+
+// Platform to worker.
+message WorkspaceCommand {
+  string workspace_id = 1;
+  WorkspaceAction action = 2;
+  WorkspaceSpec spec = 3;
+  // With WORKSPACE_ACTION_RESTORE.
+  string checkpoint_id = 4;
+}
+
+enum WorkspaceAction {
+  WORKSPACE_ACTION_UNSPECIFIED = 0;
+  WORKSPACE_ACTION_PREPARE = 1;
+  WORKSPACE_ACTION_CHECKPOINT = 2;
+  WORKSPACE_ACTION_RESTORE = 3;
+  WORKSPACE_ACTION_MIGRATE_OUT = 4;
+  WORKSPACE_ACTION_DESTROY = 5;
+}
+
+// Worker to platform: the session's files after their chunks were uploaded
+// (section 6.2).
+message SessionManifest {
+  string run_id = 1;
+  uint32 attempt = 2;
+  string session_id = 3;
+  uint64 version = 4;
+  repeated SessionFile files = 5;
+}
+
+message SessionFile {
+  // Relative to the session root of the adapter's layout.
+  string path = 1;
+  uint64 size = 2;
+  uint32 mode = 3;
+  // SHA-256 of each 1 MiB chunk, in order.
+  repeated bytes chunks = 4;
+}
+
+// Worker to platform: a workspace checkpoint was uploaded (section 6.5).
+message CheckpointReady {
+  string run_id = 1;
+  uint32 attempt = 2;
+  string workspace_id = 3;
+  // SHA-256 of the uploaded bundle.
+  bytes bundle_sha256 = 4;
+  string base_ref = 5;
+  string tree_id = 6;
+}

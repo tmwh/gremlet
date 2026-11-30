@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package gremlet.worker.v1;
+
+// Gremlet toolset calls proxied from the worker's local MCP server to the
+// operation registry (section 9.3).
+
+// Worker to platform.
+message ToolCall {
+  string run_id = 1;
+  uint32 attempt = 2;
+  // Unique per attempt; ToolResult answers it.
+  string call_id = 3;
+  string agent_id = 4;
+  string tool = 5;
+  bytes arguments_json = 6;
+}
+
+// Platform to worker.
+message ToolResult {
+  string run_id = 1;
+  uint32 attempt = 2;
+  string call_id = 3;
+  bool is_error = 4;
+  // The MCP tool result content as JSON.
+  bytes content_json = 5;
+  // With is_error: whether the agent should try again later.
+  bool retryable = 6;
+}

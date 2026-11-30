@@ -1,0 +1,156 @@
+syntax = "proto3";
+
+package gremlet.worker.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+import "gremlet/worker/v1/protocol.proto";
+
+// Session establishment, liveness, and acknowledgements (sections 4.3 to 4.6).
+
+// Worker to platform, the first frame on every connection.
+message Hello {
+  string worker_id = 1;
+  ProtocolVersion protocol = 2;
+  // Semantic version of the worker binary.
+  string worker_version = 3;
+  // Capability strings, for example "terminal.v1".
+  repeated string features = 4;
+  Inventory inventory = 5;
+  // Every run attempt this worker still has.
+  repeated RunResume runs = 6;
+}
+
+message RunResume {
+  string run_id = 1;
+  uint32 attempt = 2;
+  // The highest event sequence number the worker has spooled for the attempt.
+  uint64 last_seq = 3;
+}
+
+// Platform to worker, the answer to Hello.
+message Welcome {
+  // The version the platform speaks on this connection: the lower minor.
+  ProtocolVersion protocol = 1;
+  // The features of Hello that the platform accepts.
+  repeated string features = 2;
+  string min_worker_version = 3;
+  string recommended_worker_version = 4;
+  Limits limits = 5;
+  repeated RunReconcile runs = 6;
+  // Run ids the platform assigned to this worker that Hello did not list.
+  repeated string lost_runs = 7;
+  // Identifies this connection in logs and in the worker row.
+  string connection_id = 8;
+  // The platform's clock, for diagnosing skew.
+  google.protobuf.Timestamp server_time = 9;
+}
+
+message Limits {
+  // The largest WebSocket message either side may send.
+  uint32 max_frame_bytes = 1;
+  // Unacknowledged durable events per run before the worker stops sending.
+  uint32 event_window_events = 2;
+  uint64 event_window_bytes = 3;
+  // How often the worker sends Heartbeat and a WebSocket ping.
+  google.protobuf.Duration heartbeat_interval = 4;
+  // Silence after which either side considers the connection dead.
+  google.protobuf.Duration offline_after = 5;
+}
+
+message RunReconcile {
+  string run_id = 1;
+  uint32 attempt = 2;
+  RunReconcileAction action = 3;
+  // With RUN_RECONCILE_ACTION_CONTINUE: the first sequence number to send.
+  uint64 resume_from_seq = 4;
+}
+
+enum RunReconcileAction {
+  RUN_RECONCILE_ACTION_UNSPECIFIED = 0;
+  // Keep running; resend events from resume_from_seq.
+  RUN_RECONCILE_ACTION_CONTINUE = 1;
+  // The run moved on: kill the process group, keep the files until told.
+  RUN_RECONCILE_ACTION_FENCED = 2;
+  // The platform does not know the attempt.
+  RUN_RECONCILE_ACTION_UNKNOWN = 3;
+}
+
+// What the worker is and can do (WRK-5). Sent in Hello and again as a frame
+// whenever it changes.
+message Inventory {
+  string hostname = 1;
+  // "macos", "linux", or "windows".
+  string os = 2;
+  string os_version = 3;
+  // "aarch64" or "x86_64".
+  string arch = 4;
+  uint32 cpu_count = 5;
+  uint64 memory_bytes = 6;
+  uint64 disk_free_bytes = 7;
+  // For example "docker 27.3.1"; empty when there is none.
+  string container_runtime = 8;
+  repeated HarnessInstallation harnesses = 9;
+  repeated AccountPresence accounts = 10;
+  // Operator labels given at pairing or in the worker's configuration.
+  map<string, string> labels = 11;
+}
+
+message HarnessInstallation {
+  // "claude-code", "codex", or "omp".
+  string harness = 1;
+  string version = 2;
+}
+
+// Whether an account home on this worker is signed in. Never carries
+// credential material (section 10.4).
+message AccountPresence {
+  string account_id = 1;
+  string harness = 2;
+  bool signed_in = 3;
+}
+
+// Worker to platform, every Limits.heartbeat_interval.
+message Heartbeat {
+  google.protobuf.Timestamp sent_at = 1;
+  // One-minute load average; zero where the OS has none.
+  double load_1m = 2;
+  uint64 memory_free_bytes = 3;
+  uint64 disk_free_bytes = 4;
+  repeated RunAttemptRef running = 5;
+}
+
+message RunAttemptRef {
+  string run_id = 1;
+  uint32 attempt = 2;
+}
+
+// Platform to worker: the durably stored high-water marks.
+message Ack {
+  repeated RunAck runs = 1;
+}
+
+message RunAck {
+  string run_id = 1;
+  uint32 attempt = 2;
+  // Highest contiguous event sequence number durably stored.
+  uint64 acked_seq = 3;
+  // Highest session manifest version stored, when one was sent.
+  uint64 manifest_version = 4;
+}
+
+// Worker to platform: commands applied, by PlatformFrame.command_id.
+message CommandAck {
+  repeated string command_ids = 1;
+}
+
+// Platform to worker: accept no new runs; finish or hand back the current ones.
+message Drain {
+  string reason = 1;
+}
+
+// Platform to worker: a fresh access token before the current one expires.
+message TokenRefresh {
+  string access_token = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
