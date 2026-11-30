@@ -3,6 +3,7 @@
 - Status: Proposed (approved together with the architecture document)
 - Date: 2026-11-30
 - Architecture: sections 10.3, 10.4, 3.9
+- PRD decisions: D29, D30 (the owner, 2026-11-30)
 
 ## Context
 
@@ -16,11 +17,13 @@ An issue has one responsible member, fixed at creation and changed only by an ex
 
 - **Use the member's existing ~/.claude, ~/.codex, ~/.omp on personal computers.** No second sign-in, but teams would inherit personal plugins, hooks, and MCP servers, behave differently per machine, and Gremlet would write into directories it does not own.
 - **Store subscription tokens on the platform and inject them.** Makes any worker usable at once. Contradicts AGT-4 and Anthropic's terms.
-- **Responsibility follows the last member who commented.** Closest to the PRD's wording; moves sessions between people's accounts on any comment. Kept as a possible organization policy (open question Q-2).
+- **Responsibility follows the last member who commented.** Closest to the wording of PRD v1.0; moves sessions between people's accounts on any comment. Not built: the owner decided that responsibility changes only by an explicit takeover or handover (D29).
+- **A volume per account that follows the member's work between workers.** The login would stay in the harness's own store, but Gremlet's infrastructure would carry it from machine to machine: intermediating under Anthropic's terms, and against Codex's one machine per login file. Not built (D30).
 
 ## Consequences
 
 - A subscription account is usable only on workers where its owner signed in; moves and placement check this first.
-- Ephemeral workers can use only API-key accounts (open question Q-3).
+- Ephemeral workers can use only API-key accounts (D30).
+- A subscription account also needs its owner's acknowledgement of the provider notice before it can be signed in (ADR-0028).
 - A minimal sign-in terminal is required in the MVP although the general terminal is P1.
 - Switching account for an issue means copying its session bundle from one home to another on the same worker.

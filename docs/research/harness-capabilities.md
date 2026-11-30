@@ -105,7 +105,7 @@ Limits that every reader should hold in mind:
 | GOV-10, confinement to the workspace | oh-my-pi; Claude Code partly | No operating-system sandbox | Container isolation |
 | AGT-8 / WRK-12, exact portability | All | Old absolute paths in history; side stores do not travel; other OS and other account untested | Harness-native relocation plus a notice; fixed paths in containers; a seeded new session as the fallback |
 | AGT-10, continue on another harness | All | Sessions are harness-specific | Another account of the same harness; or a new session on another harness seeded from the transcript |
-| AGT-4 / section 12 mitigation, "official CLI and official login" | oh-my-pi | Third-party client of every subscription login | API keys |
+| AGT-4 / section 12 mitigation, "official CLI and official login" | oh-my-pi | Third-party client of every subscription login | API keys. The owner later allowed its subscription logins at the member's own risk, behind a warning and a recorded acknowledgement (PRD v1.1, D28) |
 | AGT-4 on workers without a sign-in | Claude Code, Codex CLI | A login cannot be copied: Anthropic forbids third parties handling tokens; Codex needs one machine per login file | The member signs in on each worker; API keys elsewhere |
 
 ## 5. Provider terms
@@ -141,6 +141,8 @@ Reading: a member running Codex under their own ChatGPT plan on their own worker
 - OpenAI has a program for open-source tools to use a ChatGPT plan (https://developers.openai.com/siwc/token-sharing-open-source). oh-my-pi 19.2.1 does not use that program's registration; it signs in with Codex CLI's client identifier [S].
 
 Reading: oh-my-pi is not "the provider's official CLI" for any provider, which the PRD's risk mitigation assumes. API keys are the clean way to run it. A ChatGPT-plan login is the least exposed subscription option and still not the sanctioned path.
+
+**Decision taken after this research** (PRD v1.1, D28): the owner allows every subscription login on oh-my-pi teams at the member's own risk. Gremlet shows a warning that names the risk per provider and requires an explicit acknowledgement before the first use, recorded in the audit log. The reading above is unchanged; it is what the warning says. Architecture sections 3.11 and 10.4.
 
 ## 6. What could not be verified
 

@@ -1,6 +1,6 @@
 # Architecture decision records
 
-One short file per significant decision in the [architecture](../architecture.md): the context, the decision, the alternatives that were considered, and the consequences. All records below are **proposed** and are approved together with the architecture document. ADR-0008 to ADR-0011 are revised after the M0 harness spike.
+One short file per significant decision in the [architecture](../architecture.md): the context, the decision, the alternatives that were considered, and the consequences. All records below are **proposed** and are approved together with the architecture document. ADR-0019, ADR-0026, and ADR-0028 carry decisions the owner made on 2026-11-30 (PRD D28 to D33). ADR-0008 to ADR-0011 are revised after the M0 harness spike.
 
 A new decision gets the next number. A decision that replaces an earlier one says so in both files; records are never deleted.
 
@@ -33,6 +33,7 @@ A new decision gets the next number. A decision that replaces an earlier one say
 | [0025](0025-object-storage.md) | Object storage through one interface: local disk or S3-compatible |
 | [0026](0026-usage-budgets-limits.md) | Usage ledger, budgets enforced at dispatch and at ingest, limit-aware account routing |
 | [0027](0027-git-credentials-and-events.md) | Git credentials are brokered on demand; GitHub events arrive by webhook with polling as fallback |
+| [0028](0028-provider-notices-and-acknowledgement.md) | Provider notices with a recorded acknowledgement; oh-my-pi subscription logins at the member's own risk |
 
 ## Template
 
