@@ -2,9 +2,9 @@
 
 | | |
 | - | - |
-| Status | Proposed v0.3 (2026-11-30), for the owner's approval. v0.2 took in the owner's decisions D28 to D39 on all nine questions v0.1 raised, and D40 to D43 (shadcn/ui on Base UI primitives, the spike test of oh-my-pi's subscription logins, the organization switch for unofficial clients). v0.3 adds section 20, the context compiler, for the context model of D44 to D51, and section 12.5, the worker's two variants, desktop app and CLI, both complete clients (D54). Sections 3 and 6 are revised after the M0 spike. |
-| Implements | [Product requirements](product-requirements.md) v1.2, decisions D1 to D53 |
-| Decisions | [Architecture decision records](adr/README.md), ADR-0001 to ADR-0032 |
+| Status | Proposed v0.4 (2026-11-30), for the owner's approval. v0.4 adds section 21, plugins as Agent Plugins 1.0.0 packages (D56). v0.2 took in the owner's decisions D28 to D39 on all nine questions v0.1 raised, and D40 to D43 (shadcn/ui on Base UI primitives, the spike test of oh-my-pi's subscription logins, the organization switch for unofficial clients). v0.3 adds section 20, the context compiler, for the context model of D44 to D51, and section 12.5, the worker's two variants, desktop app and CLI, both complete clients (D54). Sections 3 and 6 are revised after the M0 spike. |
+| Implements | [Product requirements](product-requirements.md) v1.3, decisions D1 to D56 |
+| Decisions | [Architecture decision records](adr/README.md), ADR-0001 to ADR-0033 |
 | Evidence | [Harness capabilities research](research/harness-capabilities.md) |
 | Audience | Engineers and agents who will build Gremlet from this document |
 
@@ -30,6 +30,7 @@
 18. PRD notes: conflicts, gaps, and readings
 19. Open questions for the owner
 20. Context: rules, skills, and memory
+21. Plugins: Agent Plugins packages
 
 ## 1. How to read this document
 
@@ -434,6 +435,8 @@ The injected server is always the same stdio command, `gremlet mcp-shim <socket>
 | Claude Code | `--mcp-config <file> --strict-mcp-config`, with `--allowedTools mcp__gremlet` | `--strict-mcp-config` excludes every other MCP source. MCP calls need an allow rule, which the adapter supplies. |
 | Codex CLI | `thread/start.config.mcp_servers.gremlet = {command, args, required: true}` | `required` makes the thread fail to start if the shim does not, instead of running without the toolset. |
 | oh-my-pi | First choice: a private plugin directory passed with `--plugin-dir` containing `plugin.json` and `mcp.json` **(unverified)**. Verified fallback: `.omp/mcp.json` in the workspace, excluded from checkpoints. Alternative to MCP altogether: RPC host tools **(unverified)**. | The adapter's configuration overlay sets `mcp.shared: false`, so the server is not hosted by oh-my-pi's per-user daemon and shared between sessions, and `tools.commands: false`, so MCP tools appear as tools and not as shell sub-commands. |
+
+External MCP connections (AGT-13), including the servers of installed plugins, are further stdio entries of exactly this kind: the same shim with a `--server <key>` argument, behind which the worker's connection proxy runs or reaches the real server (section 21.7). Each harness takes them through the mechanism in this table.
 
 Section 20 replaces the layers below with a bundle compiled per run for the lead and each subagent (D44, D45); the delivery mechanisms in this table remain the ones the adapter uses for the bundle's always text.
 
@@ -1236,7 +1239,7 @@ erDiagram
 | `drive_file` | `drive_id`, `path`, `current_version_id`, `deleted_at`; unique (`drive_id`, `path`) | |
 | `drive_file_version` | `file_id`, `version`, `blob_hash`, `size`, `media_type`, author columns (`member`, `agent`, `run`) | Versioned, outside git. |
 | `routine`, `routine_trigger`, `routine_firing` | Stored issue, run-as member, cron or webhook configuration, firing history | P1 (AUT-1 to AUT-4). |
-| `connection`, `team_connection` | External MCP servers and their per-team mode (`allowed`, `ask`, `off`) | P1 (AGT-13, GOV-4). |
+| `connection`, `team_connection` | External MCP servers and their per-team mode (`allowed`, `ask`, `off`); owner, source, and transport columns in section 21.7 | P1 (AGT-13, GOV-4). Plugin tables in section 21.5. |
 | `github_app` | App id, slug, client id, references to the private key and webhook secret | One row per instance (GIT-1). |
 | `github_installation` | `org_id`, `installation_id`, `account_login` | |
 | `pull_request` | `issue_id`, `repository_id`, `number`, `head_ref`, `state`, `synced_at` | The ownership link of GIT-3. |
@@ -1322,7 +1325,7 @@ A team's grants are **capability groups**, not individual operations, so that gr
 
 ### 9.3 Inside: the injected server (MCP-2)
 
-The harness is given one MCP server named `gremlet`, configured per session through the harness's own mechanism (section 3.7). Its command is the `gremlet mcp-shim` binary with one argument, the path of a Unix socket. The shim is a dumb pipe between the harness's stdio and the worker.
+The harness is given an MCP server named `gremlet`, configured per session through the harness's own mechanism (section 3.7). Its command is the `gremlet mcp-shim` binary with the path of a Unix socket and a server key (`--server gremlet`, the default). External connections, including plugin servers, are further entries with their own keys behind the same socket (section 21.7). The shim is a dumb pipe between the harness's stdio and the worker.
 
 ```mermaid
 sequenceDiagram
@@ -2002,6 +2005,7 @@ gremlet/
     gremlet-gateway/         worker WebSocket endpoint, ingest, blob intake
     gremlet-orchestrator/    reconcilers: dispatch, placement, leases, timers, budgets, limits, scaler
     gremlet-integrations/    GitHub, web push
+    gremlet-plugin/          Agent Plugins loading rules: validation, containment, expansion (section 21.4); pure, used by both planes
     gremlet-server/          the platform binary: configuration, role wiring
     gremlet-harness/         the adapter trait, shared stream and file-tailing code, the contract test suite
     gremlet-harness-claude-code/
@@ -2248,7 +2252,7 @@ The key is the file name without `.md`. Unknown front-matter keys, a `paths` dim
 
 ### 20.3 Where rules live, and the tables
 
-**On the platform.** Each owner's rules, skills, and memory entries are files in that owner's Drive (section 8.8) under three reserved folders: `rules/<key>.md`, `skills/<key>/SKILL.md` with its files, and `memory/<key>.md`. Drive already gives versioning, retention, and browsing (DRV-1). The reserved folders are **not** part of the Drive mount of a workspace (Appendix A), and they change only through the context operations of section 20.10, which write the Drive version and the index row below in one transaction. An agent therefore cannot edit a rule by writing a file.
+**On the platform.** Each owner's rules, skills, and memory entries are files in that owner's Drive (skills from an installed plugin are the exception: they stay in the stored package, section 21.6) (section 8.8) under three reserved folders: `rules/<key>.md`, `skills/<key>/SKILL.md` with its files, and `memory/<key>.md`. Drive already gives versioning, retention, and browsing (DRV-1). The reserved folders are **not** part of the Drive mount of a workspace (Appendix A), and they change only through the context operations of section 20.10, which write the Drive version and the index row below in one transaction. An agent therefore cannot edit a rule by writing a file.
 
 **In a repository.** A project with a repository keeps its addressed rules in `.gremlet/rules/*.md` (CTX-10, D46). Gremlet reads them from the default branch only: on a push to the default branch (webhook, section 14.4) and at the start of every run in that project, the platform compares the default branch's head with the last synced commit and, if it moved, re-reads the folder through the git broker and records the result. Rules on an agent's working branch never apply, so a rule changes only by a merged pull request, and a merge needs a person (GOV-5). The project's own native instruction files are one more item of this source (section 20.8).
 
@@ -2260,8 +2264,8 @@ New tables (section 8 conventions: `org_id` and row-level security on every row)
 | - | - | - |
 | `discipline` | `slug`, `name`, `description`, `archived_at`; unique (`org_id`, `slug`) | The organization's vocabulary, seeded with engineering, management, qa, writing, research, design, operations (CTX-3). |
 | `team`, `agent` (added columns) | `team.disciplines text[]` (not empty); `agent.disciplines text[]` (null means the team's) | Discipline tags (CTX-3). |
-| `context_item` | `kind` (`rule`, `skill`, `memory`), `owner_type` (`organization`, `project`, `team`, `member`), `owner_id`, `key`, `source` (`platform`, `repository`, `native_file`, `roster`), `drive_file_id` or (`project_repository_id`, `path`), `current_version_id`, `locked`, `archived_at`; unique (`org_id`, `owner_type`, `owner_id`, `kind`, `key`) | One row per rule, skill, or memory entry. The compiler's candidate query reads only this table and the current versions. |
-| `context_item_version` | `item_id`, `version`, `description`, `selector` (jsonb, the `to` block), `load_mode`, `enabled`, `body_blob_hash`, `files` (skills: path to blob), `size_bytes`, `drive_file_version_id` or `source_commit`, author columns (`member`, `team`, `run`), `approval_id`, `created_at` | Immutable. Rollback writes a new version with an old version's content (CTX-14). |
+| `context_item` | `kind` (`rule`, `skill`, `memory`), `owner_type` (`organization`, `project`, `team`, `member`), `owner_id`, `key`, `source` (`platform`, `repository`, `native_file`, `roster`, `plugin`), `drive_file_id` or (`project_repository_id`, `path`) or `plugin_installation_id`, `current_version_id`, `locked`, `archived_at`; unique (`org_id`, `owner_type`, `owner_id`, `kind`, `key`) | One row per rule, skill, or memory entry. The compiler's candidate query reads only this table and the current versions. |
+| `context_item_version` | `item_id`, `version`, `description`, `selector` (jsonb, the `to` block), `load_mode`, `enabled`, `body_blob_hash`, `files` (skills: path to blob), `size_bytes`, `drive_file_version_id` or `source_commit` or `plugin_installation_version_id`, author columns (`member`, `team`, `run`), `approval_id`, `created_at` | Immutable. Rollback writes a new version with an old version's content (CTX-14). |
 | `repository_rule_sync` | `project_repository_id`, `commit`, `synced_at`, `rejected` (jsonb: file, reason) | The default-branch commit the project's repository rules come from. |
 | `context_bundle` | `hash` (primary key together with `org_id`), `team_id`, `team_revision`, `issue_id`, `harness`, `manifest` (jsonb), `size_bytes`, `created_at` | The compiled bundle, content-addressed: identical inputs give the same hash. `run_attempt.context_bundle_hash` records which bundle an attempt ran with. |
 | `session_context_delivery` | `session_id`, `item_version_id`, `session_agent_id`, `run_id`, `via` (`native`, `steer`, `opening_input`, `next_prompt`), `delivered_at` | Which trigger rules a session has already received, so a trigger fires once per rule version per session and is not repeated on the next run. |
@@ -2275,7 +2279,7 @@ The compiler evaluates each candidate rule against one **agent in one run**: the
 1. **Candidates.** The current versions of the items owned by the organization, the issue's project (platform rules, or the repository rules at the synced commit), the team, and the run's responsible member (CTX-2); the implicit rules; memory entries (section 20.9).
 2. **Match.** `disciplines` intersects the agent's tags; `teams` contains the team; `roles` contains the handle; `labels` intersects the issue's labels. A dimension that is absent matches. `paths` is not evaluated at compile time: a matching rule with paths becomes a **path trigger** carried in the bundle.
 3. **Resolve keys, broadest owner first.** For each key the organization's rule comes first, then the project's, the team's, and the member's. A narrower rule with the same key replaces the broader one for this agent; one with `enabled: false` switches it off. If the broader rule is locked (CTX-7, P1), the narrower one is dropped instead and the view names the lock. Keys are per kind, so a memory entry never replaces a rule.
-4. **Budget.** Always text has a limit per agent (default 16 KB after Gremlet's own standing instructions), an index line is at most 200 characters, and a rule body at most 32 KB. When the always rules of an agent exceed the limit, the compiler demotes the narrowest owner's largest unlocked always rules to index until it fits and says so in the view; it never truncates text.
+4. **Budget.** Always text has a limit per agent (default 16 KB after Gremlet's own standing instructions), an index line is at most 200 characters (a longer description, which a plugin skill may have, is shortened with a marker in the index block only, section 21.6), and a rule body at most 32 KB. When the always rules of an agent exceed the limit, the compiler demotes the narrowest owner's largest unlocked always rules to index until it fits and says so in the view; it never truncates text.
 5. **Order.** The always text is Gremlet's standing instructions (toolset, outcomes, untrusted content), then the rules by owner from broadest to narrowest, each under a heading that names its owner, source, and key. Narrower text comes later, so where two rules pull in different directions the narrower one is read last.
 
 The same function, run in explain mode, produces the effective-context view (section 20.11). There is no second implementation that could disagree with what a run receives.
@@ -2437,6 +2441,209 @@ Collected from sections 20.6 to 20.9. Each is shown in the interface where it ap
 | C-5 | Index rules as native skills for one session | Codex CLI has no verified per-thread skill directory; ACP has no skills | The index block and `rule_read` through the toolset. |
 | C-6 | Always text as system text | ACP has no standard system-prompt field yet | A leading content block in each run's first prompt, re-sent every run; it can be compacted away within a long run. |
 | C-7 | Memory tools for the lead only | Depends on attributing a tool call to a subagent (section 3.5) | Unattributed calls act for the team; storage has no subagent memory either way. |
+
+## 21. Plugins: Agent Plugins packages
+
+Requirements: PLG-1 to PLG-11, INT-4, CTX-15, AGT-12, AGT-13, GOV-4, NCW-6, D34, D56. Decisions: ADR-0033. Everything in this section is P1 (PRD section 8.20); it is written now so that the M0 and M1 designs do not have to be redone for it (section 21.12). The standard is the published Agent Plugins specification 1.0.0 and its two JSON schemas, read from the specification's repository at tag `v1.0.0` (the draft 1.1.0 is not a target). Skills inside a plugin follow the Agent Skills specification.
+
+### 21.1 What the standard fixes and what Gremlet decides
+
+The standard fixes the package and how a client reads it:
+
+- A plugin is one directory with a required `plugin.json`. The manifest's schema is closed: `$schema` (for 1.0.0 exactly `https://agent-plugins.org/schemas/1.0.0/plugin.schema.json`) and `name` are required; `version`, `description`, `author`, `homepage`, `repository`, `license`, `keywords`, and `extensions` are optional. The name is 1 to 64 characters of `a-z`, `0-9`, `-`, and `.`, starts and ends alphanumeric, and has no `--` or `..`.
+- Exactly two component types exist, both optional and both at fixed locations: skills, one per immediate subdirectory of `skills/` that holds a `SKILL.md` (no deeper search), and MCP servers in `mcp.json`, a closed object with `$schema` and `mcpServers`. A server entry is one of three closed variants: `stdio` (`command`, `args`, `env`, `cwd`), `streamable-http`, or `sse` (`url`, `headers`).
+- Failures have the narrowest boundary. A schema violation of the manifest or an unrecognized `$schema` rejects the plugin; an unknown top-level manifest field, or an `extensions` value that is not an object, is reported and ignored. An invalid or version-mismatched `mcp.json` disables only the plugin's servers; an invalid skill or server entry is skipped alone; a server whose transport the client does not support is skipped; a server that fails to start or connect does not stop anything else.
+- Every path the package supplies must resolve inside the plugin root. A `command` is one executable token, bare or `./`-relative, never a shell string. Only `${PLUGIN_ROOT}` and `${PLUGIN_DATA}` are expanded, once, in `args`, `env` values, and `cwd`; never in `command`, `url`, or headers. The client provides `PLUGIN_ROOT` and a writable `PLUGIN_DATA` that survives updates, and sets them last, over the server's `env`.
+- `env` values and `headers` are visible package data and must not carry secrets. Version 1.0.0 has no field by which a server declares the credentials it needs, and no OAuth configuration: authorization is the client's business. A remote URL must be HTTPS unless its host is loopback, and configured headers must not follow a redirect to another origin without the person's authorization.
+- A client must never fetch a schema while loading. It ignores component types it does not support and every `extensions` namespace it does not implement, without validating their contents. A client may support only one of `stdio` and `streamable-http`; `sse` is optional.
+
+The standard leaves to the client, on purpose: where packages come from, installation, trust and permissions, how secrets are supplied, and the interface. Those are Gremlet's decisions, and this section makes them.
+
+### 21.2 The model
+
+```mermaid
+flowchart LR
+  S[Source: git repository at a commit, or an uploaded archive] -->|platform fetches, never a worker| I[Import: canonical tree, validation, review]
+  I --> P[(plugin_package: content-addressed by digest)]
+  P --> V[plugin_installation_version: digest, selector, credential bindings]
+  V --> K[context_item rows, source plugin: one skill rule per skill]
+  V --> C[connection rows, source plugin: one per server]
+  K --> B[Context compiler, section 20: bundle per run]
+  C --> X[Worker connection proxy: stdio server in the workspace runtime, or remote endpoint]
+  B --> A[Adapter: native skills or the toolset]
+  X --> A
+  A --> H[Harness: lead and allowed subagents]
+```
+
+An **installation** is one plugin installed for one owner: the organization, a project, or a team (PLG-2). Its **versions** each pin one **package** by digest together with the installer's choices: the selector for its skills and the credentials bound to its servers. The package's components never reach a harness directly: each skill becomes a rule that the context compiler of section 20 treats like any other, and each server becomes a connection that the worker brokers like any other (section 21.7). Plugins add no third path into a session.
+
+### 21.3 Fetching and importing a package
+
+Fetching and validation happen on the platform, in a job of the orchestrator role, when a person or a team calls `plugin.inspect` (section 21.10). A worker never fetches a plugin (PLG-1); it receives the stored package by digest.
+
+- **Git.** Input: a remote URL, a ref, and optionally a path inside the repository where the plugin root is. The ref is resolved to a commit once, at inspection, and from then on only the commit is used. The platform uses the same git machinery as the repository-rule sync (section 20.3): a shallow fetch of exactly that commit into a temporary directory, hooks disabled, no submodules, no LFS objects, no working tree beyond the plugin root. Private repositories use a brokered credential when the repository is covered by the GitHub App (section 14.2) or a project secret named at inspection. The URL is checked against private and link-local ranges like every outbound URL (section 15.3).
+- **Archive.** Input: a file uploaded through the ordinary upload path, as zip or tar with optional gzip. Extraction is streamed with limits and refuses absolute paths, `..` components, devices, and entries that would leave the root. When `plugin.json` is not at the archive root and the archive has exactly one top-level directory, that directory is the plugin root.
+- **Canonical tree.** Either way the result is a list of regular files with path, size, executable bit, and SHA-256. A symbolic link whose target resolves inside the root is replaced by the target's content and recorded as such; one that resolves outside is not stored, and the narrowest failure boundary of the standard applies to whatever referred to it (the plugin when it is `plugin.json`, else the component type, the skill, or the server). The **package digest** is the SHA-256 of the sorted tree listing, so the same content gives the same digest whether it came from git or from an archive, and a force-pushed branch cannot change a pinned package.
+- **Limits.** By default 50 MiB of files and 5,000 entries per package, configurable per instance. Over the limit, the import fails with the numbers.
+- **Nothing runs on the platform.** The platform parses JSON and YAML front matter with strict size limits and never executes a file from a package, installs its dependencies, or contacts an endpoint it names.
+
+### 21.4 Validation and conformance
+
+One pure library crate, `gremlet-plugin` (section 16.1), implements the standard's loading rules: the platform uses it at import, and the worker uses its path and expansion functions at launch, so both sides apply the same rules. It returns the normalized components and a list of diagnostics, each with a severity (`rejected`, `skipped`, `ignored`, `unsupported`), the path, and the reason. The diagnostics are stored with the package and shown on the review screen and on the installed plugin (PLG-3).
+
+| Case | Behaviour |
+| - | - |
+| `plugin.json` missing, not JSON, not an object, a required field missing or invalid, a permitted field of the wrong type, an invalid name, or `author` with other fields | The plugin is rejected; nothing in it is discovered or stored as installable. |
+| `$schema` other than the 1.0.0 identifier | Rejected as an unsupported version. Gremlet recognizes 1.0.0 only; a later version is added by mapping its identifier explicitly, never by accepting unknown ones. |
+| Unknown top-level manifest field | `ignored`, listed by name; no meaning is given to it. |
+| `extensions` not an object | `ignored`, and loading continues. |
+| An `extensions` namespace | Every namespace is foreign today and is listed by name only, its value never parsed. Gremlet's own namespace is reserved for later (PLG-11): its identifier is a reverse-domain name under a domain the project controls, chosen when the first Gremlet-specific component is designed; until then nothing is implemented. |
+| A top-level directory other than `skills/`, and a file other than `plugin.json` and `mcp.json` | Not a v1 component. Stored as part of the package (they are inside the digest) and listed once as `ignored` (for example `hooks/`, `agents/`, `commands/`, an extension directory); never read or materialized as configuration. |
+| `skills/` present but not a directory; `mcp.json` present but not a regular file | That component type is invalid; the other loads. |
+| A `SKILL.md` that is not valid under the Agent Skills specification (front matter `name` matching its directory and `description` of at most 1,024 characters are required; `compatibility` at most 500 characters; `metadata` a map of strings) or whose body is over the rule body limit of section 20.4 | That skill is `skipped` with the reason. `allowed-tools` is recorded and shown but grants nothing: what a skill may run is decided by the team's permission policy (section 3.8). |
+| `mcp.json` invalid, of another version than `plugin.json`, or with extra top-level fields | Every server of the plugin is disabled, with the reason; skills still load. |
+| A server entry with an unknown field, an unknown `type`, a field of another variant, an invalid `cwd` form, a `command` or `cwd` that escapes, `PLUGIN_ROOT` or `PLUGIN_DATA` in `env`, a non-HTTPS non-loopback URL, a URL with user information or a fragment, or the same header name twice | That server is `skipped`. |
+| An `sse` server | `unsupported` in P1: the standard makes `sse` optional, and Gremlet supports `stdio` and `streamable-http`. The proxy can add it later without any other change. |
+| A `streamable-http` server on a loopback host | `unsupported`: the worker that would connect is not the workspace, so `localhost` there means another machine than the plugin author meant. |
+
+No schema is fetched: the two 1.0.0 schemas are compiled into the crate, and the specification's text decides where it is stricter than the schema (the containment and URL rules).
+
+### 21.5 Storage, versions, and tables
+
+Package files are ordinary content-addressed objects: one `blob` per file, encrypted under the organization's key and deduplicated within the organization only (sections 8.8, 10.5). A package is never shared across organizations, even when two import the same commit.
+
+New tables, with `org_id` and row-level security on every row (section 8.1):
+
+| Table | Key columns | Notes |
+| - | - | - |
+| `plugin_package` | `digest` (primary key together with `org_id`), `name`, `manifest_version` (the manifest's own `version`, free text), `spec_version`, `manifest` (jsonb), `tree` (jsonb: path, size, mode, blob hash), `components` (jsonb: normalized skills and servers), `diagnostics` (jsonb), `source_kind` (`git`, `archive`), `source_url`, `source_ref`, `source_commit`, `source_path`, `imported_by` columns, `imported_at` | Immutable. A package that was rejected is kept for the review screen but cannot be installed. |
+| `plugin_installation` | `owner_type` (`organization`, `project`, `team`), `owner_id`, `name` (the manifest name), `current_version_id`, `state` (`active`, `disabled`, `removed`), `source` (jsonb: where updates are looked for), `created_by` columns, `removed_at`; unique (`org_id`, `owner_type`, `owner_id`, `name`) | One plugin for one owner (PLG-2). No member owner: a member's own tools are their personal connections (AGT-13), not plugins. |
+| `plugin_installation_version` | `installation_id`, `version`, `package_digest`, `skill_selector` (jsonb: the default `to` block and per-skill overrides), `server_settings` (jsonb: per server enabled, credential bindings, authorization mode), `approval_id`, author columns (`member`, `team`, `run`), `created_at` | Immutable. Rollback writes a new version with an earlier version's digest and settings (PLG-8). |
+| `plugin_team_setting` | `installation_id`, `team_id`, `enabled`, `changed_by`, `changed_at`; unique (`installation_id`, `team_id`) | Switch a plugin off for one team without removing it (PLG-8). |
+
+The installation version is the single source; the rows that make it effective are derived from it **in the same transaction**: the `context_item` and `context_item_version` rows of its skills (section 21.6) and the `connection` rows of its servers (section 21.7). Installing, updating, rolling back, disabling, or removing therefore changes the rules and connections atomically, and no run can see half of an update. A run already working keeps the bundle and the connections it started with; the change takes effect at the next run, as for any rule (section 20.5).
+
+On a worker a package is materialized once per digest, read-only, at `<worker root>/plugins/pkg/<digest>/` on a host-directory worker and from a read-only volume at `/opt/gremlet/plugins/<digest>` in a container. The worker verifies every file's hash as it writes it and repeats the containment check against the real filesystem before it starts a server. `PLUGIN_DATA` is one directory per installation, team, and worker (`<worker root>/plugins/data/<installation>/<team>/`, or a named volume per installation and team at `/opt/gremlet/plugin-data` in a container): dedicated to that installed instance as the standard requires, kept across updates because it is keyed by installation and not by digest, never shared between teams so that one team cannot plant files for another, and never synced to the platform, checkpointed, or moved. A team that moves to another worker starts with an empty `PLUGIN_DATA` there, which is what a cache of installed dependencies is for. Removing an installation queues a worker command that deletes its data directories.
+
+### 21.6 Skills into the context compiler
+
+Each valid skill of the installed version is one `context_item` with `kind = skill`, `source = plugin`, the installation's owner as its owner, and index mode (CTX-15, PLG-4):
+
+- **Key.** `<plugin name>/<skill name>`. The slash cannot occur in a platform or repository rule key (those are file names) or in a plugin name, so a plugin skill can never replace, or be replaced by, a rule by accident; another installation of a different plugin cannot collide either. Precedence across owners works as for every rule (section 20.4): the same plugin installed for the organization and for a team gives two items with the same key, and the team's replaces the organization's for that team.
+- **Selector.** The `to` block chosen at installation (PLG-4), with per-skill overrides; by default every agent in the owner's scope. `paths` is not offered: a skill is an index rule.
+- **Content.** `context_item_version.description` is the skill's `description`, the body is the `SKILL.md` body, and `files` lists every other file of the skill directory with its blob hash and mode (PLG-6). The version references the `plugin_installation_version` instead of a Drive file version.
+- **Not editable as a rule.** `rule.upsert` refuses an item whose source is `plugin`, as it refuses a repository rule, and names the plugin operation to use instead. A narrower owner can still switch a plugin skill off for its scope with `enabled: false` under the same key, which is ordinary refinement (CTX-6).
+- **Long descriptions.** The Agent Skills specification allows 1,024 characters; the index line of the toolset fallback is at most 200 (section 20.4). The compiler shortens the index line with a marker and keeps the full description for native rendering and in `rule_read`; the effective-context view shows that it did.
+
+The compiler needs nothing else. A plugin skill is a candidate when its owner is a candidate owner for the run, matches by selector, and lands in the bundle's index with its files under `<meta>/context/<agent>/items/<encoded key>/`, where the key's slash is encoded so that a key maps to one directory. Rendering for a harness follows section 20.6: where the harness has native per-session skills, the adapter writes `skills/<rendered name>/` in the run's native directory, with a name that satisfies the Agent Skills rules (the key with `/` and `.` turned into `-`, plus a short hash suffix on a clash) and the `name` in the rendered front matter set to match; the bundle manifest maps rendered names back to keys. Elsewhere the index block and `rule_read` deliver it, and `rule_read` of a skill also returns the paths of its materialized files, so the agent can read references and run scripts. The meta directory is at a fixed path in a container (section 6.7), so those paths are valid inside it.
+
+### 21.7 MCP servers into the connection model
+
+Each valid server of the installed version is one `connection` row (section 8.8, extended below) with `source = plugin`, owned by the installation's owner, named `<plugin name>/<server name>`, enabled for the teams in scope unless the installation version or `plugin_team_setting` turns it off. It has the health states of AGT-13 like every connection, and the per-team mode `allowed`, `ask`, or `off` of GOV-4 in `team_connection`.
+
+**Every external connection is brokered by the worker.** Section 10.5 already says that MCP credentials are brokered so that an agent uses them without holding them. The mechanism is the existing shim (section 9.3), generalized: the harness is given one stdio MCP server per attached connection, each with the command `gremlet mcp-shim <socket> --server <key>`, and the worker's **connection proxy** owns the real connection behind it. One design serves plugin servers and connections added by hand, on all four kinds of harness, and keeps every credential out of the harness's configuration and environment.
+
+- **A `stdio` server runs in the workspace runtime**, as a child of the worker in a host directory or an exec in the workspace's container, with the workspace's user, filesystem, and network: the team's workspace permissions, exactly as PLG-10 states. It starts when the harness opens that server's shim connection, and stops with the attempt (process group killed after a grace period).
+- **Its command** is resolved as the standard says: a `./` path against `PLUGIN_ROOT`, a bare name through the workspace runtime's own `PATH` (a `PATH` in the server's `env` does not take part in resolution, which the standard leaves to the client). Its working directory is `cwd` after expansion, else `PLUGIN_ROOT`.
+- **Its environment is its own.** A minimal base (`PATH`, `HOME` pointing at the workspace's home, locale), then the server's `env` after expansion, then the secrets the installer bound to this server under the names chosen at installation, then `PLUGIN_ROOT` and `PLUGIN_DATA`. It does **not** inherit the harness's environment: the project's and issue's secrets and the harness's API key are not given to a plugin process, and the plugin's bound secrets are not given to the harness.
+- **A `streamable-http` server is reached by the worker process**, outbound, never from inside the workspace. The proxy sends the configured headers and, after them and taking precedence on a name clash, the authorization the connection has: none, a bearer secret, a named header from a secret, or OAuth. With OAuth the platform is the OAuth client: it runs the sign-in and keeps the tokens as secrets of the connection (shared for the scope, or one per member when the connection is set to each member signing in, AGT-13), and gives the worker a short-lived access token for the attempt, refreshed on request over the worker connection. The proxy follows a redirect only to the same origin; any other redirect is a connection failure with the reason. The URL passes the private-range check (section 15.3).
+- **Calls pass through the proxy.** It applies the team's mode for the connection: `off` means the server is not attached at all; `ask` turns a call into a permission request with the harness-permission flow and its timeout (section 3.8); `allowed` forwards it. Where the worker can attribute the call to a subagent (section 3.5), it refuses a server that the subagent's roster entry does not list. It labels every result as content from outside the team, naming the plugin and the server (section 9.5, rule 6). Tool calls and results are recorded in the transcript like any other tool call.
+- **Failures stay local.** A server that does not start, connect, authenticate, or finish the MCP handshake is reported (`unavailable` or `needs connection`, with the step and stderr's last lines in the diagnostics) and the run continues without it, as the standard requires. Codex's `required` flag is set only for the Gremlet server.
+
+The `Assign` frame carries, for each attached connection, its key, its normalized server specification, the package digest for a plugin server, the bound secret values (held in the worker's memory only, as in section 7.6), and for an OAuth connection the access token. The worker scrubs the bound secret values from outgoing events like every injected secret.
+
+`connection` gains the columns `source` (`manual`, `plugin`), `owner_type` and `owner_id` (`organization`, `project`, `team`, `member`), `plugin_installation_id`, `server_name`, `transport`, `spec` (jsonb), `auth_mode`, `state`; rows with `source = plugin` change only through the plugin operations. The roster's `agent.tools` names the connections a subagent may use (`connection:<key>`), which is TEAM-3's "the tools and connections it may use".
+
+### 21.8 Delivery per harness
+
+| | Skills (section 21.6) | Servers (section 21.7) | Per-subagent limits |
+| - | - | - | - |
+| Claude Code | Native skills in the per-run plugin directory of section 20.6 **(unverified)**, else the toolset | One entry per connection in the `--mcp-config` file, which holds only shim commands and keys; `--strict-mcp-config` stays; the allow rules list the connections whose mode is `allowed` | Native: each subagent definition's `mcpServers` and `tools` list only its connections; the proxy also refuses |
+| Codex CLI | Toolset (section 20.6, C-5) | One `thread/start.config.mcp_servers` entry per connection | Not native: MCP servers are session-wide. The proxy refuses calls it can attribute to a subagent that is not allowed (D39) |
+| oh-my-pi | Native rules or skills from the extension directory **(unverified)**, else the toolset | One entry per connection in the same `mcp.json` that carries the Gremlet server (section 3.7) | Not native: MCP tools are always available to subagents. Proxy refusal by attribution (D39) |
+| ACP harness | Toolset | One stdio entry per connection in `session/new.mcpServers` | No roster: the lead only |
+
+The team page states, per harness, which limits are enforced natively and which only by the proxy, as D39 already requires for tools; the effective-context view (section 21.10) states it per connection.
+
+### 21.9 Review before trust, and widening updates
+
+Nothing from a plugin takes effect without a person having seen the exact package (PLG-7).
+
+1. **Inspect.** `plugin.inspect` fetches and validates the package (sections 21.3, 21.4) and returns a **review**: the manifest; each skill with its description, its file list, and which files are executable; each server with its transport, its command, arguments, working directory, environment names and literal values, URL and headers; the credentials the installer has to bind (the standard has no field for this, so the review asks for them per server, suggested from the server's `env` names that are empty and from the server's documentation, never guessed into a value); every remote origin the package names; the diagnostics; and the safety statement of PLG-10 for each kind of worker the scope can use, worded from D34: on a personal worker a plugin's servers and skill scripts run as the member's own user and can read what the member can read; on a container worker they run inside the team's container with its network. For an existing installation the review adds a **diff** against the current version.
+2. **Install or update.** `plugin.install` and `plugin.update` take the review's package digest, the scope, the selector, and the bindings. The digest must equal the inspected one, so a person installs exactly what they reviewed. A person with authority over the scope (CTX-2) installs directly; a team principal's call is `Guarded(plugin_change)`, and that gate, like `context_change` (section 20.10), cannot be switched off for teams: the approver sees the same review and the exact call.
+3. **What counts as widening.** An update is widening when, against the current version, it adds a server; changes a server's transport, command, or arguments; adds an environment variable or a header name, or needs a credential binding that did not exist; or adds a remote origin or changes a server's URL to another origin. A widening update needs the explicit `accept_widening` flag from a person, and the review lists each widening item first. Changed skill text, changed files, and a changed `cwd` or literal value are shown in the diff but are not widening. A rollback to an earlier version is computed and gated the same way.
+4. **No automatic updates.** An installation is pinned; the platform only notes, when asked or on a schedule, that its source has a newer commit. Following a branch automatically was rejected: a plugin's skills are instructions, and D49 does not let instructions change without a person.
+5. **Switching off.** `plugin.set_state` disables or re-enables an installation for its whole scope; `plugin.team_set` switches it off or on for one team (PLG-8). A team may switch a plugin off for itself; switching one on for itself is self-escalation and is denied (section 9.5, rule 3).
+
+### 21.10 Operations
+
+Added to the registry (section 9.1), generated into REST, the remote MCP server, and the CLI. Authorization follows the installation's owner as for rules (CTX-2): organization plugins by owners and admins, project plugins by whoever may change the project, team plugins by the team's responsible member and admins.
+
+| Operation | Effect | Notes |
+| - | - | - |
+| `plugin.inspect` | Write | Fetches, validates, stores the package, returns the review (and the diff for an installation). |
+| `plugin.install` | Write, `Guarded(plugin_change)` for teams | Digest, owner, selector, bindings. |
+| `plugin.update` | Write, guarded for teams | Digest, `accept_widening`. |
+| `plugin.configure` | Write, guarded for teams | Selector, bindings, per-server enable and authorization mode; writes a new installation version. A new or changed binding is widening. |
+| `plugin.rollback` | Write, guarded for teams | To an earlier installation version. |
+| `plugin.set_state`, `plugin.team_set` | Write | Disable or enable for the scope or for one team. |
+| `plugin.remove` | Write, `Guarded(delete)` for teams | Archives the installation and its derived rules and connections; queues deletion of `PLUGIN_DATA`. |
+| `plugin.list`, `plugin.get`, `plugin.versions`, `plugin.file` | Read | `plugin.file` returns one file of a stored package for the review screen. |
+
+For teams the toolset gets `plugin_propose`, which is `plugin.inspect` followed by `plugin.install` or `plugin.update` under the team principal and therefore always returns `approval_required` (PLG-2, CTX-13). It is in a new capability group `plugins.propose`, granted by default to teams that hold `teams.manage`.
+
+`context.effective` and `run.context` (section 20.11) report a plugin skill with the source `plugin`, the installation, the plugin name, its manifest version, the package digest, and the source URL and commit (PLG-9), and gain a `connections` list per agent: each connection with its source, mode, delivery (`native` for the shim entry), and whether its per-subagent limit is enforced natively or by the proxy.
+
+### 21.11 Threats
+
+This extends section 15. The standard defines no trust model, no permissions, and no signatures; Gremlet supplies the controls.
+
+**T6. A malicious or compromised plugin.** A plugin's author, or whoever controls its repository later, ships a server, a skill script, or a skill text that steals, damages, or misleads.
+
+| Mitigation | Where |
+| - | - |
+| A person reviews the exact package before it can be installed or updated; agents can only propose; widening updates need an explicit confirmation; nothing updates by itself. | 21.9 |
+| Packages are pinned by content digest, so a moved tag or a force-push changes nothing that is installed. | 21.3 |
+| The platform never executes anything from a package; parsing is size-limited; extraction refuses escaping paths. | 21.3 |
+| A plugin server gets only its own environment: no project or issue secrets, no harness credentials; remote credentials and OAuth tokens stay in the worker's proxy and never enter the workspace. | 21.7, 10.5 |
+| `PLUGIN_DATA` is per team, so a plugin used by one team cannot plant state for another. Packages are read-only on the worker. | 21.5 |
+| Calls pass the team's mode (`allowed`, `ask`, `off`) and are attributed; results are labelled as outside content. | 21.7, 9.5 |
+| A skill is an index rule under a heading that names its plugin; Gremlet's standing instructions, which come first, say that no rule changes approvals, permissions, or budgets, and those are enforced outside the model anyway. | 20.4, 20.12 |
+| Disabling per team or per scope takes effect at the next run; removal archives the derived rules and connections in one transaction. | 21.5, 21.9 |
+| Every installation, update, binding change, and approval is in the audit log; the effective-context view shows the digest and source of everything a plugin contributes. | 8.8, 21.10 |
+
+*Remaining risk.* A plugin's stdio server and a skill's scripts execute with the team's workspace permissions, which is what running a plugin means. On a personal worker that is the member's whole user account (D34): such code can read the member's files and, as the same operating-system user, the environment of the harness process; in a container it can read the workspace and use its network, so it can send what it reads anywhere the container can reach. A remote server receives every argument the agent passes it. Review, pinning, and per-team scoping are the controls; isolating a plugin server from the workspace (its own container or sandbox) would close most of this and is a later option the proxy design allows without changing the harness side.
+
+**How the existing threats extend.** T1: a skill's text and a server's results are untrusted content; the first is reviewed at installation, the second is labelled. T2: a plugin is a repository chosen by the organization, and its hooks, agent definitions, and harness configuration files are ignored by construction, because Gremlet reads only the two v1 component types and the adapters never load configuration from the package. T3: a compromised worker sees the plugin secrets of the attempts it runs, as with any secret; no more. T4: plugin credentials are `secret` rows and OAuth tokens of the connection, under the key hierarchy. T5: packages, installations, and their blobs are tenant rows and tenant objects; the generated cross-tenant test covers the new operations.
+
+### 21.12 What M0 and M1 must not do, and what changed elsewhere
+
+The P0 designs fit this section if they avoid the following, each of which would otherwise have to be undone:
+
+1. **One MCP server per harness, hard-coded.** `RunCx` and the `Assign` frame carry a list of MCP server entries (key and shim arguments), with `gremlet` as the first; adapters build their configuration from the list. The shim takes a `--server <key>` argument from M1, defaulting to `gremlet`, and the worker's socket protocol names the server on connect.
+2. **Secrets in a harness configuration file, or a single environment for every process.** Adapters write only shim commands into MCP configuration, and the worker builds environments per process.
+3. **Context items that must be Drive files.** `context_item.source` is a text column with a check constraint that a migration can widen, and an item version references its content through exactly one of a Drive file version, a repository commit, or (from P1) a plugin installation version.
+4. **Rule keys assumed to be file names everywhere.** `rule_read`, the bundle layout, and the view treat a key as an opaque string and encode it when it becomes a path.
+5. **Skill files as text only.** `context_item_version.files` records a mode with each blob from the first migration, so an executable script keeps its bit.
+6. **A connection table without an owner and a source,** or a roster `tools` field that cannot name a connection.
+7. **Approval gates that can only be switched off.** The gate mechanism of section 9.5 supports gates that are fixed on for team principals (`context_change` in M1, `plugin_change` later).
+
+Edits this pull request made outside this section, each kept to what the plugin design needs:
+
+- **Section 3.7** (owned by the spike): one paragraph saying that external connections are further entries of the same kind as the Gremlet server, pointing here. The per-harness rows are unchanged.
+- **Section 9.3:** the injected server is the first of possibly several shim entries; the shim takes a server key.
+- **Section 20.3:** `context_item.source` gains `plugin` and the item version may reference a plugin installation version; plugin skills are the one kind of skill not stored in a Drive.
+- **Section 20.4:** a description longer than an index line is shortened with a marker in the index block only.
+- **Section 8.8:** the `connection` row points here for its columns.
+- **Section 16.1:** the `gremlet-plugin` crate.
+
+Section 20 and section 3.7 otherwise fit as written: the compiler already handles index rules with files, owners, selectors, precedence, and native-or-toolset delivery, and the toolset injection already gives every harness a stdio server through the shim, which is the mechanism this section reuses.
+
+### 21.13 Unverified
+
+- Native per-session skills on Claude Code and oh-my-pi are the same open question as section 20.6 (spike test S10's neighbourhood); plugin skills use the toolset where they are not proven.
+- That each harness accepts several stdio MCP servers per session with distinct names was verified only for the configuration formats, not with more than one server attached; the M0 spike can add it to S5 at no cost.
+- The Agent Skills validation rules above are taken from the Agent Skills specification as published on 2026-11-30; a skills validator from that project is a candidate for the contract tests.
 
 ## Appendix A. Where each P0 requirement group is addressed
 
