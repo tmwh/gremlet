@@ -2,16 +2,16 @@ name: Release
 
 on:
   push:
-    tags: ['v*']
+    tags: ["v*"]
   workflow_dispatch:
   pull_request:
     paths:
-      - '.github/workflows/release.yml'
-      - 'dist-workspace.toml'
-      - 'Cargo.toml'
-      - 'Dockerfile'
-      - '.dockerignore'
-      - 'rust-toolchain.toml'
+      - ".github/workflows/release.yml"
+      - "dist-workspace.toml"
+      - "Cargo.toml"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "rust-toolchain.toml"
 
 permissions:
   contents: read
@@ -25,7 +25,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
 env:
-  DIST_VERSION: '0.34.0'
+  DIST_VERSION: "0.34.0"
 
 jobs:
   binaries:
