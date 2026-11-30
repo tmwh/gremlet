@@ -571,7 +571,7 @@ sequenceDiagram
 ```
 
 - **Pairing code.** Eight characters from an unambiguous alphabet, single use, ten minutes. The worker cannot choose its owner or pool; the member who confirms does. Confirming shows the hostname and the key fingerprint so the member can check they are pairing the machine in front of them. The flow has the shape of the OAuth device authorization grant (RFC 8628) and the same phishing consideration: the confirmation page states plainly that the code grants a machine the ability to run the organization's agents.
-- **Enrollment token.** Created by an admin, bound to an organization and a pool, with an expiry and a maximum number of uses. The autoscaler mints a single-use token per worker it creates (section 7.5). Stored hashed.
+- **Enrollment token.** Created by an admin, bound to an organization and a pool, with an expiry and a maximum number of uses. The autoscaler mints a single-use token per worker it creates (section 7.5). Stored hashed. The token names its organization in clear (`gwe_<organization id>_<secret>`), so the platform looks it up inside that organization and the table stays under the tenant policy; the whole token is hashed, so editing the organization part finds nothing. `GET /worker/v1/info`, unauthenticated, returns the protocol version, the oldest and the recommended worker versions, the server's clock, and the instance id, which `gremlet worker doctor` checks before anything else.
 
 After registration, authentication is challenge and response:
 
@@ -641,6 +641,7 @@ The message set, grouped by purpose. Each frame carries a `run_id` and an `attem
 | W to P | `Inventory` | Capability or account presence changed. |
 | W to P | `Heartbeat` | Load, free disk, running attempts. Every 15 seconds. |
 | W to P | `CommandAck` | Commands applied, by the `command_id` that every platform-to-worker command carries in its envelope (section 4.5). |
+| W to P | `Availability` | The host paused, resumed, or drained the worker (section 12.5), with the feature `availability.v1`. `Hello` carries the availability a connection starts with. |
 | Both | `TerminalOutput`, `Unsupported`, `Close` | |
 
 ### 4.5 Delivery guarantees, flow control, and backpressure
@@ -1228,9 +1229,10 @@ erDiagram
 
 | Table | Key columns | Notes |
 | - | - | - |
-| `worker` | `owner_member_id` (null means the organization), `name`, `public_key`, `state` (`online`, `offline`, `draining`, `revoked`), `mode`, `inventory`, `labels`, `capacity`, `version`, `protocol`, `gateway_replica`, `last_seen_at`, `shared`, `revoked_at` | Section 4. |
+| `worker` | `owner_member_id` (null means the organization), `name`, `public_key`, `state` (`online`, `offline`, `draining`, `revoked`), `mode`, `inventory`, `labels`, `capacity`, `version`, `protocol`, `gateway_replica`, `last_seen_at`, `shared`, `revoked_at` | Section 4. As built, connection and availability are two columns: `status` (`online`, `offline`; revocation is on the worker's key) and `availability` (`accepting`, `paused`, `draining`), as the host last reported it. |
 | `worker_pool` | `name`, `selector`, `isolation`, `replaceable`, `grace_seconds`, `idle_seconds`, `limits`, `autoscale` | Section 7.5. |
-| `worker_pairing`, `enrollment_token` | Hashed codes and tokens, expiry, uses | Section 4.2. Instance-level, like the authentication tables below: a pairing has no organization until a member confirms it. |
+| `worker_pairing` | Hashed codes, expiry | Section 4.2. Instance-level, like the authentication tables below: a pairing has no organization until a member confirms it. |
+| `enrollment_token` | `token_hash`, `description`, `pool`, `labels`, `max_uses`, `uses`, `expires_at`, `created_by_member_id`, `revoked_at` | Section 4.2. Tenant data: the token names its organization, so the gateway sets it before the lookup. |
 | `instance`, `worker_key`, `worker_challenge`, `worker_token` | The instance id; each worker's public key, organization, and `revoked_at`; authentication nonces; hashed access tokens | Section 4.2. Instance-level, without row-level security, like `client_session`: the gateway reads them before it knows which organization a worker belongs to. Only the gateway's store touches them; everything a member sees about a worker is in the `worker` row. |
 | `worker_command` | `worker_id`, `payload`, `delivered_at`, `acked_at` | The outbox of section 4.5. |
 | `harness_account` | `member_id` (null for an organization-owned API key), `harness`, `provider`, `kind` (`subscription`, `api_key`, `provider_token`), `label`, `plan`, `identity_hint`, `secret_id`, `routing_order`, `allow_as_fallback` | **The account and credential reference.** For a subscription login the credential is not on the platform at all: this row only names it. For an API key it references a `secret` (AGT-4, AGT-17). |
@@ -1770,7 +1772,8 @@ flowchart LR
 
 **The CLI (`gremlet`, `crates/gremlet-cli`).**
 
-- **Worker.** `gremlet worker` runs the daemon (pair, enroll, run, doctor), as section 4 describes. This is the variant for servers, containers, and autoscaled workers (WRK-18).
+- **Worker.** `gremlet worker` runs the daemon (pair, enroll, run, doctor), as section 4 describes, and controls a running one (status, pause, resume, drain, stop). This is the variant for servers, containers, and autoscaled workers (WRK-18). `enroll` reads the token from a file or from `GREMLET_ENROLLMENT_TOKEN`, never from the command line, where other users could see it. `doctor` checks the state directory and its permissions, the registration, the key, whether a process runs the worker, that the server answers, the instance, the clock, protocol and version compatibility, and that the platform accepts the key, and prints one fix for each failure.
+- **Pause, drain, and the control socket.** Both hosts control the worker through the library: pause stops new runs and keeps the current ones, resume undoes it, drain stops new runs and ends the worker once the current ones finish, and the platform's `Drain` frame drains it too. Availability is in the library's status, sent to the platform in `Hello` and the `Availability` frame, and shown in `worker.list`. It is held in memory, so a restarted worker accepts runs again. The process that holds the state directory's lock listens on `control.sock` in that directory, mode 0600 inside a 0700 directory, and closes any connection whose peer is not the directory's owner (`SO_PEERCRED` or `getpeereid`). The protocol is one JSON line per request (`status`, `pause`, `resume`, `drain`, `stop`) and one per answer, carrying the worker's state. This is how the desktop app shows and controls a worker that `gremlet worker run` started, and how `gremlet worker status` and `pause` reach a worker the desktop app runs. Windows has no control socket yet; a named pipe with the same protocol is the plan.
 - **A complete client (CMD-2, P0).** One subcommand per operation, `gremlet <resource> <action>` (`gremlet issue create`, `gremlet team list`), with flags from the operation's input schema and help from its descriptions, output as tables or with `--json`. The commands are generated at build time from the committed `api/tools.json` (section 9.6), not by linking the operation registry: the worker-side crates must not link `gremlet-ops` or the database driver (section 16.1). A new operation therefore becomes a command with no hand-written code, and CI's generated-files check keeps them in step.
 - **Beyond one call.** `gremlet login <instance>` signs in with the OAuth device flow or a personal access token, kept in the OS keychain; `gremlet issue follow <key>` streams a run's transcript from the SSE endpoint (section 11.5); `gremlet issue steer`, `interrupt`, and `queue` send messages with a delivery mode (RUN-5).
 - **Terminal UI (CMD-3, P1).** `gremlet tui`, built with `ratatui` over the same commands and stream.
