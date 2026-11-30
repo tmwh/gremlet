@@ -1,0 +1,15 @@
+[package]
+name = "gremlet-orchestrator"
+description = "Reconcilers: dispatch, placement, leases, timers, budgets, limits, and the scaler."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+gremlet-ops.workspace = true

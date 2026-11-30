@@ -1,0 +1,14 @@
+{
+  "name": "@gremlet/api-client",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The generated API types and the fetch client.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

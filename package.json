@@ -1,0 +1,23 @@
+{
+  "name": "gremlet",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "lint": "biome ci",
+    "format": "biome check --write",
+    "typecheck": "pnpm --recursive typecheck",
+    "test": "vitest run",
+    "build": "pnpm --filter @gremlet/web build"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

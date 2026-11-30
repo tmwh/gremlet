@@ -1,0 +1,14 @@
+{
+  "name": "@gremlet/sync",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Real-time sync: the SSE client, cursors, cache patching, and transcript reducers.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

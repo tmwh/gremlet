@@ -1,0 +1,17 @@
+[package]
+name = "gremlet-ops"
+description = "The operation registry and every operation definition."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+gremlet-core.workspace = true
+gremlet-db.workspace = true
+gremlet-store.workspace = true

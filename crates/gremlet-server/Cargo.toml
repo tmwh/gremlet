@@ -1,0 +1,22 @@
+[package]
+name = "gremlet-server"
+description = "The platform binary: configuration and role wiring."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "gremlet-server"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+gremlet-api.workspace = true
+gremlet-gateway.workspace = true
+gremlet-integrations.workspace = true
+gremlet-orchestrator.workspace = true

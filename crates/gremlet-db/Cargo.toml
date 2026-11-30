@@ -1,0 +1,15 @@
+[package]
+name = "gremlet-db"
+description = "sqlx queries, migrations, and row-level security setup."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+gremlet-core.workspace = true

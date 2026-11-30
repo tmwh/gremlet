@@ -1,0 +1,17 @@
+[package]
+name = "gremlet-worker"
+description = "The worker library: connection, spool, supervisor, workspace runtimes, session sync, and the local MCP server."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+gremlet-core.workspace = true
+gremlet-harness.workspace = true
+gremlet-proto.workspace = true

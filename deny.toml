@@ -1,0 +1,76 @@
+# cargo-deny configuration: `just deny`.
+# Licences, advisories, sources, and the crate dependency rules of
+# docs/architecture.md section 16.1 that a ban can express. The rules a ban
+# cannot express are checked by scripts/check-crate-deps.mjs (`just crate-deps`).
+
+[graph]
+all-features = true
+
+[advisories]
+yanked = "deny"
+
+[licenses]
+# Permissive licences only, so that everything Gremlet links can ship under MIT.
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+]
+confidence-threshold = 0.9
+unused-allowed-license = "allow"
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+# The plane boundary of section 2.1. Each platform-only crate is banned except
+# as a direct dependency of the crates listed in `wrappers`, and every wrapper
+# is itself a platform-only crate, so nothing on the worker side (harness*,
+# worker, cli) can reach the database, the operations, or a role crate, directly
+# or through another crate. Adding a legitimate dependent means adding it here.
+[[bans.deny]]
+crate = "gremlet-db"
+wrappers = ["gremlet-ops"]
+reason = "Only the platform reaches the database; the worker never links it."
+
+[[bans.deny]]
+crate = "gremlet-store"
+wrappers = ["gremlet-ops"]
+reason = "Object storage belongs to the platform; the worker sends blobs over HTTPS."
+
+[[bans.deny]]
+crate = "gremlet-ops"
+wrappers = ["gremlet-api", "gremlet-gateway", "gremlet-orchestrator"]
+reason = "Operations run on the platform, behind the role crates."
+
+[[bans.deny]]
+crate = "gremlet-api"
+wrappers = ["gremlet-server"]
+reason = "Role crates never depend on each other; only gremlet-server wires them."
+
+[[bans.deny]]
+crate = "gremlet-gateway"
+wrappers = ["gremlet-server"]
+reason = "Role crates never depend on each other; only gremlet-server wires them."
+
+[[bans.deny]]
+crate = "gremlet-orchestrator"
+wrappers = ["gremlet-server"]
+reason = "Role crates never depend on each other; only gremlet-server wires them."
+
+[[bans.deny]]
+crate = "gremlet-integrations"
+wrappers = ["gremlet-server"]
+reason = "Integrations hold platform credentials; the worker never links them."
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

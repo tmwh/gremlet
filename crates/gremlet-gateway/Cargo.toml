@@ -1,0 +1,16 @@
+[package]
+name = "gremlet-gateway"
+description = "The worker WebSocket endpoint, event ingest, and blob intake."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+gremlet-ops.workspace = true
+gremlet-proto.workspace = true

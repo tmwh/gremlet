@@ -1,0 +1,22 @@
+[package]
+name = "gremlet-cli"
+description = "The gremlet binary: worker daemon, client, MCP shim, and git credential helper."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "gremlet"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+gremlet-harness-claude-code.workspace = true
+gremlet-harness-codex.workspace = true
+gremlet-harness-omp.workspace = true
+gremlet-worker.workspace = true

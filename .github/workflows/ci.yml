@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  rust:
+    name: Rust (fmt, clippy, tests)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: gremlet
+          POSTGRES_PASSWORD: gremlet
+          POSTGRES_DB: gremlet
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gremlet"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://gremlet:gremlet@localhost:5432/gremlet
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just,cargo-nextest
+      - run: just fmt-check
+      - run: just clippy
+      - run: just test
+
+  deny:
+    name: Dependencies (cargo-deny, crate rules)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just,cargo-deny
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - run: just deny
+      - run: just crate-deps
+
+  proto:
+    name: Protocol (buf)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: taiki-e/install-action@just
+      - uses: bufbuild/buf-action@v1
+        with:
+          setup_only: true
+      - run: just proto-lint
+      - run: just proto-breaking origin/${{ github.base_ref || 'master' }}
+
+  generated:
+    name: Generated files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: taiki-e/install-action@just
+      - run: just generated-check
+
+  web:
+    name: Web (biome, tsc, vitest, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: taiki-e/install-action@just
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: just install
+      - run: just lint
+      - run: just typecheck
+      - run: just web-test
+      - run: just web-build

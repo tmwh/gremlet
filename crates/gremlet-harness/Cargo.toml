@@ -1,0 +1,15 @@
+[package]
+name = "gremlet-harness"
+description = "The harness adapter trait, shared stream and file-tailing code, and the contract test suite."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+gremlet-core.workspace = true

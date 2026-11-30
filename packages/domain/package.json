@@ -1,0 +1,14 @@
+{
+  "name": "@gremlet/domain",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Formatting, permission checks, the transcript model, and message catalogs.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}
