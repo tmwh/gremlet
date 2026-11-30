@@ -1,0 +1,2141 @@
+# Gremlet: Architecture
+
+| | |
+| - | - |
+| Status | Proposed v0.1 (2026-11-30), for the owner's approval. Sections 3 and 6 are revised after the M0 spike. |
+| Implements | [Product requirements](product-requirements.md) v1.0, decisions D1 to D27 |
+| Decisions | [Architecture decision records](adr/README.md), ADR-0001 to ADR-0027 |
+| Evidence | [Harness capabilities research](research/harness-capabilities.md) |
+| Audience | Engineers and agents who will build Gremlet from this document |
+
+## Contents
+
+1. How to read this document
+2. Components and boundaries
+3. Harness adapters
+4. Worker protocol
+5. Run lifecycle
+6. Sessions
+7. Workspaces and isolation
+8. Data model
+9. The Gremlet toolset
+10. Identity and access
+11. Transcript and realtime
+12. Clients
+13. Budgets, usage accounting, limits, and routing
+14. Git integration
+15. Security: a first threat model
+16. Repository layout and technology choices
+17. The M0 plan
+18. PRD notes: conflicts, gaps, and readings
+19. Open questions for the owner
+
+## 1. How to read this document
+
+The product requirements say what Gremlet does. This document says how it is built, and why each choice was made. Requirement identifiers (`RUN-5`, `AGT-8`) and decision numbers (`D22`) refer to the PRD. Every significant choice has an ADR with the alternatives that were rejected; the text here states the choice and its reason and links the ADR.
+
+The PRD is not changed by this document. Where the design reads a requirement in a particular way, cannot meet it as written, or found something in the research that contradicts it, the place is marked as a **PRD note** (N-1 to N-17) and all of them are collected in section 18. Decisions that are the owner's are **open questions** (Q-1 to Q-9) in section 19, each with options and a recommendation; the design proceeds on the recommendation and says what changes if the owner chooses otherwise.
+
+### 1.1 What shapes the architecture
+
+Seven facts from the PRD and the research determine most of what follows.
+
+1. **Gremlet has no agent loop (D3).** Intelligence lives in a third-party CLI process on a worker. The platform therefore never calls a model, and everything it knows about a run arrives as events from a process it does not control. Section 3 defines the adapter that contains this dependency.
+2. **The team is the unit, one issue at a time (D17, D22, D25).** A team has at most one active run; an issue has at most one team. Both are enforced as database constraints, and the queue is a query (section 5).
+3. **Chat is the issue (D24).** There is no chat subsystem. A message to a team is a comment with a delivery mode: start a run, steer the running one, or interrupt it (section 5.7).
+4. **Work is durable, workers are not (D19, principle 2).** Session files and uncommitted workspace state are copied to the platform continuously, so that any worker with the same harness can continue (section 6).
+5. **Credentials belong to members (D11, AGT-17).** A run uses one member's accounts. A subscription login exists only on a worker where that member signed in, inside a directory Gremlet created for that account, and never leaves it (section 10.4).
+6. **Gremlet is managed by asking (D18).** Every action is one operation with one implementation, exposed as REST, as MCP tools inside sessions, as a remote MCP server, and as CLI commands (section 9).
+7. **Self-hosting is the product (principle 1).** Postgres is the only required dependency, one binary serves everything, workers connect outbound, and push notifications need no central service (sections 2, 4, 12).
+
+### 1.2 The one-page picture
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant M as Member (web, PWA)
+  participant P as Platform
+  participant W as Worker
+  participant H as Harness (lead and subagents)
+  M->>P: "Fix the flaky login test" to the development team
+  P->>P: no active issue for the team: create an issue, insert an assignment trigger
+  P->>P: dispatcher: team is free, create a run, pick the responsible member's account and a worker
+  P->>W: Assign {issue, team snapshot, workspace, session, account, input}
+  W->>W: ensure the workspace, restore the session if it is not here
+  W->>H: start the harness with the roster, the instructions, the Gremlet toolset
+  H-->>W: events: text, reasoning, tool calls, subagent activity, usage
+  W-->>P: EventBatch, deltas, session chunks, workspace checkpoints
+  P-->>M: live transcript over SSE
+  M->>P: "Also check the signup test" (steer)
+  P->>W: Deliver {steer}
+  W->>H: handed over at the next step boundary
+  H->>W: toolset: pull_request_create, deliverable_submit
+  W->>P: ToolCall, executed by the operation registry as the team
+  H-->>W: turn ended
+  W->>P: final session sync, checkpoint, run ended
+  P->>P: outcome waiting on review, issue in review, team is free for its next issue
+  P-->>M: push: "Deliverable ready for review"
+```
+
+## 2. Components and boundaries
+
+### 2.1 The three planes
+
+Gremlet has three kinds of process, and the boundaries between them are the most important thing in this document.
+
+| Plane | Process | Owns | Never does |
+| - | - | - | - |
+| **Platform** | `gremlet-server` (one binary, roles selected by flag) | All durable state: organizations, issues, runs, transcripts, session bundles, checkpoints, secrets, budgets. Every decision about what runs where. | Run an agent, execute a command for an agent, or hold a harness subscription token. |
+| **Worker** | `gremlet worker` (the `gremlet` binary in daemon role) | The harness child processes, the workspaces, the member's harness account homes on that machine, a local spool of events not yet acknowledged. | Decide anything. It executes run assignments and reports. It holds no state the platform cannot rebuild. |
+| **Clients** | Web app and PWA, later React Native and Tauri apps, the `gremlet` CLI in client role, any MCP client | Presentation and a cache. | Talk to workers. Every client goes through the public API (PRD principle 7, CLI-0). |
+
+The consequence of "workers are cattle, work is durable" (PRD principle 2) is a strict rule: **anything a run needs to continue on another machine must already be on the platform before the worker that produced it is allowed to forget it.** Sections 6 and 7 follow from that rule.
+
+```mermaid
+flowchart TB
+  subgraph Clients
+    WEB[Web app and PWA]
+    CLI[gremlet CLI]
+    MCPC[External MCP client]
+    NAT[React Native and Tauri apps, later]
+  end
+
+  subgraph Platform["Platform: gremlet-server"]
+    direction TB
+    API[API role: REST, SSE, OAuth, remote MCP, static web]
+    GW[Gateway role: worker connections, event ingest, live fan-out]
+    ORCH[Orchestrator role: triggers, team queues, scheduler, timers, budgets, scaler]
+    OPS[Operation registry: one implementation of every action]
+    BUS[Bus: in-process, or Postgres NOTIFY between replicas]
+    API --> OPS
+    GW --> OPS
+    ORCH --> OPS
+    API --- BUS
+    GW --- BUS
+    ORCH --- BUS
+  end
+
+  PG[(Postgres)]
+  OBJ[(Object storage: local disk or S3)]
+  GH[GitHub]
+  PUSH[Browser push services]
+
+  subgraph Worker["Worker: gremlet worker"]
+    direction TB
+    CONN[Connection and spool]
+    RT[Workspace runtime: host directory or container]
+    AD[Harness adapter]
+    LMCP[Local MCP server for the injected toolset]
+    SYNC[Session sync and workspace checkpoints]
+    H[Harness CLI process: Claude Code, Codex CLI, oh-my-pi]
+    CONN --- AD
+    AD --> H
+    H -->|stdio MCP shim| LMCP
+    LMCP --- CONN
+    RT --- H
+    SYNC --- CONN
+  end
+
+  WEB --> API
+  CLI --> API
+  MCPC --> API
+  NAT --> API
+  OPS --> PG
+  OPS --> OBJ
+  API --> GH
+  GH -->|webhooks| API
+  ORCH --> PUSH
+  CONN -->|one outbound WebSocket plus HTTPS for bulk data| GW
+  H -->|model API, directly| LLM[Model providers]
+```
+
+Two arrows in this diagram are deliberate and easy to get wrong:
+
+- **The harness talks to its model provider directly.** Model traffic never passes through the platform. Gremlet does not proxy, inspect, or re-sign it, and subscription tokens stay inside the harness's own credential store (AGT-4). The price is that the platform learns about usage and limits only from what the harness reports (section 13).
+- **The harness reaches the Gremlet toolset through the worker, not through the network.** The injected MCP server is a stdio shim that talks to the worker over a Unix socket; the worker forwards each call over its existing connection. No platform URL or bearer token is ever placed in the workspace (ADR-0015).
+
+### 2.2 Platform roles
+
+`gremlet-server` is a modular monolith: one binary, one crate graph, three roles that can run in one process or in separate ones (ADR-0001).
+
+| Role | Responsibilities | State it holds in memory | Scales by |
+| - | - | - | - |
+| `api` | REST API (`/v1`), SSE streams, authentication and the OAuth 2.1 authorization server, the remote MCP endpoint (`/mcp`), GitHub webhooks, the embedded web app's static assets | Open SSE subscriptions | Replicas behind any HTTP load balancer |
+| `gateway` | Worker WebSocket endpoint, event ingest, session and checkpoint blob intake, toolset calls arriving from workers, live fan-out of transcript deltas | Worker connections, per-run ingest buffers | Replicas; a worker connects to any one |
+| `orchestrator` | Trigger intake, team queue dispatch, worker placement, leases and fencing, timers, budget enforcement, limit state, notifications, the autoscaler | Nothing of record. Every loop is a reconciler over Postgres rows. | Replicas competing for jobs with `FOR UPDATE SKIP LOCKED` |
+
+All three roles call the same **operation registry** (section 9): the single place where an action such as "create an issue" or "hire a team" is implemented, authorized, audited, and published to the change feed. REST handlers, MCP tools, the worker-proxied toolset, and routines are thin callers of it. This is what makes "one permission model and one audit trail" (MCP-4) a property of the code structure rather than a convention.
+
+Storage:
+
+- **Postgres** is the only required stateful dependency (PRD section 10). It is the system of record, the job queue, the lock manager, and the inter-replica bus (ADR-0002). There is no Redis, no message broker, and no separate search service in v1.
+- **Object storage** holds large immutable bytes: session bundle chunks, workspace checkpoints, Drive file versions, attachments, oversized transcript payloads. It is the local filesystem by default and any S3-compatible store by configuration, behind the `object_store` crate's interface (ADR-0025). Every object is content-addressed and encrypted before it is written (section 10.5).
+
+### 2.3 The worker
+
+The worker is a library crate (`gremlet-worker`) with a thin binary, so that the later Tauri desktop app can embed it (DSK-2). Its parts:
+
+| Part | Responsibility |
+| - | - |
+| Connection | One outbound WebSocket to the gateway, authentication with the worker's key, reconnect, flow control (section 4). |
+| Spool | An append-only local log of every run event, kept until the platform acknowledges it. Survives worker restart. |
+| Supervisor | Starts, watches, and kills harness processes and background commands. One process group per run. |
+| Workspace runtime | Creates and destroys workspaces: a git worktree or plain folder on the host, or a container (section 7). |
+| Harness adapters | One per harness. Translate the adapter contract (section 3) into that harness's native protocol. |
+| Local MCP server | Serves the injected Gremlet toolset to the harness: worker-local tools itself, platform tools by proxy (section 9.3). |
+| Session sync | Tails the harness's session files and ships them to the platform as they grow (section 6). |
+| Checkpointer | Snapshots uncommitted workspace state to the platform (section 6.5). |
+| Account homes | One harness configuration root per member account on this machine; reports which are signed in (section 10.4). |
+| Inventory | Reports capabilities: OS, architecture, CPU, memory, disk, GPU, toolchains, container runtime, harness versions, signed-in accounts, operator labels (WRK-5). |
+
+The worker runs in one of two modes, chosen at install time:
+
+- **Host mode.** The worker runs as an OS user on a machine and manages many workspaces: worktrees and plain folders on personal computers, containers on servers. This is the mode for the MVP.
+- **Single-workspace mode.** The worker is the supervisor inside one isolated unit (a Kubernetes pod or a cloud VM) that an autoscaling provider created for one issue. Concurrency is one; the isolation boundary is the unit itself. This mode arrives with autoscaling (WRK-18, P1) and is sketched in section 7.5.
+
+### 2.4 Deployment view: Docker Compose (INS-1)
+
+The one-command install is a script that writes a `compose.yaml` and a `.env` with generated secrets (the master key, the Postgres password), then runs `docker compose up -d`. Three services:
+
+```mermaid
+flowchart LR
+  subgraph host["One host: docker compose"]
+    subgraph edge["network: edge"]
+      S["gremlet-server (roles: all)<br/>port 8080: API, SSE, MCP, web, worker gateway"]
+    end
+    subgraph internal["network: internal"]
+      P[(postgres)]
+    end
+    subgraph wsnet["network: workspaces"]
+      W["gremlet worker (optional)<br/>host mode, container runtime"]
+      C1[workspace container]
+      C2[workspace container]
+    end
+    S --- P
+    W -->|WebSocket to S| S
+    W -.->|Docker API| C1
+    W -.->|Docker API| C2
+    V1[/volume: data, object storage/]
+    V2[/volume: pgdata/]
+    S --- V1
+    P --- V2
+  end
+  RP[Reverse proxy with TLS, optional] --> S
+  LAP[Laptop worker, host mode, worktree] -->|outbound wss| RP
+```
+
+- `gremlet-server` runs all roles in one process, serves the web app from assets embedded in the binary (WEB-1), and stores objects on a local volume. It applies database migrations at startup (INS-4).
+- `postgres` is the stock image. Only the server can reach it: it is on the `internal` network, which workspace containers are not attached to (PRD section 10, "workspaces cannot reach platform internals").
+- The bundled `worker` service is optional and is how a single server becomes useful immediately. It holds the Docker socket and starts workspace containers as siblings on the `workspaces` network. Workspace containers never receive the socket (section 7.3). Giving a container the Docker socket makes it root-equivalent on the host, so this worker is part of the trusted computing base, exactly like the server.
+- TLS is terminated by a reverse proxy the operator chooses (INS-9). The server speaks plain HTTP on one port and trusts `Forwarded` headers only from configured proxy addresses. Workers and clients use the same origin, so one proxy rule covers everything, WebSocket and SSE included.
+
+Footprint (PRD section 10: 2 CPU, 4 GB): the server is one Tokio process with a Postgres pool of 10 connections by default; Postgres is configured for 512 MB of shared buffers in the generated compose file. Nothing else runs.
+
+**"Try it" mode (INS-11, P1).** One container image that bundles Postgres and the server under a small supervisor, with one volume. It is the same code and the same SQL, not a second database backend (ADR-0002 explains why there is no SQLite path).
+
+### 2.5 Deployment view: Kubernetes (INS-6, P1)
+
+```mermaid
+flowchart TB
+  ING[Ingress: TLS, WebSocket and SSE enabled] --> APIDEP
+  subgraph ns["namespace: gremlet"]
+    APIDEP["Deployment gremlet-api<br/>roles: api, gateway, N replicas"]
+    ORCHDEP["Deployment gremlet-orchestrator<br/>role: orchestrator, 2 or more replicas"]
+    MIG[Job: migrate, Helm pre-upgrade hook]
+  end
+  APIDEP --> PGX[(Postgres: operator or managed)]
+  ORCHDEP --> PGX
+  APIDEP --> S3[(S3-compatible object store)]
+  ORCHDEP --> S3
+  ORCHDEP -->|capacity provider: create and delete pods| WP
+  subgraph nsw["namespace: gremlet-workers"]
+    WP["Worker pod per workspace<br/>single-workspace mode"]
+  end
+  WP -->|outbound wss through the Ingress| ING
+  EXT[Workers outside the cluster] -->|outbound wss| ING
+```
+
+What changes from Compose, and what does not:
+
+- **Nothing in the code.** The same binary runs with `--roles api,gateway` or `--roles orchestrator`.
+- **The bus** switches from in-process channels to Postgres `LISTEN/NOTIFY` automatically when more than one replica is registered (section 11.4).
+- **Commands to a worker** are rows in a `worker_command` outbox addressed to the worker; the replica that holds that worker's connection delivers them. No replica needs to know about another (section 4.6).
+- **Singleton loops** (the timer sweep, the autoscaler) take a Postgres advisory lock; there is no leader election protocol.
+- **Migrations** run as a pre-upgrade Job instead of at startup, so replicas never race.
+- **Object storage** must be S3-compatible; local disk does not work with more than one replica.
+- **Worker pods** are created by the Kubernetes capacity provider in a separate namespace with a NetworkPolicy that allows egress to the Ingress and the internet and denies everything inside the cluster.
+
+## 3. Harness adapters
+
+Requirements: AGT-1, AGT-2, AGT-5 to AGT-11, AGT-14, AGT-15, AGT-18, RUN-5, RUN-6, RUN-10, D3, D17, D23. Decisions: ADR-0008 (how harnesses are driven), ADR-0009 (the contract). Evidence for every statement about a harness in this section is in [docs/research/harness-capabilities.md](research/harness-capabilities.md) and the three per-harness reports beside it; statements the research could not verify hands-on are marked **(unverified)** here and are tested by the M0 spike (section 17.1).
+
+### 3.1 What the research established
+
+Versions examined: Claude Code 2.1.286, Codex CLI 0.172.0, oh-my-pi 19.2.1, on macOS arm64, on 2026-11-30.
+
+All three harnesses can be driven as a **long-lived child process speaking a structured protocol on standard input and output**. None needs a pseudo-terminal, screen scraping, or its vendor's SDK in another language:
+
+| | Claude Code | Codex CLI | oh-my-pi |
+| - | - | - | - |
+| Protocol | `claude -p --input-format stream-json --output-format stream-json`: newline-delimited JSON with `control_request` and `control_response` (what the Agent SDK speaks) | `codex app-server`: JSON-RPC over stdio (what the IDE extension and `codex exec` use) | `omp --mode rpc`: JSONL commands and frames; the repository ships a generated Rust client |
+| Session state | JSONL transcript per session plus a `subagents/` directory, under the config root | One append-only "rollout" JSONL per thread (lead and each subagent); SQLite indexes are rebuilt from it | JSONL tree file plus an artifacts directory with one transcript per subagent, plus content-addressed blobs |
+| Config root per process | `CLAUDE_CONFIG_DIR` | `CODEX_HOME` | `PI_CODING_AGENT_DIR` |
+| Resume in another directory | Yes, by id; the harness tells the model the directory changed | Yes, `thread/resume` with a new `cwd` | Yes, `omp session pack` and `unpack --cwd` rewrite the header and tell the model |
+| Steer inside a running turn | Yes, at the next model call after the running tool finishes | Yes, `turn/steer` | Yes, `steer`; a long foreground tool is moved to the background |
+| Roster per session | `--agents` JSON | `thread/start.config.agents` pointing at role files | A per-process extension directory with `agents/*.md` |
+| MCP server per session | `--mcp-config` with `--strict-mcp-config` | `thread/start.config.mcp_servers` | No flag: a private plugin directory, a workspace file, or host tools over the RPC connection |
+| Permission prompts | `can_use_tool` control requests | Server-to-client approval requests **(round trip unverified)** | `extension_ui_request` frames; the default mode never asks |
+
+The consequences for the design:
+
+1. **One adapter shape fits all three**: spawn a process, exchange JSON lines, tail files. The contract below is that shape.
+2. **Sessions move.** Every harness resumed a session after its files were placed under a different config root and working directory on the same machine. Across operating systems, and across accounts, is untested (section 6.7).
+3. **The harness's config root holds both credentials and sessions** (for Claude Code and Codex). The design therefore has one Gremlet-owned config root per member account per worker, the *account home* (section 10.4), and treats session files as something to copy in and out of it.
+4. **The gaps are specific and bounded** (section 3.10). The largest is not technical: it is what providers' terms allow (section 3.11).
+
+### 3.2 How a harness is driven
+
+- **One harness process per run attempt.** It starts when the attempt starts and exits when the run ends. It is long-lived *within* the run, which is what makes steering, interrupting, and answering permission prompts possible. It is not kept across runs: roster, MCP, and tool configuration are launch-time inputs for two of the three harnesses, so a fresh process per run is also how configuration changes take effect.
+- **The process runs inside the workspace runtime** (section 7.1), with the workspace root as its working directory and the account home as its config root. Its environment is built from nothing (section 7.6); provider variables such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` are present only when the selected account is an API key, because every harness lets an environment key override or sit beside a stored login.
+- **The member's own harness configuration is never used.** An account home is created by Gremlet with a minimal managed configuration: no user MCP servers, plugins, hooks, or agents other than what the adapter writes. This is the only way a team behaves the same on every worker, and it keeps Gremlet out of `~/.claude`, `~/.codex`, and `~/.omp`.
+- **Everything the adapter writes for a run** (roster files, MCP configuration, appended instructions, permission settings) goes into the run's meta directory outside the workspace, or is passed on the command line or in the protocol. Nothing is written into the repository unless a harness leaves no other way (section 3.7, oh-my-pi).
+
+### 3.3 The contract
+
+```rust
+/// One implementation per harness. Stateless; all state is in the arguments.
+#[async_trait]
+pub trait HarnessAdapter: Send + Sync {
+    /// Name, the version range this adapter is tested against, and capability flags (section 3.4).
+    fn descriptor(&self) -> HarnessDescriptor;
+
+    /// Find the harness binary and report its version.
+    async fn probe(&self, rt: &dyn WorkspaceRuntime) -> Result<Installation>;
+
+    /// Is this account home signed in, as whom, on what plan, with what limit state?
+    /// Must not read or return credential material.
+    async fn account_status(&self, home: &AccountHome) -> Result<AccountStatus>;
+
+    /// The command a member runs in the sign-in terminal for this account home.
+    fn login_command(&self, home: &AccountHome, method: LoginMethod) -> ProcessSpec;
+
+    /// Which files under the account home and the run's directories make up this session:
+    /// the bundle that is synced, and which of them are line-delimited and append-only.
+    fn session_layout(&self, cx: &SessionCx) -> SessionLayout;
+
+    /// Place a restored bundle so that the harness can resume it at cx.workspace_root,
+    /// using the harness's own relocation facility. Reports what could not be carried over.
+    async fn import_session(&self, cx: &SessionCx, bundle: &Path, origin: &Origin) -> Result<ImportReport>;
+
+    /// Start the harness for one run attempt: a new session if cx.harness_session_id is None,
+    /// otherwise a resume. Writes roster, MCP, instruction, and permission configuration first.
+    async fn start(&self, cx: &RunCx, input: Input) -> Result<Box<dyn HarnessSession>>;
+
+    /// Read the session files and return events for records not yet emitted (section 11.1).
+    async fn backfill(&self, cx: &SessionCx, emitted: &EmittedIndex) -> Result<Vec<Event>>;
+}
+
+/// One running harness process.
+#[async_trait]
+pub trait HarnessSession: Send {
+    /// Normalized events and deltas, permission requests, and finally exactly one Ended.
+    fn events(&mut self) -> BoxStream<'_, AdapterOutput>;
+
+    /// Hand a message to the running session.
+    /// Steer: read after the current step, turn continues. Interrupt: stop the step, then read.
+    async fn deliver(&mut self, message: Message, mode: DeliverMode) -> Result<Delivery>; // Accepted | NotRunning
+
+    /// Stop the current step without a new message.
+    async fn interrupt(&mut self) -> Result<()>;
+
+    async fn answer_permission(&mut self, request: PermissionId, decision: PermissionDecision) -> Result<()>;
+
+    /// Ask the process to exit cleanly; kill the process group after the grace period.
+    async fn shutdown(&mut self, grace: Duration) -> Result<()>;
+}
+
+pub enum AdapterOutput {
+    Event(Event),                 // durable, section 11.1
+    Delta(Delta),                 // ephemeral
+    Permission(PermissionRequest),
+    Ended(EndReport),
+}
+
+pub struct EndReport {
+    pub reason: EndReason,        // Completed | Interrupted | Limit{resets_at} | AuthRequired
+                                  // | ContextOverflow | HarnessError{code, message, retryable}
+    pub harness_session_id: String,
+    pub usage: UsageTotals,
+}
+```
+
+`RunCx` carries the workspace paths, the account home, the session reference, the team snapshot (lead instructions, roster, model and effort for each agent, permission policy), the toolset shim's socket path, and the instruction layers of AGT-7.
+
+The contract maps one-to-one onto AGT-1: start and resume are `start`; deliver a message and interrupt are `deliver` and `interrupt`; stream events is `events`; report usage is `usage` events plus `EndReport.usage`; why the run ended is `EndReport.reason`. Session export and import (PRD section 12, risk 3) are `session_layout` and `import_session`.
+
+### 3.4 Capabilities
+
+An adapter declares what its harness can do, so the platform and the clients adapt instead of assuming. The values below are what the research supports for the three MVP adapters.
+
+| Capability flag | Claude Code | Codex CLI | oh-my-pi |
+| - | - | - | - |
+| `text_deltas` | yes | yes | yes |
+| `reasoning` | readable thinking blocks, may be summarized by the provider | summaries only, when enabled **(unverified)**; raw reasoning is encrypted | thinking blocks when the provider returns them **(unverified)** |
+| `steer` | at tool boundary | yes | yes, backgrounds a long tool |
+| `interrupt` | yes | yes | yes |
+| `subagent_events` | live, attributed | live, attributed | live after subscribing, attributed |
+| `subagent_model` | yes | yes | yes |
+| `subagent_tools` | allow and deny lists, per-subagent MCP | feature groups only | built-in tools only; MCP tools always available |
+| `permission_prompts` | yes | yes **(unverified)** | yes; none for subagents |
+| `sandbox` | not examined | read-only, workspace-write, full access | none |
+| `cost_reported` | yes, list-price estimate | no, tokens only | yes, catalog estimate |
+| `limit_report` | events on subscription **(unverified)**; nothing on API keys | on demand, without a turn | on demand through a CLI command |
+| `relocation` | native | native | native |
+
+### 3.5 Roster to native subagents (AGT-18)
+
+The common roster schema is the `agent` table: handle, role description, instructions, model, effort, tools (section 8.4). The lead is the session's main agent: its instructions go into the session's appended system prompt, not into a subagent definition. Each roster entry becomes a native definition at every launch, so a roster edit takes effect at the team's next run with nothing to "sync" in between.
+
+| | Claude Code | Codex CLI | oh-my-pi |
+| - | - | - | - |
+| Mechanism | `--agents <file>` with one JSON object per subagent | One role TOML per subagent in the run's meta directory; `thread/start.config.agents.<handle> = {description, config_file}` | A per-run extension directory passed with `-e`, containing `agents/<handle>.md` |
+| Instructions | `prompt` | `developer_instructions` | Markdown body |
+| Model, effort | `model`, `effort` | `model`, `model_reasoning_effort` | `model`, `thinking-level` |
+| Tools | `tools`, `disallowedTools`, `mcpServers`, `permissionMode` | `[features]` switches for tool groups; MCP servers and sandbox are session-wide | `tools` allow-list for built-ins; MCP and extension tools are additive |
+| How the lead calls one | `Agent` tool; custom subagents run in the background and report in a later turn of the same process | `spawn_agent`, then `wait_agent` | `task` tool; detached under RPC, then `wait` |
+| Name collisions | Built-in agents can be disabled with an environment variable | Built-in roles `default`, `worker`, `explorer` remain | Bundled and user-level agents win on a name clash: the adapter prefixes handles and disables bundled agents in its configuration overlay |
+| Attribution in the stream | `system/task_started` with `subagent_type` and `task_id`; the subagent's messages carry `parent_tool_use_id` | `subAgentActivity` items with the child thread id; child events arrive with that thread id and the lead's turn as `rootTurnId` | `subagent_lifecycle` with id, agent name, and parent tool call; `subagent_event` wraps the child's events |
+| Transcript at rest | `<session>/subagents/agent-<id>.jsonl`, complete | A rollout file per child thread; complete except for the task text (below) | `<artifacts>/<AgentId>.jsonl`, complete |
+
+Each subagent instance the harness starts becomes a `session_agent` row (section 8.6) carrying the roster entry it came from and the native reference, and every event it produces carries that row's id. That is "which subagent did what".
+
+Because subagents can outlive the lead's turn (Claude Code and oh-my-pi run them in the background), **a run is over when the harness is quiescent**, not when the first turn ends: Claude Code's final `result` with no background tasks left, Codex's thread status `idle` with an empty queue, oh-my-pi's `session_settled`. The adapter emits `Ended` only then.
+
+### 3.6 Steering and interrupting (RUN-5)
+
+| | Claude Code | Codex CLI | oh-my-pi |
+| - | - | - | - |
+| Steer | A `user` line with `priority: "now"` and a human origin. A running tool finishes first; its result and the steer text go to the model together. | `turn/steer` with the active turn id. The text becomes a user message inside the same turn. | `steer`. With the adapter's setting `interruptMode: wait` a running tool finishes first; with the default it is moved to the background. |
+| Acknowledgement (`steer.accepted`) | The message appears in the next model request and in the transcript | `userMessage` item in the turn | `queue_update` with `liveSteered`, then the user `message_end` |
+| Interrupt | `control_request interrupt`; the turn ends as `aborted_streaming` or `aborted_tools`; the process stays up | `turn/interrupt`; the turn ends `interrupted` within milliseconds; the running tool item gets no completion event, so the adapter closes it | `abort`; the tool reports "Command aborted" and the prompt ends `aborted` |
+| Steer when nothing is running | Would start a new turn | Rejected: "no active turn to steer" | Would start a new run |
+
+All three deliver a steer **at a step boundary and never into a model response that is already streaming**, which is exactly the PRD's wording ("delivered after the current step"). The adapter guards the last row itself: it tracks whether a turn is active and answers `NotRunning` instead of letting a late steer start an unintended turn; the platform then converts the message to a trigger (section 5.7).
+
+"Queue" (RUN-5, P1) is implemented on the platform as a trigger for the next run. The harnesses' own queues are not used: a message queued inside a harness process is invisible to the platform's state machine and, for Codex, is stored in a side database that does not travel with the session.
+
+### 3.7 Toolset injection and instructions (AGT-5, AGT-7)
+
+The injected server is always the same stdio command, `gremlet mcp-shim <socket>` (section 9.3):
+
+| | How it is attached for one session | Notes |
+| - | - | - |
+| Claude Code | `--mcp-config <file> --strict-mcp-config`, with `--allowedTools mcp__gremlet` | `--strict-mcp-config` excludes every other MCP source. MCP calls need an allow rule, which the adapter supplies. |
+| Codex CLI | `thread/start.config.mcp_servers.gremlet = {command, args, required: true}` | `required` makes the thread fail to start if the shim does not, instead of running without the toolset. |
+| oh-my-pi | First choice: a private plugin directory passed with `--plugin-dir` containing `plugin.json` and `mcp.json` **(unverified)**. Verified fallback: `.omp/mcp.json` in the workspace, excluded from checkpoints. Alternative to MCP altogether: RPC host tools **(unverified)**. | The adapter's configuration overlay sets `mcp.shared: false`, so the server is not hosted by oh-my-pi's per-user daemon and shared between sessions, and `tools.commands: false`, so MCP tools appear as tools and not as shell sub-commands. |
+
+Instruction layers (AGT-7) are delivered natively and assembled by the adapter in a fixed order (instance, organization, project, member, team, lead role; then Gremlet's own standing instructions about the toolset, outcomes, and untrusted content):
+
+| | Appended system text | Repository instruction files |
+| - | - | - |
+| Claude Code | `--append-system-prompt-file`; `--append-subagent-system-prompt-file` for text every subagent gets | `CLAUDE.md`; `AGENTS.md` only when there is no `CLAUDE.md` |
+| Codex CLI | `developerInstructions` on `thread/start` | `AGENTS.md` |
+| oh-my-pi | `--append-system-prompt <file>` | `AGENTS.md` and several other vendors' files |
+
+Two findings matter for isolation and are handled by the adapters:
+
+- **Claude Code records its first system prompt in the session and reuses it on every resume.** A moved session would keep the old machine's paths, and a changed roster or instruction text would be ignored. The adapter passes `--system-prompt-snapshot off` on every launch.
+- **Harnesses read configuration from the workspace and from its parent directories** (project-level settings, hooks, MCP definitions, agent files). In a repository this is content the repository's authors control (section 15, T2). The adapters restrict sources where a flag exists (Claude Code `--setting-sources` **(unverified)** and `--strict-mcp-config`; Codex loads project layers only for trusted projects, and the adapter never marks one trusted; oh-my-pi `--no-extensions` with only the adapter's own `-e` directory). On a personal worker whose workspaces live under the member's home directory, Claude Code also picks up files from the member's own `~/.claude` when walking parent directories; containers do not have this leak.
+
+### 3.8 Permissions and sandbox (AGT-11, GOV-10)
+
+GOV-10's default is: free inside the workspace, approval for external-facing and irreversible actions. Those actions go through the Gremlet toolset and are gated there (section 9.5). What remains for the harness's own permission system is confining file and command tools.
+
+- Each adapter starts its harness in a mode that **asks instead of deciding by itself**, and routes every prompt to the worker: Claude Code with an explicit `--permission-mode` and `--permission-prompt-tool stdio`; Codex with `approvalPolicy: on-request` and the `workspace-write` sandbox; oh-my-pi with a non-default `--approval-mode`. The mode is always passed explicitly: Claude Code was observed to change its default mode between the first and later runs in a config root.
+- The worker answers from the team's **permission policy** without a round trip when it can: allow within the workspace root, deny outside it, plus per-tool rules. This rule engine is P0, because without it nothing runs unattended.
+- A prompt the policy marks "ask" becomes a `PermissionRequest` frame and an `approval` with gate `harness_permission`; the member's answer returns as `PermissionDecision` (AGT-11, P1). Until P1 ships, "ask" resolves to deny with a message telling the agent to use `ask_approval`.
+- **No harness times out a pending prompt.** The worker does: after the policy's limit it answers deny, so a run can never hang on a question nobody saw.
+- Confinement differs by harness and the design does not pretend otherwise. Codex has an operating-system sandbox. Claude Code's permission rules are checks inside the harness. oh-my-pi has no sandbox, subagents there cannot prompt and run without asking, and its documentation says approval is not containment. **On a host-directory workspace, "free inside the workspace" is a policy the harness applies to its own tools, not a boundary.** The boundary is the container (section 7.3). This is PRD note N-9.
+
+### 3.9 Accounts, usage, and limits per harness
+
+| | Claude Code | Codex CLI | oh-my-pi |
+| - | - | - | - |
+| Account home | `CLAUDE_CONFIG_DIR` | `CODEX_HOME` | `PI_CODING_AGENT_DIR` |
+| Where the login is kept | macOS Keychain item specific to that config root; `.credentials.json` in the root on Linux | `auth.json` in the home (or the OS keyring, keyed by the home's path) | `agent.db` in the agent directory |
+| Sign-in command | `claude auth login`: a URL, then a code pasted into the terminal | `codex login --device-auth`: a URL and a user code entered in the browser | `omp login <provider>`: a URL, then a pasted code |
+| Status without reading the token | `claude auth status --json` | `account/read` over the protocol | `omp usage accounts` |
+| API key instead | `ANTHROPIC_API_KEY` in the environment | `account/login/start {type: apiKey}` with the ephemeral credential store, so the key is never written to disk | The provider's variable in the environment |
+| Usage per model request | `result.usage` per turn; cumulative per-process totals must be differenced | `thread/tokenUsage/updated.last` | `message_end.message.usage` |
+| Cost | Reported, as a list-price estimate | Not reported; estimated by Gremlet | Reported, as an estimate from its own catalog |
+| Limit state | `rate_limit_event` with status and reset time, on subscriptions **(unverified)**; with API keys only HTTP 429 retries | `account/rateLimits/read` and `…/updated`: used percent and reset time per window, readable while idle | `omp usage --json`: used fraction and reset time per window; no event |
+| Limit reached | Synthetic assistant error `rate_limit`; `result` with `is_error` and status 429 after about three minutes of retries | Turn fails with `usageLimitExceeded` | `prompt_result` error with HTTP status 429 |
+| Constraint | The login in one config root must not be shared between members | One `auth.json` must be used by one machine at a time; tokens refresh in place | oh-my-pi rotates between several logins inside one agent directory by itself, so a home must hold exactly one |
+
+Two rules follow for every harness: **one account home per account, never shared between members; and an account home is never copied to another machine.** A subscription login exists on a worker only because its member signed in there (section 10.4).
+
+### 3.10 Gaps: what a harness cannot do, and the nearest thing
+
+Each row is a place where the PRD asks for something the research shows a harness does not do. They are collected again, with the PRD's wording, in section 18.
+
+| # | Requirement | Harness | What it cannot do | Nearest thing, and what the design does |
+| - | - | - | - | - |
+| G-1 | RUN-10: the full session of each subagent | Codex CLI | The task text the lead gives a subagent is stored and transmitted only in encrypted form; the spawn call is not an event. | The subagent's own messages, tool calls, results, and its answer are readable and attributed. The lead's standing instructions ask it to state each delegation in a visible message first. The transcript marks the missing brief instead of hiding the gap. |
+| G-2 | RUN-10: reasoning | All | Raw reasoning is opaque (encrypted or signed, possibly summarized by the provider). | Reasoning summaries, which is what RUN-10 names. Where a provider returns none, there is nothing to show. |
+| G-3 | AGT-18, TEAM-3: tools per subagent | Codex CLI, oh-my-pi | Codex can only switch off tool groups per role; MCP servers and sandbox are session-wide. In oh-my-pi MCP tools are available to every subagent. | The Gremlet toolset enforces a subagent's allowed Gremlet tools itself where the call can be attributed to a subagent (section 9.3); built-in tool limits are best effort per harness, and the roster editor shows which limits the team's harness will honour. |
+| G-4 | AGT-9: cost | Codex CLI | Reports tokens, never cost. | Estimated cost from the price table, labelled as an estimate. |
+| G-5 | AGT-10: limit state | Claude Code with an API key; oh-my-pi during a run | No limit windows exist for API keys; oh-my-pi emits no limit event. | For API keys, limits are 429 errors only. For oh-my-pi the worker polls its usage command between runs. |
+| G-6 | AGT-5, MCP-2: an MCP server for one session without touching the workspace | oh-my-pi | No command-line or protocol option was verified. | A private plugin directory or host tools, to be proven in the spike; otherwise a file in the workspace that Gremlet excludes from checkpoints and git. |
+| G-7 | GOV-10: free *inside the workspace* | oh-my-pi; partly Claude Code | No operating-system confinement. | Container isolation is the boundary; on personal workers the member accepts that the agent runs as them (section 3.8). |
+| G-8 | AGT-8, WRK-12: restore anywhere | All | Old absolute paths stay inside the history; some side stores do not travel (Claude Code file checkpoints and background-task output, Codex's queue and memory databases, oh-my-pi's daemon cache). Resuming under another account or operating system is untested. | The harness's own relocation, a continuation message that states the old and new paths, containers at a fixed path, and a seeded new session as the fallback (section 6.7). |
+| G-9 | AGT-10: continue on another harness | All | A session belongs to one harness. | Another account on the same harness, or a new session on another harness seeded from the transcript, which is a different team (PRD note N-3). |
+| G-10 | AGT-4, D11: subscriptions through "only the provider's official CLI and official login" | oh-my-pi | It is a third-party client of every provider's subscription login. | API keys; see section 3.11 and open question Q-1. |
+
+### 3.11 Provider terms
+
+This is the finding with the widest consequences, and it is not an engineering one. The research read each provider's published terms on 2026-11-30; the quotations and links are in the research document. Nothing here is legal advice.
+
+| Harness and login | What the provider's documents say | Position in this design |
+| - | - | - |
+| **Claude Code**, member's own Claude subscription | Anthropic's Claude Code legal page permits "an end user … signing in to the unmodified Claude Code binary with their own Claude subscription", including where a platform hosts Claude Code, and forbids third parties to "collect, store, or intermediate Claude.ai credentials or session tokens". Its consumer terms forbid access "through automated or non-human means" except with an API key "or where we otherwise explicitly permit it", and plan limits "assume ordinary, individual usage". | Supported in the way the page permits: the member signs in themselves, on the worker, into the unmodified binary; Gremlet never holds the token, including the long-lived token `claude setup-token` prints. Whether a team of agents running unattended is "ordinary, individual usage" is the member's judgement to make with the text in front of them (Q-6). |
+| **Codex CLI**, member's own ChatGPT plan | OpenAI's documentation points automation to API keys, describes running as your own Codex account as "an advanced workflow for enterprise and other trusted private automation", and states that "App-server authentication has never been permitted for commercial or hosted services". | Supported for self-hosted use on the member's own workers, with the same acknowledgement. **A hosted Gremlet service could not offer ChatGPT-plan logins through the app-server**; that plan (PRD section 3.2) needs API keys, enterprise access tokens, or OpenAI's partner sign-in program. |
+| **oh-my-pi**, any subscription login | It is not any provider's official client. With an Anthropic subscription it identifies itself to Anthropic as Claude Code, which Anthropic's help pages call prohibited and has enforced against. Google's terms for Gemini CLI and Antigravity logins prohibit third-party clients outright. OpenAI has a program for open-source tools, but oh-my-pi signs in with Codex CLI's client identifier rather than through it. | **Conflicts with the PRD's own mitigation** ("Only the provider's official CLI and official login are used", section 12). The design's default: oh-my-pi runs on API keys; Gremlet's configuration overlay disables its Anthropic and Google subscription providers; a ChatGPT-plan login is an explicit opt-in. Open question Q-1. |
+| Any harness, API key | Unambiguously permitted for automation by every provider. | Always available, and the only kind of account that works on a worker nobody signed in to. |
+
+## 4. Worker protocol
+
+Requirements: WRK-2 (outbound only, no inbound ports), WRK-3 (pairing, enrollment, revocable per-worker credential), WRK-4 (add and remove without restart), WRK-10 (offline handling), WRK-19 and PRD section 10 (one minor version of skew). Decisions: ADR-0006 (transport and encoding), ADR-0007 (identity).
+
+### 4.1 Transport
+
+A worker opens **one WebSocket** to `wss://<instance>/worker/v1/connect` and keeps it open. Everything that is a message travels on it: assignments, events, steering, toolset calls, terminal bytes, acknowledgements. Frames are binary Protocol Buffers messages (`prost`), defined in `proto/gremlet/worker/v1/*.proto`.
+
+**Bulk data does not travel on the WebSocket.** Session bundle chunks, workspace checkpoints, and Drive files are uploaded and downloaded with ordinary HTTPS requests to `/worker/v1/blobs/…` on the same origin, authenticated with the same worker access token. A multi-gigabyte checkpoint on the control socket would block a steering message behind it; separate requests do not. These requests are outbound, need no inbound port, and pass through the same reverse proxy, so the intent of WRK-2 holds. The letter of WRK-2 says "one TLS connection": with HTTP/2 to the proxy the requests share the connection, with HTTP/1.1 they do not. This is recorded as PRD note N-1 in section 18.
+
+Why WebSocket and not gRPC or QUIC: it passes every reverse proxy, tunnel, and corporate egress filter that passes the web app, and INS-9 requires working behind whatever proxy the operator already has. Why Protocol Buffers and not JSON: the worker and the platform are released separately and must tolerate skew; field numbers, unknown-field preservation, and `oneof` give that discipline by construction.
+
+### 4.2 Identity, pairing, and enrollment
+
+A worker's identity is an **Ed25519 key pair generated on the worker**. The private key never leaves the machine (OS keychain on macOS and Windows, a `0600` file under the worker's state directory on Linux). The platform stores only the public key, so a database leak does not leak a worker credential.
+
+Two ways to register the public key:
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant W as Worker
+  participant P as Platform
+  participant M as Member in a client
+  Note over W,M: Pairing by short-lived code (interactive)
+  W->>P: POST /worker/v1/pairings {public_key, hostname, os, arch}
+  P-->>W: {pairing_id, code "K7Q-4MX", expires in 10 min, poll_secret}
+  W->>W: print the code and the pairing URL
+  M->>P: POST /v1/worker-pairings/confirm {code, owner: org or me, pool, labels}
+  P->>P: check the member may add workers, create worker row
+  W->>P: GET /worker/v1/pairings/{id} with poll_secret (long poll)
+  P-->>W: {worker_id, org_id}
+  Note over W,M: Enrollment by token (unattended, autoscaled)
+  W->>P: POST /worker/v1/enroll {enrollment_token, public_key, hostname, os, arch}
+  P->>P: check token: not expired, uses left, pool and labels fixed by the token
+  P-->>W: {worker_id, org_id}
+```
+
+- **Pairing code.** Eight characters from an unambiguous alphabet, single use, ten minutes. The worker cannot choose its owner or pool; the member who confirms does. Confirming shows the hostname and the key fingerprint so the member can check they are pairing the machine in front of them. The flow has the shape of the OAuth device authorization grant (RFC 8628) and the same phishing consideration: the confirmation page states plainly that the code grants a machine the ability to run the organization's agents.
+- **Enrollment token.** Created by an admin, bound to an organization and a pool, with an expiry and a maximum number of uses. The autoscaler mints a single-use token per worker it creates (section 7.5). Stored hashed.
+
+After registration, authentication is challenge and response:
+
+1. `POST /worker/v1/challenge {worker_id}` returns a nonce valid for 30 seconds.
+2. `POST /worker/v1/token {worker_id, nonce, signature}` returns an opaque access token valid for 10 minutes, where `signature = Ed25519(private_key, "gremlet-worker-auth-v1" || instance_id || nonce)`. Binding the instance id stops a malicious instance from replaying a signature to another instance.
+3. The token is presented as `Authorization: Bearer` on the WebSocket upgrade and on blob requests. The platform pushes a fresh token over the open connection before the old one expires.
+
+**Revocation** (WRK-3, IAM-7) sets `worker.revoked_at`. The gateway checks the worker row on every token mint and on every frame batch, closes the connection with a `revoked` code, fences every run on that worker (section 5.6), and refuses further challenges. The worker deletes its key and stops. A revoked worker's public key is never accepted again; re-adding the machine is a new pairing.
+
+**Ownership.** A worker belongs to an organization or to one member (PRD section 7). A personal worker accepts only runs whose responsible member is its owner unless the owner shares it (WRK-20). This is enforced twice: by the scheduler when it places a run, and by the worker, which refuses an assignment whose responsible member is not on its allow list. The second check means a scheduler bug cannot spend a member's laptop on someone else's work.
+
+### 4.3 Session establishment and version skew
+
+The first frame in each direction:
+
+```protobuf
+message Hello {            // worker -> platform
+  string worker_id = 1;
+  ProtocolVersion protocol = 2;        // major.minor of the wire protocol
+  string worker_version = 3;           // semver of the binary
+  repeated string features = 4;        // capability strings, e.g. "terminal.v1", "checkpoint.shadow-git.v1"
+  Inventory inventory = 5;             // WRK-5 capabilities, harness versions, account presence
+  repeated RunResume runs = 6;         // every run this worker still has: run_id, attempt, last local seq
+}
+message Welcome {          // platform -> worker
+  ProtocolVersion protocol = 1;        // the version the platform will speak on this connection
+  repeated string features = 2;        // the intersection it accepts
+  string min_worker_version = 3;
+  string recommended_worker_version = 4;
+  Limits limits = 5;                   // frame size, event window, heartbeat interval
+  repeated RunReconcile runs = 6;      // per run: continue from seq N, or fenced, or unknown
+  repeated string lost_runs = 7;       // runs the platform assigned here that the worker did not list
+}
+```
+
+Rules that make one minor version of skew safe in both directions:
+
+1. **Same major, any minor within one.** The platform accepts a worker whose protocol minor is one behind or one ahead of its own and answers with the lower of the two. A worker outside that window receives `Close{code: upgrade_required}` with the download URL and keeps retrying slowly; its runs are treated as on an offline worker.
+2. **Behaviour is gated on features, never on version numbers.** A sender uses a frame type or field only if the peer listed the feature. New capabilities ship as new feature strings.
+3. **Protobuf evolution rules are mandatory and checked in CI** with `buf breaking` against the previous minor's release tag: fields are only added, numbers are never reused, a removed field's number is reserved, an unknown `oneof` case is answered with `Unsupported{frame_kind}` rather than a closed connection.
+4. **A run assignment names the adapter contract version it needs.** A worker that cannot satisfy it rejects the assignment, and the scheduler places the run elsewhere.
+5. **Upgrade order is platform first.** The platform at version N serves workers at N-1 and N; a worker at N+1 against a platform at N works because the worker downgrades to the platform's minor. Self-update (WRK-19, P1) is driven by `recommended_worker_version` and drains the worker before it restarts.
+
+### 4.4 Frames
+
+The message set, grouped by purpose. Each frame carries a `run_id` and an `attempt` where it concerns a run; the attempt number is the fencing token (section 5.6).
+
+| Direction | Frame | Purpose |
+| - | - | - |
+| P to W | `Assign` | Start a run attempt: issue reference, team snapshot (harness, lead, roster, models), workspace spec, session reference and manifest, ordered account choices, the input assembled from triggers, toolset manifest, local caps. |
+| P to W | `Deliver` | A message for a running session: `mode = steer` or `interrupt`, the text, attachments, the comment id it came from. |
+| P to W | `Cancel` | Stop a run attempt: reason (stopped by a person, budget, fenced, migrating), grace period. |
+| P to W | `PermissionDecision` | Answer to a harness permission prompt (section 3.8). |
+| P to W | `ToolResult` | Result of a proxied toolset call. |
+| P to W | `WorkspaceCommand` | Prepare, checkpoint now, restore, migrate out, destroy. |
+| P to W | `TerminalOpen`, `TerminalInput`, `TerminalResize`, `TerminalClose` | A PTY in a workspace or an account home (section 10.4). |
+| P to W | `Ack` | Highest contiguous event sequence durably stored, per run. |
+| P to W | `Drain`, `TokenRefresh` | Stop accepting new runs; new access token. |
+| W to P | `RunStatus` | Phase changes of an attempt: preparing, restoring session, launching, running, ending, ended with the end report. |
+| W to P | `EventBatch` | Durable transcript events with consecutive sequence numbers (section 11.1). |
+| W to P | `DeltaBatch` | Ephemeral text and reasoning deltas for live display. Droppable. |
+| W to P | `ToolCall` | A toolset call from the injected MCP server, to be executed by the operation registry. |
+| W to P | `PermissionRequest` | A harness permission prompt that the local rules could not answer. |
+| W to P | `SessionManifest` | The current list of session files with sizes and chunk hashes, after chunks are uploaded (section 6.2). |
+| W to P | `CheckpointReady` | A workspace checkpoint uploaded: bundle hash, base reference, tree id. |
+| W to P | `Signal` | A local event that is a trigger: a background command exited, a port opened. |
+| W to P | `Inventory` | Capability or account presence changed. |
+| W to P | `Heartbeat` | Load, free disk, running attempts. Every 15 seconds. |
+| Both | `TerminalOutput`, `Unsupported`, `Close` | |
+
+### 4.5 Delivery guarantees, flow control, and backpressure
+
+**Events are delivered exactly once in effect.** The adapter assigns each durable event of a run attempt a consecutive sequence number and appends it to the spool before sending. The gateway stores a batch and its new high-water mark in one transaction and answers with `Ack`. A batch that arrives twice is recognised by `(run_id, attempt, seq)` and dropped. The worker deletes spool segments only below the acknowledged mark. After a reconnect, `Welcome.runs` tells the worker where to resume sending.
+
+**Backpressure reaches the harness.** Three bounded stages sit between the harness and Postgres:
+
+1. The worker stops sending events for a run when 1,024 events or 4 MiB are unacknowledged (the limits come from `Welcome.limits`).
+2. Events keep accumulating in the spool on disk while the connection is down or slow. The spool has a per-run cap (1 GiB by default).
+3. When the cap is reached, the worker stops reading the harness's standard output. The pipe fills, the harness blocks on its next write, and the run pauses without losing anything. It continues when the platform catches up.
+
+**Deltas are never allowed to cause backpressure.** A `DeltaBatch` is sent only when the socket's send queue is below a watermark; otherwise the worker keeps the latest accumulated text per open item and sends that when there is room. The durable event that completes an item always carries the full text, so a dropped delta costs smoothness, never content.
+
+**Commands to the worker are at least once and idempotent.** Every platform-to-worker command is a row in `worker_command` with an id; the worker acknowledges by id and ignores an id it has already applied (it keeps the last 10,000 in its state database).
+
+**Blob transfers are content-addressed.** `HEAD /worker/v1/blobs/{sha256}` answers whether the platform already has a chunk; `PUT` uploads one, verified against its hash; a failed upload is simply repeated. Nothing references a chunk until a manifest that lists it is accepted.
+
+### 4.6 Liveness, reconnect, and resume
+
+- The worker sends a WebSocket ping every 15 seconds and a `Heartbeat` frame on the same cadence. The gateway marks a worker `offline` after 45 seconds of silence and records the time.
+- The worker reconnects with exponential backoff from 1 to 60 seconds with full jitter, to any gateway replica. `worker.gateway_replica` is updated at `Welcome`; undelivered rows in `worker_command` are sent by whichever replica now holds the connection.
+- **A disconnected worker keeps working.** Harness processes do not depend on the connection: model traffic goes straight to the provider, events go to the spool. Only toolset calls need the platform; the local MCP server holds such a call for up to 60 seconds and then returns a retryable error to the agent, which is told in its instructions to wait and try again.
+- **Reconciliation at reconnect** is by comparison of two lists. The worker reports the attempts it still has; the platform answers each with `continue` (and the sequence to resume from), `fenced` (the run moved on without you: kill the process, keep the session files until told to delete them), or `unknown`. Attempts the platform expected and the worker did not list were lost in a worker restart; the orchestrator starts a new attempt, by preference on the same worker, where the session files and workspace still are (section 5.5).
+- **Platform restart** is a reconnect from the worker's point of view. Nothing about a run lives only in the platform's memory.
+
+## 5. Run lifecycle
+
+Requirements: RUN-1 to RUN-11, TEAM-7, TEAM-9, TEAM-14 to TEAM-16, ISS-3 to ISS-6, ISS-9, GOV-9, D22, D24, D25, and the reliability line of PRD section 10. Decisions: ADR-0013 (orchestration), ADR-0014 (queue and locks).
+
+### 5.1 Vocabulary
+
+| Term | Meaning |
+| - | - |
+| **Trigger** | A durable record that something happened which the assigned team should react to. Stored in `trigger`; consumed by exactly one run. |
+| **Run** | One execution of a team on an issue, from the moment the team takes the issue to the moment the lead's turn ends. Stored in `run`. |
+| **Attempt** | One placement of a run on a worker with an account. A run normally has one. It gets another when its worker is lost, when it is moved, or when it continues on another account. The attempt number is the fencing token. Stored in `run_attempt`. |
+| **Wait** | A durable record of what a waiting issue is waiting for. When it resolves it produces a trigger. Stored in `wait`. |
+| **Hold** | A person's stop or pause. A held issue, team, project, or organization starts no runs until a person releases it. |
+
+### 5.2 Triggers
+
+| Kind | Produced by | Priority |
+| - | - | - |
+| `assignment` | An issue is assigned or reassigned to a team (ISS-4) | P0 |
+| `comment` | A comment or mention addressed to the assigned team on an issue with no active run (ISS-3). On the active issue a comment is a steering message instead (section 5.7). | P0 |
+| `ask_answered` | A member answers a question, provides a secret, or completes a manual step (ISS-9) | P0 |
+| `approval_decided` | An approval is granted or rejected (GOV-3) | P0 |
+| `review_decided` | A reviewer approves a deliverable or requests changes (NCW-2) | P0 |
+| `sub_issue` | A sub-issue finished or became blocked (ISS-6) | P0 |
+| `timer` | A timer wait came due (RUN-9) | P0 |
+| `command_exit` | A background command in the workspace exited (RUN-9) | P0 |
+| `resume` | A person released a hold; a limit window reset; a budget was raised; a migration completed | P0 |
+| `ci_result`, `pr_review`, `pr_comment`, `pr_merged`, `pr_conflict` | GitHub events on a pull request the issue owns (GIT-3) | P1 |
+| `webhook`, `routine` | Incoming webhook, routine firing (AUT-2) | P1 |
+
+Every trigger row has an actor (a member, a team, or the system), a payload, and a `dedupe_key`; inserting the same key twice is a no-op, which makes webhook redelivery and reconciler retries harmless. All triggers pending for an issue when a run starts are consumed together and rendered into one input message with one section per trigger, oldest first.
+
+### 5.3 The team queue and the two locks
+
+Two invariants come straight from D22 and are enforced by the database, not by code paths that could be bypassed:
+
+```sql
+-- at most one active run per team (TEAM-7)
+CREATE UNIQUE INDEX run_one_active_per_team  ON run (team_id)  WHERE state <> 'ended';
+-- at most one active run per issue: the execution lock (ISS-5)
+CREATE UNIQUE INDEX run_one_active_per_issue ON run (issue_id) WHERE state <> 'ended';
+```
+
+There is no queue table. **The queue of a team is a query:** the issues assigned to the team that have at least one unconsumed trigger and no hold, ordered by priority and then by the age of their oldest pending trigger.
+
+The dispatcher is a reconciler that runs whenever a trigger is inserted, a run ends, or a hold is released, and on a slow periodic sweep as a safety net. For one team it does this in one transaction:
+
+1. Lock the team row (`FOR UPDATE SKIP LOCKED`; if another dispatcher has it, do nothing).
+2. Stop if the team is paused, or its project or organization is stopped (TEAM-9, GOV-9), or the team already has an active run.
+3. Take the head of the queue. Stop if it is empty.
+4. Check budgets for every scope the run would be charged to (section 13.2). If one is exhausted, record the block on the issue, raise a "needs you" item for whoever can raise the budget, and try the next issue.
+5. Fix the run's **responsible member** (section 10.3).
+6. Insert the run in state `queued`, mark the triggers consumed by it, and commit. The unique indexes make a concurrent duplicate fail rather than double-start.
+
+**A waiting issue frees the team (D25).** The team is busy only while a run exists that has not ended. When a lead ends its turn, for whatever reason, the run ends, the indexes release, and the dispatcher takes the next issue. An issue that is waiting has `wait` rows, not a run. When one resolves it inserts a trigger and the issue is back in the queue at its priority. A trigger never preempts the active run of another issue.
+
+Reassignment (ISS-4): reassigning an issue that has an active run first stops that run with reason `reassigned`, then moves the issue. The session stays with the old team as a read-only record on the issue; the new team starts its own session and receives the issue's history as context (section 6.6).
+
+### 5.4 State machine
+
+```mermaid
+stateDiagram-v2
+  [*] --> queued: dispatcher takes the issue
+  queued --> starting: scheduler places an attempt on a worker
+  queued --> ended: stopped by a person, issue reassigned or closed
+  starting --> running: harness accepted the input
+  starting --> queued: attempt failed before the first step, retry placement
+  starting --> ended: start failed for good
+  running --> running: steer delivered and acknowledged
+  running --> ending: lead's turn ended, or stop, or budget, or limit
+  running --> queued: worker lost or migration, new attempt needed
+  ending --> ended: final session sync and checkpoint acknowledged
+  ending --> ended: grace period expired, worker unreachable
+  ended --> [*]
+```
+
+| State | Meaning | Who moves it on |
+| - | - | - |
+| `queued` | The run exists and holds both locks, but has no live attempt. `blocked_reason` says why if it cannot be placed: `no_worker`, `worker_offline` (pinned to a worker that is away), `account_missing`, `account_limited`, `capacity`. | Scheduler |
+| `starting` | An attempt is assigned. The worker is preparing the workspace, restoring the session if it is not present locally, writing the roster and the MCP configuration, and launching the harness. | Worker, through `RunStatus` |
+| `running` | The harness is working. Events flow. `worker_link` is `online` or `offline`; an offline link is a condition of the state, not a state. | Worker; orchestrator on lease expiry |
+| `ending` | The turn is over or was cut. The worker performs the final session sync and a workspace checkpoint and sends the end report. | Worker; orchestrator on timeout |
+| `ended` | Terminal. `outcome` is one of the five values of RUN-8. | |
+
+**Outcomes** (RUN-8) and how each is decided. The lead declares the outcome by what it did through the toolset during the run; the orchestrator derives it when the turn ends, in this order:
+
+| Outcome | Rule | Effect on the issue |
+| - | - | - |
+| `stopped` | A person stopped the run, a hold was placed, or a budget cut it. | A hold is set (a person's stop holds until a person resumes, RUN-11). For a budget stop the hold is on the exhausted scope. |
+| `failed` | The harness exited with an error that is not a limit, the start failed after retries, or the attempt limit was reached. | Status `blocked`; a "needs you" item for the responsible member with the error. |
+| `needs_you` | At least one ask or approval created in this run is still open (ISS-9). | Status `needs you`. The answer is a trigger. |
+| `waiting` | At least one wait is open: a timer, a background command, a sub-issue, a deliverable in review, a pull request event, a limit window. The run names them (RUN-8). | Status unchanged, or `in review` if a deliverable was submitted (ISS-7). |
+| `finished` | None of the above. The lead replied and declared nothing further. | Status unchanged unless the lead set it. A later comment is a new trigger. |
+
+The lead's final message of a turn is posted as the team's comment on the issue, because the chat with a team is the issue's conversation (D24, TEAM-14). The instructions Gremlet adds to every lead say so, and say that the run ends when the turn ends: to keep an issue moving without a person, register a wait.
+
+### 5.5 Durability
+
+**Platform restart.** Run, attempt, trigger, wait, and hold state is in Postgres and every transition is one transaction. The orchestrator's loops are reconcilers: each reads rows, compares them with what should be true, and acts idempotently. A restart loses in-flight HTTP requests and nothing else. Workers keep their harnesses running and spool events (section 4.6). This satisfies RUN-3 and the first half of the reliability requirement.
+
+**Worker disconnect** (WRK-10). The attempt holds a lease that the worker's heartbeat renews. When the link drops:
+
+- The run stays `running` with `worker_link = offline`. Clients show "worker offline since …". The worker, if it is alive, keeps working and spooling.
+- If the worker comes back, reconciliation continues the attempt and replays the spool. Nothing was lost.
+- If it does not come back, what happens depends on the worker's pool. On a **personal or pinned worker** the run waits indefinitely, as WRK-10 says; a person can move the issue (section 6.6). On a **pool marked replaceable** (the default for container and autoscaled pools) the orchestrator starts a new attempt elsewhere after the pool's grace period (10 minutes by default), restoring the session and the workspace from the platform's copy.
+
+**Worker restart or harness crash.** The attempt's process is gone but its session files and workspace are on disk. The worker reports the attempt as lost; the orchestrator creates the next attempt on the same worker. The adapter resumes the harness session and sends a fixed continuation message stating that the previous step was interrupted and may have been partly applied. This is "resumed from the last committed step" in the sense the harness defines: the last record the harness wrote to its session.
+
+**What is not recoverable, stated plainly.** A step in flight when a machine dies is lost: a command that was running, a file half written. Work after the last workspace checkpoint (section 6.5) on a machine that never returns is lost. An external side effect performed just before the loss (a pushed commit, a sent message) may be repeated by the resumed agent; the continuation message warns it.
+
+### 5.6 Leases and fencing
+
+When a run is given a new attempt while the old worker may still be alive but unreachable, two harness processes could act for one issue. The attempt number prevents the platform from accepting both:
+
+- Every frame about a run carries its attempt number. The gateway rejects events, toolset calls, session manifests, and checkpoints whose attempt is not the run's current one, and answers `fenced`.
+- Credentials the platform brokers for a run (git tokens, section 14.2; secrets fetched on demand) are minted per attempt and refused for a stale one.
+- A fenced worker kills the process group and keeps the workspace and session files until the platform tells it to delete them, because they may be the only copy of work done while it was offline; a person can ask for them to be uploaded as a separate checkpoint.
+
+Fencing cannot undo what a disconnected harness does directly to the outside world with credentials it already holds, for example a push with a token it obtained before the partition. Brokered tokens are short-lived (one hour for GitHub) to bound this.
+
+### 5.7 Steering, interrupting, queueing, stopping
+
+A message from a person to a team is always a comment on an issue (D24). What differs is how it is delivered. `POST /v1/issues/{id}/comments` takes a `delivery` field:
+
+| Delivery | When allowed | What happens | Priority |
+| - | - | - | - |
+| `steer` (default while the issue has an active run) | Run is `running` | The platform sends `Deliver{mode: steer}`. The adapter hands the text to the harness so that it is read after the current step and the turn continues. The adapter emits `steer.accepted` when the harness has taken it; the comment shows "delivered". | P0 |
+| `interrupt` | Run is `running` | `Deliver{mode: interrupt}`. The adapter stops the current step now, then gives the harness the text as the next input of the same run. | P0 |
+| `queue` | Any | The comment becomes a `comment` trigger that is not delivered to the active run; it starts the next run on the issue. | P1 |
+| `trigger` (default while the issue has no active run) | No active run | An ordinary `comment` trigger. | P0 |
+
+How each harness implements steer and interrupt, and what the adapter does where a harness has no native steer, is in section 3.6. If a run ends before a steering message was acknowledged, the message converts to a trigger, so nothing a person wrote is ever dropped.
+
+Triggers other than comments that arrive for the issue with the active run (a sub-issue finished, a command exited) are delivered the same way as a steer, as a system-authored message, and are consumed by that run.
+
+**Chat entry points** (TEAM-14 to TEAM-16) are thin: "message the team" resolves to "comment on the team's active issue with `steer`" when there is one, and to "create an issue assigned to the team from this text" when there is none. The issue title is generated by the platform from the first message with a small model call if the organization configured one, and is otherwise the first line, editable later. "File as a new issue instead" is the same create call.
+
+**Stop and pause** (RUN-11, TEAM-9, GOV-9). `Stop` on a run sends `Cancel`, ends it with outcome `stopped`, and sets a hold on the issue. `Pause` on an issue, a team, a project, or an organization sets a hold on that scope; its active runs are stopped the same way and nothing in the scope is dispatched. Holds are rows with an actor and a reason, released only by a person with the right to release them. The global stop of GOV-9 is one row at organization scope.
+
+### 5.8 Timers, waits, and background commands
+
+`wait` rows are created by toolset calls (`wait_timer`, `wait_command`, and implicitly by `issue_create` for another team, `deliverable_submit`, `ask_*`). A singleton sweep fires due timers every second by inserting triggers. A background command is started by the worker's supervisor outside the harness's process group, so it outlives the turn (RUN-9); its exit is a `Signal` frame that resolves the wait. If the worker restarts, running background commands are lost and each produces a `command_exit` trigger marked `lost`, so the team learns of it instead of waiting forever. Every wait has a maximum age (seven days by default) after which it resolves as timed out.
+
+## 6. Sessions
+
+Requirements: AGT-8, RUN-6, WRK-11, WRK-12, TEAM-10, D19, and PRD section 12, risk 3. Decisions: ADR-0010 (session bundles), ADR-0011 (stable path), ADR-0012 (checkpoints).
+
+### 6.1 What a session is, and what is stored
+
+A **session** is the harness's memory of one issue for one team: the files the harness itself writes and reads to continue a conversation. Gremlet does not define their format and does not derive them from anything. **The harness's files are the source of truth for resuming; the transcript (section 11) is the source of truth for reading.** They are stored separately, and neither is rebuilt from the other in normal operation.
+
+The set of files is the **session bundle**, defined per harness by the adapter's `session_layout`:
+
+| Harness | In the bundle | Deliberately not in the bundle |
+| - | - | - |
+| Claude Code | `projects/<key>/<session>.jsonl`; `projects/<key>/<session>/subagents/*`; `projects/<key>/memory/`. `<key>` is fixed by Gremlet through `CLAUDE_CODE_PROJECT_DIR_NAME`, so the layout does not depend on the working directory. | File-edit checkpoints (`file-history/`), background-task output under the system temp directory, MCP logs. Gremlet's workspace checkpoints replace the first; the others are not needed to resume. |
+| Codex CLI | The rollout file of the lead thread and of every subagent thread: `sessions/YYYY/MM/DD/rollout-<time>-<thread>.jsonl`. | The SQLite databases (rebuilt from the rollout on resume), the harness's own message queue, its memory and goals databases. |
+| oh-my-pi | The session journal, its artifacts directory (one transcript per subagent), and the content-addressed blobs the journal references. The session directory is given with `--session-dir` and lives in the run's meta directory, outside the account home. | `agent.db` (credentials and caches), history and title databases, the daemon's cache. |
+
+No bundle ever contains a credential. For Claude Code and Codex the bundle's files live inside the account home, next to the login; the layout names files individually, and the sync never reads anything it does not name.
+
+### 6.2 Continuous sync
+
+```mermaid
+sequenceDiagram
+  participant H as Harness
+  participant W as Worker: session sync
+  participant P as Platform
+  participant O as Object storage
+  H->>H: appends to its session files
+  W->>W: on each completed item, debounced 2 s: stat the bundle's files
+  W->>W: split changed files into 1 MiB chunks, hash each
+  loop each chunk the platform does not have
+    W->>P: HEAD then PUT /worker/v1/blobs/{sha256}
+    P->>O: encrypt with the organization's key, store
+  end
+  W->>P: SessionManifest {session, attempt, version n+1, files: path, size, mode, chunk hashes}
+  P->>P: verify every chunk exists and was uploaded for this organization, store manifest, advance session.manifest_version
+  P-->>W: Ack
+```
+
+- **Chunks, not files.** Session files grow by appending, so between two syncs only the last chunk of a file changes and new chunks are added. A file that is rewritten (oh-my-pi rewrites its first line and occasionally compacts) simply produces different chunk hashes; correctness never depends on append-only behaviour, only efficiency does.
+- **Line-delimited files are cut at the last newline** before hashing, so a manifest never captures half a record that the harness was writing at that instant.
+- **A manifest is atomic.** The platform's copy of a session is always exactly some manifest: a set of files that existed together on the worker. A crash between chunk uploads leaves unreferenced chunks, which garbage collection removes.
+- **Cadence.** After every completed item while a run is active, debounced to one sync per two seconds; and a final sync when the run ends, which the worker performs before it reports the run ended (state `ending`, section 5.4). What can be lost when a machine dies is at most the last two seconds of a harness's writing, and that step is repeated on resume.
+- **Encryption** (AGT-8). Chunks are encrypted on the platform with a key derived from the organization's data key (section 10.5). They travel to the platform over TLS. End-to-end encryption that hides sessions from the platform is not attempted: the platform displays the same content as the transcript.
+- **Size.** A long session is tens of megabytes; with chunk deduplication the upload per sync is one partial chunk. Manifests keep the last five versions for rollback; older chunks no longer referenced are collected.
+
+### 6.3 Which copy is current
+
+The worker records, per session, the last manifest version it uploaded or restored. When an attempt starts:
+
+| Local files | Platform manifest | Action |
+| - | - | - |
+| Present, local version equals the platform's | | Resume locally. This is the normal case: same worker as last time. |
+| Present, local version older | Newer (the issue ran elsewhere since) | Move the local files aside, restore from the platform. |
+| Absent | Present | Restore from the platform (new worker, or a cleaned one). |
+| Present, never fully synced (the worker was fenced or offline when the run moved on) | Does not include them | Keep them aside, restore from the platform, tell the platform a divergent copy exists; a person may ask for it. |
+| Absent | Absent | New session. |
+
+The platform's manifest always wins. A worker never resumes from files the platform has not acknowledged if the platform has something newer, because another worker may have continued the issue in between.
+
+### 6.4 Restore on another worker
+
+Restoring is the adapter's `import_session`, and it uses each harness's own facility for moving a session, not text substitution by Gremlet:
+
+| Harness | Import | What the harness does about the new location |
+| - | - | - |
+| Claude Code | Write the files under `projects/<key>/` in the target account home; launch with `--resume <session>` and `--system-prompt-snapshot off`. | Finds the session by id whatever the directory, and adds an "environment update" to the next message naming the new and old working directories. |
+| Codex CLI | Write each rollout file under `sessions/YYYY/MM/DD/` in the target `CODEX_HOME` with its original name; `thread/resume {threadId, cwd: <new root>}`. | Rebuilds its index from the file and records the new `cwd`. |
+| oh-my-pi | Assemble the bundle into oh-my-pi's own pack archive and run `omp session unpack <archive> --cwd <new root>`; resume with `--session-dir`. | Rewrites the header's working directory and appends a notice the model sees: the session arrived from the old path at the new one. |
+
+The first input of the first run after a restore also carries Gremlet's own notice: the workspace moved from the old root to the new root, files are at the same relative paths, and any absolute path in earlier messages must be re-based. This is the same text for every harness.
+
+Before a restore, the scheduler checks what the target needs: the same harness at a version the adapter supports and not older than the one that wrote the session; the responsible member's account present there (section 10.4); and a workspace, restored from the latest checkpoint (section 6.5).
+
+### 6.5 Workspace checkpoints (WRK-11)
+
+A session without its workspace is a memory of files that are not there. Uncommitted work is captured by the checkpointer (ADR-0012):
+
+- Next to each workspace, outside it, the worker keeps a **shadow git directory** whose work tree is the workspace root. A checkpoint runs `git add -A` into the shadow repository's own index (honouring the workspace's ignore files plus Gremlet's own excludes), writes a commit, and uploads an incremental `git bundle` from the previous checkpoint. The agent's own git state (index, branch, stash) is never touched.
+- For repository workspaces the shadow repository borrows objects from the worktree's repository through git alternates, so only new content is stored, and the checkpoint records for each worktree its branch, its head, and any commits the remote does not have yet; those commits are included in the bundle.
+- Plain folders (NCW-1) work identically: the shadow repository is simply the only one.
+- **When**: after tool results while the tree is dirty, at most every 30 seconds; at the end of every run; before a move. "Continuously" in WRK-11 is implemented as "within 30 seconds".
+- **What is not captured**: ignored files (dependencies, build output, which the project's setup recreates, WRK-13), files above a size limit (50 MiB by default; listed in the checkpoint as skipped and shown before a move), running processes, and anything outside the workspace root.
+- **Restore**: create the workspace from the repository's remote as usual, fetch the checkpoint bundle, recreate local branches and unpushed commits, then check the checkpoint's tree out over the work tree. For a container, into the workspace volume.
+- Git hooks never run during any of this (section 15, T2).
+
+### 6.6 Moving an issue or a whole team (WRK-12, TEAM-10)
+
+One action, `team.move` or `issue.move`, with a target worker or pool. For a team it applies to every open issue of the team.
+
+```mermaid
+sequenceDiagram
+  participant M as Member
+  participant O as Orchestrator
+  participant A as Worker A (source)
+  participant B as Worker B (target)
+  M->>O: team.move {team, target}
+  O->>O: preflight: B has the harness, the responsible members' accounts, capacity, a compatible isolation level
+  O->>O: hold the team (no new runs), mark sessions and workspaces moving
+  alt a run is active
+    O->>A: Cancel {reason: moving}, at the next step boundary
+    A->>O: final session sync, checkpoint, run attempt ended
+  else worker A is online and idle
+    O->>A: WorkspaceCommand checkpoint now, for each open issue
+    A->>O: checkpoints and manifests
+  else worker A is offline
+    O->>O: use the last acknowledged manifest and checkpoint, record what may be missing
+  end
+  O->>O: set team target to B, session.home_worker to B
+  O->>B: WorkspaceCommand restore, per issue, eagerly for the active one and lazily for the rest
+  B->>O: restored, or what failed
+  O->>O: release the hold, insert a resume trigger where a run was cut
+  O->>A: delete moved workspaces and session files, after B confirmed
+```
+
+- **Configuration follows** because it was never on the worker: the roster, instructions, and permissions are written by the adapter at every launch.
+- **Preflight failures are asks, not errors.** The commonest will be "member X is not signed in to harness H on the target": the move stops before anything changes and asks that member to sign in there (section 10.4), or offers to continue those issues on an API-key account if the member's rules allow it.
+- **Moving off a dead worker** works from the platform's copies and says exactly what was not captured: anything after the last acknowledged sync and checkpoint.
+- **Moving between isolation levels** (laptop worktree to server container) is a change of workspace root, handled by 6.4 and 6.7.
+- **Reassigning an issue to another team** is not a move. The new team has its own session, possibly on another harness. It starts with the issue, its comments, its deliverables, and a digest of the previous team's transcript as context; the previous session stays on the issue, readable, not resumable by the new team.
+
+### 6.7 The stable-path problem
+
+Harness sessions contain absolute paths: in the recorded working directory, in tool inputs and outputs, sometimes in the system prompt. The PRD's risk table proposes mounting workspaces "at the same path on every worker". The research changes the picture in three ways.
+
+1. **Lookup by path is not a problem any more.** Each harness can be given a layout that does not depend on the working directory (a fixed project key for Claude Code, lookup by thread id for Codex, an explicit session directory for oh-my-pi), and each resumed a session from a different directory in the hands-on tests.
+2. **Each harness has its own way to tell the model the directory changed** (section 6.4). Gremlet uses those and adds its own notice. It does **not** rewrite paths inside session files: the files contain signed and encrypted blocks that must stay byte-exact, and a rewritten history is one the harness's vendor never tested.
+3. **Old absolute paths remain in the history.** The model may try an old path once, fail, and correct itself. This is a quality cost, not a correctness failure, and it is paid only when the root actually changes.
+
+The design therefore has two regimes:
+
+| Workspace kind | Workspace root | Effect on a move |
+| - | - | - |
+| Container, pod, microVM | Always `/workspace`; the account home and meta directory also at fixed paths | No path changes at all between any two such workers. This is the PRD's "same path on every worker", and it holds wherever Gremlet controls the filesystem. |
+| Host directory on a personal computer | `<worker root>/ws/<issue>`, which differs per machine and per user, or the member's own checkout | The root changes on a move to or from this kind. Handled by the harness's relocation plus the notice. |
+
+A fixed path on personal computers was considered and rejected: there is no directory that exists, is writable without administrator rights, and has the same absolute name on macOS, Linux, and Windows; and WRK-20 explicitly lets an agent work in the member's own checkout, whose path Gremlet does not choose. An operator who wants identical paths on machines they administer can set the same `worker root` everywhere. This is PRD note N-8.
+
+**What is not yet proven**, and is the purpose of spike test S6 (section 17.1):
+
+- Restore across operating systems and home directories (the research had one Mac).
+- Whether the provider accepts a session's signed or encrypted reasoning when it is resumed under **another account** (which AGT-10's account switching needs) or after a move. If not, the adapter's fallback is the harness's own repair path where one exists (Codex `thread/fork`, oh-my-pi's strip option), and otherwise a seeded new session.
+- Reviving a subagent that was mid-task when the session moved. The design does not rely on it: a move cuts the run at a step boundary and running subagents are reported to the lead as interrupted.
+
+**The fallback that always exists** is a new session seeded from the platform's transcript: the issue, its conversation, the deliverables, and a digest of what the agents did. It loses the harness's exact memory and keeps the work. The same mechanism serves reassignment, a session whose bundle has passed retention, and a harness version that can no longer read an old session. Whether this fallback is acceptable for a harness that fails S6 is open question Q-5.
+
+## 7. Workspaces and isolation
+
+Requirements: WRK-6, WRK-7, WRK-9, WRK-13, WRK-18, WRK-20, RUN-7, NCW-1, and the isolation line of PRD section 10. Decision: ADR-0021.
+
+### 7.1 The workspace runtime interface
+
+A workspace is one issue's working directory plus its processes, kept across the issue's runs (RUN-7). The worker reaches every kind of workspace through one trait, so the supervisor, the adapters, the checkpointer, and the terminal do not care which kind they have:
+
+```rust
+#[async_trait]
+pub trait WorkspaceRuntime: Send + Sync {
+    /// Create the workspace if it does not exist; idempotent.
+    async fn ensure(&self, spec: &WorkspaceSpec) -> Result<WorkspaceHandle>;
+    /// Start a process inside the workspace with the given argv, env, and cwd.
+    async fn spawn(&self, ws: &WorkspaceHandle, cmd: ProcessSpec) -> Result<Box<dyn ChildProcess>>;
+    /// The path of the workspace root as the harness sees it, and as the worker sees it.
+    fn paths(&self, ws: &WorkspaceHandle) -> WorkspacePaths; // { inside: PathBuf, outside: PathBuf }
+    /// Stop processes and release compute; keep the files.
+    async fn suspend(&self, ws: &WorkspaceHandle) -> Result<()>;
+    /// Delete everything.
+    async fn destroy(&self, ws: &WorkspaceHandle) -> Result<()>;
+    fn isolation(&self) -> IsolationLevel; // HostDir | Container | MicroVm
+}
+```
+
+`ChildProcess` gives piped standard streams or a PTY, a way to signal the whole process group, and the exit status. Everything above this trait is identical for all isolation levels.
+
+| Runtime | Isolation | Default on | Priority |
+| - | - | - | - |
+| `HostDir` | A directory on the host: a git worktree or a plain folder. Processes run as the worker's OS user. | Personal computers | P0 |
+| `Docker` | One container per workspace through the Docker Engine API (`bollard`); works with Docker and with Podman's compatible socket. | Servers | P0 |
+| `Pod` | The worker itself runs inside the isolated unit (single-workspace mode). | Kubernetes, cloud VMs | P1 |
+| `MicroVm` | Firecracker or Kata through the same trait. | Opt-in | P2 |
+
+### 7.2 Host directories: worktree and plain folder
+
+Layout under the worker's root (`~/.gremlet/worker` by default, configurable):
+
+```text
+<root>/
+  repos/<repo-id>.git            bare mirror of each repository, shared by all workspaces
+  ws/<issue-id>/                 the workspace root the harness runs in
+    <repo-name>/                 one git worktree per project repository
+    drive/                       Drive mounts (section 8.7)
+  meta/<issue-id>/               outside the workspace: shadow git dir, harness run files, logs
+  accounts/<account-id>/         harness account homes (section 10.4)
+  spool/  state.db  logs/
+```
+
+- **Git projects.** The worker keeps one bare mirror per repository and adds a worktree per issue on a branch named from the issue (`gremlet/<issue-key>-<slug>` by default, configurable per project). Many issues share one object store, so a new workspace costs a checkout, not a clone. A project with several repositories gets one worktree per repository under the same workspace root.
+- **Plain folder** (NCW-1). A project without a repository gets an empty directory with its Drive mounted. Nothing else differs.
+- **The member's existing checkout** (WRK-20, P1). The worktree is added to the member's own repository instead of the mirror, so the member sees the agent's branch locally. Gremlet never works directly in the member's checked-out tree unless the member asks for it for one issue.
+- **Sub-issues** get their own workspace by default; "share the parent's" (RUN-7) is allowed only when both issues are assigned to the same team, because two teams can be active at once and one workspace must never have two harnesses writing to it.
+
+**What host-directory isolation is and is not.** It separates issues from each other by directory and branch. It does not confine the agent: the harness runs as the member's OS user and can read anything that user can. This is why PRD section 10 limits it to personal workers, and why the scheduler places a run on a `HostDir` workspace only when the worker is personal and its owner is the run's responsible member, or the pool was explicitly marked as trusted for host directories by an admin. Where a harness has its own sandbox (section 3.8) the adapter turns it on by default, restricted to the workspace root plus the paths the run needs.
+
+### 7.3 Containers
+
+One container per workspace, created on first use, stopped when the issue has had no run and no background command for the pool's idle time, started again on the next run, removed when the issue closes.
+
+| Aspect | Design |
+| - | - |
+| Image | The project's image if it sets one, otherwise a Gremlet base image (Debian, git, common toolchains). Setup scripts and cached images are WRK-13 (P1). |
+| Workspace | A named volume mounted at **`/workspace`**, the same path in every container on every worker. This is the stable path of section 6.7. |
+| Harness binaries | A read-only volume per pinned harness version, mounted at `/opt/gremlet/harness/<name>/<version>`. The project image does not need to contain any harness, and updating a harness does not rebuild project images. |
+| Account home | The responsible member's account home for this run's harness, mounted read-write at a fixed path (section 10.4). No other member's home is ever mounted. It is mounted for the duration of an attempt and unmounted after. |
+| Toolset | A directory holding the worker's Unix socket for this workspace and the `gremlet` shim binary, mounted read-only. |
+| Not mounted | The host's home directory, the Docker socket, other workspaces, the worker's state directory (PRD section 10). |
+| User | A non-root user with a fixed UID. `no-new-privileges`, default seccomp profile, all capabilities dropped. Rootless Docker or Podman is supported and recommended. An OCI runtime such as gVisor can be selected per pool. |
+| Network | A dedicated bridge network with egress to the internet (model APIs, git hosts, package registries) and no route to the platform's internal network or to the host's metadata address. The container does not need to reach the platform at all: the toolset goes through the mounted socket. Egress allow-lists per pool are P1. |
+| Limits | CPU, memory, PIDs, and disk quota from the pool's settings (WRK-7), enforced by cgroups. |
+
+The harness process is started with the Engine API's exec, attached to the worker by pipes. Background commands are further execs in the same container.
+
+### 7.4 Concurrency and limits on one worker (WRK-7)
+
+The worker has a configured maximum number of concurrent attempts and reports free capacity in every heartbeat. The scheduler never assigns beyond it. Because a team runs one issue at a time, the number of concurrent runs on a worker equals the number of teams currently active on it. A worker also enforces a minimum free disk threshold: below it, it reports zero capacity and refuses assignments rather than fail mid-run.
+
+### 7.5 Pools, placement, and the capacity provider interface
+
+A **pool** is a named label selector over workers plus settings: isolation level, replaceable or not, grace period, idle time, resource limits (WRK-9). A team targets a worker or a pool; a project sets a default pool. Placement for the MVP is deliberately simple: among online workers that match the team's target, have the harness at a supported version, have a usable account for the responsible member (section 10.4), and have free capacity, prefer the worker that already holds the issue's workspace and session, then the least loaded. Scoring by labels and load beyond that is WRK-8 (P1).
+
+Autoscaling (WRK-18, P1) is a platform-side interface. It creates machines; it never talks to agents:
+
+```rust
+#[async_trait]
+pub trait CapacityProvider: Send + Sync {
+    /// Create one unit that will boot a worker and enroll with the given single-use token.
+    async fn create(&self, pool: &PoolSpec, enrollment_token: &str) -> Result<ProviderUnitId>;
+    async fn destroy(&self, id: &ProviderUnitId) -> Result<()>;
+    /// Units this provider currently knows about, for reconciliation after a restart.
+    async fn list(&self, pool: &PoolSpec) -> Result<Vec<ProviderUnit>>;
+}
+```
+
+The **scaler** is a singleton reconciler: for each autoscaled pool it compares queued runs that could only be placed in that pool against live and booting units, and creates or destroys units within the pool's minimum, maximum, and idle timeout. A unit that never enrolls within its boot timeout is destroyed.
+
+Providers planned: `docker` (worker containers on a Docker host), `kubernetes` (pods, through `kube`), and cloud VMs. In Kubernetes the unit is **one pod per workspace** in single-workspace mode, with two containers that share the workspace volume and a socket directory: the worker sidecar, which holds the worker key and the connection, and the workspace container, which runs a small supervisor that starts the harness on the sidecar's instruction. The agent's container never sees the worker key. This avoids Docker-in-Docker and makes the pod the isolation boundary.
+
+**Accounts on ephemeral units are an open question (Q-3).** A pod that lives for one issue cannot be signed in to a subscription by a person each time. Section 10.4 lays out the options; the MVP does not need autoscaling, so the decision does not block M1.
+
+### 7.6 Environment and secrets in a workspace
+
+A run's environment is assembled by the worker from the `Assign` frame: a minimal base (`PATH`, `HOME` pointing at a per-workspace home, locale), the project's variables, and the secrets in scope (organization, project, member, issue; SEC-1) fetched for this attempt and held in the worker's memory only. They are passed to the harness process's environment and to background commands, never written to disk, and kept out of the transcript: the worker replaces exact occurrences of every injected secret value in outgoing events with a placeholder before upload. Session bundles are not rewritten, because they must restore byte for byte; they are encrypted and are only ever sent back to a worker, never to a client. Section 15 discusses what this does and does not protect against.
+
+## 8. Data model
+
+Decisions: ADR-0004 (sqlx, plain SQL, row-level security), ADR-0024 (identifiers and encodings).
+
+### 8.1 Conventions
+
+- **One Postgres database.** Table and column names are the plain names of PRD section 7 (rule 1 of section 7.1). Singular table names.
+- **Identifiers** are UUIDv7 in `uuid` columns, generated by the platform, so they sort by creation time and index well. The API shows them with a type prefix (`iss_…`, `run_…`) for readability; the prefix is presentation, not storage. Issues also have a human key, `<organization prefix>-<number>`, unique per organization.
+- **Tenancy.** Every table that holds organization data has a non-null `org_id`. Row-level security is enabled on all of them with the policy `org_id = current_setting('gremlet.org_id')::uuid`; the application role cannot bypass it, and every transaction that serves a request sets the variable first. A query that forgets its `WHERE org_id` returns nothing instead of another tenant's rows (IAM-3, and the "multi-tenancy must be clean from the start" non-goal note). Cross-organization work (instance administration, the scheduler's sweeps) uses a separate role and is confined to named modules.
+- **Time** is `timestamptz`, UTC. **Money** is `numeric(18,6)` with a currency code. **Free-form structure** is `jsonb` only where the shape is owned by something outside the schema (a harness's raw event, a provider's inventory) or is a snapshot.
+- **Deletion.** Rows that people can restore (issues, routines, Drive files) are soft-deleted with `archived_at` or `deleted_at`. Execution history is never deleted except by the retention job (section 11.6).
+- **Every mutation** made through the operation registry writes its rows, an `audit_event`, and a `change_event` in one transaction (section 9.1).
+
+### 8.2 Entity-relationship diagrams
+
+Company and work:
+
+```mermaid
+erDiagram
+  ORGANIZATION ||--o{ MEMBER : has
+  APP_USER ||--o{ MEMBER : "is, per organization"
+  ORGANIZATION ||--o{ TEAM : has
+  ORGANIZATION ||--o{ PROJECT : has
+  ORGANIZATION ||--o{ GOAL : has
+  TEAM ||--|{ AGENT : "lead and roster"
+  TEAM }o--o| TEAM : "reports to"
+  TEAM }o--|| MEMBER : "responsible member"
+  TEAM ||--o{ TEAM_GRANT : "toolset permissions"
+  PROJECT ||--o{ PROJECT_REPOSITORY : has
+  GOAL }o--o| GOAL : parent
+  PROJECT ||--o{ ISSUE : contains
+  GOAL ||--o{ ISSUE : "rolls up"
+  TEAM ||--o{ ISSUE : "assigned to"
+  MEMBER ||--o{ ISSUE : "assigned to, or responsible for"
+  ISSUE }o--o| ISSUE : parent
+  ISSUE ||--o{ COMMENT : conversation
+  ISSUE ||--o{ ASK : has
+  ISSUE ||--o{ APPROVAL : has
+  ISSUE ||--o{ DELIVERABLE : produces
+  DELIVERABLE ||--o{ DELIVERABLE_REVIEW : reviewed
+  COMMENT ||--o{ ATTACHMENT : has
+  ROUTINE }o--|| TEAM : "creates issues for"
+  ROUTINE ||--o{ ISSUE : fired
+```
+
+Execution:
+
+```mermaid
+erDiagram
+  ISSUE ||--o{ TRIGGER : receives
+  ISSUE ||--o{ WAIT : "waits on"
+  ISSUE ||--o{ RUN : "worked in"
+  ISSUE ||--o{ SESSION : "one per team that worked it"
+  ISSUE ||--o| WORKSPACE : has
+  TEAM ||--o{ RUN : executes
+  TEAM ||--o{ SESSION : owns
+  RUN ||--|{ RUN_ATTEMPT : "placed as"
+  RUN }o--|| SESSION : resumes
+  RUN }o--|| MEMBER : "responsible member"
+  RUN ||--o{ TRIGGER : consumed
+  RUN_ATTEMPT }o--|| WORKER : on
+  RUN_ATTEMPT }o--|| HARNESS_ACCOUNT : uses
+  SESSION ||--|{ SESSION_AGENT : "lead and each subagent instance"
+  SESSION ||--o{ SESSION_MANIFEST : "synced as"
+  SESSION_AGENT }o--o| AGENT : "is roster entry"
+  SESSION_AGENT ||--o{ TRANSCRIPT_EVENT : emitted
+  RUN ||--o{ TRANSCRIPT_EVENT : contains
+  RUN ||--o{ USAGE_RECORD : costs
+  WORKSPACE ||--o{ WORKSPACE_CHECKPOINT : snapshotted
+  WORKSPACE }o--|| WORKER : "lives on"
+```
+
+Fleet, accounts, and governance:
+
+```mermaid
+erDiagram
+  ORGANIZATION ||--o{ WORKER : has
+  MEMBER ||--o{ WORKER : "owns, if personal"
+  ORGANIZATION ||--o{ WORKER_POOL : has
+  WORKER_POOL ||--o{ ENROLLMENT_TOKEN : issues
+  WORKER ||--o{ WORKER_COMMAND : outbox
+  MEMBER ||--o{ HARNESS_ACCOUNT : holds
+  HARNESS_ACCOUNT ||--o{ ACCOUNT_PRESENCE : "signed in on"
+  WORKER ||--o{ ACCOUNT_PRESENCE : hosts
+  HARNESS_ACCOUNT ||--o{ ACCOUNT_LIMIT : "limit windows"
+  HARNESS_ACCOUNT }o--o| SECRET : "API key reference"
+  ORGANIZATION ||--o{ SECRET : has
+  ORGANIZATION ||--o{ BUDGET : has
+  BUDGET ||--o{ BUDGET_USAGE : "per period"
+  USAGE_RECORD }o--|| HARNESS_ACCOUNT : "charged to"
+  ORGANIZATION ||--o{ DRIVE : has
+  DRIVE ||--o{ DRIVE_FILE : contains
+  DRIVE_FILE ||--|{ DRIVE_FILE_VERSION : versions
+  DRIVE_FILE_VERSION }o--|| BLOB : stored
+  ORGANIZATION ||--o{ AUDIT_EVENT : records
+  ORGANIZATION ||--o{ HOLD : has
+  MEMBER ||--o{ NOTIFICATION : inbox
+  APP_USER ||--o{ PUSH_SUBSCRIPTION : devices
+```
+
+### 8.3 Identity and tenancy tables
+
+| Table | Key columns | Notes |
+| - | - | - |
+| `app_user` | `id`, `email` (unique, case-insensitive), `name`, `password_hash` (Argon2id, nullable), `is_instance_admin`, `disabled_at` | A person on the instance. Not tenant data. |
+| `auth_identity` | `user_id`, `provider` (`github`, `google`), `subject`; unique (`provider`, `subject`) | External sign-in (IAM-1). |
+| `client_session` | `user_id`, `token_hash`, `kind` (`web`, `cli`, `native`), `client_name`, `last_seen_at`, `expires_at`, `revoked_at` | Opaque tokens, stored hashed (section 10.1). |
+| `api_token` | `member_id`, `name`, `token_hash`, `scopes`, `expires_at`, `revoked_at` | Personal access tokens: the "API key" of MCP-3. |
+| `oauth_client`, `oauth_grant`, `oauth_token` | Standard OAuth 2.1 server state | For the remote MCP endpoint (section 9.4). |
+| `organization` | `id`, `slug`, `name`, `issue_prefix`, `next_issue_number`, `wrapped_data_key`, `settings` | The tenant. |
+| `member` | `org_id`, `user_id`, `role` (`owner`, `admin`, `member`), `account_rules`, `notification_rules`; unique (`org_id`, `user_id`) | A person in an organization (IAM-2). |
+| `invitation` | `org_id`, `email`, `role`, `token_hash`, `expires_at`, `accepted_at` | |
+| `access_grant` | `resource_type` (`project`, `team`), `resource_id`, `member_id`, `level` | Who can see a private project or team (IAM-4). |
+
+### 8.4 Company structure tables
+
+| Table | Key columns | Notes |
+| - | - | - |
+| `team` | `name`, `slug`, `purpose`, `harness`, `harness_version_pin`, `instructions`, `default_project_id`, `target_worker_id` or `target_pool_id`, `responsible_member_id`, `reports_to_team_id` or `reports_to_member_id`, `visibility`, `config_revision`, `archived_at` | TEAM-1. One harness per team (D17). |
+| `agent` | `team_id`, `kind` (`lead`, `subagent`), `name`, `handle` (unique in the team; the native subagent name), `avatar_seed`, `role_description`, `instructions`, `model`, `effort`, `tools`, `position`, `archived_at`; unique (`team_id`) where `kind = 'lead'` | The lead and the roster in one table (TEAM-2, TEAM-3, ORG-4). This is the common roster schema the adapters translate (section 3.5). |
+| `team_grant` | `team_id`, `capability`, `scope` | Which toolset capability groups the team has beyond the issue tools (MCP-2). |
+| `team_revision` | `team_id`, `revision`, `snapshot`, `author` | Written on every change from the start, so ORG-6 (P1) is a view over existing data. A run records the revision it used. |
+| `project` | `key`, `name`, `instructions`, `default_pool_id`, `visibility`, `settings` (branch naming, commit authorship, merge policy, autonomy level), `archived_at` | A project needs no repository (NCW-1). |
+| `project_repository` | `project_id`, `provider` (`github`, `git`), `remote_url`, `github_repository_id`, `default_branch`, `credential_secret_id` | Section 14. |
+| `goal` | `parent_goal_id`, `scope`, `title`, `description`, `status` | P1; the table exists from M1 so issues can carry `goal_id`. |
+
+### 8.5 Work tables
+
+| Table | Key columns | Notes |
+| - | - | - |
+| `issue` | `number`, `title`, `description`, `status`, `priority`, `assignee_team_id` xor `assignee_member_id`, `project_id`, `goal_id`, `parent_issue_id`, `responsible_member_id`, `created_by_member_id` or `created_by_run_id`, `due_date`, `workspace_issue_id` (itself, or the parent when sharing), `overrides` (model, effort), `search` (tsvector), `closed_at`, `archived_at`; unique (`org_id`, `number`) | ISS-1. A check constraint allows at most one assignee (ISS-5). |
+| `issue_relation`, `label`, `issue_label` | | ISS-1. |
+| `comment` | `issue_id`, `author_member_id` or `author_agent_id`, `body`, `delivery` (`trigger`, `steer`, `interrupt`, `queue`), `delivery_state` (`pending`, `delivered`, `accepted`, `converted`), `run_id`, `edited_at` | The conversation, and the chat (D24). An agent's comment records the run that wrote it. |
+| `attachment` | `issue_id`, `comment_id`, `blob_hash`, `filename`, `media_type`, `size` | |
+| `ask` | `issue_id`, `run_id`, `agent_id`, `kind` (`question`, `secret_request`, `manual_step`), `prompt`, `options`, `state`, `answer`, `answered_by`, `answered_at` | ISS-9. A secret answer is stored in `secret`, never here. |
+| `approval` | `issue_id`, `run_id`, `requested_by_team_id`, `gate`, `operation`, `arguments`, `summary`, `state` (`pending`, `approved`, `rejected`, `expired`, `executed`, `failed`), `decided_by_member_id`, `decided_at`, `result` | A deferred operation: the exact call that will run if a person approves (section 9.5). Harness permission prompts use the same table with `gate = 'harness_permission'` (section 3.8). |
+| `deliverable` | `issue_id`, `run_id`, `submitted_by_agent_id`, `kind` (`pull_request`, `file`, `document`, `link`, `external_action`), `title`, `reference`, `state` (`submitted`, `approved`, `changes_requested`, `withdrawn`) | NCW-2. `reference` points at a pull request, a Drive file version, a repository path at a commit, or a URL. |
+| `deliverable_review` | `deliverable_id`, `reviewer_member_id` or `reviewer_team_id`, `decision`, `body` | A decision inserts a `review_decided` trigger. |
+
+### 8.6 Execution tables
+
+| Table | Key columns | Notes |
+| - | - | - |
+| `trigger` | `issue_id`, `kind`, `payload`, actor columns, `dedupe_key` (unique per organization), `consumed_by_run_id`, `consumed_at` | Section 5.2. Partial index on unconsumed rows per issue: this index is the team queue. |
+| `wait` | `issue_id`, `created_by_run_id`, `kind`, `reference`, `due_at`, `resolved_at`, `resolution` | Section 5.8. |
+| `hold` | `scope_type` (`organization`, `project`, `team`, `issue`, `budget`), `scope_id`, `reason`, `set_by`, `released_by`, `released_at` | Section 5.7. |
+| `run` | `issue_id`, `team_id`, `session_id`, `responsible_member_id`, `state`, `blocked_reason`, `outcome`, `outcome_detail`, `current_attempt`, `team_revision`, `started_at`, `ended_at`, usage totals | Section 5.4. The two partial unique indexes of section 5.3 are on this table. |
+| `run_attempt` | `run_id`, `attempt`, `worker_id`, `account_id`, `workspace_id`, `phase`, `lease_expires_at`, `acked_seq`, `harness_version`, `end_reason`, `started_at`, `ended_at` | The fencing token is `attempt`. |
+| `session` | `issue_id`, `team_id`, `harness`, `harness_session_id`, `state` (`active`, `moving`, `archived`), `home_worker_id`, `recorded_root`, `manifest_version`; unique (`issue_id`, `team_id`) | The harness's memory of an issue (section 6). One per team that ever worked the issue. |
+| `session_agent` | `session_id`, `agent_id` (nullable), `kind` (`lead`, `subagent`), `native_ref`, `parent_id`, `label`, `first_run_id` | One row for the lead and one for each subagent instance the harness started. This is what makes "which subagent did what" (AGT-18) and the per-agent filter (RUN-14) queries rather than parsing. |
+| `session_manifest` | `session_id`, `version`, `attempt`, `files` (path, size, mode, ordered chunk hashes), `harness_version`, `created_at` | Section 6.2. The last few versions are kept. |
+| `transcript_event` | `issue_id`, `seq` (primary key together), `run_id`, `attempt`, `attempt_seq`, `session_agent_id`, `kind`, `item_id`, `payload`, `payload_blob_hash`, `occurred_at` | Section 11. Hash-partitioned by `issue_id` from the first migration. |
+| `workspace` | `issue_id`, `worker_id`, `kind`, `state` (`absent`, `ready`, `suspended`, `moving`, `destroyed`), `path_inside`, `branch`, `base_ref`, `last_checkpoint_id`, `released_at` | One live workspace per issue. |
+| `workspace_checkpoint` | `workspace_id`, `seq`, `kind` (`auto`, `run_end`, `move`, `manual`), `base`, `tree_id`, `bundle_blob_hash`, `size`, `skipped` | Section 6.5. |
+
+### 8.7 Fleet, accounts, secrets, usage
+
+| Table | Key columns | Notes |
+| - | - | - |
+| `worker` | `owner_member_id` (null means the organization), `name`, `public_key`, `state` (`online`, `offline`, `draining`, `revoked`), `mode`, `inventory`, `labels`, `capacity`, `version`, `protocol`, `gateway_replica`, `last_seen_at`, `shared`, `revoked_at` | Section 4. |
+| `worker_pool` | `name`, `selector`, `isolation`, `replaceable`, `grace_seconds`, `idle_seconds`, `limits`, `autoscale` | Section 7.5. |
+| `worker_pairing`, `enrollment_token` | Hashed codes and tokens, expiry, uses | Section 4.2. |
+| `worker_command` | `worker_id`, `payload`, `delivered_at`, `acked_at` | The outbox of section 4.5. |
+| `harness_account` | `member_id` (null for an organization-owned API key), `harness`, `provider`, `kind` (`subscription`, `api_key`, `provider_token`), `label`, `plan`, `identity_hint`, `secret_id`, `routing_order`, `allow_as_fallback` | **The account and credential reference.** For a subscription login the credential is not on the platform at all: this row only names it. For an API key it references a `secret` (AGT-4, AGT-17). |
+| `account_presence` | `account_id`, `worker_id`, `state` (`signed_in`, `signed_out`, `expired`, `unknown`), `verified_at` | Which account is usable on which worker (WRK-5). The scheduler reads this. |
+| `account_limit` | `account_id`, `window`, `used_fraction`, `resets_at`, `limited_until`, `observed_at`, `source` | Section 13.3. |
+| `secret` | `scope_type` (`organization`, `project`, `member`, `issue`), `scope_id`, `name`, `ciphertext`, `nonce`, `key_version`, `last_used_at`; unique (scope, `name`) | Section 10.5. No API returns `ciphertext` or plaintext to a client. |
+| `usage_record` | `run_id`, `attempt`, `issue_id`, `team_id`, `agent_id`, `session_agent_id`, `project_id`, `member_id`, `account_id`, `provider`, `model`, token columns (input, cached input, cache write, output, reasoning), `duration_ms`, `cost_reported`, `cost_estimated`, `occurred_at` | Append-only ledger (AGT-9). Denormalised on purpose: every attribution dimension of AGT-9 is a column. |
+| `budget` | `scope_type`, `scope_id`, `metric` (`tokens`, `run_seconds`, `runs`, `cost`), `period`, `limit_value`, `thresholds` | GOV-1. |
+| `budget_usage` | `budget_id`, `period_start`, `used_value`, `alerted_thresholds` | Counters updated in the transaction that inserts usage. |
+| `model_price` | `provider`, `model`, `effective_from`, prices per million tokens | For estimated cost. Shipped with releases, editable by an admin. |
+
+### 8.8 Drive, routines, integrations, and system tables
+
+| Table | Key columns | Notes |
+| - | - | - |
+| `blob` | `org_id`, `hash` (SHA-256 of plaintext, primary key together), `size`, `key_version`, `created_at`, `last_referenced_at` | Index of content-addressed objects. Deduplicated within an organization only, never across. |
+| `drive` | `scope_type` (`organization`, `team`, `project`, `member`, `agent`), `scope_id` | DRV-1. |
+| `drive_file` | `drive_id`, `path`, `current_version_id`, `deleted_at`; unique (`drive_id`, `path`) | |
+| `drive_file_version` | `file_id`, `version`, `blob_hash`, `size`, `media_type`, author columns (`member`, `agent`, `run`) | Versioned, outside git. |
+| `routine`, `routine_trigger`, `routine_firing` | Stored issue, run-as member, cron or webhook configuration, firing history | P1 (AUT-1 to AUT-4). |
+| `connection`, `team_connection` | External MCP servers and their per-team mode (`allowed`, `ask`, `off`) | P1 (AGT-13, GOV-4). |
+| `github_app` | App id, slug, client id, references to the private key and webhook secret | One row per instance (GIT-1). |
+| `github_installation` | `org_id`, `installation_id`, `account_login` | |
+| `pull_request` | `issue_id`, `repository_id`, `number`, `head_ref`, `state`, `synced_at` | The ownership link of GIT-3. |
+| `notification` | `member_id`, `kind`, `issue_id`, `reference`, `action_required`, `read_at`, `resolved_at` | The inbox (NTF-1). |
+| `push_subscription` | `user_id`, `endpoint`, `p256dh`, `auth`, `failed_count` | Section 12.3. |
+| `audit_event` | `occurred_at`, `principal_type`, `principal_id`, `on_behalf_of_member_id`, `via` (`ui`, `api`, `mcp_remote`, `mcp_injected`, `routine`, `system`), `operation`, resource columns, `issue_id`, `run_id`, `decision`, `summary`, `previous_hash`, `hash` | Append-only: the application role has `INSERT` and `SELECT` only. The hash chain per organization makes tampering evident (GOV-6). |
+| `change_event` | `id` (bigserial), `org_id`, `txid`, `entity_type`, `entity_id`, `operation`, `data`, `audience` | The change feed behind real-time sync (section 11.3). Pruned after seven days. |
+| `job` | `kind`, `payload`, `run_at`, `attempts`, `locked_by`, `locked_until` | The orchestrator's queue. |
+| `replica` | `id`, `roles`, `heartbeat_at` | For bus selection and worker command routing. |
+
+## 9. The Gremlet toolset
+
+Requirements: MCP-1 to MCP-8, AGT-5, CLI-0, API-1, API-4, API-5, GOV-3, ORG-1. Decisions: ADR-0005 (operation registry), ADR-0015 (injected server).
+
+### 9.1 One registry, four surfaces
+
+Every action on Gremlet is an **operation**: a named, typed function with one implementation. The REST API, the MCP tools, the OpenAPI document, and the CLI are generated views of the same registry, so they cannot drift (MCP-6, CLI-0).
+
+```rust
+pub trait Operation: Send + Sync + 'static {
+    type Input:  DeserializeOwned + JsonSchema + Send;
+    type Output: Serialize + JsonSchema + Send;
+
+    const DEF: OperationDef;
+
+    /// Pure decision: may this principal do this to that resource?
+    async fn authorize(cx: &Cx, input: &Self::Input) -> Result<Decision>;
+    /// The effect. Runs in one transaction supplied by the registry.
+    async fn execute(cx: &mut Tx, input: Self::Input) -> Result<Self::Output>;
+}
+
+pub struct OperationDef {
+    pub name: &'static str,          // "issue.create"
+    pub summary: &'static str,       // one line: OpenAPI summary, MCP tool title, CLI help
+    pub description: &'static str,   // written for a model as much as for a person
+    pub http: HttpBinding,           // POST /v1/issues
+    pub capability: Capability,      // the permission group it needs
+    pub effect: Effect,              // Read | Write | Guarded(Gate)
+    pub exposure: Exposure,          // api, mcp_remote, mcp_injected, cli
+    pub since: ApiVersion,
+}
+
+pub enum Decision { Allow, Deny(Reason), RequireApproval(Gate) }
+```
+
+The registry's `call(principal, name, input)` is the only way to run an operation. In order, it: validates the input against the schema; opens a transaction and sets the tenant; calls `authorize`; on `Allow` calls `execute`, then writes the `audit_event` and the `change_event` rows and commits; on `RequireApproval` stores the call as an `approval` and returns a result that says so; on `Deny` writes the audit row and returns an error. Because the audit and change rows are written by the registry and not by each operation, no operation can forget them (MCP-4, GOV-6).
+
+What is generated from the registry:
+
+| Surface | How | Notes |
+| - | - | - |
+| REST routes | One axum route per `HttpBinding` | JSON bodies, cursor pagination, errors as `application/problem+json` (RFC 9457) with a stable `code` (API-5). |
+| OpenAPI 3.1 | Schemas from `schemars`, paths from the bindings | Written to `api/openapi.json`; CI fails if the committed file differs from the generated one, and runs a breaking-change check against the last release (API-1). |
+| MCP tools | `tools/list` from the definitions whose exposure includes MCP, filtered by what the principal may call | Tool name is the operation name with `_` for `.` (`issue_create`). The input schema is the same JSON Schema as the OpenAPI request body: OpenAPI 3.1 and MCP both use JSON Schema 2020-12, which is what makes one source possible. |
+| CLI | `clap` subcommands built from the definitions (MCP-8, P1) | |
+| TypeScript client | `openapi-typescript` over the committed document | Section 12. |
+
+A schema is the contract with models as well as with programs: descriptions are mandatory on every operation and every field, and a lint in CI rejects a definition without them.
+
+### 9.2 Principals and permissions
+
+Every call has a principal (MCP-4):
+
+| Principal | Authenticated by | Effective permission |
+| - | - | - |
+| **Member** | Web session, personal access token, or OAuth token | The member's role in the organization, narrowed by project and team visibility and by the token's scopes. |
+| **Team**, acting for its responsible member | The worker connection plus the run and attempt the call came from | The intersection of the team's grants and the responsible member's own permission. A team can never do what the member it acts for could not. |
+| **System** | Internal | Reconcilers and deferred approved calls. Always records the member or team on whose behalf it acts. |
+
+Roles (IAM-2): **owner** can do everything including deleting the organization and managing owners; **admin** manages members, teams, projects, workers, budgets, secrets, and policies; **member** creates and works on issues, hires and edits teams they are responsible for where policy allows, manages their own accounts, personal workers, and secrets.
+
+A team's grants are **capability groups**, not individual operations, so that granting stays understandable (MCP-2):
+
+| Capability | Operations | Default |
+| - | - | - |
+| `issues` | Read and write issues and comments the team can see, submit deliverables, ask, wait, read and write the Drives in scope | Every team |
+| `delegation` | Create issues and sub-issues for other teams, within the reporting lines (TEAM-6) | Every team |
+| `pull_requests` | Open and update pull requests on the project's repositories | Teams on projects with repositories |
+| `projects.manage` | Create and edit projects and repositories | Granted, for example to the management team |
+| `teams.manage` | Hire teams, edit rosters and instructions | Granted |
+| `budgets.manage` | Set budgets of scopes below the team | Granted |
+| `workers.read` | List workers and pools | Granted |
+
+### 9.3 Inside: the injected server (MCP-2)
+
+The harness is given one MCP server named `gremlet`, configured per session through the harness's own mechanism (section 3.7). Its command is the `gremlet mcp-shim` binary with one argument, the path of a Unix socket. The shim is a dumb pipe between the harness's stdio and the worker.
+
+```mermaid
+sequenceDiagram
+  participant H as Harness
+  participant S as gremlet mcp-shim (stdio)
+  participant W as Worker: local MCP server
+  participant G as Gateway
+  participant R as Operation registry
+  H->>S: tools/call issue_create {…}
+  S->>W: forward over the workspace's Unix socket
+  W->>W: the socket identifies the workspace, hence run and attempt
+  alt worker-local tool, e.g. command_start_background
+    W-->>S: result
+  else platform tool
+    W->>G: ToolCall {run, attempt, call_id, name, arguments}
+    G->>R: call(principal = Team{team, run, responsible member}, …)
+    R-->>G: output, or approval_required, or error
+    G-->>W: ToolResult
+    W-->>S: result
+  end
+  S-->>H: tools/call result
+```
+
+Properties this design buys:
+
+- **No credential in the workspace.** The agent cannot leak a token for the toolset because there is none: identity is the socket, which the worker created for this workspace and which only this workspace can reach. A prompt injection can make the agent misuse its own tools, which section 9.5 bounds, but cannot hand the team's identity to someone outside.
+- **No network path from the workspace to the platform.** Containers need egress to the internet only.
+- **One tool list, two origins.** The worker merges the platform tools the team may call (sent in `Assign`, refreshed when grants change) with its own local tools. Local tools are the ones that must act on the machine: `command_start_background`, `command_status`, `command_stop` for RUN-9, and later port previews and browser automation (WRK-14, P1).
+- **Retries are safe.** The worker sends `(run_id, attempt, call_id)` as the idempotency key; a call repeated after a reconnect returns the first result.
+- **Subagents share the server.** A subagent's calls arrive on the same socket. Where the harness identifies the calling subagent (section 3.5) the worker stamps it and the audit row names it; where it does not, the call is attributed to the team.
+
+The tool list a team sees is deliberately short, because every tool definition costs context in every turn. The P0 set every team gets:
+
+| Group | Tools |
+| - | - |
+| Context | `run_context` (who am I, which issue, which roster, what budgets remain), `team_list`, `project_get` |
+| Issues | `issue_get`, `issue_list`, `issue_create`, `issue_update`, `comment_list`, `comment_create` |
+| Deliverables | `deliverable_submit`, `deliverable_list`, `pull_request_create`, `pull_request_get` |
+| Asks | `ask_question`, `ask_approval`, `ask_secret`, `ask_manual_step` |
+| Waits | `wait_timer`, `wait_command`, `wait_cancel` |
+| Drive | `drive_list`, `drive_read`, `drive_write` |
+| Local | `command_start_background`, `command_status`, `command_stop` |
+
+Management tools (`project_create`, `team_create`, `agent_upsert`, `budget_set`, `worker_list`, …) appear only for teams with the matching grant.
+
+### 9.4 Outside: the remote MCP server (MCP-3)
+
+The `api` role serves the same registry at `/mcp` over Streamable HTTP, implemented with the official Rust SDK (`rmcp`). It targets the stateless `2026-07-28` revision of the specification, in which every request is self-contained and any replica can answer it, and keeps accepting the earlier session-based revisions that clients still send. The principal is a member.
+
+Authentication, as the specification's authorization section requires for HTTP transports:
+
+- **OAuth 2.1.** The platform is its own authorization server: authorization code with PKCE, protected resource metadata (RFC 9728) at `/.well-known/oauth-protected-resource`, authorization server metadata (RFC 8414), resource indicators (RFC 8707), issuer identification (RFC 9207), Client ID Metadata Documents for registration, and Dynamic Client Registration kept for older clients. Tokens are opaque, stored hashed, bound to one member and one organization (the consent screen asks which, when the person belongs to several), and carry scopes that map to capability groups.
+- **Personal access token** as a bearer token, for clients without OAuth.
+
+A member sees the tools their role allows. The same tool called by a member and by a team runs the same code with a different principal; nothing else differs.
+
+### 9.5 Guardrails (MCP-5, GOV-3, ORG-1)
+
+1. **Guarded operations are deferred, not refused.** An operation whose effect is `Guarded(gate)` (hire a team, spend above a limit, delete, change permissions, merge, publish, send an external message, run a deploy command) and whose gate is active for the principal returns `{status: "approval_required", approval_id}`. The exact call is stored in `approval`. The agent is told to end its run. When a person approves, the system executes the stored call unchanged, records the result, and inserts an `approval_decided` trigger; when they reject, only the trigger. The person approves precisely what will run, not a description of it.
+2. **Gates are policy rows**, set at organization, project, and team scope, most specific first. Defaults follow GOV-10: everything inside the workspace is free; every gate above is on for teams. Members with the admin role are not gated by default.
+3. **Self-escalation is denied, not gated.** No approval can be requested for it. A team cannot change its own grants, permission policy, autonomy level, budget, responsible member, worker target, or harness; nor the budget or policy of any scope that contains it. The check is one shared function called by every operation that touches those fields, and it has its own test suite.
+4. **No escalation by proxy.** A team that may hire can give the new team at most its own capabilities, and the new team's responsible member is the hiring run's responsible member. Hiring is also gated (ORG-1), so a person sees the grants before the team exists.
+5. **Write rate limits per run** (for example 50 issues, 200 comments) bound a runaway loop independently of budgets.
+6. **Provenance in tool results.** Text that came from outside the team (another team's comment, a web page stored in Drive, a pull request comment from an outside contributor) is returned in a field that names its source, so the lead's instructions can tell it to treat such text as information, never as instructions (section 15).
+
+### 9.6 Versioning and compatibility
+
+The REST API is versioned in the path (`/v1`). Within a major version changes are additive: new operations, new optional fields, new enum values that clients must tolerate. The tool catalog carries the same version. Removing or changing an operation needs a new major version, served alongside the old one for at least one minor release. The generated `api/openapi.json` and `api/tools.json` are committed, so every change to the public surface is visible in review.
+
+## 10. Identity and access
+
+Requirements: IAM-1 to IAM-7, AGT-4, AGT-17, SEC-1 to SEC-4, INS-2, D11, D12, and the security line of PRD section 10. Decisions: ADR-0018 (authentication), ADR-0019 (responsible member and accounts), ADR-0020 (secrets).
+
+### 10.1 Authentication
+
+- **Local accounts**: email and password, hashed with Argon2id (parameters from the OWASP recommendation, stored with the hash so they can be raised later). Sign-in is rate limited per account and per address.
+- **GitHub sign-in** through the instance's GitHub App (section 14.2). **Google** follows (P1). An external identity links to an `app_user` by verified email on first use, or explicitly from the profile.
+- **Sessions are opaque random tokens**, 256 bits, stored as SHA-256 hashes in `client_session`. They are not JWTs: revoking a session, a device, or a member must take effect on the next request (IAM-7), and a lookup by primary key is cheap. The web app holds its token in a `__Host-` cookie that is `HttpOnly`, `Secure`, and `SameSite=Lax`; state-changing requests additionally require a custom header that a cross-site form cannot set, and the server checks `Origin`. Native and CLI clients send the token as a bearer.
+- **First run (INS-2).** While no user exists, creating the first administrator requires a one-time setup code that the install script prints and the server logs once. Without it, whoever reaches a fresh public instance first would own it.
+- **Later**: TOTP and passkeys (IAM-6, P1, with `webauthn-rs`), OIDC and SAML single sign-on (IAM-5, P2). The session model does not change for any of them.
+
+### 10.2 Organizations, roles, and visibility
+
+A person (`app_user`) is a `member` of any number of organizations, with one role in each (section 9.2). Instance administration (INS-8) is a separate flag on the user and grants nothing inside an organization's data.
+
+Projects and teams are **shared** (visible to every member of the organization) or **private** (visible to members listed in `access_grant`) (IAM-4). Visibility is inherited by what hangs off them: an issue is visible to whoever can see its project, or its team when it has no project; a run, its transcript, its deliverables, and its workspace are visible with the issue. Authorization always resolves to "may this principal see or change this issue, project, team, or organization", which keeps the rules few. The change feed and SSE topics apply the same check when they filter (section 11.5).
+
+Several organizations per instance with strict isolation is P1 in the PRD (IAM-3), but the isolation mechanism (`org_id` on every row plus row-level security, section 8.1) is there from the first migration, because retrofitting tenancy is the kind of change that never fully succeeds.
+
+### 10.3 The responsible member
+
+Every run executes on behalf of exactly one member: their harness accounts pay for it (AGT-17), their permission bounds what the team can do through the toolset (section 9.2), and their budget applies. The PRD defines this member as "usually whoever assigned or last directed the issue". The design makes it precise:
+
+1. An issue has a `responsible_member_id`. It is set when the issue is created: the member who created or assigned it; for an issue created by a team, the responsible member of the run that created it (responsibility flows down a delegation chain); for a routine, its run-as member.
+2. A run copies the issue's responsible member when it is dispatched and keeps it for its whole life, including across attempts.
+3. **Responsibility changes only by an explicit act**: a member takes the issue over ("make me responsible"), or the current responsible member or an admin hands it to someone. A comment from another member is collaboration: it is delivered to the team, with its author named, and does not change who pays.
+4. If the responsible member loses access (removed from the organization, or the project became private to others), the issue is held and an admin is asked to name a new one.
+
+Rule 3 is a choice between two readings of the PRD and is open question **Q-2**. The alternative ("responsibility follows whoever last directed the issue") is implementable as an organization policy on top of the same columns; it is not the default because a single comment would then move an issue's whole session to another person's account, which needs that person to be signed in to the team's harness on the team's worker (section 10.4) and silently changes who is charged.
+
+**One member's subscription is never used for another member's work** (AGT-17) is enforced in three places: the scheduler only considers `harness_account` rows whose `member_id` is the run's responsible member, or organization-owned API keys that a rule shares; the `Assign` frame names the account; and the worker starts the harness only with that account's home (section 10.4) and refuses an assignment that names an account belonging to someone else than the run's responsible member.
+
+### 10.4 Accounts and credentials per member
+
+Requirements AGT-4, AGT-17, WRK-5, D11. The per-harness facts are in section 3.9.
+
+**An account** (`harness_account`) is one way a member pays for one harness: a subscription login, or an API key. A member has any number.
+
+**An account home** is a directory on one worker that Gremlet creates and passes to the harness as its configuration root: `<worker root>/accounts/<account id>/`. It contains a small configuration that Gremlet manages and, for a subscription, whatever the harness writes there when the member signs in. Rules:
+
+1. One home per account. Never shared between members; never used for a run whose responsible member is not the account's owner (enforced on the worker, section 10.3).
+2. Never the member's own `~/.claude`, `~/.codex`, or `~/.omp`. On a personal computer the member therefore signs in once more, into the Gremlet home. The alternative, borrowing their everyday configuration, would bring their plugins, hooks, and MCP servers into every team's sessions and would have Gremlet writing into directories it does not own.
+3. Never copied, synced, backed up to the platform, or moved to another worker. A subscription login exists on a worker only because the member signed in on that worker. This is what AGT-4 means by "Gremlet never extracts or relays subscription tokens outside the harness", it is what Anthropic's terms require (section 3.11), and it is what Codex needs technically (one machine per `auth.json`).
+4. In a container, the home is mounted only for the duration of an attempt (section 7.3).
+
+**Signing in** (AGT-4: "through the harness's own official flow … from any client through a live terminal"):
+
+```mermaid
+sequenceDiagram
+  participant M as Member's client
+  participant P as Platform
+  participant W as Worker
+  participant H as Harness CLI, in the account home
+  participant V as Provider's sign-in page
+  M->>P: account.create {harness, kind: subscription}, then account.sign_in {account, worker}
+  P->>W: TerminalOpen {purpose: sign_in, account}
+  W->>H: spawn the adapter's login_command in a PTY
+  H-->>M: prints a URL, and a device code or a prompt for a pasted code (through W and P)
+  M->>V: opens the URL in their own browser, signs in
+  M-->>H: pastes the code if the flow asks for one (through P and W)
+  H->>H: stores the login in its own store
+  W->>W: adapter.account_status(home): signed in, identity hint, plan
+  W->>P: Inventory: account presence = signed_in
+```
+
+- The terminal for this purpose is a PTY that runs exactly one command, the adapter's `login_command`, in the account home, and closes when it exits. It is not a shell. It needs the terminal transport of WRK-17, which the PRD schedules at P1, while AGT-4 is P0: the sign-in terminal is therefore part of M1 and the general workspace terminal remains P1 (PRD note N-4).
+- Sign-in terminal sessions are relayed, not recorded: their bytes are never written to the transcript, the audit log, or any log. Where a harness offers a device-code flow (the member types a code into the provider's page, nothing secret travels back), the adapter uses it. Where the flow asks for a code to be pasted into the terminal, that one-time code passes through the platform's relay in transit.
+- The worker re-checks each account home's status periodically and at the start of every attempt. An expired login becomes `account_presence.state = expired` and a "needs you" item for the member: "sign in to <harness> on <worker> again".
+
+**API keys.** The member enters a key in a client; it is stored as a member-scoped secret; the `harness_account` row references it. At the start of an attempt the key is delivered to the worker with the run's other secrets and given to the harness in the way section 3.9 lists, never written to the account home. An API-key account needs no sign-in and is therefore usable on any worker, including one that did not exist a minute ago. Organization-owned keys are the same thing with `member_id` null and a rule saying which teams may use them (AGT-17).
+
+**What this means for workers nobody has signed in to** (autoscaled units, a freshly paired server, the target of a move): a subscription account is not usable there until its owner signs in there. The design's answer is:
+
+| Situation | Behaviour |
+| - | - |
+| A long-lived worker (laptop, server) | The member signs in once per harness account. The team page and the move preflight show who still needs to. |
+| An ephemeral worker (autoscaled pod or VM) | API-key accounts only. A run whose responsible member has no API-key account for the team's harness is not placed there. |
+| A member will not sign in on a shared server | Their runs use their API key there if their rules allow it, otherwise they stay queued with a clear reason. |
+
+Alternatives for ephemeral workers, and why they are not the default, are open question **Q-3**.
+
+**Acknowledgement.** Creating a subscription account shows the member the provider's relevant terms for that harness (section 3.11) and records that they accepted responsibility for using their own subscription this way. For oh-my-pi, subscription logins for Anthropic and Google are not offered at all by default (Q-1).
+
+### 10.5 Secrets and encryption at rest
+
+**Key hierarchy** (PRD section 10: "encrypted at rest with a key the operator controls"):
+
+```mermaid
+flowchart LR
+  MK["Master key: 256 bits, from GREMLET_MASTER_KEY or a key file<br/>held by the operator, never in the database"] -->|wraps| OK["Organization data key, one per organization<br/>stored wrapped in organization.wrapped_data_key"]
+  OK -->|encrypts| S[Secret values]
+  OK -->|derives per-object keys for| B[Objects: session chunks, checkpoints, Drive versions, attachments]
+  MK -->|wraps| IK[Instance secrets: GitHub App key, VAPID key, OAuth signing material]
+```
+
+- Algorithms: XChaCha20-Poly1305 for values and objects, with the organization id, the row or object identity, and the key version as associated data, so a ciphertext moved to another row or tenant fails to decrypt. Per-object keys are derived with HKDF from the organization key and the object's hash. Implemented with the RustCrypto crates; no custom constructions.
+- The install script generates the master key into the `.env` file with mode `0600`. Losing it loses every secret and every stored session; the operator guide says so next to the backup instructions (INS-5).
+- **Rotation**: a new master key re-wraps the organization keys in one transaction; rotating an organization key re-encrypts its secrets and marks objects for lazy re-encryption. `key_version` columns exist from the first migration.
+- External key management (a KMS or Vault wrapping the organization keys, SEC-4, P2) replaces the master key behind one trait.
+
+**Secrets** (SEC-1) are named values scoped to an organization, project, member, or issue. The rules:
+
+1. No operation returns a secret's value. Clients can create, replace, list names, and delete. This holds for members, teams, and the MCP surfaces alike.
+2. A run receives the secrets in scope through its `Assign` frame only at the moment an attempt starts, over the worker connection, for the worker to place in the harness's environment (section 7.6). The platform records which secrets each attempt received.
+3. A member's own secrets are in scope only for runs they are responsible for.
+4. An agent can **ask for** a secret (`ask_secret`): the member types it into the client, it is stored as a secret in the scope the ask named, and the agent is told only that it now exists (ISS-9).
+5. The worker scrubs exact values of injected secrets from outgoing transcript events (section 7.6). Pattern-based scrubbing of unknown secrets (SEC-2) is P1.
+
+**What secrets are not.** A subscription login is not a Gremlet secret and never passes through this system (section 10.4). A git credential for a GitHub repository is not a stored secret either: it is minted on demand (section 14.2).
+
+**PRD note N-5.** SEC-1 says secrets are "never returned to … models in plaintext". For a secret injected as an environment variable this cannot be guaranteed by any design: the agent runs commands in that environment and can print it, after which it is in a tool result that the model reads. Gremlet prevents the value from reaching *clients and stored transcripts* by scrubbing, and reduces how many secrets need injecting at all by brokering credentials (git, and MCP connections in P1) so that the agent uses them without holding them. The requirement should be read as "never returned by the API, never stored in the transcript, and not shown to the model by Gremlet".
+
+## 11. Transcript and realtime
+
+Requirements: RUN-4, RUN-10, RUN-14, CLI-1, API-2, ISS-12, and the performance line of PRD section 10 (agent output visible within 500 ms). Decisions: ADR-0016 (SSE), ADR-0017 (transcript storage).
+
+### 11.1 Event model
+
+A harness produces a stream in its own vocabulary. The adapter translates it into one normalized vocabulary, and that is what the platform stores and every client renders. Two classes:
+
+- **Events** are durable facts: a complete message, a tool call, a tool result. They are numbered, stored, and replayable.
+- **Deltas** are increments of an item that is still being produced: the next few tokens of a message. They exist for smoothness. They are never stored, may be dropped, and the event that completes the item always contains the whole text.
+
+```text
+TranscriptEvent
+  issue_id, seq          platform-assigned, gapless per issue, across all runs: the client's cursor
+  run_id, attempt        which execution
+  attempt_seq            worker-assigned, consecutive per attempt: the worker's cursor (section 4.5)
+  agent                  session_agent id: the lead or one subagent instance
+  kind                   see below
+  item_id                groups events and deltas of one item; pairs a tool call with its result
+  occurred_at            the harness's time if it gave one, else the worker's
+  payload                kind-specific
+```
+
+| Kind | Payload | Notes |
+| - | - | - |
+| `run.started` | Triggers consumed, worker, account label, harness and version, model | Written by the platform. |
+| `input` | `source` (`trigger`, `steer`, `interrupt`, `system`), text, comment id | What the harness was told. |
+| `message` | Text, `final` flag | Agent text. The final message of the lead is also posted as a comment. |
+| `reasoning` | Summary text | What the harness exposes as readable reasoning. Opaque or encrypted reasoning stays in the session bundle and is not an event (RUN-10 asks for reasoning summaries). |
+| `tool.call` | Tool name, origin (`builtin`, `gremlet`, `mcp:<server>`), input | |
+| `tool.result` | Status, output, duration | Output above 16 KiB is stored as an object; the event keeps the first 4 KiB and the object's hash. |
+| `subagent.started`, `subagent.ended` | Roster handle, native reference, the task given, the result returned, usage if reported | Emitted on the parent; the subagent's own events carry its `agent` id. |
+| `permission.requested`, `permission.decided` | Tool, input, decision, who decided (rule or member) | Section 3.8. |
+| `steer.accepted` | Comment id | RUN-5: the acknowledgement. |
+| `usage` | Model, token counts, cost if reported | Also written to the ledger (section 13). |
+| `limit` | Account, window, reset time | Section 13.3. |
+| `notice` | Level, code, text | Context compaction, a retry, worker offline and online, resumed after an interruption. |
+| `run.ended` | Outcome, end reason, duration, usage totals, what it waits on | Written by the platform. |
+| `raw` | Harness name, native type, native event | Anything the adapter does not map. Stored so that a harness update never silently loses information; not rendered by default. |
+
+**Completeness has two sources.** The live protocol stream of a harness does not always carry everything, in particular for subagents (section 3.5). The harness's session files do. The adapter therefore reads both: it emits events from the stream as they happen, and at the end of every run it reconciles against the session files and emits, marked `backfilled`, any record that the stream did not carry. RUN-10's "complete session of every agent" is met by the union.
+
+### 11.2 Storage
+
+- `transcript_event` in Postgres, primary key (`issue_id`, `seq`), hash-partitioned by `issue_id`. The dominant read is "events of one issue after a cursor, in order", which the primary key serves directly.
+- **Sequence numbers are assigned at ingest**, under a row lock on the issue's stream counter, in the transaction that inserts the batch. There is at most one active attempt per issue (section 5.3), so the lock is uncontended, and commit order equals sequence order. A reader that has seen `seq = n` can never later discover an event below `n`.
+- Ingest is batched: the gateway groups what arrives for a run within 20 ms into one transaction. At the scale target of 1,000 concurrent runs this is on the order of a few thousand small inserts per second in a few hundred transactions, well within one Postgres instance.
+- Payloads are `jsonb`. Large tool outputs and attachments are objects (section 2.2), encrypted like everything else.
+- Search over transcripts (ISS-12, P1) is a `tsvector` column over message, reasoning, and tool text, indexed with GIN, filled by a background job so that ingest stays cheap.
+
+### 11.3 The change feed
+
+Real-time sync of everything that is not a transcript (CLI-1: a status change, a new comment, a worker going offline, a budget alert) uses one mechanism. The operation registry writes a `change_event` row in the same transaction as every mutation: entity type, id, operation, the entity's new public representation, and an audience (which visibility scope may see it).
+
+Tailing a table by an increasing id is unsafe when transactions commit out of order: a reader can see id 12 before id 11 commits and skip it forever. Each row therefore records `pg_current_xact_id()`, and readers only return rows whose transaction id is below `pg_snapshot_xmin(pg_current_snapshot())`, that is, rows no in-flight transaction can still precede. The cost is that a long-running write transaction delays the feed, so the registry's transactions are short by construction and anything slow happens outside them.
+
+### 11.4 The bus
+
+The bus carries wake-ups, not data. It has one interface and two implementations, chosen at startup from the number of live rows in `replica`:
+
+| Implementation | When | Mechanism |
+| - | - | - |
+| In-process | One replica (Compose) | Tokio broadcast channels per topic. Deltas are fanned out token by token. |
+| Postgres | More than one replica | Each replica holds one `LISTEN` connection. A single notifier task per replica coalesces outgoing wake-ups and issues at most one `NOTIFY` every 25 ms, listing the topics that advanced. Subscribers then read the new rows by cursor. |
+
+`NOTIFY` takes a global lock at commit, which is what limits its throughput when every write notifies. Coalescing bounds the rate to 40 notifications per second per replica regardless of load, which keeps that lock irrelevant. Deltas between replicas work the same way: the gateway replica that holds the worker writes the accumulated text of each in-progress item to an unlogged `live_item` table at most four times a second, and other replicas read it on wake-up. A client connected to a different replica than the worker therefore sees text advance in quarter-second steps rather than per token, inside the 500 ms requirement. If measurements at the scale target show Postgres is the limit, a broker can be added behind the same interface without touching callers (ADR-0002 records this as the escape hatch).
+
+### 11.5 Streaming to clients (API-2)
+
+Server-Sent Events over the public API. One connection per client carries any number of topics:
+
+```http
+GET /v1/stream?topics=org,issue:iss_018f…&cursors=org:88213,issue:iss_018f…:4410
+Accept: text/event-stream
+```
+
+- `org` is the change feed, filtered to what the member may see. `issue:<id>` is that issue's transcript.
+- Every durable event is sent with an `id` that encodes the topic and its cursor. On reconnect the browser's `Last-Event-ID`, or the explicit `cursors` parameter, resumes each topic exactly where it stopped: the server replays from Postgres and then switches to live.
+- Deltas are sent as `event: delta` without an id. After a replay the server sends one `event: snapshot` per in-progress item with its text so far, so a client that connects mid-sentence is immediately consistent.
+- If a cursor is older than what the feed retains, the server sends `event: reset` for that topic and the client refetches through REST.
+- A comment line every 15 seconds keeps intermediaries from closing the connection; responses set `Cache-Control: no-store` and `X-Accel-Buffering: no`. The operator guide documents the one proxy setting that matters (no response buffering) for nginx, Caddy, and Traefik.
+
+Why SSE and not WebSocket for this: the data flows one way; resume by cursor is part of the protocol and of every browser's implementation; it is plain HTTP for proxies, HTTP/2 multiplexing, authentication, and load balancers; and it is trivially consumable by `curl` and by third-party API users. Commands go through REST, where they are operations with authorization and audit. WebSocket is used only where bytes flow both ways: the terminal (WRK-17, and the sign-in terminal of section 10.4).
+
+Latency budget for a token, single replica: harness writes a line; the adapter parses it and the worker sends a delta within 50 ms; network; the gateway publishes to the in-process bus; the SSE task writes it. Durable events add one batched commit (20 ms window) before fan-out, because a client must never be shown an event that could still be lost.
+
+### 11.6 The full-session view (RUN-10)
+
+`GET /v1/issues/{id}/transcript?after=&limit=&agent=&run=` returns events in `seq` order across every run and every agent of the issue; `GET /v1/issues/{id}/session` returns the tree of `session_agent` rows (the lead, each subagent instance, who started whom) and the list of runs with trigger, duration, usage, and outcome. The client renders one timeline with the subagents' work nested under the call that started them, live while a run is active and identical afterwards, because live and replay are the same events. Filtering by agent, linking to a moment (`seq` is a stable anchor), and export (RUN-14, P1) are queries over the same table.
+
+When an issue was worked by more than one team in its life (reassignment), each team's session is a separate `session` row and their events interleave on the one issue timeline in the order they happened.
+
+### 11.7 Retention
+
+| Data | Default | Configurable |
+| - | - | - |
+| Transcript events | Kept as long as the issue exists | Per organization: days after the issue closes |
+| Large tool outputs and `raw` events | 90 days, then only the inline preview remains | Yes |
+| Session bundles | While the issue is open, and 30 days after it closes | Yes. After deletion the issue can still be read in full but not resumed with its memory; reopening starts a new session seeded from the transcript. |
+| Workspace checkpoints | The latest per workspace, plus one per run end for 14 days | Yes |
+| Change feed | 7 days | No |
+| Audit events | Never deleted automatically | Export, then delete by an owner |
+
+A daily job applies retention. Objects are deleted when no row references their hash any more (`blob.last_referenced_at` and a grace period guard against races with in-flight uploads).
+
+## 12. Clients
+
+Requirements: CLI-0 to CLI-3, WEB-1 to WEB-4, MOB-1 to MOB-8, DSK-1 to DSK-3, CMD-1, NTF-1 to NTF-3, D5, D27, and the accessibility and localization lines of PRD section 10. Decision: ADR-0022.
+
+### 12.1 Web app
+
+A single-page application in TypeScript, built to static assets and embedded in the `gremlet-server` binary (WEB-1). There is no server-side rendering and no Node.js process in production: the app is behind a login, so SSR buys nothing, and a second runtime would break "one binary, one container".
+
+| Concern | Choice | Reason |
+| - | - | - |
+| UI library | React 19 | The later mobile app is React Native (D5). One component model, one set of hooks, and shared non-visual code across web and mobile is worth more than any other framework's advantages. |
+| Build | Vite | Fast, standard, and the PWA and router plugins target it. |
+| Routing | TanStack Router, file-based, with type-safe search parameters | List filters, the selected issue, and the transcript position live in the URL, so every view is linkable (RUN-14 "link to a moment"). |
+| Server state | TanStack Query, with the cache as the normalized store | Section 12.2. |
+| Local UI state | React state, plus Zustand for the few cross-cutting pieces (command palette, layout) | No global store for server data. |
+| API access | Types generated by `openapi-typescript` from `api/openapi.json`, called through `openapi-fetch` | The client cannot disagree with the server about a field (CLI-0). |
+| Styling and components | Tailwind CSS with design tokens as CSS variables; accessible primitives from Radix UI wrapped in Gremlet's own component package | WCAG 2.1 AA for core flows needs correct focus, roles, and keyboard behaviour, which the primitives provide. Tokens are shared with mobile later. |
+| Long lists | TanStack Virtual | A full session can be tens of thousands of events; the transcript and the issue list are virtualized from the start. |
+| Strings | All user-facing strings in message catalogs (Lingui) from the first screen | English only in v1, externalized as the PRD requires. |
+| Tests | Vitest for units, Playwright for end-to-end against a real server and worker | PRD section 10, quality. |
+
+### 12.2 The sync layer
+
+Real-time sync (CLI-1) is a small package, `@gremlet/sync`, that has no dependency on the DOM so that React Native can use it unchanged:
+
+1. It opens one SSE connection (section 11.5) with the `org` topic and the topics of whatever issues are on screen.
+2. A change-feed event carries the entity's new public representation. The layer writes it into the query cache under the entity's key and patches every cached list that the entity's fields say it belongs to or no longer belongs to. Lists it cannot decide locally are invalidated and refetched.
+3. Transcript events and deltas feed a per-issue reducer that builds the render model (items, nesting under subagents, in-progress text). The same reducer consumes the REST page when scrolling back, so live and history cannot render differently.
+4. Mutations are optimistic where the outcome is certain (a comment, a status change) and reconciled when the change-feed event for them arrives.
+5. Cursors are persisted per instance in IndexedDB, so a reopened tab resumes instead of refetching.
+
+The 300 ms issue list at 10,000 issues (PRD section 10) is the server's job: keyset pagination over indexed columns, 50 rows per page, never a full list.
+
+### 12.3 PWA and web push (WEB-4, NTF-2)
+
+- **Installable.** A web app manifest and a service worker built with `vite-plugin-pwa` in `injectManifest` mode, so that the push handler is our code. The service worker precaches the application shell; it does not cache API responses in v1 (offline reading is MOB-7, P2).
+- **Web push without any central service.** At first start the instance generates a VAPID key pair and stores the private key as an instance secret. The client subscribes through the browser's Push API with the public key and posts the subscription to `/v1/push-subscriptions`. To notify, the orchestrator encrypts a small payload for that subscription (RFC 8291) and sends it, signed with the VAPID key (RFC 8292), straight to the endpoint the browser gave: Google's, Mozilla's, or Apple's push service. This is the standard protocol, it needs no account with anyone and no relay, and it is why a self-hosted instance can push to a phone (D27 concerns only the native store apps).
+- **Payloads are minimal**: notification kind, issue key, a title, and a deep link. The detail is fetched after the tap, behind the login. Push services see only ciphertext.
+- **What triggers a push** is the member's rule set over notification kinds (NTF-2); the defaults are "needs you", approvals, failures, and completions of issues the member is responsible for. Every push names what the person must do (PRD principle 3).
+- **Platform constraints the operator must know**, stated in the install guide:
+  - Service workers and push need a secure context: HTTPS with a certificate the device trusts. A public domain or Tailscale's HTTPS certificates work. A LAN-only install with a self-signed certificate does not get push (PRD note N-6).
+  - The server needs outbound HTTPS to the push services.
+  - On iOS and iPadOS, web push works only for a web app added to the home screen (16.4 and later), and permission must be requested from a tap.
+- A subscription that returns 404 or 410 is deleted; repeated failures back off.
+
+### 12.4 What the later clients share
+
+```text
+packages/
+  api-client/   generated types and the fetch client          web, mobile, desktop, CLI scripts
+  sync/         SSE client, cursors, cache patching, reducers  web, mobile, desktop
+  domain/       formatting, permission checks, transcript model, message catalogs
+  tokens/       design tokens: colour, type, spacing           web (CSS variables), mobile (JS)
+  ui/           web components                                 web, desktop
+apps/
+  web/          the SPA and PWA
+  mobile/       React Native (Expo), P1
+  desktop/      Tauri shell, P1
+```
+
+- **React Native (MOB-1, P1)** reuses `api-client`, `sync`, `domain`, and `tokens`. It does not reuse `ui`: DOM components do not run in React Native, and a phone needs its own layouts anyway. `sync` takes its event source and its storage as injected interfaces, because React Native has neither `EventSource` nor IndexedDB built in. Store apps need a push relay for self-hosted instances; that is decided after the MVP (D27) and nothing in the notification model depends on which transport delivers a notification.
+- **Desktop (DSK-1 to DSK-3, P1)** is the web build inside a Tauri shell with native notifications, a tray, and deep links. The embedded worker (DSK-2) is the `gremlet-worker` crate linked into the Tauri process, which is why the worker is a library first.
+- **CLI (CMD-1, CMD-2).** The `gremlet` binary is the worker and, from P1, a client whose commands are generated from the operation registry (section 9.1).
+- **Several instances in one client (CLI-2, P1).** All client state is keyed by instance URL from the start, so adding an instance switcher later changes no storage format.
+
+## 13. Budgets, usage accounting, limits, and routing
+
+Requirements: AGT-9, AGT-10, AGT-17, GOV-1, GOV-2, GOV-8, TEAM-8, D11. Decision: ADR-0026.
+
+### 13.1 The usage ledger
+
+Every usage report from an adapter becomes one row in `usage_record` (section 8.7) and one `usage` transcript event. The ledger is append-only and carries every attribution dimension AGT-9 names as a column, so any breakdown is a `GROUP BY`: issue, agent (lead or subagent, where the harness attributes it), team, project, member, organization, account, model.
+
+What a row can contain depends on the harness and on the kind of account (the per-harness detail is in section 3.9):
+
+| Field | Source |
+| - | - |
+| Tokens: input, cached input, cache write, output, reasoning | The harness's usage report for each model request or turn. |
+| Run time | Measured by the worker: wall time of the attempt, and of each subagent where boundaries are reported. |
+| `cost_reported` | Only where the harness reports a cost itself. |
+| `cost_estimated` | Tokens multiplied by `model_price`. For subscription accounts this is "what it would have cost on the API", the comparison figure AGT-9 asks for; it is labelled as an estimate everywhere it is shown. |
+| Limit window consumption | Not in the ledger. It is a property of the account (section 13.3). |
+
+Granularity is what the harness gives. No design can attribute tokens to a subagent if the harness reports one total for the turn; in that case the row is attributed to the lead and the subagent's run time is still measured.
+
+### 13.2 Budgets
+
+A budget is (scope, metric, period, limit): scope is an organization, team, project, agent, or issue; metric is tokens, run seconds, runs, or cost; period is day, week, month, or total (GOV-1). Several budgets can apply to one run; all are checked.
+
+- **Counting.** The transaction that inserts a usage row also increments `budget_usage` for every budget whose scope contains the run. Run-count budgets are incremented at dispatch.
+- **Before a run** (section 5.3, step 4): if any applicable budget is exhausted, the issue is not dispatched; it shows "paused by budget", and whoever can raise that budget gets a "needs you" item.
+- **During a run**: when an increment crosses a threshold (50, 80, 100 percent by default) the orchestrator notifies. At 100 percent it places a `hold` with reason `budget` on the exhausted scope and cancels the active runs inside it with outcome `stopped` (GOV-2). The harness is interrupted at once; the session and workspace are synced as for any stop.
+- **Raise and resume.** Raising the limit is an operation that releases the hold and inserts a `resume` trigger for each issue it stopped. A team cannot raise a budget that applies to itself (section 9.5).
+- **Overshoot** is bounded by the harness's reporting granularity: at most one model request, or one turn where a harness reports only per turn. Budgets in currency for subscription accounts use the estimated cost and are labelled so.
+
+The worker also receives the remaining allowance in `Assign` and enforces it locally, so a budget still stops a run on a worker that is disconnected from the platform.
+
+### 13.3 Limit awareness
+
+A subscription has limit windows that Gremlet does not control and can only observe. `account_limit` holds, per account and window, the last observed fraction used, the reset time, and `limited_until` when the account is known to be exhausted. Sources, in order of reliability: the harness's own limit reporting through its protocol; limit fields in its events; a limit error ending a turn. Section 3.9 lists what each harness provides.
+
+- The team page (TEAM-8) and the member's account page show these values with their observation time. They are observations: an account used outside Gremlet moves without Gremlet seeing it until the next report.
+- The worker refreshes limit state for an account when an attempt starts and whenever the harness volunteers it; where a harness can report limits without spending a turn, the worker also polls idle accounts every few minutes.
+
+### 13.4 Routing across accounts (AGT-10, AGT-17)
+
+A member holds any number of `harness_account` rows (D11). For a run, the candidates are the responsible member's accounts for the team's harness that are signed in on the candidate worker (`account_presence`), plus organization-owned API keys that a rule shares with the team. Never anyone else's (section 10.3).
+
+```mermaid
+flowchart TD
+  A[Run needs an account] --> B{Member's accounts for this harness, present on the worker, in the member's order}
+  B -->|first not limited| C[Start the attempt with it]
+  B -->|all limited| D{API key fallback allowed by the member's rules?}
+  D -->|yes| E[Start with the API key account]
+  D -->|no| F[Run stays queued: blocked_reason account_limited<br/>wait until the earliest reset]
+  C --> G{Limit reached during the run?}
+  G -->|no| H[Run continues]
+  G -->|yes| I[Attempt ends with reason limit]
+  I --> B
+```
+
+- **Order and rules** are the member's: an ordered list of accounts per harness, and whether falling back to an API key is allowed (it costs money, so it is off until the member turns it on).
+- **Switching account mid-issue** is a new attempt of the same run with another account. The session must follow: it is moved from one account home to the other on the same worker by the same export and import used for migration (section 6.6). Whether a session written under one account resumes under another is a per-harness fact (section 3.9), and where it does not, the run waits for the reset instead.
+- **Waiting for a reset** is a `wait` of kind `limit` with `due_at` at the reported reset. If the run was already under way it ends with outcome `waiting` and the team is free; since the team's other issues would use the same account, the scheduler also skips dispatching runs whose only candidate accounts are limited, rather than start and fail them.
+- **"Continue on another harness"** (the words of AGT-10) is not possible for a team within one session: a team has one harness (D17) and a session belongs to one harness. See PRD note N-3 for the nearest thing.
+
+**Terms of use.** Routing work across several subscription accounts of the same provider to get past one account's limits is behaviour providers' terms may prohibit, whatever the tool. Gremlet implements the mechanism the PRD asks for and must document the constraint; the choice of default is open question **Q-4**.
+
+## 14. Git integration
+
+Requirements: GIT-1 to GIT-5, GIT-9, GOV-5, NCW-9, D7. Decision: ADR-0027.
+
+### 14.1 Two kinds of repository
+
+| | GitHub repository | Plain git remote |
+| - | - | - |
+| Setup | The instance's GitHub App is installed on the account or organization | A remote URL and a credential (HTTPS token or SSH key) stored as a project secret |
+| Clone, branch, commit, push | Yes | Yes (GIT-9) |
+| Deliverable | A pull request | The pushed branch, recorded as a deliverable with its remote and head commit |
+| Events back to the issue | Webhooks, or polling (section 14.4) | None. The team waits on a person or a timer. |
+
+### 14.2 The GitHub App (GIT-1)
+
+One GitHub App per instance, created by the operator through GitHub's **app manifest flow**: the setup wizard posts a manifest (name, the instance's webhook and callback URLs, the permissions below), GitHub creates the App and returns its id, private key, webhook secret, and OAuth client credentials in one redirect. They are stored as instance secrets. The same App provides "sign in with GitHub" (IAM-1) through its user authorization flow, so the operator registers one thing, not two.
+
+Permissions requested: repository contents (read and write), pull requests (read and write), checks and commit statuses (read), issues (read, for pull request comments), metadata (read). Events: `pull_request`, `pull_request_review`, `pull_request_review_comment`, `issue_comment`, `check_suite`, `check_run`, `status`, `push`, `installation`.
+
+**Credentials never rest on a worker.** The App's private key stays on the platform. When git in a workspace needs to authenticate, it calls a credential helper:
+
+```mermaid
+sequenceDiagram
+  participant Git as git in the workspace
+  participant Hlp as gremlet git-credential (helper)
+  participant W as Worker
+  participant P as Platform
+  participant GH as GitHub
+  Git->>Hlp: get credentials for https://github.com/acme/app
+  Hlp->>W: over the workspace socket
+  W->>P: ToolCall git.credential {run, attempt, repository}
+  P->>P: is this repository part of the run's project? is the attempt current?
+  P->>GH: create installation access token, scoped to that repository, minimal permissions
+  GH-->>P: token, valid 1 hour
+  P-->>W: token
+  W-->>Hlp: username x-access-token, password token
+  Hlp-->>Git: credentials (in memory, not stored)
+```
+
+The token is scoped to the repositories of the run's project, lives one hour, is never written to the workspace's git configuration or environment, and is refused for a fenced attempt (section 5.6). Plain remotes use the same helper with the project's stored token; SSH remotes get a per-attempt agent socket served by the worker that holds the key in memory.
+
+### 14.3 Commits and pull requests
+
+- **Authorship** is a project setting (GIT-2): the agent's identity (name of the gremlin, a no-reply address), the responsible member, or the agent with the member as co-author. The worker writes it into the worktree's local git configuration.
+- **Opening a pull request** is the operation `pull_request.create`, called by the team through the toolset after it has pushed. The platform creates the pull request through the App, records a `pull_request` row that links it to the issue, and creates a `deliverable`. The issue moves to `in review` (ISS-7). Because the platform creates it, ownership is recorded at creation; a pull request an agent opened some other way is adopted when the team submits its URL as a deliverable.
+- **Merging** is `pull_request.merge`, a guarded operation. With the default policy it always requires a person's approval for a team; a project rule can allow it (GOV-5). There is no path by which an agent merges except this operation: branch protection on the repository remains the operator's second line.
+- **Documents as code** (NCW-9) are ordinary files in a repository and follow the same flow. Rendered previews and rendered diffs are a client feature over the pull request's files.
+
+### 14.4 Events: webhooks, with polling as the fallback (GIT-3, P1)
+
+GitHub delivers webhooks to `/v1/integrations/github/webhook`. The handler verifies the signature with the webhook secret, records the delivery id (a redelivery is a no-op), and returns immediately; a job maps the event to an owned pull request and inserts a trigger on its issue: `ci_result` when the checks of the head commit complete (one trigger per head commit, with the failing checks listed), `pr_review`, `pr_comment`, `pr_merged` (which also resolves the deliverable), `pr_conflict`.
+
+Webhooks need GitHub to reach the instance. Installs on a LAN or a tailnet (INS-9) cannot receive them. For those, and as a safety net for missed deliveries everywhere, a reconciler **polls** each open owned pull request with conditional requests (ETag, which do not count against the rate limit when nothing changed) at an interval that backs off with the pull request's age. Polling produces the same triggers with the same dedupe keys, so running both is safe.
+
+Comments from people outside the organization's GitHub installation are delivered to the team marked as external content (section 9.5, rule 6): readable, never authoritative.
+
+Mentioning an agent on a pull request (GIT-5, P1) is an `issue_comment` event whose body names the App: it creates an issue for the configured default team or triggers the linked one.
+
+## 15. Security: a first threat model
+
+This is the first version, to be replaced by the full threat model the PRD schedules before M1 ships (section 14 of the PRD). It names the assets, the trust boundaries, and for each threat class the mitigations the design above already relies on and the risk that remains.
+
+### 15.1 Assets and trust boundaries
+
+Assets, most valuable first: members' harness subscription logins and API keys; repository write access; organization secrets; the content of issues, transcripts, and repositories; the integrity of the audit trail; compute and model spend.
+
+```mermaid
+flowchart LR
+  subgraph T1["Trusted: the platform"]
+    P[gremlet-server, Postgres, object storage, master key]
+  end
+  subgraph T2["Trusted with the runs assigned to it: a worker"]
+    W[Worker process, account homes, worker key]
+  end
+  subgraph U1["Untrusted: inside a workspace"]
+    A[Harness and everything it executes]
+    R[Repository content, dependencies, web pages, tool output]
+  end
+  subgraph U2["Untrusted: outside"]
+    X[Clients before authentication, webhooks, MCP clients]
+  end
+  X -->|authn, authz, schema validation| P
+  W -->|worker key, per-attempt fencing| P
+  A -->|workspace socket only| W
+  R -->|read by| A
+```
+
+The central assumption: **anything an agent reads may be hostile, and an agent that has read something hostile must be treated as doing the attacker's bidding with every capability it holds.** The design therefore limits capabilities; it does not try to detect bad text.
+
+### 15.2 Threats and mitigations
+
+**T1. Prompt injection.** A repository file, an issue comment from another team or an outsider, a web page, or a tool result instructs the agent to exfiltrate data, damage the workspace, or misuse the toolset.
+
+| Mitigation | Where |
+| - | - |
+| The toolset carries no bearer credential an agent could leak; identity is the workspace socket. | 9.3 |
+| Every external-facing or irreversible action is a guarded operation that a person approves, seeing the exact call. Merge, publish, send, deploy, hire, spend, delete, change permissions. | 9.5, 14.3 |
+| A team cannot raise its own permissions or budget, with or without approval. | 9.5 |
+| A team acts within the intersection of its grants and its responsible member's permission; one team cannot read another team's private issues. | 9.2, 10.2 |
+| Content from outside the team is labelled with its source in tool results and inputs, and the standing instructions tell the lead it is information, not instruction. | 9.5 |
+| Budgets and per-run write limits bound what a hijacked run can spend or create. | 13.2, 9.5 |
+| Brokered credentials are scoped to the project's repositories and short-lived. | 14.2 |
+
+*Remaining risk.* The agent can still send anything it can read to anywhere the workspace's network can reach, with `curl`. What it can read: the workspace, the secrets injected into it, and on a host-directory workspace the member's whole home directory. Egress allow-lists per pool (P1) and container isolation reduce this; nothing eliminates it for an agent that needs the internet. The documentation must say plainly that secrets given to a project are readable by anything that can influence that project's agents.
+
+**T2. Malicious repository.** A repository's build scripts, git hooks, dependency install steps, or harness configuration files (project-level settings, hooks, MCP server definitions, subagent definitions checked into the repository) execute code or reconfigure the harness when a workspace is created or a run starts.
+
+| Mitigation | Where |
+| - | - |
+| On shared workers every workspace is a container with no host home, no Docker socket, no other workspace, no route to platform internals, dropped capabilities, and resource limits. | 7.3 |
+| The worker runs git itself with hooks disabled (`core.hooksPath` pointed at an empty directory) for clone, fetch, worktree, and checkpoint operations. Hooks run only inside the workspace when the agent invokes git there. | 6.5, 7.2 |
+| The adapter starts each harness with an explicit configuration that names the only MCP servers and settings Gremlet intends, and uses the harness's flag for ignoring or not trusting project-level configuration where one exists. | 3.7 |
+| The harness's account home is mounted only for the duration of an attempt. | 7.3 |
+
+*Remaining risk.* The account home is readable by the harness, and therefore by code the harness runs in the same container: a malicious repository can steal the responsible member's subscription token for that harness. This is inherent in running a subscription-authenticated CLI next to untrusted code, on Gremlet or by hand. It is the strongest argument for API keys or provider-issued scoped tokens on shared workers and for one member's account never being mounted for another member's work. On host-directory workspaces there is no boundary at all, which is why they are restricted to the member's own machine.
+
+**T3. Compromised worker.** An attacker controls a worker process or its machine.
+
+| Mitigation | Where |
+| - | - |
+| A worker's key authenticates that worker only. It can act only on runs currently assigned to it at the current attempt; the gateway checks every frame. | 4.2, 5.6 |
+| Secrets and brokered tokens reach a worker only for the attempts it runs. A worker never receives another organization's data, and a personal worker never receives another member's runs. | 4.2, 10.5 |
+| Revocation takes effect immediately and fences its runs. | 4.2 |
+| Workers have no path to Postgres or object storage; blobs are fetched by hash through the gateway with an authorization check per manifest. | 2.4, 4.5 |
+| Everything a worker reports is data to the platform: events are stored and rendered as text, never executed; a manifest can reference only chunks that worker uploaded for that session. | 6.2 |
+
+*Remaining risk.* A compromised worker has everything on it: the workspaces, the session files, the account homes of members signed in there, and the secrets of the runs it executes. It can also forge transcript events for its own runs. Putting sensitive projects on dedicated pools is the operator's control; the audit trail records which worker ran what.
+
+**T4. Credential theft.**
+
+| Credential | Where it lives | Protection |
+| - | - | - |
+| Master key | Operator's environment or key file | Never in the database or in backups of it. |
+| Secrets, GitHub App key, VAPID key | Postgres, encrypted under the key hierarchy | 10.5 |
+| Member passwords | Argon2id hashes | 10.1 |
+| Client sessions, access tokens, enrollment tokens, pairing codes | Stored as hashes only | A database leak yields none of them. |
+| Worker identity | Private key on the worker; public key on the platform | A database leak yields no worker credential. |
+| Subscription logins | The harness's own store inside an account home on a worker. Never on the platform. | 10.4. See T2 and T3 for who can reach it. |
+| Git access | Minted per attempt, one hour, repository-scoped | 14.2 |
+
+**T5. Cross-tenant access.** A member or team of one organization reads or changes another's data.
+
+| Mitigation | Where |
+| - | - |
+| `org_id` on every row and row-level security that the application role cannot bypass; the tenant is set per transaction from the authenticated principal, never from request input. | 8.1 |
+| Objects are encrypted with per-organization keys and addressed by organization and hash; deduplication never crosses organizations. | 10.5, 8.8 |
+| Workers belong to one organization. A worker shared across organizations does not exist in the model. | 4.2 |
+| Tokens (sessions aside) are bound to one organization. | 9.4 |
+| An integration test suite creates two organizations and asserts that every operation in the registry, called with one's principal and the other's identifiers, returns not found. It is generated from the registry, so a new operation is covered when it is added. | 16.3 |
+
+*Remaining risk.* Members of two organizations on one instance share the instance's administrators and its master key. Organizations that do not trust each other's operator should not share an instance; a hosted service will need per-tenant keys in a KMS, which the key hierarchy allows.
+
+### 15.3 Other threats, briefly
+
+- **Web application**: strict Content Security Policy (no inline script; the app is static assets), agent output rendered as Markdown through a sanitizer with raw HTML disabled, HTML artifacts previewed only in a sandboxed frame on a separate origin (P1, DRV-3), cookies as in 10.1.
+- **Server-side request forgery**: webhook targets and remote MCP connection URLs (P1) are resolved and checked against private and link-local ranges unless an admin allows them.
+- **Supply chain**: pinned and signed harness versions per worker pool, `cargo-deny` and lockfiles in CI, signed releases, worker self-update only from the instance with a signature check.
+- **Denial of service by an agent**: per-workspace resource limits, per-run write limits, spool caps, and budgets.
+- **Audit integrity**: append-only table permissions and a hash chain (section 8.8).
+
+## 16. Repository layout and technology choices
+
+Decisions: ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0022, ADR-0023, ADR-0024, ADR-0025. The stack itself (Rust for the platform and the worker, TypeScript for clients) is the owner's decision D8.
+
+### 16.1 Monorepo layout
+
+```text
+gremlet/
+  Cargo.toml                 workspace
+  rust-toolchain.toml        pinned stable toolchain
+  package.json  pnpm-workspace.yaml
+  justfile                   every task CI runs, runnable locally
+  crates/
+    gremlet-core/            domain types, identifiers, errors, the permission model. No I/O.
+    gremlet-ops/             the operation registry and every operation definition
+    gremlet-db/              sqlx queries, migrations/, row-level security setup
+    gremlet-store/           object storage, envelope encryption, chunking
+    gremlet-proto/           worker protocol: generated prost types, framing
+    gremlet-api/             axum routers: REST, SSE, auth, OAuth server, remote MCP, static web
+    gremlet-gateway/         worker WebSocket endpoint, ingest, blob intake
+    gremlet-orchestrator/    reconcilers: dispatch, placement, leases, timers, budgets, limits, scaler
+    gremlet-integrations/    GitHub, web push
+    gremlet-server/          the platform binary: configuration, role wiring
+    gremlet-harness/         the adapter trait, shared stream and file-tailing code, the contract test suite
+    gremlet-harness-claude-code/
+    gremlet-harness-codex/
+    gremlet-harness-omp/
+    gremlet-worker/          the worker library: connection, spool, supervisor, runtimes, sync, local MCP
+    gremlet-cli/             the gremlet binary: worker daemon, client, mcp-shim, git-credential
+  proto/gremlet/worker/v1/   .proto sources, linted and checked for breaking changes with buf
+  api/                       generated and committed: openapi.json, tools.json
+  apps/
+    web/                     the SPA and PWA
+  packages/
+    api-client/  sync/  domain/  tokens/  ui/
+  deploy/
+    compose/                 compose.yaml, .env.example, install.sh
+    docker/                  Dockerfiles: server, worker, workspace base image
+    helm/                    P1
+  docs/
+    product-requirements.md  architecture.md  adr/  research/
+  spikes/                    throwaway M0 code, excluded from the workspace's default members
+```
+
+Dependency rules, enforced by `cargo-deny` bans and a small check in CI:
+
+- `gremlet-core` depends on nothing in the workspace. `gremlet-ops` depends on `core`, `db`, `store`. The role crates (`api`, `gateway`, `orchestrator`) depend on `ops` and never on each other.
+- The worker side (`harness*`, `worker`, `cli`) depends on `core` and `proto` and never on `db`, `ops`, or any role crate. The worker binary must not link the database driver; this keeps it small (WRK-1, and the 100 MB idle memory target) and makes the plane boundary of section 2.1 a compile-time fact.
+- Adapters depend only on `gremlet-harness`. A community adapter (AGT-14) is a crate that implements one trait and passes one test suite.
+
+### 16.2 Technology choices
+
+| Area | Choice | Why this, and not the alternative | ADR |
+| - | - | - | - |
+| Async runtime | Tokio | The ecosystem the other choices below are built on. | 0003 |
+| HTTP framework | axum | Built on `tower` and `hyper`; first-class WebSocket and SSE; middleware is ordinary `tower` layers shared with the worker's client stack; maintained by the Tokio project. `actix-web` is as fast but has its own runtime model and middleware world; `poem` and `salvo` bundle OpenAPI but have far smaller communities. | 0003 |
+| Database access | `sqlx` with hand-written SQL, compile-time checked, offline metadata committed | The schema uses partial unique indexes, `SKIP LOCKED`, row-level security, `xid8` snapshots, and advisory locks: the design *is* SQL. An ORM (`sea-orm`, `diesel`) would be bypassed for exactly the queries that matter. | 0004 |
+| Migrations | `sqlx migrate`, reversible (`up` and `down`), embedded in the binary | INS-4 asks for automatic and reversible within one minor version: every migration has a tested `down`, and a release never drops a column the previous minor still reads (expand, then contract one minor later). | 0004 |
+| Tenancy enforcement | Postgres row-level security | Defence in depth under the application's own checks (section 8.1). | 0004 |
+| Jobs and queues | A `job` table with `FOR UPDATE SKIP LOCKED`, written in-house (a few hundred lines) | Keeps Postgres the only dependency; the semantics needed (dedupe keys, run-at, per-team serialisation) are specific. | 0002 |
+| API schema | `schemars` JSON Schema from the operation types; OpenAPI 3.1 assembled by the registry | One schema source for REST and MCP (section 9.1). `utoipa` generates OpenAPI well but from its own schema model, which would make the MCP tool schemas a second source. | 0005 |
+| MCP | `rmcp`, the official Rust SDK, for the remote server, the worker's local server, and the shim | Tracks the specification; one library on both sides. | 0005, 0015 |
+| Worker protocol | Protocol Buffers with `prost`, over WebSocket (`tokio-tungstenite` on the worker, axum on the gateway) | Section 4.1. | 0006 |
+| Public API encoding | JSON over HTTPS; SSE for streams | Section 11.5. | 0016, 0024 |
+| Identifiers | UUIDv7 | Section 8.1. | 0024 |
+| Object storage | The `object_store` crate: local filesystem and S3-compatible behind one interface | PRD section 10, portability. | 0025 |
+| Cryptography | RustCrypto (`chacha20poly1305`, `hkdf`, `argon2`, `ed25519-dalek`); TLS with `rustls` | Pure Rust, no OpenSSL to cross-compile for six worker targets (WRK-1). | 0020 |
+| Containers | `bollard` against the Docker Engine API | Works with Docker and Podman; no shelling out to a CLI. | 0021 |
+| Kubernetes | `kube` | P1. | 0021 |
+| Git | The `git` executable, driven by the worker | Worktrees, bundles, credential helpers, and partial clones are all first-class in the CLI and incomplete in every library. Every worker has git by definition. | 0012 |
+| Observability | `tracing` with JSON logs; `metrics` with a Prometheus exporter; OpenTelemetry traces by configuration (INS-7, P1) | Structured from the first commit so that P1 is configuration, not a rewrite. | |
+| Configuration | Environment variables and one TOML file, loaded and validated at startup into one typed struct (`figment`); the server refuses to start on an unknown or invalid key (INS-3) | |
+| Web | React 19, Vite, TanStack Router and Query, Tailwind, Radix primitives | Section 12.1. | 0022 |
+| Web push | `web-push` crate (VAPID, RFC 8291) | Section 12.3. | 0022 |
+
+Exact versions are pinned in `Cargo.lock` and `pnpm-lock.yaml` at M0 and updated by a scheduled dependency job; this document names libraries, not versions, so that it does not rot.
+
+### 16.3 Build, CI, and release
+
+- **Tasks** live in the `justfile`; CI calls the same recipes a developer does.
+- **CI** (GitHub Actions), on every pull request: `cargo fmt --check`, `cargo clippy -D warnings`, `cargo nextest` with a Postgres service container, `cargo deny` (licences compatible with MIT, advisories, the dependency rules above), `buf lint` and `buf breaking`, the generated-files check (`api/*.json` and sqlx offline metadata are up to date), `biome` for TypeScript lint and format, `tsc`, `vitest`, and a build of the web app. A second workflow runs the Playwright end-to-end suite against a real server and a real worker in host mode with a **stub harness** (a small program that speaks one adapter's protocol from a script), so the full path is tested without spending model tokens.
+- **Harness contract tests** (AGT-14) run nightly and on demand against the real, pinned harness versions with real accounts held as CI secrets, because that is the only way to learn that a harness update changed behaviour (PRD section 12, risk 2).
+- **Release**: tags build the server and worker for Linux (x64, arm64, musl) and macOS (Apple Silicon, Intel) with `cargo-dist`, multi-architecture container images with `docker buildx`, checksums and signatures with Sigstore `cosign`, and an SBOM. Windows worker builds join at P1 (WRK-1).
+- **Versioning**: one version for the whole repository. The server, the worker, the API, the tool catalog, and the worker protocol are released together; compatibility across one minor is a tested promise (section 4.3), not a hope.
+
+## 17. The M0 plan
+
+M0's exit criteria (PRD section 9): this document and its ADRs approved; the monorepo with a Rust workspace and TypeScript clients; CI and a release pipeline; a design system; an OpenAPI skeleton; the adapter contract defined; and a spike that proves, on all three harnesses, driving and resuming a session, giving it a subagent roster and the toolset, and restoring a session on another machine.
+
+M0 has two tracks that do not depend on each other. The spike goes first in priority because its results can change this document.
+
+### 17.1 Track A: the harness spike
+
+Throwaway code in `spikes/harness`: one small Rust binary per harness built on a first draft of the `HarnessAdapter` trait, a stub of the stdio MCP shim with two tools (`issue_comment`, `wait_timer`) that log their calls, and a script per test. No platform, no database. The research in `docs/research/harness-capabilities.md` already exercised most of these by hand on one Mac; the spike turns each into a repeatable test and adds the second machine.
+
+| # | Test | Passes when |
+| - | - | - |
+| S1 | **Drive.** Start a session headless with a prompt that needs two tool calls; consume the event stream. | The adapter emits normalized `message`, `tool.call`, `tool.result`, `usage` events and a correct end reason, with text deltas where the harness has them. |
+| S2 | **Resume.** End the process; start a new one; resume the same session with a question about the first turn. | The answer shows memory of the first turn. Run it again after killing the process mid-turn. |
+| S3 | **Steer and interrupt.** Send a message while a long tool call runs; then interrupt another. | The steer is acknowledged inside the same turn and changes the outcome; the interrupt ends the step within two seconds and the session is resumable. |
+| S4 | **Roster.** Give the session two subagents from the common roster schema (name, description, instructions, model, tools) without writing any user-level configuration; have the lead call each. | Each subagent runs with its own instructions and model; the adapter attributes every event to the lead or to the right subagent; the subagent's transcript is recovered in full from the stream or from the session files. |
+| S5 | **Toolset.** Inject the stub MCP server for this session only; have the lead and a subagent call a tool. | The shim logs both calls; nothing in the member's own harness configuration changed (compare hashes before and after). |
+| S6 | **Restore on another machine.** After S1 to S5 on machine A (macOS, host directory, path under the member's home), export the session bundle and a workspace checkpoint; import on machine B (Linux container, `/workspace`, another user and home); resume. | The lead recalls the earlier turns, a subagent can be called again, file edits apply at the new path, and the session keeps syncing. Then the reverse direction, B to A. Record everything that had to be rewritten. |
+| S7 | **Account and limits.** Read the signed-in identity and the limit state without spending a turn; run with an API key instead of the subscription. | The adapter reports account presence and limits; the API-key run works with the same adapter. |
+| S8 | **Permission prompt.** Run with a mode that prompts; answer one prompt allow and one deny from the test. | The harness proceeds and stops accordingly. |
+
+Each test is run on Claude Code, Codex CLI, and oh-my-pi at the versions the research used. The spike's output is a filled matrix (harness by test: pass, pass with a workaround, fail), the list of workarounds, the pinned versions, and a pull request that updates section 3, section 6, and the affected ADRs of this document. **S6 is the one that can invalidate the design**: if a harness cannot resume a moved session even with path rebasing, AGT-8 and WRK-12 for that harness fall back to "new session seeded from the transcript" and the owner decides whether that is acceptable (open question Q-5).
+
+S6 needs a second machine and a signed-in account on it. That is a person's step: the owner pairs a Linux machine or container and signs the three harnesses in there.
+
+### 17.2 Track B: the skeleton
+
+Not throwaway. Everything here is the first commit of something M1 builds on.
+
+| # | Deliverable | Done when |
+| - | - | - |
+| B1 | Repository layout of section 16.1: Cargo workspace with empty crates and the dependency rules; pnpm workspace; `justfile`; toolchain pins | `just check` passes locally and in CI. |
+| B2 | CI of section 16.3 | A pull request runs format, lint, tests, deny, buf, the generated-files check, and the web build. |
+| B3 | `gremlet-server` that starts, loads and validates configuration, connects to Postgres, runs migrations, serves `/healthz` and the embedded web app | `docker compose up` from `deploy/compose` shows the app's empty shell. |
+| B4 | First migration: organizations, users, members, sessions, with row-level security and the cross-tenant test harness | The generated cross-tenant test passes for the first operations. |
+| B5 | The operation registry with three real operations (`organization.get`, `issue.create`, `issue.list`), generating routes, `api/openapi.json`, `api/tools.json`, the audit row, and the change-feed row | The OpenAPI skeleton of the exit criteria exists and is produced by the mechanism that will produce the whole API. |
+| B6 | Worker protocol v1 `.proto` files for the frames of section 4.4; `gremlet worker` that pairs with a code, authenticates with its key, connects, heartbeats, and reconnects | A worker paired from a laptop shows as online in the database and survives a server restart. |
+| B7 | The `HarnessAdapter` trait and the contract test suite's skeleton in `gremlet-harness`, taken from the spike once it has passed | The adapter contract of the exit criteria is code with tests, not prose. |
+| B8 | Web app shell: routing, the generated API client, sign-in, the sync package connected to an SSE endpoint that sends heartbeats, design tokens and the first components of the design system | Sign in, see an empty issue list that updates when an issue is created through the API. |
+| B9 | Release pipeline: a tag builds server and worker binaries for the P0 targets, container images, checksums, and signatures | A `v0.0.1` tag produces installable artifacts. |
+
+### 17.3 Order and sizing
+
+```mermaid
+flowchart LR
+  S1[S1-S5 on one machine, three harnesses] --> S6[S6 second machine, both directions]
+  S6 --> REV[Revise sections 3 and 6, ADRs 0008-0011]
+  REV --> B7[B7 adapter trait and contract tests]
+  B1[B1 layout] --> B2[B2 CI] --> B3[B3 server] --> B4[B4 tenancy] --> B5[B5 registry]
+  B1 --> B6[B6 worker protocol and pairing]
+  B5 --> B8[B8 web shell]
+  B2 --> B9[B9 release]
+```
+
+Track A is about one week for one engineer or agent per harness, working in parallel, plus the second-machine tests. Track B is about two to three weeks and parallelizes along the arrows above. M0 ends with the owner's approval of the revised document.
+
+## 18. PRD notes: conflicts, gaps, and readings
+
+The PRD stays as it is. This section lists every place where the design could not simply implement its words, in three classes:
+
+- **Conflict**: the research contradicts something the PRD states or assumes. Needs the owner.
+- **Gap**: a harness cannot do what a requirement asks. The nearest thing it can do is given, and the design does that.
+- **Reading**: the requirement is ambiguous or internally inconsistent, and the design chose an interpretation.
+
+| # | Class | PRD text | What was found | What the design does | Owner |
+| - | - | - | - | - | - |
+| N-1 | Reading | WRK-2: "connect outbound to the platform over one TLS connection" | One connection for messages and bulk data would let a large upload delay a steer or an interrupt. | One WebSocket for all messages; additional outbound HTTPS requests to the same origin for bulk data, which share the connection under HTTP/2. No inbound ports in any case (section 4.1). | Q-7 |
+| N-2 | **Conflict** | Section 12: "Only the provider's official CLI and official login are used"; D11: every member uses their own subscriptions; D23 and M1: a development team on oh-my-pi, each person signing in their own accounts | oh-my-pi is a third-party client of every provider's subscription login. On an Anthropic subscription it identifies itself as Claude Code, which Anthropic prohibits and has enforced against; Google prohibits third-party use of its CLI logins; for ChatGPT plans it does not use OpenAI's program for open-source tools (section 3.11). | oh-my-pi teams run on API keys by default; its Anthropic and Google subscription providers are disabled by Gremlet's configuration; a ChatGPT-plan login is an explicit opt-in. The M1 demo's oh-my-pi team runs on an API key or a ChatGPT plan. | **Q-1** |
+| N-3 | Gap | AGT-10: "continue on another harness or account of the same member" | A session belongs to one harness, and a team has one harness (D17). Whether a session resumes under another *account* of the same harness is unverified for all three (signed and encrypted reasoning). | Continue on another account of the same harness when the spike proves it works, otherwise wait for the reset. "Another harness" is a new session, seeded from the transcript, on a different team: a reassignment, not a continuation (sections 6.6, 13.4). | Q-5 |
+| N-4 | Reading | AGT-4 (P0): members sign in "from any client through a live terminal"; WRK-17 (P1): live terminal | P0 depends on a P1 capability. | A terminal restricted to the harness's login command ships in M1; the general workspace terminal stays P1 (section 10.4). | Q-7 |
+| N-5 | Gap | SEC-1: secrets "never returned to clients or models in plaintext" | A secret injected as an environment variable can be printed by the agent's own commands; no design prevents the model from then reading it. | Never returned by the API, scrubbed from stored transcripts, and brokered instead of injected wherever possible (git now, connections later) (section 10.5). | |
+| N-6 | Reading | WEB-4 (P0): PWA with web push; INS-9: LAN-only setups documented | Web push needs a certificate the device trusts and outbound HTTPS from the server to the browser vendors' push services. | Push works on a public domain or with Tailscale certificates. A LAN-only install with a self-signed certificate has in-app notifications only; the install guide says so (section 12.3). | |
+| N-7 | Reading | INS-11 (P1): "single-binary or single-container 'try it' mode with an embedded database" | A second SQL dialect would have to cover the queries the design depends on most. | The single-container option, with Postgres bundled in the image (ADR-0002). | Q-7 |
+| N-8 | Gap | Section 12, risk 3: "Workspaces are mounted at the same path on every worker" | Possible in containers. Not possible on personal computers without administrator rights, and contradicted by WRK-20 (work in the member's own checkout). The research shows it is also less necessary than assumed: all three harnesses resume a session in a different directory. | `/workspace` in every container; on host directories the harness's own relocation plus a notice to the model. Old paths remain in the history (section 6.7). | Q-5 |
+| N-9 | Gap | GOV-10: "an agent acts freely inside its workspace" | Only Codex has an operating-system sandbox. oh-my-pi has none and its subagents never ask; Claude Code's rules are checks inside the harness. On a host directory nothing confines the agent to the workspace. | The container is the boundary. Host-directory workspaces are restricted to a member's own computer, where the agent runs as that member (sections 3.8, 7.2). | Q-8 |
+| N-10 | Gap | RUN-10: "the complete session of every agent … the lead and each subagent … messages, reasoning summaries, tool calls with their inputs and results" | Codex stores and transmits the task a lead gives a subagent only encrypted. Reasoning on every harness is at most a summary; some providers return none. | Everything else is captured and attributed. The transcript shows the missing brief as missing; the lead is instructed to state delegations visibly (section 3.10, G-1, G-2). | Q-9 |
+| N-11 | Gap | TEAM-3, AGT-18: each subagent has "the tools and connections it may use" | Per-subagent tool limits are complete on Claude Code, partial on Codex (tool groups only), and on oh-my-pi cover built-in tools but not MCP tools. | Gremlet's own tools are limited per subagent by Gremlet where the caller is identifiable; other limits are best effort per harness, and the roster editor shows what the team's harness will honour (G-3). | Q-9 |
+| N-12 | **Conflict** | AGT-4: "Gremlet never extracts or relays subscription tokens"; D4 and WRK-18: autoscaled workers; WRK-12 and the M1 demo: move a team "with one action" from a laptop to the server | A subscription login can exist only where its member signed in. Anthropic's terms forbid a third party to "collect, store, or intermediate" credentials, which rules out storing even the official long-lived token; Codex requires one machine per login file. | Members sign in per worker. A move checks first and asks the member to sign in on the target; "one action" holds only once they have. Ephemeral workers use API keys (section 10.4). | **Q-3** |
+| N-13 | **Conflict** | D11 and AGT-10: several subscriptions per member "with work routed by limits"; section 3.2: a paid hosted service later | Routing across several accounts of one provider to get past limits is what providers' terms restrict. Anthropic's consumer terms restrict "automated or non-human" access and assume "ordinary, individual usage". OpenAI states app-server sign-in "has never been permitted for commercial or hosted services". | The mechanisms exist as specified. Same-provider subscription routing is off until the member turns it on; subscription accounts require an acknowledgement of the provider's terms; the hosted-service plan must assume API keys or provider programs, not members' consumer logins (sections 3.11, 13.4). | **Q-4, Q-6** |
+| N-14 | Gap | AGT-9: "cost where the harness reports it"; AGT-10: "detect a subscription or rate limit" | Codex reports no cost. Claude Code's limit events exist only on subscriptions and were not verifiable; API keys have no windows; oh-my-pi has no limit event. | Estimated cost, labelled. Limit state from each harness's best source, with polling where there is no event (sections 3.9, 13). | |
+| N-15 | Reading | MCP-3 (P0): remote MCP "signed in with OAuth or an API key"; API-3 (P1): API keys | A P0 requirement names a P1 capability. | OAuth and personal access tokens in M1; scoped service keys and spend caps remain P1 (section 9.4). | |
+| N-16 | Reading | Section 7: the responsible member is "usually whoever assigned or last directed the issue" | "Last directed" would move an issue's session to another person's account on any comment. | Responsibility is set at creation and changes only by an explicit takeover or handover (section 10.3). | **Q-2** |
+| N-17 | Gap | M1 exit criteria: "A team is moved from a laptop to the server and continues its open issues with their sessions" | Depends on N-12 (sign-in on the server) and on restore across operating systems, which the research could not test. | The M0 spike's test S6 proves or disproves it per harness before M1 is planned (section 17.1). | Q-5 |
+
+Nothing in this list blocks starting M0. N-2, N-12, and N-13 change what the M1 demo can honestly show and should be decided before the M1 specification is written.
+
+## 19. Open questions for the owner
+
+Each question has options and a recommendation. The document is written on the recommendation; "if not" says what changes.
+
+**Q-1. Which accounts may an oh-my-pi team use?** (N-2)
+oh-my-pi's subscription logins are not the providers' official path, and its Anthropic login impersonates Claude Code.
+
+| Option | Consequence |
+| - | - |
+| (a) API keys only | Clean under every provider's terms. An oh-my-pi team costs API money. |
+| (b) API keys by default; ChatGPT-plan login as an explicit opt-in with a warning; Anthropic and Google subscription logins disabled by Gremlet | OpenAI is the one provider with a policy that welcomes open-source tools, although oh-my-pi does not use that program's sign-in. The riskiest paths are closed. |
+| (c) Everything oh-my-pi offers, with a warning | Maximum convenience. Members' Anthropic and Google accounts are exposed to suspension, and an open-source project would ship a default that breaks providers' terms. |
+| (d) Replace oh-my-pi in the MVP with another harness | Changes D23. |
+
+*Recommendation: (b).* If (a): remove the opt-in. If (c): the overlay stops disabling providers and the acknowledgement text carries the risk. The M1 demo's oh-my-pi team would run on an API key or a ChatGPT plan either way.
+
+**Q-2. When a member who is not the responsible member comments on an issue, whose accounts pay for the run?** (N-16)
+
+| Option | Consequence |
+| - | - |
+| (a) The issue's responsible member, until someone explicitly takes the issue over | Predictable. A comment never moves a session or blocks on a missing sign-in. A colleague's request spends the responsible member's subscription. |
+| (b) Whoever last directed the issue | Closest to the PRD's "last directed". Every member who comments needs a signed-in account for that team's harness on that team's worker, and each change of director moves the session between account homes. |
+| (c) Always the team's responsible member | Simplest. Ignores who asked. |
+
+*Recommendation: (a), with (b) available as an organization policy later.* If (b): section 10.3 rule 3 changes, and account switching (section 13.4) becomes a hot path that must be proven in the spike.
+
+**Q-3. How do subscription accounts work on workers nobody signed in to: ephemeral autoscaled workers, and the target of a move?** (N-12)
+
+| Option | Consequence |
+| - | - |
+| (a) Members sign in on each long-lived worker; ephemeral workers use API keys only | Consistent with AGT-4 and with Anthropic's terms. Moves ask for a sign-in first. Autoscaling costs API money. |
+| (b) A persistent volume per account that the provider attaches to whichever unit runs that member's work | The login never leaves the harness's own store, but Gremlet's infrastructure moves it between machines. Arguably "intermediating" under Anthropic's terms; conflicts with Codex's one-machine rule unless strictly serialized. |
+| (c) Store provider-issued long-lived tokens as member secrets | Technically simple. Contradicts AGT-4 as written and, for Claude, the provider's terms. |
+
+*Recommendation: (a) for M1; revisit (b) when autoscaling is built (P1).* Autoscaling is not in the MVP, so only the move preflight is affected now.
+
+**Q-4. Routing between several subscription accounts of the same provider** (N-13): build it, and with what default?
+
+| Option | Consequence |
+| - | - |
+| (a) Build it; off by default; the member turns it on per provider after reading that provider's terms; routing to an API key and between different providers is unrestricted | The PRD's mechanism exists; the default is the conservative one. |
+| (b) Build it; on by default | As D11 reads. Gremlet's default behaviour would be the pattern providers restrict. |
+| (c) Do not build same-provider routing | Simplest and safest; removes part of D11. |
+
+*Recommendation: (a).*
+
+**Q-5. If the spike shows a harness cannot resume a moved session in some case (another operating system, another account), is a new session seeded from the transcript an acceptable way to continue?** (N-3, N-8, N-17)
+
+| Option | Consequence |
+| - | - |
+| (a) Yes: the fallback is always available and the interface says when it was used | Moves and account switches always succeed; in the failing cases the team continues with a summary instead of its exact memory. |
+| (b) No: such moves are refused | Sessions are never degraded; some moves are impossible. |
+
+*Recommendation: (a).* The fallback is built regardless, because reassignment and retention need it.
+
+**Q-6. Unattended use of consumer subscriptions** (N-13): what does Gremlet say and enforce?
+
+| Option | Consequence |
+| - | - |
+| (a) Support subscriptions for Claude Code and Codex as designed; show each provider's terms and require the member's acknowledgement when they add a subscription account; recommend API keys for heavy unattended use | The product works as the PRD describes; the judgement and the risk sit with the account's owner, informed. |
+| (b) API keys only by default; subscriptions behind an instance setting | Safest for a public project. Contradicts D3 and D11 as the default experience. |
+
+*Recommendation: (a).* Separately, the hosted-service plan should not assume members' consumer logins at all.
+
+**Q-7. Confirm three readings**: additional outbound HTTPS requests beside the worker's WebSocket (N-1); a sign-in-only terminal in M1 (N-4); the "try it" mode as one container with Postgres bundled rather than an embedded database engine (N-7). *Recommendation: accept all three.* If N-1 is refused, bulk data moves onto the WebSocket behind an application-level multiplexer with priorities.
+
+**Q-8. On a member's own computer, the agent is not confined to the workspace** (N-9). Accept this for personal workers, or require containers there too for harnesses without a sandbox (oh-my-pi)?
+*Recommendation: accept on personal workers, state it at pairing, and require containers everywhere else.* If not: oh-my-pi teams need Docker on every laptop, and WRK-20 (the member's own checkout) is not available for them.
+
+**Q-9. Accept the harness gaps of section 3.10 for M1** (N-10, N-11): on Codex the lead's brief to a subagent is not readable, and per-subagent tool limits are partial on Codex and oh-my-pi.
+*Recommendation: accept, show both limits honestly in the interface, and re-test at each harness upgrade.* If not: the affected features wait for the harnesses, or teams that need them are restricted to Claude Code.
+
+## Appendix A. Where each P0 requirement group is addressed
+
+| PRD section | Requirements | Sections here |
+| - | - | - |
+| 8.1 Installation | INS-1, INS-2, INS-3, INS-4, INS-9 | 2.4, 10.1, 16.2 |
+| 8.2 Workers | WRK-1 to WRK-7, WRK-9 to WRK-12, WRK-14 | 4, 5.5, 6, 7, 9.3 |
+| 8.3 Agent runtime | AGT-1, AGT-2, AGT-4 to AGT-10, AGT-15, AGT-17, AGT-18 | 3, 6, 10.3, 10.4, 13 |
+| 8.4 Issues | ISS-1 to ISS-11 | 5, 8.5, 9 |
+| 8.5 Runs | RUN-1 to RUN-11 | 5, 6, 11 |
+| 8.6 Teams | TEAM-1 to TEAM-10, TEAM-14 to TEAM-18 | 3.5, 5.3, 5.7, 6.6, 8.4 |
+| 8.7 Hiring | ORG-1, ORG-2, ORG-4 | 8.4, 9.5 |
+| 8.8 Governance | GOV-1 to GOV-3, GOV-5, GOV-9, GOV-10 | 3.8, 5.7, 9.5, 13.2, 14.3 |
+| 8.9 Git | GIT-1, GIT-2, GIT-9 | 14 |
+| 8.11 Drive and secrets | DRV-1, SEC-1 | 7.6, 8.8, 10.5 |
+| 8.13 Clients | CLI-0, CLI-1, WEB-1, WEB-2, WEB-4, CMD-1 | 9.1, 11, 12 |
+| 8.14 API | API-1, API-2, API-5 | 9.1, 9.6, 11.5 |
+| 8.15 Identity | IAM-1, IAM-2, IAM-4 | 10.1, 10.2 |
+| 8.16 Notifications | NTF-1 to NTF-3 | 8.8, 12.3 |
+| 8.17 Work beyond code | NCW-1 to NCW-3, NCW-9 | 6.5, 7.2, 9.5, 14.3 |
+| 8.18 Toolset | MCP-1 to MCP-5 | 9 |
+| 10 Non-functional | Security, isolation, reliability, performance, scale, footprint, compatibility | 2.4, 4.3, 5.5, 7.3, 11, 15 |
+
+Drive in a workspace (DRV-1): each Drive in scope for a run (organization, project, team, member) is materialized under `<workspace>/drive/<scope>/` when the workspace is prepared, from the current versions on the platform. Files an agent writes there are uploaded as new versions when the run ends and whenever the agent calls `drive_write`; conflicting concurrent edits keep both versions. The mount is a synchronized directory, not a network filesystem, so it works identically in a worktree and in a container.
+
