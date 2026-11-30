@@ -2,8 +2,8 @@
 
 | | |
 | - | - |
-| Status | Proposed v0.5 (2026-12-01), for the owner's approval. v0.5 places teams inside projects (D58): the data model of section 8 (`team.project_id`, an issue's project taken from its team, issue keys per project), visibility in section 10.2, and the toolset, budget, and context text that assumed teams at organization level; and it adds sections 9.7 to 9.10, the toolset by capability group, the worker-side tools, the floor across harnesses, and scripted calls (D57, ADR-0034). v0.4 adds section 21, plugins as Agent Plugins 1.0.0 packages (D56). v0.2 took in the owner's decisions D28 to D39 on all nine questions v0.1 raised, and D40 to D43 (shadcn/ui on Base UI primitives, the spike test of oh-my-pi's subscription logins, the organization switch for unofficial clients). v0.3 adds section 20, the context compiler, for the context model of D44 to D51, and section 12.5, the worker's two variants, desktop app and CLI, both complete clients (D54). Sections 3 and 6 are revised after the M0 spike. |
-| Implements | [Product requirements](product-requirements.md) v1.4, decisions D1 to D58 |
+| Status | Proposed v0.5 (2026-12-01), for the owner's approval. v0.5 places teams inside projects (D58): the data model of section 8 (`team.project_id`, an issue's project taken from its team, issue keys per project), visibility in section 10.2, and the toolset, budget, and context text that assumed teams at organization level; and it adds sections 9.7 to 9.10, the toolset by capability group, the worker-side tools, the floor across harnesses, and scripted calls (D57, ADR-0034); and section 9.11, the org chart and templates as trees, and staffing within limits (D59). v0.4 adds section 21, plugins as Agent Plugins 1.0.0 packages (D56). v0.2 took in the owner's decisions D28 to D39 on all nine questions v0.1 raised, and D40 to D43 (shadcn/ui on Base UI primitives, the spike test of oh-my-pi's subscription logins, the organization switch for unofficial clients). v0.3 adds section 20, the context compiler, for the context model of D44 to D51, and section 12.5, the worker's two variants, desktop app and CLI, both complete clients (D54). Sections 3 and 6 are revised after the M0 spike. |
+| Implements | [Product requirements](product-requirements.md) v1.4, decisions D1 to D59 |
 | Decisions | [Architecture decision records](adr/README.md), ADR-0001 to ADR-0034 |
 | Evidence | [Harness capabilities research](research/harness-capabilities.md) |
 | Audience | Engineers and agents who will build Gremlet from this document |
@@ -1092,10 +1092,13 @@ erDiagram
   ORGANIZATION ||--o{ PROJECT : has
   ORGANIZATION ||--o{ TEAM_TEMPLATE : has
   PROJECT ||--o{ TEAM : "hires; one project per team"
-  TEAM_TEMPLATE ||--o{ TEAM : "hired from, as a copy"
+  TEAM_TEMPLATE ||--|{ TEAM_TEMPLATE_VERSION : versions
+  TEAM_TEMPLATE_VERSION ||--o{ TEAM_TEMPLATE_CHILD : "lists children"
+  TEAM_TEMPLATE_CHILD }o--|| TEAM_TEMPLATE_VERSION : "references"
+  TEAM_TEMPLATE_VERSION ||--o{ TEAM : "instantiated as, a copy"
   ORGANIZATION ||--o{ GOAL : has
   TEAM ||--|{ AGENT : "lead and roster"
-  TEAM }o--o| TEAM : "reports to"
+  TEAM }o--o| TEAM : "parent (the org chart)"
   TEAM }o--|| MEMBER : "responsible member"
   TEAM ||--o{ TEAM_GRANT : "toolset permissions"
   PROJECT ||--o{ PROJECT_REPOSITORY : has
@@ -1190,13 +1193,15 @@ erDiagram
 
 | Table | Key columns | Notes |
 | - | - | - |
-| `team` | `project_id` (not null, set at hiring and never changed), `name`, `slug`, `purpose`, `harness`, `harness_version_pin`, `instructions`, `template_id` and `template_version` (nullable), `target_worker_id` or `target_pool_id`, `responsible_member_id`, `reports_to_team_id` or `reports_to_member_id` (any project), `visibility`, `config_revision`, `archived_at`; unique (`project_id`, `slug`); unique (`id`, `project_id`) for the issue's foreign key | TEAM-1, D58. One harness per team (D17). A team lives in exactly one project; the same team in another project is another hire of its template (ORG-1). Where a team is named outside its project, it is `<project key>/<slug>`. |
+| `team` | `project_id` (not null, set at hiring and never changed), `parent_team_id` (nullable; the org chart, any project) or, for a team at the top, `reports_to_member_id`, `name`, `slug`, `purpose`, `harness`, `harness_version_pin`, `instructions`, `template_version_id` (nullable) and `template_child_id` (the child entry of the parent's template it fills, nullable), `origin` (`standing` or `on_demand`, D59), `target_worker_id` or `target_pool_id`, `responsible_member_id`, `visibility`, `config_revision`, `dismissed_at`, `archived_at`; unique (`project_id`, `slug`); unique (`id`, `project_id`) for the issue's foreign key | TEAM-1, TEAM-6, D58, D59. One harness per team (D17). A team lives in exactly one project; the same team in another project is another hire of its template (ORG-1). Where a team is named outside its project, it is `<project key>/<slug>`. The tree is acyclic: a trigger on insert and on every change of `parent_team_id` walks the ancestors, refuses a cycle, and refuses a depth over 16; the operation that changes a parent locks the team and its new ancestors in id order. |
 | `agent` | `team_id`, `kind` (`lead`, `subagent`), `name`, `handle` (unique in the team; the native subagent name), `avatar_seed`, `role_description`, `instructions`, `model`, `effort`, `tools`, `position`, `archived_at`; unique (`team_id`) where `kind = 'lead'` | The lead and the roster in one table (TEAM-2, TEAM-3, ORG-4). This is the common roster schema the adapters translate (section 3.5). |
 | `team_grant` | `team_id`, `capability`, `scope` | Which toolset capability groups the team has beyond the issue tools (MCP-2). |
 | `team_revision` | `team_id`, `revision`, `snapshot`, `author` | Written on every change from the start, so ORG-6 (P1) is a view over existing data. A run records the revision it used. |
-| `project` | `key` (the issue prefix), `next_issue_number`, `name`, `instructions`, `default_pool_id`, `visibility`, `settings` (branch naming, commit authorship, merge policy, autonomy level), `archived_at` | A project needs no repository (NCW-1). It contains its teams (D58). |
+| `project` | `key` (the issue prefix), `next_issue_number`, `name`, `instructions`, `default_pool_id`, `visibility`, `settings` (branch naming, commit authorship, merge policy, autonomy level, `hiring_mode`: `off`, `propose`, or `automatic`), `archived_at` | A project needs no repository (NCW-1). It contains its teams (D58). `hiring_mode` applies to every hire that lands in the project (section 9.11, D59). |
 | `project_key` | `project_id`, `key`, `retired_at`; unique (`org_id`, `key`) | Every key a project has had, so a key is never reused in the organization and issue keys with a former prefix still resolve (ISS-1). |
-| `team_template` | `name`, `version`, `package` (the ORG-2 file, secrets scrubbed), `source` (`builtin`, `imported`, `exported`), `archived_at` | ORG-2. Organization-level. Hiring copies the package into `team`, `agent`, and the team's rules and records the template and its version; a later version is not applied to existing teams in the first release (D58, to confirm). |
+| `team_template` | `name`, `slug`, `current_version_id`, `source` (`builtin`, `imported`, `authored`), `archived_at`; unique (`org_id`, `slug`) | ORG-2. Organization-level. The identity of a template; its content is in versions. |
+| `team_template_version` | `template_id`, `version`, `node` (lead, roster, harness, disciplines, instructions, grants, routines, rule files), `project` (`inherit`, or the definition of a new project: name, suggested key, settings), `published_at`; unique (`template_id`, `version`) | Immutable once published. Instantiation copies `node` into `team`, `agent`, and the team's rules and records the version; a later version is not applied to existing teams in the first release (D58, to confirm). |
+| `team_template_child` | `parent_version_id`, `key`, `child_template_id`, `child_version_id`, `min_standing`, `max_total`, `project` (`inherit` or `own`: the child's version declares one) | The tree, composed by reference to pinned versions (ORG-2, D59). Publishing a version refuses one whose closure of children contains itself. `min_standing` teams are created on instantiation; `max_total` bounds standing and on-demand teams together under one parent. |
 | `project_repository` | `project_id`, `provider` (`github`, `git`), `remote_url`, `github_repository_id`, `default_branch`, `credential_secret_id` | Section 14. |
 | `goal` | `parent_goal_id`, `scope`, `title`, `description`, `status` | P1; the table exists from M1 so issues can carry `goal_id`. |
 
@@ -1247,7 +1252,7 @@ erDiagram
 | `account_limit` | `account_id`, `window`, `used_fraction`, `resets_at`, `limited_until`, `observed_at`, `source` | Section 13.3. |
 | `secret` | `scope_type` (`organization`, `project`, `member`, `issue`), `scope_id`, `name`, `ciphertext`, `nonce`, `key_version`, `last_used_at`; unique (scope, `name`) | Section 10.5. No API returns `ciphertext` or plaintext to a client. |
 | `usage_record` | `run_id`, `attempt`, `issue_id`, `team_id`, `agent_id`, `session_agent_id`, `project_id`, `member_id`, `account_id`, `provider`, `model`, token columns (input, cached input, cache write, output, reasoning), `duration_ms`, `cost_reported`, `cost_estimated`, `occurred_at` | Append-only ledger (AGT-9). Denormalised on purpose: every attribution dimension of AGT-9 is a column. |
-| `budget` | `scope_type`, `scope_id`, `metric` (`tokens`, `run_seconds`, `runs`, `cost`), `period`, `limit_value`, `thresholds` | GOV-1. |
+| `budget` | `scope_type`, `scope_id`, `metric` (`tokens`, `run_seconds`, `runs`, `cost`), `period`, `limit_value`, `thresholds` | GOV-1. `scope_type = 'subtree'` with a team id is a usage ceiling on that team and every team below it; setting one checks that it fits inside the nearest ancestor's (section 9.11, D59). |
 | `budget_usage` | `budget_id`, `period_start`, `used_value`, `alerted_thresholds` | Counters updated in the transaction that inserts usage. |
 | `model_price` | `provider`, `model`, `effective_from`, prices per million tokens | For estimated cost. Shipped with releases, editable by an admin. |
 
@@ -1341,6 +1346,7 @@ A team's grants are **capability groups**, not individual operations, so that gr
 | `pull_requests` | Open, edit, and read pull requests on the team's project's repositories, their checks, failed job logs, comments, and review threads (MCP-9) | Teams in projects with repositories |
 | `projects.manage` | Create and edit projects and repositories | Granted, for example to the management team |
 | `teams.manage` | Hire teams into projects the principal can see, from scratch or from a template; edit rosters and instructions | Granted |
+| `staffing` | Hire, under itself, the child templates its own template version lists, up to each one's `max_total`, within its subtree ceiling and the hiring mode of the project the hire lands in; assign issues to them; dismiss on-demand teams below it (section 9.11, D59). A hired team gets it only for its own subtree, and only when its template lists children | Granted, for example to a managing team |
 | `budgets.manage` | Set budgets of scopes below the team | Granted |
 | `workers.read` | List workers and pools | Granted |
 | `usage.read` | Read usage and budgets of the scopes the team can see (P1) | Granted |
@@ -1413,8 +1419,8 @@ A member sees the tools their role allows. The same tool called by a member and 
 
 1. **Guarded operations are deferred, not refused.** An operation whose effect is `Guarded(gate)` (hire a team, spend above a limit, delete, change permissions, merge, publish, send an external message, run a deploy command) and whose gate is active for the principal returns `{status: "approval_required", approval_id}`. The exact call is stored in `approval`. The agent is told to end its run. When a person approves, the system executes the stored call unchanged, records the result, and inserts an `approval_decided` trigger; when they reject, only the trigger. The person approves precisely what will run, not a description of it.
 2. **Gates are policy rows**, set at organization, project, and team scope, most specific first. Defaults follow GOV-10: everything inside the workspace is free; every gate above is on for teams. Members with the admin role are not gated by default.
-3. **Self-escalation is denied, not gated.** No approval can be requested for it. A team cannot change its own grants, permission policy, autonomy level, budget, responsible member, worker target, or harness; nor the budget or policy of any scope that contains it: its project and its organization (D58). The check is one shared function called by every operation that touches those fields, and it has its own test suite.
-4. **No escalation by proxy.** A team that may hire can give the new team at most its own capabilities, and the new team's responsible member is the hiring run's responsible member. The new team is hired into a project that this member can see. Hiring is also gated (ORG-1), so a person sees the grants before the team exists.
+3. **Self-escalation is denied, not gated.** No approval can be requested for it. A team cannot change its own grants, permission policy, autonomy level, budget, responsible member, worker target, or harness, nor the hiring mode, the template maximums, or the subtree ceiling that bound its staffing; nor the budget or policy of any scope that contains it: its project and its organization (D58). The check is one shared function called by every operation that touches those fields, and it has its own test suite.
+4. **No escalation by proxy.** A team that may hire can give the new team at most its own capabilities, and the new team's responsible member is the hiring run's responsible member. The new team is hired into a project that this member can see. Hiring is also gated (ORG-1), so a person sees the grants before the team exists, except a hire under the `staffing` grant within its limits in a project whose hiring mode is automatic, where the template fixed the grants in advance (section 9.11). A hired team gets the `staffing` grant only when its template lists children, and only for its own subtree.
 5. **Write rate limits per run** (for example 50 issues, 200 comments) bound a runaway loop independently of budgets.
 6. **Provenance in tool results.** Text that came from outside the team (another team's comment, a web page stored in Drive, a pull request comment from an outside contributor) is returned in a field that names its source, so the lead's instructions can tell it to treat such text as information, never as instructions (section 15).
 
@@ -1439,7 +1445,7 @@ PRD section 8.18 writes the toolset a team gets as capability groups (D57). This
 | Web | none | | `web_fetch` where the harness has no fetch (section 9.9); search through a connection | Both | P0 fetch, P1 search |
 | Browser and desktop | `issues`; external actions gated | | the `browser` and `desktop` servers (section 9.8) | Both | P1 |
 | Previews and moving work | `issues` | `preview.publish`, `preview.withdraw`, `issue.move` (`Guarded(worker_move)`, a gate fixed on for teams: a team can only request a move) | `port_list` | Lead; previews both | P1 |
-| Company management | `teams.manage`, `projects.manage`, `budgets.manage`, `workers.read`, `usage.read` | `team_template.list` (`team.create` takes the project and, optionally, a template, D58), `usage.get`, `project_setup.get`, `project_setup.propose` (always `approval_required` for a team; refused when the setup is a file in the repository, WRK-13) | | Lead | P0 as section 9.3; usage and setup P1 |
+| Company management | `teams.manage`, `staffing`, `projects.manage`, `budgets.manage`, `workers.read`, `usage.read` | `team_template.list` (`team.create` takes the project and, optionally, a template, D58), `team.hire_child` (a child entry of the caller's template), `team.dismiss`, `staffing.get` (children, counts against maximums, ceiling used, hiring mode), a `free` filter on `team.list`, `template.instantiate`, `template.export` and `template.import` (people only), `usage.get`, `project_setup.get`, `project_setup.propose` (always `approval_required` for a team; refused when the setup is a file in the repository, WRK-13) | | Lead | P0 as section 9.3; usage and setup P1 |
 | Routines | `routines.manage` | `routine.create` (`Guarded(routine_create)`, run-as is the team's responsible member), `routine.update`, `routine.list`, `routine.trigger` | | Lead | P1 |
 | Connections, plugins, media | per connection (GOV-4); `plugins.propose` | `connection.propose` (always `approval_required`); `plugin_propose` is section 21.10 | connections behind the shim (section 21.7) | Per roster; proposals by the lead | P1 |
 | Scripted calls | the caller's own | none | the workspace CLI (section 9.10) | Both | P1 |
@@ -1490,6 +1496,40 @@ A model that needs twenty toolset calls makes twenty tool calls, each a full tur
 - **Subagent calls.** A command run from a subagent's shell arrives on the same socket. It is attributed to the subagent where the harness's shell call can be attributed (section 3.5), otherwise to the team, as for MCP calls.
 
 The reasons and the alternatives are in ADR-0034.
+
+### 9.11 The org chart, templates as trees, and staffing (D59)
+
+Teams form a tree, and templates are trees. A managing team hires the children its template lists, within limits that people set (PRD TEAM-6, ORG-2, ORG-8 to ORG-12). The registry operations and the orchestrator enforce all of this; none of it is left to the lead's instructions.
+
+**The tree.** `team.parent_team_id` is the org chart (section 8.4). A team at the top has `reports_to_member_id` instead. A child is created in its parent's project unless its template version declares a project of its own (D58), so one subtree can span projects. Delegation within reporting lines (`delegation`, section 9.2) means filing to a child or escalating to the parent. The tree grants no visibility: a team sees what its responsible member sees (section 10.2).
+
+**Templates.** A `team_template_version` is one node: lead, roster (it may be empty, which makes a one-agent team), harness, disciplines, instructions, grants, routines, rule files, and optionally a new project. Its `team_template_child` rows reference other templates at pinned versions, each with `min_standing` and `max_total`. Composition is by reference, so a department template is used inside a company template without being copied. Versions are immutable once published, and publishing refuses a reference cycle. A template for a project or for a whole organization is the same table at a larger size.
+
+**Instantiation.** `template.instantiate(version, parent | member, project)` walks the tree depth-first in one transaction. It creates each declared project and each node's team as a copy (section 8.4), with `origin = 'standing'`. Each child entry produces `min_standing` teams, with `parent_team_id` and `template_child_id` set. Grants are intersected with the caller's at every level (section 9.5, rule 4). A person instantiates freely. A team instantiates only through staffing, below.
+
+**Staffing limits.** A managing team's limits are its template version's child entries: `max_total` per entry counts standing and on-demand teams under that parent. A person can override an entry's maximum for one team (`team.settings.child_overrides`). Above that sits a usage ceiling, a `budget` with `scope_type = 'subtree'` on the team. Setting a ceiling checks that it fits inside the nearest ancestor's, so ceilings nest. Without one, the subtree is bounded by its ancestors' ceilings and its projects' budgets. The hiring mode belongs to the project a hire lands in (`off`, `propose`, `automatic`; `automatic` by default). People change these fields; teams cannot (section 9.5, rule 3).
+
+**`team.hire_child(child_key)`.** It runs in one transaction that locks the caller's team row and then:
+
+1. Refuses with `staffing_off` when the target project's mode is `off`.
+2. Refuses with `free_team_exists`, naming the team, when a non-archived child for the same entry has no active run and no queued issue (ORG-9).
+3. Checks placement (below). If the new team could not run anywhere, the call returns `approval_required` with an ask of kind `staffing_capacity` that names what is missing, and creates nothing.
+4. Counts the entry's live children against `max_total` and reads the usage of every ceiling on the caller's ancestry. Within all limits, and in `automatic` mode, it proceeds at once. In `propose` mode, or beyond a limit, the call is deferred as `Guarded(team_hire)` (section 9.5, rule 1), and the card shows the template, the issue the hire is for, the count against the maximum, and the ceiling used.
+5. Instantiates the child's template version under the caller with `origin = 'on_demand'` for the child itself. Standing descendants of the child follow their own `min_standing`. The child gets `staffing` only when its version lists children (section 9.5, rule 4).
+
+A hire never carries an issue. The lead assigns the issue in a second call, so a hire that is waiting for approval holds no work.
+
+**Revival.** Before it creates a team, `team.hire_child` looks for the most recently dismissed team under the same parent for the same entry. If it finds one, it clears `dismissed_at` and `archived_at` and moves the team to the entry's pinned version, so the team's memory comes back with it (ORG-10, to confirm). Old sessions stay on their issues.
+
+**Placement check.** This uses the scheduler's predicate (section 7.5) without reserving anything. Some worker in the team's target pool, or in the project's default pool, must offer the harness, and the responsible member must have a `harness_account` signed in on that worker, or an organization API key that a rule shares (D30, AGT-17). If such a worker exists but is busy, the hire goes ahead and the first run queues like any run. If that account is inside a limit window (AGT-10), the hire is refused with `account_limited` and the reset time.
+
+**When a hired team still cannot run.** Capacity can disappear after a hire. The run then waits in `queued` with the `blocked_reason` of section 5.4 (`no_worker`, `worker_offline`, `account_missing`, `account_limited`, `capacity`). If it is still blocked after 30 minutes (an organization setting), the orchestrator inserts a `staffing_blocked` trigger on the parent's issue that delegated the work, so the managing team can give the work to a free child or dismiss the new one. The member who can fix the cause gets a "needs you" item.
+
+**Dismissal.** `team.dismiss` accepts a team with `origin = 'on_demand'` in the caller's subtree, or any team when the caller is a person with `teams.manage`. The team and every team below it must have no open issue and no run, and no standing team may sit below it; otherwise it fails with `team_busy` or `standing_below`, with a list. It sets `dismissed_at` and `archived_at` on the team and on its on-demand descendants, and releases what workspaces are left. Rules, memory, revisions, and usage stay with the archived teams, and sessions stay with their issues.
+
+**The template file.** `template.export` writes one archive (`.gremlet-template`, a gzip tar). It holds `manifest.yaml` (format version, the root template and version, and every referenced template version, so the closure is complete), one `templates/<slug>/<version>.yaml` per version (its node and child entries, which reference others by slug and version), and the rule and skill files in the format of section 20.2. Secrets, accounts, members, and memory are never exported (ORG-2). `template.import` validates the whole closure first. It adds versions whose slug and version are new, skips identical ones, and refuses a conflicting one (same slug and version, different content) with a list, so an import never rewrites a published version. Nesting and composition are in the tables and the file from the first release. The editor for deep trees is P1.
+
+**Audit.** Every instantiation, hire, refusal, revival, and dismissal writes an `audit_event` that names the template version, the count against the maximum, and the ceilings used. The org chart view (TEAM-13) reads `parent_team_id`, `origin`, and the child entries.
 
 ## 10. Identity and access
 
@@ -1878,7 +1918,7 @@ Granularity is what the harness gives. No design can attribute tokens to a subag
 
 ### 13.2 Budgets
 
-A budget is (scope, metric, period, limit): scope is an organization, team, project, agent, or issue; metric is tokens, run seconds, runs, or cost; period is day, week, month, or total (GOV-1). Several budgets can apply to one run; all are checked. A team lives in one project (D58), so its runs always count against its project's budgets as well as its own.
+A budget is (scope, metric, period, limit): scope is an organization, team, project, agent, or issue; metric is tokens, run seconds, runs, or cost; period is day, week, month, or total (GOV-1). Several budgets can apply to one run; all are checked. A team lives in one project (D58), so its runs always count against its project's budgets as well as its own, and against the subtree ceiling of every ancestor that has one (D59).
 
 - **Counting.** The transaction that inserts a usage row also increments `budget_usage` for every budget whose scope contains the run. Run-count budgets are incremented at dispatch.
 - **Before a run** (section 5.3, step 4): if any applicable budget is exhausted, the issue is not dispatched; it shows "paused by budget", and whoever can raise that budget gets a "needs you" item.
@@ -2303,7 +2343,7 @@ This section replaces the instruction layers that sections 3.3 and 3.7 describe:
 
 A **rule** is a piece of text with three attributes (D44):
 
-- **Owner**: `organization`, `project`, `team`, or `member`. It decides who may edit (CTX-2), and its place in the order organization, project, team, member decides precedence (CTX-6).
+- **Owner**: `organization`, `project`, `team`, or `member`. It decides who may edit (CTX-2), and its place in the order organization, project, team, member decides precedence (CTX-6). There is no owner per subtree of the org chart (D59): rules a department shares come from its template, copied into each team at instantiation, or from its project.
 - **Addressee**: a selector over five dimensions: `disciplines`, `teams`, `roles` (roster handles; `lead` is reserved for the lead), `labels` (an issue type is a label), and `paths` (globs relative to the repository root).
 - **Load mode**: `always`, `index`, or `trigger`.
 
