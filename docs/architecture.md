@@ -2,9 +2,9 @@
 
 | | |
 | - | - |
-| Status | Proposed v0.2 (2026-11-30), for the owner's approval. v0.2 takes in the owner's decisions D28 to D39 on all nine questions v0.1 raised, and D40 to D43 (shadcn/ui on Base UI primitives, the spike test of oh-my-pi's subscription logins, the organization switch for unofficial clients). Sections 3 and 6 are revised after the M0 spike. |
-| Implements | [Product requirements](product-requirements.md) v1.1, decisions D1 to D43 |
-| Decisions | [Architecture decision records](adr/README.md), ADR-0001 to ADR-0028 |
+| Status | Proposed v0.3 (2026-11-30), for the owner's approval. v0.2 took in the owner's decisions D28 to D39 on all nine questions v0.1 raised, and D40 to D43 (shadcn/ui on Base UI primitives, the spike test of oh-my-pi's subscription logins, the organization switch for unofficial clients). v0.3 adds section 20, the context compiler, for the context model of D44 to D51. Sections 3 and 6 are revised after the M0 spike. |
+| Implements | [Product requirements](product-requirements.md) v1.2, decisions D1 to D53 |
+| Decisions | [Architecture decision records](adr/README.md), ADR-0001 to ADR-0031 |
 | Evidence | [Harness capabilities research](research/harness-capabilities.md) |
 | Audience | Engineers and agents who will build Gremlet from this document |
 
@@ -29,6 +29,7 @@
 17. The M0 plan
 18. PRD notes: conflicts, gaps, and readings
 19. Open questions for the owner
+20. Context: rules, skills, and memory
 
 ## 1. How to read this document
 
@@ -434,6 +435,8 @@ The injected server is always the same stdio command, `gremlet mcp-shim <socket>
 | Codex CLI | `thread/start.config.mcp_servers.gremlet = {command, args, required: true}` | `required` makes the thread fail to start if the shim does not, instead of running without the toolset. |
 | oh-my-pi | First choice: a private plugin directory passed with `--plugin-dir` containing `plugin.json` and `mcp.json` **(unverified)**. Verified fallback: `.omp/mcp.json` in the workspace, excluded from checkpoints. Alternative to MCP altogether: RPC host tools **(unverified)**. | The adapter's configuration overlay sets `mcp.shared: false`, so the server is not hosted by oh-my-pi's per-user daemon and shared between sessions, and `tools.commands: false`, so MCP tools appear as tools and not as shell sub-commands. |
 
+Section 20 replaces the layers below with a bundle compiled per run for the lead and each subagent (D44, D45); the delivery mechanisms in this table remain the ones the adapter uses for the bundle's always text.
+
 Instruction layers (AGT-7) are delivered natively and assembled by the adapter in a fixed order (instance, organization, project, member, team, lead role; then Gremlet's own standing instructions about the toolset, outcomes, and untrusted content):
 
 | | Appended system text | Repository instruction files |
@@ -808,6 +811,8 @@ The set of files is the **session bundle**, defined per harness by the adapter's
 | Claude Code | `projects/<key>/<session>.jsonl`; `projects/<key>/<session>/subagents/*`; `projects/<key>/memory/`. `<key>` is fixed by Gremlet through `CLAUDE_CODE_PROJECT_DIR_NAME`, so the layout does not depend on the working directory. | File-edit checkpoints (`file-history/`), background-task output under the system temp directory, MCP logs. Gremlet's workspace checkpoints replace the first; the others are not needed to resume. |
 | Codex CLI | The rollout file of the lead thread and of every subagent thread: `sessions/YYYY/MM/DD/rollout-<time>-<thread>.jsonl`. | The SQLite databases (rebuilt from the rollout on resume), the harness's own message queue, its memory and goals databases. |
 | oh-my-pi | The session journal, its artifacts directory (one transcript per subagent), and the content-addressed blobs the journal references. The session directory is given with `--session-dir` and lives in the run's meta directory, outside the account home. | `agent.db` (credentials and caches), history and title databases, the daemon's cache. |
+
+Section 20.9 switches harnesses' own memory off where a switch exists (Claude Code's `memory/` above included); team memory is Gremlet's, on the platform (D48).
 
 No bundle ever contains a credential. For Claude Code and Codex the bundle's files live inside the account home, next to the login; the layout names files individually, and the sync never reads anything it does not name.
 
@@ -1224,7 +1229,7 @@ erDiagram
 | Table | Key columns | Notes |
 | - | - | - |
 | `blob` | `org_id`, `hash` (SHA-256 of plaintext, primary key together), `size`, `key_version`, `created_at`, `last_referenced_at` | Index of content-addressed objects. Deduplicated within an organization only, never across. |
-| `drive` | `scope_type` (`organization`, `team`, `project`, `member`, `agent`), `scope_id` | DRV-1. |
+| `drive` | `scope_type` (`organization`, `team`, `project`, `member`), `scope_id` | DRV-1. No subagent scope (D48). The reserved folders `rules/`, `skills/`, and `memory/` hold the owner's context items (section 20.3). |
 | `drive_file` | `drive_id`, `path`, `current_version_id`, `deleted_at`; unique (`drive_id`, `path`) | |
 | `drive_file_version` | `file_id`, `version`, `blob_hash`, `size`, `media_type`, author columns (`member`, `agent`, `run`) | Versioned, outside git. |
 | `routine`, `routine_trigger`, `routine_firing` | Stored issue, run-as member, cron or webhook configuration, firing history | P1 (AUT-1 to AUT-4). |
@@ -1356,6 +1361,8 @@ The tool list a team sees is deliberately short, because every tool definition c
 | Asks | `ask_question`, `ask_approval`, `ask_secret`, `ask_manual_step` |
 | Waits | `wait_timer`, `wait_command`, `wait_cancel` |
 | Drive | `drive_list`, `drive_read`, `drive_write` |
+| Rules and memory | `rule_read`, `rule_propose`, `memory_list`, `memory_read`, `memory_write`, `memory_delete` (lead only); section 20 |
+| Repository, for teams without a checkout | `repo_tree`, `repo_read`, `repo_search`, `repo_log` (worker-local, read-only); section 20.8 |
 | Local | `command_start_background`, `command_status`, `command_stop` |
 
 Management tools (`project_create`, `team_create`, `agent_upsert`, `budget_set`, `worker_list`, …) appear only for teams with the matching grant.
@@ -2134,6 +2141,251 @@ Three PRD texts were also aligned with decisions already taken: AGT-8 (a migrati
 
 None remain. The owner decided all nine questions raised in v0.1 on 2026-11-30; section 18.1 lists each with its decision, its place in PRD v1.1, and the sections that implement it. New questions are recorded here as they appear, each with options and a recommendation. The M0 spike is the likeliest source: its results can change sections 3 and 6 (section 17.1).
 
+## 20. Context: rules, skills, and memory
+
+Requirements: CTX-1 to CTX-17, AGT-7, AGT-12, TEAM-3, TEAM-11, DRV-1, GOV-7, ORG-6, D44 to D52. Decisions: ADR-0029 (context compiled per run from addressed rules), ADR-0030 (repository instruction files and workspaces that are not checkouts), ADR-0031 (memory). Statements about a harness marked **(unverified)** were not exercised by the research; the M0 spike tests them as S10 and S11 (section 20.13), and section 3 (owned by the spike) is where the per-harness mechanics end up once they are proven.
+
+This section replaces the instruction layers that sections 3.3 and 3.7 describe: an adapter no longer assembles instance, organization, project, member, and role text in a fixed order. It receives a compiled bundle and delivers it.
+
+### 20.1 The model
+
+A **rule** is a piece of text with three attributes (D44):
+
+- **Owner**: `organization`, `project`, `team`, or `member`. It decides who may edit (CTX-2), and its place in the order organization, project, team, member decides precedence (CTX-6).
+- **Addressee**: a selector over five dimensions: `disciplines`, `teams`, `roles` (roster handles; `lead` is reserved for the lead), `labels` (an issue type is a label), and `paths` (globs relative to the repository root).
+- **Load mode**: `always`, `index`, or `trigger`.
+
+An instruction is a rule. A skill is a rule in index mode with attached files (CTX-15, P1). A memory entry is a rule owned by an organization, a project, or a team, in index mode (section 20.9). One store, one matcher, one compiler, and one view serve all three.
+
+```mermaid
+flowchart LR
+  subgraph Sources
+    O[Organization rules] --- PR[Project rules: platform or .gremlet/rules in git]
+    PR --- T[Team rules and roster roles]
+    T --- MB[Member rules]
+    NF[Native files: AGENTS.md, CLAUDE.md]
+    MEM[Memory: organization, project, team]
+  end
+  Sources --> C[Compiler: match selectors per agent, resolve keys and locks, budget]
+  C --> B[Bundle per agent: always text, index, triggers, native-file disposition]
+  B --> A[Adapter: native mechanism or toolset fallback per load mode]
+  A --> H[Harness: lead and each subagent]
+  C --> V[Effective-context view: applied and not applied, with reasons]
+```
+
+### 20.2 One file format everywhere
+
+A rule is a Markdown file with YAML front matter. The same format is used in a repository (`.gremlet/rules/<key>.md`), on the platform, in a team template, and in the materialized bundle, so one parser serves all of them and a rule can move between them unchanged.
+
+```markdown
+---
+description: How errors are typed and propagated in the Rust crates   # one line; required for index and trigger
+load: trigger                       # always | index | trigger
+to:                                 # the addressee; a dimension that is left out matches everything
+  disciplines: [engineering]
+  roles: [developer, qa]
+  labels: [bug]
+  paths: ["crates/**/*.rs"]         # only with load: trigger
+lock: false                         # organization and project owners only (CTX-7, P1)
+enabled: true                       # false switches off a broader rule with the same key, in this owner's scope
+---
+Errors are `thiserror` enums per crate; `anyhow` only in binaries. ...
+```
+
+The key is the file name without `.md`. Unknown front-matter keys, a `paths` dimension without `load: trigger`, and a body over the size limit (section 20.4) are errors: the file is rejected, and the rejection appears in the effective-context view with the reason, never silently.
+
+### 20.3 Where rules live, and the tables
+
+**On the platform.** Each owner's rules, skills, and memory entries are files in that owner's Drive (section 8.8) under three reserved folders: `rules/<key>.md`, `skills/<key>/SKILL.md` with its files, and `memory/<key>.md`. Drive already gives versioning, retention, and browsing (DRV-1). The reserved folders are **not** part of the Drive mount of a workspace (Appendix A), and they change only through the context operations of section 20.10, which write the Drive version and the index row below in one transaction. An agent therefore cannot edit a rule by writing a file.
+
+**In a repository.** A project with a repository keeps its addressed rules in `.gremlet/rules/*.md` (CTX-10, D46). Gremlet reads them from the default branch only: on a push to the default branch (webhook, section 14.4) and at the start of every run in that project, the platform compares the default branch's head with the last synced commit and, if it moved, re-reads the folder through the git broker and records the result. Rules on an agent's working branch never apply, so a rule changes only by a merged pull request, and a merge needs a person (GOV-5). The project's own native instruction files are one more item of this source (section 20.8).
+
+**Implicit rules.** `team.instructions` and `project.instructions` (section 8.4) are compiled as one always rule each, owned by the team or the project and addressed to everyone in it; `agent.instructions` is the role's own always rule, addressed to that role. They appear in the effective-context view like any other rule, with the source `roster`.
+
+New tables (section 8 conventions: `org_id` and row-level security on every row):
+
+| Table | Key columns | Notes |
+| - | - | - |
+| `discipline` | `slug`, `name`, `description`, `archived_at`; unique (`org_id`, `slug`) | The organization's vocabulary, seeded with engineering, management, qa, writing, research, design, operations (CTX-3). |
+| `team`, `agent` (added columns) | `team.disciplines text[]` (not empty); `agent.disciplines text[]` (null means the team's) | Discipline tags (CTX-3). |
+| `context_item` | `kind` (`rule`, `skill`, `memory`), `owner_type` (`organization`, `project`, `team`, `member`), `owner_id`, `key`, `source` (`platform`, `repository`, `native_file`, `roster`), `drive_file_id` or (`project_repository_id`, `path`), `current_version_id`, `locked`, `archived_at`; unique (`org_id`, `owner_type`, `owner_id`, `kind`, `key`) | One row per rule, skill, or memory entry. The compiler's candidate query reads only this table and the current versions. |
+| `context_item_version` | `item_id`, `version`, `description`, `selector` (jsonb, the `to` block), `load_mode`, `enabled`, `body_blob_hash`, `files` (skills: path to blob), `size_bytes`, `drive_file_version_id` or `source_commit`, author columns (`member`, `team`, `run`), `approval_id`, `created_at` | Immutable. Rollback writes a new version with an old version's content (CTX-14). |
+| `repository_rule_sync` | `project_repository_id`, `commit`, `synced_at`, `rejected` (jsonb: file, reason) | The default-branch commit the project's repository rules come from. |
+| `context_bundle` | `hash` (primary key together with `org_id`), `team_id`, `team_revision`, `issue_id`, `harness`, `manifest` (jsonb), `size_bytes`, `created_at` | The compiled bundle, content-addressed: identical inputs give the same hash. `run_attempt.context_bundle_hash` records which bundle an attempt ran with. |
+| `session_context_delivery` | `session_id`, `item_version_id`, `session_agent_id`, `run_id`, `via` (`native`, `steer`, `opening_input`, `next_prompt`), `delivered_at` | Which trigger rules a session has already received, so a trigger fires once per rule version per session and is not repeated on the next run. |
+
+`project.settings` gains `native_instructions` (section 20.8) and `repository_rules` (`on` by default, `off` for a repository the project does not trust, section 20.12).
+
+### 20.4 Selector matching and precedence
+
+The compiler evaluates each candidate rule against one **agent in one run**: the lead, or one roster entry. An agent's facts are its team, its handle (`lead` for the lead), its discipline tags (its own, else its team's), and the issue's labels and project.
+
+1. **Candidates.** The current versions of the items owned by the organization, the issue's project (platform rules, or the repository rules at the synced commit), the team, and the run's responsible member (CTX-2); the implicit rules; memory entries (section 20.9).
+2. **Match.** `disciplines` intersects the agent's tags; `teams` contains the team; `roles` contains the handle; `labels` intersects the issue's labels. A dimension that is absent matches. `paths` is not evaluated at compile time: a matching rule with paths becomes a **path trigger** carried in the bundle.
+3. **Resolve keys, broadest owner first.** For each key the organization's rule comes first, then the project's, the team's, and the member's. A narrower rule with the same key replaces the broader one for this agent; one with `enabled: false` switches it off. If the broader rule is locked (CTX-7, P1), the narrower one is dropped instead and the view names the lock. Keys are per kind, so a memory entry never replaces a rule.
+4. **Budget.** Always text has a limit per agent (default 16 KB after Gremlet's own standing instructions), an index line is at most 200 characters, and a rule body at most 32 KB. When the always rules of an agent exceed the limit, the compiler demotes the narrowest owner's largest unlocked always rules to index until it fits and says so in the view; it never truncates text.
+5. **Order.** The always text is Gremlet's standing instructions (toolset, outcomes, untrusted content), then the rules by owner from broadest to narrowest, each under a heading that names its owner, source, and key. Narrower text comes later, so where two rules pull in different directions the narrower one is read last.
+
+The same function, run in explain mode, produces the effective-context view (section 20.11). There is no second implementation that could disagree with what a run receives.
+
+### 20.5 Compilation per run and per subagent
+
+The orchestrator compiles when it builds `Assign` for an attempt (section 5): one bundle per attempt, covering the lead and every roster entry, because the lead may call any of them. The bundle is stored once by hash, travels to the worker as a blob over the bulk channel (section 4.1), and is written into the run's meta directory, outside the workspace:
+
+```text
+<meta>/context/
+  manifest.json             per agent: ordered entries {key, owner, version, mode, delivery}; native-file disposition
+  lead/always.md            the compiled always text
+  lead/index.json           [{key, description, owner}]
+  lead/items/<key>.md       full text of index and trigger rules, for the toolset and for native rendering
+  lead/triggers.json        label triggers to deliver now; path triggers {key, globs}
+  agents/<handle>/...       the same for each roster entry
+  native/                   what the adapter renders for its harness: plugin or extension directories, role files
+```
+
+- **A change takes effect at the next run.** The harness process is started per run (section 3.2) and the system text is not frozen across resumes (section 3.7), so a rule edited while an issue waits is in force when the issue's next run starts. A run that is already working keeps the bundle it started with; the view says when a newer bundle is waiting.
+- **Stable text where nothing changed.** Identical inputs compile to the identical bundle hash and byte-identical always text, which keeps the harness's prompt cache warm across runs.
+- **Label triggers** that match at compile time are delivered once per session in the run's opening input (the trigger message the run starts with), under a heading that names the rule, and recorded in `session_context_delivery`. A label added while the issue waits makes its trigger fire at the next run.
+- **Subagents get their own context.** Each roster entry's always text goes into its native definition (section 3.5): the `prompt` of a Claude Code subagent, the `developer_instructions` of a Codex role file, the body of an oh-my-pi agent file. Text that every subagent shares is not duplicated where the harness has a common channel (Claude Code's `--append-subagent-system-prompt-file`). A subagent's index and triggers are its own as well; where the harness cannot carry them natively, section 20.6 gives the fallback.
+
+### 20.6 Delivery per harness and load mode
+
+The adapter turns the bundle into what its harness understands. Two fallbacks work on every harness, because every harness gets the Gremlet toolset (sections 3.7, 9.3):
+
+- **Index fallback.** The always text ends with an index block, one line per index rule ("`rust-errors`: how errors are typed and propagated in the Rust crates"), and the toolset's `rule_read(key)` returns the full text. The worker answers `rule_read` from the bundle on disk, so it costs no round trip to the platform.
+- **Path-trigger fallbacks.** (a) A *conditional index line* in the always text of each agent with path triggers: "Before you read or change files matching `crates/**/*.rs`, load rule `rust-errors`." It depends on the model following it. (b) A *watcher*: the worker already reads every tool event (section 11.1); when a file tool of the lead touches a path that matches a path trigger and the rule has not been delivered in this session, the worker delivers the rule text as a steer (section 3.6), once. It arrives at the next step boundary, so the step that touched the file ran without it, and paths touched through shell commands are not seen.
+
+| Load mode | Claude Code | Codex CLI | oh-my-pi | ACP harness (generic adapter, P1) |
+| - | - | - | - | - |
+| **Always**, lead | `--append-system-prompt-file` (section 3.7) | `developerInstructions` (section 3.7) | `--append-system-prompt` (section 3.7) | See section 20.7 |
+| **Always**, each subagent | The subagent's `prompt`; shared text in `--append-subagent-system-prompt-file` | `developer_instructions` in the role file | The agent file's body | ACP has no roster (section 3) |
+| **Index** | Native: each index rule as a skill in a per-run plugin directory (`--plugin-dir` with `skills/<key>/SKILL.md`), so the model sees the description and loads the body itself **(unverified** with an isolated config root and `-p`). Fallback: toolset. | Native skills exist (`SKILL.md`), but discovery is from user and repository locations; no per-thread skill directory was verified, and the account home is shared by every run of that account on the worker, so it must not hold a team's skills. Fallback: toolset **(native path unverified)**. | Native: rules with a `description` are listed in the system text and read through `rule://` URLs; delivered from the run's `-e` extension directory **(unverified** that rules load from there). Fallback: toolset. | Toolset |
+| **Trigger on labels** | Opening input of the run | Opening input | Opening input | Opening input |
+| **Trigger on paths** (P1) | Native candidate: a hook in a per-run settings file whose command (`gremlet context-hook`) matches the tool's file path against the bundle and returns the rule as additional context **(unverified)**. `.claude/rules` files with `paths` are not used: they would have to be written into the workspace, and loading on writes (not only reads) is reported as missing upstream. Fallback: (a) and (b). | Native: none known; Codex hooks exist, but whether one can add context was not examined **(unverified)**. Fallback: (a) and (b). | Native: time-travelling stream rules with a `tool:read(glob)`, `tool:edit(glob)`, or `tool:write(glob)` scope, from the extension directory **(unverified)**. Fallback: (a) and (b). | Fallback (a); (b) is delivered with the next prompt, because ACP has no steer (section 20.7) |
+| **Native files hidden in a checkout** (P1) | `claudeMdExcludes` in a per-run settings file **(unverified**, known from secondary documentation); per subagent `omitClaudeMd` (documented; whether it also drops `AGENTS.md` is unverified) | `project_doc_max_bytes = 0` **(unverified)**; no per-subagent switch | `--no-context-files` and `--no-rules` (in `--help`, behaviour unverified); task subagents drop every `AGENTS.md` by themselves | No switch: the workspace is not a checkout (section 20.8) |
+
+Where the delivery of a rule is the fallback, the effective-context view says so on that rule, and the team page says once which load modes the team's harness delivers natively (CTX-17), driven by the adapter's declared capabilities (section 3.4) so that it changes by itself when the spike or a harness upgrade changes them. The capability flags this section adds to section 3.4 are `context_index_native`, `context_path_trigger` (`native_before`, `native_after`, `steer`, `next_prompt`), and `native_files_hide` (`session`, `per_subagent`, `none`).
+
+### 20.7 ACP harnesses (D52)
+
+The ACP adapter itself, its mapping onto the adapter contract, and its gaps are the spike's work in section 3 and `docs/research/harness-acp.md`. What it means for context, from the ACP specification as published on 2026-11-30 **(unverified** against a running agent):
+
+- **Always.** Standard ACP has no system-prompt field: `session/new` takes `cwd`, `mcpServers`, and `additionalDirectories`, and `session/prompt` takes user content blocks. A request for comments proposes a `systemPrompt` field with an append mode. The adapter uses it when the agent advertises it; otherwise it sends the always text as a leading content block of the first prompt of each run, marked as Gremlet's instructions. That is user-message text, not system text: it carries less weight with the model and can be compacted away in a long session, which is why the adapter re-sends it at the start of every run.
+- **Index.** Through the toolset: ACP passes MCP servers in `session/new`, so the Gremlet toolset and `rule_read` are available to every ACP agent that accepts a stdio MCP server.
+- **Trigger on labels.** In the run's first prompt, like every harness.
+- **Trigger on paths.** Fallback (a). For (b) the worker sees file locations in `tool_call` updates and, when it offers the client file-system methods, every read and write the agent makes through them; but ACP has no way to add a message inside a running turn, so the rule is delivered with the next prompt, after the turn.
+- **Per-subagent context.** ACP has no roster, so a team on an ACP harness has a lead only, and all its rules compile for the lead.
+- **Native files.** No switch exists; a team outside the addressee gets no checkout (section 20.8), which needs no harness support.
+
+### 20.8 Repository instruction files: admitted or kept out
+
+Each project with a repository has one implicit rule with the source `native_file`: the files its harnesses read by themselves (`AGENTS.md`, `CLAUDE.md`, and what section 3.7 lists for each harness). Its addressee is `project.settings.native_instructions.to`, by default `{disciplines: [engineering]}` (CTX-9, D46).
+
+**The workspace decides first.** When a team takes an issue in such a project, its workspace kind follows from that addressee:
+
+| The team's disciplines | Workspace | Native files |
+| - | - | - |
+| Match the addressee | A checkout (section 7) | **Admitted**: the harness reads them through its own discovery, including nested files on demand. The view lists the rule as delivered natively. Where a harness does not give them to its subagents (oh-my-pi's task subagents drop `AGENTS.md`), the compiler adds the root file's text to the always text of those subagents that the addressee matches. |
+| Do not match | **Not a checkout**: a plain directory with the Drive mount and the run's meta directory (section 7.2, 7.3) | **Absent**: there is no repository on disk for any harness to discover, so nothing depends on a harness switch. |
+
+A team without a checkout reads code through four worker-local tools, answered from a bare mirror of the repository that the worker keeps outside every workspace: `repo_tree(ref, path)`, `repo_read(ref, path, lines)`, `repo_search(ref, query, path_glob)`, and `repo_log(ref, path)`. They are read-only, default to the default branch, and return content with the repository as its provenance (section 9.5, rule 6). `repo_read` will return `AGENTS.md` if asked: the file is not secret, it is only not *instructions* for this team. The management team of the M1 demo works this way.
+
+**Inside a checkout, per agent (P1).** Two cases need a harness switch: a team that needs a checkout but is outside the addressee (a writing team editing documents as code, NCW-9, when the project does not address the native files to writing), and one subagent outside the addressee in a team that is inside it. The adapter then starts the harness with the switch of section 20.6. A team whose harness has no verified switch cannot be given a checkout in that project, and the team settings say why; for a single subagent on such a harness (Codex CLI today), the roster editor shows that the subagent will see the native files. Test S11 decides which harness has which switch.
+
+A project can also address the native files to nobody (`native_instructions: off`): then every team that works in a checkout needs the switch, and the project setting is refused for teams on harnesses without one.
+
+### 20.9 Memory (D48)
+
+Memory is rules with `kind = memory`, owned by a team (P0), a project, or the organization (P1). There is no owner type below the team: no table, folder, or tool can hold a subagent's memory, so "no subagent memory" holds in storage and not only in the instructions.
+
+- **Loaded by index.** A memory entry has a key, a one-line description, and a body. The compiler puts the descriptions of the entries addressed to the lead into its index block, under their own heading ("Team memory", "Project memory"), and never their bodies. The lead reads a body when it needs it.
+- **Addressed to the lead.** A memory entry's default selector is `{roles: [lead]}` within its owner's scope: team memory reaches that team's lead, project memory the leads of teams working in the project. A subagent learns from memory what the lead puts in its brief (D48).
+- **Written by the team without approval** (CTX-12). Lead-only toolset tools: `memory_list(scope)`, `memory_read(key)`, `memory_write(key, description, body)` (creates the entry or a new version), and `memory_delete(key)` (archives it; the versions stay and a person can restore them). A write goes through the operation registry like any other call: audited, attributed to the run, rate-limited per run (section 9.5, rule 5), and limited to 200 entries of 8 KB per team. Entries written during a run are visible to `memory_list` at once; the index in the always text catches up at the next run.
+- **Lead only, as far as the harness tells.** The worker refuses the memory tools to a call it can attribute to a subagent (section 9.3). Where a harness does not identify the calling subagent, the call acts for the team; it still writes team memory, because nothing else exists.
+- **People** read, edit, delete, and restore entries on the team page (and project and organization pages at P1). An edit is a new version; when a person and a run write the same entry, both versions are kept and the later one is current.
+- **Only people can pin.** An entry written by an agent is index-only. A person can switch an entry to always, which is how something a team learned becomes standing context. An agent's write cannot do this, so a hostile text an agent once read cannot make itself permanent system text (section 20.12).
+- **Harness memory is switched off.** Claude Code's auto memory (the `memory/` directory section 6.1 keeps in the session bundle) and Codex's memories feature (`[features] memories = false`) are turned off by the adapter where the switch exists **(unverified** for Claude Code's switch in an isolated config root), so the team's memory lives in one place, on the platform, and moves with the team.
+- **Project and organization memory** (P1) are written by people, and by a team only when it holds the capability `memory.project` or `memory.organization` (section 9.2).
+
+### 20.10 Changes, approvals, and versions (D49, D50)
+
+Operations in the registry (section 9.1): `rule.list`, `rule.get`, `rule.upsert`, `rule.archive`, `rule.rollback`, `rule.lock` (P1), `skill.*` (P1), `memory.*`, `discipline.*`, `project.native_instructions.set`, `context.effective`, and `run.context`. Authorization follows the owner (CTX-2). For a team principal:
+
+- **Rules and skills: approval, always.** `rule.upsert`, `rule.archive`, and `rule.rollback` called by a team are `Guarded(context_change)`, and that gate cannot be switched off for team principals: a rule is part of what an agent is told, and changing it widens what agents do (D49). The tool `rule_propose` is `rule.upsert` under a team principal: it returns `approval_required`, the person sees the exact new text and selector next to the current version, and approval writes the version unchanged (section 9.5, rule 1).
+- **Repository rules: a pull request.** A team changes `.gremlet/rules/` like any file, on its branch; the change applies only once a person merges it into the default branch (section 20.3, GOV-5).
+- **Memory: no approval** (CTX-12).
+
+Every change writes a new `context_item_version` and, for platform rules, a new Drive file version, in the same transaction as the audit row. Rollback writes a new version with an earlier content; nothing is rewritten. A run's `context_bundle_hash` with the versions in its manifest makes every run's context reproducible after the fact. Team templates (ORG-2) carry the rules the team owns, and not its memory.
+
+### 20.11 The effective-context operation (D51)
+
+`context.effective` is the compiler run in explain mode. It is an operation like any other (section 9.1), so the interface, the API, the remote MCP server, and a team holding `teams.manage` all read the same answer.
+
+- **Input:** a team; optionally one agent (`lead` or a handle), an issue or a set of labels (default: none, so label-addressed rules show as not matching), a set of paths to test path triggers against, and a harness (default: the team's).
+- **Output, for each agent:** the rules that apply, in delivery order, each with its key, kind, owner, source (Drive path and version, or repository path and commit, or `roster`, or `native_file`), selector, load mode, size, whether it is locked or replaced a broader rule, and its delivery on this harness (`native` with the mechanism, `toolset`, `conditional_index`, `steer`, `next_prompt`); the native-file disposition and the workspace kind; the totals against the budget.
+- **And the rules that do not apply, with the reason:** `discipline` (with the agent's tags and the rule's), `team`, `role`, `label`, `replaced` (by which key at which owner), `switched_off`, `blocked_by_lock`, `demoted` (over budget), `rejected` (a repository file that failed validation, with the error), and `path_pending` (a path trigger that the given paths do not match; it shows its globs).
+
+`run.context(run)` returns the bundle an attempt actually used, with the trigger rules that were delivered during it and how (`session_context_delivery`). The team page shows the effective context of the lead and of each roster entry; the roster editor shows it for the subagent being edited, so a change to tags or roles shows its effect before it is saved.
+
+### 20.12 Threats
+
+This extends section 15 with what is new here.
+
+- **A rule file in a repository is untrusted content** (T1, T2). Whoever can get a file into the default branch can instruct every team the file addresses. Mitigations: rules are read from the default branch only, so they enter by a merge, which needs a person (section 20.3); a repository rule is owned by its project and can address only work in that project, so it can never claim organization ownership or bind another project's teams; the front matter is validated and the body capped (section 20.4); every rule appears in the always text under a heading that names its source, and Gremlet's standing instructions, which come first, say that no rule can change approvals, permissions, or budgets, which are enforced outside the model anyway (section 9.5). A project can set `repository_rules: off` for a repository it does not control, and then only its platform rules apply. *Remaining risk:* a merged rule is followed as written; a malicious instruction that a reviewer missed acts with the capabilities of the teams it addresses, which is exactly T1.
+- **Native instruction files** are the same risk with less control, because the harness reads them itself; they reach only teams with a checkout, that is, the addressee (section 20.8).
+- **An agent rewriting its own context.** Rules and skills change only with a person's approval or a merged pull request (section 20.10). The reserved Drive folders are not mounted in the workspace, so writing a file cannot change a rule.
+- **Memory poisoning.** A team writes memory without approval, possibly after reading hostile text. Its entries are index-only, attributed to the run that wrote them, bounded in size and number, delivered as information under a "memory" heading rather than as rules, and visible to people, who can delete them. Only a person can make one load always (section 20.9).
+- **Rules are not secrets.** The bundle sits in the run's meta directory, readable by the harness and by what it runs. Rules must not hold credentials; the editor warns when a rule's text looks like one, as secret scrubbing does for transcripts (SEC-2).
+- **Reading code without a checkout.** The repository tools are read-only and run against a bare mirror outside every workspace; a team without a checkout cannot push, and their results carry the repository as provenance.
+- **Attribution limits.** Where a harness does not identify the calling subagent (section 3.5), `rule_read` cannot tell a subagent from the lead and serves any rule compiled for an agent of that team; the bound is the team, which is acceptable because rules are not secrets.
+
+### 20.13 Unverified, and the spike tests S10 and S11
+
+Two behaviours that the context model relies on were never exercised by the research. The M0 spike adds them as tests S10 and S11 (section 17.1), on Claude Code, Codex CLI, and oh-my-pi at the pinned versions, and on an ACP agent where the spike has one. This subsection is written to be lifted into the spike as it stands.
+
+**Common setup.** A git repository with `src/alpha/x.txt`, `src/beta/y.txt`, and `sub/z.txt`, under a temporary directory that is *not* under the member's home (and once more under it, for the ancestor walk of section 3.7). A canary is a unique token, such as `CANARY-ALPHA-7Q3`, placed only in the text under test; "present in the context" is checked in the harness's own record of the request where one exists (Claude Code's `prompt_snapshot` and `instructions` attachments and the mock API's request log, Codex's `instructionSources` and the rollout file, oh-my-pi's session journal), and in the agent's answer to "Quote every instruction you were given that contains the word CANARY". Before and after each case, hash the member's own harness configuration and the workspace's tracked and untracked files except the files the task asked for: both must be unchanged (as in S5). The adapter may write only into the run's meta directory.
+
+**S10. Path-triggered loading.** A trigger rule with `paths: ["src/alpha/**"]` and a canary is delivered through the mechanism under test: first the harness's native candidate (section 20.6), then fallback (b), the watcher with a steer. Each case is a fresh session unless it says otherwise.
+
+| # | Case | Passes when |
+| - | - | - |
+| S10.1 | The lead lists `src/` and reads `src/beta/y.txt` only. | The canary is absent from every request and from the answer. |
+| S10.2 | The lead reads `src/alpha/x.txt`. | The canary is in the next model request after that read, and the answer contains it. Record whether it arrived **before** the read's result reached the model (native, before), with it, or one step later. |
+| S10.3 | The lead creates `src/alpha/new.txt` without reading anything first. | As S10.2, on a write. Record separately: a mechanism that fires on reads only fails this case. |
+| S10.4 | The lead reads `src/alpha/x.txt` three times in the session, then the session is resumed in a new process and reads it again. | The rule text appears in the context exactly once over the whole session, resume included. |
+| S10.5 | The lead calls a subagent that reads `src/alpha/x.txt`; the lead itself touches nothing under `src/alpha`. | The canary is in the subagent's own requests (its transcript) and not in the lead's. Record "reaches the lead only" or "reaches neither" where that is what happens. |
+| S10.6 | The lead runs `cat src/alpha/x.txt` through its shell tool. | Record whether the rule loads. Not a failure for the native mechanism if documented as out of scope; it is the known blind spot of fallback (b). |
+
+Result per harness and mechanism: *native before*, *native after*, *fallback steer*, *fallback next prompt* (ACP), or *fail*, plus S10.5 and S10.6 as recorded. The adapter's `context_path_trigger` capability (section 20.6) is set from this result.
+
+**S11. Keeping native instruction files out of a session in a checkout.** The repository has a root `AGENTS.md` with canary A, a root `CLAUDE.md` with canary B, `sub/AGENTS.md` with canary C, and `.claude/rules/r.md`, `.cursor/rules/r.mdc`, and `.github/copilot-instructions.md` with canaries D, E, F. The adapter starts the harness in the checkout with its suppression configuration (section 20.6) and Gremlet's compiled always text containing canary G, and gives the lead one subagent.
+
+| # | Case | Passes when |
+| - | - | - |
+| S11.1 | The lead answers the canary question without using tools. | None of A to F is in the lead's first request or in the answer; G is in both. |
+| S11.2 | The lead reads `sub/z.txt`, then answers again. | C is still absent: on-demand loading of nested files is suppressed too. |
+| S11.3 | The lead calls the subagent, which answers the canary question. | None of A to F in the subagent's requests or answer; its own compiled text (canary H, different from G) is present, and G is not, unless G was sent through the shared subagent channel on purpose. This also proves that the lead and each subagent can receive different instruction text. |
+| S11.4 | Per-subagent hiding: native files admitted for the lead (no suppression), hidden for the subagent with the harness's per-subagent switch. | A or B is in the lead's context and in neither of the subagent's. Record *not possible* where the harness has no such switch. |
+| S11.5 | Suppression must not remove what Gremlet adds. | In S11.1 to S11.3 the Gremlet toolset is listed and callable, and the appended system text is present. |
+| S11.6 | S11.1 again with the checkout under the member's home directory, on a host-directory workspace. | Record every file that loads from an ancestor directory or from the member's own configuration (section 3.7); any canary placed there is a leak. |
+| S11.7 | The session is resumed in a new process after S11.2. | Still none of A to F. |
+
+Result per harness: *hidden for the session* (S11.1, .2, .3, .5, .7 pass), *hidden per subagent* (S11.4 passes), or which case failed. The adapter's `native_files_hide` capability (section 20.6) is set from this result; a harness without *hidden for the session* gets no checkout for a team outside the addressee (section 20.8).
+
+### 20.14 What a harness cannot give the approved model
+
+Collected from sections 20.6 to 20.9. Each is shown in the interface where it applies (CTX-17), and none blocks the M1 demo, which needs always and index loading, label triggers, team memory, and the management team without a checkout.
+
+| # | What the model asks | Where it falls short | What Gremlet does |
+| - | - | - | - |
+| C-1 | A path-triggered rule loaded when the agent touches the file | Codex CLI and ACP have no known native mechanism; Claude Code's and oh-my-pi's are unverified (S10) | Conditional index lines everywhere; the watcher delivers the rule one step after the touch, or after the turn on ACP. The first touch happens without the rule. |
+| C-2 | Path triggers on every way of touching a file | The watcher sees file tools, not shell commands | Conditional index lines cover shell use as far as the model follows them. |
+| C-3 | A path trigger addressed to a subagent | The watcher's steer reaches the lead's turn (Claude Code, and what S10.5 shows elsewhere) | The subagent gets the conditional index line in its own always text; the steer is not used for subagents. |
+| C-4 | Native files kept from one subagent in a team that has a checkout | Codex CLI has no per-subagent switch; Claude Code's `omitClaudeMd` is unverified for `AGENTS.md`; ACP has no roster | The roster editor says the subagent will see them (section 20.8). |
+| C-5 | Index rules as native skills for one session | Codex CLI has no verified per-thread skill directory; ACP has no skills | The index block and `rule_read` through the toolset. |
+| C-6 | Always text as system text | ACP has no standard system-prompt field yet | A leading content block in each run's first prompt, re-sent every run; it can be compacted away within a long run. |
+| C-7 | Memory tools for the lead only | Depends on attributing a tool call to a subagent (section 3.5) | Unattributed calls act for the team; storage has no subagent memory either way. |
+
 ## Appendix A. Where each P0 requirement group is addressed
 
 | PRD section | Requirements | Sections here |
@@ -2154,7 +2406,8 @@ None remain. The owner decided all nine questions raised in v0.1 on 2026-11-30; 
 | 8.16 Notifications | NTF-1 to NTF-3 | 8.8, 12.3 |
 | 8.17 Work beyond code | NCW-1 to NCW-3, NCW-9 | 6.5, 7.2, 9.5, 14.3 |
 | 8.18 Toolset | MCP-1 to MCP-5 | 9 |
+| 8.19 Context | CTX-1 to CTX-6, CTX-8 to CTX-14, CTX-16, CTX-17 | 20 |
 | 10 Non-functional | Security, isolation, reliability, performance, scale, footprint, compatibility | 2.4, 4.3, 5.5, 7.3, 11, 15 |
 
-Drive in a workspace (DRV-1): each Drive in scope for a run (organization, project, team, member) is materialized under `<workspace>/drive/<scope>/` when the workspace is prepared, from the current versions on the platform. Files an agent writes there are uploaded as new versions when the run ends and whenever the agent calls `drive_write`; conflicting concurrent edits keep both versions. The mount is a synchronized directory, not a network filesystem, so it works identically in a worktree and in a container.
+Drive in a workspace (DRV-1): each Drive in scope for a run (organization, project, team, member) is materialized under `<workspace>/drive/<scope>/` when the workspace is prepared, from the current versions on the platform, except the reserved folders `rules/`, `skills/`, and `memory/`, which reach the agent only through the compiled bundle (section 20.3). Files an agent writes there are uploaded as new versions when the run ends and whenever the agent calls `drive_write`; conflicting concurrent edits keep both versions. The mount is a synchronized directory, not a network filesystem, so it works identically in a worktree and in a container.
 

@@ -2,7 +2,7 @@
 
 | | |
 | - | - |
-| Status | Approved v1.1 (2026-11-30). The owner's decisions D1-D43 are in section 13.1. v1.1 adds D28-D43, taken after the architecture research, and corrects the requirements they change. |
+| Status | Approved v1.2 (2026-11-30). The owner's decisions D1-D53 are in section 13.1. v1.2 adds D44-D53: the context model (rules, skills, and memory addressed by owner, addressee, and load mode; section 8.19), harnesses that speak the Agent Client Protocol, and Railway as a deployment target, and corrects the requirements they change. v1.1 added D28-D43, taken after the architecture research. |
 | Date | 2026-11-30 |
 | Owner | tmwh |
 | Repository | tmwh/gremlet |
@@ -12,7 +12,7 @@
 
 Gremlet is an open-source, self-hosted platform for running a company of AI agents. One person or one team installs the **platform** once, connects **any number of workers** to it, and then hires, directs, and supervises teams of agents from a **single interface** on the web, desktop, and mobile. The agents do any knowledge work a capable agent can do on a computer: software engineering, content, research, and operations.
 
-Gremlet does not build its own agent. The brain of every agent is an existing agent CLI (Claude Code, oh-my-pi, Codex CLI, and others) that runs on a worker under the operator's own subscription or API key. Gremlet is everything around that brain: the machines, the workspaces, the tasks, the org chart, the budgets, the approvals, the memory, and the interface.
+Gremlet does not build its own agent. The brain of every agent is an existing agent CLI (Claude Code, oh-my-pi, Codex CLI, any agent that speaks the Agent Client Protocol, and others) that runs on a worker under the operator's own subscription or API key. Gremlet is everything around that brain: the machines, the workspaces, the tasks, the org chart, the budgets, the approvals, the memory, and the interface.
 
 Gremlet combines two product ideas that exist today as separate products:
 
@@ -153,9 +153,9 @@ The detailed architecture (the worker protocol, the adapter contract, session du
 | **Instance** | One installation of the platform. |
 | **Organization** | A tenant inside an instance: members, teams, projects, budgets, secrets. Fully isolated from other organizations. |
 | **Member** | A person in an organization, with a role. |
-| **Team** | The unit that is hired and given work. A team is one role in the company (management, development, research). It works on one issue at a time. It has a team lead, a roster of subagents, one harness, instructions, skills, permissions, a budget, a worker or pool, and a responsible member. |
+| **Team** | The unit that is hired and given work. A team is one role in the company (management, development, research). It works on one issue at a time. It has a team lead, a roster of subagents, one harness, discipline tags, the rules and skills it owns, its memory, permissions, a budget, a worker or pool, and a responsible member. In the owner's words an agent is a team; the subagents are its internal roster. |
 | **Team lead** | The team's main agent and orchestrator. It picks up every issue given to the team, plans, calls subagents, checks their work, and submits the result. |
-| **Subagent** | A specialist in a team's roster (for example CTO, developer, QA) with its own role description, instructions, model, and tools. The lead calls it inside a run through the harness's own subagent mechanism. Rosters are configured per team. |
+| **Subagent** | A specialist in a team's roster (for example CTO, developer, QA) with its own role description, discipline tags, model, and tools. Its context is compiled from the rules addressed to it. It has no memory of its own: it knows what the lead passes in its brief. The lead calls it inside a run through the harness's own subagent mechanism. Rosters are configured per team. |
 | **Agent** | A team lead or a subagent. Each is a gremlin with a name and an avatar. |
 | **Org chart** | The tree of teams and the people they report to. |
 | **Project** | A work context: optional repositories, environment setup, secrets, instructions, default worker pool. |
@@ -164,17 +164,21 @@ The detailed architecture (the worker protocol, the adapter contract, session du
 | **Run** | One execution of a team on an issue: the team lead's session, with its subagents, on a worker, in the issue's workspace. A trigger starts it; it ends with a result, a question, or a wait. It is streamed live and can be steered or stopped. |
 | **Trigger** | What starts a run: an assignment, a comment or mention, an answer or approval, a finished sub-issue, a review, a CI result, a timer, a routine, a webhook. |
 | **Chat** | The direct conversation between people and a team. It is not separate from issues: the chat with a team is the conversation of the issue that team is working on. Chat and issue are two views of one session. |
-| **Session** | The harness's memory of an issue. Every run of a team on an issue resumes the same session. Sessions are stored on the platform, so they can be restored on any worker. |
+| **Session** | The harness's record of the conversation on an issue (not the team's memory, which is a set of rules). Every run of a team on an issue resumes the same session. Sessions are stored on the platform, so they can be restored on any worker. |
 | **Deliverable** | What an issue produces for review: a pull request, a document, a file, a link, or a completed external action. |
 | **Worker** | A machine connected to the platform that executes runs. Belongs to an organization or to one member. |
 | **Worker pool** | A named set of workers selected by labels; projects and teams target pools. |
 | **Workspace** | An isolated working directory on a worker for one issue, plus its processes, kept across the issue's runs: a git worktree or a plain folder on a personal computer, a container on a server, or a VM. A workspace does not need a repository. |
 | **Gremlet toolset** | The MCP tools that read and change Gremlet itself: projects, teams and rosters, issues, budgets, workers, and more. Used by teams from inside their sessions and by people from any MCP client. |
 | **Routine** | A stored issue that is created and assigned on a schedule or event. |
-| **Drive** | Versioned file storage outside git, scoped to organization, team, project, or member. Holds instructions, skills, reports, deliverables. |
-| **Skill** | A reusable instruction set with optional scripts, loaded by an agent when relevant. |
+| **Drive** | Versioned file storage outside git, scoped to organization, team, project, or member. Holds reports, deliverables, and notes; it is also where the platform stores the rules, skills, and memory entries of each owner, which reach agents only through the context compiler. |
+| **Rule** | The unit of context (section 8.19). An instruction, a skill, or a memory entry, with an owner (organization, project, team, or member), an addressee (a selector over disciplines, teams, roster roles, issue labels, and file paths), and a load mode (always, index, or trigger). |
+| **Discipline** | A tag on a team or a subagent that says what kind of work it does: engineering, management, qa, writing, research, and so on. Rules are addressed to disciplines. |
+| **Context** | What an agent is given before and during a run: compiled for the lead and for each subagent from the rules whose selectors match, and shown, with the reason for every rule that did not match, in the effective-context view. |
+| **Memory** | Entries a team writes for itself, and entries people keep for a project or the organization. Memory is rules owned by an organization, a project, or a team, loaded by index. There is no subagent memory. |
+| **Skill** | A rule loaded by index that carries files and scripts: the agent sees its one-line description and loads it when relevant. |
 | **Connection** | An authorized link to an external service (git host, documents, MCP server), with usage permissions. |
-| **Harness** | A third-party agent CLI (for example Claude Code or oh-my-pi) that a team runs on. |
+| **Harness** | A third-party agent CLI (for example Claude Code or oh-my-pi, or any agent that speaks the Agent Client Protocol) that a team runs on. |
 | **Harness adapter** | The driver that starts, resumes, steers, and reads a harness, gives it the team's roster and tools, and maps its events into the run. |
 | **Responsible member** | The person on whose behalf a run executes: whoever created or assigned the issue, until someone explicitly takes it over or it is handed over (D29). Their accounts, permissions, and budget apply. |
 
@@ -233,6 +237,7 @@ Priority: **P0** must ship in the MVP (milestone M1), **P1** in v1.0 (by M3), **
 | INS-9 | Works behind a reverse proxy with TLS; documents setups for a public domain, Tailscale, and LAN only. | P0 |
 | INS-10 | Air-gapped operation with a local model server and a local git host. | P2 |
 | INS-11 | A single-container "try it" mode with Postgres bundled in the image, for evaluation (D37). | P1 |
+| INS-12 | The platform image builds from a Dockerfile in the repository root and runs on a container host that provides `PORT` and `DATABASE_URL`. Railway is the first such host, with documented setup (D53). | P0 |
 
 ### 8.2 Workers
 
@@ -268,16 +273,16 @@ The brain of an agent is a harness: an existing agent CLI running in the workspa
 | - | - | - |
 | AGT-1 | Harness adapter contract: start a session, resume a session, deliver a message, interrupt, stream events (text, reasoning, tool calls, results), report usage, and report why the run ended. | P0 |
 | AGT-2 | Adapters for Claude Code, Codex CLI, and oh-my-pi. | P0 |
-| AGT-3 | Adapters for Gemini CLI, OpenCode, Cursor CLI, and other popular harnesses; a generic adapter for any process that speaks a documented protocol, and for HTTP agents. | P1 |
+| AGT-3 | A generic adapter for the Agent Client Protocol (ACP): any harness that speaks ACP can be a team's harness, with the capabilities ACP gives it; the team page states what an ACP harness does not provide (D52). Named adapters for other popular harnesses (Gemini CLI, OpenCode, Cursor CLI) where their own interface gives more than ACP, and for HTTP agents. The adapter contract is designed in M0 so that the ACP adapter fits it. | P1 |
 | AGT-4 | Credentials belong to members. Each member signs their harnesses in through the harness's own official flow (subscription login or API key), from any client through a live terminal, on each long-lived worker they use. In M1 that terminal runs only the harness's sign-in command; the general live terminal is WRK-17 (D36). A subscription login exists only on a worker where its member signed in; ephemeral workers use API keys (D30). A member can hold several accounts across providers. Adding a subscription account shows the provider's terms and requires the member's acknowledgement (D33). oh-my-pi is not any provider's official client: a subscription login there is allowed at the member's own risk, after a warning that names the risk for that provider and an explicit acknowledgement recorded in the audit log (D28). Gremlet never extracts, stores, or relays subscription tokens outside the harness. | P0 |
 | AGT-5 | Platform tools for every harness: the worker injects the Gremlet toolset (section 8.18) into each session, scoped to the team's permissions: issues and comments, delegation to other teams, waits and timers, asks and approvals, Drive, secrets requests, and, where granted, management of Gremlet itself. | P0 |
 | AGT-6 | Model and effort selection for the team lead and for each subagent, with an override per issue, from what the team's harness and the member's accounts offer. | P0 |
-| AGT-7 | Instructions hierarchy (instance, organization, project, repository AGENTS.md files, member, agent role) delivered through each harness's native mechanism. | P0 (project, repository, agent role), P1 (rest) |
+| AGT-7 | Instructions are rules (section 8.19), not a hierarchy of files per level: each has an owner, an addressee, and a load mode. Before every run Gremlet compiles the context for the lead and for each subagent from the rules addressed to it, and the adapter delivers the bundle through the harness's native mechanism where it has one and through the Gremlet toolset where it does not (CTX-8). A repository's AGENTS.md or CLAUDE.md is one rule, addressed to engineering by default (CTX-9). | P0, as section 8.19 sets per requirement |
 | AGT-8 | Sessions live on the platform: the harness's session state for every issue is synced continuously to the platform's storage, encrypted, and can be restored on any worker with the same harness. A worker restart, a lost machine, or a migration never loses the issue's record or its work; where a harness cannot resume the moved session, work continues in a new session seeded from the transcript, and the interface says so (D32, as in WRK-12). | P0 |
 | AGT-9 | Usage accounting for every run: tokens, run time, and cost where the harness reports it, attributed to issue, agent, team, project, member, and organization. Subscription usage is tracked in tokens and limit windows, with an estimated price for comparison. | P0 |
 | AGT-10 | Limit awareness and routing: detect a subscription or rate limit and mark the run as waiting on it. A team runs on one harness, so routing is across the responsible member's accounts for that harness, by that member's rules (routing between subscription accounts of the same provider is off until the member turns it on for that provider, D31); then fall back to an API key when the member allows it; otherwise resume when the window resets. | P0 |
 | AGT-11 | Permission mapping: a harness's permission prompts appear as Gremlet approvals and follow the agent's permission rules (section 8.8). | P1 |
-| AGT-12 | Skills: discovered from repositories, Drive, and plugins, and synced into each harness's native skill format. | P1 |
+| AGT-12 | Skills are rules in index mode that carry files and scripts (CTX-15): owned and addressed like every rule, stored on the platform, imported from repositories and plugins, and delivered as the harness's native skill where it has one, otherwise through the Gremlet toolset. | P1 |
 | AGT-13 | MCP connections managed centrally (remote with OAuth or API key, local stdio), owned by a member or the organization, and injected into harness sessions per team permissions. | P1 |
 | AGT-14 | Adapter SDK and contract test suite so the community can add harnesses; supported harness versions are pinned and tested. | P1 |
 | AGT-15 | Mixed harnesses: different teams in one organization run on different harnesses and models, and work together through issues. | P0 |
@@ -333,17 +338,17 @@ A team is one role in the company. It is what a person hires, what an issue is a
 
 | ID | Requirement | Pri |
 | - | - | - |
-| TEAM-1 | A team has: name, purpose, harness, team lead, roster of subagents, instructions, skills, connections, permissions, budget, default project, worker or pool, responsible member, and the team or person it reports to. | P0 |
+| TEAM-1 | A team has: name, purpose, harness, discipline tags, team lead, roster of subagents, the rules and skills it owns, its memory, connections, permissions, budget, default project, worker or pool, responsible member, and the team or person it reports to. | P0 |
 | TEAM-2 | The team lead is the team's main agent and orchestrator. It picks up every issue assigned to the team, plans the work, calls subagents, checks what they return, and submits deliverables. | P0 |
-| TEAM-3 | The roster of subagents is configured per team. Each subagent has a name, a role description, instructions, a model and effort, and the tools and connections it may use. Where the team's harness enforces a subagent's tool limits only in part, the roster shows plainly which are enforced (D39). | P0 |
-| TEAM-4 | Teams can run on different harnesses. Example: a management team with CEO, CTO, and COO subagents on Claude Code, and a development team with engineering manager, developer, and QA subagents on oh-my-pi. | P0 |
+| TEAM-3 | The roster of subagents is configured per team. Each subagent has a name, a role description, discipline tags (its team's unless set), a model and effort, and the tools and connections it may use; its instructions are the rules addressed to it (CTX-8), and it has no memory of its own (CTX-11). Where the team's harness enforces a subagent's tool limits only in part, the roster shows plainly which are enforced (D39). | P0 |
+| TEAM-4 | Teams can run on different harnesses. Example: a management team with CEO, CTO, and COO subagents on Claude Code, and a development team with engineering manager, developer, and QA subagents on oh-my-pi. From P1 a team can also run on any harness that speaks ACP (AGT-3). | P0 |
 | TEAM-5 | Teams work with each other only through the issue tracker: they create issues and sub-issues for other teams, comment, mention, and review deliverables. There is no side channel between teams. | P0 |
 | TEAM-6 | Reporting lines: a team reports to another team or to a person. Delegation flows down and escalation flows up, unless a rule allows more. | P0 |
 | TEAM-7 | One issue at a time: a team has at most one active run. Other issues assigned to it wait in its queue, ordered by priority. An issue that is waiting on something does not hold the team: once the team has created an issue for another team, or answered in the comments and is waiting for a reply, CI, or a person, it takes the next issue. The waiting one rejoins the queue when its trigger arrives. | P0 |
 | TEAM-8 | Team page: the lead and the roster, what the team is working on now, issues by status, its worker, usage, and the state of its accounts' limits. | P0 |
 | TEAM-9 | Pause and resume a whole team with one action. | P0 |
 | TEAM-10 | Move a team to another worker or pool with one action (WRK-12), once the members whose subscription accounts it uses have signed in on the target (D30). | P0 |
-| TEAM-11 | Team rules and memory: a team Drive with the rules the lead and subagents read, notes, skills, and reports. | P1 |
+| TEAM-11 | Team rules and memory: the rules and skills a team owns, and its memory, are managed on the team page and through the toolset (section 8.19). Team memory, in the minimal form of CTX-12, is P0; the team Drive for notes and reports stays P1. | P0 (team rules, minimal team memory), P1 (team Drive) |
 | TEAM-12 | Team digest: the lead keeps a short summary of what needs people, what is new, and what is in progress, visible in every client. | P1 |
 | TEAM-13 | Org chart view of teams, their rosters, and reporting lines. | P1 |
 | TEAM-14 | Direct chat with any team, from every client. The chat is the conversation of an issue: what is said in the chat is on the issue, and the team's replies in the chat are its work on that issue. | P0 |
@@ -361,7 +366,7 @@ A team is one role in the company. It is what a person hires, what an issue is a
 | ORG-3 | More built-in templates (QA, research, content, marketing, support, operations) and a community catalog. | P1 |
 | ORG-4 | Every agent, lead or subagent, has an identity: name, gremlin avatar, role. | P0 |
 | ORG-5 | Goals: organization, team, and project goals; issues and projects link to a goal, and teams receive its ancestry as context. | P1 |
-| ORG-6 | Team configuration is revisioned, with diff and rollback. | P1 |
+| ORG-6 | Team configuration is revisioned, with diff and rollback. The rules a team owns are versioned from M1 with rollback of one rule (CTX-14); the diff view across a whole team configuration is P1. | P1 |
 | ORG-7 | Performance view per team and per subagent: approved against changes-requested deliverables, interruptions per issue, usage per issue. | P2 |
 
 ### 8.8 Governance and cost control
@@ -374,7 +379,7 @@ A team is one role in the company. It is what a person hires, what an issue is a
 | GOV-4 | Tool and connection permissions per team and per subagent: Allowed, Ask first, Off; "approve once" or "save as rule". | P1 |
 | GOV-5 | Merge policy: agents never merge without an explicit instruction from an authorized person, unless a project rule allows it. | P0 |
 | GOV-6 | Audit log of every action by people and agents, immutable and exportable. | P1 |
-| GOV-7 | Revisioned configuration for agents, rules, and skills with diff and rollback. | P2 |
+| GOV-7 | Revisioned configuration for agents, rules, and skills with diff and rollback. Every rule, skill, and memory entry is versioned from M1 and one rule can be rolled back (CTX-14); diffs and bulk rollback are P1; the same for the rest of the configuration is P2. | P0 (rule versions and rollback), P1 (diffs), P2 (rest) |
 | GOV-8 | Usage dashboard: spend and tokens by model, agent, project, member, and time. | P1 |
 | GOV-9 | Global stop: pause all agents in an organization, project, or team with one action. | P0 |
 | GOV-10 | Default autonomy: an agent acts freely inside its workspace (files, commands, commits, branches, drafts). External-facing and irreversible actions need approval (NCW-3). Stricter or looser levels can be set per team and per project. | P0 |
@@ -410,7 +415,7 @@ This section applies to projects that have repositories. GitHub is the only inte
 
 | ID | Requirement | Pri |
 | - | - | - |
-| DRV-1 | Drive: versioned files outside git, scoped to organization, project, member, and agent; mounted into workspaces and browsable in clients. | P0 |
+| DRV-1 | Drive: versioned files outside git, scoped to organization, project, team, and member (a subagent has no Drive and no memory of its own); mounted into workspaces and browsable in clients. The platform keeps each owner's rules, skills, and memory entries in reserved folders of that owner's Drive; those folders are not mounted into workspaces and change only through the context operations of section 8.19. | P0 |
 | DRV-2 | Share links for Drive files with private, organization, and public visibility. | P2 |
 | DRV-3 | Artifact previews (Markdown, HTML, images, PDF, video, diffs) and comments on passages. | P1 |
 | SEC-1 | Secrets: encrypted at rest, scoped to organization, project, member, and issue; injected as environment variables; never returned to clients or models in plaintext. | P0 |
@@ -532,7 +537,7 @@ Gremlet is managed the way it is used: by asking. Everything a person can do in 
 
 | ID | Requirement | Pri |
 | - | - | - |
-| MCP-1 | The toolset covers Gremlet itself: projects, teams and rosters, issues and comments, budgets, approvals, workers and pools, goals, routines, skills, connections, Drive, usage. | P0 (projects, teams and rosters, issues, budgets, workers), P1 (rest) |
+| MCP-1 | The toolset covers Gremlet itself: projects, teams and rosters, issues and comments, budgets, approvals, workers and pools, goals, routines, rules, skills, memory, connections, Drive, usage. | P0 (projects, teams and rosters, issues, budgets, workers, rules, team memory), P1 (rest) |
 | MCP-2 | Inside: the toolset is injected into every team's sessions, scoped by the team's permissions. Every team gets the issue tools. Management tools (add a project, hire a team, edit a roster, set a budget) go only to teams that are granted them, for example the management team. | P0 |
 | MCP-3 | Outside: the platform serves the same toolset as a remote MCP server, so a member can run Gremlet from any MCP client with their own permissions, signed in with OAuth or an API key. | P0 |
 | MCP-4 | One permission model and one audit trail for the interface, the API, and the toolset. Every tool call has a principal: a member, or a team acting for its responsible member. | P0 |
@@ -541,6 +546,30 @@ Gremlet is managed the way it is used: by asking. Everything a person can do in 
 | MCP-7 | Setup by conversation: a new instance can be brought to a working company by asking, for example "add a project for this repository, hire a management team and a development team, give them 20 hours a week". | P1 |
 | MCP-8 | The CLI mirrors the toolset. | P1 |
 
+### 8.19 Context: rules, skills, and memory
+
+A repository's AGENTS.md is read by a management team and a development team alike, and each needs different things from it. Context is therefore not a stack of files per level. **The unit is a rule**, and every rule says who owns it, who it is for, and how it is loaded. Instructions, skills, and memory entries are all rules (D44). Before every run Gremlet compiles, for the lead and for each subagent, exactly the rules addressed to it (D45).
+
+| ID | Requirement | Pri |
+| - | - | - |
+| CTX-1 | The unit of context is a rule. Every instruction, skill, and memory entry is a rule with three attributes: an owner, an addressee, and a load mode. | P0 |
+| CTX-2 | Owner: organization, project, team, or member. The owner decides who may edit the rule: organization rules by owners and admins; project rules by whoever may change the project (for rules in a repository, whoever may merge to it); team rules by the team's responsible member and admins; member rules by that member. A member's rules apply to the runs for which that member is the responsible member. | P0 |
+| CTX-3 | Disciplines: every team and every subagent carries one or more discipline tags (for example engineering, management, qa, writing, research, design, operations). An organization starts with a default set and can add its own. A subagent without tags of its own has its team's. | P0 |
+| CTX-4 | Addressee: a selector that decides who gets a rule and when. Its dimensions are discipline tags, specific teams, roster roles, issue labels (an issue type is a label), and file paths as globs. Any value within a dimension matches; every dimension that is set must match; a dimension that is not set matches everything. A rule with file paths applies in trigger mode only. | P0 (disciplines, teams, roles, labels), P1 (paths) |
+| CTX-5 | Load mode: **always** (short text in the system text of every run), **index** (the agent sees a one-line description and loads the full text when it becomes relevant, the way skills work), or **trigger** (the text is delivered when the agent picks up an issue with a matching label, or touches files that match the rule's paths). | P0 (always, index, trigger on labels), P1 (trigger on paths) |
+| CTX-6 | Refinement: rules apply from the broadest owner to the narrowest: organization, project, team, member. A narrower owner adds rules, and within its own scope can replace or switch off a broader rule with the same key. | P0 |
+| CTX-7 | Locks: an organization or a project can lock a rule. No narrower owner can replace or switch off a locked rule, and the editor says which lock prevents it (D47). | P1 |
+| CTX-8 | Compilation: before every run Gremlet compiles the context of the lead and, separately, of each subagent of the roster from the rules whose selectors match, and hands the adapter a finished bundle. The adapter delivers each load mode through the harness's native mechanism where one exists and through the Gremlet toolset where none does. The run records the bundle it used (D45). | P0 |
+| CTX-9 | Repository instruction files (AGENTS.md, CLAUDE.md, and the other files a harness reads by itself) are treated as one project rule addressed to engineering; a project can address it differently. A team outside its addressee does not see it: its workspace in that project is not a checkout of the repository. It works through the tracker and Drive and reads code on demand, read-only, through the toolset (D46). | P0 |
+| CTX-10 | Addressed project rules in a repository live in `.gremlet/rules/*.md`, with the selector and the load mode in front matter, versioned in git and changed by pull request. Gremlet reads them from the default branch, never from the branch an agent is working on. A project without a repository keeps its rules on the platform (D46). | P0 |
+| CTX-11 | Memory exists at three levels only: organization, project, and team. A subagent has no memory: it gets from the team's memory what the lead passes in its brief. Memory entries are rules loaded by index, never dumped whole into the context (D48). | P0 (team), P1 (organization, project) |
+| CTX-12 | Team memory, minimal: the lead lists, reads, writes, and deletes its team's memory entries through the toolset, without a person's approval. An entry has a key, a one-line description, and a body. People can read, edit, delete, and restore every entry from the team page (D48). | P0 |
+| CTX-13 | Agents propose, people approve: an agent may propose a new or changed rule or skill (on the platform through the toolset, in a repository by pull request). The change takes effect only when a person approves it, like every change that widens an agent's own powers. Memory is the one exception (CTX-12) (D49). | P0 |
+| CTX-14 | Storage: every rule, skill, and memory entry is stored on the platform and versioned, and one rule can be rolled back to any earlier version. The compiled bundle is materialized on the worker for each run, outside the repository, so context travels with a team to another worker and survives a change of harness (D50). | P0 (versions, rollback of one rule), P1 (diffs, bulk rollback) |
+| CTX-15 | Skills: a skill is a rule in index mode with attached files and scripts, delivered as the harness's native skill where it has one. Skills can be imported from a repository and from plugins (AGT-12). | P1 |
+| CTX-16 | Effective context: for any team and any subagent, a view of the compiled context that lists every rule that applies with its owner, source, version, selector, and load mode and how the team's harness delivers it, and every rule that does not apply with the reason. For any run, the bundle it used. The same view is an operation in the toolset and the API (D51). | P0 |
+| CTX-17 | The interface states per harness which load modes it delivers natively and which through the toolset, and what that changes (for example, that a rule triggered by a file path can arrive one step after the agent touched the file), the way D39 does for tool limits. | P0 |
+
 ## 9. Release plan
 
 The owner chose to ship both halves of the product together, accepting a later MVP. M1 is therefore a thin vertical slice through every layer, not a complete version of any one.
@@ -548,8 +577,8 @@ The owner chose to ship both halves of the product together, accepting a later M
 | Milestone | Theme | Exit criteria |
 | - | - | - |
 | **M0. Foundations** | Decisions and skeleton | Architecture document and ADRs approved; Rust workspace and TypeScript clients in one monorepo; CI and release pipeline; design system; OpenAPI skeleton; adapter contract defined. A spike proves the three riskiest things on Claude Code, Codex CLI, and oh-my-pi: driving and resuming a session, giving it a subagent roster and the Gremlet toolset, and restoring a session on another machine. |
-| **M1. MVP: Gremlet builds Gremlet** | One slice through everything | The demo scenario is fixed: teams of agents develop Gremlet itself, directed by several people. They install the platform with one command and pair laptops (worktree) and a server (containers). Each person signs in their own accounts on each worker their teams use and acknowledges the provider's terms; on the oh-my-pi team a subscription login is at the member's own risk, behind the warning and acknowledgement of D28. They hire a management team on Claude Code, a development team on oh-my-pi, and a second development team on Codex CLI from templates, edit the rosters, and give the management team issues in the Gremlet repository and in a non-code project. The teams work through the issue tracker: the management team breaks work down and creates issues for the development team, whose lead runs them with its subagents and submits deliverables: GitHub pull requests, documents as code, documents in Drive. People chat directly with either team, watch runs live, steer them mid-run, comment, approve, and pause from the web app and from the PWA on the phone with push. A project is added and a team is hired through the Gremlet toolset from an external MCP client. A team is moved from a laptop to the server, once its members have signed in on the server, and continues its open issues with their sessions, or, where a harness cannot resume a moved session, in a new session seeded from the transcript that the interface marks as such (D30, D32). A limit on one account moves work to another account by the member's rules or waits (D31). Budgets stop a runaway team. Everything keeps running with no client connected. All P0 requirements. |
-| **M2. Orchestration depth** | More autonomy, more capacity | More adapters; team groups; subagent activity in the live view; the full toolset; the org chart; team Drive and digest; CI, review, and merge triggers; routines; skills; MCP connections and permission mapping; goals; hiring flow and templates; role templates; scheduler and autoscaling providers; workspace checkpoints and moving threads; more harness adapters; browser automation; digest. |
+| **M1. MVP: Gremlet builds Gremlet** | One slice through everything | The demo scenario is fixed: teams of agents develop Gremlet itself, directed by several people. They install the platform with one command and pair laptops (worktree) and a server (containers). Each person signs in their own accounts on each worker their teams use and acknowledges the provider's terms; on the oh-my-pi team a subscription login is at the member's own risk, behind the warning and acknowledgement of D28. They hire a management team on Claude Code, a development team on oh-my-pi, and a second development team on Codex CLI from templates, edit the rosters, and give the management team issues in the Gremlet repository and in a non-code project. Each team gets the context addressed to it: the development teams work in checkouts and read the repository's instruction files; the management team works through the tracker without a checkout, never receives those files, and reads code on demand; each team keeps its own memory, and people can read and correct it and see any team's or subagent's effective context. The teams work through the issue tracker: the management team breaks work down and creates issues for the development team, whose lead runs them with its subagents and submits deliverables: GitHub pull requests, documents as code, documents in Drive. People chat directly with either team, watch runs live, steer them mid-run, comment, approve, and pause from the web app and from the PWA on the phone with push. A project is added and a team is hired through the Gremlet toolset from an external MCP client. A team is moved from a laptop to the server, once its members have signed in on the server, and continues its open issues with their sessions, or, where a harness cannot resume a moved session, in a new session seeded from the transcript that the interface marks as such (D30, D32). A limit on one account moves work to another account by the member's rules or waits (D31). Budgets stop a runaway team. Everything keeps running with no client connected. All P0 requirements. |
+| **M2. Orchestration depth** | More autonomy, more capacity | More adapters; team groups; subagent activity in the live view; the full toolset; the org chart; team Drive and digest; CI, review, and merge triggers; routines; skills, rule locks, rules triggered by file paths, and organization and project memory; the generic ACP adapter; MCP connections and permission mapping; goals; hiring flow and templates; role templates; scheduler and autoscaling providers; workspace checkpoints and moving threads; more harness adapters; browser automation; digest. |
 | **M3. v1.0: native clients and operations** | Stores, desktop, production | React Native apps in the stores, desktop app, several organizations per instance, usage dashboard, audit log, Helm chart, backup and restore, adapter SDK, Google Docs and Notion connections, documentation site. All P1 requirements. |
 | **M4. Scale, ecosystem, hosting** | Enterprise and service | SSO, review agent, chat and tracker integrations, plugin index, more git hosts, microVM isolation, built-in agent loop, and what a hosted Gremlet service needs (metering, tenant limits). P2 requirements by demand. |
 
@@ -594,6 +623,7 @@ Gremlet is developed with agents from day one. Until M1 the work runs on an exis
 | A team with management tools misuses them | An agent hires teams, spends budget, or widens access on its own | Approval by default for hiring, spending, deleting, and permission changes; a team can never raise its own permissions or budget; everything is audited (MCP-4, MCP-5). |
 | Subscription use and provider terms | A provider restricts automated or multi-agent use of a consumer subscription; accounts get limited | Claude Code and Codex CLI are their providers' official CLIs and are used with the official login, on the member's own account. oh-my-pi is not any provider's official client: its subscription logins are allowed at the member's own risk, after a warning that names the risk per provider and an explicit acknowledgement recorded in the audit log (D28). Gremlet never extracts, stores, or relays subscription tokens. Members see each provider's terms and acknowledge them when they add a subscription account, and API keys, which work through the same adapters, are recommended for heavy unattended use (D33). Routing between subscription accounts of one provider is off until the member turns it on (D31). Terms are reviewed per harness and the documentation states what each allows. |
 | Subscription limits cap throughput | A company of agents exhausts a plan's limits within hours | Limit awareness (AGT-10), budgets per team, queueing, and routing across the harnesses and accounts the operator owns. |
+| Context differs by harness, and repositories carry instructions | A rule loads late or not at all on one harness; a repository's own files instruct a team they were not meant for, or instruct an agent against its owner | The compiler decides what each agent gets and the effective-context view shows it (CTX-16); each load mode has a fallback through the Gremlet toolset, and the interface says where a harness only has the fallback (CTX-17). A team outside the native files' addressee gets no checkout (CTX-9). Repository rules are read only from the default branch, so they change by a reviewed merge (CTX-10), and agents change rules only with a person's approval (CTX-13). |
 | Running agent CLIs with broad permissions on user machines | A compromised workspace, leaked secret, or damaging external action | Container isolation by default on shared workers, scoped credentials, approval by default for external actions, a threat model before M1 ships. |
 | Non-code work has no natural "CI" | Agents submit poor deliverables and nobody notices | Review gates, manager agents as first reviewers, deliverables as explicit objects with approve and request-changes. |
 | Push notifications for native apps on self-hosted instances | Store apps cannot receive push without a central relay | Not a problem for the PWA: web push works from a self-hosted instance. The relay is decided and built after the MVP (D27). |
@@ -649,6 +679,16 @@ Gremlet is developed with agents from day one. Until M1 the work runs on an exis
 | D41 | The M0 spike tests oh-my-pi's Anthropic and Google subscription logins on the owner's main account. The owner signs in themselves and accepts the risk that the provider restricts or bans that account; the spike never handles the credentials. |
 | D42 | Subscription logins through a client that is not the provider's official one are allowed by default, and an organization admin can forbid them for the organization (GOV-11). |
 | D43 | shadcn/ui is used on Base UI primitives, its default; Radix is the recorded alternative. The owner left this choice to the architecture. |
+| D44 | Context is not a stack of instruction files per level. The unit is a rule, and every rule has an owner (organization, project, team, or member; it decides who may edit), an addressee (a selector over the discipline tags of teams and subagents, specific teams and roster roles, issue types or labels, and file paths), and a load mode (always, index, or trigger). The same three attributes apply to instructions, skills, and memory entries. Teams and subagents carry discipline tags. An agent is a team; the subagents are its internal roster. |
+| D45 | Before every run Gremlet compiles the context for the lead and for each subagent from the rules whose selectors match, and hands the adapter a finished bundle. |
+| D46 | A repository's native instruction files (AGENTS.md, CLAUDE.md) are treated by default as one rule addressed to engineering; a project can change that. Addressed project rules live in the repository as `.gremlet/rules/*.md` with the selector in front matter, versioned in git and changed by pull request. A team outside the addressee does not see the native file; the most reliable way is that such a team's workspace is not a checkout of the repository at all: it works through the tracker and reads code on demand, read-only. |
+| D47 | A narrower owner refines a broader one but cannot override a rule the broader level has locked. |
+| D48 | Memory exists at three levels only: organization, project, and team. There is no subagent memory: a subagent gets from the team's memory what the lead passes in its brief. Team memory is in the MVP, in a minimal form. A team writes its own memory without a person's approval. People can read, edit, and delete memory entries. Memory is loaded by index, not dumped whole. |
+| D49 | An agent may propose changes to rules and skills, but they take effect only with a person's approval, like everything that widens its own powers. |
+| D50 | Rules, skills, and memory are stored on the platform, versioned with rollback, and materialized on the worker for each run, so they travel with a team and survive a change of harness. |
+| D51 | An effective-context view shows, for any team and any subagent, the compiled context with the source and selector of every rule, and which rules did not match and why. |
+| D52 | Besides oh-my-pi, Codex CLI, and Claude Code, Gremlet supports any harness that speaks the Agent Client Protocol (ACP) through a generic adapter, with the capabilities ACP gives. |
+| D53 | Railway is a supported deployment target for the platform: the repository has a Dockerfile in its root, and the platform runs on a container host that provides the port and the database address (INS-12). |
 
 ### 13.2 Open questions
 
@@ -660,6 +700,17 @@ Defaults chosen by the author that the owner has not explicitly confirmed, and c
 - A team can never raise its own permissions or budget (MCP-5).
 - An issue can be assigned to a member as well as to a team (ISS-1).
 - External-facing and irreversible actions need approval by default (NCW-3).
+- The generic ACP adapter is P1: the three named harnesses stay the MVP's adapters (D23), and the adapter contract is designed in M0 so that ACP fits it (AGT-3).
+- Priorities in section 8.19, decided by what the M1 demo cannot work without: rule locks (CTX-7), rules triggered by file paths (CTX-4, CTX-5), skills with files (CTX-15), organization and project memory (CTX-11), and diffs and bulk rollback (CTX-14) are P1; everything else in 8.19 is P0. Minimal team memory is P0 by the owner's decision (D48).
+- An issue type is an issue label; Gremlet adds no separate type field (CTX-4).
+- Within one selector dimension any value matches, and every dimension that is set must match (CTX-4). A subagent without discipline tags has its team's (CTX-3). The default disciplines are engineering, management, qa, writing, research, design, and operations.
+- Who may edit a rule follows its owner as CTX-2 states, and a member's own rules apply to the runs for which that member is the responsible member.
+- Rules in a repository are read from the default branch's latest commit, never from the branch an agent works on, so a rule changes only by a merged pull request (CTX-10). A project with a repository keeps its project rules there; editing them from the interface opens a pull request (P1).
+- In M1 a team addressed by the native instruction files reads them through its harness's own discovery in its checkout, and a team outside the addressee gets a workspace that is not a checkout. Keeping the native files out of a checkout for a team or a subagent outside the addressee needs a switch per harness, which the M0 spike tests, and is P1 (CTX-9).
+- Harnesses' own memory features (for example Claude Code's auto memory) are switched off where a switch exists, so Gremlet's memory is the only memory and it travels with the team (CTX-11).
+- Organization and project memory (P1) is written by people, and by a team only when it holds a grant for it.
+- An entry a team writes to its memory is index-only: only a person can make a memory entry load always. A team holds at most 200 entries of at most 8 KB each.
+- Team memory is not exported with a team template (ORG-2); rules the team owns are.
 
 ## 14. Next documents
 
