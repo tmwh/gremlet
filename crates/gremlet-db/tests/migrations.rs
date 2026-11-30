@@ -1,6 +1,11 @@
 //! Every migration has a working `down`: applying migrations one at a time and
 //! reverting them one at a time passes through identical schemas, and the
 //! migrations apply again after a full revert (ADR-0004, INS-4).
+//!
+//! The role `gremlet_app` is cluster-wide: the first migration creates it and no
+//! down migration drops it. So the snapshot cannot assume it exists (on a new
+//! Postgres it does not until some migration has run) and reads a missing role
+//! as one with only the privileges granted to PUBLIC.
 
 use gremlet_db::MIGRATOR;
 use gremlet_db::testing::TestDatabase;
@@ -35,7 +40,10 @@ async fn schema(pool: &PgPool) -> Vec<String> {
         FROM information_schema.column_privileges
         WHERE grantee = 'gremlet_app' AND table_schema = 'public'
         UNION ALL
-        SELECT 'schema usage ' || has_schema_privilege('gremlet_app', 'public', 'USAGE')
+        SELECT 'schema usage ' || coalesce(
+            (SELECT has_schema_privilege(oid, 'public', 'USAGE') FROM pg_roles WHERE rolname = 'gremlet_app'),
+            has_schema_privilege('public', 'public', 'USAGE')
+        )
         ORDER BY 1
         ",
     )
