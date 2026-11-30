@@ -1,5 +1,9 @@
-/**
- * Real-time sync: the SSE client, cursors, cache patching, and transcript reducers.
- * Shared by the web, mobile, and desktop clients, so it has no dependency on the DOM.
- */
-export {};
+export {
+  createFetchEventSource,
+  type EventSourceFactory,
+  type EventSourceHandlers,
+  type EventSourceRequest,
+  EventSourceResponseError,
+  type EventSourceResult,
+  type ServerSentEvent,
+} from "./event-source";

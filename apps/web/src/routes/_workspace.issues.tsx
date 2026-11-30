@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { SurfacePage } from "../surface-page";
-import { surfaces } from "../surfaces";
+import { IssueListPage } from "../issue-list-page";
 
 export const Route = createFileRoute("/_workspace/issues")({
-  component: () => <SurfacePage surface={surfaces.issues} />,
+  component: IssueListPage,
 });

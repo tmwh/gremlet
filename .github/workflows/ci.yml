@@ -100,6 +100,12 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: just,sqlx-cli@0.9.1
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: just install
       - run: just generated-check
 
   web:

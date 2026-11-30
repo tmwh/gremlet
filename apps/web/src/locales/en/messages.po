@@ -43,9 +43,21 @@ msgstr "Assigned to Operations."
 msgid "Avatars and skeleton"
 msgstr "Avatars and skeleton"
 
+#: src/issue-list-page.tsx:26
+msgid "Backlog"
+msgstr "Backlog"
+
+#: src/issue-list-page.tsx:31
+msgid "Blocked"
+msgstr "Blocked"
+
 #: src/design-reference.tsx:240
 msgid "Cancel"
 msgstr "Cancel"
+
+#: src/issue-list-page.tsx:33
+msgid "Canceled"
+msgstr "Canceled"
 
 #: src/design-reference.tsx:166
 msgid "Card, label, input, and button"
@@ -77,6 +89,10 @@ msgstr "Component reference"
 msgid "Confirm"
 msgstr "Confirm"
 
+#: src/issue-list-page.tsx:57
+msgid "Connect to a Gremlet instance to view issues."
+msgstr "Connect to a Gremlet instance to view issues."
+
 #: src/design-reference.tsx:545
 msgid "Connected"
 msgstr "Connected"
@@ -88,6 +104,14 @@ msgstr "Connected workers will appear here with their status and capacity."
 #: src/design-reference.tsx:157
 msgid "Controls"
 msgstr "Controls"
+
+#: src/issue-list-page.tsx:74
+msgid "Could not load issues."
+msgstr "Could not load issues."
+
+#: src/issue-list-page.tsx:137
+msgid "Could not load more issues."
+msgstr "Could not load more issues."
 
 #: src/design-reference.tsx:427
 msgid "Current status"
@@ -108,6 +132,10 @@ msgstr "Design system"
 #: src/design-reference.tsx:223
 msgid "Dialog"
 msgstr "Dialog"
+
+#: src/issue-list-page.tsx:32
+msgid "Done"
+msgstr "Done"
 
 #: src/design-reference.tsx:251
 msgid "Dropdown menu"
@@ -142,10 +170,12 @@ msgid "Identity, fallback, and loading states."
 msgstr "Identity, fallback, and loading states."
 
 #: src/design-reference.tsx:113
+#: src/issue-list-page.tsx:28
 msgid "In progress"
 msgstr "In progress"
 
 #: src/design-reference.tsx:114
+#: src/issue-list-page.tsx:29
 msgid "In review"
 msgstr "In review"
 
@@ -174,9 +204,25 @@ msgstr "Issue views"
 msgid "Issues"
 msgstr "Issues"
 
+#: src/issue-list-page.tsx:107
+msgid "Key"
+msgstr "Key"
+
 #: src/theme-menu.tsx:16
 msgid "Light"
 msgstr "Light"
+
+#: src/issue-list-page.tsx:148
+msgid "Load more"
+msgstr "Load more"
+
+#: src/issue-list-page.tsx:86
+msgid "Loading issues"
+msgstr "Loading issues"
+
+#: src/issue-list-page.tsx:146
+msgid "Loading more issues"
+msgstr "Loading more issues"
 
 #: src/design-reference.tsx:528
 msgid "Loading worker details"
@@ -205,6 +251,10 @@ msgstr "Member"
 #: src/design-reference.tsx:334
 msgid "Navigation"
 msgstr "Navigation"
+
+#: src/issue-list-page.tsx:30
+msgid "Needs you"
+msgstr "Needs you"
 
 #: src/surfaces.ts:26
 msgid "No issues yet"
@@ -245,6 +295,10 @@ msgstr "OPS-12 · Operations"
 #: src/design-reference.tsx:288
 msgid "OPS-12 belongs to Operations."
 msgstr "OPS-12 belongs to Operations."
+
+#: src/issue-list-page.tsx:103
+msgid "Organization issues"
+msgstr "Organization issues"
 
 #: src/surfaces.ts:49
 msgid "Organize the context and resources teams need to do their work."
@@ -350,11 +404,16 @@ msgstr "Sidebar"
 msgid "Sidebar and separator"
 msgstr "Sidebar and separator"
 
+#: src/issue-list-page.tsx:52
 #: src/routes/sign-in.tsx:44
 #: src/routes/sign-in.tsx:79
 #: src/workspace.tsx:101
 msgid "Sign in"
 msgstr "Sign in"
+
+#: src/issue-list-page.tsx:49
+msgid "Sign in to view issues for your organization."
+msgstr "Sign in to view issues for your organization."
 
 #: src/routes/sign-in.tsx:82
 msgid "Sign-in is not connected yet. Nothing was sent."
@@ -369,6 +428,7 @@ msgid "Sonner"
 msgstr "Sonner"
 
 #: src/design-reference.tsx:464
+#: src/issue-list-page.tsx:113
 msgid "Status"
 msgstr "Status"
 
@@ -413,7 +473,12 @@ msgstr "This form is a preview. It does not connect to a server or send your cre
 msgid "This moves {title} to In review in the example table."
 msgstr "This moves {title} to In review in the example table."
 
+#: src/issue-list-page.tsx:110
+msgid "Title"
+msgstr "Title"
+
 #: src/design-reference.tsx:112
+#: src/issue-list-page.tsx:27
 msgid "To do"
 msgstr "To do"
 
@@ -430,6 +495,10 @@ msgstr "Tooltip"
 #: src/surfaces.ts:25
 msgid "Track work from the first conversation to the final deliverable."
 msgstr "Track work from the first conversation to the final deliverable."
+
+#: src/issue-list-page.tsx:77
+msgid "Try again"
+msgstr "Try again"
 
 #: src/design-reference.tsx:149
 msgid "Try the building blocks of the Gremlet workspace. Changes affect only this preview."
@@ -468,7 +537,7 @@ msgid "Workers"
 msgstr "Workers"
 
 #: src/design-reference.tsx:355
-#: src/surface-page.tsx:19
+#: src/surface-page.tsx:20
 msgid "Workspace"
 msgstr "Workspace"
 

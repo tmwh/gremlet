@@ -6,7 +6,14 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!docs", "!spikes", "!api", "!**/.sqlx"]
+    "includes": [
+      "**",
+      "!docs",
+      "!spikes",
+      "!api",
+      "!**/.sqlx",
+      "!packages/api-client/src/schema.gen.ts"
+    ]
   },
   "formatter": {
     "indentStyle": "space",

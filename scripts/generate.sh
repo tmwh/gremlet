@@ -8,9 +8,7 @@
 #   - sqlx offline query metadata for gremlet-db (crates/gremlet-db/.sqlx), which
 #     needs sqlx-cli and a Postgres in DATABASE_URL: the metadata is prepared
 #     against a scratch database on that server, created and dropped here
-# Still to hook in as their deliverables land:
-#   - the TypeScript API types in packages/api-client from api/openapi.json
-#   - the CSS variables and the React Native module from packages/tokens
+#   - the TypeScript API types from api/openapi.json (requires pnpm install)
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -35,6 +33,7 @@ sqlx_metadata() {
 generate() {
   api_documents
   sqlx_metadata
+  pnpm --filter @gremlet/api-client generate
 }
 
 tree_state() {

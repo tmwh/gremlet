@@ -1,11 +1,12 @@
 import { Card, CardContent } from "@gremlet/ui/components/card";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Shapes } from "lucide-react";
+import type { ReactNode } from "react";
 import type { surfaces } from "./surfaces";
 
 type Surface = (typeof surfaces)[keyof typeof surfaces];
 
-export function SurfacePage({ surface }: { surface: Surface }) {
+export function SurfacePage({ surface, children }: { surface: Surface; children?: ReactNode }) {
   const { i18n } = useLingui();
 
   return (
@@ -28,21 +29,28 @@ export function SurfacePage({ surface }: { surface: Surface }) {
           {i18n._(surface.description)}
         </p>
       </header>
-      <Card className="overflow-hidden border bg-card py-0 shadow-none ring-0">
-        <CardContent className="relative flex min-h-80 flex-col items-center justify-center px-5 py-14 text-center sm:min-h-96">
-          <div
-            data-slot="mascot-placeholder"
-            aria-hidden
-            className="relative mb-6 grid size-20 place-items-center rounded-2xl border border-dashed border-ring/50 bg-accent/45 text-primary"
-          >
-            <Shapes className="size-8 stroke-[1.35]" />
-          </div>
-          <h2 className="font-display text-3xl tracking-tight">{i18n._(surface.emptyTitle)}</h2>
-          <p className="mt-2 max-w-[35ch] text-sm leading-6 text-muted-foreground">
-            {i18n._(surface.emptyBody)}
-          </p>
-        </CardContent>
-      </Card>
+      {children ?? <SurfaceEmptyState surface={surface} />}
     </section>
+  );
+}
+
+export function SurfaceEmptyState({ surface }: { surface: Surface }) {
+  const { i18n } = useLingui();
+  return (
+    <Card className="overflow-hidden border bg-card py-0 shadow-none ring-0">
+      <CardContent className="relative flex min-h-80 flex-col items-center justify-center px-5 py-14 text-center sm:min-h-96">
+        <div
+          data-slot="mascot-placeholder"
+          aria-hidden
+          className="relative mb-6 grid size-20 place-items-center rounded-2xl border border-dashed border-ring/50 bg-accent/45 text-primary"
+        >
+          <Shapes className="size-8 stroke-[1.35]" />
+        </div>
+        <h2 className="font-display text-3xl tracking-tight">{i18n._(surface.emptyTitle)}</h2>
+        <p className="mt-2 max-w-[35ch] text-sm leading-6 text-muted-foreground">
+          {i18n._(surface.emptyBody)}
+        </p>
+      </CardContent>
+    </Card>
   );
 }
