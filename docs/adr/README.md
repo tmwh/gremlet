@@ -1,6 +1,6 @@
 # Architecture decision records
 
-One short file per significant decision in the [architecture](../architecture.md): the context, the decision, the alternatives that were considered, and the consequences. All records below are **proposed** and are approved together with the architecture document. ADR-0002, ADR-0006, ADR-0009, ADR-0019, ADR-0022, ADR-0026, and ADR-0028 name the decisions the owner made on 2026-11-30 (PRD D28 to D40). ADR-0008 to ADR-0011 are revised after the M0 harness spike.
+One short file per significant decision in the [architecture](../architecture.md): the context, the decision, the alternatives that were considered, and the consequences. All records below are **proposed** and are approved together with the architecture document. ADR-0002, ADR-0006, ADR-0009, ADR-0019, ADR-0022, ADR-0026, and ADR-0028 name the decisions the owner made on 2026-11-30 (PRD D28 to D43). ADR-0008 to ADR-0011 are revised after the M0 harness spike.
 
 A new decision gets the next number. A decision that replaces an earlier one says so in both files; records are never deleted.
 

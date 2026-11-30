@@ -2,7 +2,7 @@
 
 | | |
 | - | - |
-| Status | Approved v1.1 (2026-11-30). The owner's decisions D1-D40 are in section 13.1. v1.1 adds D28-D40, taken after the architecture research, and corrects the requirements they change. |
+| Status | Approved v1.1 (2026-11-30). The owner's decisions D1-D43 are in section 13.1. v1.1 adds D28-D43, taken after the architecture research, and corrects the requirements they change. |
 | Date | 2026-11-30 |
 | Owner | tmwh |
 | Repository | tmwh/gremlet |
@@ -243,7 +243,7 @@ Priority: **P0** must ship in the MVP (milestone M1), **P1** in v1.0 (by M3), **
 | WRK-3 | Pairing by short-lived code or pre-shared enrollment token; the platform issues a per-worker credential that can be revoked. | P0 |
 | WRK-4 | Any number of workers per organization. Adding or removing a worker requires no platform restart. | P0 |
 | WRK-5 | A worker advertises capabilities: OS, architecture, CPU, memory, disk, GPU, installed toolchains, container runtime, installed harnesses and which accounts they are signed in to, and labels set by the operator. | P0 |
-| WRK-6 | Each issue gets an isolated workspace. Isolation levels: git worktree or plain folder (default on personal computers), container (default on servers and autoscaled workers), microVM (P2). | P0 worktree and container |
+| WRK-6 | Each issue gets an isolated workspace. Isolation levels: git worktree or plain folder (on personal computers), container (required on every worker that is not a personal computer: servers and autoscaled workers), microVM (P2). | P0 worktree and container |
 | WRK-7 | A worker runs many workspaces concurrently, with configurable limits on concurrency, CPU, memory, and disk. | P0 |
 | WRK-8 | The scheduler places a run on a worker by pool, labels, capability, and load. A person can pin a team or an issue to a worker. | P1 |
 | WRK-9 | Worker pools: named groups by label; projects set a default pool. | P0 |
@@ -273,9 +273,9 @@ The brain of an agent is a harness: an existing agent CLI running in the workspa
 | AGT-5 | Platform tools for every harness: the worker injects the Gremlet toolset (section 8.18) into each session, scoped to the team's permissions: issues and comments, delegation to other teams, waits and timers, asks and approvals, Drive, secrets requests, and, where granted, management of Gremlet itself. | P0 |
 | AGT-6 | Model and effort selection for the team lead and for each subagent, with an override per issue, from what the team's harness and the member's accounts offer. | P0 |
 | AGT-7 | Instructions hierarchy (instance, organization, project, repository AGENTS.md files, member, agent role) delivered through each harness's native mechanism. | P0 (project, repository, agent role), P1 (rest) |
-| AGT-8 | Sessions live on the platform: the harness's session state for every issue is synced continuously to the platform's storage, encrypted, and can be restored on any worker with the same harness. A worker restart, a lost machine, or a migration never loses a session. | P0 |
+| AGT-8 | Sessions live on the platform: the harness's session state for every issue is synced continuously to the platform's storage, encrypted, and can be restored on any worker with the same harness. A worker restart, a lost machine, or a migration never loses the issue's record or its work; where a harness cannot resume the moved session, work continues in a new session seeded from the transcript, and the interface says so (D32, as in WRK-12). | P0 |
 | AGT-9 | Usage accounting for every run: tokens, run time, and cost where the harness reports it, attributed to issue, agent, team, project, member, and organization. Subscription usage is tracked in tokens and limit windows, with an estimated price for comparison. | P0 |
-| AGT-10 | Limit awareness and routing: detect a subscription or rate limit and mark the run as waiting on it; continue on another harness or account of the same member by that member's rules (routing between subscription accounts of the same provider is off until the member turns it on for that provider, D31); fall back to an API key when the member allows it; otherwise resume when the window resets. | P0 |
+| AGT-10 | Limit awareness and routing: detect a subscription or rate limit and mark the run as waiting on it. A team runs on one harness, so routing is across the responsible member's accounts for that harness, by that member's rules (routing between subscription accounts of the same provider is off until the member turns it on for that provider, D31); then fall back to an API key when the member allows it; otherwise resume when the window resets. | P0 |
 | AGT-11 | Permission mapping: a harness's permission prompts appear as Gremlet approvals and follow the agent's permission rules (section 8.8). | P1 |
 | AGT-12 | Skills: discovered from repositories, Drive, and plugins, and synced into each harness's native skill format. | P1 |
 | AGT-13 | MCP connections managed centrally (remote with OAuth or API key, local stdio), owned by a member or the organization, and injected into harness sessions per team permissions. | P1 |
@@ -378,6 +378,7 @@ A team is one role in the company. It is what a person hires, what an issue is a
 | GOV-8 | Usage dashboard: spend and tokens by model, agent, project, member, and time. | P1 |
 | GOV-9 | Global stop: pause all agents in an organization, project, or team with one action. | P0 |
 | GOV-10 | Default autonomy: an agent acts freely inside its workspace (files, commands, commits, branches, drafts). External-facing and irreversible actions need approval (NCW-3). Stricter or looser levels can be set per team and per project. | P0 |
+| GOV-11 | Subscription logins through a client that is not the provider's official one (oh-my-pi, D28) are allowed by default. An organization admin can forbid them for the organization; such accounts then cannot be added or signed in, and existing ones are not used for new runs (D42). | P0 |
 
 ### 8.9 Git and pull requests
 
@@ -645,6 +646,9 @@ Gremlet is developed with agents from day one. Until M1 the work runs on an exis
 | D38 | Accepted for M1: on Codex CLI the brief a lead gives a subagent is not readable. The interface shows this plainly. |
 | D39 | Accepted for M1: per-subagent tool limits are enforced only in part on Codex CLI and oh-my-pi. The interface shows plainly which limits a team's harness enforces. |
 | D40 | The UI is built on shadcn/ui (https://ui.shadcn.com/): it is the component foundation of the web app and the PWA, and the desktop app reuses the web UI. The React Native apps cannot use it directly and keep the same look through shared design tokens. |
+| D41 | The M0 spike tests oh-my-pi's Anthropic and Google subscription logins on the owner's main account. The owner signs in themselves and accepts the risk that the provider restricts or bans that account; the spike never handles the credentials. |
+| D42 | Subscription logins through a client that is not the provider's official one are allowed by default, and an organization admin can forbid them for the organization (GOV-11). |
+| D43 | shadcn/ui is used on Base UI primitives, its default; Radix is the recorded alternative. The owner left this choice to the architecture. |
 
 ### 13.2 Open questions
 

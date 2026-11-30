@@ -104,7 +104,7 @@ Limits that every reader should hold in mind:
 | AGT-11, prompt timeout | All | No protocol-level timeout | The worker answers "deny" after its own timeout |
 | GOV-10, confinement to the workspace | oh-my-pi; Claude Code partly | No operating-system sandbox | Container isolation |
 | AGT-8 / WRK-12, exact portability | All | Old absolute paths in history; side stores do not travel; other OS and other account untested | Harness-native relocation plus a notice; fixed paths in containers; a seeded new session as the fallback |
-| AGT-10, continue on another harness | All | Sessions are harness-specific | Another account of the same harness; or a new session on another harness seeded from the transcript |
+| AGT-10 as first written, continue on another harness | All | Sessions are harness-specific | Another account of the same harness; or a new session on another harness seeded from the transcript |
 | AGT-4 / section 12 mitigation, "official CLI and official login" | oh-my-pi | Third-party client of every subscription login | API keys. The owner later allowed its subscription logins at the member's own risk, behind a warning and a recorded acknowledgement (PRD v1.1, D28) |
 | AGT-4 on workers without a sign-in | Claude Code, Codex CLI | A login cannot be copied: Anthropic forbids third parties handling tokens; Codex needs one machine per login file | The member signs in on each worker; API keys elsewhere |
 
