@@ -86,6 +86,10 @@ pub enum RunError {
     /// The state directory has no registration.
     #[error("this machine is not paired; run `gremlet worker pair` first")]
     NotPaired,
+    /// Another process (the desktop app or `gremlet worker run`) is running
+    /// this worker.
+    #[error("another process is already running this worker")]
+    AlreadyRunning,
     /// The state could not be read or deleted.
     #[error(transparent)]
     State(#[from] StateError),
@@ -107,6 +111,7 @@ enum Ended {
 /// A paired worker, ready to connect.
 pub struct Worker {
     dir: StateDir,
+    _lock: std::fs::File,
     state: WorkerState,
     key: SigningKey,
     api: Api,
@@ -115,13 +120,17 @@ pub struct Worker {
 }
 
 impl Worker {
-    /// Load the registration and key from `dir`.
+    /// Load the registration and key from `dir`, and take the state
+    /// directory's lock: one process runs a worker identity at a time
+    /// (section 12.5). The lock is released when the `Worker` is dropped.
     pub fn load(dir: StateDir, options: RunOptions) -> Result<Self, RunError> {
         let state = dir.load()?.ok_or(RunError::NotPaired)?;
+        let lock = dir.lock()?.ok_or(RunError::AlreadyRunning)?;
         let key = dir.load_key(state.key_store)?;
         let api = Api::new(&state.server_url)?;
         Ok(Self {
             dir,
+            _lock: lock,
             state,
             key,
             api,
@@ -412,4 +421,39 @@ async fn send(socket: &mut Socket, frame: worker_frame::Frame) -> Result<(), End
         .send(Message::Binary(bytes.into()))
         .await
         .map_err(|_| Ended::Lost { welcomed: true })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::KeyStore;
+
+    #[test]
+    fn one_process_runs_a_worker_identity_at_a_time() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = StateDir::new(home.path().join("worker"));
+        assert!(matches!(
+            Worker::load(dir.clone(), RunOptions::default()),
+            Err(RunError::NotPaired)
+        ));
+        dir.save_key(KeyStore::File, &SigningKey::from_bytes(&[1; 32]))
+            .unwrap();
+        dir.save(&WorkerState {
+            server_url: "http://127.0.0.1:9".to_owned(),
+            worker_id: "w".to_owned(),
+            organization_id: "o".to_owned(),
+            instance_id: "i".to_owned(),
+            key_store: KeyStore::File,
+            key_fingerprint: "f".to_owned(),
+        })
+        .unwrap();
+
+        let first = Worker::load(dir.clone(), RunOptions::default()).unwrap();
+        assert!(matches!(
+            Worker::load(dir.clone(), RunOptions::default()),
+            Err(RunError::AlreadyRunning)
+        ));
+        drop(first);
+        assert!(Worker::load(dir, RunOptions::default()).is_ok());
+    }
 }

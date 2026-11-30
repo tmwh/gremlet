@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 const STATE_FILE: &str = "worker.json";
 const KEY_FILE: &str = "worker.key";
+const LOCK_FILE: &str = "worker.lock";
 #[cfg(target_os = "macos")]
 const KEYCHAIN_SERVICE: &str = "dev.gremlet.worker";
 
@@ -182,6 +183,27 @@ impl StateDir {
         }
         remove_if_present(&self.path.join(STATE_FILE)).map_err(self.io(STATE_FILE))?;
         Ok(true)
+    }
+
+    /// Take the exclusive lock of this directory without waiting. None when
+    /// another process holds it. The lock lasts as long as the returned file
+    /// is open.
+    pub fn lock(&self) -> Result<Option<fs::File>, StateError> {
+        self.create_dir()?;
+        let file = fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(self.path.join(LOCK_FILE))
+            .map_err(self.io(LOCK_FILE))?;
+        match file.try_lock() {
+            Ok(()) => Ok(Some(file)),
+            Err(fs::TryLockError::WouldBlock) => Ok(None),
+            Err(fs::TryLockError::Error(source)) => Err(StateError::Io {
+                path: self.path.join(LOCK_FILE),
+                source,
+            }),
+        }
     }
 
     fn create_dir(&self) -> Result<(), StateError> {
