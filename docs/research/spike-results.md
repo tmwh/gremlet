@@ -35,9 +35,9 @@ Verdicts: **pass**, **pass with workaround** (the adapter does something the des
 | S2 resume in a new process; kill mid-turn; resume after the kill | pass | pass | pass |
 | S3 steer during a tool; interrupt; resume after interrupt | pass with workaround (W1) | pass | pass |
 | S4 roster: two subagents, own instructions and models, attributed; transcripts from files | pass | pass with workaround (W2) | pass |
-| S5 toolset shim for lead and subagent; owner configuration unchanged | pass | pass | pass with workaround (W3) |
-| S6 A→B (Mac to Linux container) | pass | pass with workaround (W4) | pass |
-| S6 B→A | pass | pass | pass |
+| S5 toolset shim for lead and subagent; owner configuration unchanged | pass with workaround (W5) | pass | pass with workaround (W3) |
+| S6 A→B (Mac to Linux container) | pass with workaround (W5) | pass with workaround (W4) | pass |
+| S6 B→A | pass with workaround (W5) | pass | pass |
 | S7 identity and limits without a turn (subscription) | pass | pass | pass |
 | S7 same adapter on an API key | blocked: no key provided | blocked: no key provided | blocked: no key provided |
 | S8 permission prompt answered: allow proceeds, deny stops | pass | pass | pass |
@@ -61,7 +61,19 @@ S7's subscription half is the row above. All three report the signed-in identity
 | W2 | Codex CLI | S4 | On a `subAgentActivity` start, reads `session_meta.agent_role` from the child's rollout file to name the subagent by its roster handle. | The stream carries `agentPath` (the lead's task name) and the child's model, not its role. The first S4 run attributed work to `hello_scout` and `hello_scribe` and failed the instruction and model checks. |
 | W3 | oh-my-pi | S5 | Writes the shim's server map to `<plugin-dir>/.mcp.json`. | The adapter first wrote `mcp.json`. omp ignored it, and the lead looked for the tool with `eval` and found nothing. |
 | W4 | Codex CLI | S6 A→B | The container gets `codex-code-mode-host` and `codex-exec-server`, and runs with `--security-opt seccomp=unconfined --security-opt systempaths=unconfined`. | Finding 4. The first two A→B runs remembered the session and called the subagent, but the shell command never ran. The first run had no helper, so code mode was unavailable. The second had the helper, but bubblewrap failed. |
-| W5 | Claude Code | S4, S5, S6 | Defines every roster agent with `background: true`. | A subagent the lead runs in the foreground (`run_in_background: false`) streams none of its messages or usage, only `task_started` and `task_notification` with a summary, and its transcript file can lag behind or be missing at that point. The first S4 runs passed because the lead happened to use the background default. A rerun after the S10 changes failed three times when the lead chose the foreground, and passed with `background: true`. |
+| W5 | Claude Code | S4, S5, S6 | Defines every roster agent with `background: true`. | A subagent the lead runs in the foreground (`run_in_background: false`) streams none of its messages or usage, only `task_started` and `task_notification` with a summary, and its transcript file can lag behind or be missing at that point. The first S4 runs passed because the lead happened to use the background default. A rerun after the S10 changes failed three times when the lead chose the foreground, and passed with `background: true`. S5 and S6 were then rerun with it and passed (below). |
+
+### Claude Code S5 and S6 after W5
+
+The first S5 and S6 runs on Claude Code passed before W5 existed. They were rerun once each on 2026-11-30 with every roster agent defined with `background: true`, the adapter's default model alias `haiku`, and the same one-prompt tasks as the first runs. S6 moved the same lead session as before (`projects/gremlet-claude-main/`) from the Mac to the container and back.
+
+| Run | Verdict | Prompts | Model requests | Input tokens | Output tokens | Cached input tokens | Reported cost (USD) | Duration |
+| - | - | - | - | - | - | - | - | - |
+| S5, machine A | pass with workaround (W5) | 1 | 6 | 74,538 | 5,340 | 603,726 | 0.22 | 11.8 s |
+| S6 A→B, machine B | pass with workaround (W5) | 1 | 4 | 95,254 | 6,148 | 687,896 | 0.27 | 9.6 s |
+| S6 B→A, machine A | pass with workaround (W5) | 1 | 4 | 101,720 | 6,791 | 791,759 | 0.30 | 7.4 s |
+
+Every check passed. In S5 the shim logged two calls, one from the lead and one from the subagent; the subagent's call was attributed to it in the stream; and 1,060 of the owner's configuration and credential-store files were unchanged by hash and modification time. In both S6 directions the lead recalled the word from the earlier turn, `g-scout` answered again, the shell edit to `note.txt` landed at the new root, no tool call used the old root, and the restored session files were only appended to. These runs are not included in the table below.
 
 ### Usage per harness
 
@@ -156,4 +168,4 @@ Machine B and ACP were not run.
 - **Unprovoked end reasons:** limit and auth end reasons (`Limit`, `AuthRequired`) and `ContextOverflow`.
 - **Codex's sandbox:** whether it confines the agent inside the relaxed container. The spike only showed that commands run.
 - **The end of the oh-my-pi adapter was rebuilt.** While S10 was being added, the end of `crates/omp/src/main.rs` was accidentally truncated before it was ever committed. It was rebuilt from the strings in the last debug binary: account list, model defaults, owner paths, the base64 decoder, and `main`. Afterwards S1, S4, S5, S10, and S11 passed on omp, with the same nine owner files compared.
-- **S5 and S6 for Claude Code after W5:** rerun on S4 only. S10.5 on Claude Code passed before `background: true` was set.
+- **S10.5 on Claude Code after W5:** it passed before `background: true` was set and was not rerun. S4, S5, and S6 were rerun with W5 and passed.
