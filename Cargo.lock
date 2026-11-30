@@ -1667,6 +1667,7 @@ name = "gremlet-desktop-host"
 version = "0.0.0"
 dependencies = [
  "gremlet-worker",
+ "security-framework",
  "serde",
  "serde_json",
  "tempfile",

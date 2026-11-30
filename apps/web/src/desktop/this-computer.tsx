@@ -14,6 +14,8 @@ import { hostBridge } from "../host-bridge";
 import { getInstanceUrl } from "../instance-config";
 import { desktop, type PairingInfo, type WorkerPhase } from "./api";
 import { InstanceForm } from "./instance-form";
+import { confirmPairing, signOutNative } from "./session";
+import { desktopSessionKey, useDesktopSession } from "./session-provider";
 
 export const phaseLabels = {
   not_paired: msg`Not paired`,
@@ -35,7 +37,21 @@ function Detail({ label, value }: { label: string; value: string }) {
   );
 }
 
-function PairingPanel({ pairing, onCancel }: { pairing: PairingInfo; onCancel: () => void }) {
+function PairingPanel({
+  pairing,
+  signedIn,
+  onConfirm,
+  confirming,
+  error,
+  onCancel,
+}: {
+  pairing: PairingInfo;
+  signedIn: boolean;
+  onConfirm: () => void;
+  confirming: boolean;
+  error: string | null;
+  onCancel: () => void;
+}) {
   const { t } = useLingui();
   return (
     <Card className="border ring-0">
@@ -47,8 +63,7 @@ function PairingPanel({ pairing, onCancel }: { pairing: PairingInfo; onCancel: (
         </CardTitle>
         <CardDescription>
           <Trans>
-            Check these details, then confirm the pairing from a signed-in session. Signing in from
-            the app is not available yet.
+            Check these details, then confirm. This computer becomes your personal worker.
           </Trans>
         </CardDescription>
       </CardHeader>
@@ -64,9 +79,19 @@ function PairingPanel({ pairing, onCancel }: { pairing: PairingInfo; onCancel: (
             confined to their workspaces. They can read and change anything you can.
           </Trans>
         </p>
-        <Button variant="outline" onClick={onCancel}>
-          <Trans>Cancel pairing</Trans>
-        </Button>
+        {error ? (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        ) : null}
+        <div className="flex gap-2">
+          <Button disabled={!signedIn || confirming} onClick={onConfirm}>
+            <Trans>Confirm pairing</Trans>
+          </Button>
+          <Button variant="outline" onClick={onCancel}>
+            <Trans>Cancel pairing</Trans>
+          </Button>
+        </div>
       </CardContent>
     </Card>
   );
@@ -85,6 +110,16 @@ export function ThisComputer() {
   const pair = useMutation({ mutationFn: desktop.startPairing, onSettled: refresh });
   const cancel = useMutation({ mutationFn: desktop.cancelPairing, onSettled: refresh });
   const view = status.data;
+  const session = useDesktopSession();
+  const organization = session.data?.organizations[0];
+  const confirm = useMutation({
+    mutationFn: async (pairing: PairingInfo) => {
+      const origin = getInstanceUrl()?.origin;
+      if (!origin || !organization) throw new Error("Sign in first.");
+      return confirmPairing(origin, organization.id, pairing.code);
+    },
+    onSettled: refresh,
+  });
 
   if (!hostBridge.isDesktop()) {
     return (
@@ -140,7 +175,41 @@ export function ThisComputer() {
         </CardContent>
       </Card>
       {view?.pairing ? (
-        <PairingPanel pairing={view.pairing} onCancel={() => cancel.mutate()} />
+        <PairingPanel
+          pairing={view.pairing}
+          signedIn={organization !== undefined}
+          confirming={confirm.isPending}
+          error={confirm.error ? confirm.error.message : null}
+          onConfirm={() => confirm.mutate(view.pairing as PairingInfo)}
+          onCancel={() => cancel.mutate()}
+        />
+      ) : null}
+      {session.data ? (
+        <Card className="border ring-0">
+          <CardHeader>
+            <CardTitle>
+              <h2>
+                <Trans>Account</Trans>
+              </h2>
+            </CardTitle>
+            <CardDescription>
+              <Trans>Signed in as {session.data.user.email}.</Trans>
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button
+              variant="outline"
+              onClick={async () => {
+                const origin = getInstanceUrl()?.origin;
+                if (origin) await signOutNative(origin);
+                await queryClient.invalidateQueries({ queryKey: desktopSessionKey(origin) });
+                window.location.hash = "#/desktop/sign-in";
+              }}
+            >
+              <Trans>Sign out</Trans>
+            </Button>
+          </CardContent>
+        </Card>
       ) : null}
       <InstanceSettings current={getInstanceUrl()?.origin} />
     </div>

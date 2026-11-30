@@ -5,6 +5,9 @@ fn main() {
         "worker_status",
         "start_pairing",
         "cancel_pairing",
+        "api_token",
+        "store_api_token",
+        "clear_api_token",
     ];
     tauri_build::try_build(
         tauri_build::Attributes::new()

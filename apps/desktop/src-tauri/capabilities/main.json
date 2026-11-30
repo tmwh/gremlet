@@ -8,6 +8,9 @@
     "allow-set-instance-url",
     "allow-worker-status",
     "allow-start-pairing",
-    "allow-cancel-pairing"
+    "allow-cancel-pairing",
+    "allow-api-token",
+    "allow-store-api-token",
+    "allow-clear-api-token"
   ]
 }

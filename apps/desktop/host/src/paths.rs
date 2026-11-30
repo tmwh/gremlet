@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use gremlet_worker::{KeyStore, StateDir};
 use url::Url;
 
-use crate::HostError;
+use crate::{HostError, TokenStore};
 
 /// When set, every file the app writes lives under this directory and the
 /// worker's key is a file there. For tests and for trying the app out without
@@ -18,6 +18,7 @@ pub struct Paths {
     state_dir: PathBuf,
     settings_file: PathBuf,
     key_store: KeyStore,
+    token_store: TokenStore,
 }
 
 impl Paths {
@@ -28,14 +29,19 @@ impl Paths {
             return Ok(Self::isolated(PathBuf::from(home)));
         }
         let state_dir = StateDir::default_path().ok_or(HostError::NoHome)?;
-        let settings_file = state_dir
-            .parent()
-            .ok_or(HostError::NoHome)?
-            .join("desktop.json");
+        let config_dir = state_dir.parent().ok_or(HostError::NoHome)?;
+        let settings_file = config_dir.join("desktop.json");
+        #[cfg(target_os = "macos")]
+        let token_store = TokenStore::Keychain {
+            service: "dev.gremlet.desktop".to_owned(),
+        };
+        #[cfg(not(target_os = "macos"))]
+        let token_store = TokenStore::File(config_dir.join("tokens.json"));
         Ok(Self {
             state_dir,
             settings_file,
             key_store: KeyStore::platform_default(),
+            token_store,
         })
     }
 
@@ -46,6 +52,7 @@ impl Paths {
             state_dir: home.join("worker"),
             settings_file: home.join("desktop.json"),
             key_store: KeyStore::File,
+            token_store: TokenStore::File(home.join("tokens.json")),
         }
     }
 
@@ -59,6 +66,10 @@ impl Paths {
 
     pub(crate) fn key_store(&self) -> KeyStore {
         self.key_store
+    }
+
+    pub(crate) fn token_store(&self) -> &TokenStore {
+        &self.token_store
     }
 }
 

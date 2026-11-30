@@ -15,7 +15,8 @@ use tauri::{
 };
 
 pub use commands::{
-    cancel_pairing, get_instance_url, set_instance_url, start_pairing, worker_status,
+    api_token, cancel_pairing, clear_api_token, get_instance_url, set_instance_url, start_pairing,
+    store_api_token, worker_status,
 };
 
 fn context<R: tauri::Runtime>() -> tauri::Context<R> {
@@ -64,7 +65,29 @@ fn quit(app: &AppHandle) {
     });
 }
 
+/// Leave the same way Quit does when the process is asked to stop.
+#[cfg(unix)]
+fn quit_on_signals(app: &AppHandle) {
+    use tokio::signal::unix::{SignalKind, signal};
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let (Ok(mut term), Ok(mut int)) = (
+            signal(SignalKind::terminate()),
+            signal(SignalKind::interrupt()),
+        ) else {
+            return;
+        };
+        tokio::select! {
+            _ = term.recv() => {}
+            _ = int.recv() => {}
+        }
+        quit(&app);
+    });
+}
+
 fn setup(app: &mut App, host: &Arc<DesktopHost>) -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(unix)]
+    quit_on_signals(app.handle());
     host.start_worker();
     tray::build(app.handle(), host)?;
     show_window(app.handle())?;
@@ -90,6 +113,9 @@ pub fn run() {
             worker_status,
             start_pairing,
             cancel_pairing,
+            api_token,
+            store_api_token,
+            clear_api_token,
         ])
         .setup({
             let host = Arc::clone(&host);

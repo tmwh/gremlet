@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createHashHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { DesktopSessionProvider } from "./desktop/session-provider";
 import { hostBridge } from "./host-bridge";
 import { syncDesktopInstanceUrl } from "./instance-config";
 import { messages } from "./locales/en/messages.po";
@@ -37,7 +38,9 @@ const mount = () =>
       <I18nProvider i18n={i18n}>
         <ThemeProvider>
           <QueryClientProvider client={queryClient}>
-            <RouterProvider router={router} />
+            <DesktopSessionProvider>
+              <RouterProvider router={router} />
+            </DesktopSessionProvider>
           </QueryClientProvider>
         </ThemeProvider>
       </I18nProvider>

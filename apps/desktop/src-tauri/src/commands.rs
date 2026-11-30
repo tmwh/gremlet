@@ -37,6 +37,26 @@ pub async fn start_pairing(host: Host<'_>) -> Result<PairingInfo, String> {
         .map_err(|error| error.to_string())
 }
 
+/// The bearer token of the saved instance, or none when signed out. The web
+/// app keeps it in memory only; it is never written to the webview's storage.
+#[tauri::command]
+pub fn api_token(host: Host<'_>) -> Result<Option<String>, String> {
+    host.api_token().map_err(|error| error.to_string())
+}
+
+/// Keep the token that signing in as a `native` client returned.
+#[tauri::command]
+pub fn store_api_token(host: Host<'_>, token: String) -> Result<(), String> {
+    host.store_api_token(&token)
+        .map_err(|error| error.to_string())
+}
+
+/// Forget the token (signing out).
+#[tauri::command]
+pub fn clear_api_token(host: Host<'_>) -> Result<(), String> {
+    host.clear_api_token().map_err(|error| error.to_string())
+}
+
 /// Give up on a pairing that is waiting for confirmation.
 #[tauri::command]
 pub fn cancel_pairing(host: Host<'_>) {

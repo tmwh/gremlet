@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-store-api-token"
+description = "Enables the store_api_token command without any pre-configured scope."
+commands.allow = ["store_api_token"]
+
+[[permission]]
+identifier = "deny-store-api-token"
+description = "Denies the store_api_token command without any pre-configured scope."
+commands.deny = ["store_api_token"]

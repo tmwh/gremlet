@@ -2,18 +2,19 @@ import { Toaster } from "@gremlet/ui/components/sonner";
 import { TooltipProvider } from "@gremlet/ui/components/tooltip";
 import { Trans } from "@lingui/react/macro";
 import { createRootRoute, Link, Outlet, redirect } from "@tanstack/react-router";
+import { loadSession } from "../desktop/session";
 import { hostBridge } from "../host-bridge";
 import { getInstanceUrl } from "../instance-config";
 import { WebAuthProvider } from "../web-auth";
 
 export const Route = createRootRoute({
-  beforeLoad: ({ location }) => {
-    if (
-      hostBridge.isDesktop() &&
-      getInstanceUrl() === null &&
-      location.pathname !== "/desktop/instance"
-    ) {
-      throw redirect({ to: "/desktop/instance" });
+  beforeLoad: async ({ location }) => {
+    if (!hostBridge.isDesktop() || location.pathname === "/desktop/instance") return;
+    const instance = getInstanceUrl();
+    if (instance === null) throw redirect({ to: "/desktop/instance" });
+    if (location.pathname === "/desktop/sign-in") return;
+    if ((await loadSession(instance.origin).catch(() => null)) === null) {
+      throw redirect({ to: "/desktop/sign-in" });
     }
   },
   component: Root,

@@ -25,6 +25,7 @@ import { Route as WorkspaceThisComputerRouteImport } from "./routes/_workspace.t
 import { Route as WorkspaceUsageRouteImport } from "./routes/_workspace.usage";
 import { Route as WorkspaceWorkersRouteImport } from "./routes/_workspace.workers";
 import { Route as DesktopInstanceRouteImport } from "./routes/desktop.instance";
+import { Route as DesktopSignInRouteImport } from "./routes/desktop.sign-in";
 
 const IndexRoute = IndexRouteImport.update({
   id: "/",
@@ -95,6 +96,11 @@ const DesktopInstanceRoute = DesktopInstanceRouteImport.update({
   path: "/desktop/instance",
   getParentRoute: () => rootRouteImport,
 } as any);
+const DesktopSignInRoute = DesktopSignInRouteImport.update({
+  id: "/desktop/sign-in",
+  path: "/desktop/sign-in",
+  getParentRoute: () => rootRouteImport,
+} as any);
 
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute;
@@ -110,6 +116,7 @@ export interface FileRoutesByFullPath {
   "/usage": typeof WorkspaceUsageRoute;
   "/workers": typeof WorkspaceWorkersRoute;
   "/desktop/instance": typeof DesktopInstanceRoute;
+  "/desktop/sign-in": typeof DesktopSignInRoute;
 }
 export interface FileRoutesByTo {
   "/": typeof IndexRoute;
@@ -125,6 +132,7 @@ export interface FileRoutesByTo {
   "/usage": typeof WorkspaceUsageRoute;
   "/workers": typeof WorkspaceWorkersRoute;
   "/desktop/instance": typeof DesktopInstanceRoute;
+  "/desktop/sign-in": typeof DesktopSignInRoute;
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
@@ -142,6 +150,7 @@ export interface FileRoutesById {
   "/_workspace/usage": typeof WorkspaceUsageRoute;
   "/_workspace/workers": typeof WorkspaceWorkersRoute;
   "/desktop/instance": typeof DesktopInstanceRoute;
+  "/desktop/sign-in": typeof DesktopSignInRoute;
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
@@ -158,7 +167,8 @@ export interface FileRouteTypes {
     | "/this-computer"
     | "/usage"
     | "/workers"
-    | "/desktop/instance";
+    | "/desktop/instance"
+    | "/desktop/sign-in";
   fileRoutesByTo: FileRoutesByTo;
   to:
     | "/"
@@ -173,7 +183,8 @@ export interface FileRouteTypes {
     | "/this-computer"
     | "/usage"
     | "/workers"
-    | "/desktop/instance";
+    | "/desktop/instance"
+    | "/desktop/sign-in";
   id:
     | "__root__"
     | "/"
@@ -189,7 +200,8 @@ export interface FileRouteTypes {
     | "/_workspace/this-computer"
     | "/_workspace/usage"
     | "/_workspace/workers"
-    | "/desktop/instance";
+    | "/desktop/instance"
+    | "/desktop/sign-in";
   fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
@@ -198,6 +210,7 @@ export interface RootRouteChildren {
   SetupRoute: typeof SetupRoute;
   SignInRoute: typeof SignInRoute;
   DesktopInstanceRoute: typeof DesktopInstanceRoute;
+  DesktopSignInRoute: typeof DesktopSignInRoute;
 }
 
 declare module "@tanstack/react-router" {
@@ -300,6 +313,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof DesktopInstanceRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/desktop/sign-in": {
+      id: "/desktop/sign-in";
+      path: "/desktop/sign-in";
+      fullPath: "/desktop/sign-in";
+      preLoaderRoute: typeof DesktopSignInRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
   }
 }
 
@@ -337,6 +357,7 @@ const rootRouteChildren: RootRouteChildren = {
   SetupRoute: SetupRoute,
   SignInRoute: SignInRoute,
   DesktopInstanceRoute: DesktopInstanceRoute,
+  DesktopSignInRoute: DesktopSignInRoute,
 };
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

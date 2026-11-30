@@ -34,8 +34,9 @@ impl WorkerPhase {
     }
 }
 
-/// What the window shows while a pairing waits for confirmation. The code
-/// stays on the Rust side: a signed-in session confirms by `pairing_id`.
+/// What the window shows while a pairing waits for confirmation. The signed-in
+/// app confirms it with `code`, which the member never types: the platform's
+/// confirm operation takes the code, not the pairing id.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct PairingInfo {
     /// The platform's id for the pairing.
@@ -46,8 +47,7 @@ pub struct PairingInfo {
     pub key_fingerprint: String,
     /// Seconds since the Unix epoch when the pairing stops being accepted.
     pub expires_at: u64,
-    /// The code, for a test or a person that confirms by code.
-    #[serde(skip)]
+    /// The pairing code shown by this computer.
     pub code: String,
 }
 

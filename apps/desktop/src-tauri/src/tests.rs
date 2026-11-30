@@ -47,6 +47,9 @@ fn app(home: &std::path::Path) -> tauri::App<tauri::test::MockRuntime> {
             worker_status,
             start_pairing,
             cancel_pairing,
+            api_token,
+            store_api_token,
+            clear_api_token,
         ])
         .build(context())
         .expect("app")
@@ -91,6 +94,50 @@ fn commands_save_the_instance_and_report_the_worker() {
 
     assert_eq!(call(&window, "cancel_pairing", json!({})), Ok(Value::Null));
     assert!(call(&window, "not_a_command", json!({})).is_err());
+}
+
+#[test]
+fn the_token_commands_keep_a_token_per_instance_outside_the_webview() {
+    let home = tempfile::tempdir().expect("tempdir");
+    let app = app(home.path());
+    let window = WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .expect("window");
+
+    assert_eq!(call(&window, "api_token", json!({})), Ok(Value::Null));
+    assert!(call(&window, "store_api_token", json!({ "token": "t" })).is_err());
+
+    call(
+        &window,
+        "set_instance_url",
+        json!({ "url": "https://a.example" }),
+    )
+    .expect("set");
+    call(&window, "store_api_token", json!({ "token": "token-a" })).expect("store");
+    assert_eq!(call(&window, "api_token", json!({})), Ok(json!("token-a")));
+
+    call(
+        &window,
+        "set_instance_url",
+        json!({ "url": "https://b.example" }),
+    )
+    .expect("set");
+    assert_eq!(call(&window, "api_token", json!({})), Ok(Value::Null));
+    call(
+        &window,
+        "set_instance_url",
+        json!({ "url": "https://a.example" }),
+    )
+    .expect("set");
+    assert_eq!(call(&window, "api_token", json!({})), Ok(json!("token-a")));
+
+    call(&window, "clear_api_token", json!({})).expect("clear");
+    assert_eq!(call(&window, "api_token", json!({})), Ok(Value::Null));
+    let settings = std::fs::read_to_string(home.path().join("desktop.json")).expect("settings");
+    assert!(
+        !settings.contains("token-a"),
+        "the token is not in the settings file"
+    );
 }
 
 #[test]
@@ -148,7 +195,10 @@ fn the_capability_is_scoped_to_the_main_window_and_the_allowlist() {
             "allow-set-instance-url",
             "allow-worker-status",
             "allow-start-pairing",
-            "allow-cancel-pairing"
+            "allow-cancel-pairing",
+            "allow-api-token",
+            "allow-store-api-token",
+            "allow-clear-api-token"
         ])
     );
 }

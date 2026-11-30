@@ -8,8 +8,10 @@
 
 mod host;
 mod paths;
+mod tokens;
 mod view;
 
 pub use host::{DesktopHost, HostError};
 pub use paths::{HOME_ENV, Paths, normalize_instance_url};
+pub use tokens::TokenStore;
 pub use view::{PairingInfo, WorkerPhase, WorkerView};

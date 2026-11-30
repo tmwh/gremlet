@@ -31,6 +31,9 @@ pub enum HostError {
     /// The settings file could not be read or written.
     #[error("cannot use the settings file: {0}")]
     Settings(String),
+    /// The bearer token could not be read or saved.
+    #[error("cannot use the token store: {0}")]
+    Tokens(String),
     /// The worker's runtime could not start.
     #[error("cannot start the worker's runtime: {0}")]
     Runtime(String),
@@ -133,6 +136,28 @@ impl DesktopHost {
         .map_err(io)?;
         std::fs::rename(&temporary, path).map_err(io)?;
         Ok(origin)
+    }
+
+    /// The bearer token for the saved instance, if the member is signed in.
+    pub fn api_token(&self) -> Result<Option<String>, HostError> {
+        let Some(origin) = self.instance_url()? else {
+            return Ok(None);
+        };
+        self.paths.token_store().get(&origin)
+    }
+
+    /// Keep the bearer token that signing in to the saved instance returned.
+    pub fn store_api_token(&self, token: &str) -> Result<(), HostError> {
+        let origin = self.instance_url()?.ok_or(HostError::NoInstance)?;
+        self.paths.token_store().set(&origin, token)
+    }
+
+    /// Forget the bearer token of the saved instance (signing out).
+    pub fn clear_api_token(&self) -> Result<(), HostError> {
+        let Some(origin) = self.instance_url()? else {
+            return Ok(());
+        };
+        self.paths.token_store().clear(&origin)
     }
 
     /// Run the worker if this computer is paired and nobody else runs it.

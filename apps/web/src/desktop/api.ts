@@ -11,6 +11,7 @@ export type WorkerPhase =
 
 export interface PairingInfo {
   pairing_id: string;
+  code: string;
   hostname: string;
   key_fingerprint: string;
   expires_at: number;
@@ -30,6 +31,11 @@ export const desktop = {
   workerStatus: () => hostBridge.invoke<WorkerView>("worker_status"),
   startPairing: () => hostBridge.invoke<PairingInfo>("start_pairing"),
   cancelPairing: () => hostBridge.invoke<null>("cancel_pairing"),
+  async apiToken(): Promise<string | null> {
+    return (await hostBridge.invoke<string | null>("api_token")) ?? null;
+  },
+  storeApiToken: (token: string) => hostBridge.invoke<null>("store_api_token", { token }),
+  clearApiToken: () => hostBridge.invoke<null>("clear_api_token"),
   async saveInstanceUrl(url: string): Promise<string> {
     const origin = await hostBridge.invoke<string>("set_instance_url", { url });
     if (origin === undefined) throw new Error("The instance can only be set in the desktop app.");
