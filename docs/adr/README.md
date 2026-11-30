@@ -1,6 +1,6 @@
 # Architecture decision records
 
-One short file per significant decision in the [architecture](../architecture.md): the context, the decision, the alternatives that were considered, and the consequences. All records below are **proposed** and are approved together with the architecture document. ADR-0002, ADR-0006, ADR-0009, ADR-0019, ADR-0022, ADR-0026, and ADR-0028 name the decisions the owner made on 2026-11-30 (PRD D28 to D43). ADR-0029 to ADR-0031 implement the context model of PRD D44 to D51. ADR-0008 to ADR-0011 are revised after the M0 harness spike.
+One short file per significant decision in the [architecture](../architecture.md): the context, the decision, the alternatives that were considered, and the consequences. All records below are **proposed** and are approved together with the architecture document. ADR-0002, ADR-0006, ADR-0009, ADR-0019, ADR-0022, ADR-0026, and ADR-0028 name the decisions the owner made on 2026-11-30 (PRD D28 to D43). ADR-0029 to ADR-0031 implement the context model of PRD D44 to D51, and ADR-0032 the worker's two variants of D54. ADR-0008 to ADR-0011 are revised after the M0 harness spike.
 
 A new decision gets the next number. A decision that replaces an earlier one says so in both files; records are never deleted.
 
@@ -37,6 +37,7 @@ A new decision gets the next number. A decision that replaces an earlier one say
 | [0029](0029-context-compiled-from-addressed-rules.md) | Context is compiled per run from addressed rules |
 | [0030](0030-native-instruction-files-and-workspaces.md) | Repository instruction files are an engineering-addressed rule; other teams get no checkout |
 | [0031](0031-memory-by-index-no-subagent-memory.md) | Memory is organization, project, and team rules, read by index; no subagent memory |
+| [0032](0032-desktop-app-and-cli.md) | The worker ships as a Tauri desktop app and as a CLI, both complete clients running the same worker library |
 
 ## Template
 

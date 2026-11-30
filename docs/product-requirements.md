@@ -2,7 +2,7 @@
 
 | | |
 | - | - |
-| Status | Approved v1.2 (2026-11-30). The owner's decisions D1-D53 are in section 13.1. v1.2 adds D44-D53: the context model (rules, skills, and memory addressed by owner, addressee, and load mode; section 8.19), harnesses that speak the Agent Client Protocol, and Railway as a deployment target, and corrects the requirements they change. v1.1 added D28-D43, taken after the architecture research. |
+| Status | Approved v1.2 (2026-11-30). The owner's decisions D1-D54 are in section 13.1. v1.2 adds D44-D54: the context model (rules, skills, and memory addressed by owner, addressee, and load mode; section 8.19), harnesses that speak the Agent Client Protocol, Railway as a deployment target, and the worker in two complete variants, a desktop app and a CLI, and corrects the requirements they change. v1.1 added D28-D43, taken after the architecture research. |
 | Date | 2026-11-30 |
 | Owner | tmwh |
 | Repository | tmwh/gremlet |
@@ -10,7 +10,7 @@
 
 ## 1. Summary
 
-Gremlet is an open-source, self-hosted platform for running a company of AI agents. One person or one team installs the **platform** once, connects **any number of workers** to it, and then hires, directs, and supervises teams of agents from a **single interface** on the web, desktop, and mobile. The agents do any knowledge work a capable agent can do on a computer: software engineering, content, research, and operations.
+Gremlet is an open-source, self-hosted platform for running a company of AI agents. One person or one team installs the **platform** once, connects **any number of workers** to it, and then hires, directs, and supervises teams of agents from a **single interface** on the web, desktop, and mobile. The worker comes in two variants, and each is a complete client as well: a **desktop app** (Tauri) that is the whole web interface with a worker inside, and a **CLI** that is the worker daemon and a client for every operation. The agents do any knowledge work a capable agent can do on a computer: software engineering, content, research, and operations.
 
 Gremlet does not build its own agent. The brain of every agent is an existing agent CLI (Claude Code, oh-my-pi, Codex CLI, any agent that speaks the Agent Client Protocol, and others) that runs on a worker under the operator's own subscription or API key. Gremlet is everything around that brain: the machines, the workspaces, the tasks, the org chart, the budgets, the approvals, the memory, and the interface.
 
@@ -141,8 +141,8 @@ flowchart LR
 ```
 
 - **Platform.** The control plane: API, realtime gateway, orchestrator (runs, triggers, scheduling), persistent state, integrations, and the web app. Installed once.
-- **Worker.** A lightweight daemon installed on any machine. It connects outbound to the platform, advertises its capabilities, and runs agent CLIs in isolated workspaces. The agent loop itself runs inside the CLI on the worker; the worker streams every event to the platform, which holds the durable record. Installed any number of times.
-- **Clients.** Web, desktop, mobile, CLI, and third-party API consumers. All use the same public API.
+- **Worker.** A lightweight program installed on any machine. It connects outbound to the platform, advertises its capabilities, and runs agent CLIs in isolated workspaces. The agent loop itself runs inside the CLI on the worker; the worker streams every event to the platform, which holds the durable record. Installed any number of times, in one of two variants that run the same worker code: the **desktop app**, for a person's own computer, and the **CLI** (`gremlet`), for servers and for anyone who prefers a terminal (D54).
+- **Clients.** Web, desktop, mobile, CLI, and third-party API consumers. All use the same public API. The desktop app and the CLI are complete clients: anything the web app does, each of them can do.
 
 The detailed architecture (the worker protocol, the adapter contract, session durability, storage choices) belongs in a separate architecture document that follows this one.
 
@@ -243,7 +243,7 @@ Priority: **P0** must ship in the MVP (milestone M1), **P1** in v1.0 (by M3), **
 
 | ID | Requirement | Pri |
 | - | - | - |
-| WRK-1 | The worker is a single binary for Linux (x64, arm64), macOS (Apple Silicon, Intel), and Windows (x64, arm64), installed by one command. | P0 (Linux, macOS), P1 (Windows) |
+| WRK-1 | The worker ships in two variants that run the same worker code (D54): the CLI, a single binary for Linux (x64, arm64), macOS (Apple Silicon, Intel), and Windows (x64, arm64) installed by one command (CMD-1); and the desktop app, which embeds the worker (DSK-2). | P0 (CLI on Linux and macOS, desktop app on macOS), P1 (Windows; desktop app on Linux) |
 | WRK-2 | Workers connect outbound to the platform: one long-lived TLS connection for all messages, plus additional outbound HTTPS requests to the same address for bulk data (D35). No inbound ports, works behind NAT. | P0 |
 | WRK-3 | Pairing by short-lived code or pre-shared enrollment token; the platform issues a per-worker credential that can be revoked. | P0 |
 | WRK-4 | Any number of workers per organization. Adding or removing a worker requires no platform restart. | P0 |
@@ -262,7 +262,7 @@ Priority: **P0** must ship in the MVP (milestone M1), **P1** in v1.0 (by M3), **
 | WRK-17 | Live terminal: a person can open an interactive terminal into a workspace from any client. The terminal restricted to a harness's sign-in command (AGT-4) ships earlier, in M1 (D36). | P1 |
 | WRK-18 | Autoscaling: the platform creates and destroys workers on demand through pluggable providers (Docker host, Kubernetes, cloud VMs), with minimum, maximum, and idle-timeout settings per pool. Autoscaled workers use API-key accounts only: nobody can sign in to a subscription on a worker that is created on demand (D30). | P1 |
 | WRK-19 | Worker self-update, version skew tolerance of one minor version, and a doctor command. | P1 |
-| WRK-20 | Personal workers: a member's own computer, usable only by that member unless shared; can work in the member's existing checkout. | P1 |
+| WRK-20 | Personal workers: a member's own computer, paired from the desktop app or with the CLI, usable only by that member unless shared; can work in the member's existing checkout. | P0 (a personal worker through the desktop app or the CLI), P1 (sharing, the member's existing checkout) |
 | WRK-21 | Mobile device farm integration (iOS simulators, Android emulators) for agents that build mobile apps. | P2 |
 
 ### 8.3 Agent runtime and harnesses
@@ -438,6 +438,8 @@ The app and the PWA are the only channels for directing agents through v1.0 (dec
 
 ### 8.13 Clients
 
+The web app, the desktop app, and the CLI are each a complete client: every operation the platform offers is reachable from all three (CLI-0, D54). The desktop app and the CLI are also the two variants of the worker (WRK-1), so the program a person installs to lend their computer to their teams is the same one they direct those teams from.
+
 **Common to all clients**
 
 | ID | Requirement | Pri |
@@ -471,21 +473,21 @@ Mobile ships in two phases. Phase 1 is the installable PWA with web push (WEB-4)
 | MOB-7 | Offline cache of recent issues and queued outgoing comments. | P2 |
 | MOB-8 | Widgets and live activities for active runs. | P2 |
 
-**Desktop app (macOS, Windows, Linux)**
+**Desktop app (macOS, Windows, Linux): the web interface with a worker inside**
 
 | ID | Requirement | Pri |
 | - | - | - |
-| DSK-1 | The web interface in a native shell (Tauri) with system notifications, tray, and deep links. | P1 |
-| DSK-2 | Embedded worker: the app pairs the computer as a personal worker and can run agents in local folders, including the current checkout. | P1 |
+| DSK-1 | The whole web interface in a native shell (Tauri), connected to any instance by its URL, with system notifications, a tray, and deep links. Everything the web app does, the desktop app does. | P0 (macOS, unsigned development build), P1 (signed builds; Windows, Linux) |
+| DSK-2 | Embedded worker: the app pairs the computer as the member's personal worker from inside the app and runs agents in local folders, including the current checkout. The worker keeps running in the tray when the window is closed. | P0 (macOS), P1 (Windows, Linux; the current checkout) |
 | DSK-3 | Auto-update with signed builds. | P1 |
 
-**CLI**
+**CLI: the worker daemon and a complete client**
 
 | ID | Requirement | Pri |
 | - | - | - |
-| CMD-1 | One Rust binary with two roles: worker daemon and client. | P0 worker, P1 client |
-| CMD-2 | Client commands: log in, create an issue, follow a run, comment, list issues / teams / workers. | P1 |
-| CMD-3 | Terminal UI for following and steering a run. | P2 |
+| CMD-1 | One Rust binary, `gremlet`, with two roles: worker daemon and client. | P0 |
+| CMD-2 | Client commands for every operation, generated from the same operation registry as the API and the toolset (one command per operation), plus signing in to an instance, and following and steering a run in the terminal. | P0 |
+| CMD-3 | Terminal UI for following and steering runs. | P1 |
 
 ### 8.14 Public API
 
@@ -544,7 +546,7 @@ Gremlet is managed the way it is used: by asking. Everything a person can do in 
 | MCP-5 | Guardrails: tools that hire, spend, delete, or change permissions follow the approval gates of section 8.8. A team can never raise its own permissions or budget. | P0 |
 | MCP-6 | The toolset is generated from the same schema as the public API, so they never drift, and it is versioned with it. | P1 |
 | MCP-7 | Setup by conversation: a new instance can be brought to a working company by asking, for example "add a project for this repository, hire a management team and a development team, give them 20 hours a week". | P1 |
-| MCP-8 | The CLI mirrors the toolset. | P1 |
+| MCP-8 | The CLI mirrors the toolset (CMD-2). | P0 |
 
 ### 8.19 Context: rules, skills, and memory
 
@@ -577,9 +579,9 @@ The owner chose to ship both halves of the product together, accepting a later M
 | Milestone | Theme | Exit criteria |
 | - | - | - |
 | **M0. Foundations** | Decisions and skeleton | Architecture document and ADRs approved; Rust workspace and TypeScript clients in one monorepo; CI and release pipeline; design system; OpenAPI skeleton; adapter contract defined. A spike proves the three riskiest things on Claude Code, Codex CLI, and oh-my-pi: driving and resuming a session, giving it a subagent roster and the Gremlet toolset, and restoring a session on another machine. |
-| **M1. MVP: Gremlet builds Gremlet** | One slice through everything | The demo scenario is fixed: teams of agents develop Gremlet itself, directed by several people. They install the platform with one command and pair laptops (worktree) and a server (containers). Each person signs in their own accounts on each worker their teams use and acknowledges the provider's terms; on the oh-my-pi team a subscription login is at the member's own risk, behind the warning and acknowledgement of D28. They hire a management team on Claude Code, a development team on oh-my-pi, and a second development team on Codex CLI from templates, edit the rosters, and give the management team issues in the Gremlet repository and in a non-code project. Each team gets the context addressed to it: the development teams work in checkouts and read the repository's instruction files; the management team works through the tracker without a checkout, never receives those files, and reads code on demand; each team keeps its own memory, and people can read and correct it and see any team's or subagent's effective context. The teams work through the issue tracker: the management team breaks work down and creates issues for the development team, whose lead runs them with its subagents and submits deliverables: GitHub pull requests, documents as code, documents in Drive. People chat directly with either team, watch runs live, steer them mid-run, comment, approve, and pause from the web app and from the PWA on the phone with push. A project is added and a team is hired through the Gremlet toolset from an external MCP client. A team is moved from a laptop to the server, once its members have signed in on the server, and continues its open issues with their sessions, or, where a harness cannot resume a moved session, in a new session seeded from the transcript that the interface marks as such (D30, D32). A limit on one account moves work to another account by the member's rules or waits (D31). Budgets stop a runaway team. Everything keeps running with no client connected. All P0 requirements. |
+| **M1. MVP: Gremlet builds Gremlet** | One slice through everything | The demo scenario is fixed: teams of agents develop Gremlet itself, directed by several people. They install the platform with one command and pair laptops (worktree) through the desktop app on macOS or the CLI, and a server (containers) with the CLI. Each person signs in their own accounts on each worker their teams use and acknowledges the provider's terms; on the oh-my-pi team a subscription login is at the member's own risk, behind the warning and acknowledgement of D28. They hire a management team on Claude Code, a development team on oh-my-pi, and a second development team on Codex CLI from templates, edit the rosters, and give the management team issues in the Gremlet repository and in a non-code project. Each team gets the context addressed to it: the development teams work in checkouts and read the repository's instruction files; the management team works through the tracker without a checkout, never receives those files, and reads code on demand; each team keeps its own memory, and people can read and correct it and see any team's or subagent's effective context. The teams work through the issue tracker: the management team breaks work down and creates issues for the development team, whose lead runs them with its subagents and submits deliverables: GitHub pull requests, documents as code, documents in Drive. People chat directly with either team, watch runs live, steer them mid-run, comment, approve, and pause from the web app and from the PWA on the phone with push. A project is added and a team is hired through the Gremlet toolset from an external MCP client. A team is moved from a laptop to the server, once its members have signed in on the server, and continues its open issues with their sessions, or, where a harness cannot resume a moved session, in a new session seeded from the transcript that the interface marks as such (D30, D32). A limit on one account moves work to another account by the member's rules or waits (D31). Budgets stop a runaway team. Everything keeps running with no client connected. All P0 requirements. |
 | **M2. Orchestration depth** | More autonomy, more capacity | More adapters; team groups; subagent activity in the live view; the full toolset; the org chart; team Drive and digest; CI, review, and merge triggers; routines; skills, rule locks, rules triggered by file paths, and organization and project memory; the generic ACP adapter; MCP connections and permission mapping; goals; hiring flow and templates; role templates; scheduler and autoscaling providers; workspace checkpoints and moving threads; more harness adapters; browser automation; digest. |
-| **M3. v1.0: native clients and operations** | Stores, desktop, production | React Native apps in the stores, desktop app, several organizations per instance, usage dashboard, audit log, Helm chart, backup and restore, adapter SDK, Google Docs and Notion connections, documentation site. All P1 requirements. |
+| **M3. v1.0: native clients and operations** | Stores, desktop, production | React Native apps in the stores, signed and auto-updating desktop builds for macOS, Windows, and Linux, the terminal UI, several organizations per instance, usage dashboard, audit log, Helm chart, backup and restore, adapter SDK, Google Docs and Notion connections, documentation site. All P1 requirements. |
 | **M4. Scale, ecosystem, hosting** | Enterprise and service | SSO, review agent, chat and tracker integrations, plugin index, more git hosts, microVM isolation, built-in agent loop, and what a hosted Gremlet service needs (metering, tenant limits). P2 requirements by demand. |
 
 Gremlet is developed with agents from day one. Until M1 the work runs on an existing agent platform; from M1 on, Gremlet's own development moves onto Gremlet, and each later milestone is built there.
@@ -689,6 +691,7 @@ Gremlet is developed with agents from day one. Until M1 the work runs on an exis
 | D51 | An effective-context view shows, for any team and any subagent, the compiled context with the source and selector of every rule, and which rules did not match and why. |
 | D52 | Besides oh-my-pi, Codex CLI, and Claude Code, Gremlet supports any harness that speaks the Agent Client Protocol (ACP) through a generic adapter, with the capabilities ACP gives. |
 | D53 | Railway is a supported deployment target for the platform: the repository has a Dockerfile in its root, and the platform runs on a container host that provides the port and the database address (INS-12). |
+| D54 | The worker's client must be as good as Capy's client: it repeats the whole functionality of the web. The worker ships in two variants: a GUI on Tauri (the desktop app) and a CLI. |
 
 ### 13.2 Open questions
 
@@ -700,6 +703,7 @@ Defaults chosen by the author that the owner has not explicitly confirmed, and c
 - A team can never raise its own permissions or budget (MCP-5).
 - An issue can be assigned to a member as well as to a team (ISS-1).
 - External-facing and irreversible actions need approval by default (NCW-3).
+- Priorities for the two worker variants (D54): the desktop app with its embedded worker is P0 on macOS for M1 as an unsigned development build; signing, auto-update, Windows, and Linux are P1 (DSK-1 to DSK-3). The CLI's client commands are P0, because they are generated from the operation registry, one command per operation, and include following and steering a run in the terminal (CMD-2, MCP-8). The terminal UI moves from P2 to P1 (CMD-3).
 - The generic ACP adapter is P1: the three named harnesses stay the MVP's adapters (D23), and the adapter contract is designed in M0 so that ACP fits it (AGT-3).
 - Priorities in section 8.19, decided by what the M1 demo cannot work without: rule locks (CTX-7), rules triggered by file paths (CTX-4, CTX-5), skills with files (CTX-15), organization and project memory (CTX-11), and diffs and bulk rollback (CTX-14) are P1; everything else in 8.19 is P0. Minimal team memory is P0 by the owner's decision (D48).
 - An issue type is an issue label; Gremlet adds no separate type field (CTX-4).

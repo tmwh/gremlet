@@ -2,9 +2,9 @@
 
 | | |
 | - | - |
-| Status | Proposed v0.3 (2026-11-30), for the owner's approval. v0.2 took in the owner's decisions D28 to D39 on all nine questions v0.1 raised, and D40 to D43 (shadcn/ui on Base UI primitives, the spike test of oh-my-pi's subscription logins, the organization switch for unofficial clients). v0.3 adds section 20, the context compiler, for the context model of D44 to D51. Sections 3 and 6 are revised after the M0 spike. |
+| Status | Proposed v0.3 (2026-11-30), for the owner's approval. v0.2 took in the owner's decisions D28 to D39 on all nine questions v0.1 raised, and D40 to D43 (shadcn/ui on Base UI primitives, the spike test of oh-my-pi's subscription logins, the organization switch for unofficial clients). v0.3 adds section 20, the context compiler, for the context model of D44 to D51, and section 12.5, the worker's two variants, desktop app and CLI, both complete clients (D54). Sections 3 and 6 are revised after the M0 spike. |
 | Implements | [Product requirements](product-requirements.md) v1.2, decisions D1 to D53 |
-| Decisions | [Architecture decision records](adr/README.md), ADR-0001 to ADR-0031 |
+| Decisions | [Architecture decision records](adr/README.md), ADR-0001 to ADR-0032 |
 | Evidence | [Harness capabilities research](research/harness-capabilities.md) |
 | Audience | Engineers and agents who will build Gremlet from this document |
 
@@ -1288,7 +1288,7 @@ What is generated from the registry:
 | REST routes | One axum route per `HttpBinding` | JSON bodies, cursor pagination, errors as `application/problem+json` (RFC 9457) with a stable `code` (API-5). |
 | OpenAPI 3.1 | Schemas from `schemars`, paths from the bindings | Written to `api/openapi.json`; CI fails if the committed file differs from the generated one, and runs a breaking-change check against the last release (API-1). |
 | MCP tools | `tools/list` from the definitions whose exposure includes MCP, filtered by what the principal may call | Tool name is the operation name with `_` for `.` (`issue_create`). The input schema is the same JSON Schema as the OpenAPI request body: OpenAPI 3.1 and MCP both use JSON Schema 2020-12, which is what makes one source possible. |
-| CLI | `clap` subcommands built from the definitions (MCP-8, P1) | |
+| CLI | `clap` subcommands generated at build time from the committed `api/tools.json`, one per operation (MCP-8, CMD-2, P0) | The CLI is a worker-side crate and never links the registry itself (sections 12.5, 16.1). |
 | TypeScript client | `openapi-typescript` over the committed document | Section 12. |
 
 A schema is the contract with models as well as with programs: descriptions are mandatory on every operation and every field, and a lint in CI rejects a definition without them.
@@ -1633,7 +1633,7 @@ A daily job applies retention. Objects are deleted when no row references their 
 
 ## 12. Clients
 
-Requirements: CLI-0 to CLI-3, WEB-1 to WEB-4, MOB-1 to MOB-8, DSK-1 to DSK-3, CMD-1, NTF-1 to NTF-3, D5, D27, D40, and the accessibility and localization lines of PRD section 10. Decision: ADR-0022.
+Requirements: CLI-0 to CLI-3, WEB-1 to WEB-4, MOB-1 to MOB-8, DSK-1 to DSK-3, CMD-1 to CMD-3, WRK-1, WRK-20, NTF-1 to NTF-3, D5, D27, D40, D54, and the accessibility and localization lines of PRD section 10. Decisions: ADR-0022, ADR-0032.
 
 ### 12.1 Web app
 
@@ -1704,13 +1704,55 @@ packages/
 apps/
   web/          the SPA and PWA
   mobile/       React Native (Expo), P1
-  desktop/      Tauri shell, P1
+  desktop/      Tauri shell with the embedded worker (section 12.5); P0 on macOS
 ```
 
 - **React Native (MOB-1, P1)** reuses `api-client`, `sync`, `domain`, and `tokens`. It cannot use `ui`: shadcn/ui components are DOM components styled with CSS, and the primitives under them need the DOM, so none of it runs in React Native; a phone needs its own layouts anyway. The look is kept consistent in two layers. The guarantee is the shared tokens: the same names and the same light and dark values, generated from `packages/tokens` for both. On top of that, `packages/ui-native` starts from **React Native Reusables**, an MIT-licensed port of shadcn/ui to React Native that keeps its component names, its file layout, and its copy-into-your-repository model, with RN Primitives (a port of Radix's primitives) underneath and Tailwind classes compiled by NativeWind or Uniwind. Its state was checked on 2026-11-30, not assumed: about 8,700 GitHub stars; some 30 core components against 66 on the web; its last tagged releases are from March 2026, and in January a user asked whether it was still maintained; it follows shadcn/ui's earlier Radix-based style, not the Base UI default. That is mature enough to start from, because the code is copied and then ours, and not mature enough to expect parity with the web or to depend on its pace: components it lacks are written in `ui-native` against the same tokens. The port and the styling engine are confirmed when mobile work starts, because both are moving (NativeWind's Tailwind v4 line was still a release candidate in October 2026). `sync` takes its event source and its storage as injected interfaces, because React Native has neither `EventSource` nor IndexedDB built in. Store apps need a push relay for self-hosted instances; that is decided after the MVP (D27) and nothing in the notification model depends on which transport delivers a notification.
-- **Desktop (DSK-1 to DSK-3, P1)** is the web build inside a Tauri shell, so it reuses the web UI as is (`packages/ui`, the shadcn/ui components, and the theme, which follows the operating system), with native notifications, a tray, and deep links. The embedded worker (DSK-2) is the `gremlet-worker` crate linked into the Tauri process, which is why the worker is a library first.
-- **CLI (CMD-1, CMD-2).** The `gremlet` binary is the worker and, from P1, a client whose commands are generated from the operation registry (section 9.1).
+- **Desktop (DSK-1 to DSK-3)** is the web build inside a Tauri shell, so it reuses the web UI as is (`packages/ui`, the shadcn/ui components, and the theme, which follows the operating system), with native notifications, a tray, and deep links. The embedded worker (DSK-2) is the `gremlet-worker` crate linked into the Tauri process, which is why the worker is a library first. Section 12.5.
+- **CLI (CMD-1 to CMD-3).** The `gremlet` binary is the worker and a complete client whose commands are generated from the operation catalog (section 12.5).
 - **Several instances in one client (CLI-2, P1).** All client state is keyed by instance URL from the start, so adding an instance switcher later changes no storage format.
+
+### 12.5 The worker's two variants: the desktop app and the CLI (D54)
+
+The owner decided that the program a person installs on a computer is a complete client as well as a worker, and that it comes in two variants: a desktop app on Tauri and a CLI (D54, DSK-1 to DSK-3, CMD-1 to CMD-3, WRK-1, WRK-20). Both run the same `gremlet-worker` library (section 2.3), so a worker behaves the same whichever variant hosts it. Decision: ADR-0032.
+
+```mermaid
+flowchart LR
+  subgraph Desktop["apps/desktop (Tauri)"]
+    WV[Webview: the apps/web build] -- IPC: a few commands --> RS[Rust side]
+    RS --> WL1[gremlet-worker library]
+    RS --> TR[Tray, notifications, deep links, keychain]
+  end
+  subgraph CLI["gremlet (crates/gremlet-cli)"]
+    CC[Client commands, generated from api/tools.json] 
+    WD[gremlet worker] --> WL2[gremlet-worker library]
+  end
+  WV -- HTTPS, SSE, bearer token --> P[Platform at the configured instance URL]
+  WL1 -- outbound WebSocket, section 4 --> P
+  CC -- HTTPS, SSE --> P
+  WL2 -- outbound WebSocket --> P
+```
+
+**The desktop app (`apps/desktop`).**
+
+- **One UI.** The webview loads the same `apps/web` build that the server embeds, bundled into the app, so the desktop app has every screen the web app has (DSK-1) and nothing to keep in step by hand. The few things only the desktop can do (pair this computer, show the local worker's state, run a harness's sign-in command locally) are screens of `apps/web` that appear when the app detects the Tauri host, and call a short list of IPC commands. No other code runs in the webview with native rights.
+- **The instance is configuration, never the page's origin.** In the browser the web app talks to its own origin; in the desktop app the page's origin is Tauri's (`tauri://localhost`), not the instance. So `apps/web` takes its API base URL from a runtime configuration object: the server's embedded build sets it to its own origin, and the desktop app sets it to the instance URL the member entered at first start (several instances later, CLI-2). Consequences, all handled in the shared packages: the client authenticates with a **bearer token** (`client_session.kind = native`, section 10.1) kept in the OS keychain through the Rust side, not a cookie; the SSE client in `@gremlet/sync` uses its injected event source (section 12.2) with a fetch-based implementation that can send the `Authorization` header; the server allows the desktop origins in CORS for bearer-authenticated requests only, never for cookie sessions. Sign-in with GitHub opens the system browser and returns through the `gremlet://` deep link with PKCE, the way native OAuth clients do (RFC 8252).
+- **Version skew.** The bundled web build can be older or newer than the instance. The public API keeps backward compatibility within a major version (section 9.6) and the worker tolerates one minor version of skew (section 4.3); the app checks the instance's version at start and refuses with a clear message beyond one minor in either direction. Auto-update (P1) is what keeps the skew small.
+- **The embedded worker is linked, not spawned.** The Rust side links `gremlet-worker` and runs it on its own Tokio runtime in the app's process. It is not tied to the window: closing the window leaves the app in the tray and the worker connected, so runs continue (DSK-2). The tray shows the worker's state (online, offline, paused), the number of active runs and of issues that need the member, and offers open, pause the worker (drain: no new runs, current ones finish), and quit. Quitting with active runs asks first; a run on a worker that goes away waits and resumes on reconnect (WRK-10), so quitting never loses work. Starting at login is offered at pairing and is off unless the member turns it on. Sleep and wake are an ordinary disconnect and reconnect (section 4.6).
+- **One worker per identity.** The app and the CLI share the worker's state directory and key (section 4.2). A lock in the state directory lets one process run the worker at a time: if `gremlet worker` is already running on that account, the app does not start a second one, and shows the running worker's state through its local control socket instead.
+- **Pairing from the app.** The member signs in, then chooses to lend this computer. The Rust side generates the key and starts the pairing of section 4.2; the signed-in web app confirms it with the member's own session, after showing the hostname, the key fingerprint, and the statement of D34 that agents on a personal computer run as the member's OS user and are not confined to their workspaces. No code is typed. The result is a personal worker owned by the member (WRK-20).
+- **Signing harnesses in locally.** The restricted sign-in terminal (AGT-4, D36) runs on the member's own machine: the webview renders it, and the Rust side runs the harness's sign-in command in a pseudo-terminal in the account home, without a round trip through the platform.
+- **Notifications** come from the same notification events the sync layer already receives (section 12.2), shown through the operating system's notification centre. Web push is not used inside the app: webviews do not offer it, and it is not needed while the app runs.
+- **Deep links.** `gremlet://<instance host>/<path>` opens the matching screen, and the platform's notification payloads (section 12.3) carry the path part.
+- **M1 build (DSK-1, P0 on macOS).** An unsigned development build for Apple Silicon and Intel, produced by CI on a macOS runner. macOS quarantines an unsigned app downloaded from the internet, so the install guide gives the one step that clears it. The embedded worker spawns harnesses as the member, exactly as the CLI does.
+- **Later (P1): signing and auto-update.** macOS needs a Developer ID certificate and notarization through an Apple developer account; Windows needs a code-signing certificate (or a cloud signing service); Linux builds ship as AppImage and deb with signatures. Tauri's updater verifies every update against a public key built into the app; the matching private key is a release secret, separate from the platform's keys. The update manifest is served by the instance, next to the worker's self-update (section 15.3), so a self-hosted organization moves its desktop apps with its instance, and the release workflow of section 16.3 publishes the signed bundles beside the binaries.
+
+**The CLI (`gremlet`, `crates/gremlet-cli`).**
+
+- **Worker.** `gremlet worker` runs the daemon (pair, enroll, run, doctor), as section 4 describes. This is the variant for servers, containers, and autoscaled workers (WRK-18).
+- **A complete client (CMD-2, P0).** One subcommand per operation, `gremlet <resource> <action>` (`gremlet issue create`, `gremlet team list`), with flags from the operation's input schema and help from its descriptions, output as tables or with `--json`. The commands are generated at build time from the committed `api/tools.json` (section 9.6), not by linking the operation registry: the worker-side crates must not link `gremlet-ops` or the database driver (section 16.1). A new operation therefore becomes a command with no hand-written code, and CI's generated-files check keeps them in step.
+- **Beyond one call.** `gremlet login <instance>` signs in with the OAuth device flow or a personal access token, kept in the OS keychain; `gremlet issue follow <key>` streams a run's transcript from the SSE endpoint (section 11.5); `gremlet issue steer`, `interrupt`, and `queue` send messages with a delivery mode (RUN-5).
+- **Terminal UI (CMD-3, P1).** `gremlet tui`, built with `ratatui` over the same commands and stream.
 
 ## 13. Budgets, usage accounting, limits, and routing
 
@@ -1968,6 +2010,7 @@ gremlet/
   api/                       generated and committed: openapi.json, tools.json
   apps/
     web/                     the SPA and PWA; its components.json points at packages/ui
+    desktop/                 the Tauri desktop app: loads the apps/web build; src-tauri/ is a workspace crate that links gremlet-worker (section 12.5)
   packages/
     api-client/  sync/  domain/
     tokens/                  design tokens, light and dark; generates the CSS variables and the React Native module
@@ -1987,6 +2030,7 @@ Dependency rules, enforced by `cargo-deny` bans and a small check in CI:
 - `gremlet-core` depends on nothing in the workspace. `gremlet-ops` depends on `core`, `db`, `store`. The role crates (`api`, `gateway`, `orchestrator`) depend on `ops` and never on each other.
 - The worker side (`harness*`, `worker`, `cli`) depends on `core` and `proto` and never on `db`, `ops`, or any role crate. The worker binary must not link the database driver; this keeps it small (WRK-1, and the 100 MB idle memory target) and makes the plane boundary of section 2.1 a compile-time fact.
 - Adapters depend only on `gremlet-harness`. A community adapter (AGT-14) is a crate that implements one trait and passes one test suite.
+- The desktop app's Rust crate (`apps/desktop/src-tauri`) is on the worker side: it depends on `core`, `proto`, and `worker`, never on `db`, `ops`, or a role crate, so the app and `gremlet worker` run the same worker code and neither links the database driver. Its system dependencies (the platform webview) make it a separate CI job on a macOS runner rather than part of the default `cargo` build. The CLI's client commands are generated from the committed `api/tools.json`, not from `gremlet-ops`, for the same reason (section 12.5).
 
 ### 16.2 Technology choices
 
@@ -2066,6 +2110,7 @@ Not throwaway. Everything here is the first commit of something M1 builds on.
 | B7 | The `HarnessAdapter` trait and the contract test suite's skeleton in `gremlet-harness`, taken from the spike once it has passed | The adapter contract of the exit criteria is code with tests, not prose. |
 | B8 | Web app shell: routing, the generated API client, sign-in, the sync package connected to an SSE endpoint that sends heartbeats, design tokens, and the design system started from shadcn/ui (initialized in the monorepo layout of section 16.1, the first components added to `packages/ui`, light and dark themes working) | Sign in, see an empty issue list that updates when an issue is created through the API. |
 | B9 | Release pipeline: a tag builds server and worker binaries for the P0 targets, container images, checksums, and signatures | A `v0.0.1` tag produces installable artifacts. |
+| B10 | Desktop shell skeleton (section 12.5, ADR-0032): `apps/desktop` with Tauri loading the `apps/web` build, the instance URL as configuration with bearer-token sign-in, the embedded `gremlet-worker` started from the Rust side and kept running in the tray, pairing from the app, and an unsigned macOS build from a CI job on a macOS runner | On a Mac, the app signs in to an instance, shows the same issue list as the browser, pairs the computer as a personal worker without typing a code, and the worker stays online after the window is closed. |
 
 ### 17.3 Order and sizing
 
@@ -2078,6 +2123,8 @@ flowchart LR
   B1 --> B6[B6 worker protocol and pairing]
   B5 --> B8[B8 web shell]
   B2 --> B9[B9 release]
+  B6 --> B10[B10 desktop shell]
+  B8 --> B10
 ```
 
 Track A is about one week for one engineer or agent per harness, working in parallel, plus the second-machine tests. Track B is about two to three weeks and parallelizes along the arrows above. M0 ends with the owner's approval of the revised document.
@@ -2391,7 +2438,7 @@ Collected from sections 20.6 to 20.9. Each is shown in the interface where it ap
 | PRD section | Requirements | Sections here |
 | - | - | - |
 | 8.1 Installation | INS-1, INS-2, INS-3, INS-4, INS-9 | 2.4, 10.1, 16.2 |
-| 8.2 Workers | WRK-1 to WRK-7, WRK-9 to WRK-12, WRK-14 | 4, 5.5, 6, 7, 9.3 |
+| 8.2 Workers | WRK-1 to WRK-7, WRK-9 to WRK-12, WRK-14, WRK-20 | 4, 5.5, 6, 7, 9.3, 12.5 |
 | 8.3 Agent runtime | AGT-1, AGT-2, AGT-4 to AGT-10, AGT-15, AGT-17, AGT-18 | 3, 6, 10.3, 10.4, 13 |
 | 8.4 Issues | ISS-1 to ISS-11 | 5, 8.5, 9 |
 | 8.5 Runs | RUN-1 to RUN-11 | 5, 6, 11 |
@@ -2400,7 +2447,7 @@ Collected from sections 20.6 to 20.9. Each is shown in the interface where it ap
 | 8.8 Governance | GOV-1 to GOV-3, GOV-5, GOV-9 to GOV-11 | 3.8, 5.7, 9.5, 10.4, 13.2, 14.3 |
 | 8.9 Git | GIT-1, GIT-2, GIT-9 | 14 |
 | 8.11 Drive and secrets | DRV-1, SEC-1 | 7.6, 8.8, 10.5 |
-| 8.13 Clients | CLI-0, CLI-1, WEB-1, WEB-2, WEB-4, CMD-1 | 9.1, 11, 12 |
+| 8.13 Clients | CLI-0, CLI-1, WEB-1, WEB-2, WEB-4, DSK-1, DSK-2, CMD-1, CMD-2 | 9.1, 11, 12, 12.5 |
 | 8.14 API | API-1, API-2, API-5 | 9.1, 9.6, 11.5 |
 | 8.15 Identity | IAM-1, IAM-2, IAM-4 | 10.1, 10.2 |
 | 8.16 Notifications | NTF-1 to NTF-3 | 8.8, 12.3 |
