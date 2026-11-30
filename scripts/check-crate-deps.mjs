@@ -19,7 +19,14 @@ const dependenciesOf = new Map(metadata.resolve.nodes.map((node) => [node.id, no
 
 const adapters = [...members].filter((name) => name.startsWith("gremlet-harness-")).sort();
 const roles = ["gremlet-api", "gremlet-gateway", "gremlet-orchestrator"];
-const workerSide = ["gremlet-harness", ...adapters, "gremlet-worker", "gremlet-cli"];
+const workerSide = [
+  "gremlet-harness",
+  ...adapters,
+  "gremlet-worker",
+  "gremlet-cli",
+  "gremlet-desktop-host",
+  "gremlet-desktop",
+];
 const platformOnly = ["gremlet-db", "gremlet-ops", ...roles];
 const databaseDriver = /^(sqlx|tokio-postgres|postgres|diesel)(-|$)/;
 

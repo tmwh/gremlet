@@ -15,6 +15,11 @@ use crate::state::{KeyStore, StateDir, StateError, WorkerState};
 pub struct PairingCode {
     /// "XXXX-XXXX".
     pub code: String,
+    /// The platform's id for this pairing, which a signed-in client uses to
+    /// confirm it without the code.
+    pub pairing_id: String,
+    /// This machine's host name, as the platform will show it.
+    pub hostname: String,
     /// Where to confirm it.
     pub confirm_url: String,
     /// When it stops being accepted.
@@ -57,10 +62,11 @@ pub async fn pair(
     let key = SigningKey::from_bytes(&seed);
 
     let api = Api::new(server_url)?;
+    let hostname = inventory::hostname();
     let started = api
         .start_pairing(&StartPairingRequest {
             public_key: key.verifying_key().to_bytes().to_vec(),
-            hostname: inventory::hostname(),
+            hostname: hostname.clone(),
             os: inventory::os().to_owned(),
             arch: inventory::arch().to_owned(),
             worker_version: crate::VERSION.to_owned(),
@@ -72,6 +78,8 @@ pub async fn pair(
         .unwrap_or_else(|| SystemTime::now() + Duration::from_secs(600));
     show(&PairingCode {
         code: started.code.clone(),
+        pairing_id: started.pairing_id.clone(),
+        hostname: hostname.clone(),
         confirm_url: started.confirm_url.clone(),
         expires_at,
         key_fingerprint: started.key_fingerprint.clone(),

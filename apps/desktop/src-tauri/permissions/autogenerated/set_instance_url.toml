@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-instance-url"
+description = "Enables the set_instance_url command without any pre-configured scope."
+commands.allow = ["set_instance_url"]
+
+[[permission]]
+identifier = "deny-set-instance-url"
+description = "Denies the set_instance_url command without any pre-configured scope."
+commands.deny = ["set_instance_url"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-worker-status"
+description = "Enables the worker_status command without any pre-configured scope."
+commands.allow = ["worker_status"]
+
+[[permission]]
+identifier = "deny-worker-status"
+description = "Denies the worker_status command without any pre-configured scope."
+commands.deny = ["worker_status"]

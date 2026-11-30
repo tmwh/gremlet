@@ -124,3 +124,50 @@ jobs:
       - run: just typecheck
       - run: just web-test
       - run: just web-build
+
+  changes:
+    name: Changes (desktop app paths)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      desktop: ${{ steps.filter.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            desktop:
+              - 'apps/desktop/**'
+              - 'apps/web/**'
+              - 'packages/**'
+              - 'crates/gremlet-worker/**'
+              - 'Cargo.lock'
+
+  desktop:
+    name: Desktop (clippy, tests, unsigned macOS build)
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just,cargo-nextest
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: just install
+      - run: just desktop-check
+      - run: just desktop-build
+      - run: ditto -c -k --keepParent target/release/bundle/macos/Gremlet.app Gremlet-aarch64-unsigned.app.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gremlet-desktop-macos-aarch64-unsigned
+          path: Gremlet-aarch64-unsigned.app.zip
+          if-no-files-found: error

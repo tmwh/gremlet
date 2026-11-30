@@ -20,8 +20,10 @@ import { Route as WorkspaceIssuesRouteImport } from "./routes/_workspace.issues"
 import { Route as WorkspaceProjectsRouteImport } from "./routes/_workspace.projects";
 import { Route as WorkspaceSettingsRouteImport } from "./routes/_workspace.settings";
 import { Route as WorkspaceTeamsRouteImport } from "./routes/_workspace.teams";
+import { Route as WorkspaceThisComputerRouteImport } from "./routes/_workspace.this-computer";
 import { Route as WorkspaceUsageRouteImport } from "./routes/_workspace.usage";
 import { Route as WorkspaceWorkersRouteImport } from "./routes/_workspace.workers";
+import { Route as DesktopInstanceRouteImport } from "./routes/desktop.instance";
 
 const IndexRoute = IndexRouteImport.update({
   id: "/",
@@ -67,6 +69,11 @@ const WorkspaceTeamsRoute = WorkspaceTeamsRouteImport.update({
   path: "/teams",
   getParentRoute: () => WorkspaceRoute,
 } as any);
+const WorkspaceThisComputerRoute = WorkspaceThisComputerRouteImport.update({
+  id: "/this-computer",
+  path: "/this-computer",
+  getParentRoute: () => WorkspaceRoute,
+} as any);
 const WorkspaceUsageRoute = WorkspaceUsageRouteImport.update({
   id: "/usage",
   path: "/usage",
@@ -76,6 +83,11 @@ const WorkspaceWorkersRoute = WorkspaceWorkersRouteImport.update({
   id: "/workers",
   path: "/workers",
   getParentRoute: () => WorkspaceRoute,
+} as any);
+const DesktopInstanceRoute = DesktopInstanceRouteImport.update({
+  id: "/desktop/instance",
+  path: "/desktop/instance",
+  getParentRoute: () => rootRouteImport,
 } as any);
 
 export interface FileRoutesByFullPath {
@@ -87,8 +99,10 @@ export interface FileRoutesByFullPath {
   "/projects": typeof WorkspaceProjectsRoute;
   "/settings": typeof WorkspaceSettingsRoute;
   "/teams": typeof WorkspaceTeamsRoute;
+  "/this-computer": typeof WorkspaceThisComputerRoute;
   "/usage": typeof WorkspaceUsageRoute;
   "/workers": typeof WorkspaceWorkersRoute;
+  "/desktop/instance": typeof DesktopInstanceRoute;
 }
 export interface FileRoutesByTo {
   "/": typeof IndexRoute;
@@ -99,8 +113,10 @@ export interface FileRoutesByTo {
   "/projects": typeof WorkspaceProjectsRoute;
   "/settings": typeof WorkspaceSettingsRoute;
   "/teams": typeof WorkspaceTeamsRoute;
+  "/this-computer": typeof WorkspaceThisComputerRoute;
   "/usage": typeof WorkspaceUsageRoute;
   "/workers": typeof WorkspaceWorkersRoute;
+  "/desktop/instance": typeof DesktopInstanceRoute;
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
@@ -113,8 +129,10 @@ export interface FileRoutesById {
   "/_workspace/projects": typeof WorkspaceProjectsRoute;
   "/_workspace/settings": typeof WorkspaceSettingsRoute;
   "/_workspace/teams": typeof WorkspaceTeamsRoute;
+  "/_workspace/this-computer": typeof WorkspaceThisComputerRoute;
   "/_workspace/usage": typeof WorkspaceUsageRoute;
   "/_workspace/workers": typeof WorkspaceWorkersRoute;
+  "/desktop/instance": typeof DesktopInstanceRoute;
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
@@ -127,8 +145,10 @@ export interface FileRouteTypes {
     | "/projects"
     | "/settings"
     | "/teams"
+    | "/this-computer"
     | "/usage"
-    | "/workers";
+    | "/workers"
+    | "/desktop/instance";
   fileRoutesByTo: FileRoutesByTo;
   to:
     | "/"
@@ -139,8 +159,10 @@ export interface FileRouteTypes {
     | "/projects"
     | "/settings"
     | "/teams"
+    | "/this-computer"
     | "/usage"
-    | "/workers";
+    | "/workers"
+    | "/desktop/instance";
   id:
     | "__root__"
     | "/"
@@ -152,14 +174,17 @@ export interface FileRouteTypes {
     | "/_workspace/projects"
     | "/_workspace/settings"
     | "/_workspace/teams"
+    | "/_workspace/this-computer"
     | "/_workspace/usage"
-    | "/_workspace/workers";
+    | "/_workspace/workers"
+    | "/desktop/instance";
   fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute;
   WorkspaceRoute: typeof WorkspaceRouteWithChildren;
   SignInRoute: typeof SignInRoute;
+  DesktopInstanceRoute: typeof DesktopInstanceRoute;
 }
 
 declare module "@tanstack/react-router" {
@@ -227,6 +252,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof WorkspaceTeamsRouteImport;
       parentRoute: typeof WorkspaceRoute;
     };
+    "/_workspace/this-computer": {
+      id: "/_workspace/this-computer";
+      path: "/this-computer";
+      fullPath: "/this-computer";
+      preLoaderRoute: typeof WorkspaceThisComputerRouteImport;
+      parentRoute: typeof WorkspaceRoute;
+    };
     "/_workspace/usage": {
       id: "/_workspace/usage";
       path: "/usage";
@@ -241,6 +273,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof WorkspaceWorkersRouteImport;
       parentRoute: typeof WorkspaceRoute;
     };
+    "/desktop/instance": {
+      id: "/desktop/instance";
+      path: "/desktop/instance";
+      fullPath: "/desktop/instance";
+      preLoaderRoute: typeof DesktopInstanceRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
   }
 }
 
@@ -251,6 +290,7 @@ interface WorkspaceRouteChildren {
   WorkspaceProjectsRoute: typeof WorkspaceProjectsRoute;
   WorkspaceSettingsRoute: typeof WorkspaceSettingsRoute;
   WorkspaceTeamsRoute: typeof WorkspaceTeamsRoute;
+  WorkspaceThisComputerRoute: typeof WorkspaceThisComputerRoute;
   WorkspaceUsageRoute: typeof WorkspaceUsageRoute;
   WorkspaceWorkersRoute: typeof WorkspaceWorkersRoute;
 }
@@ -262,6 +302,7 @@ const WorkspaceRouteChildren: WorkspaceRouteChildren = {
   WorkspaceProjectsRoute: WorkspaceProjectsRoute,
   WorkspaceSettingsRoute: WorkspaceSettingsRoute,
   WorkspaceTeamsRoute: WorkspaceTeamsRoute,
+  WorkspaceThisComputerRoute: WorkspaceThisComputerRoute,
   WorkspaceUsageRoute: WorkspaceUsageRoute,
   WorkspaceWorkersRoute: WorkspaceWorkersRoute,
 };
@@ -274,6 +315,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   WorkspaceRoute: WorkspaceRouteWithChildren,
   SignInRoute: SignInRoute,
+  DesktopInstanceRoute: DesktopInstanceRoute,
 };
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

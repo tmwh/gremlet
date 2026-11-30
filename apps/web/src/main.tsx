@@ -7,6 +7,7 @@ import { createHashHistory, createRouter, RouterProvider } from "@tanstack/react
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { hostBridge } from "./host-bridge";
+import { syncDesktopInstanceUrl } from "./instance-config";
 import { messages } from "./locales/en/messages.po";
 import { registerBrowserPwa } from "./register-pwa";
 import { routeTree } from "./routeTree.gen";
@@ -30,16 +31,20 @@ if (!root) {
   throw new Error("index.html has no #root element");
 }
 
-createRoot(root).render(
-  <StrictMode>
-    <I18nProvider i18n={i18n}>
-      <ThemeProvider>
-        <QueryClientProvider client={queryClient}>
-          <RouterProvider router={router} />
-        </QueryClientProvider>
-      </ThemeProvider>
-    </I18nProvider>
-  </StrictMode>,
-);
+const mount = () =>
+  createRoot(root).render(
+    <StrictMode>
+      <I18nProvider i18n={i18n}>
+        <ThemeProvider>
+          <QueryClientProvider client={queryClient}>
+            <RouterProvider router={router} />
+          </QueryClientProvider>
+        </ThemeProvider>
+      </I18nProvider>
+    </StrictMode>,
+  );
+
+if (hostBridge.isDesktop()) void syncDesktopInstanceUrl().finally(mount);
+else mount();
 
 void registerBrowserPwa();

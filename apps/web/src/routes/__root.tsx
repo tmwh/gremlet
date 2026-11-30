@@ -1,10 +1,20 @@
 import { Toaster } from "@gremlet/ui/components/sonner";
 import { TooltipProvider } from "@gremlet/ui/components/tooltip";
 import { Trans } from "@lingui/react/macro";
-import { createRootRoute, Link, Outlet } from "@tanstack/react-router";
+import { createRootRoute, Link, Outlet, redirect } from "@tanstack/react-router";
 import { hostBridge } from "../host-bridge";
+import { getInstanceUrl } from "../instance-config";
 
 export const Route = createRootRoute({
+  beforeLoad: ({ location }) => {
+    if (
+      hostBridge.isDesktop() &&
+      getInstanceUrl() === null &&
+      location.pathname !== "/desktop/instance"
+    ) {
+      throw redirect({ to: "/desktop/instance" });
+    }
+  },
   component: Root,
   notFoundComponent: NotFound,
 });

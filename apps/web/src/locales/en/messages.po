@@ -27,9 +27,13 @@ msgstr "Activity and costs will appear here after your teams run their first iss
 msgid "Agent"
 msgstr "Agent"
 
-#: src/workspace.tsx:48
+#: src/workspace.tsx:57
 msgid "Agent workspace"
 msgstr "Agent workspace"
+
+#: src/desktop/this-computer.tsx:62
+msgid "Agents that run on your own computer run as your operating-system user and are not confined to their workspaces. They can read and change anything you can."
+msgstr "Agents that run on your own computer run as your operating-system user and are not confined to their workspaces. They can read and change anything you can."
 
 #: src/theme-menu.tsx:31
 msgid "Appearance"
@@ -55,6 +59,10 @@ msgstr "Blocked"
 msgid "Cancel"
 msgstr "Cancel"
 
+#: src/desktop/this-computer.tsx:68
+msgid "Cancel pairing"
+msgstr "Cancel pairing"
+
 #: src/issue-list-page.tsx:33
 msgid "Canceled"
 msgstr "Canceled"
@@ -71,6 +79,10 @@ msgstr "Change status"
 msgid "Check the worker build"
 msgstr "Check the worker build"
 
+#: src/desktop/this-computer.tsx:49
+msgid "Check these details, then confirm the pairing from a signed-in session. Signing in from the app is not available yet."
+msgstr "Check these details, then confirm the pairing from a signed-in session. Signing in from the app is not available yet."
+
 #: ../../packages/ui/src/components/dialog.tsx:64
 #: ../../packages/ui/src/components/dialog.tsx:99
 #: ../../packages/ui/src/components/sheet.tsx:69
@@ -85,6 +97,10 @@ msgstr "Close details"
 msgid "Component reference"
 msgstr "Component reference"
 
+#: src/desktop/this-computer.tsx:57
+msgid "Computer"
+msgstr "Computer"
+
 #: src/design-reference.tsx:243
 msgid "Confirm"
 msgstr "Confirm"
@@ -93,6 +109,10 @@ msgstr "Confirm"
 msgid "Connect to a Gremlet instance to view issues."
 msgstr "Connect to a Gremlet instance to view issues."
 
+#: src/routes/desktop.instance.tsx:36
+msgid "Connect to your instance"
+msgstr "Connect to your instance"
+
 #: src/design-reference.tsx:545
 msgid "Connected"
 msgstr "Connected"
@@ -100,6 +120,14 @@ msgstr "Connected"
 #: src/surfaces.ts:43
 msgid "Connected workers will appear here with their status and capacity."
 msgstr "Connected workers will appear here with their status and capacity."
+
+#: src/desktop/this-computer.tsx:21
+msgid "Connecting"
+msgstr "Connecting"
+
+#: src/routes/desktop.instance.tsx:48
+msgid "Continue"
+msgstr "Continue"
 
 #: src/design-reference.tsx:157
 msgid "Controls"
@@ -125,9 +153,13 @@ msgstr "Dark"
 msgid "Data and states"
 msgstr "Data and states"
 
-#: src/workspace.tsx:90
+#: src/workspace.tsx:99
 msgid "Design system"
 msgstr "Design system"
+
+#: src/workspace.tsx:32
+msgid "Desktop"
+msgstr "Desktop"
 
 #: src/design-reference.tsx:223
 msgid "Dialog"
@@ -153,11 +185,15 @@ msgstr "Email"
 msgid "Engineering"
 msgstr "Engineering"
 
+#: src/routes/desktop.instance.tsx:40
+msgid "Enter the address of the Gremlet instance your organization runs. You can change it later in Settings."
+msgstr "Enter the address of the Gremlet instance your organization runs. You can change it later in Settings."
+
 #: src/design-reference.tsx:453
 msgid "Example issue list"
 msgstr "Example issue list"
 
-#: src/routes/__root.tsx:45
+#: src/routes/__root.tsx:55
 msgid "Go to inbox"
 msgstr "Go to inbox"
 
@@ -182,6 +218,15 @@ msgstr "In review"
 #: src/surfaces.ts:15
 msgid "Inbox"
 msgstr "Inbox"
+
+#: src/desktop/this-computer.tsx:118
+#: src/desktop/this-computer.tsx:158
+msgid "Instance"
+msgstr "Instance"
+
+#: src/desktop/instance-form.tsx:38
+msgid "Instance address"
+msgstr "Instance address"
 
 #: src/design-reference.tsx:458
 msgid "Issue"
@@ -208,6 +253,11 @@ msgstr "Issues"
 msgid "Key"
 msgstr "Key"
 
+#: src/desktop/this-computer.tsx:58
+#: src/desktop/this-computer.tsx:121
+msgid "Key fingerprint"
+msgstr "Key fingerprint"
+
 #: src/theme-menu.tsx:16
 msgid "Light"
 msgstr "Light"
@@ -228,11 +278,15 @@ msgstr "Loading more issues"
 msgid "Loading worker details"
 msgstr "Loading worker details"
 
+#: src/desktop/this-computer.tsx:137
+msgid "Loading…"
+msgstr "Loading…"
+
 #: src/design-reference.tsx:141
 msgid "M0 · Foundations"
 msgstr "M0 · Foundations"
 
-#: src/workspace.tsx:27
+#: src/workspace.tsx:28
 msgid "Manage"
 msgstr "Manage"
 
@@ -280,9 +334,21 @@ msgstr "No workers connected"
 msgid "No workspace settings yet"
 msgstr "No workspace settings yet"
 
+#: src/desktop/this-computer.tsx:19
+msgid "Not paired"
+msgstr "Not paired"
+
 #: ../../packages/ui/src/components/sonner.tsx:21
 msgid "Notifications"
 msgstr "Notifications"
+
+#: src/desktop/this-computer.tsx:23
+msgid "Offline"
+msgstr "Offline"
+
+#: src/desktop/this-computer.tsx:22
+msgid "Online"
+msgstr "Online"
 
 #: src/design-reference.tsx:117
 msgid "Operations"
@@ -312,9 +378,18 @@ msgstr "Overlays"
 msgid "Overview"
 msgstr "Overview"
 
-#: src/routes/__root.tsx:42
+#: src/routes/__root.tsx:52
 msgid "Page not found"
 msgstr "Page not found"
+
+#: src/desktop/this-computer.tsx:45
+#: src/desktop/this-computer.tsx:126
+msgid "Pair this computer"
+msgstr "Pair this computer"
+
+#: src/desktop/this-computer.tsx:59
+msgid "Pairing id"
+msgstr "Pairing id"
 
 #: src/routes/sign-in.tsx:69
 msgid "Password"
@@ -368,6 +443,14 @@ msgstr "Review activity and spending across your teams."
 msgid "Review the release checklist"
 msgstr "Review the release checklist"
 
+#: src/desktop/this-computer.tsx:24
+msgid "Running elsewhere"
+msgstr "Running elsewhere"
+
+#: src/desktop/this-computer.tsx:171
+msgid "Save address"
+msgstr "Save address"
+
 #: src/design-reference.tsx:197
 msgid "Save title"
 msgstr "Save title"
@@ -407,7 +490,7 @@ msgstr "Sidebar and separator"
 #: src/issue-list-page.tsx:52
 #: src/routes/sign-in.tsx:44
 #: src/routes/sign-in.tsx:79
-#: src/workspace.tsx:101
+#: src/workspace.tsx:110
 msgid "Sign in"
 msgstr "Sign in"
 
@@ -419,7 +502,7 @@ msgstr "Sign in to view issues for your organization."
 msgid "Sign-in is not connected yet. Nothing was sent."
 msgstr "Sign-in is not connected yet. Nothing was sent."
 
-#: src/routes/__root.tsx:13
+#: src/routes/__root.tsx:23
 msgid "Skip to content"
 msgstr "Skip to content"
 
@@ -461,9 +544,26 @@ msgstr "Team"
 msgid "Teams"
 msgstr "Teams"
 
+#: src/desktop/this-computer.tsx:107
+msgid "The worker on this computer keeps running in the menu bar when you close the window."
+msgstr "The worker on this computer keeps running in the menu bar when you close the window."
+
 #: src/theme-menu.tsx:28
 msgid "Theme"
 msgstr "Theme"
+
+#: src/desktop/this-computer.tsx:163
+msgid "This app is connected to {current}."
+msgstr "This app is connected to {current}."
+
+#: src/desktop/this-computer.tsx:165
+msgid "This app is not connected to an instance."
+msgstr "This app is not connected to an instance."
+
+#: src/routes/_workspace.this-computer.tsx:12
+#: src/workspace.tsx:33
+msgid "This computer"
+msgstr "This computer"
 
 #: src/routes/sign-in.tsx:48
 msgid "This form is a preview. It does not connect to a server or send your credentials."
@@ -472,6 +572,10 @@ msgstr "This form is a preview. It does not connect to a server or send your cre
 #: src/design-reference.tsx:235
 msgid "This moves {title} to In review in the example table."
 msgstr "This moves {title} to In review in the example table."
+
+#: src/desktop/this-computer.tsx:92
+msgid "This screen is only available in the Gremlet desktop app."
+msgstr "This screen is only available in the Gremlet desktop app."
 
 #: src/issue-list-page.tsx:110
 msgid "Title"
@@ -520,17 +624,29 @@ msgstr "Viewing issues"
 msgid "Viewing teams"
 msgstr "Viewing teams"
 
+#: src/desktop/this-computer.tsx:20
+msgid "Waiting for confirmation"
+msgstr "Waiting for confirmation"
+
 #: src/surfaces.ts:19
 msgid "When a team needs your input or finishes work for you to review, it will appear here."
 msgstr "When a team needs your input or finishes work for you to review, it will appear here."
 
-#: src/workspace.tsx:26
+#: src/workspace.tsx:27
 msgid "Work"
 msgstr "Work"
 
 #: src/surfaces.ts:27
 msgid "Work assigned to a team will appear here with its conversation, runs, and deliverables."
 msgstr "Work assigned to a team will appear here with its conversation, runs, and deliverables."
+
+#: src/desktop/this-computer.tsx:103
+msgid "Worker"
+msgstr "Worker"
+
+#: src/desktop/this-computer.tsx:119
+msgid "Worker id"
+msgstr "Worker id"
 
 #: src/surfaces.ts:39
 msgid "Workers"
@@ -541,7 +657,7 @@ msgstr "Workers"
 msgid "Workspace"
 msgstr "Workspace"
 
-#: src/workspace.tsx:54
+#: src/workspace.tsx:63
 msgid "Workspace navigation"
 msgstr "Workspace navigation"
 
@@ -550,7 +666,7 @@ msgid "Workspace navigation on mobile."
 msgstr "Workspace navigation on mobile."
 
 #: src/routes/sign-in.tsx:31
-#: src/workspace.tsx:121
+#: src/workspace.tsx:130
 msgid "Workspace preview"
 msgstr "Workspace preview"
 

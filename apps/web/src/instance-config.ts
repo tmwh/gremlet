@@ -35,3 +35,14 @@ export function setDesktopInstanceUrl(url: string | null): void {
   }
   window.localStorage.setItem(activeInstanceKey, parseInstanceUrl(url).origin);
 }
+
+/** Mirror the instance the Rust side saved into the synchronous accessor above. */
+export async function syncDesktopInstanceUrl(): Promise<void> {
+  const saved = await hostBridge.invoke<string | null>("get_instance_url").catch(() => null);
+  if (saved === undefined) return;
+  try {
+    setDesktopInstanceUrl(saved);
+  } catch {
+    setDesktopInstanceUrl(null);
+  }
+}

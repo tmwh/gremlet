@@ -15,16 +15,28 @@ fmt:
     cargo fmt --all
 
 clippy:
-    cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+    cargo clippy --workspace --exclude gremlet-desktop --all-targets --all-features --locked -- -D warnings
 
 test:
-    cargo nextest run --workspace --all-features --locked
+    cargo nextest run --workspace --exclude gremlet-desktop --all-features --locked
 
 deny:
     cargo deny --locked check
 
 crate-deps:
     node scripts/check-crate-deps.mjs
+
+# The desktop app (apps/desktop). Its crate needs the platform webview, so the default
+# Rust recipes exclude it and it has its own: run it, build the unsigned app, check it.
+desktop-run: web-build
+    pnpm --filter @gremlet/desktop tauri dev
+
+desktop-build:
+    pnpm --filter @gremlet/desktop tauri build --bundles app
+
+desktop-check: web-build
+    cargo clippy -p gremlet-desktop --all-targets --locked -- -D warnings
+    cargo nextest run -p gremlet-desktop --locked
 
 # Protocol Buffers
 proto-lint:

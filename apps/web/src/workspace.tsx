@@ -18,13 +18,22 @@ import {
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { Component, LogIn } from "lucide-react";
+import { Component, Laptop, LogIn } from "lucide-react";
+import { hostBridge } from "./host-bridge";
 import { surfaces } from "./surfaces";
 import { ThemeMenu } from "./theme-menu";
 
 const groups = [
   { label: msg`Work`, items: [surfaces.inbox, surfaces.issues, surfaces.teams, surfaces.projects] },
   { label: msg`Manage`, items: [surfaces.workers, surfaces.usage, surfaces.settings] },
+  ...(hostBridge.isDesktop()
+    ? [
+        {
+          label: msg`Desktop`,
+          items: [{ path: "/this-computer", label: msg`This computer`, icon: Laptop }],
+        },
+      ]
+    : []),
 ];
 
 function WorkspaceNavigation() {
