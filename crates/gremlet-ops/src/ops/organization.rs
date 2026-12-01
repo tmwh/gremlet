@@ -96,7 +96,7 @@ impl Operation for OrganizationSettingsUpdate {
     type Output = Organization;
 
     const DEF: OperationDef = OperationDef {
-        name: "organization.settings.update",
+        name: "organization_settings.update",
         summary: "Change the organization's settings",
         description: "Changes the organization's settings. unofficial_client_logins forbidden \
             stops members adding or signing in subscription accounts through a client that is \

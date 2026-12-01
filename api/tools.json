@@ -5932,6 +5932,21 @@
           "slug": {
             "description": "A URL-safe name, unique on the instance.",
             "type": "string"
+          },
+          "unofficial_client_logins": {
+            "description": "Whether subscription logins through a client that is not the provider's official\none, such as oh-my-pi, may be used: allowed (the default) or forbidden (GOV-11).",
+            "oneOf": [
+              {
+                "const": "allowed",
+                "description": "The default: allowed, at the account owner's risk after a warning.",
+                "type": "string"
+              },
+              {
+                "const": "forbidden",
+                "description": "Such accounts cannot be added or signed in and are not used for new runs.",
+                "type": "string"
+              }
+            ]
           }
         },
         "required": [
@@ -5939,7 +5954,8 @@
           "slug",
           "name",
           "issue_prefix",
-          "created_at"
+          "created_at",
+          "unofficial_client_logins"
         ],
         "type": "object"
       },

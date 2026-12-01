@@ -9,9 +9,10 @@ use std::time::SystemTime;
 use gremlet_core::blob::BlobHash;
 use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::{
-    Db, NewAccount, NewAcknowledgement, NewAgent, NewAttachment, NewAuditEvent, NewChangeEvent, NewComment, NewEnrollmentToken,
-    NewHold, NewIssue, NewOrganizationKey, NewProject, NewProjectRepository, NewSecret, NewSignInTerminal, NewTeam,
-    NewTrigger, NewWait, PairingConfirmation, SecretScope, WorkerPlacement,
+    Db, NewAccount, NewAcknowledgement, NewAgent, NewAttachment, NewAuditEvent, NewChangeEvent,
+    NewComment, NewEnrollmentToken, NewHold, NewIssue, NewOrganizationKey, NewProject,
+    NewProjectRepository, NewSecret, NewSignInTerminal, NewTeam, NewTrigger, NewWait,
+    PairingConfirmation, SecretScope, WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{Duration, OffsetDateTime};
@@ -339,6 +340,72 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("secret");
+    let account_secret = Uuid::now_v7();
+    tenant
+        .insert_secret(&NewSecret {
+            id: account_secret,
+            scope: SecretScope::Member(org.member_id),
+            name: "GREMLET_ACCOUNT_SEED",
+            ciphertext: &[4; 32],
+            nonce: &[5; 24],
+            key_version: 1,
+            created_by_member_id: Some(org.member_id),
+        })
+        .await
+        .expect("account secret");
+    let new_account = |label, kind, secret_id| NewAccount {
+        id: Uuid::now_v7(),
+        member_id: org.member_id,
+        harness: "claude_code",
+        provider: "anthropic",
+        kind,
+        label,
+        secret_id,
+    };
+    tenant
+        .insert_account(&new_account("Seed key", "api_key", Some(account_secret)))
+        .await
+        .expect("api key account");
+    let account = tenant
+        .insert_account(&new_account("Seed", "subscription", None))
+        .await
+        .expect("account");
+    tenant
+        .insert_acknowledgement(&NewAcknowledgement {
+            account_id: account.id,
+            member_id: org.member_id,
+            harness: "claude_code",
+            provider: "anthropic",
+            notice_kind: "terms",
+            notice_version: 1,
+            text_hash: &[6; 32],
+        })
+        .await
+        .expect("acknowledgement");
+    let worker_id: Uuid = sqlx::query_scalar("SELECT id FROM worker LIMIT 1")
+        .fetch_one(tenant.connection())
+        .await
+        .expect("a worker");
+    tenant
+        .replace_account_presence(
+            worker_id,
+            &[account.id],
+            &["signed_in".to_owned()],
+            OffsetDateTime::now_utc(),
+        )
+        .await
+        .expect("account presence");
+    tenant
+        .insert_sign_in_terminal(&NewSignInTerminal {
+            id: Uuid::now_v7(),
+            account_id: account.id,
+            worker_id,
+            member_id: org.member_id,
+            ticket_hash: &account.id.as_bytes().repeat(2),
+            expires_at: OffsetDateTime::now_utc() + Duration::minutes(1),
+        })
+        .await
+        .expect("sign-in terminal");
     let run = tenant
         .insert_run(Uuid::now_v7(), issue.id, team, org.member_id)
         .await

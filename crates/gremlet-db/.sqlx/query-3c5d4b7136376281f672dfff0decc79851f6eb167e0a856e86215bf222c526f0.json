@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM account_presence WHERE worker_id = $1 AND NOT (account_id = ANY($2))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3c5d4b7136376281f672dfff0decc79851f6eb167e0a856e86215bf222c526f0"
+}

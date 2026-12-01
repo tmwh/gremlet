@@ -24,6 +24,263 @@
       }
     },
     "schemas": {
+      "Account": {
+        "description": "A harness account: one way its member pays for one harness. Never a credential.",
+        "properties": {
+          "acknowledged_version": {
+            "description": "The notice version the member last acknowledged; null until they do.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "blocked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Blocked"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the account cannot be used now; null when it can."
+          },
+          "created_at": {
+            "description": "When the account was added.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "harness": {
+            "$ref": "#/components/schemas/Harness",
+            "description": "The harness it pays for."
+          },
+          "id": {
+            "$ref": "#/components/schemas/AccountId",
+            "description": "The account's identifier."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AccountKind",
+            "description": "subscription: a login the member creates with the harness's own sign-in on each\nworker. api_key: a provider key, usable on any worker."
+          },
+          "label": {
+            "description": "The member's name for it, unique among their accounts.",
+            "type": "string"
+          },
+          "member_id": {
+            "$ref": "#/components/schemas/MemberId",
+            "description": "The member it belongs to. No one else can use or see it."
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Notice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The current provider notice of a subscription account; null for an API key."
+          },
+          "official_client": {
+            "description": "Whether the harness is the provider's official client. False for every oh-my-pi\nsubscription, whose notice is a risk warning.",
+            "type": "boolean"
+          },
+          "presence": {
+            "description": "Where the account's home exists, as each worker last reported it. Empty for an API\nkey, which needs no home.",
+            "items": {
+              "$ref": "#/components/schemas/AccountPresence"
+            },
+            "type": "array"
+          },
+          "provider": {
+            "description": "The provider it signs in to, such as anthropic.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "member_id",
+          "harness",
+          "provider",
+          "kind",
+          "label",
+          "official_client",
+          "presence",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "AccountAcknowledgeInput": {
+        "additionalProperties": false,
+        "description": "The notice to acknowledge.",
+        "properties": {
+          "account_id": {
+            "$ref": "#/components/schemas/AccountId",
+            "description": "One of your subscription accounts."
+          },
+          "confirmation": {
+            "description": "For a risk notice, the provider's name, typed to confirm, as the notice's\nconfirmation gives it. Leave it out for terms.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notice_version": {
+            "description": "The version of the notice you read, from the account's notice.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account_id",
+          "notice_version"
+        ],
+        "type": "object"
+      },
+      "AccountCreateInput": {
+        "additionalProperties": false,
+        "description": "An account to add.",
+        "properties": {
+          "api_key": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SecretValue"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The provider's API key, for kind api_key only. Stored encrypted; no operation ever\nreturns it."
+          },
+          "harness": {
+            "$ref": "#/components/schemas/Harness",
+            "description": "The harness it pays for."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AccountKind",
+            "description": "subscription: sign in with the harness's own flow on each worker, after acknowledging\nthe provider's notice. api_key: give the key in api_key."
+          },
+          "label": {
+            "description": "Your name for the account, 1 to 100 characters, unique among your accounts.",
+            "type": "string"
+          },
+          "provider": {
+            "description": "The provider, such as anthropic. Leave it out for claude_code (anthropic) and codex\n(openai); required for oh_my_pi.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "harness",
+          "kind",
+          "label"
+        ],
+        "type": "object"
+      },
+      "AccountDeleteInput": {
+        "additionalProperties": false,
+        "description": "The account to remove.",
+        "properties": {
+          "account_id": {
+            "$ref": "#/components/schemas/AccountId",
+            "description": "One of your accounts."
+          }
+        },
+        "required": [
+          "account_id"
+        ],
+        "type": "object"
+      },
+      "AccountId": {
+        "description": "A harness account's identifier.",
+        "examples": [
+          "acct_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^acct_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "AccountKind": {
+        "description": "How a harness account pays (section 10.4).",
+        "oneOf": [
+          {
+            "const": "subscription",
+            "description": "A login the member creates with the harness's own sign-in, in an account home on\neach worker where they sign in.",
+            "type": "string"
+          },
+          {
+            "const": "api_key",
+            "description": "A provider API key, kept encrypted as the member's secret and usable on any worker.",
+            "type": "string"
+          }
+        ]
+      },
+      "AccountListInput": {
+        "additionalProperties": false,
+        "description": "No input: the accounts listed are your own.",
+        "type": "object"
+      },
+      "AccountListing": {
+        "description": "Your harness accounts.",
+        "properties": {
+          "items": {
+            "description": "Your accounts, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/Account"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "AccountPresence": {
+        "description": "What one worker last reported about an account's home there.",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/PresenceState",
+            "description": "signed_in, signed_out, expired (it was signed in and no longer is: sign in again), or\nunknown (the worker could not read it)."
+          },
+          "verified_at": {
+            "description": "When the worker last checked.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "worker_id": {
+            "$ref": "#/components/schemas/WorkerId",
+            "description": "The worker."
+          }
+        },
+        "required": [
+          "worker_id",
+          "state",
+          "verified_at"
+        ],
+        "type": "object"
+      },
+      "AccountSignInInput": {
+        "additionalProperties": false,
+        "description": "The account to sign in, and where.",
+        "properties": {
+          "account_id": {
+            "$ref": "#/components/schemas/AccountId",
+            "description": "One of your subscription accounts, with its current notice acknowledged."
+          },
+          "worker_id": {
+            "$ref": "#/components/schemas/WorkerId",
+            "description": "The worker to sign in on: the organization's or your own."
+          }
+        },
+        "required": [
+          "account_id",
+          "worker_id"
+        ],
+        "type": "object"
+      },
       "AfterIssue": {
         "description": "What happens to a workspace when its issue closes.",
         "oneOf": [
@@ -684,6 +941,21 @@
           "attachment_id"
         ],
         "type": "object"
+      },
+      "Blocked": {
+        "description": "Why an account cannot be used now, or None when it can (section 10.4).",
+        "oneOf": [
+          {
+            "const": "needs_acknowledgement",
+            "description": "A subscription account whose owner has not acknowledged the current notice.",
+            "type": "string"
+          },
+          {
+            "const": "unofficial_client_forbidden",
+            "description": "A subscription through an unofficial client, in an organization that forbids those.",
+            "type": "string"
+          }
+        ]
       },
       "ClientKind": {
         "description": "The kind of client a session belongs to (section 10.1).",
@@ -2359,6 +2631,52 @@
         ],
         "type": "object"
       },
+      "Notice": {
+        "description": "A notice a member reads and acknowledges before a subscription account is signed in or\nused (D28, D33). Notices ship with Gremlet, one per harness and provider; a material\nchange raises the version and asks the member again.",
+        "properties": {
+          "confirmation": {
+            "description": "For a risk notice, what the member types to confirm: the provider's name. Null for\nterms, which a plain acknowledgement accepts.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NoticeKind",
+            "description": "terms: the provider's terms for its own client. risk: the harness is not the\nprovider's official client and the provider may restrict or ban the account."
+          },
+          "text": {
+            "description": "The text to show, in full.",
+            "type": "string"
+          },
+          "version": {
+            "description": "The notice's version, which account.acknowledge names.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "version",
+          "text"
+        ],
+        "type": "object"
+      },
+      "NoticeKind": {
+        "description": "What a provider notice asks the member to accept (D28, D33).",
+        "oneOf": [
+          {
+            "const": "terms",
+            "description": "The provider's terms for its own official client.",
+            "type": "string"
+          },
+          {
+            "const": "risk",
+            "description": "A warning that the harness is not the provider's official client and the provider\nmay restrict or ban the account.",
+            "type": "string"
+          }
+        ]
+      },
       "Organization": {
         "description": "An organization: the tenant that owns teams, projects, issues, and workers.",
         "properties": {
@@ -2382,6 +2700,10 @@
           "slug": {
             "description": "A URL-safe name, unique on the instance.",
             "type": "string"
+          },
+          "unofficial_client_logins": {
+            "$ref": "#/components/schemas/UnofficialClientLogins",
+            "description": "Whether subscription logins through a client that is not the provider's official\none, such as oh-my-pi, may be used: allowed (the default) or forbidden (GOV-11)."
           }
         },
         "required": [
@@ -2389,7 +2711,8 @@
           "slug",
           "name",
           "issue_prefix",
-          "created_at"
+          "created_at",
+          "unofficial_client_logins"
         ],
         "type": "object"
       },
@@ -2405,6 +2728,20 @@
         ],
         "pattern": "^org_[0-9a-f]{32}$",
         "type": "string"
+      },
+      "OrganizationSettingsUpdateInput": {
+        "additionalProperties": false,
+        "description": "The settings to change.",
+        "properties": {
+          "unofficial_client_logins": {
+            "$ref": "#/components/schemas/UnofficialClientLogins",
+            "description": "allowed or forbidden: whether members may add, sign in, and use subscription\naccounts through a client that is not the provider's official one, such as oh-my-pi."
+          }
+        },
+        "required": [
+          "unofficial_client_logins"
+        ],
+        "type": "object"
       },
       "PolicyFields": {
         "description": "The settings of one policy row. A null field is not set here and comes from a less specific\nscope or the default.",
@@ -2560,6 +2897,31 @@
           {
             "const": "team",
             "description": "The team's override.",
+            "type": "string"
+          }
+        ]
+      },
+      "PresenceState": {
+        "description": "What a worker last reported about an account home (WRK-5, section 10.4).",
+        "oneOf": [
+          {
+            "const": "signed_in",
+            "description": "The harness reports the home signed in.",
+            "type": "string"
+          },
+          {
+            "const": "signed_out",
+            "description": "The home exists and is not signed in.",
+            "type": "string"
+          },
+          {
+            "const": "expired",
+            "description": "The home was signed in and no longer is: the member must sign in again.",
+            "type": "string"
+          },
+          {
+            "const": "unknown",
+            "description": "The worker could not read the home's status.",
             "type": "string"
           }
         ]
@@ -4155,6 +4517,35 @@
         ],
         "type": "object"
       },
+      "SignInTerminal": {
+        "description": "A terminal on the worker that runs only the harness's sign-in command in the account's\nhome. Open it within a minute; it can be opened once.",
+        "properties": {
+          "expires_at": {
+            "description": "When the ticket stops opening the terminal.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "stream_path": {
+            "description": "Where to open the terminal's WebSocket on this instance: binary messages carry the\nterminal's bytes both ways, and the stream ends when the sign-in command exits.",
+            "type": "string"
+          },
+          "terminal_id": {
+            "$ref": "#/components/schemas/TerminalId",
+            "description": "The terminal's identifier."
+          },
+          "ticket": {
+            "description": "Offer it as a WebSocket subprotocol, next to gremlet-terminal.v1, to open the\nterminal. Single use and short-lived; it opens nothing else.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "terminal_id",
+          "stream_path",
+          "ticket",
+          "expires_at"
+        ],
+        "type": "object"
+      },
       "SignedIn": {
         "description": "A new session.",
         "properties": {
@@ -5172,6 +5563,14 @@
         ],
         "type": "object"
       },
+      "TerminalId": {
+        "description": "A sign-in terminal's identifier.",
+        "examples": [
+          "term_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^term_[0-9a-f]{32}$",
+        "type": "string"
+      },
       "TriggerKind": {
         "description": "What happened, as a trigger records it (section 5.2).",
         "oneOf": [
@@ -5218,6 +5617,21 @@
           {
             "const": "resume",
             "description": "A person released a hold.",
+            "type": "string"
+          }
+        ]
+      },
+      "UnofficialClientLogins": {
+        "description": "Whether subscription logins through a client that is not the provider's official\none may be used in an organization (D42, GOV-11).",
+        "oneOf": [
+          {
+            "const": "allowed",
+            "description": "The default: allowed, at the account owner's risk after a warning.",
+            "type": "string"
+          },
+          {
+            "const": "forbidden",
+            "description": "Such accounts cannot be added or signed in and are not used for new runs.",
             "type": "string"
           }
         ]
@@ -6220,6 +6634,260 @@
   "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "openapi": "3.1.1",
   "paths": {
+    "/v1/accounts": {
+      "get": {
+        "description": "Lists your own harness accounts, oldest first: each one's harness, provider, kind, whether and why it is blocked, the current provider notice of a subscription, the version you acknowledged, and on which workers its home is signed in. Another member's accounts are never listed, not even to an admin.",
+        "operationId": "account_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountListing"
+                }
+              }
+            },
+            "description": "List your harness accounts"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List your harness accounts",
+        "tags": [
+          "account"
+        ],
+        "x-gremlet-capability": "accounts.manage",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Adds one of your own harness accounts. A subscription account is a login you create with the harness's own sign-in, in a terminal on each worker you use (account.sign_in); it is returned blocked as needs_acknowledgement with the provider's notice, which you accept with account.acknowledge before it can be signed in or used. For oh-my-pi the notice is a warning that it is not the provider's official client and the provider may restrict or ban the account. An api_key account stores the key encrypted and works on any worker; the key is never returned. An organization that forbids unofficial clients refuses oh-my-pi subscription accounts. Only you can use or see your accounts.",
+        "operationId": "account_create",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "harness": "claude_code",
+                "kind": "subscription",
+                "label": "Work Claude"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/AccountCreateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            },
+            "description": "Add a harness account"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Add a harness account",
+        "tags": [
+          "account"
+        ],
+        "x-gremlet-capability": "accounts.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/accounts/acknowledge": {
+      "post": {
+        "description": "Records that you read and accept the current provider notice of one of your subscription accounts, with the version and a hash of the exact text, so that the account can be signed in and used. A risk notice (every oh-my-pi subscription) also needs the provider's name typed as confirmation. Only the account's owner can acknowledge, and only as a person: no admin, team, or agent can accept a notice on a member's behalf. Acknowledging the same version again changes nothing.",
+        "operationId": "account_acknowledge",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "account_id": "acct_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                "notice_version": 1
+              },
+              "schema": {
+                "$ref": "#/components/schemas/AccountAcknowledgeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            },
+            "description": "Acknowledge a provider notice"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Acknowledge a provider notice",
+        "tags": [
+          "account"
+        ],
+        "x-gremlet-capability": "accounts.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/accounts/delete": {
+      "post": {
+        "description": "Removes one of your accounts: no new run uses it, and an API key account's key is deleted with it. Returns what was removed, without any credential. Only the account's owner can remove it.",
+        "operationId": "account_delete",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "account_id": "acct_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/AccountDeleteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            },
+            "description": "Remove a harness account"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Remove a harness account",
+        "tags": [
+          "account"
+        ],
+        "x-gremlet-capability": "accounts.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/accounts/sign-in": {
+      "post": {
+        "description": "Opens a terminal on a worker that runs exactly one command, the harness's own sign-in, in the account's home there, and closes when that command exits. You complete the provider's flow in it; the login stays in the harness's own store on that worker, and Gremlet never displays, stores, or logs it. Only for your own subscription accounts whose current notice you acknowledged, on a worker of the organization or your own. Refused for oh-my-pi subscriptions while the organization forbids unofficial clients.",
+        "operationId": "account_sign_in",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "account_id": "acct_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                "worker_id": "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/AccountSignInInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInTerminal"
+                }
+              }
+            },
+            "description": "Sign an account in on a worker"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Sign an account in on a worker",
+        "tags": [
+          "account"
+        ],
+        "x-gremlet-capability": "accounts.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
     "/v1/agents/{agent_id}": {
       "get": {
         "description": "Returns one agent of a team the caller can see.",
@@ -8468,6 +9136,59 @@
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/organization/settings": {
+      "post": {
+        "description": "Changes the organization's settings. unofficial_client_logins forbidden stops members adding or signing in subscription accounts through a client that is not the provider's official one (every oh-my-pi subscription), and stops existing ones being used for new runs; a run already under way finishes. Logins already on workers are left untouched. API-key accounts are unaffected. Owners and admins only; the change is in the audit log.",
+        "operationId": "organization_settings_update",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "unofficial_client_logins": "allowed"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/OrganizationSettingsUpdateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            },
+            "description": "Change the organization's settings"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Change the organization's settings",
+        "tags": [
+          "organization_settings"
+        ],
+        "x-gremlet-capability": "accounts.manage",
+        "x-gremlet-effect": "write"
       }
     },
     "/v1/projects": {

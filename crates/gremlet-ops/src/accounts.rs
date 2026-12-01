@@ -6,7 +6,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use gremlet_core::id::{AccountId, MemberId, WorkerId};
-use gremlet_core::model::{AccountKind, Harness, NoticeKind, PresenceState, UnofficialClientLogins};
+use gremlet_core::model::{
+    AccountKind, Harness, NoticeKind, PresenceState, UnofficialClientLogins,
+};
 use gremlet_core::{Error, Result};
 use gremlet_db::{AccountRow, Tenant};
 use schemars::JsonSchema;
@@ -44,7 +46,10 @@ pub(crate) fn provider_for(harness: Harness, provider: Option<&str>) -> Result<S
         }
     };
     let valid = (1..=40).contains(&provider.len())
-        && provider.bytes().next().is_some_and(|b| b.is_ascii_lowercase())
+        && provider
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_lowercase())
         && provider
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
@@ -86,7 +91,8 @@ impl Notice {
     }
 }
 
-const API_KEY_ALTERNATIVE: &str = "An API key for the same provider works on the same team and carries none of this risk.";
+const API_KEY_ALTERNATIVE: &str =
+    "An API key for the same provider works on the same team and carries none of this risk.";
 
 /// The current notice for a subscription account of this harness and provider.
 pub(crate) fn notice(harness: Harness, provider: &str) -> Notice {
@@ -147,7 +153,9 @@ pub(crate) fn notice(harness: Harness, provider: &str) -> Notice {
 }
 
 /// The organization's setting for subscription logins through unofficial clients.
-pub(crate) async fn unofficial_client_logins(tenant: &mut Tenant) -> Result<UnofficialClientLogins> {
+pub(crate) async fn unofficial_client_logins(
+    tenant: &mut Tenant,
+) -> Result<UnofficialClientLogins> {
     match tenant.unofficial_client_logins().await.map_err(internal)? {
         None => Ok(UnofficialClientLogins::Allowed),
         Some(value) => value.parse().map_err(internal),
@@ -222,8 +230,14 @@ pub async fn candidates(
     let ids: Vec<_> = accounts.iter().map(|a| a.id).collect();
     let setting = unofficial_client_logins(tenant).await?;
     let mut acknowledged = BTreeMap::new();
-    for ack in tenant.account_acknowledgements(&ids).await.map_err(internal)? {
-        acknowledged.entry(ack.account_id).or_insert(ack.notice_version);
+    for ack in tenant
+        .account_acknowledgements(&ids)
+        .await
+        .map_err(internal)?
+    {
+        acknowledged
+            .entry(ack.account_id)
+            .or_insert(ack.notice_version);
     }
     let mut signed_in: BTreeMap<_, BTreeSet<WorkerId>> = BTreeMap::new();
     for row in tenant.account_presence(&ids).await.map_err(internal)? {
@@ -263,11 +277,20 @@ mod tests {
 
     #[test]
     fn each_harness_signs_in_to_its_own_provider_or_to_a_named_one() {
-        assert_eq!(provider_for(Harness::ClaudeCode, None).unwrap(), "anthropic");
-        assert_eq!(provider_for(Harness::Codex, Some("openai")).unwrap(), "openai");
+        assert_eq!(
+            provider_for(Harness::ClaudeCode, None).unwrap(),
+            "anthropic"
+        );
+        assert_eq!(
+            provider_for(Harness::Codex, Some("openai")).unwrap(),
+            "openai"
+        );
         assert!(provider_for(Harness::ClaudeCode, Some("openai")).is_err());
         assert!(provider_for(Harness::OhMyPi, None).is_err());
-        assert_eq!(provider_for(Harness::OhMyPi, Some("google")).unwrap(), "google");
+        assert_eq!(
+            provider_for(Harness::OhMyPi, Some("google")).unwrap(),
+            "google"
+        );
         assert!(provider_for(Harness::OhMyPi, Some("Google")).is_err());
     }
 
@@ -276,7 +299,10 @@ mod tests {
         assert!(official(Harness::ClaudeCode, "anthropic"));
         assert!(official(Harness::Codex, "openai"));
         assert!(!official(Harness::OhMyPi, "anthropic"));
-        assert_eq!(notice(Harness::ClaudeCode, "anthropic").kind, NoticeKind::Terms);
+        assert_eq!(
+            notice(Harness::ClaudeCode, "anthropic").kind,
+            NoticeKind::Terms
+        );
         for provider in ["anthropic", "google", "openai", "example"] {
             let notice = notice(Harness::OhMyPi, provider);
             assert_eq!(notice.kind, NoticeKind::Risk);

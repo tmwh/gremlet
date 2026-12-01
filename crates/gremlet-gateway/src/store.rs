@@ -189,10 +189,9 @@ impl MemoryStore {
         ticket_hash: [u8; 32],
         expires_at: SystemTime,
     ) {
-        self.state().sign_in_terminals.insert(
-            terminal.terminal_id,
-            (terminal, ticket_hash, expires_at),
-        );
+        self.state()
+            .sign_in_terminals
+            .insert(terminal.terminal_id, (terminal, ticket_hash, expires_at));
     }
 
     pub fn liveness(&self, id: WorkerId) -> Option<Liveness> {
@@ -426,14 +425,13 @@ impl WorkerStore for MemoryStore {
         now: SystemTime,
     ) -> Result<Option<SignInTerminal>, StoreError> {
         let mut state = self.state();
-        let usable = state
-            .sign_in_terminals
-            .get(&terminal_id)
-            .is_some_and(|(terminal, hash, expires_at)| {
+        let usable = state.sign_in_terminals.get(&terminal_id).is_some_and(
+            |(terminal, hash, expires_at)| {
                 terminal.organization_id == organization_id
                     && *hash == ticket_hash
                     && now < *expires_at
-            });
+            },
+        );
         Ok(usable
             .then(|| state.sign_in_terminals.remove(&terminal_id))
             .flatten()

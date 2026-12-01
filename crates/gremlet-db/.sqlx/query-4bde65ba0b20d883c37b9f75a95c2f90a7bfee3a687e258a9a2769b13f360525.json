@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO account_presence (org_id, account_id, worker_id, state, verified_at)\n            SELECT $1, a.id, $2, r.state, $5\n            FROM unnest($3::uuid[], $4::text[]) AS r (account_id, state)\n            JOIN harness_account a ON a.id = r.account_id\n            ON CONFLICT (account_id, worker_id) DO UPDATE SET\n                state = CASE\n                    WHEN EXCLUDED.state = 'signed_out'\n                        AND account_presence.state IN ('signed_in', 'expired') THEN 'expired'\n                    ELSE EXCLUDED.state\n                END,\n                verified_at = EXCLUDED.verified_at\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "UuidArray",
+        "TextArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4bde65ba0b20d883c37b9f75a95c2f90a7bfee3a687e258a9a2769b13f360525"
+}

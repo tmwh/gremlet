@@ -88,7 +88,10 @@ pub struct SignInWorkerRow {
 }
 
 impl Tenant {
-    pub async fn sign_in_worker(&mut self, worker_id: Uuid) -> Result<Option<SignInWorkerRow>, Error> {
+    pub async fn sign_in_worker(
+        &mut self,
+        worker_id: Uuid,
+    ) -> Result<Option<SignInWorkerRow>, Error> {
         sqlx::query_as!(
             SignInWorkerRow,
             r#"

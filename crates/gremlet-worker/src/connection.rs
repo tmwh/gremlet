@@ -396,7 +396,8 @@ impl Worker {
         mut account_frames: Option<mpsc::Receiver<worker_frame::Frame>>,
         shutdown: &CancellationToken,
     ) -> Ended {
-        let mut accounts_check = tokio::time::interval_at(Instant::now() + ACCOUNTS_EVERY, ACCOUNTS_EVERY);
+        let mut accounts_check =
+            tokio::time::interval_at(Instant::now() + ACCOUNTS_EVERY, ACCOUNTS_EVERY);
         accounts_check.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let lost = Ended::Lost { welcomed: true };
         let limits = welcome.limits.unwrap_or_default();

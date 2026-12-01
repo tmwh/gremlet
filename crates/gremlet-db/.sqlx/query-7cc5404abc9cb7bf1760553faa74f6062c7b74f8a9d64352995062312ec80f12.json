@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE organization\n            SET settings = jsonb_set(settings, '{unofficial_client_logins}', to_jsonb($2::text))\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7cc5404abc9cb7bf1760553faa74f6062c7b74f8a9d64352995062312ec80f12"
+}

@@ -14,7 +14,9 @@ use tokio::sync::mpsc;
 
 use gremlet_core::id::TerminalId;
 use gremlet_core::worker::{SignInTerminal, parse_sign_in_ticket};
-use gremlet_proto::v1::{TerminalClose, TerminalInput, TerminalOpen, TerminalResize, platform_frame};
+use gremlet_proto::v1::{
+    TerminalClose, TerminalInput, TerminalOpen, TerminalResize, platform_frame,
+};
 
 use crate::Gateway;
 
@@ -100,7 +102,10 @@ pub(crate) async fn open(
         rows: DEFAULT_ROWS,
         ..TerminalOpen::default()
     };
-    if !gateway.send_to_worker(terminal.worker_id, platform_frame::Frame::TerminalOpen(open)) {
+    if !gateway.send_to_worker(
+        terminal.worker_id,
+        platform_frame::Frame::TerminalOpen(open),
+    ) {
         gateway.terminals().remove(&terminal_id.to_string());
         return (
             StatusCode::CONFLICT,

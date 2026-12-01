@@ -199,7 +199,7 @@ export const test = base.extend({
               assert.equal(result.code, 0, `Worker command '${extra[0]}' failed`);
               return result.stdout;
             },
-            run() {
+            run(...extra) {
               return run(bin("gremlet"), [
                 ...args,
                 "run",
@@ -207,6 +207,7 @@ export const test = base.extend({
                 "50",
                 "--reconnect-max-ms",
                 "250",
+                ...extra,
               ]);
             },
             pair() {

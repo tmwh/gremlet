@@ -89,7 +89,10 @@ impl Account {
             "harness_account",
             self.id.uuid(),
             kind,
-            format!("{} ({} {}, {})", self.label, self.harness, self.provider, self.kind),
+            format!(
+                "{} ({} {}, {})",
+                self.label, self.harness, self.provider, self.kind
+            ),
             self,
         )?
         .for_member(self.member_id);
@@ -123,15 +126,20 @@ async fn views(cx: &mut Cx, rows: Vec<AccountRow>) -> Result<Vec<Account>> {
         .await
         .map_err(internal)?
     {
-        acknowledged.entry(ack.account_id).or_insert(ack.notice_version);
+        acknowledged
+            .entry(ack.account_id)
+            .or_insert(ack.notice_version);
     }
     let mut presence: BTreeMap<Uuid, Vec<AccountPresence>> = BTreeMap::new();
     for row in cx.tenant().account_presence(&ids).await.map_err(internal)? {
-        presence.entry(row.account_id).or_default().push(AccountPresence {
-            worker_id: WorkerId::from_uuid(row.worker_id),
-            state: row.state.parse().map_err(internal)?,
-            verified_at: row.verified_at.into(),
-        });
+        presence
+            .entry(row.account_id)
+            .or_default()
+            .push(AccountPresence {
+                worker_id: WorkerId::from_uuid(row.worker_id),
+                state: row.state.parse().map_err(internal)?,
+                verified_at: row.verified_at.into(),
+            });
     }
     rows.into_iter()
         .map(|row| {
@@ -208,7 +216,7 @@ impl Operation for AccountCreate {
             api_key account stores the key encrypted and works on any worker; the key is never \
             returned. An organization that forbids unofficial clients refuses oh-my-pi \
             subscription accounts. Only you can use or see your accounts.",
-        http: HttpBinding::post("/v1/accounts"),
+        http: HttpBinding::post("/v1/accounts").created(),
         capability: Capability::Accounts,
         effect: Effect::Write,
         exposure: MEMBERS_ONLY,
@@ -487,7 +495,7 @@ impl Operation for AccountSignIn {
             own subscription accounts whose current notice you acknowledged, on a worker of the \
             organization or your own. Refused for oh-my-pi subscriptions while the organization \
             forbids unofficial clients.",
-        http: HttpBinding::post("/v1/accounts/sign-in"),
+        http: HttpBinding::post("/v1/accounts/sign-in").created(),
         capability: Capability::Accounts,
         effect: Effect::Write,
         exposure: MEMBERS_ONLY,
@@ -545,8 +553,8 @@ impl Operation for AccountSignIn {
         let mut secret = [0u8; 32];
         getrandom::fill(&mut secret).expect("the operating system provides randomness");
         let ticket = sign_in_ticket(org_id, &URL_SAFE_NO_PAD.encode(secret));
-        let (_, ticket_hash) =
-            parse_sign_in_ticket(&ticket).ok_or_else(|| internal("a fresh ticket did not parse"))?;
+        let (_, ticket_hash) = parse_sign_in_ticket(&ticket)
+            .ok_or_else(|| internal("a fresh ticket did not parse"))?;
         let terminal_id = TerminalId::new();
         let expires_at = OffsetDateTime::now_utc() + TICKET_TTL;
         cx.tenant()
@@ -571,7 +579,10 @@ impl Operation for AccountSignIn {
             "sign_in_terminal",
             terminal_id.uuid(),
             ChangeKind::Created,
-            format!("for account {} on worker {}", input.account_id, input.worker_id),
+            format!(
+                "for account {} on worker {}",
+                input.account_id, input.worker_id
+            ),
             &Opened {
                 id: terminal_id,
                 account_id: input.account_id,

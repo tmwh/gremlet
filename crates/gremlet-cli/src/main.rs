@@ -15,14 +15,14 @@ use std::time::{Duration, SystemTime};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use tokio_util::sync::CancellationToken;
 
-use gremlet_harness::stub::StubAdapter;
 use gremlet_harness::HarnessAdapter;
+use gremlet_harness::stub::StubAdapter;
 use gremlet_harness_claude_code::ClaudeCode;
 use gremlet_harness_codex::Codex;
 use gremlet_harness_omp::Omp;
 use gremlet_worker::{
-    Accounts, ControlClient, ControlError, KeyStore, Outcome, RunError, RunOptions, Snapshot, StateDir,
-    Status, Supervisor, SupervisorConfig, Worker, doctor, enroll, mcp_shim, pair,
+    Accounts, ControlClient, ControlError, KeyStore, Outcome, RunError, RunOptions, Snapshot,
+    StateDir, Status, Supervisor, SupervisorConfig, Worker, doctor, enroll, mcp_shim, pair,
 };
 
 #[derive(Parser)]

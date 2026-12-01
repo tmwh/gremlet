@@ -408,6 +408,93 @@ test("smoke/worker pairs, reconnects after restart and accepts control commands"
   await expect.poll(() => daemon.status).toBe(0);
 });
 
+test("smoke/US-07 signs an account in through the sign-in terminal and forbids unofficial clients", async ({
+  platform,
+  stub,
+}) => {
+  const api = await platform.setup();
+  const worker = platform.worker("accounts");
+  const pairing = worker.pair();
+  await expect.poll(() => pairing.stdout.includes("Pairing code:")).toBe(true);
+  const code = pairing.stdout.match(/Pairing code: (\S+)/)[1];
+  const { id: workerId } = await api("/v1/worker-pairings/confirm", {
+    method: "POST",
+    status: 201,
+    data: { code },
+  });
+  await expect.poll(() => pairing.status).toBe(0);
+  worker.run("--stub-harness", stub.program, "--stub-script", stub.script);
+  const online = async () => (await api("/v1/workers")).items.find((w) => w.id === workerId);
+  await expect.poll(async () => (await online())?.status).toBe("online");
+
+  const account = await api("/v1/accounts", {
+    method: "POST",
+    status: 201,
+    data: { harness: "claude_code", kind: "subscription", label: "Work Claude" },
+  });
+  expect(account).toMatchObject({ blocked: "needs_acknowledgement", notice: { kind: "terms" } });
+  await api("/v1/accounts/acknowledge", {
+    method: "POST",
+    data: { account_id: account.id, notice_version: account.notice.version },
+  });
+  const terminal = await api("/v1/accounts/sign-in", {
+    method: "POST",
+    status: 201,
+    data: { account_id: account.id, worker_id: workerId },
+  });
+  const socket = new WebSocket(platform.origin.replace(/^http/, "ws") + terminal.stream_path, [
+    "gremlet-terminal.v1",
+    terminal.ticket,
+  ]);
+  socket.binaryType = "arraybuffer";
+  const ended = new Promise((resolve, reject) => {
+    let seen = "";
+    socket.onerror = () => reject(new Error(`terminal failed after: ${seen}`));
+    socket.onmessage = ({ data }) => {
+      if (typeof data === "string") return resolve({ end: JSON.parse(data), seen });
+      seen += Buffer.from(data).toString();
+      if (seen.includes("paste the code here") && !seen.includes("\u0000typed")) {
+        seen += "\u0000typed";
+        socket.send(Buffer.from("4321\r"));
+      }
+    };
+  });
+  const { end, seen } = await ended;
+  expect(end).toEqual({ closed: true, exit_code: 0 });
+  expect(seen).toContain("Signed in as");
+  const presence = async () =>
+    (await api("/v1/accounts")).items.find((a) => a.id === account.id).presence;
+  await expect.poll(presence).toEqual([expect.objectContaining({ worker_id: workerId, state: "signed_in" })]);
+
+  const pi = await api("/v1/accounts", {
+    method: "POST",
+    status: 201,
+    data: { harness: "oh_my_pi", provider: "anthropic", kind: "subscription", label: "Pi Claude" },
+  });
+  expect(pi.notice.kind).toBe("risk");
+  await api("/v1/accounts/acknowledge", {
+    method: "POST",
+    data: { account_id: pi.id, notice_version: pi.notice.version },
+  });
+  await api("/v1/organization/settings", {
+    method: "POST",
+    data: { unofficial_client_logins: "forbidden" },
+  });
+  const listed = (await api("/v1/accounts")).items;
+  expect(listed.find((a) => a.id === pi.id).blocked).toBe("unofficial_client_forbidden");
+  expect(listed.find((a) => a.id === account.id).blocked ?? null).toBeNull();
+  await api("/v1/accounts/sign-in", {
+    method: "POST",
+    status: 403,
+    data: { account_id: pi.id, worker_id: workerId },
+  });
+  await api("/v1/accounts", {
+    method: "POST",
+    status: 403,
+    data: { harness: "oh_my_pi", provider: "openai", kind: "subscription", label: "Pi GPT" },
+  });
+});
+
 assert.deepEqual(
   [...implemented].sort(),
   registry

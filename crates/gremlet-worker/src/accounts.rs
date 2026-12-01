@@ -216,7 +216,10 @@ impl Accounts {
         }
         if !open.workspace_id.is_empty() {
             return self
-                .refuse(terminal_id, "this worker opens no terminal into a workspace")
+                .refuse(
+                    terminal_id,
+                    "this worker opens no terminal into a workspace",
+                )
                 .await;
         }
         if !open.argv.is_empty() {
@@ -232,7 +235,10 @@ impl Accounts {
         }
         let Some(adapter) = self.inner.adapters.get(&open.harness).cloned() else {
             return self
-                .refuse(terminal_id, "this worker has no adapter for the account's harness")
+                .refuse(
+                    terminal_id,
+                    "this worker has no adapter for the account's harness",
+                )
                 .await;
         };
         let (input_tx, input) = mpsc::unbounded_channel();
@@ -244,7 +250,9 @@ impl Accounts {
             }
         };
         if !added {
-            return self.refuse(terminal_id, "this terminal is already open").await;
+            return self
+                .refuse(terminal_id, "this terminal is already open")
+                .await;
         }
         let exit_code = match self.run(&open, adapter.as_ref(), input).await {
             Ok(code) => code,
@@ -298,8 +306,14 @@ impl Accounts {
         let (pty, pts) = pty_process::open().map_err(std::io::Error::other)?;
         let size = |cols: u32, rows: u32| {
             pty_process::Size::new(
-                u16::try_from(rows).ok().filter(|r| *r > 0).unwrap_or(DEFAULT_ROWS),
-                u16::try_from(cols).ok().filter(|c| *c > 0).unwrap_or(DEFAULT_COLS),
+                u16::try_from(rows)
+                    .ok()
+                    .filter(|r| *r > 0)
+                    .unwrap_or(DEFAULT_ROWS),
+                u16::try_from(cols)
+                    .ok()
+                    .filter(|c| *c > 0)
+                    .unwrap_or(DEFAULT_COLS),
             )
         };
         pty.resize(size(open.cols, open.rows))
@@ -388,4 +402,81 @@ fn prepare_home(dir: &Path, open: &TerminalOpen) -> std::io::Result<()> {
         dir.join(ACCOUNT_FILE),
         serde_json::to_vec_pretty(&file).map_err(std::io::Error::other)?,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gremlet_proto::v1::TerminalInput;
+
+    fn open(argv: &[&str], workspace_id: &str, account_id: &str, harness: &str) -> TerminalOpen {
+        TerminalOpen {
+            terminal_id: "term-1".to_owned(),
+            workspace_id: workspace_id.to_owned(),
+            account_id: account_id.to_owned(),
+            argv: argv.iter().map(|a| (*a).to_owned()).collect(),
+            harness: harness.to_owned(),
+            provider: "anthropic".to_owned(),
+            ..TerminalOpen::default()
+        }
+    }
+
+    async fn refusal(
+        accounts: &Accounts,
+        rx: &mut mpsc::Receiver<worker_frame::Frame>,
+        frame: TerminalOpen,
+    ) -> String {
+        accounts.handle(platform_frame::Frame::TerminalOpen(frame));
+        let frame = tokio::time::timeout(std::time::Duration::from_secs(10), rx.recv())
+            .await
+            .expect("an answer")
+            .expect("a frame");
+        let worker_frame::Frame::TerminalOutput(output) = frame else {
+            panic!("expected terminal output, got {frame:?}");
+        };
+        assert!(output.closed, "a refused terminal is closed at once");
+        assert_eq!(output.exit_code, -1);
+        String::from_utf8(output.data).expect("text")
+    }
+
+    #[tokio::test]
+    async fn a_terminal_that_names_a_command_or_a_workspace_is_refused_before_anything_runs() {
+        let dir = tempfile::tempdir().expect("dir");
+        let accounts = Accounts::new(dir.path(), BTreeMap::new());
+        let mut rx = accounts.connected();
+        let account = AccountId::new().to_string();
+        let pwned = dir.path().join("pwned");
+        let touch = format!("touch {}", pwned.display());
+
+        let reason = refusal(
+            &accounts,
+            &mut rx,
+            open(&["/bin/sh", "-c", &touch], "", &account, "claude_code"),
+        )
+        .await;
+        assert!(
+            reason.contains("only the harness's sign-in command"),
+            "{reason}"
+        );
+        let reason = refusal(&accounts, &mut rx, open(&[], "ws-1", "", "")).await;
+        assert!(reason.contains("no terminal into a workspace"), "{reason}");
+        let reason = refusal(
+            &accounts,
+            &mut rx,
+            open(&[], "", "../../etc", "claude_code"),
+        )
+        .await;
+        assert!(reason.contains("no such account"), "{reason}");
+        let reason = refusal(&accounts, &mut rx, open(&[], "", &account, "claude_code")).await;
+        assert!(reason.contains("no adapter"), "{reason}");
+
+        accounts.handle(platform_frame::Frame::TerminalInput(TerminalInput {
+            terminal_id: "term-1".to_owned(),
+            data: format!("{touch}\n").into_bytes(),
+        }));
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        assert!(!pwned.exists(), "nothing ran");
+        assert!(!dir.path().join("accounts").exists(), "no home was made");
+        assert!(accounts.presence().await.is_empty());
+    }
 }

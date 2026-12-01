@@ -4,6 +4,90 @@
  */
 
 export interface paths {
+    "/v1/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your harness accounts
+         * @description Lists your own harness accounts, oldest first: each one's harness, provider, kind, whether and why it is blocked, the current provider notice of a subscription, the version you acknowledged, and on which workers its home is signed in. Another member's accounts are never listed, not even to an admin.
+         */
+        get: operations["account_list"];
+        put?: never;
+        /**
+         * Add a harness account
+         * @description Adds one of your own harness accounts. A subscription account is a login you create with the harness's own sign-in, in a terminal on each worker you use (account.sign_in); it is returned blocked as needs_acknowledgement with the provider's notice, which you accept with account.acknowledge before it can be signed in or used. For oh-my-pi the notice is a warning that it is not the provider's official client and the provider may restrict or ban the account. An api_key account stores the key encrypted and works on any worker; the key is never returned. An organization that forbids unofficial clients refuses oh-my-pi subscription accounts. Only you can use or see your accounts.
+         */
+        post: operations["account_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Acknowledge a provider notice
+         * @description Records that you read and accept the current provider notice of one of your subscription accounts, with the version and a hash of the exact text, so that the account can be signed in and used. A risk notice (every oh-my-pi subscription) also needs the provider's name typed as confirmation. Only the account's owner can acknowledge, and only as a person: no admin, team, or agent can accept a notice on a member's behalf. Acknowledging the same version again changes nothing.
+         */
+        post: operations["account_acknowledge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove a harness account
+         * @description Removes one of your accounts: no new run uses it, and an API key account's key is deleted with it. Returns what was removed, without any credential. Only the account's owner can remove it.
+         */
+        post: operations["account_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign an account in on a worker
+         * @description Opens a terminal on a worker that runs exactly one command, the harness's own sign-in, in the account's home there, and closes when that command exits. You complete the provider's flow in it; the login stays in the harness's own store on that worker, and Gremlet never displays, stores, or logs it. Only for your own subscription accounts whose current notice you acknowledged, on a worker of the organization or your own. Refused for oh-my-pi subscriptions while the organization forbids unofficial clients.
+         */
+        post: operations["account_sign_in"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/agents/{agent_id}": {
         parameters: {
             query?: never;
@@ -478,6 +562,26 @@ export interface paths {
         get: operations["organization_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organization/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change the organization's settings
+         * @description Changes the organization's settings. unofficial_client_logins forbidden stops members adding or signing in subscription accounts through a client that is not the provider's official one (every oh-my-pi subscription), and stops existing ones being used for new runs; a run already under way finishes. Logins already on workers are left untouched. API-key accounts are unaffected. Owners and admins only; the change is in the audit log.
+         */
+        post: operations["organization_settings_update"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1080,6 +1184,126 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description A harness account: one way its member pays for one harness. Never a credential. */
+        Account: {
+            /**
+             * Format: int32
+             * @description The notice version the member last acknowledged; null until they do.
+             */
+            acknowledged_version?: number | null;
+            /** @description Why the account cannot be used now; null when it can. */
+            blocked?: components["schemas"]["Blocked"] | null;
+            /**
+             * Format: date-time
+             * @description When the account was added.
+             */
+            created_at: string;
+            /** @description The harness it pays for. */
+            harness: components["schemas"]["Harness"];
+            /** @description The account's identifier. */
+            id: components["schemas"]["AccountId"];
+            /**
+             * @description subscription: a login the member creates with the harness's own sign-in on each
+             *     worker. api_key: a provider key, usable on any worker.
+             */
+            kind: components["schemas"]["AccountKind"];
+            /** @description The member's name for it, unique among their accounts. */
+            label: string;
+            /** @description The member it belongs to. No one else can use or see it. */
+            member_id: components["schemas"]["MemberId"];
+            /** @description The current provider notice of a subscription account; null for an API key. */
+            notice?: components["schemas"]["Notice"] | null;
+            /**
+             * @description Whether the harness is the provider's official client. False for every oh-my-pi
+             *     subscription, whose notice is a risk warning.
+             */
+            official_client: boolean;
+            /**
+             * @description Where the account's home exists, as each worker last reported it. Empty for an API
+             *     key, which needs no home.
+             */
+            presence: components["schemas"]["AccountPresence"][];
+            /** @description The provider it signs in to, such as anthropic. */
+            provider: string;
+        };
+        /** @description The notice to acknowledge. */
+        AccountAcknowledgeInput: {
+            /** @description One of your subscription accounts. */
+            account_id: components["schemas"]["AccountId"];
+            /**
+             * @description For a risk notice, the provider's name, typed to confirm, as the notice's
+             *     confirmation gives it. Leave it out for terms.
+             */
+            confirmation?: string | null;
+            /**
+             * Format: int32
+             * @description The version of the notice you read, from the account's notice.
+             */
+            notice_version: number;
+        };
+        /** @description An account to add. */
+        AccountCreateInput: {
+            /**
+             * @description The provider's API key, for kind api_key only. Stored encrypted; no operation ever
+             *     returns it.
+             */
+            api_key?: components["schemas"]["SecretValue"] | null;
+            /** @description The harness it pays for. */
+            harness: components["schemas"]["Harness"];
+            /**
+             * @description subscription: sign in with the harness's own flow on each worker, after acknowledging
+             *     the provider's notice. api_key: give the key in api_key.
+             */
+            kind: components["schemas"]["AccountKind"];
+            /** @description Your name for the account, 1 to 100 characters, unique among your accounts. */
+            label: string;
+            /**
+             * @description The provider, such as anthropic. Leave it out for claude_code (anthropic) and codex
+             *     (openai); required for oh_my_pi.
+             */
+            provider?: string | null;
+        };
+        /** @description The account to remove. */
+        AccountDeleteInput: {
+            /** @description One of your accounts. */
+            account_id: components["schemas"]["AccountId"];
+        };
+        /**
+         * @description A harness account's identifier.
+         * @example acct_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        AccountId: string;
+        /** @description How a harness account pays (section 10.4). */
+        AccountKind: "subscription" | "api_key";
+        /** @description No input: the accounts listed are your own. */
+        AccountListInput: Record<string, never>;
+        /** @description Your harness accounts. */
+        AccountListing: {
+            /** @description Your accounts, oldest first. */
+            items: components["schemas"]["Account"][];
+        };
+        /** @description What one worker last reported about an account's home there. */
+        AccountPresence: {
+            /**
+             * @description signed_in, signed_out, expired (it was signed in and no longer is: sign in again), or
+             *     unknown (the worker could not read it).
+             */
+            state: components["schemas"]["PresenceState"];
+            /**
+             * Format: date-time
+             * @description When the worker last checked.
+             */
+            verified_at: string;
+            /** @description The worker. */
+            worker_id: components["schemas"]["WorkerId"];
+        };
+        /** @description The account to sign in, and where. */
+        AccountSignInInput: {
+            /** @description One of your subscription accounts, with its current notice acknowledged. */
+            account_id: components["schemas"]["AccountId"];
+            /** @description The worker to sign in on: the organization's or your own. */
+            worker_id: components["schemas"]["WorkerId"];
+        };
         /** @description What happens to a workspace when its issue closes. */
         AfterIssue: "remove" | "keep_warm";
         /** @description A lead or a subagent: one entry of a team's roster. */
@@ -1310,6 +1534,8 @@ export interface components {
             /** @description The attachment's identifier. */
             attachment_id: components["schemas"]["AttachmentId"];
         };
+        /** @description Why an account cannot be used now, or None when it can (section 10.4). */
+        Blocked: "needs_acknowledgement" | "unofficial_client_forbidden";
         /** @description The kind of client a session belongs to (section 10.1). */
         ClientKind: "web" | "cli" | "native";
         /** @description A comment on an issue: a message of the conversation and of the team's chat. */
@@ -1839,6 +2065,32 @@ export interface components {
             /** @description The organization's URL-safe name. */
             slug: string;
         };
+        /**
+         * @description A notice a member reads and acknowledges before a subscription account is signed in or
+         *     used (D28, D33). Notices ship with Gremlet, one per harness and provider; a material
+         *     change raises the version and asks the member again.
+         */
+        Notice: {
+            /**
+             * @description For a risk notice, what the member types to confirm: the provider's name. Null for
+             *     terms, which a plain acknowledgement accepts.
+             */
+            confirmation?: string | null;
+            /**
+             * @description terms: the provider's terms for its own client. risk: the harness is not the
+             *     provider's official client and the provider may restrict or ban the account.
+             */
+            kind: components["schemas"]["NoticeKind"];
+            /** @description The text to show, in full. */
+            text: string;
+            /**
+             * Format: int32
+             * @description The notice's version, which account.acknowledge names.
+             */
+            version: number;
+        };
+        /** @description What a provider notice asks the member to accept (D28, D33). */
+        NoticeKind: "terms" | "risk";
         /** @description An organization: the tenant that owns teams, projects, issues, and workers. */
         Organization: {
             /**
@@ -1854,6 +2106,11 @@ export interface components {
             name: string;
             /** @description A URL-safe name, unique on the instance. */
             slug: string;
+            /**
+             * @description Whether subscription logins through a client that is not the provider's official
+             *     one, such as oh-my-pi, may be used: allowed (the default) or forbidden (GOV-11).
+             */
+            unofficial_client_logins: components["schemas"]["UnofficialClientLogins"];
         };
         /** @description No input: the organization is the one the call is made in. */
         OrganizationGetInput: Record<string, never>;
@@ -1862,6 +2119,14 @@ export interface components {
          * @example org_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
          */
         OrganizationId: string;
+        /** @description The settings to change. */
+        OrganizationSettingsUpdateInput: {
+            /**
+             * @description allowed or forbidden: whether members may add, sign in, and use subscription
+             *     accounts through a client that is not the provider's official one, such as oh-my-pi.
+             */
+            unofficial_client_logins: components["schemas"]["UnofficialClientLogins"];
+        };
         /**
          * @description The settings of one policy row. A null field is not set here and comes from a less specific
          *     scope or the default.
@@ -1914,6 +2179,8 @@ export interface components {
         PolicyScope: "project" | "worker" | "team";
         /** @description Where a resolved value comes from. */
         PolicySource: "default" | "project" | "worker" | "team";
+        /** @description What a worker last reported about an account home (WRK-5, section 10.4). */
+        PresenceState: "signed_in" | "signed_out" | "expired" | "unknown";
         /** @description An RFC 9457 problem document with a stable error code. */
         Problem: {
             /**
@@ -2462,6 +2729,29 @@ export interface components {
             /** @description The account's password. */
             password: string;
         };
+        /**
+         * @description A terminal on the worker that runs only the harness's sign-in command in the account's
+         *     home. Open it within a minute; it can be opened once.
+         */
+        SignInTerminal: {
+            /**
+             * Format: date-time
+             * @description When the ticket stops opening the terminal.
+             */
+            expires_at: string;
+            /**
+             * @description Where to open the terminal's WebSocket on this instance: binary messages carry the
+             *     terminal's bytes both ways, and the stream ends when the sign-in command exits.
+             */
+            stream_path: string;
+            /** @description The terminal's identifier. */
+            terminal_id: components["schemas"]["TerminalId"];
+            /**
+             * @description Offer it as a WebSocket subprotocol, next to gremlet-terminal.v1, to open the
+             *     terminal. Single use and short-lived; it opens nothing else.
+             */
+            ticket: string;
+        };
         /** @description A new session. */
         SignedIn: {
             /** @description The organizations the person belongs to, by name. */
@@ -2808,8 +3098,18 @@ export interface components {
             /** @description Who can see the team. */
             visibility?: components["schemas"]["Visibility"] | null;
         };
+        /**
+         * @description A sign-in terminal's identifier.
+         * @example term_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        TerminalId: string;
         /** @description What happened, as a trigger records it (section 5.2). */
         TriggerKind: "assignment" | "comment" | "ask_answered" | "approval_decided" | "review_decided" | "sub_issue" | "timer" | "command_exit" | "resume";
+        /**
+         * @description Whether subscription logins through a client that is not the provider's official
+         *     one may be used in an organization (D42, GOV-11).
+         */
+        UnofficialClientLogins: "allowed" | "forbidden";
         /**
          * @description A person's identifier on the instance.
          * @example usr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
@@ -3160,6 +3460,166 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    account_list: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List your harness accounts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountListing"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    account_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "harness": "claude_code",
+                 *       "kind": "subscription",
+                 *       "label": "Work Claude"
+                 *     }
+                 */
+                "application/json": components["schemas"]["AccountCreateInput"];
+            };
+        };
+        responses: {
+            /** @description Add a harness account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    account_acknowledge: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "account_id": "acct_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "notice_version": 1
+                 *     }
+                 */
+                "application/json": components["schemas"]["AccountAcknowledgeInput"];
+            };
+        };
+        responses: {
+            /** @description Acknowledge a provider notice */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    account_delete: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "account_id": "acct_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+                 *     }
+                 */
+                "application/json": components["schemas"]["AccountDeleteInput"];
+            };
+        };
+        responses: {
+            /** @description Remove a harness account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    account_sign_in: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "account_id": "acct_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "worker_id": "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": components["schemas"]["AccountSignInInput"];
+            };
+        };
+        responses: {
+            /** @description Sign an account in on a worker */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInTerminal"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     agent_get: {
         parameters: {
             query?: never;
@@ -4217,6 +4677,39 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Get the current organization */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    organization_settings_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "unofficial_client_logins": "allowed"
+                 *     }
+                 */
+                "application/json": components["schemas"]["OrganizationSettingsUpdateInput"];
+            };
+        };
+        responses: {
+            /** @description Change the organization's settings */
             200: {
                 headers: {
                     [name: string]: unknown;

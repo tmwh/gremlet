@@ -30,12 +30,12 @@ pub use operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, HttpMethod,
     Operation, OperationDef,
 };
+pub use ops::{Account, AccountPresence, SIGN_IN_TERMINAL_PATH, SignInTerminal};
 pub use ops::{
     AfterIssue, FetchShape, IgnoredFiles, PolicyFields, PolicyScope, PolicySource,
     RepositoryPolicy, ResolvedRepository, ResolvedWorkspacePolicy, Sourced, SourcedPath,
     WorkerRepository, WorkspaceMode, WorkspacePolicies, WorkspacePolicy, resolve,
 };
-pub use ops::{Account, AccountPresence, SIGN_IN_TERMINAL_PATH, SignInTerminal};
 pub use ops::{
     Agent, Comment, Issue, IssueCreate, IssueList, Organization, OrganizationGet, Project,
     ProjectRepository, Secret, Team, TeamGrant, Worker, WorkerList, WorkerOwner,

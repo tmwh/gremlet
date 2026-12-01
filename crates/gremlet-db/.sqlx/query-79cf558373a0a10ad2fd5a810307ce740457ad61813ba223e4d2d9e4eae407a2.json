@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            DELETE FROM secret\n            WHERE org_id = $1 AND scope = $2 AND name = $3\n              AND project_id IS NOT DISTINCT FROM $4\n              AND member_id IS NOT DISTINCT FROM $5\n              AND issue_id IS NOT DISTINCT FROM $6\n            RETURNING id, scope, project_id, member_id, issue_id, name, key_version,\n                created_by_member_id, created_at, updated_at, last_used_at\n            ",
+  "query": "\n            DELETE FROM secret\n            WHERE org_id = $1 AND scope = $2 AND name = $3\n              AND project_id IS NOT DISTINCT FROM $4\n              AND member_id IS NOT DISTINCT FROM $5\n              AND issue_id IS NOT DISTINCT FROM $6\n              AND NOT EXISTS (SELECT 1 FROM harness_account a WHERE a.secret_id = secret.id)\n            RETURNING id, scope, project_id, member_id, issue_id, name, key_version,\n                created_by_member_id, created_at, updated_at, last_used_at\n            ",
   "describe": {
     "columns": [
       {
@@ -149,5 +149,5 @@
       true
     ]
   },
-  "hash": "193c9bfb114aff3d9b76012f5c90a37414ff8d2c092b2a098cb5a7cdb6a44265"
+  "hash": "79cf558373a0a10ad2fd5a810307ce740457ad61813ba223e4d2d9e4eae407a2"
 }

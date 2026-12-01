@@ -22,8 +22,8 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use gremlet_core::id::WorkerId;
-use gremlet_proto::v1::{TerminalOutput, platform_frame};
 use gremlet_ops::BlobService;
+use gremlet_proto::v1::{TerminalOutput, platform_frame};
 
 pub use credentials::{display_code, fingerprint, normalize_code};
 pub use gremlet_core::worker::WorkerStore;
@@ -225,7 +225,8 @@ impl Gateway {
             .is_some_and(|live| live.id == connection_id)
         {
             connections.remove(&worker_id);
-            self.terminals().retain(|_, (worker, _)| *worker != worker_id);
+            self.terminals()
+                .retain(|_, (worker, _)| *worker != worker_id);
         }
     }
 

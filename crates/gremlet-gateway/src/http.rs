@@ -35,7 +35,10 @@ pub(crate) fn router(gateway: Gateway) -> Router {
         .route(paths::CHALLENGE, post(challenge))
         .route(paths::TOKEN, post(token))
         .route(paths::CONNECT, get(connect))
-        .route("/terminal/v1/sign-in/{terminal_id}", get(crate::terminal::open))
+        .route(
+            "/terminal/v1/sign-in/{terminal_id}",
+            get(crate::terminal::open),
+        )
         .merge(blobs::router())
         .with_state(gateway)
 }
