@@ -1,7 +1,22 @@
 [
-  { "id": "US-01.1", "tag": "stub", "waitsFor": ["WP-33"] },
-  { "id": "US-01.2", "tag": "stub", "waitsFor": ["WP-33"] },
-  { "id": "US-01.3", "tag": "manual", "waitsFor": ["WP-33"] },
+  { "id": "US-01.1", "tag": "stub", "waitsFor": [] },
+  {
+    "id": "US-01.2",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-server::config_errors us_01_2_a_malformed_port_names_the_variable_and_the_form_from_the_environment_and_the_file",
+      "gremlet-server::config_errors us_01_2_a_missing_database_url_and_a_missing_master_key_are_named",
+      "gremlet-server::config_errors us_01_2_a_bad_database_url_and_a_bad_master_key_never_repeat_the_secret",
+      "gremlet-server::config_errors us_01_2_an_unknown_setting_and_a_bad_value_of_another_kind_are_named"
+    ]
+  },
+  {
+    "id": "US-01.3",
+    "tag": "manual",
+    "waitsFor": [],
+    "needs": "A person follows the proxy guide once each for a public domain, Tailscale and LAN."
+  },
   { "id": "US-01.4", "tag": "manual", "waitsFor": [] },
   { "id": "US-01.5", "tag": "stub", "waitsFor": [] },
   { "id": "US-02.1", "tag": "stub", "waitsFor": ["WP-41"] },
@@ -13,7 +28,12 @@
   { "id": "US-03.4", "tag": "stub", "waitsFor": ["WP-30"] },
   { "id": "US-04.1", "tag": "manual", "waitsFor": ["WP-26", "WP-41"] },
   { "id": "US-04.2", "tag": "stub", "waitsFor": ["WP-26"] },
-  { "id": "US-05.1", "tag": "mac", "waitsFor": ["WP-33"] },
+  {
+    "id": "US-05.1",
+    "tag": "mac",
+    "waitsFor": [],
+    "needs": "Run on the Mac with the first release's unsigned app and the install guide's quarantine step."
+  },
   { "id": "US-05.2", "tag": "mac", "waitsFor": ["WP-43"] },
   { "id": "US-05.3", "tag": "stub", "waitsFor": [] },
   { "id": "US-05.4", "tag": "stub", "waitsFor": ["WP-30"] },
@@ -360,6 +380,19 @@
   { "id": "US-27.1", "tag": "stub", "waitsFor": ["WP-25", "WP-31"] },
   { "id": "US-27.2", "tag": "stub", "waitsFor": ["WP-32"] },
   { "id": "US-27.3", "tag": "stub", "waitsFor": ["WP-31"] },
-  { "id": "US-28.1", "tag": "stub", "waitsFor": ["WP-33"] },
-  { "id": "US-28.2", "tag": "stub", "waitsFor": ["WP-33"] }
+  {
+    "id": "US-28.1",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-server::upgrade us_28_1_a_restart_on_a_new_version_migrates_by_itself_and_the_newest_migrations_reverse",
+      "gremlet-db::migrations every_migration_reverts_to_the_schema_before_it"
+    ]
+  },
+  {
+    "id": "US-28.2",
+    "tag": "stub",
+    "waitsFor": [],
+    "needs": "No earlier worker minor exists yet: the protocol is 1.0, so a worker one minor behind cannot be built."
+  }
 ]

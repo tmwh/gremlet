@@ -10,8 +10,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context, bail, ensure};
-use figment::Figment;
+use figment::error::Kind;
 use figment::providers::{Env, Format, Toml};
+use figment::{Error as FigmentError, Figment};
 use gremlet_ops::terminals::TerminalSettings;
 use gremlet_ops::{BlobStore, MasterKey, S3Config};
 use serde::Deserialize;
@@ -215,7 +216,9 @@ impl Config {
         if let Some(roles) = roles {
             figment = figment.merge(("roles", roles));
         }
-        let config: Self = figment.extract().context("invalid configuration")?;
+        let config: Self = figment
+            .extract()
+            .map_err(|error| anyhow::anyhow!(describe_errors(error)))?;
         config.validate()?;
         Ok(config)
     }
@@ -224,18 +227,36 @@ impl Config {
         ensure!(
             self.database_url.starts_with("postgres://")
                 || self.database_url.starts_with("postgresql://"),
-            "database_url must be a postgres:// or postgresql:// URL"
+            "{}: expected {}",
+            setting_name("database_url"),
+            setting_form("database_url")
         );
         ensure!(
             self.database_max_connections >= 1,
-            "database_max_connections must be at least 1"
+            "{}: expected {}",
+            setting_name("database_max_connections"),
+            setting_form("database_max_connections")
         );
-        tracing_subscriber::EnvFilter::try_new(&self.log_level)
-            .map_err(|error| anyhow::anyhow!("log_level is not a valid filter: {error}"))?;
-        ensure!(
-            self.terminal_idle_minutes >= 1 && self.terminal_grace_seconds >= 1,
-            "terminal_idle_minutes and terminal_grace_seconds must be at least 1"
-        );
+        tracing_subscriber::EnvFilter::try_new(&self.log_level).map_err(|error| {
+            anyhow::anyhow!(
+                "{}: expected {} ({error})",
+                setting_name("log_level"),
+                setting_form("log_level")
+            )
+        })?;
+        for key in ["terminal_idle_minutes", "terminal_grace_seconds"] {
+            let value = if key == "terminal_idle_minutes" {
+                self.terminal_idle_minutes
+            } else {
+                self.terminal_grace_seconds
+            };
+            ensure!(
+                value >= 1,
+                "{}: expected {}",
+                setting_name(key),
+                setting_form(key)
+            );
+        }
         Ok(())
     }
 
@@ -301,6 +322,58 @@ impl Config {
             }
         }
     }
+}
+
+/// How a setting is named in the environment and in the file.
+fn setting_name(key: &str) -> String {
+    let variable = format!("GREMLET_{}", key.to_uppercase());
+    match key {
+        "database_url" => format!("DATABASE_URL (or {variable}, or `{key}` in the file)"),
+        "port" => format!("{variable} (or PORT, or `{key}` in the file)"),
+        _ => format!("{variable} (or `{key}` in the file)"),
+    }
+}
+
+/// The form a setting's value takes.
+fn setting_form(key: &str) -> &'static str {
+    match key {
+        "host" => "an IP address such as 0.0.0.0 or 127.0.0.1",
+        "port" => "a port number from 1 to 65535",
+        "roles" => "a comma-separated list of api, gateway, orchestrator, or all",
+        "database_url" => "a URL of the form postgres://user:password@host:5432/database",
+        "database_max_connections" => "a whole number of at least 1",
+        "terminal_idle_minutes" | "terminal_grace_seconds" => "a whole number of at least 1",
+        "terminal_limit_per_member" | "terminal_limit_per_worker" => "a whole number",
+        "database_migrate" | "s3_allow_http" => "true or false",
+        "log_format" => "json or text",
+        "log_level" => "a tracing filter such as info or gremlet=debug,info",
+        "blob_backend" => "local or s3",
+        "blob_directory" | "master_key_file" => "a file system path",
+        _ => "a valid value",
+    }
+}
+
+/// One line for each setting that failed to load: the variable and the form it expects, never
+/// the value, which can be a password or a key. The environment and the file read the same.
+fn describe_errors(errors: FigmentError) -> String {
+    errors
+        .into_iter()
+        .map(|error| match &error.kind {
+            Kind::UnknownField(name, settings) => format!(
+                "`{name}` is not a setting (GREMLET_{} or `{name}` in the file); the settings are {}",
+                name.to_uppercase(),
+                settings.join(", ")
+            ),
+            Kind::MissingField(key) => {
+                format!("{} is not set: expected {}", setting_name(key), setting_form(key))
+            }
+            _ => match error.path.last() {
+                Some(key) => format!("{}: expected {}", setting_name(key), setting_form(key)),
+                None => format!("invalid configuration: {error}"),
+            },
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[cfg(test)]

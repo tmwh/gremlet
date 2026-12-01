@@ -2,7 +2,8 @@
 
 Everything needed to install and run Gremlet.
 
-- `compose/`: the Docker Compose installation: `compose.yaml` and `.env.example` (`install.sh` follows). It builds the server image from the root `Dockerfile`.
+- `compose/`: the Docker Compose installation: `compose.yaml` and `.env.example` for building from source. It builds the server image from the root `Dockerfile`.
+- `install.sh`: the installer for a release (the platform, or the `gremlet` worker CLI with `cli`). See [docs/deploy/install.md](../docs/deploy/install.md).
 - `docker/`: the Dockerfiles for the worker and the workspace base image. The platform server's Dockerfile is the one in the repository root (INS-12).
 - `helm/`: the Kubernetes chart (P1).
 

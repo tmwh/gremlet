@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { admin, expect, test } from "./fixtures.mjs";
+import { freePort, host, release } from "./install.mjs";
 import { registry } from "./registry.mjs";
 import { createIssue, pairWorker, runs, signIn, startRunWorker } from "./runs.mjs";
 
@@ -150,6 +151,50 @@ test("smoke/config rejects missing and malformed settings at startup", async ({
   expect(result.stderr).toMatch(/the master key is malformed/);
   expect(result.stderr).not.toContain(malformed);
 });
+
+// Docker is a stand-in that starts the real server with the installation's own .env (install.mjs).
+acceptance(
+  "US-01.1",
+  "installs from the release assets, asking only the address, and the setup code opens the instance",
+  async ({ postgres, scratch }) => {
+    const database = await postgres();
+    const machine = await host(scratch, { databaseUrl: database.url });
+    const assets = await release(resolve(scratch, "assets"));
+    const port = await freePort();
+    const directory = resolve(machine.home, "gremlet");
+    try {
+      const started = Date.now();
+      const installed = await machine.install(
+        ["--address", "localhost", "--port", String(port), "--dir", directory],
+        { GREMLET_RELEASE_BASE: assets.directory },
+      );
+      assert.equal(installed.code, 0, installed.stderr);
+      assert(Date.now() - started < 120_000, "the platform answers /healthz within two minutes");
+      assert.match(installed.stdout, new RegExp("is running at http://localhost:" + port));
+      assert.equal((await fetch("http://127.0.0.1:" + port + "/healthz")).status, 200);
+
+      assert.deepEqual((await readdir(directory)).sort(), [".env", "compose.yaml"]);
+      assert.deepEqual(await readdir(machine.home), ["gremlet"], "nothing else is installed");
+      assert.equal((await stat(resolve(directory, ".env"))).mode & 0o777, 0o600);
+      const settings = await readFile(resolve(directory, ".env"), "utf8");
+      assert.match(settings, /^GREMLET_MASTER_KEY=[A-Za-z0-9+/]{43}=$/m);
+      assert.match(settings, /^POSTGRES_PASSWORD=[A-Za-z0-9]{32}$/m);
+      assert.match(settings, new RegExp("^GREMLET_IMAGE=" + assets.reference + "$", "m"));
+      assert.deepEqual(await machine.calls(), ["pull", "up " + assets.reference]);
+
+      const code = installed.stdout.match(/one-time setup code: (\S+)/)?.[1];
+      assert(code, "the installer prints the one-time setup code");
+      const response = await fetch("http://127.0.0.1:" + port + "/v1/setup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...admin, client: "cli", setup_code: code }),
+      });
+      assert.equal(response.status, 201, "the printed code creates the first administrator");
+    } finally {
+      await machine.stop();
+    }
+  },
+);
 
 acceptance(
   "US-01.5",
