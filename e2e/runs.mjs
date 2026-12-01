@@ -14,6 +14,21 @@ export async function signIn(
   await expect(page).toHaveURL(`${platform.origin}/issues`);
 }
 
+// Pairs `name` as the owner's personal worker, which runs attempts on the host, and returns its
+// id; `data` adds fields to the confirmation, such as the pool.
+export async function pairWorker(platform, api, name, data = {}) {
+  const pairing = platform.worker(name).pair();
+  await expect.poll(() => pairing.stdout.includes("Pairing code:")).toBe(true);
+  const code = pairing.stdout.match(/Pairing code: (\S+)/)[1];
+  const { id } = await api("/v1/worker-pairings/confirm", {
+    method: "POST",
+    status: 201,
+    data: { code, ...data },
+  });
+  await expect.poll(() => pairing.status).toBe(0);
+  return id;
+}
+
 // A worker that runs every harness on the stub, playing the given script, and the
 // organization's codex key. Runs of a codex team then really start on it.
 export async function startRunWorker({ platform, api, stub, scratch }, lead, name = "runner") {
@@ -23,13 +38,11 @@ export async function startRunWorker({ platform, api, stub, scratch }, lead, nam
     method: "POST",
     data: { harness: "codex", api_key: "e2e-not-a-real-key" },
   });
-  const { token } = await api("/v1/enrollment-tokens", { method: "POST", status: 201, data: {} });
-  const worker = platform.worker(name);
-  await worker.enroll(token);
-  worker.run("--stub-harness", stub.program, "--stub-script", script);
+  const id = await pairWorker(platform, api, name);
+  platform.worker(name).run("--stub-harness", stub.program, "--stub-script", script);
   await expect
-    .poll(async () => (await api("/v1/workers")).items.find((w) => w.status === "online")?.id)
-    .toBeTruthy();
+    .poll(async () => (await api("/v1/workers")).items.find((w) => w.id === id)?.status)
+    .toBe("online");
   const project = await api("/v1/projects", {
     method: "POST",
     status: 201,

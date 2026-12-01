@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { admin, expect, test } from "./fixtures.mjs";
 import { registry } from "./registry.mjs";
-import { createIssue, runs, signIn, startRunWorker } from "./runs.mjs";
+import { createIssue, pairWorker, runs, signIn, startRunWorker } from "./runs.mjs";
 
 async function fillSetup(page, code) {
   await page.getByLabel("Setup code").fill(code);
@@ -46,15 +46,7 @@ async function stubWorker(
     worker.run("--runtime", "container", "--stub-harness", stub.program, "--stub-script", script);
     id = (await worker.cli("status")).match(/Worker:\s+(\S+)/)[1];
   } else {
-    const pairing = worker.pair();
-    await expect.poll(() => pairing.stdout.includes("Pairing code:")).toBe(true);
-    const code = pairing.stdout.match(/Pairing code: (\S+)/)[1];
-    ({ id } = await api("/v1/worker-pairings/confirm", {
-      method: "POST",
-      status: 201,
-      data: { code, pool },
-    }));
-    await expect.poll(() => pairing.status).toBe(0);
+    id = await pairWorker(platform, api, name, { pool });
     worker.run("--stub-harness", stub.program, "--stub-script", script);
   }
   await expect
@@ -1211,7 +1203,7 @@ async function stubTeam(platform, scratch, stub, harness, lead) {
   const create = (path, data) => api(path, { method: "POST", status: 201, data });
   const script = resolve(scratch, "team-script.json");
   await writeFile(script, JSON.stringify({ lead, subagents: [] }));
-  await stubWorker(platform, api, "team-stub", "linux", stub, script);
+  await stubWorker(platform, api, "team-stub", "linux", stub, { script });
   const project = await create("/v1/projects", {
     name: "Core",
     key: "CORE",
