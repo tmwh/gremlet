@@ -12,6 +12,7 @@ use tower::ServiceExt;
 struct Reply {
     status: StatusCode,
     content_type: String,
+    headers: axum::http::HeaderMap,
     text: String,
 }
 
@@ -49,6 +50,7 @@ async fn send(
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default()
         .to_owned();
+    let headers = response.headers().clone();
     let bytes = response
         .into_body()
         .collect()
@@ -58,6 +60,7 @@ async fn send(
     Reply {
         status,
         content_type,
+        headers,
         text: String::from_utf8_lossy(&bytes).into_owned(),
     }
 }
@@ -283,6 +286,51 @@ async fn the_generated_routes_serve_the_operations() {
         "{}",
         page.content_type
     );
+    for (what, reply) in [
+        ("the index page", &page),
+        ("an API reply", &created),
+        (
+            "a refusal",
+            &send(&app, Method::GET, "/v1/issues", None, None).await,
+        ),
+    ] {
+        assert_eq!(
+            reply
+                .headers
+                .get(header::X_CONTENT_TYPE_OPTIONS)
+                .map(|v| v.as_bytes()),
+            Some(&b"nosniff"[..]),
+            "{what}"
+        );
+        let policy = reply
+            .headers
+            .get(header::CONTENT_SECURITY_POLICY)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default();
+        for directive in [
+            "script-src 'self'",
+            "object-src 'none'",
+            "base-uri 'self'",
+            "frame-ancestors 'none'",
+            "img-src 'self' blob: data:",
+            "connect-src 'self'",
+        ] {
+            assert!(
+                policy.contains(directive),
+                "{what}: {directive} in {policy}"
+            );
+        }
+        assert!(
+            !policy.contains("unsafe-inline'; img")
+                || policy.contains("style-src 'self' 'unsafe-inline'")
+        );
+        assert!(
+            !policy
+                .split(';')
+                .any(|part| part.trim().starts_with("script-src") && part.contains("unsafe")),
+            "{what}: no unsafe script source in {policy}"
+        );
+    }
     let deep_link = send(&app, Method::GET, "/issues/ALP-1", None, None).await;
     assert_eq!(
         deep_link.text, page.text,

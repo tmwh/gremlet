@@ -92,6 +92,58 @@ async fn an_attachment_is_stored_listed_and_read_back_by_the_members_who_see_its
 }
 
 #[tokio::test]
+async fn an_svg_is_kept_as_plain_bytes_so_it_can_never_be_opened_as_a_page() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let issue = call(
+        &test,
+        &org.principal,
+        "issue.create",
+        json!({ "title": "Pictures" }),
+    )
+    .await
+    .expect("issue");
+    let svg = b"<svg xmlns='http://www.w3.org/2000/svg'><script>window.pwned = 1</script></svg>";
+    for media_type in ["image/svg+xml", "IMAGE/SVG+XML; charset=utf-8", "text/html"] {
+        let added = call(
+            &test,
+            &org.principal,
+            "attachment.add",
+            json!({
+                "issue": issue["key"],
+                "filename": "logo.svg",
+                "media_type": media_type,
+                "content_base64": STANDARD.encode(svg),
+            }),
+        )
+        .await
+        .expect("the file is kept");
+        assert_eq!(
+            added["media_type"], "application/octet-stream",
+            "{media_type}"
+        );
+        let read = call(
+            &test,
+            &org.principal,
+            "attachment.read",
+            json!({ "attachment_id": added["id"] }),
+        )
+        .await
+        .expect("read");
+        assert_eq!(read["attachment"]["media_type"], "application/octet-stream");
+        assert_eq!(
+            STANDARD
+                .decode(read["content_base64"].as_str().expect("content"))
+                .expect("base64"),
+            svg
+        );
+    }
+    test.drop().await;
+}
+
+#[tokio::test]
 async fn bad_attachments_are_refused_and_other_organizations_see_nothing() {
     let Some(test) = TestPlatform::new().await else {
         return;

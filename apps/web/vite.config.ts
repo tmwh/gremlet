@@ -17,16 +17,9 @@ const themeBackgrounds = Object.fromEntries(
   ]),
 );
 
-export default defineConfig({
-  plugins: [
-    {
-      name: "initial-theme",
-      transformIndexHtml() {
-        return [
-          {
-            tag: "script",
-            injectTo: "head-prepend",
-            children: `(() => {
+// A file of its own, not an inline script: the server's policy allows scripts from the app only.
+const initialThemeFile = "theme-init.js";
+const initialTheme = `(() => {
               let preference, theme;
               try {
                 preference = localStorage.getItem(${JSON.stringify(themeStorageKey)});
@@ -45,8 +38,24 @@ export default defineConfig({
               meta.name = "theme-color";
               meta.content = background;
               document.head.append(meta);
-            })();`,
-          },
+            })();`;
+
+export default defineConfig({
+  plugins: [
+    {
+      name: "initial-theme",
+      configureServer(server) {
+        server.middlewares.use("/" + initialThemeFile, (_request, response) => {
+          response.setHeader("Content-Type", "text/javascript");
+          response.end(initialTheme);
+        });
+      },
+      generateBundle() {
+        this.emitFile({ type: "asset", fileName: initialThemeFile, source: initialTheme });
+      },
+      transformIndexHtml() {
+        return [
+          { tag: "script", attrs: { src: "/" + initialThemeFile }, injectTo: "head-prepend" },
         ];
       },
     },

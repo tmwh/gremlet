@@ -68,6 +68,62 @@ impl Attachment {
     }
 }
 
+/// The media type a file is stored under. A browser runs a document of an SVG, HTML, XHTML, XML
+/// or script type as a page when it opens it, so those are stored as plain bytes: the file is
+/// kept and downloads, and nothing a team or a member attaches can become a page of the app.
+fn storable_media_type(media_type: &str) -> String {
+    let normal = media_type.trim().to_ascii_lowercase();
+    let essence = normal.split(';').next().unwrap_or_default().trim();
+    let runs = essence.ends_with("+xml")
+        || matches!(
+            essence,
+            "text/html" | "text/xml" | "application/xml" | "text/xsl"
+        )
+        || ["javascript", "ecmascript", "jscript", "livescript"]
+            .iter()
+            .any(|script| essence.contains(script));
+    if runs {
+        "application/octet-stream".to_owned()
+    } else {
+        normal
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::storable_media_type;
+
+    #[test]
+    fn a_type_a_browser_would_run_is_stored_as_plain_bytes() {
+        for unsafe_type in [
+            "image/svg+xml",
+            "IMAGE/SVG+XML; charset=utf-8",
+            " text/html",
+            "application/xhtml+xml",
+            "text/xml",
+            "application/xml",
+            "text/javascript",
+            "application/x-javascript",
+            "application/ecmascript",
+            "application/rss+xml",
+        ] {
+            assert_eq!(
+                storable_media_type(unsafe_type),
+                "application/octet-stream",
+                "{unsafe_type}"
+            );
+        }
+        for kept in [
+            "image/png",
+            "Image/JPEG",
+            "text/plain; charset=utf-8",
+            "application/pdf",
+        ] {
+            assert_eq!(storable_media_type(kept), kept.to_ascii_lowercase());
+        }
+    }
+}
+
 fn storage(error: BlobServiceError) -> Error {
     internal(error)
 }
@@ -99,7 +155,10 @@ impl Operation for AttachmentAdd {
         summary: "Attach a file to an issue or a comment",
         description: "Stores a file of at most 10 MiB and attaches it to an issue, or to one of \
             its comments with comment_id. The content travels base64 encoded. Identical files \
-            are stored once per organization. Images and other files show on the issue.",
+            are stored once per organization. Images and other files show on the issue. A \
+            media type a browser would run as a page or a script (SVG, HTML, XHTML, XML, \
+            JavaScript) is stored as application/octet-stream: the file is kept and downloads, \
+            and is never shown.",
         http: HttpBinding::post("/v1/issues/{issue}/attachments").created(),
         capability: Capability::Issues,
         effect: Effect::Write,
@@ -118,7 +177,8 @@ impl Operation for AttachmentAdd {
                 "filename must be a file name, without a path",
             ));
         }
-        let media_type = required("media_type", &input.media_type, 255)?;
+        let media_type = storable_media_type(required("media_type", &input.media_type, 255)?);
+        let media_type = media_type.as_str();
         if input.content_base64.len() > ATTACHMENT_MAX_BYTES.div_ceil(3) * 4 {
             return Err(Error::invalid_input("the file is larger than 10 MiB"));
         }

@@ -807,7 +807,7 @@ export interface paths {
         put?: never;
         /**
          * Attach a file to an issue or a comment
-         * @description Stores a file of at most 10 MiB and attaches it to an issue, or to one of its comments with comment_id. The content travels base64 encoded. Identical files are stored once per organization. Images and other files show on the issue.
+         * @description Stores a file of at most 10 MiB and attaches it to an issue, or to one of its comments with comment_id. The content travels base64 encoded. Identical files are stored once per organization. Images and other files show on the issue. A media type a browser would run as a page or a script (SVG, HTML, XHTML, XML, JavaScript) is stored as application/octet-stream: the file is kept and downloads, and is never shown.
          */
         post: operations["attachment_add"];
         delete?: never;

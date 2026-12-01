@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContext, useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import { ApiSessionContext } from "../api-session";
 import { allPages, result, useCompany } from "../company/queries";
+import { blobType } from "./attachment-type";
 import { type FeedSnapshot, type TranscriptEvent, TranscriptFeed } from "./transcript-feed";
 
 type Schemas = components["schemas"];
@@ -79,7 +80,7 @@ export function useAttachmentContent(attachment: Attachment, enabled: boolean) {
         }),
       );
       const bytes = Uint8Array.from(atob(content_base64), (char) => char.charCodeAt(0));
-      return new Blob([bytes], { type: attachment.media_type || "application/octet-stream" });
+      return new Blob([bytes], { type: blobType(attachment.media_type) });
     },
   });
   const [url, setUrl] = useState<string>();

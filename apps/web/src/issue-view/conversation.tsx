@@ -23,6 +23,7 @@ import {
 import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiSessionContext } from "../api-session";
 import { Gremlin } from "../company/teams/gremlin";
+import { isInlineImage } from "./attachment-type";
 import type { Comment, Entry, RunEntry, Step } from "./conversation-model";
 import { ChangeCounts, FileDiff } from "./diff-view";
 import { type Attachment, useAttachmentContent } from "./queries";
@@ -581,7 +582,7 @@ export function Attachments({ attachments }: { attachments: Attachment[] }) {
     <ul className="mt-2 flex flex-wrap gap-2">
       {attachments.map((attachment) => (
         <li key={attachment.id} className="max-w-full">
-          {attachment.media_type.startsWith("image/") ? (
+          {isInlineImage(attachment.media_type) ? (
             <InlineImage attachment={attachment} />
           ) : (
             <FileChip attachment={attachment} />

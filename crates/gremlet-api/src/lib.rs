@@ -97,6 +97,7 @@ pub fn router(platform: Arc<Platform>) -> Router {
         .fallback(web::serve)
         .layer(axum::extract::DefaultBodyLimit::max(REQUEST_BODY_LIMIT))
         .layer(axum::middleware::from_fn(cors::desktop_origins))
+        .layer(axum::middleware::from_fn(web::security_headers))
         .with_state(platform)
 }
 
