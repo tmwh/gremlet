@@ -133,6 +133,11 @@ impl HarnessAdapter for ClaudeCode {
         Installation::probe(rt, spec).await
     }
 
+    /// On Linux the login is a file in the root; on macOS it is a Keychain item.
+    fn login_files(&self) -> &'static [&'static str] {
+        &[".credentials.json"]
+    }
+
     /// The standard config root itself: on macOS the login is a Keychain item keyed by the root,
     /// so no other root can use it (D70).
     fn login_home(&self, _worker_root: &Path) -> Result<PathBuf> {

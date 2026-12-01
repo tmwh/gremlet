@@ -13,8 +13,9 @@
 //! - for the harness launch of an attempt only, the harness's login as the worker resolved it,
 //!   read-write: at the container user's standard location when it is in the host user's home
 //!   (`~/.claude` at `/home/gremlet/.claude`), at its own path otherwise, and the target of each
-//!   link in it at the target's own path, so that the link resolves (D70); a background command
-//!   is started without it;
+//!   link in it at the target's own path, so that the link resolves (D70); on the organization's
+//!   key, without the links' targets and with the login files covered by an empty read-only
+//!   file; a background command is started without it;
 //! - the program, and the files the launch names outside the host's home directory, read-only,
 //!   at the same paths.
 //!
@@ -62,6 +63,8 @@ const CONTAINER_PATH: &str =
 const IMAGE_DIRS: &[&str] = &["/bin", "/sbin", "/usr", "/lib", "/lib64", "/etc"];
 /// Never mounted, whatever a launch names.
 const DOCKER_SOCKETS: &[&str] = &["/var/run/docker.sock", "/run/docker.sock"];
+/// What covers a login file a run must not read: empty, and read-only where it is mounted.
+const EMPTY_FILE: &str = "/dev/null";
 /// What the `docker` command itself needs of the worker's environment.
 const CLIENT_ENV: &[&str] = &[
     "PATH",
@@ -522,7 +525,7 @@ impl ContainerRuntime {
         &self,
         ws: &WorkspaceHandle,
         cmd: ProcessSpec,
-        login: &[(PathBuf, PathBuf)],
+        login: &Login,
     ) -> Result<Box<dyn ChildProcess>> {
         self.ready().await?;
         let workspace = self.dir(&ws.key);
@@ -536,8 +539,11 @@ impl ContainerRuntime {
             })?;
         let mut mounts = Mounts::default();
         mounts.bind(&workspace, Path::new(WORKSPACE_PATH), false);
-        for (source, target) in login {
+        for (source, target) in &login.mounts {
             mounts.bind(source, target, false);
+        }
+        for hidden in &login.hidden {
+            mounts.bind(Path::new(EMPTY_FILE), hidden, true);
         }
         mounts.bind(&home, Path::new(HOME_PATH), false);
         mounts.bind(&meta, &meta, false);
@@ -556,7 +562,7 @@ impl ContainerRuntime {
         let args: Vec<String> = cmd
             .args
             .iter()
-            .map(|arg| self.named(arg, &workspace, &ws.key, login, &mut mounts))
+            .map(|arg| self.named(arg, &workspace, &ws.key, &login.mounts, &mut mounts))
             .collect();
         let cwd = cmd.cwd.as_ref().map_or_else(
             || WORKSPACE_PATH.to_owned(),
@@ -565,7 +571,7 @@ impl ContainerRuntime {
                     &cwd.display().to_string(),
                     &workspace,
                     &ws.key,
-                    login,
+                    &login.mounts,
                     &mut mounts,
                 )
             },
@@ -580,7 +586,7 @@ impl ContainerRuntime {
             if name != "PATH" && name != "HOME" {
                 env.insert(
                     name.clone(),
-                    self.named(value, &workspace, &ws.key, login, &mut mounts),
+                    self.named(value, &workspace, &ws.key, &login.mounts, &mut mounts),
                 );
             }
         }
@@ -687,7 +693,7 @@ impl WorkspaceRuntime for ContainerRuntime {
     }
 
     async fn spawn(&self, ws: &WorkspaceHandle, cmd: ProcessSpec) -> Result<Box<dyn ChildProcess>> {
-        self.start(ws, cmd, &[]).await
+        self.start(ws, cmd, &Login::default()).await
     }
 
     fn paths(&self, ws: &WorkspaceHandle) -> WorkspacePaths {
@@ -729,14 +735,18 @@ impl WorkspaceRuntime for ContainerRuntime {
         IsolationLevel::Container
     }
 
-    fn for_attempt(self: Arc<Self>, home: &AccountHome) -> Option<Arc<dyn WorkspaceRuntime>> {
+    fn for_attempt(
+        self: Arc<Self>,
+        home: &AccountHome,
+        login_files: &[&str],
+    ) -> Option<Arc<dyn WorkspaceRuntime>> {
         let uses_login = matches!(home.credential, Credential::Subscription { .. });
         Some(Arc::new(LoginRuntime {
             runtime: self,
             login: login_mounts(
                 &home.dir,
                 std::env::var_os("HOME").map(PathBuf::from).as_deref(),
-                uses_login,
+                (!uses_login).then_some(login_files),
             ),
         }))
     }
@@ -746,7 +756,7 @@ impl WorkspaceRuntime for ContainerRuntime {
 /// (D70); a background command is started by the worker with the plain runtime and never does.
 struct LoginRuntime {
     runtime: Arc<ContainerRuntime>,
-    login: Vec<(PathBuf, PathBuf)>,
+    login: Login,
 }
 
 #[async_trait]
@@ -776,17 +786,23 @@ impl WorkspaceRuntime for LoginRuntime {
     }
 }
 
+/// A harness's login home in a container.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Login {
+    /// Host path and container path, mounted read-write.
+    mounts: Vec<(PathBuf, PathBuf)>,
+    /// Container paths covered with an empty read-only file.
+    hidden: Vec<PathBuf>,
+}
+
 /// Where a harness's login home is in the container (D70, ADR-0039), the one source of the login
 /// mounts: the home as the worker resolved it, at the container user's standard location when it
-/// is in the host user's home and at its own path otherwise. When the run uses the worker's login,
-/// also the target of each link directly in the home, at the target's own path, so that the link
-/// resolves in the container as it does on the host; on the organization's key such a link
-/// resolves to nothing.
-fn login_mounts(
-    login: &Path,
-    host_home: Option<&Path>,
-    uses_login: bool,
-) -> Vec<(PathBuf, PathBuf)> {
+/// is in the host user's home and at its own path otherwise. When the run uses the worker's login
+/// (`hide` is `None`), also the target of each link directly in the home, at the target's own
+/// path, so that the link resolves in the container as it does on the host. On the organization's
+/// key such a link resolves to nothing, and each file `hide` names that is in the home is covered
+/// with an empty read-only file, so that the run cannot read the login.
+fn login_mounts(login: &Path, host_home: Option<&Path>, hide: Option<&[&str]>) -> Login {
     let target = host_home
         .and_then(|home| login.strip_prefix(home).ok())
         .filter(|rest| !rest.as_os_str().is_empty())
@@ -794,10 +810,20 @@ fn login_mounts(
             || login.to_path_buf(),
             |rest| Path::new(HOME_PATH).join(rest),
         );
-    let mut mounts = vec![(login.to_path_buf(), target)];
-    if !uses_login {
-        return mounts;
+    if let Some(names) = hide {
+        let hidden = names
+            .iter()
+            .filter(|name| {
+                std::fs::symlink_metadata(login.join(name)).is_ok_and(|meta| meta.is_file())
+            })
+            .map(|name| target.join(name))
+            .collect();
+        return Login {
+            mounts: vec![(login.to_path_buf(), target)],
+            hidden,
+        };
     }
+    let mut mounts = vec![(login.to_path_buf(), target)];
     for entry in std::fs::read_dir(login).into_iter().flatten().flatten() {
         let Ok(link) = std::fs::read_link(entry.path()) else {
             continue;
@@ -806,7 +832,10 @@ fn login_mounts(
             mounts.push((link.clone(), link));
         }
     }
-    mounts
+    Login {
+        mounts,
+        hidden: Vec::new(),
+    }
 }
 
 /// A process in a container: the `docker run` client's standard streams are the process's.
@@ -925,14 +954,35 @@ mod tests {
         let claude = home.path().join(".claude");
         std::fs::create_dir_all(&claude).unwrap();
         assert_eq!(
-            login_mounts(&claude, Some(home.path()), true),
+            login_mounts(&claude, Some(home.path()), None).mounts,
             [(claude.clone(), Path::new(HOME_PATH).join(".claude"))]
         );
         let elsewhere = tempfile::tempdir().unwrap();
         let own = elsewhere.path().to_path_buf();
         assert_eq!(
-            login_mounts(&own, Some(home.path()), true),
+            login_mounts(&own, Some(home.path()), None).mounts,
             [(own.clone(), own)]
+        );
+    }
+
+    #[test]
+    fn a_run_on_the_organizations_key_has_the_login_files_covered() {
+        let home = tempfile::tempdir().unwrap();
+        let claude = home.path().join(".claude");
+        std::fs::create_dir_all(&claude).unwrap();
+        std::fs::write(claude.join(".credentials.json"), "{}").unwrap();
+        let hide = [".credentials.json", "absent.json"];
+        assert_eq!(
+            login_mounts(&claude, Some(home.path()), Some(&hide)),
+            Login {
+                mounts: vec![(claude.clone(), Path::new(HOME_PATH).join(".claude"))],
+                hidden: vec![Path::new(HOME_PATH).join(".claude/.credentials.json")],
+            }
+        );
+        assert!(
+            login_mounts(&claude, Some(home.path()), None)
+                .hidden
+                .is_empty()
         );
     }
 

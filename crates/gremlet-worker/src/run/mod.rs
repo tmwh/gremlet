@@ -1649,7 +1649,7 @@ async fn run(
     };
     let harness_runtime = runtime
         .clone()
-        .for_attempt(&account_home)
+        .for_attempt(&account_home, adapter.login_files())
         .unwrap_or_else(|| runtime.clone());
     let mut session = SessionCx {
         runtime: harness_runtime,

@@ -44,6 +44,12 @@ pub trait HarnessAdapter: Send + Sync {
         true
     }
 
+    /// The files directly in the login home that hold the login itself, by name: a container hides
+    /// them from a run that does not use the login (D70). None by default.
+    fn login_files(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     /// Is this account home signed in, as whom, on what plan, with what limit state?
     /// Must not read or return credential material.
     async fn account_status(&self, home: &AccountHome) -> Result<AccountStatus>;

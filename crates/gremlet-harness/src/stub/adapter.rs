@@ -135,6 +135,10 @@ impl HarnessAdapter for StubAdapter {
         Ok(serde_json::from_slice(&output.stdout)?)
     }
 
+    fn login_files(&self) -> &'static [&'static str] {
+        &["login.json"]
+    }
+
     fn login_command(&self, home: &AccountHome, method: LoginMethod) -> ProcessSpec {
         let (LoginMethod::Browser { provider } | LoginMethod::DeviceCode { provider }) = method;
         ProcessSpec {

@@ -421,6 +421,75 @@ async fn a_background_command_outlives_the_harness_in_its_own_container_without_
     );
 }
 
+/// TMW-100 (D70, section 7.3): a harness run in a container on the organization's key sees its
+/// login home but cannot read the worker's login in it: the login file is covered.
+#[tokio::test]
+async fn a_run_on_the_organizations_key_cannot_read_the_workers_login() {
+    if !docker("a_run_on_the_organizations_key_cannot_read_the_workers_login").await {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("worker");
+    let home = root.join("homes").join("stub");
+    std::fs::create_dir_all(&home).unwrap();
+    let mut login = tokio::process::Command::new(stub_bin())
+        .args(["login", "--provider", "stub"])
+        .env_clear()
+        .env("STUB_CONFIG_DIR", &home)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    login
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"STUB-CODE\n")
+        .await
+        .unwrap();
+    assert!(login.wait().await.unwrap().success());
+    assert!(std::fs::metadata(home.join("login.json")).unwrap().len() > 0);
+    let script = dir.path().join("script.json");
+    std::fs::write(
+        &script,
+        r#"{"lead": [{"when": "read the login", "steps": [
+            {"do": "tool", "name": "shell", "input": {"command": "test -d \"$STUB_CONFIG_DIR\" && echo home-mounted; test -s \"$STUB_CONFIG_DIR/login.json\" && echo login-readable || echo login-covered"}}
+        ]}], "subagents": []}"#,
+    )
+    .unwrap();
+    let config = SupervisorConfig::container(&root, gremlet_bin(), ContainerConfig::default())
+        .with_adapter("stub", Arc::new(StubAdapter::new(stub_bin(), &script)));
+    let supervisor = Supervisor::new(config).unwrap();
+    let mut rx = supervisor.connected(&v1::Welcome {
+        connection_id: "test".into(),
+        shared: true,
+        ..Default::default()
+    });
+    let mut on_key = assign("read the login");
+    on_key.accounts = vec![v1::AccountChoice {
+        account_id: "organization-key".into(),
+        harness: "stub".into(),
+        kind: "api_key".into(),
+        provider: "stub".into(),
+        api_key: "stub-organization-key".into(),
+    }];
+    supervisor
+        .handle("cmd-1", platform_frame::Frame::Assign(on_key))
+        .await;
+    let output = until(&supervisor, &mut rx, |f| match f {
+        worker_frame::Frame::EventBatch(batch) => batch.events.iter().find_map(|e| {
+            let payload: Value = serde_json::from_slice(&e.payload_json).ok()?;
+            let output = payload["output"].as_str()?;
+            (e.kind == "tool.result" && output.contains("login-")).then(|| output.to_owned())
+        }),
+        _ => None,
+    })
+    .await;
+    assert!(output.contains("home-mounted"), "{output}");
+    assert!(output.contains("login-covered"), "{output}");
+    assert!(std::fs::metadata(home.join("login.json")).unwrap().len() > 0);
+}
+
 /// A stand-in for the docker command: it records its arguments and answers the probes as a
 /// daemon would, as one whose daemon is down, or as one without the image.
 fn fake_docker(dir: &Path, daemon: &str) -> (PathBuf, PathBuf) {
@@ -586,7 +655,8 @@ async fn the_codex_sandbox_setting_and_the_hardening_reach_the_docker_command() 
 
 /// D70 and ADR-0039: the harness launch of an attempt mounts the login home the worker resolved,
 /// and when the run uses the worker's login the target of each of its links at the target's own
-/// path, so that the link resolves in the container; a process started without it, as a
+/// path, so that the link resolves in the container. On the organization's key the links resolve
+/// to nothing and the login files are covered (TMW-100). A process started without it, as a
 /// background command is, mounts none of it.
 #[tokio::test]
 async fn only_the_harness_launch_mounts_the_login_and_its_links_resolve_in_the_container() {
@@ -601,6 +671,8 @@ async fn only_the_harness_launch_mounts_the_login_and_its_links_resolve_in_the_c
     for name in ["auth.json", "auth.lock"] {
         std::os::unix::fs::symlink(standard.join(name), login.join(name)).unwrap();
     }
+    std::fs::write(login.join("login.json"), "{}").unwrap();
+    let login_files = ["login.json"];
     let runtime = Arc::new(ContainerRuntime::new(
         &root,
         gremlet_bin(),
@@ -620,16 +692,22 @@ async fn only_the_harness_launch_mounts_the_login_and_its_links_resolve_in_the_c
     };
     let subscription = runtime
         .clone()
-        .for_attempt(&home(Credential::Subscription {
-            provider: "openai".into(),
-        }))
+        .for_attempt(
+            &home(Credential::Subscription {
+                provider: "openai".into(),
+            }),
+            &login_files,
+        )
         .unwrap();
     let key = runtime
         .clone()
-        .for_attempt(&home(Credential::ApiKey {
-            provider: "openai".into(),
-            key: Secret::new("sk-test-not-a-key"),
-        }))
+        .for_attempt(
+            &home(Credential::ApiKey {
+                provider: "openai".into(),
+                key: Secret::new("sk-test-not-a-key"),
+            }),
+            &login_files,
+        )
         .unwrap();
     let plain: Arc<dyn WorkspaceRuntime> = runtime;
     for runtime in [subscription, key, plain] {
@@ -672,6 +750,16 @@ async fn only_the_harness_launch_mounts_the_login_and_its_links_resolve_in_the_c
         "on the organization's key the login itself stays out: {}",
         runs[1]
     );
+    let covered = format!(
+        "\"source=/dev/null\",\"target={}\",readonly",
+        login.join("login.json").display()
+    );
+    assert!(
+        runs[1].contains(&covered),
+        "on the organization's key a login file is covered: {}",
+        runs[1]
+    );
+    assert!(!runs[0].contains("/dev/null"), "{}", runs[0]);
     assert!(!runs[2].contains(&bind(&login)), "{}", runs[2]);
     assert!(!runs[2].contains("auth.json"), "{}", runs[2]);
 }

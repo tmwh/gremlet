@@ -26,9 +26,15 @@ pub trait WorkspaceRuntime: Send + Sync {
     fn isolation(&self) -> IsolationLevel;
     /// The runtime an attempt's harness starts its processes with, when it is not this one:
     /// those processes see `home`, the harness's login home as the worker resolved it (D70), and
-    /// no other process does. `None` when every process sees the same files.
-    fn for_attempt(self: Arc<Self>, home: &AccountHome) -> Option<Arc<dyn WorkspaceRuntime>> {
-        let _ = home;
+    /// no other process does. `login_files` names the files in it that hold the login itself
+    /// ([`crate::HarnessAdapter::login_files`]), which a run that does not use the login must not
+    /// read. `None` when every process sees the same files.
+    fn for_attempt(
+        self: Arc<Self>,
+        home: &AccountHome,
+        login_files: &[&str],
+    ) -> Option<Arc<dyn WorkspaceRuntime>> {
+        let _ = (home, login_files);
         None
     }
 }
