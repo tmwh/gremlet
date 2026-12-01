@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE agent SET archived_at = coalesce(archived_at, now()), updated_at = now() WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d2d54472e74ce7ae1ec631ddd85c469c8a1f6e38aed336011ba33e8717012c61"
+}

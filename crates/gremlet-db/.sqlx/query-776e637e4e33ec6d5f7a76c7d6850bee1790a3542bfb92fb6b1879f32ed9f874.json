@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE project_key SET retired_at = now() WHERE project_id = $1 AND retired_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "776e637e4e33ec6d5f7a76c7d6850bee1790a3542bfb92fb6b1879f32ed9f874"
+}

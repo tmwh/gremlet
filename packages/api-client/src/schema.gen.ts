@@ -4,6 +4,66 @@
  */
 
 export interface paths {
+    "/v1/agents/{agent_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an agent
+         * @description Returns one agent of a team the caller can see.
+         */
+        get: operations["agent_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agents/{agent_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove a subagent from a team
+         * @description Archives a subagent: it leaves the roster at the team's next run and its history stays. The lead cannot be archived; archive the team instead. Archiving an archived agent changes nothing. Owners and admins only.
+         */
+        post: operations["agent_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agents/{agent_id}/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Edit an agent
+         * @description Changes an agent's name, role, instructions, model, effort, tools, repository access, or position and returns it. Fields left out stay as they are; null clears model, effort, tools, or repo_access back to the default. The handle never changes. The team's configuration revision rises, and the change takes effect at the team's next run. Owners and admins only.
+         */
+        post: operations["agent_update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/enrollment-tokens": {
         parameters: {
             query?: never;
@@ -86,6 +146,134 @@ export interface paths {
         get: operations["organization_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List projects
+         * @description Lists the projects of the current organization that the caller can see, newest first, without the archived ones unless asked. Pages with next_cursor.
+         */
+        get: operations["project_list"];
+        put?: never;
+        /**
+         * Create a project
+         * @description Creates a project in the current organization, optionally with a repository, and returns it. The project's key is the prefix of its issue keys; without one, Gremlet derives it from the name and adds a digit when the key is taken. A project needs no repository. Owners and admins only.
+         */
+        post: operations["project_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a project
+         * @description Returns one project of the current organization with its repositories. A private project is visible to owners and admins only.
+         */
+        get: operations["project_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{project_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive a project
+         * @description Archives a project: it leaves the lists but its key stays reserved. A project with teams that are not archived cannot be archived; archive the teams first. Archiving an archived project changes nothing. Owners and admins only.
+         */
+        post: operations["project_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{project_id}/repositories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a project's repositories
+         * @description Lists the repositories attached to a project, oldest first.
+         */
+        get: operations["project_repository_list"];
+        put?: never;
+        /**
+         * Attach a repository to a project
+         * @description Attaches a repository to a project and returns it. A project can have several; the same remote cannot be attached twice. Owners and admins only.
+         */
+        post: operations["project_repository_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{project_id}/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Edit a project
+         * @description Changes a project's name, key, instructions, default pool, visibility, or settings and returns it. Fields left out stay as they are; a null default_pool clears the pool. A new key retires the old one, which stays reserved. Owners and admins only.
+         */
+        post: operations["project_update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/repositories/{repository_id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Detach a repository from a project
+         * @description Detaches a repository from its project and returns it. The repository itself is not touched. Owners and admins only.
+         */
+        post: operations["project_repository_remove"];
         delete?: never;
         options?: never;
         head?: never;
@@ -180,6 +368,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/teams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List teams
+         * @description Lists the teams of the current organization that the caller can see, newest first, optionally of one project or reporting to one team, without the archived ones unless asked. Each comes with its grants and roster. Pages with next_cursor.
+         */
+        get: operations["team_list"];
+        put?: never;
+        /**
+         * Create a team
+         * @description Creates a team with its lead in a project and returns it with its roster. The team reports to another team, in any project, or to a member; the org chart is a tree at most 16 levels deep. A team runs on one harness and, until it names a worker or a pool, on the project's default pool. Owners and admins only.
+         */
+        post: operations["team_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teams/{team_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a team
+         * @description Returns one team the caller can see, with its grants and its roster.
+         */
+        get: operations["team_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teams/{team_id}/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a team's roster
+         * @description Lists the agents of a team: the lead first, then the subagents by position.
+         */
+        get: operations["agent_list"];
+        put?: never;
+        /**
+         * Add a subagent to a team
+         * @description Adds a subagent to a team's roster and returns it. The roster is translated into the harness's own subagent definitions at the team's next run. A team has one lead, created with the team. The team's configuration revision rises. Owners and admins only.
+         */
+        post: operations["agent_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teams/{team_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive a team
+         * @description Archives a team and its agents: it leaves the lists and takes no new work, and its history stays. A team with teams reporting to it that are not archived cannot be archived; move or archive those first. Archiving an archived team changes nothing. Owners and admins only.
+         */
+        post: operations["team_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teams/{team_id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change whom a team reports to
+         * @description Moves a team, with everything under it, to report to another team in any project or to a member, and returns it. Give exactly one of parent_team_id and reports_to_member_id. A move that would make a team report to its own subordinate, or make the chart deeper than 16 levels, is refused with a conflict. Owners and admins only.
+         */
+        post: operations["team_move"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teams/{team_id}/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Edit a team
+         * @description Changes a team's name, purpose, harness, disciplines, instructions, repository access, target, responsible member, visibility, settings, or grants and returns it with its roster. Fields left out stay as they are. The team's configuration revision rises and the change takes effect at its next run. Use team.move to change whom it reports to. Owners and admins only.
+         */
+        post: operations["team_update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/worker-pairings/confirm": {
         parameters: {
             query?: never;
@@ -224,6 +540,156 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description A lead or a subagent: one entry of a team's roster. */
+        Agent: {
+            /**
+             * Format: date-time
+             * @description When the agent was archived. Null while it is active.
+             */
+            archived_at?: string | null;
+            /** @description Seeds the agent's gremlin avatar. */
+            avatar_seed: string;
+            /**
+             * Format: date-time
+             * @description When the agent was added.
+             */
+            created_at: string;
+            /** @description The reasoning effort. Null: the harness's own default. */
+            effort?: string | null;
+            /** @description The agent's name in the harness and in mentions, unique in the team. */
+            handle: string;
+            /** @description The agent's identifier. */
+            id: components["schemas"]["AgentId"];
+            /** @description Instructions for this agent only. Markdown. */
+            instructions: string;
+            /** @description `lead` for the team's main agent, `subagent` for a member of its roster. */
+            kind: components["schemas"]["AgentKind"];
+            /** @description The model. Null: the harness's own default. */
+            model?: string | null;
+            /** @description The display name. */
+            name: string;
+            /**
+             * Format: int32
+             * @description The agent's place in the roster: the lead first, then by position.
+             */
+            position: number;
+            /** @description The agent's access to the project's repositories. Null: the team's. It can only narrow it. */
+            repo_access?: components["schemas"]["RepoAccess"] | null;
+            /** @description What the agent is for, in a sentence or two. The lead reads it to decide whom to call. */
+            role_description: string;
+            /** @description The team the agent belongs to. */
+            team_id: components["schemas"]["TeamId"];
+            /** @description The tools the agent may use. Null: the defaults of the team's harness. */
+            tools?: string[] | null;
+            /**
+             * Format: date-time
+             * @description When the agent last changed.
+             */
+            updated_at: string;
+        };
+        /** @description A new subagent. */
+        AgentAddInput: {
+            /** @description Seeds the gremlin avatar. Defaults to a random one. */
+            avatar_seed?: string | null;
+            /** @description The reasoning effort. Defaults to the harness's own. */
+            effort?: string | null;
+            /**
+             * @description The agent's name in the harness and in mentions: lowercase letters, digits, and hyphens.
+             *     Defaults to one made from the name. Unique in the team.
+             */
+            handle?: string | null;
+            /** @description Instructions for this agent only. Markdown. */
+            instructions?: string | null;
+            /** @description The model. Defaults to the harness's own. */
+            model?: string | null;
+            /** @description The display name, 1 to 200 characters. */
+            name: string;
+            /** @description The agent's access to the repositories. Defaults to the team's. It can only narrow it. */
+            repo_access?: components["schemas"]["RepoAccess"] | null;
+            /** @description What the agent is for, in a sentence or two. */
+            role_description?: string | null;
+            /** @description The team's identifier. */
+            team_id: components["schemas"]["TeamId"];
+            /** @description The tools the agent may use. Defaults to those of the team's harness. */
+            tools?: string[] | null;
+        };
+        /** @description The agent to archive. */
+        AgentArchiveInput: {
+            /** @description The agent's identifier. */
+            agent_id: components["schemas"]["AgentId"];
+        };
+        /** @description The agent to read. */
+        AgentGetInput: {
+            /** @description The agent's identifier. */
+            agent_id: components["schemas"]["AgentId"];
+        };
+        /**
+         * @description An agent's identifier.
+         * @example agt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        AgentId: string;
+        /** @description The role of an agent in its team. */
+        AgentKind: "lead" | "subagent";
+        /** @description The team whose roster to list. */
+        AgentListInput: {
+            /** @description Include archived agents. Defaults to false. */
+            include_archived?: boolean | null;
+            /** @description The team's identifier. */
+            team_id: components["schemas"]["TeamId"];
+        };
+        /** @description A team's roster. */
+        AgentPage: {
+            /** @description The agents: the lead first, then by position. */
+            items: components["schemas"]["Agent"][];
+        };
+        /** @description The fields of a new agent, for a lead and for a subagent alike. */
+        AgentSpec: {
+            /** @description Seeds the gremlin avatar. Defaults to a random one. */
+            avatar_seed?: string | null;
+            /** @description The reasoning effort. Defaults to the harness's own. */
+            effort?: string | null;
+            /**
+             * @description The agent's name in the harness and in mentions: lowercase letters, digits, and hyphens.
+             *     Defaults to one made from the name (`lead` for a lead). Unique in the team.
+             */
+            handle?: string | null;
+            /** @description Instructions for this agent only. Markdown. */
+            instructions?: string | null;
+            /** @description The model. Defaults to the harness's own. */
+            model?: string | null;
+            /** @description The display name, 1 to 200 characters. */
+            name: string;
+            /** @description The agent's access to the repositories. Defaults to the team's. It can only narrow it. */
+            repo_access?: components["schemas"]["RepoAccess"] | null;
+            /** @description What the agent is for, in a sentence or two. */
+            role_description?: string | null;
+            /** @description The tools the agent may use. Defaults to those of the team's harness. */
+            tools?: string[] | null;
+        };
+        /** @description Changes to an agent. Fields left out stay as they are. */
+        AgentUpdateInput: {
+            /** @description The agent's identifier. */
+            agent_id: components["schemas"]["AgentId"];
+            /** @description The reasoning effort. Null: the harness's own default. */
+            effort?: string | null;
+            /** @description Instructions for this agent only. Markdown. */
+            instructions?: string | null;
+            /** @description The model. Null: the harness's own default. */
+            model?: string | null;
+            /** @description The display name. */
+            name?: string | null;
+            /**
+             * Format: int32
+             * @description The place in the roster, 0 or more.
+             */
+            position?: number | null;
+            /** @description The agent's repository access. Null: the team's. It can only narrow it. */
+            repo_access?: components["schemas"]["RepoAccess"] | null;
+            /** @description What the agent is for. */
+            role_description?: string | null;
+            /** @description The tools the agent may use. Null: the harness's defaults; an empty list: none. */
+            tools?: string[] | null;
+        };
         /** @description The kind of client a session belongs to (section 10.1). */
         ClientKind: "web" | "cli" | "native";
         /**
@@ -324,6 +790,10 @@ export interface components {
             /** @description The token's identifier. */
             id: components["schemas"]["EnrollmentTokenId"];
         };
+        /** @description How a repository is reached. */
+        GitProvider: "github" | "git";
+        /** @description The harness a team runs on: one per team (D17). */
+        Harness: "claude_code" | "codex" | "oh_my_pi";
         /** @description An issue: the unit of work and its record. */
         Issue: {
             /**
@@ -456,6 +926,191 @@ export interface components {
             /** @description A URI reference that identifies the problem type. */
             type: string;
         };
+        /** @description A project: the unit that holds repositories, teams, and issues. */
+        Project: {
+            /**
+             * Format: date-time
+             * @description When the project was archived. Null while it is active.
+             */
+            archived_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When the project was created.
+             */
+            created_at: string;
+            /** @description The member who created the project. */
+            created_by_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The pool of workers new teams run on unless they name another. Null: any worker. */
+            default_pool?: string | null;
+            /** @description The project's identifier. */
+            id: components["schemas"]["ProjectId"];
+            /** @description Instructions every team in the project reads. Markdown. */
+            instructions: string;
+            /** @description The prefix of the project's issue keys, as in `GRM`. */
+            key: string;
+            /** @description The display name. */
+            name: string;
+            /** @description The repositories attached to the project. A project needs none. */
+            repositories: components["schemas"]["ProjectRepository"][];
+            /** @description Settings: branch naming, commit authorship, merge policy, autonomy level, `accepts_hires`. */
+            settings: unknown;
+            /**
+             * Format: date-time
+             * @description When the project last changed.
+             */
+            updated_at: string;
+            /** @description Who can see the project. */
+            visibility: components["schemas"]["Visibility"];
+        };
+        /** @description The project to archive. */
+        ProjectArchiveInput: {
+            /** @description The project's identifier. */
+            project_id: components["schemas"]["ProjectId"];
+        };
+        /** @description A new project. */
+        ProjectCreateInput: {
+            /** @description The pool of workers new teams run on unless they name another. */
+            default_pool?: string | null;
+            /** @description Instructions every team in the project reads. Markdown. */
+            instructions?: string | null;
+            /**
+             * @description The prefix of the project's issue keys: 1 to 10 uppercase letters and digits, starting with
+             *     a letter. Defaults to one made from the name. A key is never reused in the organization.
+             */
+            key?: string | null;
+            /** @description The display name, 1 to 200 characters. */
+            name: string;
+            /** @description A repository to attach. A project needs none. */
+            repository?: components["schemas"]["RepositoryInput"] | null;
+            /**
+             * @description Settings, a JSON object: branch naming, commit authorship, merge policy, autonomy level,
+             *     `accepts_hires`.
+             */
+            settings?: unknown;
+            /** @description Who can see the project. Defaults to `organization`. */
+            visibility?: components["schemas"]["Visibility"] | null;
+        };
+        /** @description The project to read. */
+        ProjectGetInput: {
+            /** @description The project's identifier. */
+            project_id: components["schemas"]["ProjectId"];
+        };
+        /**
+         * @description A project's identifier.
+         * @example prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        ProjectId: string;
+        /** @description Which projects to list. */
+        ProjectListInput: {
+            /** @description The `next_cursor` of the previous page. */
+            cursor?: string | null;
+            /** @description Include archived projects. Defaults to false. */
+            include_archived?: boolean | null;
+            /**
+             * Format: uint32
+             * @description How many projects to return, 1 to 200. Defaults to 50.
+             */
+            limit?: number | null;
+        };
+        /** @description One page of projects, newest first. */
+        ProjectPage: {
+            /** @description The projects on this page. */
+            items: components["schemas"]["Project"][];
+            /** @description Pass as `cursor` to get the next page. Null on the last page. */
+            next_cursor?: string | null;
+        };
+        /** @description A repository attached to a project. */
+        ProjectRepository: {
+            /**
+             * Format: date-time
+             * @description When the repository was attached.
+             */
+            created_at: string;
+            /** @description The branch work starts from and lands on. */
+            default_branch: string;
+            /**
+             * Format: int64
+             * @description GitHub's numeric identifier of the repository. Null for a plain git remote.
+             */
+            github_repository_id?: number | null;
+            /** @description The repository's identifier. */
+            id: components["schemas"]["ProjectRepositoryId"];
+            /** @description The project it belongs to. */
+            project_id: components["schemas"]["ProjectId"];
+            /** @description How the repository is reached: `github` through the GitHub App, or a plain `git` remote. */
+            provider: components["schemas"]["GitProvider"];
+            /** @description The remote's URL. */
+            remote_url: string;
+        };
+        /** @description The repository to attach, and where. */
+        ProjectRepositoryAddInput: {
+            /** @description The branch work starts from and lands on. Defaults to main. */
+            default_branch?: string | null;
+            /**
+             * Format: int64
+             * @description GitHub's numeric identifier of the repository, for the github provider.
+             */
+            github_repository_id?: number | null;
+            /** @description The project's identifier. */
+            project_id: components["schemas"]["ProjectId"];
+            /** @description github for a repository the GitHub App can reach, git for any other remote. */
+            provider: components["schemas"]["GitProvider"];
+            /** @description The remote's URL, such as https://github.com/acme/app. */
+            remote_url: string;
+        };
+        /**
+         * @description A project repository's identifier.
+         * @example rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        ProjectRepositoryId: string;
+        /** @description The project whose repositories to list. */
+        ProjectRepositoryListInput: {
+            /** @description The project's identifier. */
+            project_id: components["schemas"]["ProjectId"];
+        };
+        /** @description The repositories of a project. */
+        ProjectRepositoryPage: {
+            /** @description The repositories, oldest first. */
+            items: components["schemas"]["ProjectRepository"][];
+        };
+        /** @description The repository to detach. */
+        ProjectRepositoryRemoveInput: {
+            /** @description The repository's identifier. */
+            repository_id: components["schemas"]["ProjectRepositoryId"];
+        };
+        /** @description Changes to a project. Fields left out stay as they are. */
+        ProjectUpdateInput: {
+            /** @description The default pool. Null clears it. */
+            default_pool?: string | null;
+            /** @description Instructions every team in the project reads. Markdown. */
+            instructions?: string | null;
+            /** @description A new key. The old key stays reserved and issue keys that used it keep resolving. */
+            key?: string | null;
+            /** @description The display name, 1 to 200 characters. */
+            name?: string | null;
+            /** @description The project's identifier. */
+            project_id: components["schemas"]["ProjectId"];
+            /** @description Settings, a JSON object. Replaces the settings as a whole. */
+            settings?: unknown;
+            /** @description Who can see the project. */
+            visibility?: components["schemas"]["Visibility"] | null;
+        };
+        /** @description What a team or an agent may do to the project's repositories (TEAM-20). */
+        RepoAccess: "write" | "read" | "none";
+        /** @description A repository to attach. */
+        RepositoryInput: {
+            /** @description The branch work starts from and lands on. Defaults to `main`. */
+            default_branch?: string | null;
+            /**
+             * Format: int64
+             * @description GitHub's numeric identifier of the repository, for the `github` provider.
+             */
+            github_repository_id?: number | null;
+            /** @description `github` for a repository the GitHub App can reach, `git` for any other remote. */
+            provider: components["schemas"]["GitProvider"];
+            /** @description The remote's URL, such as `https://github.com/acme/app`. */
+            remote_url: string;
+        };
         /** @description A member's role in an organization. */
         Role: "owner" | "admin" | "member";
         /**
@@ -576,6 +1231,213 @@ export interface components {
             /** @description The topic to refetch through REST. The stream continues from the topic's current head. */
             topic: string;
         };
+        /** @description A team: a lead and a roster on one harness, in one project. */
+        Team: {
+            /** @description The roster that is not archived: the lead first, then the subagents by position. */
+            agents: components["schemas"]["Agent"][];
+            /**
+             * Format: date-time
+             * @description When the team was archived. Null while it is active.
+             */
+            archived_at?: string | null;
+            /**
+             * Format: int64
+             * @description Rises with every change to the team, its roster, or its grants. A run records the one it used.
+             */
+            config_revision: number;
+            /**
+             * Format: date-time
+             * @description When the team was created.
+             */
+            created_at: string;
+            /** @description The disciplines the team works in, such as `engineering`; rules are addressed to them. */
+            disciplines: string[];
+            /**
+             * Format: date-time
+             * @description When an on-demand team was dismissed.
+             */
+            dismissed_at?: string | null;
+            /** @description The capability groups granted to the team. */
+            grants: components["schemas"]["TeamGrant"][];
+            /** @description The harness every agent of the team runs on. */
+            harness: components["schemas"]["Harness"];
+            /** @description Pins the harness version. Null: the version the worker has. */
+            harness_version_pin?: string | null;
+            /** @description The team's identifier. */
+            id: components["schemas"]["TeamId"];
+            /** @description Instructions for the whole team. Markdown. */
+            instructions: string;
+            /** @description The team's name outside its project: the project's key, a slash, and the team's slug. */
+            key: string;
+            /** @description The display name. */
+            name: string;
+            /** @description Whether the team is a standing part of the company or was hired on demand. */
+            origin: components["schemas"]["TeamOrigin"];
+            /** @description The team it reports to, in any project. Null for a team at the top. */
+            parent_team_id?: components["schemas"]["TeamId"] | null;
+            /** @description The project the team lives in. It never changes. */
+            project_id: components["schemas"]["ProjectId"];
+            /** @description What the team is for. */
+            purpose: string;
+            /** @description What the team may do to the project's repositories. */
+            repo_access: components["schemas"]["RepoAccess"];
+            /** @description The member a team at the top reports to. Null for a team that reports to a team. */
+            reports_to_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The member whose accounts pay for the team's runs. */
+            responsible_member_id: components["schemas"]["MemberId"];
+            /** @description Settings, a JSON object. */
+            settings: unknown;
+            /** @description The team's handle, unique in its project. */
+            slug: string;
+            /** @description The pool the team runs on. Null: the project's default pool. */
+            target_pool?: string | null;
+            /** @description The worker the team runs on. Null: the pool decides. */
+            target_worker_id?: components["schemas"]["WorkerId"] | null;
+            /**
+             * Format: date-time
+             * @description When the team last changed.
+             */
+            updated_at: string;
+            /** @description Who can see the team. */
+            visibility: components["schemas"]["Visibility"];
+        };
+        /** @description The team to archive. */
+        TeamArchiveInput: {
+            /** @description The team's identifier. */
+            team_id: components["schemas"]["TeamId"];
+        };
+        /** @description A new team. */
+        TeamCreateInput: {
+            /** @description The disciplines the team works in, such as engineering. Rules are addressed to them. */
+            disciplines?: string[] | null;
+            /** @description The capability groups the team gets beyond the defaults. */
+            grants?: components["schemas"]["TeamGrant"][] | null;
+            /** @description The harness every agent of the team runs on. */
+            harness: components["schemas"]["Harness"];
+            /** @description Pins the harness version. */
+            harness_version_pin?: string | null;
+            /** @description Instructions for the whole team. Markdown. */
+            instructions?: string | null;
+            /** @description The team's lead. */
+            lead: components["schemas"]["AgentSpec"];
+            /** @description The display name, 1 to 200 characters. */
+            name: string;
+            /** @description Standing (the default) or on demand. */
+            origin?: components["schemas"]["TeamOrigin"] | null;
+            /** @description The team this one reports to, in any project. Without it the team reports to a member. */
+            parent_team_id?: components["schemas"]["TeamId"] | null;
+            /** @description The project the team lives in. */
+            project_id: components["schemas"]["ProjectId"];
+            /** @description What the team is for. */
+            purpose?: string | null;
+            /** @description What the team may do to the project's repositories. Defaults to none. */
+            repo_access?: components["schemas"]["RepoAccess"] | null;
+            /** @description The member a team at the top reports to. Defaults to the caller. Not with a parent team. */
+            reports_to_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The member whose accounts pay for the team's runs. Defaults to the caller. */
+            responsible_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description Settings, a JSON object. */
+            settings?: unknown;
+            /**
+             * @description The team's handle, unique in the project: lowercase letters, digits, and hyphens. Defaults to
+             *     one made from the name.
+             */
+            slug?: string | null;
+            /**
+             * @description Runs the team on a pool. Not with target_worker_id. Without either, the project's default
+             *     pool decides.
+             */
+            target_pool?: string | null;
+            /** @description Runs the team on one worker. Not with target_pool. */
+            target_worker_id?: components["schemas"]["WorkerId"] | null;
+            /** @description Who can see the team. Defaults to organization. */
+            visibility?: components["schemas"]["Visibility"] | null;
+        };
+        /** @description The team to read. */
+        TeamGetInput: {
+            /** @description The team's identifier. */
+            team_id: components["schemas"]["TeamId"];
+        };
+        /** @description A capability group granted to a team. */
+        TeamGrant: {
+            /** @description The capability group, such as `staffing` or `pull_requests`. */
+            capability: string;
+            /**
+             * @description Narrows the grant, for example to a subtree. Empty for the whole of it.
+             * @default
+             */
+            scope: string;
+        };
+        /**
+         * @description A team's identifier.
+         * @example team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        TeamId: string;
+        /** @description Which teams to list. */
+        TeamListInput: {
+            /** @description The next_cursor of the previous page. */
+            cursor?: string | null;
+            /** @description Include archived teams. Defaults to false. */
+            include_archived?: boolean | null;
+            /**
+             * Format: uint32
+             * @description How many teams to return, 1 to 200. Defaults to 50.
+             */
+            limit?: number | null;
+            /** @description Only teams that report to this team. */
+            parent_team_id?: components["schemas"]["TeamId"] | null;
+            /** @description Only teams of this project. */
+            project_id?: components["schemas"]["ProjectId"] | null;
+        };
+        /** @description The team to move and where it reports from now on. */
+        TeamMoveInput: {
+            /** @description The team it reports to, in any project. */
+            parent_team_id?: components["schemas"]["TeamId"] | null;
+            /** @description The member it reports to, for a team at the top of the chart. */
+            reports_to_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The team's identifier. */
+            team_id: components["schemas"]["TeamId"];
+        };
+        /** @description Whether a team is a standing part of the company or hired on demand (D59). */
+        TeamOrigin: "standing" | "on_demand";
+        /** @description One page of teams, newest first. */
+        TeamPage: {
+            /** @description The teams on this page. */
+            items: components["schemas"]["Team"][];
+            /** @description Pass as cursor to get the next page. Null on the last page. */
+            next_cursor?: string | null;
+        };
+        /** @description Changes to a team. Fields left out stay as they are. */
+        TeamUpdateInput: {
+            /** @description The disciplines the team works in. Replaces the list. */
+            disciplines?: string[] | null;
+            /** @description The capability groups granted to the team. Replaces the list. */
+            grants?: components["schemas"]["TeamGrant"][] | null;
+            /** @description The harness every agent of the team runs on. */
+            harness?: components["schemas"]["Harness"] | null;
+            /** @description Pins the harness version. Null removes the pin. */
+            harness_version_pin?: string | null;
+            /** @description Instructions for the whole team. Markdown. */
+            instructions?: string | null;
+            /** @description The display name. */
+            name?: string | null;
+            /** @description What the team is for. */
+            purpose?: string | null;
+            /** @description What the team may do to the project's repositories. */
+            repo_access?: components["schemas"]["RepoAccess"] | null;
+            /** @description The member whose accounts pay for the team's runs. */
+            responsible_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description Settings, a JSON object. Replaces the settings as a whole. */
+            settings?: unknown;
+            /** @description Runs the team on a pool. Null clears it; naming a pool clears the worker. */
+            target_pool?: string | null;
+            /** @description Runs the team on one worker. Null clears it; naming a worker clears the pool. */
+            target_worker_id?: components["schemas"]["WorkerId"] | null;
+            /** @description The team's identifier. */
+            team_id: components["schemas"]["TeamId"];
+            /** @description Who can see the team. */
+            visibility?: components["schemas"]["Visibility"] | null;
+        };
         /**
          * @description A person's identifier on the instance.
          * @example usr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
@@ -592,6 +1454,8 @@ export interface components {
             /** @description The person's name. */
             name: string;
         };
+        /** @description Who can see a project or a team. */
+        Visibility: "organization" | "private";
         /** @description A machine that runs agents for the organization. */
         Worker: {
             /** @description The CPU architecture: `aarch64` or `x86_64`. */
@@ -707,6 +1571,127 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    agent_get: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The agent's identifier. */
+                agent_id: components["schemas"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get an agent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agent"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    agent_archive: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The agent's identifier. */
+                agent_id: components["schemas"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "agent_id": "agt_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+                 *     }
+                 */
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Remove a subagent from a team */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agent"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    agent_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The agent's identifier. */
+                agent_id: components["schemas"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "agent_id": "agt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "effort": "high",
+                 *       "model": "claude-opus-5-5"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description The reasoning effort. Null: the harness's own default. */
+                    effort?: string | null;
+                    /** @description Instructions for this agent only. Markdown. */
+                    instructions?: string | null;
+                    /** @description The model. Null: the harness's own default. */
+                    model?: string | null;
+                    /** @description The display name. */
+                    name?: string | null;
+                    /**
+                     * Format: int32
+                     * @description The place in the roster, 0 or more.
+                     */
+                    position?: number | null;
+                    /** @description The agent's repository access. Null: the team's. It can only narrow it. */
+                    repo_access?: components["schemas"]["RepoAccess"] | null;
+                    /** @description What the agent is for. */
+                    role_description?: string | null;
+                    /** @description The tools the agent may use. Null: the harness's defaults; an empty list: none. */
+                    tools?: string[] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Edit an agent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agent"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     enrollment_token_list: {
         parameters: {
             query?: {
@@ -903,6 +1888,306 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    project_list: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /** @description Include archived projects. Defaults to false. */
+                include_archived?: boolean | null;
+                /**
+                 * @description How many projects to return, 1 to 200. Defaults to 50.
+                 * @example 20
+                 */
+                limit?: number | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List projects */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    project_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "default_pool": "linux",
+                 *       "key": "GRM",
+                 *       "name": "Gremlet",
+                 *       "repository": {
+                 *         "default_branch": "master",
+                 *         "provider": "github",
+                 *         "remote_url": "https://github.com/acme/gremlet"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["ProjectCreateInput"];
+            };
+        };
+        responses: {
+            /** @description Create a project */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    project_get: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The project's identifier. */
+                project_id: components["schemas"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get a project */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    project_archive: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The project's identifier. */
+                project_id: components["schemas"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+                 *     }
+                 */
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Archive a project */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    project_repository_list: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The project's identifier. */
+                project_id: components["schemas"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List a project's repositories */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectRepositoryPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    project_repository_add: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The project's identifier. */
+                project_id: components["schemas"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "provider": "git",
+                 *       "remote_url": "https://git.example.com/acme/docs.git"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description The branch work starts from and lands on. Defaults to main. */
+                    default_branch?: string | null;
+                    /**
+                     * Format: int64
+                     * @description GitHub's numeric identifier of the repository, for the github provider.
+                     */
+                    github_repository_id?: number | null;
+                    /** @description github for a repository the GitHub App can reach, git for any other remote. */
+                    provider: components["schemas"]["GitProvider"];
+                    /** @description The remote's URL, such as https://github.com/acme/app. */
+                    remote_url: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Attach a repository to a project */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectRepository"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    project_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The project's identifier. */
+                project_id: components["schemas"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "instructions": "Prefer small pull requests.",
+                 *       "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description The default pool. Null clears it. */
+                    default_pool?: string | null;
+                    /** @description Instructions every team in the project reads. Markdown. */
+                    instructions?: string | null;
+                    /** @description A new key. The old key stays reserved and issue keys that used it keep resolving. */
+                    key?: string | null;
+                    /** @description The display name, 1 to 200 characters. */
+                    name?: string | null;
+                    /** @description Settings, a JSON object. Replaces the settings as a whole. */
+                    settings?: unknown;
+                    /** @description Who can see the project. */
+                    visibility?: components["schemas"]["Visibility"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Edit a project */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    project_repository_remove: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The repository's identifier. */
+                repository_id: components["schemas"]["ProjectRepositoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "repository_id": "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Detach a repository from a project */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectRepository"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     session_get: {
         parameters: {
             query?: never;
@@ -1055,6 +2340,358 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    team_list: {
+        parameters: {
+            query?: {
+                /** @description The next_cursor of the previous page. */
+                cursor?: string | null;
+                /** @description Include archived teams. Defaults to false. */
+                include_archived?: boolean | null;
+                /**
+                 * @description How many teams to return, 1 to 200. Defaults to 50.
+                 * @example 20
+                 */
+                limit?: number | null;
+                /** @description Only teams that report to this team. */
+                parent_team_id?: components["schemas"]["TeamId"] | null;
+                /** @description Only teams of this project. */
+                project_id?: components["schemas"]["ProjectId"] | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List teams */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    team_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "disciplines": [
+                 *         "engineering"
+                 *       ],
+                 *       "harness": "oh_my_pi",
+                 *       "lead": {
+                 *         "model": "claude-sonnet-5-5",
+                 *         "name": "Pip",
+                 *         "role_description": "Leads the development team."
+                 *       },
+                 *       "name": "Development",
+                 *       "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "repo_access": "write"
+                 *     }
+                 */
+                "application/json": components["schemas"]["TeamCreateInput"];
+            };
+        };
+        responses: {
+            /** @description Create a team */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Team"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    team_get: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The team's identifier. */
+                team_id: components["schemas"]["TeamId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get a team */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Team"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    agent_list: {
+        parameters: {
+            query?: {
+                /** @description Include archived agents. Defaults to false. */
+                include_archived?: boolean | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The team's identifier. */
+                team_id: components["schemas"]["TeamId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List a team's roster */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    agent_add: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The team's identifier. */
+                team_id: components["schemas"]["TeamId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "effort": "medium",
+                 *       "model": "claude-sonnet-5-5",
+                 *       "name": "Reviewer",
+                 *       "role_description": "Reviews diffs for correctness.",
+                 *       "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "tools": [
+                 *         "read",
+                 *         "grep"
+                 *       ]
+                 *     }
+                 */
+                "application/json": {
+                    /** @description Seeds the gremlin avatar. Defaults to a random one. */
+                    avatar_seed?: string | null;
+                    /** @description The reasoning effort. Defaults to the harness's own. */
+                    effort?: string | null;
+                    /**
+                     * @description The agent's name in the harness and in mentions: lowercase letters, digits, and hyphens.
+                     *     Defaults to one made from the name. Unique in the team.
+                     */
+                    handle?: string | null;
+                    /** @description Instructions for this agent only. Markdown. */
+                    instructions?: string | null;
+                    /** @description The model. Defaults to the harness's own. */
+                    model?: string | null;
+                    /** @description The display name, 1 to 200 characters. */
+                    name: string;
+                    /** @description The agent's access to the repositories. Defaults to the team's. It can only narrow it. */
+                    repo_access?: components["schemas"]["RepoAccess"] | null;
+                    /** @description What the agent is for, in a sentence or two. */
+                    role_description?: string | null;
+                    /** @description The tools the agent may use. Defaults to those of the team's harness. */
+                    tools?: string[] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Add a subagent to a team */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agent"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    team_archive: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The team's identifier. */
+                team_id: components["schemas"]["TeamId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+                 *     }
+                 */
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Archive a team */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Team"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    team_move: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The team's identifier. */
+                team_id: components["schemas"]["TeamId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "parent_team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d32",
+                 *       "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description The team it reports to, in any project. */
+                    parent_team_id?: components["schemas"]["TeamId"] | null;
+                    /** @description The member it reports to, for a team at the top of the chart. */
+                    reports_to_member_id?: components["schemas"]["MemberId"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Change whom a team reports to */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Team"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    team_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The team's identifier. */
+                team_id: components["schemas"]["TeamId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "grants": [
+                 *         {
+                 *           "capability": "pull_requests"
+                 *         }
+                 *       ],
+                 *       "purpose": "Builds and reviews the product.",
+                 *       "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description The disciplines the team works in. Replaces the list. */
+                    disciplines?: string[] | null;
+                    /** @description The capability groups granted to the team. Replaces the list. */
+                    grants?: components["schemas"]["TeamGrant"][] | null;
+                    /** @description The harness every agent of the team runs on. */
+                    harness?: components["schemas"]["Harness"] | null;
+                    /** @description Pins the harness version. Null removes the pin. */
+                    harness_version_pin?: string | null;
+                    /** @description Instructions for the whole team. Markdown. */
+                    instructions?: string | null;
+                    /** @description The display name. */
+                    name?: string | null;
+                    /** @description What the team is for. */
+                    purpose?: string | null;
+                    /** @description What the team may do to the project's repositories. */
+                    repo_access?: components["schemas"]["RepoAccess"] | null;
+                    /** @description The member whose accounts pay for the team's runs. */
+                    responsible_member_id?: components["schemas"]["MemberId"] | null;
+                    /** @description Settings, a JSON object. Replaces the settings as a whole. */
+                    settings?: unknown;
+                    /** @description Runs the team on a pool. Null clears it; naming a pool clears the worker. */
+                    target_pool?: string | null;
+                    /** @description Runs the team on one worker. Null clears it; naming a worker clears the pool. */
+                    target_worker_id?: components["schemas"]["WorkerId"] | null;
+                    /** @description Who can see the team. */
+                    visibility?: components["schemas"]["Visibility"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Edit a team */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Team"];
                 };
             };
             default: components["responses"]["Problem"];

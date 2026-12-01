@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE team SET\n                name = COALESCE($2, name),\n                purpose = COALESCE($3, purpose),\n                harness = COALESCE($4, harness),\n                harness_version_pin = CASE WHEN $5 THEN $6 ELSE harness_version_pin END,\n                disciplines = COALESCE($7, disciplines),\n                instructions = COALESCE($8, instructions),\n                repo_access = COALESCE($9, repo_access),\n                target_worker_id = CASE WHEN $10 THEN $11 ELSE target_worker_id END,\n                target_pool = CASE WHEN $10 THEN $12 ELSE target_pool END,\n                responsible_member_id = COALESCE($13, responsible_member_id),\n                visibility = COALESCE($14, visibility),\n                settings = COALESCE($15, settings),\n                updated_at = now()\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Text",
+        "TextArray",
+        "Text",
+        "Text",
+        "Bool",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2469bc3262a419db053ec42423c61230a8a2b06cc49009da76c52a151b40bbb8"
+}

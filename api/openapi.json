@@ -24,6 +24,441 @@
       }
     },
     "schemas": {
+      "Agent": {
+        "description": "A lead or a subagent: one entry of a team's roster.",
+        "properties": {
+          "archived_at": {
+            "description": "When the agent was archived. Null while it is active.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "avatar_seed": {
+            "description": "Seeds the agent's gremlin avatar.",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "When the agent was added.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "effort": {
+            "description": "The reasoning effort. Null: the harness's own default.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "handle": {
+            "description": "The agent's name in the harness and in mentions, unique in the team.",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/AgentId",
+            "description": "The agent's identifier."
+          },
+          "instructions": {
+            "description": "Instructions for this agent only. Markdown.",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AgentKind",
+            "description": "`lead` for the team's main agent, `subagent` for a member of its roster."
+          },
+          "model": {
+            "description": "The model. Null: the harness's own default.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The display name.",
+            "type": "string"
+          },
+          "position": {
+            "description": "The agent's place in the roster: the lead first, then by position.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "repo_access": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepoAccess"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The agent's access to the project's repositories. Null: the team's. It can only narrow it."
+          },
+          "role_description": {
+            "description": "What the agent is for, in a sentence or two. The lead reads it to decide whom to call.",
+            "type": "string"
+          },
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team the agent belongs to."
+          },
+          "tools": {
+            "description": "The tools the agent may use. Null: the defaults of the team's harness.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "When the agent last changed.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "team_id",
+          "kind",
+          "name",
+          "handle",
+          "avatar_seed",
+          "role_description",
+          "instructions",
+          "position",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "AgentAddInput": {
+        "additionalProperties": false,
+        "description": "A new subagent.",
+        "properties": {
+          "avatar_seed": {
+            "description": "Seeds the gremlin avatar. Defaults to a random one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effort": {
+            "description": "The reasoning effort. Defaults to the harness's own.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "handle": {
+            "description": "The agent's name in the harness and in mentions: lowercase letters, digits, and hyphens.\nDefaults to one made from the name. Unique in the team.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "instructions": {
+            "description": "Instructions for this agent only. Markdown.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "description": "The model. Defaults to the harness's own.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The display name, 1 to 200 characters.",
+            "type": "string"
+          },
+          "repo_access": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepoAccess"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
+          },
+          "role_description": {
+            "description": "What the agent is for, in a sentence or two.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team's identifier."
+          },
+          "tools": {
+            "description": "The tools the agent may use. Defaults to those of the team's harness.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "team_id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "AgentArchiveInput": {
+        "additionalProperties": false,
+        "description": "The agent to archive.",
+        "properties": {
+          "agent_id": {
+            "$ref": "#/components/schemas/AgentId",
+            "description": "The agent's identifier."
+          }
+        },
+        "required": [
+          "agent_id"
+        ],
+        "type": "object"
+      },
+      "AgentGetInput": {
+        "additionalProperties": false,
+        "description": "The agent to read.",
+        "properties": {
+          "agent_id": {
+            "$ref": "#/components/schemas/AgentId",
+            "description": "The agent's identifier."
+          }
+        },
+        "required": [
+          "agent_id"
+        ],
+        "type": "object"
+      },
+      "AgentId": {
+        "description": "An agent's identifier.",
+        "examples": [
+          "agt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^agt_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "AgentKind": {
+        "description": "The role of an agent in its team.",
+        "oneOf": [
+          {
+            "const": "lead",
+            "description": "The team's main agent. Every team has exactly one.",
+            "type": "string"
+          },
+          {
+            "const": "subagent",
+            "description": "A member of the roster the lead can call.",
+            "type": "string"
+          }
+        ]
+      },
+      "AgentListInput": {
+        "additionalProperties": false,
+        "description": "The team whose roster to list.",
+        "properties": {
+          "include_archived": {
+            "description": "Include archived agents. Defaults to false.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team's identifier."
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "type": "object"
+      },
+      "AgentPage": {
+        "description": "A team's roster.",
+        "properties": {
+          "items": {
+            "description": "The agents: the lead first, then by position.",
+            "items": {
+              "$ref": "#/components/schemas/Agent"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "AgentSpec": {
+        "additionalProperties": false,
+        "description": "The fields of a new agent, for a lead and for a subagent alike.",
+        "properties": {
+          "avatar_seed": {
+            "description": "Seeds the gremlin avatar. Defaults to a random one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effort": {
+            "description": "The reasoning effort. Defaults to the harness's own.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "handle": {
+            "description": "The agent's name in the harness and in mentions: lowercase letters, digits, and hyphens.\nDefaults to one made from the name (`lead` for a lead). Unique in the team.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "instructions": {
+            "description": "Instructions for this agent only. Markdown.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "description": "The model. Defaults to the harness's own.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The display name, 1 to 200 characters.",
+            "type": "string"
+          },
+          "repo_access": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepoAccess"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
+          },
+          "role_description": {
+            "description": "What the agent is for, in a sentence or two.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tools": {
+            "description": "The tools the agent may use. Defaults to those of the team's harness.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "AgentUpdateInput": {
+        "additionalProperties": false,
+        "description": "Changes to an agent. Fields left out stay as they are.",
+        "properties": {
+          "agent_id": {
+            "$ref": "#/components/schemas/AgentId",
+            "description": "The agent's identifier."
+          },
+          "effort": {
+            "description": "The reasoning effort. Null: the harness's own default.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "instructions": {
+            "description": "Instructions for this agent only. Markdown.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "description": "The model. Null: the harness's own default.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The display name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "position": {
+            "description": "The place in the roster, 0 or more.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "repo_access": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepoAccess"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The agent's repository access. Null: the team's. It can only narrow it."
+          },
+          "role_description": {
+            "description": "What the agent is for.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tools": {
+            "description": "The tools the agent may use. Null: the harness's defaults; an empty list: none.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "agent_id"
+        ],
+        "type": "object"
+      },
       "ClientKind": {
         "description": "The kind of client a session belongs to (section 10.1).",
         "oneOf": [
@@ -259,6 +694,41 @@
           "id"
         ],
         "type": "object"
+      },
+      "GitProvider": {
+        "description": "How a repository is reached.",
+        "oneOf": [
+          {
+            "const": "github",
+            "description": "A GitHub repository through the GitHub App.",
+            "type": "string"
+          },
+          {
+            "const": "git",
+            "description": "A plain git remote.",
+            "type": "string"
+          }
+        ]
+      },
+      "Harness": {
+        "description": "The harness a team runs on: one per team (D17).",
+        "oneOf": [
+          {
+            "const": "claude_code",
+            "description": "Claude Code.",
+            "type": "string"
+          },
+          {
+            "const": "codex",
+            "description": "Codex CLI.",
+            "type": "string"
+          },
+          {
+            "const": "oh_my_pi",
+            "description": "oh-my-pi.",
+            "type": "string"
+          }
+        ]
       },
       "Issue": {
         "description": "An issue: the unit of work and its record.",
@@ -650,6 +1120,487 @@
         ],
         "type": "object"
       },
+      "Project": {
+        "description": "A project: the unit that holds repositories, teams, and issues.",
+        "properties": {
+          "archived_at": {
+            "description": "When the project was archived. Null while it is active.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When the project was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member who created the project."
+          },
+          "default_pool": {
+            "description": "The pool of workers new teams run on unless they name another. Null: any worker.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project's identifier."
+          },
+          "instructions": {
+            "description": "Instructions every team in the project reads. Markdown.",
+            "type": "string"
+          },
+          "key": {
+            "description": "The prefix of the project's issue keys, as in `GRM`.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The display name.",
+            "type": "string"
+          },
+          "repositories": {
+            "description": "The repositories attached to the project. A project needs none.",
+            "items": {
+              "$ref": "#/components/schemas/ProjectRepository"
+            },
+            "type": "array"
+          },
+          "settings": {
+            "description": "Settings: branch naming, commit authorship, merge policy, autonomy level, `accepts_hires`."
+          },
+          "updated_at": {
+            "description": "When the project last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/Visibility",
+            "description": "Who can see the project."
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "name",
+          "instructions",
+          "visibility",
+          "settings",
+          "repositories",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "ProjectArchiveInput": {
+        "additionalProperties": false,
+        "description": "The project to archive.",
+        "properties": {
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project's identifier."
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "ProjectCreateInput": {
+        "additionalProperties": false,
+        "description": "A new project.",
+        "properties": {
+          "default_pool": {
+            "description": "The pool of workers new teams run on unless they name another.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "instructions": {
+            "description": "Instructions every team in the project reads. Markdown.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "description": "The prefix of the project's issue keys: 1 to 10 uppercase letters and digits, starting with\na letter. Defaults to one made from the name. A key is never reused in the organization.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The display name, 1 to 200 characters.",
+            "type": "string"
+          },
+          "repository": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryInput"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A repository to attach. A project needs none."
+          },
+          "settings": {
+            "description": "Settings, a JSON object: branch naming, commit authorship, merge policy, autonomy level,\n`accepts_hires`."
+          },
+          "visibility": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Visibility"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who can see the project. Defaults to `organization`."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "ProjectGetInput": {
+        "additionalProperties": false,
+        "description": "The project to read.",
+        "properties": {
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project's identifier."
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "ProjectId": {
+        "description": "A project's identifier.",
+        "examples": [
+          "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^prj_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "ProjectListInput": {
+        "additionalProperties": false,
+        "description": "Which projects to list.",
+        "properties": {
+          "cursor": {
+            "description": "The `next_cursor` of the previous page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "include_archived": {
+            "description": "Include archived projects. Defaults to false.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "How many projects to return, 1 to 200. Defaults to 50.",
+            "format": "uint32",
+            "maximum": 200,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ProjectPage": {
+        "description": "One page of projects, newest first.",
+        "properties": {
+          "items": {
+            "description": "The projects on this page.",
+            "items": {
+              "$ref": "#/components/schemas/Project"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` to get the next page. Null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ProjectRepository": {
+        "description": "A repository attached to a project.",
+        "properties": {
+          "created_at": {
+            "description": "When the repository was attached.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "default_branch": {
+            "description": "The branch work starts from and lands on.",
+            "type": "string"
+          },
+          "github_repository_id": {
+            "description": "GitHub's numeric identifier of the repository. Null for a plain git remote.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/ProjectRepositoryId",
+            "description": "The repository's identifier."
+          },
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project it belongs to."
+          },
+          "provider": {
+            "$ref": "#/components/schemas/GitProvider",
+            "description": "How the repository is reached: `github` through the GitHub App, or a plain `git` remote."
+          },
+          "remote_url": {
+            "description": "The remote's URL.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "provider",
+          "remote_url",
+          "default_branch",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "ProjectRepositoryAddInput": {
+        "additionalProperties": false,
+        "description": "The repository to attach, and where.",
+        "properties": {
+          "default_branch": {
+            "description": "The branch work starts from and lands on. Defaults to main.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "github_repository_id": {
+            "description": "GitHub's numeric identifier of the repository, for the github provider.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project's identifier."
+          },
+          "provider": {
+            "$ref": "#/components/schemas/GitProvider",
+            "description": "github for a repository the GitHub App can reach, git for any other remote."
+          },
+          "remote_url": {
+            "description": "The remote's URL, such as https://github.com/acme/app.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "provider",
+          "remote_url"
+        ],
+        "type": "object"
+      },
+      "ProjectRepositoryId": {
+        "description": "A project repository's identifier.",
+        "examples": [
+          "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^rep_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "ProjectRepositoryListInput": {
+        "additionalProperties": false,
+        "description": "The project whose repositories to list.",
+        "properties": {
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project's identifier."
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "ProjectRepositoryPage": {
+        "description": "The repositories of a project.",
+        "properties": {
+          "items": {
+            "description": "The repositories, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/ProjectRepository"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ProjectRepositoryRemoveInput": {
+        "additionalProperties": false,
+        "description": "The repository to detach.",
+        "properties": {
+          "repository_id": {
+            "$ref": "#/components/schemas/ProjectRepositoryId",
+            "description": "The repository's identifier."
+          }
+        },
+        "required": [
+          "repository_id"
+        ],
+        "type": "object"
+      },
+      "ProjectUpdateInput": {
+        "additionalProperties": false,
+        "description": "Changes to a project. Fields left out stay as they are.",
+        "properties": {
+          "default_pool": {
+            "description": "The default pool. Null clears it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "instructions": {
+            "description": "Instructions every team in the project reads. Markdown.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "description": "A new key. The old key stays reserved and issue keys that used it keep resolving.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The display name, 1 to 200 characters.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project's identifier."
+          },
+          "settings": {
+            "description": "Settings, a JSON object. Replaces the settings as a whole."
+          },
+          "visibility": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Visibility"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who can see the project."
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "RepoAccess": {
+        "description": "What a team or an agent may do to the project's repositories (TEAM-20).",
+        "oneOf": [
+          {
+            "const": "write",
+            "description": "Read, branch, commit, and push.",
+            "type": "string"
+          },
+          {
+            "const": "read",
+            "description": "Read only: a reader copy of the repository.",
+            "type": "string"
+          },
+          {
+            "const": "none",
+            "description": "No checkout: a workspace that is not a repository.",
+            "type": "string"
+          }
+        ]
+      },
+      "RepositoryInput": {
+        "additionalProperties": false,
+        "description": "A repository to attach.",
+        "properties": {
+          "default_branch": {
+            "description": "The branch work starts from and lands on. Defaults to `main`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "github_repository_id": {
+            "description": "GitHub's numeric identifier of the repository, for the `github` provider.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "provider": {
+            "$ref": "#/components/schemas/GitProvider",
+            "description": "`github` for a repository the GitHub App can reach, `git` for any other remote."
+          },
+          "remote_url": {
+            "description": "The remote's URL, such as `https://github.com/acme/app`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "remote_url"
+        ],
+        "type": "object"
+      },
       "Role": {
         "description": "A member's role in an organization.",
         "oneOf": [
@@ -959,6 +1910,656 @@
         ],
         "type": "object"
       },
+      "Team": {
+        "description": "A team: a lead and a roster on one harness, in one project.",
+        "properties": {
+          "agents": {
+            "description": "The roster that is not archived: the lead first, then the subagents by position.",
+            "items": {
+              "$ref": "#/components/schemas/Agent"
+            },
+            "type": "array"
+          },
+          "archived_at": {
+            "description": "When the team was archived. Null while it is active.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "config_revision": {
+            "description": "Rises with every change to the team, its roster, or its grants. A run records the one it used.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "created_at": {
+            "description": "When the team was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "disciplines": {
+            "description": "The disciplines the team works in, such as `engineering`; rules are addressed to them.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "dismissed_at": {
+            "description": "When an on-demand team was dismissed.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grants": {
+            "description": "The capability groups granted to the team.",
+            "items": {
+              "$ref": "#/components/schemas/TeamGrant"
+            },
+            "type": "array"
+          },
+          "harness": {
+            "$ref": "#/components/schemas/Harness",
+            "description": "The harness every agent of the team runs on."
+          },
+          "harness_version_pin": {
+            "description": "Pins the harness version. Null: the version the worker has.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team's identifier."
+          },
+          "instructions": {
+            "description": "Instructions for the whole team. Markdown.",
+            "type": "string"
+          },
+          "key": {
+            "description": "The team's name outside its project: the project's key, a slash, and the team's slug.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The display name.",
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/TeamOrigin",
+            "description": "Whether the team is a standing part of the company or was hired on demand."
+          },
+          "parent_team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team it reports to, in any project. Null for a team at the top."
+          },
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project the team lives in. It never changes."
+          },
+          "purpose": {
+            "description": "What the team is for.",
+            "type": "string"
+          },
+          "repo_access": {
+            "$ref": "#/components/schemas/RepoAccess",
+            "description": "What the team may do to the project's repositories."
+          },
+          "reports_to_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member a team at the top reports to. Null for a team that reports to a team."
+          },
+          "responsible_member_id": {
+            "$ref": "#/components/schemas/MemberId",
+            "description": "The member whose accounts pay for the team's runs."
+          },
+          "settings": {
+            "description": "Settings, a JSON object."
+          },
+          "slug": {
+            "description": "The team's handle, unique in its project.",
+            "type": "string"
+          },
+          "target_pool": {
+            "description": "The pool the team runs on. Null: the project's default pool.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_worker_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkerId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worker the team runs on. Null: the pool decides."
+          },
+          "updated_at": {
+            "description": "When the team last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/Visibility",
+            "description": "Who can see the team."
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "key",
+          "name",
+          "slug",
+          "purpose",
+          "harness",
+          "disciplines",
+          "instructions",
+          "repo_access",
+          "origin",
+          "responsible_member_id",
+          "visibility",
+          "settings",
+          "config_revision",
+          "grants",
+          "agents",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "TeamArchiveInput": {
+        "additionalProperties": false,
+        "description": "The team to archive.",
+        "properties": {
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team's identifier."
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "type": "object"
+      },
+      "TeamCreateInput": {
+        "additionalProperties": false,
+        "description": "A new team.",
+        "properties": {
+          "disciplines": {
+            "description": "The disciplines the team works in, such as engineering. Rules are addressed to them.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "grants": {
+            "description": "The capability groups the team gets beyond the defaults.",
+            "items": {
+              "$ref": "#/components/schemas/TeamGrant"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "harness": {
+            "$ref": "#/components/schemas/Harness",
+            "description": "The harness every agent of the team runs on."
+          },
+          "harness_version_pin": {
+            "description": "Pins the harness version.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "instructions": {
+            "description": "Instructions for the whole team. Markdown.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lead": {
+            "$ref": "#/components/schemas/AgentSpec",
+            "description": "The team's lead."
+          },
+          "name": {
+            "description": "The display name, 1 to 200 characters.",
+            "type": "string"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Standing (the default) or on demand."
+          },
+          "parent_team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team this one reports to, in any project. Without it the team reports to a member."
+          },
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project the team lives in."
+          },
+          "purpose": {
+            "description": "What the team is for.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repo_access": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepoAccess"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the team may do to the project's repositories. Defaults to none."
+          },
+          "reports_to_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member a team at the top reports to. Defaults to the caller. Not with a parent team."
+          },
+          "responsible_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member whose accounts pay for the team's runs. Defaults to the caller."
+          },
+          "settings": {
+            "description": "Settings, a JSON object."
+          },
+          "slug": {
+            "description": "The team's handle, unique in the project: lowercase letters, digits, and hyphens. Defaults to\none made from the name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_pool": {
+            "description": "Runs the team on a pool. Not with target_worker_id. Without either, the project's default\npool decides.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_worker_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkerId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Runs the team on one worker. Not with target_pool."
+          },
+          "visibility": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Visibility"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who can see the team. Defaults to organization."
+          }
+        },
+        "required": [
+          "project_id",
+          "name",
+          "harness",
+          "lead"
+        ],
+        "type": "object"
+      },
+      "TeamGetInput": {
+        "additionalProperties": false,
+        "description": "The team to read.",
+        "properties": {
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team's identifier."
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "type": "object"
+      },
+      "TeamGrant": {
+        "additionalProperties": false,
+        "description": "A capability group granted to a team.",
+        "properties": {
+          "capability": {
+            "description": "The capability group, such as `staffing` or `pull_requests`.",
+            "type": "string"
+          },
+          "scope": {
+            "default": "",
+            "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "capability"
+        ],
+        "type": "object"
+      },
+      "TeamId": {
+        "description": "A team's identifier.",
+        "examples": [
+          "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^team_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "TeamListInput": {
+        "additionalProperties": false,
+        "description": "Which teams to list.",
+        "properties": {
+          "cursor": {
+            "description": "The next_cursor of the previous page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "include_archived": {
+            "description": "Include archived teams. Defaults to false.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "How many teams to return, 1 to 200. Defaults to 50.",
+            "format": "uint32",
+            "maximum": 200,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "parent_team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only teams that report to this team."
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only teams of this project."
+          }
+        },
+        "type": "object"
+      },
+      "TeamMoveInput": {
+        "additionalProperties": false,
+        "description": "The team to move and where it reports from now on.",
+        "properties": {
+          "parent_team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team it reports to, in any project."
+          },
+          "reports_to_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member it reports to, for a team at the top of the chart."
+          },
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team's identifier."
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "type": "object"
+      },
+      "TeamOrigin": {
+        "description": "Whether a team is a standing part of the company or hired on demand (D59).",
+        "oneOf": [
+          {
+            "const": "standing",
+            "description": "Part of the company until archived.",
+            "type": "string"
+          },
+          {
+            "const": "on_demand",
+            "description": "Hired for a purpose and dismissed when idle.",
+            "type": "string"
+          }
+        ]
+      },
+      "TeamPage": {
+        "description": "One page of teams, newest first.",
+        "properties": {
+          "items": {
+            "description": "The teams on this page.",
+            "items": {
+              "$ref": "#/components/schemas/Team"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass as cursor to get the next page. Null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "TeamUpdateInput": {
+        "additionalProperties": false,
+        "description": "Changes to a team. Fields left out stay as they are.",
+        "properties": {
+          "disciplines": {
+            "description": "The disciplines the team works in. Replaces the list.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "grants": {
+            "description": "The capability groups granted to the team. Replaces the list.",
+            "items": {
+              "$ref": "#/components/schemas/TeamGrant"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "harness": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Harness"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The harness every agent of the team runs on."
+          },
+          "harness_version_pin": {
+            "description": "Pins the harness version. Null removes the pin.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "instructions": {
+            "description": "Instructions for the whole team. Markdown.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The display name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "purpose": {
+            "description": "What the team is for.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repo_access": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepoAccess"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the team may do to the project's repositories."
+          },
+          "responsible_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member whose accounts pay for the team's runs."
+          },
+          "settings": {
+            "description": "Settings, a JSON object. Replaces the settings as a whole."
+          },
+          "target_pool": {
+            "description": "Runs the team on a pool. Null clears it; naming a pool clears the worker.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_worker_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkerId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Runs the team on one worker. Null clears it; naming a worker clears the pool."
+          },
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team's identifier."
+          },
+          "visibility": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Visibility"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who can see the team."
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "type": "object"
+      },
       "UserId": {
         "description": "A person's identifier on the instance.",
         "examples": [
@@ -994,6 +2595,21 @@
           "is_instance_admin"
         ],
         "type": "object"
+      },
+      "Visibility": {
+        "description": "Who can see a project or a team.",
+        "oneOf": [
+          {
+            "const": "organization",
+            "description": "Every member of the organization.",
+            "type": "string"
+          },
+          {
+            "const": "private",
+            "description": "Owners, admins, and members granted access.",
+            "type": "string"
+          }
+        ]
       },
       "Worker": {
         "description": "A machine that runs agents for the organization.",
@@ -1291,6 +2907,258 @@
   "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "openapi": "3.1.1",
   "paths": {
+    "/v1/agents/{agent_id}": {
+      "get": {
+        "description": "Returns one agent of a team the caller can see.",
+        "operationId": "agent_get",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The agent's identifier.",
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AgentId",
+              "description": "The agent's identifier."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                }
+              }
+            },
+            "description": "Get an agent"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Get an agent",
+        "tags": [
+          "agent"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/agents/{agent_id}/archive": {
+      "post": {
+        "description": "Archives a subagent: it leaves the roster at the team's next run and its history stays. The lead cannot be archived; archive the team instead. Archiving an archived agent changes nothing. Owners and admins only.",
+        "operationId": "agent_archive",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The agent's identifier.",
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AgentId",
+              "description": "The agent's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "agent_id": "agt_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The agent to archive.",
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                }
+              }
+            },
+            "description": "Remove a subagent from a team"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Remove a subagent from a team",
+        "tags": [
+          "agent"
+        ],
+        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/agents/{agent_id}/update": {
+      "post": {
+        "description": "Changes an agent's name, role, instructions, model, effort, tools, repository access, or position and returns it. Fields left out stay as they are; null clears model, effort, tools, or repo_access back to the default. The handle never changes. The team's configuration revision rises, and the change takes effect at the team's next run. Owners and admins only.",
+        "operationId": "agent_update",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The agent's identifier.",
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AgentId",
+              "description": "The agent's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "agent_id": "agt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                "effort": "high",
+                "model": "claude-opus-5-5"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "Changes to an agent. Fields left out stay as they are.",
+                "properties": {
+                  "effort": {
+                    "description": "The reasoning effort. Null: the harness's own default.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "instructions": {
+                    "description": "Instructions for this agent only. Markdown.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "model": {
+                    "description": "The model. Null: the harness's own default.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "description": "The display name.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "position": {
+                    "description": "The place in the roster, 0 or more.",
+                    "format": "int32",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "repo_access": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/RepoAccess"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The agent's repository access. Null: the team's. It can only narrow it."
+                  },
+                  "role_description": {
+                    "description": "What the agent is for.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "tools": {
+                    "description": "The tools the agent may use. Null: the harness's defaults; an empty list: none.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                }
+              }
+            },
+            "description": "Edit an agent"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Edit an agent",
+        "tags": [
+          "agent"
+        ],
+        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
     "/v1/enrollment-tokens": {
       "get": {
         "description": "Lists the current organization's enrollment tokens, newest first, including expired, used up, and revoked ones, without the tokens themselves. Pages with next_cursor. Owners and admins only.",
@@ -1648,6 +3516,586 @@
         "x-gremlet-effect": "read"
       }
     },
+    "/v1/projects": {
+      "get": {
+        "description": "Lists the projects of the current organization that the caller can see, newest first, without the archived ones unless asked. Pages with next_cursor.",
+        "operationId": "project_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "The `next_cursor` of the previous page.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Include archived projects. Defaults to false.",
+            "in": "query",
+            "name": "include_archived",
+            "required": false,
+            "schema": {
+              "description": "Include archived projects. Defaults to false.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "How many projects to return, 1 to 200. Defaults to 50.",
+            "example": 20,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "How many projects to return, 1 to 200. Defaults to 50.",
+              "format": "uint32",
+              "maximum": 200,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectPage"
+                }
+              }
+            },
+            "description": "List projects"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List projects",
+        "tags": [
+          "project"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Creates a project in the current organization, optionally with a repository, and returns it. The project's key is the prefix of its issue keys; without one, Gremlet derives it from the name and adds a digit when the key is taken. A project needs no repository. Owners and admins only.",
+        "operationId": "project_create",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "default_pool": "linux",
+                "key": "GRM",
+                "name": "Gremlet",
+                "repository": {
+                  "default_branch": "master",
+                  "provider": "github",
+                  "remote_url": "https://github.com/acme/gremlet"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ProjectCreateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            },
+            "description": "Create a project"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Create a project",
+        "tags": [
+          "project"
+        ],
+        "x-gremlet-capability": "projects.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/projects/{project_id}": {
+      "get": {
+        "description": "Returns one project of the current organization with its repositories. A private project is visible to owners and admins only.",
+        "operationId": "project_get",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The project's identifier.",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project's identifier."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            },
+            "description": "Get a project"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Get a project",
+        "tags": [
+          "project"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/projects/{project_id}/archive": {
+      "post": {
+        "description": "Archives a project: it leaves the lists but its key stays reserved. A project with teams that are not archived cannot be archived; archive the teams first. Archiving an archived project changes nothing. Owners and admins only.",
+        "operationId": "project_archive",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The project's identifier.",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The project to archive.",
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            },
+            "description": "Archive a project"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Archive a project",
+        "tags": [
+          "project"
+        ],
+        "x-gremlet-capability": "projects.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/projects/{project_id}/repositories": {
+      "get": {
+        "description": "Lists the repositories attached to a project, oldest first.",
+        "operationId": "project_repository_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The project's identifier.",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project's identifier."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectRepositoryPage"
+                }
+              }
+            },
+            "description": "List a project's repositories"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List a project's repositories",
+        "tags": [
+          "project_repository"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Attaches a repository to a project and returns it. A project can have several; the same remote cannot be attached twice. Owners and admins only.",
+        "operationId": "project_repository_add",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The project's identifier.",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                "provider": "git",
+                "remote_url": "https://git.example.com/acme/docs.git"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The repository to attach, and where.",
+                "properties": {
+                  "default_branch": {
+                    "description": "The branch work starts from and lands on. Defaults to main.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "github_repository_id": {
+                    "description": "GitHub's numeric identifier of the repository, for the github provider.",
+                    "format": "int64",
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "provider": {
+                    "$ref": "#/components/schemas/GitProvider",
+                    "description": "github for a repository the GitHub App can reach, git for any other remote."
+                  },
+                  "remote_url": {
+                    "description": "The remote's URL, such as https://github.com/acme/app.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "provider",
+                  "remote_url"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectRepository"
+                }
+              }
+            },
+            "description": "Attach a repository to a project"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Attach a repository to a project",
+        "tags": [
+          "project_repository"
+        ],
+        "x-gremlet-capability": "projects.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/projects/{project_id}/update": {
+      "post": {
+        "description": "Changes a project's name, key, instructions, default pool, visibility, or settings and returns it. Fields left out stay as they are; a null default_pool clears the pool. A new key retires the old one, which stays reserved. Owners and admins only.",
+        "operationId": "project_update",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The project's identifier.",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "instructions": "Prefer small pull requests.",
+                "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "Changes to a project. Fields left out stay as they are.",
+                "properties": {
+                  "default_pool": {
+                    "description": "The default pool. Null clears it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "instructions": {
+                    "description": "Instructions every team in the project reads. Markdown.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "key": {
+                    "description": "A new key. The old key stays reserved and issue keys that used it keep resolving.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "description": "The display name, 1 to 200 characters.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "settings": {
+                    "description": "Settings, a JSON object. Replaces the settings as a whole."
+                  },
+                  "visibility": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/Visibility"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Who can see the project."
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            },
+            "description": "Edit a project"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Edit a project",
+        "tags": [
+          "project"
+        ],
+        "x-gremlet-capability": "projects.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/repositories/{repository_id}/remove": {
+      "post": {
+        "description": "Detaches a repository from its project and returns it. The repository itself is not touched. Owners and admins only.",
+        "operationId": "project_repository_remove",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The repository's identifier.",
+            "in": "path",
+            "name": "repository_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectRepositoryId",
+              "description": "The repository's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "repository_id": "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The repository to detach.",
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectRepository"
+                }
+              }
+            },
+            "description": "Detach a repository from a project"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Detach a repository from a project",
+        "tags": [
+          "project_repository"
+        ],
+        "x-gremlet-capability": "projects.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
     "/v1/session": {
       "delete": {
         "description": "Revokes the session the request is authenticated by; the next request with it fails with 401. Clears the cookie for the web app.",
@@ -1954,6 +4402,786 @@
             "$ref": "#/components/schemas/StreamReset"
           }
         }
+      }
+    },
+    "/v1/teams": {
+      "get": {
+        "description": "Lists the teams of the current organization that the caller can see, newest first, optionally of one project or reporting to one team, without the archived ones unless asked. Each comes with its grants and roster. Pages with next_cursor.",
+        "operationId": "team_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The next_cursor of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "The next_cursor of the previous page.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Include archived teams. Defaults to false.",
+            "in": "query",
+            "name": "include_archived",
+            "required": false,
+            "schema": {
+              "description": "Include archived teams. Defaults to false.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "How many teams to return, 1 to 200. Defaults to 50.",
+            "example": 20,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "How many teams to return, 1 to 200. Defaults to 50.",
+              "format": "uint32",
+              "maximum": 200,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only teams that report to this team.",
+            "in": "query",
+            "name": "parent_team_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TeamId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only teams that report to this team."
+            }
+          },
+          {
+            "description": "Only teams of this project.",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ProjectId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only teams of this project."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamPage"
+                }
+              }
+            },
+            "description": "List teams"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List teams",
+        "tags": [
+          "team"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Creates a team with its lead in a project and returns it with its roster. The team reports to another team, in any project, or to a member; the org chart is a tree at most 16 levels deep. A team runs on one harness and, until it names a worker or a pool, on the project's default pool. Owners and admins only.",
+        "operationId": "team_create",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "disciplines": [
+                  "engineering"
+                ],
+                "harness": "oh_my_pi",
+                "lead": {
+                  "model": "claude-sonnet-5-5",
+                  "name": "Pip",
+                  "role_description": "Leads the development team."
+                },
+                "name": "Development",
+                "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                "repo_access": "write"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/TeamCreateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Team"
+                }
+              }
+            },
+            "description": "Create a team"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Create a team",
+        "tags": [
+          "team"
+        ],
+        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/teams/{team_id}": {
+      "get": {
+        "description": "Returns one team the caller can see, with its grants and its roster.",
+        "operationId": "team_get",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The team's identifier.",
+            "in": "path",
+            "name": "team_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TeamId",
+              "description": "The team's identifier."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Team"
+                }
+              }
+            },
+            "description": "Get a team"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Get a team",
+        "tags": [
+          "team"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/teams/{team_id}/agents": {
+      "get": {
+        "description": "Lists the agents of a team: the lead first, then the subagents by position.",
+        "operationId": "agent_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The team's identifier.",
+            "in": "path",
+            "name": "team_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TeamId",
+              "description": "The team's identifier."
+            }
+          },
+          {
+            "description": "Include archived agents. Defaults to false.",
+            "in": "query",
+            "name": "include_archived",
+            "required": false,
+            "schema": {
+              "description": "Include archived agents. Defaults to false.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPage"
+                }
+              }
+            },
+            "description": "List a team's roster"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List a team's roster",
+        "tags": [
+          "agent"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Adds a subagent to a team's roster and returns it. The roster is translated into the harness's own subagent definitions at the team's next run. A team has one lead, created with the team. The team's configuration revision rises. Owners and admins only.",
+        "operationId": "agent_add",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The team's identifier.",
+            "in": "path",
+            "name": "team_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TeamId",
+              "description": "The team's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "effort": "medium",
+                "model": "claude-sonnet-5-5",
+                "name": "Reviewer",
+                "role_description": "Reviews diffs for correctness.",
+                "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                "tools": [
+                  "read",
+                  "grep"
+                ]
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "A new subagent.",
+                "properties": {
+                  "avatar_seed": {
+                    "description": "Seeds the gremlin avatar. Defaults to a random one.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "effort": {
+                    "description": "The reasoning effort. Defaults to the harness's own.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "handle": {
+                    "description": "The agent's name in the harness and in mentions: lowercase letters, digits, and hyphens.\nDefaults to one made from the name. Unique in the team.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "instructions": {
+                    "description": "Instructions for this agent only. Markdown.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "model": {
+                    "description": "The model. Defaults to the harness's own.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "description": "The display name, 1 to 200 characters.",
+                    "type": "string"
+                  },
+                  "repo_access": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/RepoAccess"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
+                  },
+                  "role_description": {
+                    "description": "What the agent is for, in a sentence or two.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "tools": {
+                    "description": "The tools the agent may use. Defaults to those of the team's harness.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                }
+              }
+            },
+            "description": "Add a subagent to a team"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Add a subagent to a team",
+        "tags": [
+          "agent"
+        ],
+        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/teams/{team_id}/archive": {
+      "post": {
+        "description": "Archives a team and its agents: it leaves the lists and takes no new work, and its history stays. A team with teams reporting to it that are not archived cannot be archived; move or archive those first. Archiving an archived team changes nothing. Owners and admins only.",
+        "operationId": "team_archive",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The team's identifier.",
+            "in": "path",
+            "name": "team_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TeamId",
+              "description": "The team's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The team to archive.",
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Team"
+                }
+              }
+            },
+            "description": "Archive a team"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Archive a team",
+        "tags": [
+          "team"
+        ],
+        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/teams/{team_id}/move": {
+      "post": {
+        "description": "Moves a team, with everything under it, to report to another team in any project or to a member, and returns it. Give exactly one of parent_team_id and reports_to_member_id. A move that would make a team report to its own subordinate, or make the chart deeper than 16 levels, is refused with a conflict. Owners and admins only.",
+        "operationId": "team_move",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The team's identifier.",
+            "in": "path",
+            "name": "team_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TeamId",
+              "description": "The team's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "parent_team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d32",
+                "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The team to move and where it reports from now on.",
+                "properties": {
+                  "parent_team_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/TeamId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The team it reports to, in any project."
+                  },
+                  "reports_to_member_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/MemberId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The member it reports to, for a team at the top of the chart."
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Team"
+                }
+              }
+            },
+            "description": "Change whom a team reports to"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Change whom a team reports to",
+        "tags": [
+          "team"
+        ],
+        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/teams/{team_id}/update": {
+      "post": {
+        "description": "Changes a team's name, purpose, harness, disciplines, instructions, repository access, target, responsible member, visibility, settings, or grants and returns it with its roster. Fields left out stay as they are. The team's configuration revision rises and the change takes effect at its next run. Use team.move to change whom it reports to. Owners and admins only.",
+        "operationId": "team_update",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The team's identifier.",
+            "in": "path",
+            "name": "team_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TeamId",
+              "description": "The team's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "grants": [
+                  {
+                    "capability": "pull_requests"
+                  }
+                ],
+                "purpose": "Builds and reviews the product.",
+                "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "Changes to a team. Fields left out stay as they are.",
+                "properties": {
+                  "disciplines": {
+                    "description": "The disciplines the team works in. Replaces the list.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "grants": {
+                    "description": "The capability groups granted to the team. Replaces the list.",
+                    "items": {
+                      "$ref": "#/components/schemas/TeamGrant"
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "harness": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/Harness"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The harness every agent of the team runs on."
+                  },
+                  "harness_version_pin": {
+                    "description": "Pins the harness version. Null removes the pin.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "instructions": {
+                    "description": "Instructions for the whole team. Markdown.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "description": "The display name.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "purpose": {
+                    "description": "What the team is for.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "repo_access": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/RepoAccess"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "What the team may do to the project's repositories."
+                  },
+                  "responsible_member_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/MemberId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The member whose accounts pay for the team's runs."
+                  },
+                  "settings": {
+                    "description": "Settings, a JSON object. Replaces the settings as a whole."
+                  },
+                  "target_pool": {
+                    "description": "Runs the team on a pool. Null clears it; naming a pool clears the worker.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "target_worker_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/WorkerId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Runs the team on one worker. Null clears it; naming a worker clears the pool."
+                  },
+                  "visibility": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/Visibility"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Who can see the team."
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Team"
+                }
+              }
+            },
+            "description": "Edit a team"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Edit a team",
+        "tags": [
+          "team"
+        ],
+        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "write"
       }
     },
     "/v1/worker-pairings/confirm": {

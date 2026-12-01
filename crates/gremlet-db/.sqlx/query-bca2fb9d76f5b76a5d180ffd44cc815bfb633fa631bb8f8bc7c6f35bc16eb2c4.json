@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE team SET archived_at = coalesce(archived_at, now()), updated_at = now() WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bca2fb9d76f5b76a5d180ffd44cc815bfb633fa631bb8f8bc7c6f35bc16eb2c4"
+}

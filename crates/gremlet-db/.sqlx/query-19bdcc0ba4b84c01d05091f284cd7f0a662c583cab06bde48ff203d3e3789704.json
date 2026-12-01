@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE team SET config_revision = config_revision + 1, updated_at = now() WHERE id = $1 RETURNING config_revision",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "config_revision",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "team",
+            "name": "config_revision"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "19bdcc0ba4b84c01d05091f284cd7f0a662c583cab06bde48ff203d3e3789704"
+}

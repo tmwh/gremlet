@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE agent SET\n                name = COALESCE($2, name),\n                role_description = COALESCE($3, role_description),\n                instructions = COALESCE($4, instructions),\n                model = CASE WHEN $5 THEN $6 ELSE model END,\n                effort = CASE WHEN $7 THEN $8 ELSE effort END,\n                tools = CASE WHEN $9 THEN $10 ELSE tools END,\n                repo_access = CASE WHEN $11 THEN $12 ELSE repo_access END,\n                position = COALESCE($13, position),\n                updated_at = now()\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Text",
+        "Bool",
+        "Text",
+        "Bool",
+        "TextArray",
+        "Bool",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "66d339d2c84291bdea9ccf9fb2a3ad390906670ca8f1042403c7d415d84172d8"
+}
