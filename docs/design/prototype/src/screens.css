@@ -869,3 +869,27 @@ a.drv-row:hover { background: var(--muted); }
   .mv-ban { flex-wrap: wrap; }
   .mv-ban > .grow { flex-basis: calc(100% - 30px); }
 }
+/* Tokens, consent and the device sign-in page */
+.tk-who { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; align-items: start; }
+.tk-who > .status { margin-top: 2px; }
+.tk-who small, .tk-scopes small { font-size: 12.5px; }
+.tk-scopes { display: grid; gap: 2px; }
+.tk-scopes .check.off { cursor: default; }
+.tk-scopes .check.off b { color: var(--muted-foreground); font-weight: 500; }
+.tk-scopes b, .tk-set b { font-weight: 600; }
+.tk-orgs .check { align-items: center; }
+.tk-set { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 2px; }
+.tk-set > legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
+.tk-set small.bad, .auth-card fieldset > small.bad { font-size: 12.5px; color: var(--status-failed); }
+.tk-facts { grid-template-columns: 64px minmax(0, 1fr); gap: 8px 14px; font-size: 13px; }
+.tk-all { gap: 10px; align-items: center; }
+.tk-go { gap: 8px; justify-content: flex-end; }
+.tk-go .btn { min-width: 96px; justify-content: center; }
+.btn.disabled { opacity: .5; pointer-events: none; }
+.tk-val { display: block; padding: 10px 12px; border-radius: var(--radius); background: var(--inset); box-shadow: inset 0 0 0 1px var(--border); font-size: 12.5px; overflow-wrap: anywhere; user-select: all; }
+.tk-dead > .col { opacity: .6; }
+.tk-end { align-self: flex-start; margin: 2px 0 0 -8px; }
+@media (max-width: 760px) {
+  .tk-go .btn { flex: 1; height: 44px; }
+  .tk-all { flex-wrap: wrap; }
+}

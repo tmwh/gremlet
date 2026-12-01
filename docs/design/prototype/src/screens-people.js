@@ -92,7 +92,7 @@ function MembersSettings() {
     var p = pp(id), role = (state.roles || {})[id] || p.role;
     var why = !can ? "" : id === me ? "Nobody changes their own role" : role === "Owner" && !owner ? "Only an owner changes an owner's role" : "";
     var edit = can && !why;
-    return '<div class="mrow">' + ppAv(id, 32) + '<span class="col"><span class="row" style="gap:6px"><b style="font-weight:600">' + esc(p.name) + "</b>" + (id === me ? '<span class="chip line">You</span>' : "") + '</span><span class="muted" style="font-size:12.5px">' + (RESP[id] ? "Responsible for " + RESP[id] : "Responsible for no team") + "</span></span>" +
+    return '<div class="mrow">' + ppAv(id, 32) + '<span class="col"><span class="row" style="gap:6px"><b style="font-weight:600">' + esc(p.name) + "</b>" + (id === me ? '<span class="chip line">You</span>' : "") + '</span><span class="muted" style="font-size:12.5px">' + (RESP[id] ? "Responsible for " + RESP[id] : "Responsible for no team") + "</span>" + (can && id !== me && typeof EndAccessBtn === "function" ? EndAccessBtn(id) : "") + "</span>" +
       (edit ? '<select class="select" style="width:118px" aria-label="Role of ' + esc(p.name) + '" data-change="role-set" data-arg="' + id + '">' + roles.map(function (r) { return "<option" + (r === role ? " selected" : "") + ">" + r + "</option>"; }).join("") + "</select>"
         : '<span class="muted"' + (why ? ' title="' + why + '"' : "") + ">" + role + "</span>") + "</div>";
   }).join("");

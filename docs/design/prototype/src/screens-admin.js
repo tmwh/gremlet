@@ -37,7 +37,7 @@ Dialogs.raise = function () {
 };
 Actions["do-raise"] = function () { state.raised = true; state.dialog = null; if (state.run === "budget") state.run = "live"; toast("Limit raised. 2 issues resumed."); };
 
-var SETNAV = [["You", [["appearance", "Appearance"], ["notifications", "Notifications"], ["secrets", "Secrets"]]], ["Gremlet HQ", [["members", "Members"], ["templates", "Team templates"], ["hiring", "Hiring policy"], ["approvals", "Approvals"], ["guards", "Run guards"], ["rules", "Rules"], ["github", "GitHub"], ["api-keys", "API keys"], ["security", "Security"]]]];
+var SETNAV = [["You", [["appearance", "Appearance"], ["notifications", "Notifications"], ["secrets", "Secrets"], ["tokens", "Tokens"]]], ["Gremlet HQ", [["members", "Members"], ["templates", "Team templates"], ["hiring", "Hiring policy"], ["approvals", "Approvals"], ["guards", "Run guards"], ["rules", "Rules"], ["github", "GitHub"], ["api-keys", "API keys"], ["security", "Security"]]]];
 // One theme in the gallery. The preview carries data-theme, so it is drawn with that theme's own tokens in the current mode.
 function ThemeCard(t) {
   var on = state.theme === t.id;
@@ -59,6 +59,8 @@ Screens.settings = {
       body = NotificationSettings();
     } else if (sec === "api-keys") {
       body = ApiKeysSettings();
+    } else if (sec === "tokens") {
+      body = TokensSettings();
     } else if (sec === "approvals") {
       var gates = [["Merge a pull request", "Asks first"], ["Publish or deploy", "Asks first"], ["Send a message outside Gremlet", "Asks first"], ["Delete something that cannot be restored", "Asks first"], ["Hire a team", "Asks first"], ["Spend above a budget", "Never"], ["Change a rule or a skill", "Asks first", true], ["Write team memory", "Allowed", true]];
       body = '<h2 class="h2">Approvals</h2><p class="lead">Inside its workspace a team works freely. These are the actions that leave it. A team or a project can be stricter.</p><div class="block">' + gates.map(function (g) {
@@ -70,7 +72,7 @@ Screens.settings = {
       body = RunGuardsSettings();
     } else if (sec === "security") {
       body = '<h2 class="h2">Security</h2><div class="block"><div class="setrow"><span><b style="font-weight:600">Subscription logins through unofficial clients</b></span><select id="sec-unofficial" class="select" style="width:130px" aria-label="Unofficial client logins"><option' + (orgForbids() ? "" : " selected") + '>Allowed</option><option' + (orgForbids() ? " selected" : "") + '>Forbidden</option></select><span class="d">oh-my-pi is not any provider\'s official client. Allowed: whoever manages a worker\'s logins decides for it, after a warning that is recorded. Forbidden: such a login cannot be added, and existing ones are not used for new runs.</span></div><div class="setrow"><span><b style="font-weight:600">Pause all teams</b></span><button class="btn btn-danger btn-sm"' + act("dialog", "stop-all") + '>Pause all</button><span class="d">Stops every run in Gremlet HQ and holds every queue until an admin resumes.</span></div></div>' +
-        '<div class="block"><div class="block-h"><h3>Use Gremlet from another client</h3></div><div class="setrow"><span>The Gremlet toolset (MCP)</span><div class="cmd" style="padding:4px 4px 4px 10px"><code>https://gremlet.example.org/mcp</code><button class="btn btn-ghost btn-sm"' + act("toast", "Address copied") + ">" + icon("copy", "sm") + '</button></div><span class="d">Sign in with your account. Everything you can do here is a tool there, with your permissions.</span></div></div>';
+        '<div class="block"><div class="block-h"><h3>Use Gremlet from another client</h3></div><div class="setrow"><span>The Gremlet toolset (MCP)</span><div class="cmd" style="padding:4px 4px 4px 10px"><code>https://gremlet.example.org/mcp</code><button class="btn btn-ghost btn-sm"' + act("toast", "Address copied") + ">" + icon("copy", "sm") + '</button></div><span class="d">An MCP client that can open a browser signs in there, and Gremlet asks you first. For one that cannot, make a token. Either way it acts as you and can do no more than you.</span></div><div class="setrow"><span>Tokens and connected apps</span>' + TokensLink() + '<span class="d">What you made and what you allowed, with a way to revoke each.</span></div></div>';
     } else if (sec === "templates") {
       body = TemplatesPage();
     } else if (sec === "members") {
