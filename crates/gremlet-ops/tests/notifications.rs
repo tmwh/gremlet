@@ -437,6 +437,7 @@ async fn us_21_1_the_inbox_lists_what_the_member_may_answer_with_read_state_per_
         )
         .await;
     assert_eq!(next["items"][0]["id"], all[2]["id"]);
+    w.test.drop().await;
 }
 
 /// A card shows what its issue holds, so a member gets cards only about issues they may read:
@@ -531,6 +532,7 @@ async fn a_member_gets_no_card_about_an_issue_they_may_not_read() {
         after, before,
         "the cards come back with the access, and none was raised while the project was private"
     );
+    w.test.drop().await;
 }
 
 /// A push endpoint is the push service's: one at a loopback, private, link-local, or reserved
@@ -632,6 +634,23 @@ async fn push_endpoints_are_push_services_and_one_members_each() {
         at("https://push.example.net/push/1"),
     )
     .await;
+
+    let registrations = (0..60).map(|n| {
+        w.platform().call(
+            colleague.clone(),
+            Via::Api,
+            "push_subscription.create",
+            at(&format!("https://push.example.net/push/race-{n}")),
+        )
+    });
+    let accepted = futures_util::future::join_all(registrations)
+        .await
+        .into_iter()
+        .filter(Result::is_ok)
+        .count();
+    assert_eq!(accepted, 30, "registrations at once still stop at the cap");
+    assert_eq!(w.subscriptions(&colleague).await.len(), 30);
+    w.test.drop().await;
 }
 
 /// An endpoint stored before the rules, or a name that rebinds to a private address after it was
@@ -678,6 +697,7 @@ async fn a_push_never_connects_to_a_private_address() {
     .await;
     assert_eq!(failed.len(), 5);
     assert!(push.received().is_empty(), "nothing reached the address");
+    w.test.drop().await;
 }
 
 /// A deliverable a team submits asks the responsible member for a review until someone reviews
@@ -717,6 +737,7 @@ async fn a_deliverable_asks_for_a_review_and_tells_the_responsible_member_the_de
     assert_eq!(inbox[0]["title"], "Changes requested: Release notes");
     assert_eq!(inbox[0]["excerpt"], "Cover the retry limit too.");
     assert!(w.inbox(&reviewer, "all").await.is_empty());
+    w.test.drop().await;
 }
 
 /// A failed run's card stays open until a later run of its issue starts, and a worker that
@@ -788,6 +809,7 @@ async fn a_later_run_of_the_issue_resolves_its_run_cards() {
         w.inbox(&owner, "action_required").await.is_empty(),
         "the run started: the refusal and the earlier failure are settled"
     );
+    w.test.drop().await;
 }
 
 /// US-21.2, platform side: a member's push rules choose what pushes; a push reaches the
@@ -940,6 +962,7 @@ async fn us_21_2_an_ask_pushes_the_issue_to_the_subscribed_browser() {
         .ok("notification_rules.update", json!({ "push_kinds": null }))
         .await;
     assert_eq!(rules["default"], true);
+    w.test.drop().await;
 }
 
 /// A push service that fails or never answers cannot fail, slow, or roll back the operation
@@ -1005,6 +1028,7 @@ async fn a_push_that_fails_or_hangs_never_blocks_what_raised_it() {
             .iter()
             .any(|subscription| subscription["id"] == json!(hanging))
     );
+    w.test.drop().await;
 }
 
 /// Registering a browser checks its keys and endpoint, keeps one subscription per endpoint, and
@@ -1065,4 +1089,5 @@ async fn a_member_registers_and_removes_their_own_browsers() {
     w.ok("push_subscription.delete", json!({ "id": first["id"] }))
         .await;
     assert!(w.subscriptions(&w.org.principal).await.is_empty());
+    w.test.drop().await;
 }

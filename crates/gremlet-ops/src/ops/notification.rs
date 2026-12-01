@@ -647,6 +647,10 @@ impl Operation for PushSubscriptionCreate {
             reachable(&parsed).await?;
         }
         let member = member(cx);
+        cx.tenant()
+            .lock_member_subscriptions(member.uuid())
+            .await
+            .map_err(internal)?;
         let registered = cx
             .tenant()
             .push_subscription_at(endpoint)

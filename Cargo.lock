@@ -1852,6 +1852,7 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "bytes",
+ "futures-util",
  "getrandom 0.4.3",
  "gremlet-core",
  "gremlet-db",

@@ -43,6 +43,7 @@ uuid.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
+futures-util.workspace = true
 gremlet-db = { workspace = true, features = ["testing"] }
 sqlx.workspace = true
 tempfile.workspace = true

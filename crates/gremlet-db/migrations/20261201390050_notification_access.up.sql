@@ -10,6 +10,7 @@
 
 CREATE FUNCTION member_reads_issue(reader uuid, target uuid) RETURNS boolean
     LANGUAGE sql STABLE
+    SET search_path = public, pg_temp
     AS $$
         SELECT target IS NULL OR EXISTS (
             SELECT 1 FROM issue i JOIN project p ON p.id = i.project_id

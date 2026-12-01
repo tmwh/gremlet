@@ -411,6 +411,15 @@ impl Tenant {
         .await
     }
 
+    /// Locks a member's row until the transaction ends, so that registrations of one member
+    /// count their subscriptions one after another.
+    pub async fn lock_member_subscriptions(&mut self, member_id: Uuid) -> Result<(), Error> {
+        sqlx::query!("SELECT id FROM member WHERE id = $1 FOR UPDATE", member_id)
+            .fetch_optional(self.conn())
+            .await
+            .map(drop)
+    }
+
     /// The subscription registered at `endpoint`, whoever it is.
     pub async fn push_subscription_at(
         &mut self,
