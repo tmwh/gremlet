@@ -21,7 +21,8 @@ use gremlet_core::ErrorCode;
 use gremlet_core::id::WorkerId;
 use gremlet_core::model::{Harness, PresenceState, WorkerAvailability};
 use gremlet_core::worker::{
-    AccountReport, Capabilities, Connection, HarnessInstallation, Presence, WorkerCredential,
+    AccountReport, Capabilities, Connection, HarnessInstallation, Presence, StoreError,
+    WorkerCredential,
 };
 
 /// How long a closing side waits for the other to close.
@@ -138,15 +139,8 @@ pub(crate) async fn run(
     };
     let (replaced, mut outbound) = gateway.register(worker_id, connection_id);
     if let Some(inventory) = &hello.inventory
-        && let Err(error) = gateway
-            .store()
-            .set_accounts(
-                &credential,
-                connection_id,
-                account_reports(&inventory.accounts),
-                SystemTime::now(),
-            )
-            .await
+        && let Err(error) =
+            set_accounts(&gateway, &credential, connection_id, &inventory.accounts).await
     {
         tracing::error!(%error, %worker_id, "could not record the account homes");
     }
@@ -477,15 +471,7 @@ async fn handle(
         }
         worker_frame::Frame::Inventory(inventory) => {
             let accounts = presence(
-                gateway
-                    .store()
-                    .set_accounts(
-                        credential,
-                        connection_id,
-                        account_reports(&inventory.accounts),
-                        SystemTime::now(),
-                    )
-                    .await,
+                set_accounts(gateway, credential, connection_id, &inventory.accounts).await,
                 worker_id,
                 "account homes",
             );
@@ -557,6 +543,30 @@ async fn handle(
 /// The account homes a worker reports, as the store keeps them. A home named by something
 /// that is not an account id is left out; a worker reports signed in, signed out, or unknown,
 /// and the store decides when signed out means expired.
+/// Records the account homes a worker reports: through the platform when the gateway serves
+/// one, so each account's owner sees the change.
+async fn set_accounts(
+    gateway: &Gateway,
+    credential: &WorkerCredential,
+    connection_id: Uuid,
+    accounts: &[AccountPresence],
+) -> Result<Presence, StoreError> {
+    let accounts = account_reports(accounts);
+    match gateway.runs() {
+        Some(platform) => {
+            platform
+                .report_accounts(credential, connection_id, accounts, SystemTime::now())
+                .await
+        }
+        None => {
+            gateway
+                .store()
+                .set_accounts(credential, connection_id, accounts, SystemTime::now())
+                .await
+        }
+    }
+}
+
 fn account_reports(accounts: &[AccountPresence]) -> Vec<AccountReport> {
     accounts
         .iter()

@@ -2,19 +2,23 @@
 //! agent in order, and the tree of team sessions, agents, and runs it came from. Both read
 //! only an issue the caller may see.
 
-use gremlet_core::id::{AgentId, RunId, SessionAgentId, TeamId, TeamSessionId, WorkerId};
+use gremlet_core::id::{
+    AgentId, IssueId, RunId, SessionAgentId, TeamId, TeamSessionId, WorkerId,
+};
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{
-    AttemptRow, RunRow, SessionAgentRow, TeamSessionRow, TranscriptFilter, TranscriptRow,
+    AttemptRow, RunRow, SessionAgentRow, TeamSessionRow, Tenant, TranscriptFilter, TranscriptRow,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use uuid::Uuid;
 
 use super::issue::find_row;
 use crate::operation::{
-    Capability, Cx, Decision, Effect, Exposure, HttpBinding, Operation, OperationDef,
+    Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
+    OperationDef,
 };
 use crate::platform::internal;
 
@@ -231,6 +235,8 @@ pub struct RunAttempt {
 pub struct SessionRun {
     /// The run's identifier.
     pub id: RunId,
+    /// The issue it worked.
+    pub issue_id: IssueId,
     /// The team that ran.
     pub team_id: TeamId,
     /// queued, starting, running, ending, or ended.
@@ -332,9 +338,33 @@ fn team_session(session: TeamSessionRow, agents: &[SessionAgentRow]) -> TeamSess
     }
 }
 
+/// A run as the issue's session shows it, published as a `session_run` change whenever one of
+/// its attempts changes: a client following the issue sees a new attempt, its phase, and its
+/// worker going offline or coming back without reading the session again.
+pub(crate) async fn session_run_change(tenant: &mut Tenant, run_id: Uuid) -> Result<Change> {
+    let run = tenant
+        .get_run(run_id)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| internal("a changed run went missing"))?;
+    let attempts = tenant
+        .attempts_of_issue(run.issue_id)
+        .await
+        .map_err(internal)?;
+    let run = run_of(run, &attempts);
+    Change::new(
+        "session_run",
+        run_id,
+        ChangeKind::Updated,
+        format!("run {}", run.id),
+        &run,
+    )
+}
+
 fn run_of(run: RunRow, attempts: &[AttemptRow]) -> SessionRun {
     SessionRun {
         id: RunId::from_uuid(run.id),
+        issue_id: IssueId::from_uuid(run.issue_id),
         team_id: TeamId::from_uuid(run.team_id),
         state: run.state,
         blocked_reason: run.blocked_reason,

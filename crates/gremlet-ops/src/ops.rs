@@ -21,6 +21,7 @@ pub use account::{
     Account, AccountAcknowledge, AccountCreate, AccountDelete, AccountList, AccountPresence,
     AccountSignIn, SIGN_IN_TERMINAL_PATH, SignInTerminal,
 };
+pub(crate) use account::presence_changes;
 pub use agent::{Agent, AgentAdd, AgentArchive, AgentGet, AgentList, AgentUpdate};
 pub use attachment::{AttachmentAdd, AttachmentList, AttachmentRead};
 pub use enrollment::{EnrollmentTokenCreate, EnrollmentTokenList, EnrollmentTokenRevoke};
@@ -34,7 +35,7 @@ pub use orchestration::{
     Hold, HoldList, HoldPlace, HoldRelease, QueueEntry, QueueState, Run, RunGet, RunList, RunStop,
     RunStopped, TeamQueue, TeamQueueGet, TeamWaitsList, Wait, WaitList,
 };
-pub use organization::{Organization, OrganizationGet, OrganizationSettingsUpdate};
+pub use organization::{MemberList, Organization, OrganizationGet, OrganizationSettingsUpdate};
 pub use project::{
     Project, ProjectArchive, ProjectCreate, ProjectGet, ProjectList, ProjectRepository,
     ProjectRepositoryAdd, ProjectRepositoryList, ProjectRepositoryRemove, ProjectUpdate,
@@ -44,6 +45,7 @@ pub use secret::{Secret, SecretDelete, SecretList, SecretSet};
 pub use team::{Team, TeamArchive, TeamCreate, TeamGet, TeamGrant, TeamList, TeamMove, TeamUpdate};
 pub use toolset::{ReportRun, WaitCancel, WaitCommand, WaitTimer};
 pub use transcript::{IssueSessionGet, TranscriptEvent, TranscriptList, TranscriptPage};
+pub(crate) use transcript::session_run_change;
 pub use worker::{
     Worker, WorkerList, WorkerOwner, WorkerPairingConfirm, WorkerPool, WorkerPoolList,
     WorkerPoolSet, WorkerRemove,

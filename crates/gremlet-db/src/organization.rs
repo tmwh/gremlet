@@ -19,7 +19,33 @@ pub struct MemberRow {
     pub role: String,
 }
 
+/// A member as colleagues see them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ColleagueRow {
+    pub id: Uuid,
+    pub name: String,
+    pub role: String,
+}
+
 impl Tenant {
+    /// The organization's members with their display names, by name.
+    pub async fn list_members(&mut self) -> Result<Vec<ColleagueRow>, Error> {
+        let org_id = self.org_id;
+        sqlx::query_as!(
+            ColleagueRow,
+            r#"
+            SELECT m.id, u.name, m.role
+            FROM member m
+            JOIN app_user u ON u.id = m.user_id
+            WHERE m.org_id = $1
+            ORDER BY lower(u.name), m.id
+            "#,
+            org_id,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
     pub async fn organization(&mut self) -> Result<Option<OrganizationRow>, Error> {
         let org_id = self.org_id;
         sqlx::query_as!(

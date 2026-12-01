@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use gremlet_core::id::{IssueId, RunId};
+use gremlet_core::id::{IssueId, MemberId, RunId};
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::ChangeRow;
@@ -14,7 +14,8 @@ use serde_json::Value;
 
 use crate::ops::TranscriptEvent;
 
-/// The organization's change feed: every entity change the member may see.
+/// The organization's change feed: every entity change the member may see, the changes
+/// only they may see, such as their harness accounts, included.
 pub const ORG_TOPIC: &str = "org";
 
 /// How many finished transactions one read of the feed returns at most.
@@ -157,7 +158,10 @@ pub struct FeedStart {
     pub reset: bool,
 }
 
-pub(crate) fn batch(rows: Vec<ChangeRow>, after: i64) -> FeedBatch {
+/// One read of the feed for a reader: the changes of the whole organization, and those only
+/// `member` may see when the reader is that member.
+pub(crate) fn batch(rows: Vec<ChangeRow>, after: i64, member: Option<MemberId>) -> FeedBatch {
+    let own = member.map(|member| format!("member:{member}"));
     let transactions = {
         let mut txids: Vec<i64> = rows.iter().map(|row| row.txid).collect();
         txids.dedup();
@@ -168,7 +172,7 @@ pub(crate) fn batch(rows: Vec<ChangeRow>, after: i64) -> FeedBatch {
     let mut rows = rows.into_iter().peekable();
     while let Some(row) = rows.next() {
         let last_of_transaction = rows.peek().is_none_or(|next| next.txid != row.txid);
-        if row.audience != "organization" {
+        if row.audience != "organization" && Some(&row.audience) != own.as_ref() {
             continue;
         }
         let entity_id = row

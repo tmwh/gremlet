@@ -1232,6 +1232,24 @@ impl Comment {
         })
     }
 
+    /// A comment whose delivery the run side moved, as a change for the feed.
+    pub(crate) async fn delivery_changed(tenant: &mut Tenant, id: Uuid) -> Result<Change> {
+        let comment = Self::from_row(
+            tenant
+                .get_comment(id)
+                .await
+                .map_err(internal)?
+                .ok_or_else(|| internal("a delivered comment went missing"))?,
+        )?;
+        Change::new(
+            "comment",
+            id,
+            ChangeKind::Updated,
+            comment.id.to_string(),
+            &comment,
+        )
+    }
+
     fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
         cx.changed(Change::new(
             "comment",

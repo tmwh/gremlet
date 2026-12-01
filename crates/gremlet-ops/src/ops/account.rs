@@ -16,7 +16,7 @@ use gremlet_core::worker::{parse_sign_in_ticket, sign_in_ticket};
 use gremlet_core::{Error, Result};
 use gremlet_db::{
     AccountRow, NewAccount, NewAcknowledgement, NewSecret, NewSignInTerminal, SecretScope,
-    unique_violation,
+    Tenant, unique_violation,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -84,7 +84,13 @@ pub struct Account {
 
 impl Account {
     fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
-        let change = Change::new(
+        cx.changed(self.change(kind)?);
+        Ok(())
+    }
+
+    /// A change only the account's owner sees in the feed.
+    fn change(&self, kind: ChangeKind) -> Result<Change> {
+        Change::new(
             "harness_account",
             self.id.uuid(),
             kind,
@@ -93,10 +99,8 @@ impl Account {
                 self.label, self.harness, self.provider, self.kind
             ),
             self,
-        )?
-        .for_member(self.member_id);
-        cx.changed(change);
-        Ok(())
+        )
+        .map(|change| change.for_member(self.member_id))
     }
 }
 
@@ -114,12 +118,11 @@ async fn own_account(cx: &mut Cx, id: AccountId) -> Result<AccountRow> {
 }
 
 /// Accounts as their owner sees them, with notice, acknowledgement, and presence.
-async fn views(cx: &mut Cx, rows: Vec<AccountRow>) -> Result<Vec<Account>> {
+async fn views(tenant: &mut Tenant, rows: Vec<AccountRow>) -> Result<Vec<Account>> {
     let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
-    let setting = accounts::unofficial_client_logins(cx.tenant()).await?;
+    let setting = accounts::unofficial_client_logins(tenant).await?;
     let mut acknowledged = BTreeMap::new();
-    for ack in cx
-        .tenant()
+    for ack in tenant
         .account_acknowledgements(&ids)
         .await
         .map_err(internal)?
@@ -129,7 +132,7 @@ async fn views(cx: &mut Cx, rows: Vec<AccountRow>) -> Result<Vec<Account>> {
             .or_insert(ack.notice_version);
     }
     let mut presence: BTreeMap<Uuid, Vec<AccountPresence>> = BTreeMap::new();
-    for row in cx.tenant().account_presence(&ids).await.map_err(internal)? {
+    for row in tenant.account_presence(&ids).await.map_err(internal)? {
         presence
             .entry(row.account_id)
             .or_default()
@@ -163,8 +166,27 @@ async fn views(cx: &mut Cx, rows: Vec<AccountRow>) -> Result<Vec<Account>> {
         .collect()
 }
 
+/// The accounts among `ids` as their owners see them, each a change only its owner's feed
+/// shows: published when a worker reports where accounts are signed in.
+pub(crate) async fn presence_changes(
+    tenant: &mut Tenant,
+    ids: impl IntoIterator<Item = Uuid>,
+) -> Result<Vec<Change>> {
+    let mut rows = Vec::new();
+    for id in ids {
+        if let Some(row) = tenant.account(id).await.map_err(internal)? {
+            rows.push(row);
+        }
+    }
+    views(tenant, rows)
+        .await?
+        .iter()
+        .map(|account| account.change(ChangeKind::Updated))
+        .collect()
+}
+
 async fn view(cx: &mut Cx, row: AccountRow) -> Result<Account> {
-    views(cx, vec![row])
+    views(cx.tenant(), vec![row])
         .await?
         .pop()
         .ok_or_else(|| internal("an account view went missing"))
@@ -342,7 +364,7 @@ impl Operation for AccountList {
             .await
             .map_err(internal)?;
         Ok(AccountListing {
-            items: views(cx, rows).await?,
+            items: views(cx.tenant(), rows).await?,
         })
     }
 }

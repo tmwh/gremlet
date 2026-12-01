@@ -259,6 +259,16 @@ impl Tenant {
         .await
     }
 
+    /// The accounts a worker last reported a home of.
+    pub async fn accounts_present_on_worker(&mut self, worker_id: Uuid) -> Result<Vec<Uuid>, Error> {
+        sqlx::query_scalar!(
+            "SELECT account_id FROM account_presence WHERE worker_id = $1 ORDER BY account_id",
+            worker_id,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
     /// Replaces what a worker reports about account homes. Homes of accounts that do not
     /// exist in this organization are ignored; a home that was signed in and now reports
     /// signed out becomes expired; accounts the worker no longer reports lose their row.

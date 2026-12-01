@@ -5,7 +5,7 @@
 //! [`RunChannel`]. What workers say about their attempts goes back to the orchestrator through
 //! [`Platform::report_run`].
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
@@ -28,9 +28,13 @@ use uuid::Uuid;
 
 use crate::accounts;
 use crate::keys::Keyring;
-use crate::ops::{AfterIssue, FetchShape, IgnoredFiles, WorkspaceMode, policy_for_run};
+use crate::operation::Change;
+use crate::ops::{
+    AfterIssue, Comment, FetchShape, IgnoredFiles, WorkspaceMode, policy_for_run,
+    session_run_change,
+};
 use crate::orchestration::{
-    ChannelError, RunAssignment, RunCancel, RunChannel, RunReport, RunTrigger, WaitSpec,
+    ChannelError, RunAssignment, RunCancel, RunChannel, RunReport, RunTrigger, WaitSpec, publish,
 };
 use crate::platform::{Platform, internal};
 use crate::scheduler;
@@ -575,6 +579,8 @@ struct Inner {
     keys: Keyring,
     wake: watch::Sender<u64>,
     transcript: watch::Sender<u64>,
+    /// The platform's change feed notifier.
+    changes: watch::Sender<u64>,
     live: broadcast::Sender<LiveDelta>,
     items: Mutex<HashMap<(OrganizationId, IssueId), BTreeMap<String, LiveItem>>>,
     issues: Mutex<HashMap<Uuid, (OrganizationId, IssueId)>>,
@@ -646,7 +652,12 @@ fn end_failure(end: &EndReport, waits: bool) -> Option<String> {
 }
 
 impl RunService {
-    pub(crate) fn new(db: Db, keys: Keyring, catalogue: Vec<CatalogueEntry>) -> Self {
+    pub(crate) fn new(
+        db: Db,
+        keys: Keyring,
+        catalogue: Vec<CatalogueEntry>,
+        changes: watch::Sender<u64>,
+    ) -> Self {
         let (live, _) = broadcast::channel(1024);
         Self {
             inner: Arc::new(Inner {
@@ -654,6 +665,7 @@ impl RunService {
                 keys,
                 wake: watch::Sender::new(0),
                 transcript: watch::Sender::new(0),
+                changes,
                 live,
                 items: Mutex::new(HashMap::new()),
                 issues: Mutex::new(HashMap::new()),
@@ -715,6 +727,17 @@ impl RunService {
         self.inner
             .transcript
             .send_modify(|n| *n = n.wrapping_add(1));
+    }
+
+    /// Tells streams that the change feed moved, after a commit that published changes.
+    fn changed(&self) {
+        self.inner.changes.send_modify(|n| *n = n.wrapping_add(1));
+    }
+
+    fn published(&self, changes: &[Change]) {
+        if !changes.is_empty() {
+            self.changed();
+        }
     }
 
     async fn tenant(&self, org_id: OrganizationId) -> Result<Tenant> {
@@ -957,10 +980,13 @@ impl RunService {
             &command,
         )
         .await?;
+        let changes = vec![session_run_change(&mut tenant, run.id).await?];
+        publish(&mut tenant, &changes).await?;
         tenant.commit().await.map_err(internal)?;
         lock(&self.inner.issues).insert(run.id, (assignment.org_id, assignment.issue_id));
         self.wake();
         self.stored();
+        self.published(&changes);
         Ok(Ok(()))
     }
 
@@ -1064,6 +1090,7 @@ impl RunService {
         let mut tenant = self.tenant(worker.organization_id).await?;
         let mut answer = Reconciliation::default();
         let mut listed = HashSet::new();
+        let mut changed = BTreeSet::new();
         for report in held {
             let action = match self
                 .worker_attempt(&mut tenant, worker, &report.run_id, report.attempt)
@@ -1080,6 +1107,7 @@ impl RunService {
                                 .set_attempt_phase(run.id, attempt.attempt, "fenced")
                                 .await
                                 .map_err(internal)?;
+                            changed.insert(run.id);
                         }
                         ReconcileAction::Fenced
                     } else if attempt.phase == "rejected" {
@@ -1117,6 +1145,7 @@ impl RunService {
                 .set_attempt_phase(attempt.run_id, attempt.attempt, "lost")
                 .await
                 .map_err(internal)?;
+            changed.insert(attempt.run_id);
             if let Some(run) = tenant.lock_run(attempt.run_id).await.map_err(internal)?
                 && run.current_attempt == attempt.attempt
                 && run.state != "ended"
@@ -1153,9 +1182,12 @@ impl RunService {
                 .lost_runs
                 .push(RunId::from_uuid(attempt.run_id).to_string());
         }
-        link(&mut tenant, worker.worker_id.uuid(), true).await?;
+        changed.extend(link(&mut tenant, worker.worker_id.uuid(), true).await?);
+        let changes = session_runs(&mut tenant, changed).await?;
+        publish(&mut tenant, &changes).await?;
         tenant.commit().await.map_err(internal)?;
         self.stored();
+        self.published(&changes);
         Ok(answer)
     }
 
@@ -1163,9 +1195,12 @@ impl RunService {
     /// the scheduler to act on (section 5.5).
     pub async fn disconnected(&self, worker: &WorkerCredential) -> Result<()> {
         let mut tenant = self.tenant(worker.organization_id).await?;
-        link(&mut tenant, worker.worker_id.uuid(), false).await?;
+        let runs = link(&mut tenant, worker.worker_id.uuid(), false).await?;
+        let changes = session_runs(&mut tenant, runs).await?;
+        publish(&mut tenant, &changes).await?;
         tenant.commit().await.map_err(internal)?;
         self.stored();
+        self.published(&changes);
         Ok(())
     }
 
@@ -1241,19 +1276,24 @@ impl RunService {
             return Ok(());
         }
         let mut tenant = self.tenant(worker.organization_id).await?;
+        let mut changes = Vec::new();
         for command in tenant
             .ack_commands(worker.worker_id.uuid(), &ids)
             .await
             .map_err(internal)?
         {
-            if let (Some(comment_id), Some(run_id)) = (command.comment_id, command.run_id) {
-                tenant
+            if let (Some(comment_id), Some(run_id)) = (command.comment_id, command.run_id)
+                && tenant
                     .mark_comment_delivered(comment_id, run_id)
                     .await
-                    .map_err(internal)?;
+                    .map_err(internal)?
+            {
+                changes.push(Comment::delivery_changed(&mut tenant, comment_id).await?);
             }
         }
+        publish(&mut tenant, &changes).await?;
         tenant.commit().await.map_err(internal)?;
+        self.published(&changes);
         Ok(())
     }
 
@@ -1276,6 +1316,7 @@ impl RunService {
         if self.fenced(&mut tenant, worker, &run, &attempt).await? {
             tenant.commit().await.map_err(internal)?;
             self.wake();
+            self.changed();
             return Ok(BatchOutcome::Fenced);
         }
         let mut next = attempt.acked_seq + 1;
@@ -1297,6 +1338,7 @@ impl RunService {
             next += 1;
         }
         let acked = next - 1;
+        let mut accepted = Vec::new();
         if !fresh.is_empty() {
             let mut agents: HashMap<&str, Uuid> = HashMap::new();
             let mut new = Vec::with_capacity(fresh.len());
@@ -1326,11 +1368,13 @@ impl RunService {
                     occurred_at: event.occurred_at.unwrap_or_else(OffsetDateTime::now_utc),
                     backfilled: event.backfilled,
                 });
-                if let Some(comment) = taken_comment(event) {
-                    tenant
+                if let Some(comment) = taken_comment(event)
+                    && tenant
                         .mark_comment_accepted(comment.uuid(), run.id)
                         .await
-                        .map_err(internal)?;
+                        .map_err(internal)?
+                {
+                    accepted.push(Comment::delivery_changed(&mut tenant, comment.uuid()).await?);
                 }
             }
             let backfilled: Vec<String> = new
@@ -1363,7 +1407,9 @@ impl RunService {
                 .await
                 .map_err(internal)?;
         }
+        publish(&mut tenant, &accepted).await?;
         tenant.commit().await.map_err(internal)?;
+        self.published(&accepted);
         if !fresh.is_empty() {
             let key = (worker.organization_id, IssueId::from_uuid(run.issue_id));
             lock(&self.inner.issues).insert(run.id, key);
@@ -1402,6 +1448,7 @@ impl RunService {
         if self.fenced(&mut tenant, worker, &run, &attempt).await? {
             tenant.commit().await.map_err(internal)?;
             self.wake();
+            self.changed();
             return Ok(None);
         }
         let reported = match report.phase {
@@ -1486,8 +1533,11 @@ impl RunService {
                 (phase == ReportedPhase::Running).then_some((RunReport::Running, None))
             }
         };
+        let changes = vec![session_run_change(&mut tenant, run.id).await?];
+        publish(&mut tenant, &changes).await?;
         tenant.commit().await.map_err(internal)?;
         self.stored();
+        self.published(&changes);
         Ok(reported.map(|(report, wait_until)| AttemptReport {
             issue_id: IssueId::from_uuid(run.issue_id),
             run_id: RunId::from_uuid(run.id),
@@ -1507,10 +1557,14 @@ impl RunService {
     ) -> Result<Option<Value>> {
         let mut tenant = self.tenant(worker.organization_id).await?;
         let mut exited = None;
+        let mut fenced = false;
         if let Some((run, attempt)) = self
             .worker_attempt(&mut tenant, worker, &signal.run_id, signal.attempt)
             .await?
-            && !self.fenced(&mut tenant, worker, &run, &attempt).await?
+            && !{
+                fenced = self.fenced(&mut tenant, worker, &run, &attempt).await?;
+                fenced
+            }
         {
             let fresh = tenant
                 .insert_signal(
@@ -1530,6 +1584,9 @@ impl RunService {
             tracing::warn!(run_id = %signal.run_id, signal_id = %signal.signal_id, "a signal of an unknown or fenced attempt");
         }
         tenant.commit().await.map_err(internal)?;
+        if fenced {
+            self.changed();
+        }
         Ok(exited)
     }
 
@@ -1546,6 +1603,7 @@ impl RunService {
         if self.fenced(&mut tenant, worker, &run, &attempt).await? {
             tenant.commit().await.map_err(internal)?;
             self.wake();
+            self.changed();
             return Ok(());
         }
         let state = tenant
@@ -1644,6 +1702,7 @@ impl RunService {
         if self.fenced(&mut tenant, worker, &run, &attempt).await? {
             tenant.commit().await.map_err(internal)?;
             self.wake();
+            self.changed();
             return Ok(());
         }
         let state = tenant
@@ -1847,6 +1906,8 @@ impl RunService {
                 .set_attempt_phase(run.id, attempt.attempt, "fenced")
                 .await
                 .map_err(internal)?;
+            let change = session_run_change(tenant, run.id).await?;
+            publish(tenant, &[change]).await?;
         }
         if !tenant
             .attempt_has_command(run.id, attempt.attempt, "cancel")
@@ -2086,13 +2147,14 @@ async fn queue(
 }
 
 /// Marks the link of the worker's current attempts, with a notice on each run that changed.
-pub(crate) async fn link(tenant: &mut Tenant, worker_id: Uuid, online: bool) -> Result<()> {
-    for run_id in tenant
+/// Returns those runs.
+pub(crate) async fn link(tenant: &mut Tenant, worker_id: Uuid, online: bool) -> Result<Vec<Uuid>> {
+    let runs = tenant
         .set_worker_link(worker_id, online)
         .await
-        .map_err(internal)?
-    {
-        if let Some(run) = tenant.lock_run(run_id).await.map_err(internal)? {
+        .map_err(internal)?;
+    for run_id in &runs {
+        if let Some(run) = tenant.lock_run(*run_id).await.map_err(internal)? {
             let (level, code, text) = if online {
                 ("info", "worker_online", "The worker is back.")
             } else {
@@ -2105,7 +2167,19 @@ pub(crate) async fn link(tenant: &mut Tenant, worker_id: Uuid, online: bool) -> 
             notice(tenant, &run, level, code, text).await?;
         }
     }
-    Ok(())
+    Ok(runs)
+}
+
+/// Each run as the issue's session shows it, once, for the change feed.
+pub(crate) async fn session_runs(
+    tenant: &mut Tenant,
+    runs: impl IntoIterator<Item = Uuid>,
+) -> Result<Vec<Change>> {
+    let mut changes = Vec::new();
+    for run in runs.into_iter().collect::<BTreeSet<_>>() {
+        changes.push(session_run_change(tenant, run).await?);
+    }
+    Ok(changes)
 }
 
 pub(crate) async fn notice(

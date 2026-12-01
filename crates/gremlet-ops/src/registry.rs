@@ -129,6 +129,7 @@ impl Registry {
     pub fn standard() -> Self {
         Self::default()
             .with::<crate::ops::OrganizationGet>()
+            .with::<crate::ops::MemberList>()
             .with::<crate::ops::IssueCreate>()
             .with::<crate::ops::IssueGet>()
             .with::<crate::ops::IssueList>()

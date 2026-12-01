@@ -52,7 +52,7 @@ pub use orchestration::{
     HoldRow, LockedTeam, NewHold, NewTrigger, NewWait, OrchestrationSignals, QueueEntryRow, RunRow,
     TriggerRow, WaitRow,
 };
-pub use organization::{MemberRow, OrganizationRow};
+pub use organization::{ColleagueRow, MemberRow, OrganizationRow};
 pub use placement::{LostAttemptRow, PlacementRunRow, PlacementWorkerRow, WorkerPoolRow};
 pub use registry::{AuditLink, ChangeRow, NewAuditEvent, NewChangeEvent, audit_hash};
 pub use run::{

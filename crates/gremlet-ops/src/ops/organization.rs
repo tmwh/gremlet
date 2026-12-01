@@ -1,5 +1,5 @@
 use gremlet_core::Result;
-use gremlet_core::id::OrganizationId;
+use gremlet_core::id::{MemberId, OrganizationId};
 use gremlet_core::model::{Role, UnofficialClientLogins};
 use gremlet_core::timestamp::Timestamp;
 use schemars::JsonSchema;
@@ -76,6 +76,72 @@ impl Operation for OrganizationGet {
 
     async fn execute(cx: &mut Cx, _: Self::Input) -> Result<Self::Output> {
         current(cx).await
+    }
+}
+
+/// A member of the organization as every colleague may see them.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct Member {
+    /// The member's identifier, as comments, runs, and accounts name them.
+    pub id: MemberId,
+    /// The name they go by.
+    pub name: String,
+    /// owner, admin, or member.
+    pub role: Role,
+}
+
+/// No input: every member of the organization the call is made in.
+#[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MemberListInput {}
+
+/// The organization's members, by name.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct MemberPage {
+    /// Every member.
+    pub items: Vec<Member>,
+}
+
+pub struct MemberList;
+
+impl Operation for MemberList {
+    type Input = MemberListInput;
+    type Output = MemberPage;
+
+    const DEF: OperationDef = OperationDef {
+        name: "member.list",
+        summary: "List the organization's members",
+        description: "Lists every member of the current organization by name: the identifier \
+            that comments, runs, and accounts name them by, their display name, and their role. \
+            Nothing else about a member, such as an email address, is shown.",
+        http: HttpBinding::get("/v1/members"),
+        capability: Capability::Issues,
+        effect: Effect::Read,
+        exposure: Exposure::ALL,
+        example: "{}",
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, _: Self::Input) -> Result<Self::Output> {
+        Ok(MemberPage {
+            items: cx
+                .tenant()
+                .list_members()
+                .await
+                .map_err(internal)?
+                .into_iter()
+                .map(|row| {
+                    Ok(Member {
+                        id: MemberId::from_uuid(row.id),
+                        name: row.name,
+                        role: row.role.parse().map_err(internal)?,
+                    })
+                })
+                .collect::<Result<_>>()?,
+        })
     }
 }
 

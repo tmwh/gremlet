@@ -28,7 +28,7 @@ use uuid::Uuid;
 
 use crate::operation::{Change, ChangeKind};
 use crate::ops::workspace::{self, WorkspaceMode};
-use crate::ops::{Run, Wait, issue_view};
+use crate::ops::{Comment, Run, Wait, issue_view};
 use crate::platform::{Platform, internal};
 
 /// How long an organization stays claimed by one orchestrator before another may take it.
@@ -376,6 +376,23 @@ pub(crate) async fn stop_run(
     Ok(Some(row))
 }
 
+/// Appends changes to the change feed in the transaction; streams send them once it commits.
+pub(crate) async fn publish(tenant: &mut Tenant, changes: &[Change]) -> Result<()> {
+    for change in changes {
+        tenant
+            .append_change_event(&NewChangeEvent {
+                entity_type: change.entity_type,
+                entity_id: change.entity_id,
+                operation: change.kind.as_str(),
+                data: change.data.clone(),
+                audience: &change.audience,
+            })
+            .await
+            .map_err(internal)?;
+    }
+    Ok(())
+}
+
 pub(crate) async fn run_change(
     tenant: &mut Tenant,
     row: &RunRow,
@@ -617,6 +634,7 @@ pub(crate) async fn end_run(
         .await
         .map_err(internal)?
     {
+        changes.push(Comment::delivery_changed(tenant, comment).await?);
         add_trigger(
             tenant,
             run.issue_id,
@@ -698,18 +716,7 @@ impl Platform {
             mut tenant,
             changes,
         } = work;
-        for change in &changes {
-            tenant
-                .append_change_event(&NewChangeEvent {
-                    entity_type: change.entity_type,
-                    entity_id: change.entity_id,
-                    operation: change.kind.as_str(),
-                    data: change.data.clone(),
-                    audience: "organization",
-                })
-                .await
-                .map_err(internal)?;
-        }
+        publish(&mut tenant, &changes).await?;
         tenant.commit().await.map_err(internal)?;
         if !changes.is_empty() {
             self.notify_changes();
@@ -859,10 +866,16 @@ impl Platform {
             Err(error) if unique_violation(&error).is_some() => return Ok(None),
             Err(error) => return Err(internal(error)),
         };
-        tenant
+        for comment in tenant
             .consume_triggers(head.issue_id, row.id)
             .await
-            .map_err(internal)?;
+            .map_err(internal)?
+            .into_iter()
+            .filter_map(|trigger| trigger.comment_id)
+        {
+            work.changes
+                .push(Comment::delivery_changed(tenant, comment).await?);
+        }
         let change = run_change(tenant, &row, ChangeKind::Created).await?;
         let run = Run::load(tenant, row, true).await?;
         work.changes.push(change);

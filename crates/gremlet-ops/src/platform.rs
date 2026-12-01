@@ -61,8 +61,14 @@ pub struct Platform {
 impl Platform {
     /// A platform whose secrets and objects are sealed under the keyring's master key.
     pub fn new(db: Db, registry: Registry, keys: Keyring) -> Self {
+        let changes = watch::Sender::new(0);
         Self {
-            runs: RunService::new(db.clone(), keys.clone(), toolset::catalogue(&registry)),
+            runs: RunService::new(
+                db.clone(),
+                keys.clone(),
+                toolset::catalogue(&registry),
+                changes.clone(),
+            ),
             db,
             keys,
             blobs: None,
@@ -70,7 +76,7 @@ impl Platform {
             registry,
             limits: WriteLimits::default(),
             sign_in_failures: RateLimiter::default(),
-            changes: watch::Sender::new(0),
+            changes,
         }
     }
 
@@ -380,7 +386,11 @@ impl Platform {
             .await
             .map_err(internal)?;
         tenant.commit().await.map_err(internal)?;
-        Ok(feed::batch(rows, position))
+        let member = match principal {
+            Principal::Member { member_id, .. } => Some(*member_id),
+            Principal::Team(_) => None,
+        };
+        Ok(feed::batch(rows, position, member))
     }
 
     /// Changes whenever an operation on this replica commits a write, so streams

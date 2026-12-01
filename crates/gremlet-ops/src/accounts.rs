@@ -4,18 +4,22 @@
 //! member may use, by worker, for placement.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::SystemTime;
 
 use gremlet_core::id::{AccountId, MemberId, WorkerId};
 use gremlet_core::model::{
     AccountKind, Harness, NoticeKind, PresenceState, UnofficialClientLogins,
 };
+use gremlet_core::worker::{AccountReport, Presence, StoreError, WorkerCredential};
 use gremlet_core::{Error, Result};
 use gremlet_db::{AccountRow, Tenant};
 use schemars::JsonSchema;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use uuid::Uuid;
 
-use crate::platform::internal;
+use crate::ops::presence_changes;
+use crate::platform::{Platform, internal};
 
 /// The provider a harness signs in to when the member does not name one, and whether it
 /// is the harness's only one. oh-my-pi signs in to many and has no default.
@@ -269,6 +273,46 @@ pub async fn candidates(
         });
     }
     Ok(out)
+}
+
+impl Platform {
+    /// Records the account homes a worker reports on a connection, as the worker store does,
+    /// and shows each account whose presence on the worker may have changed in its owner's
+    /// change feed: those the worker reported before and those it reports now.
+    pub async fn report_accounts(
+        &self,
+        worker: &WorkerCredential,
+        connection_id: Uuid,
+        accounts: Vec<AccountReport>,
+        now: SystemTime,
+    ) -> std::result::Result<Presence, StoreError> {
+        let backend = |error: Error| StoreError::Backend(error.to_string());
+        let org = worker.organization_id.uuid();
+        let mut tenant = self.tenant(org).await.map_err(backend)?;
+        let mut ids: BTreeSet<Uuid> = tenant
+            .accounts_present_on_worker(worker.worker_id.uuid())
+            .await
+            .map_err(|error| StoreError::Backend(error.to_string()))?
+            .into_iter()
+            .collect();
+        tenant
+            .commit()
+            .await
+            .map_err(|error| StoreError::Backend(error.to_string()))?;
+        ids.extend(accounts.iter().map(|account| account.account_id.uuid()));
+        let presence = self
+            .worker_store()
+            .set_accounts(worker, connection_id, accounts, now)
+            .await?;
+        if presence == Presence::Current {
+            let mut work = self.work(org).await.map_err(backend)?;
+            work.changes = presence_changes(&mut work.tenant, ids)
+                .await
+                .map_err(backend)?;
+            self.commit(work).await.map_err(backend)?;
+        }
+        Ok(presence)
+    }
 }
 
 #[cfg(test)]

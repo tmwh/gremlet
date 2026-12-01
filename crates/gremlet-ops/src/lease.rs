@@ -15,7 +15,7 @@ use gremlet_core::id::OrganizationId;
 use crate::operation::ChangeKind;
 use crate::orchestration::{end_run, run_change};
 use crate::platform::{Platform, internal};
-use crate::runs::{link, notice};
+use crate::runs::{link, notice, session_runs};
 
 /// How long a worker may go without a heartbeat before its attempts count as offline: four
 /// heartbeats at the default interval of 15 seconds.
@@ -31,13 +31,14 @@ impl Platform {
     /// the pool's rules. Returns how many attempts it ended.
     pub async fn reclaim_lost_attempts(&self, org: OrganizationId) -> Result<usize> {
         let mut work = self.work(org.uuid()).await?;
+        let mut changed = Vec::new();
         for worker in work
             .tenant
             .expire_worker_leases(WORKER_LEASE_SECONDS)
             .await
             .map_err(internal)?
         {
-            link(&mut work.tenant, worker, false).await?;
+            changed.extend(link(&mut work.tenant, worker, false).await?);
         }
         let lost = work
             .tenant
@@ -55,6 +56,7 @@ impl Platform {
                 continue;
             }
             ended += 1;
+            changed.push(attempt.run_id);
             let Some(run) = work
                 .tenant
                 .lock_run(attempt.run_id)
@@ -84,6 +86,8 @@ impl Platform {
                 work.changes.push(change);
             }
         }
+        let changes = session_runs(&mut work.tenant, changed).await?;
+        work.changes.extend(changes);
         self.commit(work).await?;
         Ok(ended)
     }
