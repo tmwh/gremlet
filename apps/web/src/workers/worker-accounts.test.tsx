@@ -24,6 +24,7 @@ const worker: Schemas["Worker"] = {
   created_at: "2026-12-01T00:00:00Z",
   key_fingerprint: "fixture",
   labels: {},
+  workspace_modes: ["worktree"],
 };
 
 const risk: Schemas["Notice"] = {
