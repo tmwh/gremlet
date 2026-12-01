@@ -1,6 +1,5 @@
 use gremlet_core::id::{AgentId, TeamId};
 use gremlet_core::model::{AgentKind, RepoAccess};
-use gremlet_core::principal::Principal;
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{AgentChanges, AgentRow, NewAgent, unique_violation};
@@ -609,6 +608,5 @@ impl Operation for AgentArchive {
 }
 
 pub(super) fn member_of(cx: &Cx) -> gremlet_core::id::MemberId {
-    let Principal::Member { member_id, .. } = *cx.principal();
-    member_id
+    cx.principal().member_id()
 }

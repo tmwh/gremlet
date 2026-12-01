@@ -265,6 +265,11 @@ async fn resolve(
     Ok(true)
 }
 
+/// Cancels an open wait without waking its issue. False when it had resolved meanwhile.
+pub(crate) async fn cancel_wait(tenant: &mut Tenant, wait: &WaitRow) -> Result<bool> {
+    resolve(tenant, wait, WaitResolution::Canceled, Value::Null).await
+}
+
 /// Resolves the open waits on a reference, or on another issue, and returns how many.
 pub(crate) async fn resolve_waits_on(
     tenant: &mut Tenant,
@@ -513,9 +518,12 @@ pub(crate) async fn status_changed(
 }
 
 /// The outcome of a run whose turn ended, by the rules of section 5.4, in order.
+/// The lead's run report (RUN-8) weighs in after a stop and a harness failure: it can declare a
+/// failure, or that a person is needed; an open wait still makes the run wait.
 fn outcome(
     run: &RunRow,
     failure: Option<&str>,
+    reported: Option<&str>,
     open_waits: &[WaitRow],
 ) -> (RunOutcome, Option<String>) {
     if let Some(reason) = &run.stop_reason {
@@ -524,9 +532,16 @@ fn outcome(
     if let Some(failure) = failure {
         return (RunOutcome::Failed, Some(failure.to_owned()));
     }
-    if open_waits
-        .iter()
-        .any(|wait| matches!(wait.kind.as_str(), "ask" | "approval"))
+    if reported == Some("failed") {
+        return (
+            RunOutcome::Failed,
+            Some("the lead reported that the team cannot do this work".to_owned()),
+        );
+    }
+    if reported == Some("needs_you")
+        || open_waits
+            .iter()
+            .any(|wait| matches!(wait.kind.as_str(), "ask" | "approval"))
     {
         return (RunOutcome::NeedsYou, None);
     }
@@ -548,7 +563,11 @@ pub(crate) async fn end_run(
         .list_waits(run.issue_id, false)
         .await
         .map_err(internal)?;
-    let (outcome, detail) = outcome(run, failure, &open);
+    let reported = tenant
+        .run_reported_outcome(run.id)
+        .await
+        .map_err(internal)?;
+    let (outcome, detail) = outcome(run, failure, reported.as_deref(), &open);
     let ended = tenant
         .end_run(
             run.id,

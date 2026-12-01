@@ -35,6 +35,7 @@ use crate::orchestration::{
 use crate::platform::{Platform, internal};
 use crate::scheduler;
 use crate::secrets::{SecretValue, open_account_key, resolve_for_attempt};
+use crate::toolset::{CatalogueEntry, ToolDefinition, lead_tools, team_groups};
 
 /// The adapter contract an assignment asks for (section 4.3, rule 4).
 pub const ADAPTER_CONTRACT: &str = "1";
@@ -94,7 +95,11 @@ pub struct AssignCommand {
     pub session: SessionReference,
     pub accounts: Vec<AccountChoice>,
     pub input: Vec<InputItem>,
+    /// The Gremlet tools the run's lead is given, by name (section 9.3).
     pub toolset: Vec<String>,
+    /// Their definitions, as the worker lists them to the harness.
+    #[serde(default)]
+    pub tool_definitions: Vec<ToolDefinition>,
 }
 
 /// A run id as text on the wire.
@@ -578,6 +583,7 @@ struct Inner {
     in_flight: Mutex<HashSet<(Uuid, i32, String)>>,
     tools: RwLock<Arc<dyn ToolCallHandler>>,
     permissions: RwLock<Arc<dyn PermissionHandler>>,
+    catalogue: Vec<CatalogueEntry>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -640,7 +646,7 @@ fn end_failure(end: &EndReport, waits: bool) -> Option<String> {
 }
 
 impl RunService {
-    pub(crate) fn new(db: Db, keys: Keyring) -> Self {
+    pub(crate) fn new(db: Db, keys: Keyring, catalogue: Vec<CatalogueEntry>) -> Self {
         let (live, _) = broadcast::channel(1024);
         Self {
             inner: Arc::new(Inner {
@@ -655,6 +661,7 @@ impl RunService {
                 in_flight: Mutex::new(HashSet::new()),
                 tools: RwLock::new(Arc::new(UnroutedTools)),
                 permissions: RwLock::new(Arc::new(DenyPermissions)),
+                catalogue,
             }),
         }
     }
@@ -789,6 +796,11 @@ impl RunService {
             .iter()
             .find(|agent| agent.kind == "lead")
             .ok_or_else(|| Error::conflict("the team has no lead"))?;
+        let grants = tenant.team_grants(&[team.id]).await.map_err(internal)?;
+        let tools = lead_tools(
+            &self.inner.catalogue,
+            &team_groups(grants.into_iter().map(|grant| grant.capability)),
+        );
         let session = tenant
             .session_for(run.issue_id, team.id, &team.harness)
             .await
@@ -934,7 +946,8 @@ impl RunService {
                 provider: account.provider.clone(),
             }],
             input,
-            toolset: Vec::new(),
+            toolset: tools.iter().map(|tool| tool.name.clone()).collect(),
+            tool_definitions: tools,
         }));
         queue(
             &mut tenant,

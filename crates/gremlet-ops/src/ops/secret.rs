@@ -3,7 +3,6 @@
 
 use gremlet_core::id::{IssueId, MemberId, ProjectId, SecretId};
 use gremlet_core::model::{Role, SecretScopeKind};
-use gremlet_core::principal::Principal;
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{NewSecret, SecretRow, SecretScope, unique_violation};
@@ -143,9 +142,7 @@ fn scope(
 /// project's; a member alone for their own; anyone who can see an issue for its own.
 /// Anyone may list names in a scope they can see; a member's secrets only they.
 fn may(cx: &Cx, scope: SecretScope, write: bool) -> Decision {
-    let Principal::Member {
-        member_id, role, ..
-    } = *cx.principal();
+    let (member_id, role) = (cx.principal().member_id(), cx.principal().role());
     match scope {
         SecretScope::Organization | SecretScope::Project(_)
             if write && !matches!(role, Role::Owner | Role::Admin) =>
@@ -164,7 +161,7 @@ fn may(cx: &Cx, scope: SecretScope, write: bool) -> Decision {
 
 /// Fails as not found when the scope's project or issue is not one the caller can see.
 async fn check_visible(cx: &mut Cx, scope: SecretScope) -> Result<()> {
-    let Principal::Member { member_id, .. } = *cx.principal();
+    let member_id = cx.principal().member_id();
     let see_private = sees_private(cx);
     let visible = match scope {
         SecretScope::Organization | SecretScope::Member(_) => true,
@@ -270,7 +267,7 @@ impl Operation for SecretSet {
         let scope = scope(input.project_id, input.member_id, input.issue_id)?;
         let name = check_name(&input.name)?;
         check_visible(cx, scope).await?;
-        let Principal::Member { member_id, .. } = *cx.principal();
+        let member_id = cx.principal().member_id();
         let keyring = cx.keys.clone();
         let keys = keyring.keys(cx.tenant()).await.map_err(internal)?;
         let existing = cx

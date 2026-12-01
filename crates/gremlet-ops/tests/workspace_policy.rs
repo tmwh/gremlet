@@ -365,7 +365,10 @@ async fn invalid_settings_and_members_are_refused() {
         member_id,
         user_id,
         ..
-    } = org.principal;
+    } = org.principal
+    else {
+        panic!("a test organization's principal is its owner");
+    };
     let member = Principal::Member {
         org_id,
         member_id,

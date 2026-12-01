@@ -2,7 +2,6 @@ use std::collections::BTreeMap;
 
 use gremlet_core::id::{MemberId, ProjectId, ProjectRepositoryId};
 use gremlet_core::model::{GitProvider, Visibility};
-use gremlet_core::principal::Principal;
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{
@@ -368,7 +367,7 @@ impl Operation for ProjectCreate {
                 key
             }
         };
-        let Principal::Member { member_id, .. } = *cx.principal();
+        let member_id = cx.principal().member_id();
         let row = cx
             .tenant()
             .insert_project(&NewProject {

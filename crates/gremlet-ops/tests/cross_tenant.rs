@@ -3,6 +3,8 @@
 //! organization while another organization holds data. No call may return the
 //! other organization's data or change any of its rows. The suite reads the
 //! operations from the registry, so a new operation is covered without new code.
+//! An operation served only to the agents of a run refuses a member here; its calls
+//! as a team, from another organization included, are in the toolset suite.
 
 use gremlet_core::ErrorCode;
 use gremlet_core::model::Via;
@@ -65,6 +67,11 @@ fn identifiers(principal: &Principal) -> Vec<String> {
             org_id.to_string(),
             member_id.to_string(),
             user_id.to_string(),
+        ],
+        Principal::Team(caller) => vec![
+            caller.org_id.to_string(),
+            caller.team_id.to_string(),
+            caller.member_id.to_string(),
         ],
     }
 }
@@ -231,11 +238,24 @@ async fn no_operation_reads_or_changes_another_organization() {
     for def in registry.definitions() {
         let before = fingerprint(test.database(), bravo.id.uuid()).await;
         let input: Value = serde_json::from_str(def.example).expect("the example is JSON");
-        let output = platform
+        let result = platform
             .call(alpha.principal.clone(), Via::Api, def.name, input)
-            .await
-            .unwrap_or_else(|error| panic!("{} accepts its own example: {error}", def.name));
-        let text = output.to_string();
+            .await;
+        let team_only = !(def.exposure.api || def.exposure.mcp_remote || def.exposure.cli);
+        let text = if team_only {
+            let refused = result.expect_err("a member cannot call a run's own tool");
+            assert_eq!(
+                refused.code,
+                ErrorCode::Forbidden,
+                "{}: {refused}",
+                def.name
+            );
+            refused.to_string()
+        } else {
+            result
+                .unwrap_or_else(|error| panic!("{} accepts its own example: {error}", def.name))
+                .to_string()
+        };
         for marker in &markers {
             assert!(
                 !text.contains(marker.as_str()),

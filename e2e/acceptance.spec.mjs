@@ -955,6 +955,219 @@ acceptance(
   },
 );
 
+const gremlet = (name, input) => ({ do: "tool", server: "gremlet", name, input });
+
+// A team on the given harness whose lead plays `lead` on a CLI worker started with the stub
+// harness, which stands in for every harness, and an API key account the stub accepts.
+async function stubTeam(platform, scratch, stub, harness, lead) {
+  const api = await platform.setup();
+  const create = (path, data) => api(path, { method: "POST", status: 201, data });
+  const script = resolve(scratch, "team-script.json");
+  await writeFile(script, JSON.stringify({ lead, subagents: [] }));
+  await stubWorker(platform, api, "team-stub", "linux", stub, script);
+  const project = await create("/v1/projects", {
+    name: "Core",
+    key: "CORE",
+    default_pool: "linux",
+  });
+  await create("/v1/accounts", {
+    harness,
+    kind: "api_key",
+    label: "Stub key",
+    api_key: "e2e-not-a-real-key",
+  });
+  const team = await create("/v1/teams", {
+    project_id: project.id,
+    name: "Development",
+    harness,
+    lead: { name: "Dot", model: "stub-lead" },
+  });
+  const issue = (title) =>
+    create("/v1/issues", { title, project_id: project.id, assignee_team_id: team.id });
+  const runs = async ({ id }) => (await api(`/v1/runs?issue=${id}`)).items;
+  const comments = async ({ id }) =>
+    (await api(`/v1/issues/${id}/comments`)).items.map(({ body }) => body);
+  return { api, project, team, issue, runs, comments };
+}
+
+test("smoke/US-12 a claude_code team's run on the CLI stub worker calls the toolset and ends as finished", async ({
+  platform,
+  scratch,
+  stub,
+}) => {
+  const { issue, runs, comments } = await stubTeam(platform, scratch, stub, "claude_code", [
+    {
+      when: "Tidy the backlog",
+      steps: [
+        gremlet("issue_list", {}),
+        gremlet("comment_add", { issue: "CORE-1", body: "Backlog tidied." }),
+        { do: "say", text: "done" },
+      ],
+    },
+  ]);
+  const tidy = await issue("Tidy the backlog");
+  expect(tidy.key).toBe("CORE-1");
+  await expect.poll(async () => (await runs(tidy))[0]?.state, { timeout: 30_000 }).toBe("ended");
+  const [run] = await runs(tidy);
+  expect(run, JSON.stringify(run)).toMatchObject({ outcome: "finished" });
+  expect(await comments(tidy)).toContain("Backlog tidied.");
+});
+
+acceptance(
+  "US-15.5",
+  "a timer and a background command each wake the issue while the team takes other work",
+  async ({ platform, scratch, stub }) => {
+    const { issue, runs, comments } = await stubTeam(platform, scratch, stub, "codex", [
+      {
+        when: "Look again after the timer",
+        steps: [
+          gremlet("comment_add", { issue: "CORE-1", body: "Woken by the timer." }),
+          { do: "say", text: "timer" },
+        ],
+      },
+      {
+        when: "Read the build output",
+        steps: [
+          gremlet("comment_add", { issue: "CORE-1", body: "Woken by the build." }),
+          { do: "say", text: "built" },
+        ],
+      },
+      {
+        when: "Watch the build",
+        steps: [
+          gremlet("command_start_background", { command: "sleep 12; echo built", name: "build" }),
+          gremlet("wait_command", { command_id: "{{last_id}}", note: "Read the build output" }),
+          gremlet("wait_timer", { after_seconds: 5, note: "Look again after the timer" }),
+          gremlet("run_report", { outcome: "waiting", note: "Waiting for the build" }),
+          { do: "say", text: "waiting" },
+        ],
+      },
+      {
+        when: "Answer the side question",
+        steps: [
+          gremlet("comment_add", { issue: "CORE-2", body: "Answered." }),
+          { do: "say", text: "answered" },
+        ],
+      },
+    ]);
+    const watch = await issue("Watch the build");
+    expect(watch.key).toBe("CORE-1");
+    await expect.poll(async () => (await runs(watch))[0]?.state, { timeout: 30_000 }).toBe("ended");
+    const [first] = await runs(watch);
+    expect(first, JSON.stringify(first)).toMatchObject({ outcome: "waiting" });
+
+    const side = await issue("Answer the side question");
+    await expect
+      .poll(async () => (await runs(side))[0]?.outcome ?? null, { timeout: 30_000 })
+      .toBe("finished");
+    expect(await comments(side)).toContain("Answered.");
+
+    await expect
+      .poll(async () => comments(watch), { timeout: 45_000 })
+      .toEqual(expect.arrayContaining(["Woken by the timer.", "Woken by the build."]));
+    await expect
+      .poll(async () => (await runs(watch)).map(({ outcome }) => outcome ?? null), {
+        timeout: 30_000,
+      })
+      .toEqual(["finished", "waiting", "waiting"]);
+  },
+);
+
+acceptance(
+  "US-12.1",
+  "creating a one-sentence issue for a team in the command palette starts a run of its lead",
+  async ({ page, platform, scratch, stub }) => {
+    const title = "Organize the upcoming release";
+    const { api, project, team } = await stubTeam(platform, scratch, stub, "codex", [
+      { when: title, steps: [{ do: "say", text: "Planning the release." }] },
+    ]);
+    await page.goto(`${platform.origin}/sign-in`);
+    await page.getByLabel("Email").fill(admin.email);
+    await page.getByLabel("Password", { exact: true }).fill(admin.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(`${platform.origin}/issues`);
+
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    const search = palette.getByRole("combobox");
+    await expect(search).toBeFocused();
+    await search.fill(title);
+    await expect(palette.getByRole("option", { name: `New issue: ${title}` })).toBeVisible();
+    await search.press("Enter");
+    const composer = page.getByRole("dialog", { name: "New issue" });
+    await expect(composer.getByLabel("What needs doing?")).toHaveValue(title);
+    await composer.getByLabel("Project", { exact: true }).selectOption({ label: "Core" });
+    await composer.getByLabel("Team", { exact: true }).selectOption({ label: "Development" });
+    await composer
+      .getByLabel("What needs doing?")
+      .press(process.platform === "darwin" ? "Meta+Enter" : "Control+Enter");
+    await expect(composer).toBeHidden();
+
+    const { items } = await api(`/v1/issues?project_id=${project.id}`);
+    expect(items).toEqual([
+      expect.objectContaining({ key: "CORE-1", title, assignee_team_id: team.id }),
+    ]);
+    const [issue] = items;
+    const run = async () => (await api(`/v1/runs?issue=${issue.id}`)).items[0];
+    await expect.poll(async () => (await run())?.state, { timeout: 30_000 }).toBe("ended");
+    expect(await run()).toMatchObject({ team_id: team.id, outcome: "finished" });
+    const said = (await api(`/v1/issues/${issue.id}/transcript?limit=200`)).items
+      .filter((event) => event.kind === "message")
+      .map((event) => event.payload.text);
+    expect(said).toContain("Planning the release.");
+  },
+);
+
+acceptance(
+  "US-26.2",
+  "restarting the platform mid-run loses no run, trigger, wait, or event",
+  async ({ platform, scratch, stub }) => {
+    const { issue, runs, comments, api } = await stubTeam(platform, scratch, stub, "codex", [
+      {
+        when: "Back after the restart",
+        steps: [
+          gremlet("comment_add", { issue: "CORE-1", body: "Woken after the restart." }),
+          { do: "say", text: "woken" },
+        ],
+      },
+      {
+        when: "slow and steady",
+        steps: [
+          gremlet("wait_timer", { after_seconds: 8, note: "Back after the restart" }),
+          { do: "say", text: "one" },
+          { do: "tool", name: "shell", input: { command: "sleep 4" } },
+          { do: "say", text: "two" },
+        ],
+      },
+    ]);
+    const steady = await issue("slow and steady");
+    const transcript = async () =>
+      (await api(`/v1/issues/${steady.id}/transcript?limit=200`)).items;
+    const said = async () =>
+      (await transcript())
+        .filter((e) => e.kind === "message" && !e.backfilled)
+        .map((e) => e.payload.text);
+    await expect.poll(said, { timeout: 30_000 }).toContain("one");
+
+    await platform.restart();
+    await expect
+      .poll(async () => (await runs(steady)).at(-1)?.state, { timeout: 30_000 })
+      .toBe("ended");
+    expect((await runs(steady)).at(-1)).toMatchObject({ outcome: "waiting" });
+    await expect
+      .poll(async () => comments(steady), { timeout: 30_000 })
+      .toContain("Woken after the restart.");
+    await expect
+      .poll(async () => (await runs(steady)).map(({ outcome }) => outcome ?? null), {
+        timeout: 30_000,
+      })
+      .toEqual(["finished", "waiting"]);
+    expect(await said()).toEqual(["one", "two", "woken"]);
+    const seqs = (await transcript()).map((e) => e.seq);
+    expect(seqs).toEqual(seqs.map((_, i) => seqs[0] + i));
+  },
+);
+
 assert.deepEqual(
   [...implemented].sort(),
   registry

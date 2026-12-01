@@ -1802,7 +1802,6 @@
         "gremlet/exposure": [
           "api",
           "mcp_remote",
-          "mcp_injected",
           "cli"
         ],
         "gremlet/operation": "comment.cancel"
@@ -2187,7 +2186,6 @@
         "gremlet/exposure": [
           "api",
           "mcp_remote",
-          "mcp_injected",
           "cli"
         ],
         "gremlet/operation": "comment.update"
@@ -8649,6 +8647,345 @@
       "_meta": {
         "gremlet/capability": "issues",
         "gremlet/exposure": [
+          "mcp_injected"
+        ],
+        "gremlet/operation": "run.report"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Declares the outcome of this run (finished, waiting, needs_you, or failed) with an optional one-line note shown on the issue and the team, then end the turn: the run ends when the turn does. waiting needs an open wait; finished needs none. A stop, a harness failure, or an open ask decides the outcome before this report.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The run's outcome and its note.",
+        "properties": {
+          "note": {
+            "description": "One line of at most 200 characters, shown on the issue and the team instead of a comment\nwhen nothing else needs saying.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "description": "The outcome of this run.",
+            "oneOf": [
+              {
+                "const": "finished",
+                "description": "The work asked for is done, or nothing further is needed now; no wait may be open.",
+                "type": "string"
+              },
+              {
+                "const": "waiting",
+                "description": "The issue waits for what this run registered: at least one wait must be open.",
+                "type": "string"
+              },
+              {
+                "const": "needs_you",
+                "description": "A person must act before the team can go on; say what in the note.",
+                "type": "string"
+              },
+              {
+                "const": "failed",
+                "description": "The team cannot do this work; say why in the note. The issue becomes blocked.",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "type": "object"
+      },
+      "name": "run_report",
+      "outputSchema": {
+        "description": "The run as reported, and what the agent does next.",
+        "properties": {
+          "next": {
+            "description": "What happens now.",
+            "type": "string"
+          },
+          "run": {
+            "description": "The run.",
+            "properties": {
+              "attempt": {
+                "description": "The number of the current placement on a worker; 0 before the first.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "blocked_by_issue_id": {
+                "description": "With `checkout_busy`: the issue whose run holds the project's one checkout on the worker.",
+                "examples": [
+                  "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^iss_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "blocked_reason": {
+                "anyOf": [
+                  {
+                    "description": "Why a queued run has not started (section 5.4).",
+                    "oneOf": [
+                      {
+                        "const": "no_worker",
+                        "description": "No worker can take the run.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "worker_offline",
+                        "description": "The run is pinned to a worker that is away.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "account_missing",
+                        "description": "No account is signed in for the team's harness.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "account_limited",
+                        "description": "Every usable account is at its limit.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "capacity",
+                        "description": "Every suitable worker is busy.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "disk_pressure",
+                        "description": "The worker refused it: its disk is too full.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "workspace_limit",
+                        "description": "The worker refused it: the project is at its workspace limit.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_busy",
+                        "description": "The shared checkout on the worker is held by another issue (section 7.7).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_dirty",
+                        "description": "The worker refused it: the member's checkout has changes of the member's own.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_unfinished",
+                        "description": "The worker refused it: the member's checkout is in the middle of a merge or rebase.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "harness_missing",
+                        "description": "No worker the run may use offers the team's harness at a version it accepts.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Why a queued run has not started. Null when nothing stops it."
+              },
+              "ended_at": {
+                "description": "When the run ended. Null while it has not.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "description": "The run's identifier.",
+                "examples": [
+                  "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^run_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "issue_id": {
+                "description": "The issue the run works on.",
+                "examples": [
+                  "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^iss_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "issue_key": {
+                "description": "The issue's key.",
+                "type": "string"
+              },
+              "note": {
+                "description": "The run's one-line note.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "outcome": {
+                "anyOf": [
+                  {
+                    "description": "How a run ended (RUN-8).",
+                    "oneOf": [
+                      {
+                        "const": "finished",
+                        "description": "The lead replied and declared nothing further.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "waiting",
+                        "description": "At least one wait is open: the issue wakes when it resolves.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "needs_you",
+                        "description": "A question or an approval created in the run is still open.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "failed",
+                        "description": "The harness failed or the start failed for good.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "stopped",
+                        "description": "A person stopped the run, a hold was placed, or the issue was reassigned or closed.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "How the run ended. Null until it has."
+              },
+              "outcome_detail": {
+                "description": "The error of a failed run, or why a stopped one stopped.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "responsible_member_id": {
+                "description": "The member whose accounts pay for the run and whose permissions bound it.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "started_at": {
+                "description": "When the team took the issue.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "state": {
+                "description": "Where the run is: queued, starting, running, ending, or ended.",
+                "oneOf": [
+                  {
+                    "const": "queued",
+                    "description": "The run holds both locks but has no live attempt yet.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "starting",
+                    "description": "A worker is preparing the workspace and launching the harness.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "running",
+                    "description": "The harness is working.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "ending",
+                    "description": "The turn is over or was cut; the worker is finishing up.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "ended",
+                    "description": "Terminal: the run has an outcome.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "stop_reason": {
+                "anyOf": [
+                  {
+                    "description": "Why a run was asked to stop.",
+                    "oneOf": [
+                      {
+                        "const": "stopped",
+                        "description": "A person stopped the run; the issue is held until a person resumes it.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "held",
+                        "description": "A hold was placed on the issue, its team, its project, or the organization.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "reassigned",
+                        "description": "The issue was given to another assignee.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "closed",
+                        "description": "The issue was closed.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Why the run was asked to stop, if it was."
+              },
+              "team_id": {
+                "description": "The team that runs.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "issue_id",
+              "issue_key",
+              "team_id",
+              "responsible_member_id",
+              "state",
+              "attempt",
+              "started_at"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "run",
+          "next"
+        ],
+        "type": "object"
+      },
+      "title": "End this run with its outcome"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
           "api",
           "mcp_remote",
           "cli"
@@ -13127,6 +13464,399 @@
       "_meta": {
         "gremlet/capability": "issues",
         "gremlet/exposure": [
+          "mcp_injected"
+        ],
+        "gremlet/operation": "wait.cancel"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Cancels an open wait of this run's issue, without waking it, and returns the wait. Waits are listed with wait_list.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The wait to cancel.",
+        "properties": {
+          "wait_id": {
+            "description": "An open wait of this run's issue.",
+            "examples": [
+              "wait_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^wait_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wait_id"
+        ],
+        "type": "object"
+      },
+      "name": "wait_cancel",
+      "outputSchema": {
+        "description": "What a waiting issue waits for (section 5.8).",
+        "properties": {
+          "created_at": {
+            "description": "When it was registered.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by_run_id": {
+            "description": "The run that registered it.",
+            "examples": [
+              "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^run_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "due_at": {
+            "description": "For a timer: when it comes due.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "description": "When the wait resolves as timed out if nothing else resolved it.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "The wait's identifier.",
+            "examples": [
+              "wait_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^wait_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "issue_id": {
+            "description": "The issue that waits.",
+            "examples": [
+              "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^iss_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "issue_key": {
+            "description": "That issue's key, in a listing; empty elsewhere.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What it waits for.",
+            "oneOf": [
+              {
+                "const": "timer",
+                "description": "A moment in time.",
+                "type": "string"
+              },
+              {
+                "const": "issue",
+                "description": "Another issue to finish or become blocked: a sub-issue or one filed for another team.",
+                "type": "string"
+              },
+              {
+                "const": "ask",
+                "description": "An answer to a question, a secret, or a manual step.",
+                "type": "string"
+              },
+              {
+                "const": "approval",
+                "description": "A decision on an approval.",
+                "type": "string"
+              },
+              {
+                "const": "deliverable",
+                "description": "A reviewer's decision on a deliverable.",
+                "type": "string"
+              },
+              {
+                "const": "command",
+                "description": "A background command to exit.",
+                "type": "string"
+              }
+            ]
+          },
+          "note": {
+            "description": "What the wait is for, as the run that registered it said.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reference": {
+            "description": "For an ask, approval, deliverable, or command wait: what resolves it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolution": {
+            "anyOf": [
+              {
+                "description": "How a wait ended.",
+                "oneOf": [
+                  {
+                    "const": "done",
+                    "description": "What it waited for happened.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "timed_out",
+                    "description": "It reached its maximum age.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "canceled",
+                    "description": "The issue closed, so nothing waits any more.",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How it resolved."
+          },
+          "resolved_at": {
+            "description": "When it resolved. Null while it is open.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "waited_issue_id": {
+            "description": "For an issue wait: the issue waited on. In a listing, null when the caller may not see\nthat issue.",
+            "examples": [
+              "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^iss_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "issue_id",
+          "issue_key",
+          "kind",
+          "expires_at",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "title": "Cancel a wait of this issue"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "mcp_injected"
+        ],
+        "gremlet/operation": "wait.command"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Registers a wait on a background command started with command_start_background and returns it. End the turn after it: the run ends as waiting, and the issue wakes with the command's exit code and last output when it exits, is stopped, or is lost with its worker.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The background command to wait for.",
+        "properties": {
+          "command_id": {
+            "description": "The id command_start_background returned, such as cmd_0190….",
+            "type": "string"
+          },
+          "note": {
+            "description": "What the issue waits for, one line of at most 200 characters.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "command_id"
+        ],
+        "type": "object"
+      },
+      "name": "wait_command",
+      "outputSchema": {
+        "description": "What a waiting issue waits for (section 5.8).",
+        "properties": {
+          "created_at": {
+            "description": "When it was registered.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by_run_id": {
+            "description": "The run that registered it.",
+            "examples": [
+              "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^run_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "due_at": {
+            "description": "For a timer: when it comes due.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "description": "When the wait resolves as timed out if nothing else resolved it.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "The wait's identifier.",
+            "examples": [
+              "wait_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^wait_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "issue_id": {
+            "description": "The issue that waits.",
+            "examples": [
+              "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^iss_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "issue_key": {
+            "description": "That issue's key, in a listing; empty elsewhere.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What it waits for.",
+            "oneOf": [
+              {
+                "const": "timer",
+                "description": "A moment in time.",
+                "type": "string"
+              },
+              {
+                "const": "issue",
+                "description": "Another issue to finish or become blocked: a sub-issue or one filed for another team.",
+                "type": "string"
+              },
+              {
+                "const": "ask",
+                "description": "An answer to a question, a secret, or a manual step.",
+                "type": "string"
+              },
+              {
+                "const": "approval",
+                "description": "A decision on an approval.",
+                "type": "string"
+              },
+              {
+                "const": "deliverable",
+                "description": "A reviewer's decision on a deliverable.",
+                "type": "string"
+              },
+              {
+                "const": "command",
+                "description": "A background command to exit.",
+                "type": "string"
+              }
+            ]
+          },
+          "note": {
+            "description": "What the wait is for, as the run that registered it said.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reference": {
+            "description": "For an ask, approval, deliverable, or command wait: what resolves it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolution": {
+            "anyOf": [
+              {
+                "description": "How a wait ended.",
+                "oneOf": [
+                  {
+                    "const": "done",
+                    "description": "What it waited for happened.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "timed_out",
+                    "description": "It reached its maximum age.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "canceled",
+                    "description": "The issue closed, so nothing waits any more.",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How it resolved."
+          },
+          "resolved_at": {
+            "description": "When it resolved. Null while it is open.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "waited_issue_id": {
+            "description": "For an issue wait: the issue waited on. In a listing, null when the caller may not see\nthat issue.",
+            "examples": [
+              "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^iss_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "issue_id",
+          "issue_key",
+          "kind",
+          "expires_at",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "title": "Wake this issue when a background command exits"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
           "api",
           "mcp_remote",
           "mcp_injected",
@@ -13336,6 +14066,213 @@
         "type": "object"
       },
       "title": "List what an issue waits for"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "mcp_injected"
+        ],
+        "gremlet/operation": "wait.timer"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Registers a timer on the issue of this run and returns the wait. End the turn after it: the run ends as waiting, the team takes other work, and the issue wakes with a timer trigger when the timer comes due. Give after_seconds or at.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "When the timer comes due.",
+        "properties": {
+          "after_seconds": {
+            "description": "Seconds from now, 1 to 2332800 (27 days). Not with at.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "at": {
+            "description": "The moment, as RFC 3339, at most 27 days ahead. Not with after_seconds.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "description": "What the issue waits for, one line of at most 200 characters, shown on the issue and\ngiven back when the timer fires.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "name": "wait_timer",
+      "outputSchema": {
+        "description": "What a waiting issue waits for (section 5.8).",
+        "properties": {
+          "created_at": {
+            "description": "When it was registered.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by_run_id": {
+            "description": "The run that registered it.",
+            "examples": [
+              "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^run_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "due_at": {
+            "description": "For a timer: when it comes due.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "description": "When the wait resolves as timed out if nothing else resolved it.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "The wait's identifier.",
+            "examples": [
+              "wait_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^wait_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "issue_id": {
+            "description": "The issue that waits.",
+            "examples": [
+              "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^iss_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "issue_key": {
+            "description": "That issue's key, in a listing; empty elsewhere.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What it waits for.",
+            "oneOf": [
+              {
+                "const": "timer",
+                "description": "A moment in time.",
+                "type": "string"
+              },
+              {
+                "const": "issue",
+                "description": "Another issue to finish or become blocked: a sub-issue or one filed for another team.",
+                "type": "string"
+              },
+              {
+                "const": "ask",
+                "description": "An answer to a question, a secret, or a manual step.",
+                "type": "string"
+              },
+              {
+                "const": "approval",
+                "description": "A decision on an approval.",
+                "type": "string"
+              },
+              {
+                "const": "deliverable",
+                "description": "A reviewer's decision on a deliverable.",
+                "type": "string"
+              },
+              {
+                "const": "command",
+                "description": "A background command to exit.",
+                "type": "string"
+              }
+            ]
+          },
+          "note": {
+            "description": "What the wait is for, as the run that registered it said.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reference": {
+            "description": "For an ask, approval, deliverable, or command wait: what resolves it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolution": {
+            "anyOf": [
+              {
+                "description": "How a wait ended.",
+                "oneOf": [
+                  {
+                    "const": "done",
+                    "description": "What it waited for happened.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "timed_out",
+                    "description": "It reached its maximum age.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "canceled",
+                    "description": "The issue closed, so nothing waits any more.",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How it resolved."
+          },
+          "resolved_at": {
+            "description": "When it resolved. Null while it is open.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "waited_issue_id": {
+            "description": "For an issue wait: the issue waited on. In a listing, null when the caller may not see\nthat issue.",
+            "examples": [
+              "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^iss_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "issue_id",
+          "issue_key",
+          "kind",
+          "expires_at",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "title": "Wake this issue later"
     },
     {
       "_meta": {

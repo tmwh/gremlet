@@ -4,7 +4,6 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use gremlet_core::id::{EnrollmentTokenId, MemberId};
 use gremlet_core::model::Role;
-use gremlet_core::principal::Principal;
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::worker::enrollment_token;
 use gremlet_core::{Error, Result};
@@ -78,7 +77,7 @@ impl EnrollmentToken {
 }
 
 fn admins_only(cx: &Cx) -> Decision {
-    let Principal::Member { role, .. } = cx.principal();
+    let role = cx.principal().role();
     if matches!(role, Role::Owner | Role::Admin) {
         Decision::Allow
     } else {
@@ -162,9 +161,7 @@ impl Operation for EnrollmentTokenCreate {
         }
         let mut secret = [0u8; 32];
         getrandom::fill(&mut secret).map_err(internal)?;
-        let Principal::Member {
-            member_id, org_id, ..
-        } = *cx.principal();
+        let (member_id, org_id) = (cx.principal().member_id(), cx.principal().org_id());
         let token = enrollment_token(org_id, &URL_SAFE_NO_PAD.encode(secret));
         let row = cx
             .tenant()

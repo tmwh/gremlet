@@ -7,7 +7,6 @@ use std::str::FromStr;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use gremlet_core::model::Role;
-use gremlet_core::principal::Principal;
 use gremlet_core::{Error, Result};
 use serde::{Deserialize, Deserializer};
 
@@ -17,7 +16,7 @@ pub(super) const SETTINGS_MAX_BYTES: usize = 16 * 1024;
 
 /// Owners and admins manage projects, teams, and agents; every member reads what they can see.
 pub(super) fn managers_only(cx: &Cx, what: &str) -> Decision {
-    let Principal::Member { role, .. } = cx.principal();
+    let role = cx.principal().role();
     if matches!(role, Role::Owner | Role::Admin) {
         Decision::Allow
     } else {
@@ -27,7 +26,7 @@ pub(super) fn managers_only(cx: &Cx, what: &str) -> Decision {
 
 /// Private projects and teams are hidden from members until access grants arrive.
 pub(super) fn sees_private(cx: &Cx) -> bool {
-    let Principal::Member { role, .. } = cx.principal();
+    let role = cx.principal().role();
     matches!(role, Role::Owner | Role::Admin)
 }
 

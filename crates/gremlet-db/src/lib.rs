@@ -23,6 +23,7 @@ mod structure;
 mod system;
 #[cfg(feature = "testing")]
 pub mod testing;
+mod toolset;
 mod worker;
 mod workspace;
 
@@ -72,6 +73,7 @@ pub use structure::{
     team_tree_violation, unique_violation,
 };
 pub use system::{FirstAdministrator, SetupOutcome, System};
+pub use toolset::ToolWriteClaim;
 pub use worker::{PairingConfirmation, WorkerPlacement, WorkerRow};
 pub use workspace::{NewWorkspacePolicy, WorkerRepositoryRow, WorkspacePolicyRow};
 

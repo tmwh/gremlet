@@ -210,6 +210,7 @@ fn assign(run_id: &str, workspace_id: &str, prompt: &str) -> v1::Assign {
         toolset: Some(v1::ToolsetManifest {
             version: "1".into(),
             tools: vec!["issue_get".into()],
+            definitions: Vec::new(),
         }),
         ..Default::default()
     }

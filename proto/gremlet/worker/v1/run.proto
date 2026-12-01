@@ -101,6 +101,16 @@ message ToolsetManifest {
   // The catalog version of the Gremlet toolset (section 9.6).
   string version = 1;
   repeated string tools = 2;
+  // The definitions of those tools, as the worker lists them to the harness.
+  repeated ToolDefinition definitions = 3;
+}
+
+// A Gremlet tool as an MCP server lists it.
+message ToolDefinition {
+  string name = 1;
+  string description = 2;
+  // The JSON Schema of the tool's input.
+  bytes input_schema_json = 3;
 }
 
 message LocalCaps {

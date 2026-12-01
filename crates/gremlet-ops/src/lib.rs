@@ -20,6 +20,7 @@ mod secrets;
 mod sessions;
 #[cfg(feature = "testing")]
 pub mod testing;
+pub mod toolset;
 
 pub use auth::{
     MembershipView, SessionGrant, SessionInfo, SessionToken, SessionView, SetupInput,

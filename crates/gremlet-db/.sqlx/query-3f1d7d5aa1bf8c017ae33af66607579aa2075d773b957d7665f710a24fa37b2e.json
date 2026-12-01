@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE tool_write SET output = $3 WHERE run_id = $1 AND call_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3f1d7d5aa1bf8c017ae33af66607579aa2075d773b957d7665f710a24fa37b2e"
+}

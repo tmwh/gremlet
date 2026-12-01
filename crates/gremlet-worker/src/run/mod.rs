@@ -258,6 +258,7 @@ struct Attempt {
     discarded: Mutex<bool>,
     gone: CancellationToken,
     toolset: Vec<String>,
+    tool_definitions: Vec<v1::ToolDefinition>,
     tool_calls: Mutex<HashMap<String, (v1::ToolCall, oneshot::Sender<v1::ToolResult>)>>,
     permissions: Mutex<HashMap<String, v1::PermissionRequest>>,
     /// Steers and interrupts delivered and not yet acknowledged, oldest first: text and comment id.
@@ -455,6 +456,7 @@ impl Supervisor {
                 discarded: Mutex::new(false),
                 gone: CancellationToken::new(),
                 toolset: Vec::new(),
+                tool_definitions: Vec::new(),
                 tool_calls: Mutex::new(HashMap::new()),
                 permissions: Mutex::new(HashMap::new()),
                 delivered: Mutex::new(VecDeque::new()),
@@ -864,6 +866,11 @@ impl Inner {
                 .toolset
                 .as_ref()
                 .map(|t| t.tools.clone())
+                .unwrap_or_default(),
+            tool_definitions: assign
+                .toolset
+                .as_ref()
+                .map(|t| t.definitions.clone())
                 .unwrap_or_default(),
             tool_calls: Mutex::new(HashMap::new()),
             permissions: Mutex::new(HashMap::new()),

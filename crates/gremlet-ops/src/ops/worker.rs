@@ -4,7 +4,6 @@ use base64::Engine;
 use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE_NO_PAD};
 use gremlet_core::id::{MemberId, WorkerId, WorkerPoolId};
 use gremlet_core::model::{Role, WorkerAvailability, WorkerStatus};
-use gremlet_core::principal::Principal;
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{PairingConfirmation, WorkerPlacement, WorkerPoolRow, WorkerRow};
@@ -168,7 +167,7 @@ impl Operation for WorkerPairingConfirm {
     };
 
     async fn authorize(cx: &mut Cx, input: &Self::Input) -> Result<Decision> {
-        let Principal::Member { role, .. } = cx.principal();
+        let role = cx.principal().role();
         if input.owner.unwrap_or_default() == WorkerOwner::Organization
             && !matches!(role, Role::Owner | Role::Admin)
         {
@@ -193,7 +192,7 @@ impl Operation for WorkerPairingConfirm {
         }
         let pool = pool(input.pool.as_deref())?;
         let labels = labels(input.labels)?;
-        let Principal::Member { member_id, .. } = *cx.principal();
+        let member_id = cx.principal().member_id();
         let owner = match input.owner.unwrap_or_default() {
             WorkerOwner::Me => Some(member_id.uuid()),
             WorkerOwner::Organization => None,
@@ -367,12 +366,13 @@ impl Operation for WorkerPoolSet {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        let Principal::Member { role, .. } = cx.principal();
-        Ok(if matches!(role, Role::Owner | Role::Admin) {
-            Decision::Allow
-        } else {
-            Decision::Deny("only owners and admins set pool settings".to_owned())
-        })
+        Ok(
+            if matches!(cx.principal().role(), Role::Owner | Role::Admin) {
+                Decision::Allow
+            } else {
+                Decision::Deny("only owners and admins set pool settings".to_owned())
+            },
+        )
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {

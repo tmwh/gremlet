@@ -17,7 +17,7 @@ async fn ok(test: &TestPlatform, principal: &Principal, name: &str, input: Value
 }
 
 async fn member(test: &TestPlatform, org: &TestOrganization, name: &str) -> Principal {
-    let Principal::Member { org_id, .. } = org.principal;
+    let org_id = org.principal.org_id();
     let (user_id, member_id) = (UserId::new(), MemberId::new());
     let system = test.database().system();
     system
@@ -74,15 +74,9 @@ async fn a_run_sees_its_scopes_with_issue_over_member_over_project_over_organiza
     };
     let alpha = test.organization("alpha", "ALP").await;
     let owner = alpha.principal.clone();
-    let Principal::Member {
-        member_id: owner_id,
-        ..
-    } = owner;
+    let owner_id = owner.member_id();
     let other_member = member(&test, &alpha, "other").await;
-    let Principal::Member {
-        member_id: other_id,
-        ..
-    } = other_member;
+    let other_id = other_member.member_id();
     let project = ok(
         &test,
         &owner,

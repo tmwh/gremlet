@@ -653,7 +653,7 @@ impl Tenant {
         sqlx::query_as!(
             RunRow,
             r#"
-            UPDATE run SET state = 'ended', outcome = $2, outcome_detail = $3, note = $4,
+            UPDATE run SET state = 'ended', outcome = $2, outcome_detail = $3, note = coalesce($4, note),
                 ended_at = clock_timestamp()
             WHERE id = $1
             RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,

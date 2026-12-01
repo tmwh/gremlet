@@ -11,7 +11,6 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use gremlet_core::id::{AccountId, MemberId, TerminalId, WorkerId};
 use gremlet_core::model::{AccountKind, Harness, PresenceState, UnofficialClientLogins};
-use gremlet_core::principal::Principal;
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::worker::{parse_sign_in_ticket, sign_in_ticket};
 use gremlet_core::{Error, Result};
@@ -102,8 +101,7 @@ impl Account {
 }
 
 fn caller(cx: &Cx) -> MemberId {
-    let Principal::Member { member_id, .. } = *cx.principal();
-    member_id
+    cx.principal().member_id()
 }
 
 /// The caller's own account. Another member's, an admin's included, is not found.
@@ -547,9 +545,7 @@ impl Operation for AccountSignIn {
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
-        let Principal::Member {
-            org_id, member_id, ..
-        } = *cx.principal();
+        let (org_id, member_id) = (cx.principal().org_id(), cx.principal().member_id());
         let mut secret = [0u8; 32];
         getrandom::fill(&mut secret).expect("the operating system provides randomness");
         let ticket = sign_in_ticket(org_id, &URL_SAFE_NO_PAD.encode(secret));

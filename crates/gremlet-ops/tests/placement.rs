@@ -266,8 +266,7 @@ struct Worker {
 }
 
 fn member_uuid(principal: &Principal) -> Uuid {
-    let Principal::Member { member_id, .. } = principal;
-    member_id.uuid()
+    principal.member_id().uuid()
 }
 
 #[tokio::test]

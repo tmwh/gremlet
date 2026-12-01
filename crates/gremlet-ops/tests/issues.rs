@@ -41,7 +41,7 @@ async fn refused(
 
 /// A second person in the organization, as an ordinary member.
 async fn member(test: &TestPlatform, org: &TestOrganization, name: &str) -> Principal {
-    let Principal::Member { org_id, .. } = org.principal;
+    let org_id = org.principal.org_id();
     let (user_id, member_id) = (UserId::new(), MemberId::new());
     let system = test.database().system();
     system
@@ -61,7 +61,7 @@ async fn member(test: &TestPlatform, org: &TestOrganization, name: &str) -> Prin
 }
 
 fn member_id(principal: &Principal) -> String {
-    let Principal::Member { member_id, .. } = principal;
+    let member_id = principal.member_id();
     member_id.to_string()
 }
 
@@ -410,7 +410,7 @@ async fn fields_labels_relations_and_sub_issues() {
     )
     .await;
 
-    let Principal::Member { member_id: me, .. } = org.principal;
+    let me = org.principal.member_id();
     let to_member = ok(
         &test,
         &org,

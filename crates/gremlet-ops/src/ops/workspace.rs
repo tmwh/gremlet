@@ -7,7 +7,6 @@
 use std::collections::BTreeSet;
 
 use gremlet_core::id::{MemberId, ProjectId, ProjectRepositoryId, TeamId, WorkerId};
-use gremlet_core::principal::Principal;
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{NewWorkspacePolicy, WorkerRepositoryRow, WorkspacePolicyRow};
@@ -815,8 +814,7 @@ impl Operation for WorkspacePolicySet {
             .await?
             .iter()
             .any(|row| row.team_id == input.team_id && row.worker_id == input.worker_id);
-        let Principal::Member { member_id, .. } = cx.principal();
-        let member_id = *member_id;
+        let member_id = cx.principal().member_id();
         let repositories = serde_json::to_value(&fields.repositories).map_err(internal)?;
         let count = |value: Option<u32>| value.and_then(|v| i32::try_from(v).ok());
         let row = cx

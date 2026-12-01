@@ -53,7 +53,7 @@ async fn refused(
 }
 
 async fn member(test: &TestPlatform, org: &TestOrganization, name: &str, role: Role) -> Principal {
-    let Principal::Member { org_id, .. } = org.principal;
+    let org_id = org.principal.org_id();
     let (user_id, member_id) = (UserId::new(), MemberId::new());
     let system = test.database().system();
     system
@@ -78,13 +78,11 @@ async fn member(test: &TestPlatform, org: &TestOrganization, name: &str, role: R
 }
 
 fn member_of(principal: &Principal) -> MemberId {
-    let Principal::Member { member_id, .. } = principal;
-    *member_id
+    principal.member_id()
 }
 
 fn org_of(principal: &Principal) -> OrganizationId {
-    let Principal::Member { org_id, .. } = principal;
-    *org_id
+    principal.org_id()
 }
 
 /// A subscription account of the caller, its current notice acknowledged.

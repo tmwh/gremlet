@@ -441,6 +441,16 @@ fn encode(
                 toolset: Some(v1::ToolsetManifest {
                     version: TOOLSET_VERSION.to_owned(),
                     tools: assign.toolset,
+                    definitions: assign
+                        .tool_definitions
+                        .into_iter()
+                        .map(|tool| v1::ToolDefinition {
+                            input_schema_json: serde_json::to_vec(&tool.input_schema)
+                                .unwrap_or_default(),
+                            name: tool.name,
+                            description: tool.description,
+                        })
+                        .collect(),
                 }),
                 caps: None,
                 environment: environment.into_iter().collect(),

@@ -1,0 +1,963 @@
+//! The injected toolset through the platform (architecture sections 9.2, 9.3, and 9.5, WP-18):
+//! a tool call from an agent of a run is routed to its operation as that team, acting for the
+//! run's responsible member. Stories US-12 and US-15; test names carry the acceptance test of
+//! docs/m1-specification.md section 4 whose platform side they check. The same calls through a
+//! gateway and the real worker with the stub harness are in the gateway's tests.
+
+#![allow(clippy::unwrap_used)]
+
+use gremlet_core::ErrorCode;
+use gremlet_core::id::{IssueId, MemberId, RunId};
+use gremlet_core::model::Via;
+use gremlet_core::worker::WorkerCredential;
+use gremlet_ops::runs::ToolCallRequest;
+use gremlet_ops::testing::{OneWorker, TestOrganization, TestPlatform};
+use gremlet_ops::toolset::WriteLimits;
+use gremlet_ops::{Keyring, Platform, Registry, RunReport};
+use serde_json::{Value, json};
+use std::sync::Arc;
+
+struct World {
+    test: TestPlatform,
+    org: TestOrganization,
+    worker: WorkerCredential,
+    project: String,
+    management: String,
+    development: String,
+}
+
+async fn world() -> Option<World> {
+    let test = TestPlatform::new().await?;
+    let org = test.organization("acme", "ACME").await;
+    let worker = test.online_worker(&org).await;
+    let platform = &test.platform;
+    let call = |name: &'static str, input: Value| {
+        let principal = org.principal.clone();
+        async move {
+            platform
+                .call(principal, Via::Api, name, input)
+                .await
+                .unwrap_or_else(|error| panic!("{name}: {error}"))
+        }
+    };
+    let project = call("project.create", json!({ "name": "Core", "key": "CORE" })).await;
+    call(
+        "account.create",
+        json!({ "harness": "codex", "kind": "api_key", "label": "Runs",
+            "api_key": "sk-test-not-a-real-key" }),
+    )
+    .await;
+    let management = call(
+        "team.create",
+        json!({ "project_id": project["id"], "name": "Management", "harness": "codex",
+            "lead": { "name": "Pip" } }),
+    )
+    .await;
+    call(
+        "agent.add",
+        json!({ "team_id": management["id"], "name": "Scout", "handle": "g-scout" }),
+    )
+    .await;
+    call(
+        "agent.add",
+        json!({ "team_id": management["id"], "name": "Scribe", "handle": "g-scribe",
+            "tools": ["read", "comment_add"] }),
+    )
+    .await;
+    let development = call(
+        "team.create",
+        json!({ "project_id": project["id"], "name": "Development", "harness": "codex",
+            "lead": { "name": "Dot" } }),
+    )
+    .await;
+    let id = |value: &Value| value["id"].as_str().unwrap().to_owned();
+    Some(World {
+        project: id(&project),
+        management: id(&management),
+        development: id(&development),
+        test,
+        org,
+        worker,
+    })
+}
+
+/// A run of a team on an issue, placed on the world's worker: what a toolset call names.
+#[derive(Clone)]
+struct Run {
+    issue: IssueId,
+    run: RunId,
+    member: MemberId,
+}
+
+impl World {
+    fn platform(&self) -> &Platform {
+        &self.test.platform
+    }
+
+    async fn ok(&self, name: &str, input: Value) -> Value {
+        self.platform()
+            .call(self.org.principal.clone(), Via::Api, name, input)
+            .await
+            .unwrap_or_else(|error| panic!("{name}: {error}"))
+    }
+
+    async fn orchestrate(&self) {
+        self.platform()
+            .orchestrate(
+                self.org.id,
+                &OneWorker(self.worker.worker_id),
+                self.platform().runs(),
+            )
+            .await
+            .unwrap();
+    }
+
+    /// An issue for `team`, and the run the orchestrator starts on it.
+    async fn run(&self, title: &str, team: &str) -> Run {
+        let issue = self
+            .ok(
+                "issue.create",
+                json!({ "title": title, "project_id": self.project, "assignee_team_id": team }),
+            )
+            .await;
+        self.orchestrate().await;
+        let runs = self.ok("run.list", json!({ "issue": issue["id"] })).await;
+        let run = &runs["items"][0];
+        assert_eq!(run["state"], "starting", "{run}");
+        Run {
+            issue: issue["id"].as_str().unwrap().parse().unwrap(),
+            run: run["id"].as_str().unwrap().parse().unwrap(),
+            member: self.org.principal.member_id(),
+        }
+    }
+
+    async fn tool(
+        &self,
+        run: &Run,
+        agent: &str,
+        call_id: &str,
+        tool: &str,
+        arguments: Value,
+    ) -> gremlet_core::Result<Value> {
+        self.tool_on(self.platform(), run, 1, agent, call_id, tool, arguments)
+            .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn tool_on(
+        &self,
+        platform: &Platform,
+        run: &Run,
+        attempt: u32,
+        agent: &str,
+        call_id: &str,
+        tool: &str,
+        arguments: Value,
+    ) -> gremlet_core::Result<Value> {
+        platform
+            .route_tool_call(&ToolCallRequest {
+                org_id: self.org.id,
+                issue_id: run.issue,
+                run_id: run.run,
+                attempt,
+                responsible_member_id: run.member,
+                call_id: call_id.to_owned(),
+                agent: agent.to_owned(),
+                tool: tool.to_owned(),
+                arguments,
+            })
+            .await
+    }
+
+    async fn end(&self, run: &Run) {
+        self.platform()
+            .report_run(
+                self.org.id,
+                run.run,
+                1,
+                RunReport::Ended {
+                    failure: None,
+                    note: None,
+                },
+            )
+            .await
+            .unwrap();
+    }
+
+    async fn run_view(&self, run: &Run) -> Value {
+        self.ok("run.get", json!({ "run_id": run.run })).await
+    }
+
+    async fn waits(&self, issue: &str) -> Vec<Value> {
+        self.ok("wait.list", json!({ "issue": issue })).await["items"]
+            .as_array()
+            .unwrap()
+            .clone()
+    }
+}
+
+fn code(result: gremlet_core::Result<Value>) -> (ErrorCode, String) {
+    let error = result.expect_err("the call is refused");
+    (error.code, error.message)
+}
+
+/// US-12.2: the lead creates a sub-issue for the development team through the toolset; it gets
+/// the project's key, lands in that team's queue, and the lead's issue waits on it without a
+/// call; the run ends as waiting, the management team takes its next issue, and the lead's issue
+/// wakes when the sub-issue finishes.
+#[tokio::test]
+async fn us_12_2_lead_delegates_a_sub_issue_and_its_team_takes_the_next_issue() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let lead = w.run("Plan the release", &w.management).await;
+    let sub = w
+        .tool(
+            &lead,
+            "lead",
+            "call-1",
+            "issue_create",
+            json!({ "title": "Write the changelog", "assignee_team_id": w.development,
+                "parent_issue": lead.issue.to_string(), "priority": "high" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(sub["key"], "CORE-2");
+    assert_eq!(sub["assignee_team_id"], w.development.as_str());
+    assert_eq!(sub["parent_issue_id"], lead.issue.to_string());
+    assert_eq!(
+        sub["responsible_member_id"],
+        lead.member.to_string(),
+        "responsibility flows down a delegation (section 10.3)"
+    );
+    let waits = w.waits(&lead.issue.to_string()).await;
+    assert_eq!(waits.len(), 1, "{waits:?}");
+    assert_eq!(waits[0]["kind"], "issue");
+    assert_eq!(waits[0]["waited_issue_id"], sub["id"]);
+    assert_eq!(waits[0]["created_by_run_id"], lead.run.to_string());
+
+    let next = w
+        .ok(
+            "issue.create",
+            json!({ "title": "Next for management", "project_id": w.project,
+                "assignee_team_id": w.management }),
+        )
+        .await;
+    w.end(&lead).await;
+    assert_eq!(w.run_view(&lead).await["outcome"], "waiting");
+    w.orchestrate().await;
+    let queue = w
+        .ok("team.queue", json!({ "team_id": w.development }))
+        .await;
+    assert!(queue.to_string().contains("CORE-2"), "{queue}");
+    let runs = w.ok("run.list", json!({ "team_id": w.management })).await;
+    let issues: Vec<&str> = runs["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|run| run["issue_id"].as_str().unwrap())
+        .collect();
+    assert!(
+        issues.contains(&next["id"].as_str().unwrap()),
+        "the management team took its next issue while the first waits: {runs}"
+    );
+
+    w.ok(
+        "issue.update",
+        json!({ "issue": sub["id"], "status": "done" }),
+    )
+    .await;
+    assert!(
+        w.waits(&lead.issue.to_string()).await.is_empty(),
+        "the sub-issue finishing resolved the wait"
+    );
+    w.test.drop().await;
+}
+
+/// US-12.5 and RUN-8: the lead ends a run with its outcome and a one-line note; failed blocks the
+/// issue, needs_you asks for a person, and the report is refused when it contradicts the waits.
+#[tokio::test]
+async fn us_12_5_the_run_report_decides_the_outcome_and_carries_the_note() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let failing = w.run("Translate the manual", &w.management).await;
+    let (code_, message) = code(
+        w.tool(
+            &failing,
+            "lead",
+            "r-1",
+            "run_report",
+            json!({ "outcome": "waiting" }),
+        )
+        .await,
+    );
+    assert_eq!(code_, ErrorCode::Conflict);
+    assert!(message.contains("wait_timer"), "{message}");
+    let reported = w
+        .tool(
+            &failing,
+            "lead",
+            "r-2",
+            "run_report",
+            json!({ "outcome": "failed", "note": "No translator on this team" }),
+        )
+        .await
+        .unwrap();
+    assert!(reported["next"].as_str().unwrap().contains("End your turn"));
+    w.end(&failing).await;
+    let run = w.run_view(&failing).await;
+    assert_eq!(run["outcome"], "failed");
+    assert_eq!(run["note"], "No translator on this team");
+    let issue = w.ok("issue.get", json!({ "issue": failing.issue })).await;
+    assert_eq!(issue["status"], "blocked");
+
+    let timed = w.run("Watch the deploy", &w.management).await;
+    let wait = w
+        .tool(
+            &timed,
+            "lead",
+            "t-1",
+            "wait_timer",
+            json!({ "after_seconds": 600, "note": "Look again" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(wait["kind"], "timer");
+    let (code_, message) = code(
+        w.tool(
+            &timed,
+            "lead",
+            "t-2",
+            "run_report",
+            json!({ "outcome": "finished" }),
+        )
+        .await,
+    );
+    assert_eq!(code_, ErrorCode::Conflict);
+    assert!(message.contains("wait_cancel"), "{message}");
+    w.tool(
+        &timed,
+        "lead",
+        "t-3",
+        "run_report",
+        json!({ "outcome": "waiting", "note": "Deploy in ten minutes" }),
+    )
+    .await
+    .unwrap();
+    w.end(&timed).await;
+    assert_eq!(w.run_view(&timed).await["outcome"], "waiting");
+
+    let person = w.run("Pick a name", &w.management).await;
+    let (code_, _) = code(
+        w.tool(
+            &person,
+            "lead",
+            "n-1",
+            "run_report",
+            json!({ "outcome": "needs_you", "note": "two\nlines" }),
+        )
+        .await,
+    );
+    assert_eq!(code_, ErrorCode::InvalidInput, "a note is one line");
+    w.tool(
+        &person,
+        "lead",
+        "n-2",
+        "run_report",
+        json!({ "outcome": "needs_you", "note": "Choose A or B" }),
+    )
+    .await
+    .unwrap();
+    w.end(&person).await;
+    assert_eq!(w.run_view(&person).await["outcome"], "needs_you");
+    let issue = w.ok("issue.get", json!({ "issue": person.issue })).await;
+    assert_eq!(issue["status"], "needs_you");
+    w.test.drop().await;
+}
+
+/// US-15.5, platform side: a timer wait and a command wait each end the run as waiting; the
+/// command's exit wakes the issue, and a cancelled wait does not.
+#[tokio::test]
+async fn us_15_5_timer_and_command_waits_end_the_run_waiting_and_wake_the_issue() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let run = w.run("Run the slow suite", &w.management).await;
+    let timer = w
+        .tool(
+            &run,
+            "lead",
+            "w-1",
+            "wait_timer",
+            json!({ "after_seconds": 3600 }),
+        )
+        .await
+        .unwrap();
+    let command = w
+        .tool(
+            &run,
+            "lead",
+            "w-2",
+            "wait_command",
+            json!({ "command_id": "cmd_0123", "note": "The suite" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(command["reference"], "cmd_0123");
+    let cancelled = w
+        .tool(
+            &run,
+            "lead",
+            "w-3",
+            "wait_cancel",
+            json!({ "wait_id": timer["id"] }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cancelled["resolution"], "canceled");
+    let (code_, _) = code(
+        w.tool(
+            &run,
+            "lead",
+            "w-4",
+            "wait_timer",
+            json!({ "after_seconds": 99_999_999 }),
+        )
+        .await,
+    );
+    assert_eq!(code_, ErrorCode::InvalidInput);
+    w.end(&run).await;
+    assert_eq!(w.run_view(&run).await["outcome"], "waiting");
+    let resolved = w
+        .platform()
+        .resolve_waits(
+            w.org.id,
+            gremlet_core::model::WaitKind::Command,
+            "cmd_0123",
+            json!({ "exit_code": 0 }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resolved, 1);
+    assert!(w.waits(&run.issue.to_string()).await.is_empty());
+    w.test.drop().await;
+}
+
+/// US-12.6: management tools only for a team holding their grant; subagents read, and write only
+/// what the roster grants them; every call is audited with its principal, the member it acts for,
+/// and the agent.
+#[tokio::test]
+async fn us_12_6_tools_follow_grants_and_audiences_and_calls_record_their_principal() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let run = w.run("Organize the work", &w.management).await;
+    let (code_, message) = code(
+        w.tool(&run, "lead", "m-1", "team_create",
+            json!({ "project_id": w.project, "name": "Hired", "harness": "codex", "lead": { "name": "New" } }))
+            .await,
+    );
+    assert_eq!(code_, ErrorCode::Forbidden);
+    assert!(message.contains("teams.manage"), "{message}");
+    let (code_, message) = code(w.tool(&run, "lead", "m-2", "secret_set", json!({})).await);
+    assert_eq!(code_, ErrorCode::NotFound, "{message}");
+
+    w.ok(
+        "team.update",
+        json!({ "team_id": w.management, "grants": [{ "capability": "teams.manage" }] }),
+    )
+    .await;
+    let hired = w
+        .tool(&run, "lead", "m-3", "team_create",
+            json!({ "project_id": w.project, "name": "Hired", "harness": "codex", "lead": { "name": "New" } }))
+        .await
+        .unwrap();
+    assert_eq!(hired["name"], "Hired");
+
+    let listed = w
+        .tool(
+            &run,
+            "g-scout",
+            "s-1",
+            "issue_list",
+            json!({ "status_type": "open" }),
+        )
+        .await
+        .unwrap();
+    assert!(!listed["items"].as_array().unwrap().is_empty());
+    let (code_, message) = code(
+        w.tool(
+            &run,
+            "g-scout",
+            "s-2",
+            "comment_add",
+            json!({ "issue": run.issue, "body": "Hi" }),
+        )
+        .await,
+    );
+    assert_eq!(code_, ErrorCode::Forbidden);
+    assert!(message.contains("lead"), "{message}");
+    let (code_, _) = code(
+        w.tool(
+            &run,
+            "g-scout",
+            "s-3",
+            "wait_timer",
+            json!({ "after_seconds": 60 }),
+        )
+        .await,
+    );
+    assert_eq!(code_, ErrorCode::Forbidden);
+    let comment = w
+        .tool(
+            &run,
+            "g-scribe",
+            "s-4",
+            "comment_add",
+            json!({ "issue": run.issue, "body": "Notes" }),
+        )
+        .await
+        .unwrap();
+    assert!(comment["comment"]["author_member_id"].is_null());
+    assert!(
+        comment["comment"]["author_agent_id"].is_string(),
+        "{comment}"
+    );
+    let (code_, _) = code(
+        w.tool(&run, "g-nobody", "s-5", "issue_list", json!({}))
+            .await,
+    );
+    assert_eq!(
+        code_,
+        ErrorCode::Forbidden,
+        "an agent not on the roster is refused"
+    );
+
+    let mut tenant = w
+        .test
+        .database()
+        .begin_tenant(w.org.id.uuid())
+        .await
+        .unwrap();
+    let rows: Vec<(
+        String,
+        uuid::Uuid,
+        Option<uuid::Uuid>,
+        String,
+        String,
+        String,
+    )> = sqlx::query_as(
+        "SELECT principal_type, principal_id, on_behalf_of_member_id, via, decision, summary \
+         FROM audit_event WHERE principal_type = 'team' ORDER BY seq",
+    )
+    .fetch_all(tenant.connection())
+    .await
+    .unwrap();
+    tenant.commit().await.unwrap();
+    let management: uuid::Uuid = w
+        .management
+        .parse::<gremlet_core::id::TeamId>()
+        .unwrap()
+        .uuid();
+    assert!(
+        rows.iter()
+            .all(|(_, id, member, via, _, _)| *id == management
+                && *member == Some(run.member.uuid())
+                && via == "mcp_injected"),
+        "{rows:?}"
+    );
+    assert!(
+        rows.iter()
+            .any(|(_, _, _, _, decision, summary)| decision == "allowed"
+                && summary.contains("team.create")
+                && summary.contains("by lead")),
+        "{rows:?}"
+    );
+    assert!(
+        rows.iter()
+            .any(|(_, _, _, _, decision, summary)| decision == "denied"
+                && summary.contains("by g-scout")),
+        "{rows:?}"
+    );
+    assert!(
+        rows.iter()
+            .any(|(_, _, _, _, decision, summary)| decision == "allowed"
+                && summary.contains("comment.add")
+                && summary.contains("by g-scribe")),
+        "{rows:?}"
+    );
+    w.test.drop().await;
+}
+
+/// The team acts with the responsible member's visibility, never more: a member who cannot see
+/// a private project gives the team no way into it, and nothing reaches another organization.
+#[tokio::test]
+async fn a_team_reads_and_writes_only_what_its_member_and_organization_allow() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let hidden = w
+        .ok(
+            "project.create",
+            json!({ "name": "Closed", "key": "SHUT", "visibility": "private" }),
+        )
+        .await;
+    let secret = w
+        .ok(
+            "issue.create",
+            json!({ "title": "Quiet work", "project_id": hidden["id"] }),
+        )
+        .await;
+    let other = w.test.organization("other", "OTH").await;
+    let foreign = w
+        .platform()
+        .call(
+            other.principal.clone(),
+            Via::Api,
+            "issue.create",
+            json!({ "title": "Not yours" }),
+        )
+        .await
+        .unwrap();
+    let run = w.run("Look around", &w.management).await;
+
+    let seen = w
+        .tool(
+            &run,
+            "lead",
+            "v-1",
+            "issue_get",
+            json!({ "issue": secret["id"] }),
+        )
+        .await;
+    assert!(
+        seen.is_ok(),
+        "an owner's team sees the owner's private project"
+    );
+    sqlx::query("UPDATE member SET role = 'member' WHERE id = $1")
+        .bind(run.member.uuid())
+        .execute(w.test.database().pool())
+        .await
+        .unwrap();
+    let (code_, _) = code(
+        w.tool(
+            &run,
+            "lead",
+            "v-2",
+            "issue_get",
+            json!({ "issue": secret["id"] }),
+        )
+        .await,
+    );
+    assert_eq!(
+        code_,
+        ErrorCode::NotFound,
+        "a member's team does not see a private project"
+    );
+    let (code_, _) = code(
+        w.tool(
+            &run,
+            "lead",
+            "v-3",
+            "comment_add",
+            json!({ "issue": secret["key"], "body": "In" }),
+        )
+        .await,
+    );
+    assert_eq!(code_, ErrorCode::NotFound);
+    let listed = w
+        .tool(&run, "lead", "v-4", "issue_list", json!({}))
+        .await
+        .unwrap()
+        .to_string();
+    assert!(
+        !listed.contains("Quiet work") && !listed.contains("Not yours"),
+        "{listed}"
+    );
+    for issue in [foreign["id"].clone(), foreign["key"].clone()] {
+        let (code_, _) = code(
+            w.tool(&run, "lead", "v-5", "issue_get", json!({ "issue": issue }))
+                .await,
+        );
+        assert_eq!(code_, ErrorCode::NotFound);
+    }
+    let elsewhere = w
+        .platform()
+        .route_tool_call(&ToolCallRequest {
+            org_id: other.id,
+            issue_id: run.issue,
+            run_id: run.run,
+            attempt: 1,
+            responsible_member_id: run.member,
+            call_id: "x-1".to_owned(),
+            agent: "lead".to_owned(),
+            tool: "issue_list".to_owned(),
+            arguments: json!({}),
+        })
+        .await;
+    assert_eq!(
+        code(elsewhere).0,
+        ErrorCode::Forbidden,
+        "a run is found only in its organization"
+    );
+    w.test.drop().await;
+}
+
+/// A call from an attempt that is not the run's live one, or from a run that ended, is refused.
+#[tokio::test]
+async fn calls_from_a_replaced_attempt_or_an_ended_run_are_refused() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let run = w.run("Short job", &w.management).await;
+    let stale = w
+        .tool_on(
+            w.platform(),
+            &run,
+            2,
+            "lead",
+            "f-1",
+            "issue_list",
+            json!({}),
+        )
+        .await;
+    assert_eq!(code(stale).0, ErrorCode::Forbidden);
+    w.tool(&run, "lead", "f-2", "issue_list", json!({}))
+        .await
+        .unwrap();
+    w.end(&run).await;
+    let (code_, message) = code(w.tool(&run, "lead", "f-3", "issue_list", json!({})).await);
+    assert_eq!(code_, ErrorCode::Forbidden);
+    assert!(message.contains("end the turn"), "{message}");
+    w.test.drop().await;
+}
+
+/// A writing call sent again with the same call id, as after a reconnect, a platform restart, or
+/// a resumed session, does its work once and returns the first result.
+#[tokio::test]
+async fn a_writing_call_sent_again_does_its_work_once() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let run = w.run("Split the work", &w.management).await;
+    let input = json!({ "title": "Only once", "assignee_team_id": w.development });
+    let first = w
+        .tool(&run, "lead", "same", "issue_create", input.clone())
+        .await
+        .unwrap();
+    let restarted = Arc::new(Platform::new(
+        w.test.database().clone(),
+        Registry::standard(),
+        Keyring::new(gremlet_ops::testing::master_key()),
+    ));
+    let again = w
+        .tool_on(
+            &restarted,
+            &run,
+            1,
+            "lead",
+            "same",
+            "issue_create",
+            input.clone(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(first, again);
+    let comment = w
+        .tool(
+            &run,
+            "lead",
+            "c-1",
+            "comment_add",
+            json!({ "issue": run.issue, "body": "Once" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        w.tool(
+            &run,
+            "lead",
+            "c-1",
+            "comment_add",
+            json!({ "issue": run.issue, "body": "Once" })
+        )
+        .await
+        .unwrap(),
+        comment
+    );
+    let (code_, _) = code(
+        w.tool(
+            &run,
+            "lead",
+            "same",
+            "comment_add",
+            json!({ "issue": run.issue, "body": "x" }),
+        )
+        .await,
+    );
+    assert_eq!(code_, ErrorCode::Conflict, "a call id names one call");
+    let listed = w
+        .ok("issue.list", json!({ "assignee_team_id": w.development }))
+        .await;
+    assert_eq!(listed["items"].as_array().unwrap().len(), 1, "{listed}");
+    let comments = w.ok("comment.list", json!({ "issue": run.issue })).await;
+    assert_eq!(comments["items"].as_array().unwrap().len(), 1, "{comments}");
+    assert_eq!(
+        w.waits(&run.issue.to_string()).await.len(),
+        1,
+        "the delegation's wait was registered once"
+    );
+    w.test.drop().await;
+}
+
+/// The write limits per run and per team stop a runaway loop with an error that says what to do.
+#[tokio::test]
+async fn write_limits_per_run_and_per_team_refuse_with_an_actionable_error() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let limited = Platform::new(
+        w.test.database().clone(),
+        Registry::standard(),
+        Keyring::new(gremlet_ops::testing::master_key()),
+    )
+    .with_write_limits(WriteLimits {
+        issues_per_run: 2,
+        comments_per_run: 100,
+        writes_per_run: 100,
+        writes_per_team_hour: 5,
+    });
+    let run = w.run("Loop forever", &w.management).await;
+    let create = |n: usize| json!({ "title": format!("Issue {n}"), "project_id": w.project });
+    for n in 0..2 {
+        w.tool_on(
+            &limited,
+            &run,
+            1,
+            "lead",
+            &format!("i-{n}"),
+            "issue_create",
+            create(n),
+        )
+        .await
+        .unwrap();
+    }
+    let error = w
+        .tool_on(&limited, &run, 1, "lead", "i-2", "issue_create", create(2))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::RateLimited);
+    assert!(
+        error.message.contains("2 issues") && error.message.contains("run_report"),
+        "{error}"
+    );
+    let replay = w
+        .tool_on(&limited, &run, 1, "lead", "i-1", "issue_create", create(1))
+        .await;
+    assert!(replay.is_ok(), "a call sent again is not a new write");
+    for n in 0..3 {
+        w.tool_on(
+            &limited,
+            &run,
+            1,
+            "lead",
+            &format!("c-{n}"),
+            "comment_add",
+            json!({ "issue": run.issue, "body": format!("Comment {n}") }),
+        )
+        .await
+        .unwrap();
+    }
+    let error = w
+        .tool_on(
+            &limited,
+            &run,
+            1,
+            "lead",
+            "c-3",
+            "comment_add",
+            json!({ "issue": run.issue, "body": "More" }),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::RateLimited);
+    assert!(
+        error.message.contains("last hour") && error.message.contains("try again"),
+        "{error}"
+    );
+    assert!(
+        error
+            .retry_after
+            .is_some_and(|seconds| seconds > 0 && seconds <= 3600)
+    );
+    let reads = w
+        .tool_on(&limited, &run, 1, "lead", "r-1", "issue_list", json!({}))
+        .await;
+    assert!(reads.is_ok(), "reads are not limited");
+    w.test.drop().await;
+}
+
+/// The assignment gives the lead the tools of the team's groups, with their definitions.
+#[tokio::test]
+async fn the_assignment_carries_the_tools_of_the_teams_groups() {
+    let Some(w) = world().await else {
+        return;
+    };
+    w.run("Anything", &w.management).await;
+    let mut tenant = w
+        .test
+        .database()
+        .begin_tenant(w.org.id.uuid())
+        .await
+        .unwrap();
+    let payload: Value = sqlx::query_scalar(
+        "SELECT payload FROM worker_command WHERE kind = 'assign' ORDER BY created_at DESC LIMIT 1",
+    )
+    .fetch_one(tenant.connection())
+    .await
+    .unwrap();
+    tenant.commit().await.unwrap();
+    let tools: Vec<&str> = payload["toolset"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool.as_str().unwrap())
+        .collect();
+    for expected in [
+        "issue_get",
+        "issue_list",
+        "issue_create",
+        "comment_add",
+        "wait_timer",
+        "wait_command",
+        "wait_cancel",
+        "run_report",
+    ] {
+        assert!(
+            tools.contains(&expected),
+            "{expected} missing from {tools:?}"
+        );
+    }
+    for absent in [
+        "team_create",
+        "secret_set",
+        "run_stop",
+        "hold_place",
+        "comment_update",
+        "account_create",
+    ] {
+        assert!(!tools.contains(&absent), "{absent} in {tools:?}");
+    }
+    let definitions = payload["tool_definitions"].as_array().unwrap();
+    assert_eq!(definitions.len(), tools.len());
+    let create = definitions
+        .iter()
+        .find(|d| d["name"] == "issue_create")
+        .unwrap();
+    assert!(
+        create["input_schema"]["properties"]["title"].is_object(),
+        "{create}"
+    );
+    w.test.drop().await;
+}

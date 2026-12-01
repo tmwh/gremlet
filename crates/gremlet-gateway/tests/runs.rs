@@ -1036,7 +1036,7 @@ async fn us_26_1_a_replayed_batch_is_stored_once_and_a_gap_is_sent_again() {
     assert_eq!(result.call_id, "call-1");
     assert!(
         result.is_error && !result.retryable,
-        "no tool routing answers yet"
+        "a call without the issue it names is refused, not retried"
     );
     send(
         &mut socket,

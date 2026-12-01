@@ -2,10 +2,13 @@
 
 use std::sync::Arc;
 
-use gremlet_core::id::{EnrollmentTokenId, MemberId, OrganizationId, UserId};
+use gremlet_core::id::{EnrollmentTokenId, MemberId, OrganizationId, UserId, WorkerId};
 use gremlet_core::model::Role;
+use gremlet_core::model::WorkerAvailability;
 use gremlet_core::principal::Principal;
-use gremlet_core::worker::{Enrollment, NewPairing, Registration, WorkerStore};
+use gremlet_core::worker::{
+    Connection, Enrollment, NewPairing, Registration, WorkerCredential, WorkerStore,
+};
 use gremlet_db::testing::TestDatabase;
 use time::{Duration, OffsetDateTime};
 
@@ -46,11 +49,13 @@ impl TestPlatform {
         let database = TestDatabase::migrated().await?;
         let blobs = tempfile::tempdir().expect("a scratch directory for content");
         let objects = BlobStore::local(blobs.path()).expect("a local content store");
+        let platform = Arc::new(
+            Platform::new(database.db.clone(), registry, Keyring::new(master_key()))
+                .with_blob_store(objects),
+        );
+        platform.serve_toolset();
         Some(Self {
-            platform: Arc::new(
-                Platform::new(database.db.clone(), registry, Keyring::new(master_key()))
-                    .with_blob_store(objects),
-            ),
+            platform,
             database,
             _blobs: blobs,
         })
@@ -163,7 +168,7 @@ impl TestPlatform {
     pub async fn structure_fixtures(&self, org: &TestOrganization) {
         use gremlet_core::id::{AgentId, ProjectId, ProjectRepositoryId, TeamId};
         use gremlet_db::{NewAgent, NewProject, NewProjectRepository, NewTeam, NewWorkspacePolicy};
-        let Principal::Member { member_id, .. } = org.principal;
+        let member_id = org.principal.member_id();
         let id = |suffix: &str| format!("019ad6a0c3e47b2a9f1d5e8c4b7a6d{suffix}");
         let mut tenant = self
             .platform
@@ -311,6 +316,7 @@ impl TestPlatform {
                     id: comment.uuid(),
                     issue_id: first_issue.uuid(),
                     author_member_id: Some(member_id.uuid()),
+                    author_agent_id: None,
                     body: "Fixture",
                     delivery: "queue",
                     client_key: None,
@@ -427,12 +433,74 @@ impl TestPlatform {
         self.database.url()
     }
 
+    /// A worker of `org` that is online, as a gateway records its connection, so runs can be
+    /// placed on it. Each call enrolls another machine.
+    pub async fn online_worker(&self, org: &TestOrganization) -> WorkerCredential {
+        let db = self.platform.db();
+        let token_hash: [u8; 32] = rand_bytes();
+        let mut tenant = db
+            .begin_tenant(org.id.uuid())
+            .await
+            .expect("a tenant transaction");
+        tenant
+            .create_enrollment_token(&gremlet_db::NewEnrollmentToken {
+                id: uuid_v7(),
+                token_hash: &token_hash,
+                description: "online worker",
+                pool: None,
+                labels: &serde_json::json!({}),
+                max_uses: 1,
+                expires_at: OffsetDateTime::now_utc() + Duration::hours(1),
+                created_by_member_id: None,
+            })
+            .await
+            .expect("an enrollment token is stored");
+        tenant.commit().await.expect("commit");
+        let worker_id = WorkerId::new();
+        let enrolled = db
+            .enroll(
+                org.id,
+                token_hash,
+                worker_id,
+                Registration {
+                    public_key: rand_bytes(),
+                    hostname: "online-host".to_owned(),
+                    os: "linux".to_owned(),
+                    arch: "x86_64".to_owned(),
+                    worker_version: "0.0.0".to_owned(),
+                },
+                std::time::SystemTime::now(),
+            )
+            .await
+            .expect("a worker enrolls");
+        assert!(matches!(enrolled, Enrollment::Enrolled(_)));
+        let credential = db
+            .credential(worker_id)
+            .await
+            .expect("a credential")
+            .expect("the worker exists");
+        db.connected(
+            &credential,
+            Connection {
+                connection_id: uuid_v7(),
+                gateway_replica: "test".to_owned(),
+                at: std::time::SystemTime::now(),
+                worker_version: "0.0.0".to_owned(),
+                availability: WorkerAvailability::Accepting,
+                features: Vec::new(),
+            },
+        )
+        .await
+        .expect("the worker connects");
+        credential
+    }
+
     /// The worker and accounts named in the account operations' examples: the organization's
     /// worker wkr_..6d30, enrolled and never connected, and two Claude Code subscription
     /// accounts of its owner, acct_..6d30 with its notice acknowledged and acct_..6d31.
     pub async fn account_fixtures(&self, org: &TestOrganization) {
         let db = self.platform.db();
-        let Principal::Member { member_id, .. } = org.principal;
+        let member_id = org.principal.member_id();
         let token_hash = [0xa5; 32];
         let mut tenant = db
             .begin_tenant(org.id.uuid())
@@ -636,6 +704,12 @@ impl WorkerChooser for OneWorker {
     async fn choose(&self, _: &Platform, _: &PlacementRequest) -> gremlet_core::Result<Placement> {
         Ok(Placement::Worker(self.0))
     }
+}
+
+fn rand_bytes() -> [u8; 32] {
+    let mut bytes = [0; 32];
+    getrandom::fill(&mut bytes).expect("the operating system provides randomness");
+    bytes
 }
 
 fn uuid_v7() -> uuid::Uuid {

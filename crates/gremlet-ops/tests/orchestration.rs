@@ -258,7 +258,7 @@ async fn us_12_3_an_issue_is_run_by_one_team_at_a_time() {
     let issue_id: IssueId = issue.parse().unwrap();
     let second_id: gremlet_core::id::TeamId = second.parse().unwrap();
     let MemberId { .. } = MemberId::new();
-    let Principal::Member { member_id, .. } = w.org.principal;
+    let member_id = w.org.principal.member_id();
     let duplicate = tenant
         .insert_run(
             RunId::new().uuid(),

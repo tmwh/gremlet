@@ -4,7 +4,6 @@ use gremlet_core::id::{AgentId, CommentId, IssueId, MemberId, ProjectId, TeamId}
 use gremlet_core::model::{
     CommentDelivery, DeliveryState, IssuePriority, IssueStatus, RelationKind, Role, StatusType,
 };
-use gremlet_core::principal::Principal;
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{
@@ -16,14 +15,16 @@ use serde::{Deserialize, Serialize};
 use time::{Date, Month};
 use uuid::Uuid;
 
+use super::orchestration::Wait;
 use super::structure::{decode_cursor, encode_cursor, optional, patch, required, sees_private};
 use super::worker::limit;
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
 };
-use crate::orchestration;
+use crate::orchestration::{self, WaitSpec, insert_wait};
 use crate::platform::internal;
+use gremlet_core::model::WaitKind;
 
 const TITLE_MAX_CHARS: usize = 500;
 const DESCRIPTION_MAX_CHARS: usize = 100_000;
@@ -134,8 +135,7 @@ fn parse_date(text: &str) -> Result<Date> {
 }
 
 fn viewer(cx: &Cx) -> MemberId {
-    let Principal::Member { member_id, .. } = *cx.principal();
-    member_id
+    cx.principal().member_id()
 }
 
 impl Issue {
@@ -512,6 +512,32 @@ impl Operation for IssueCreate {
             )
             .await?;
             report(cx, changes);
+        }
+        if let (Some(caller), Some(team)) = (cx.principal().team().cloned(), &team)
+            && team.id != caller.team_id.uuid()
+        {
+            let row = insert_wait(
+                cx.tenant(),
+                &WaitSpec {
+                    issue_id: caller.issue_id,
+                    kind: WaitKind::Issue,
+                    created_by_run_id: Some(caller.run_id),
+                    waited_issue_id: Some(id),
+                    reference: None,
+                    note: None,
+                    due_at: None,
+                    max_age: None,
+                },
+            )
+            .await?;
+            let wait = Wait::from_row(row)?;
+            cx.changed(Change::new(
+                "wait",
+                wait.id.uuid(),
+                ChangeKind::Created,
+                format!("{} wait", wait.kind),
+                &wait,
+            )?);
         }
         changed(cx, id, ChangeKind::Created).await
     }
@@ -907,9 +933,7 @@ impl Operation for IssueMove {
     };
 
     async fn authorize(cx: &mut Cx, input: &Self::Input) -> Result<Decision> {
-        let Principal::Member {
-            role, member_id, ..
-        } = *cx.principal();
+        let (role, member_id) = (cx.principal().role(), cx.principal().member_id());
         if matches!(role, Role::Owner | Role::Admin) {
             return Ok(Decision::Allow);
         }
@@ -1281,6 +1305,11 @@ impl Operation for CommentAdd {
             .transpose()?;
         let row = find_row(cx, &input.issue).await?;
         let author = viewer(cx);
+        let agent = cx
+            .principal()
+            .team()
+            .map(|caller| (caller.agent_id.uuid(), caller.team_id.uuid()));
+        let own_issue = agent.is_some_and(|(_, team)| row.assignee_team_id == Some(team));
         if let Some(key) = client_key
             && let Some(first) = cx
                 .tenant()
@@ -1288,7 +1317,11 @@ impl Operation for CommentAdd {
                 .await
                 .map_err(internal)?
         {
-            if first.issue_id != row.id || first.author_member_id != Some(author.uuid()) {
+            let same_author = match agent {
+                Some((agent, _)) => first.author_agent_id == Some(agent),
+                None => first.author_member_id == Some(author.uuid()),
+            };
+            if first.issue_id != row.id || !same_author {
                 return Err(Error::conflict(
                     "this client_key was used for another comment",
                 ));
@@ -1318,7 +1351,8 @@ impl Operation for CommentAdd {
             .insert_comment(&NewComment {
                 id: CommentId::new().uuid(),
                 issue_id: row.id,
-                author_member_id: Some(author.uuid()),
+                author_member_id: agent.is_none().then(|| author.uuid()),
+                author_agent_id: agent.map(|(agent, _)| agent),
                 body,
                 delivery: delivery.as_str(),
                 client_key,
@@ -1331,12 +1365,13 @@ impl Operation for CommentAdd {
                 }
                 _ => internal(error),
             })?;
-        if row
-            .status
-            .parse::<IssueStatus>()
-            .map_err(internal)?
-            .status_type()
-            == StatusType::Closed
+        if agent.is_none()
+            && row
+                .status
+                .parse::<IssueStatus>()
+                .map_err(internal)?
+                .status_type()
+                == StatusType::Closed
         {
             cx.tenant()
                 .update_issue(
@@ -1350,16 +1385,18 @@ impl Operation for CommentAdd {
                 .map_err(internal)?;
             changed(cx, IssueId::from_uuid(row.id), ChangeKind::Updated).await?;
         }
-        orchestration::commented(
-            cx.tenant(),
-            row.id,
-            row.assignee_team_id,
-            inserted.id,
-            delivery.as_str(),
-            Some(author.uuid()),
-        )
-        .await?;
-        crate::runs::deliver_comment(cx.tenant(), &inserted).await?;
+        if !own_issue {
+            orchestration::commented(
+                cx.tenant(),
+                row.id,
+                row.assignee_team_id,
+                inserted.id,
+                delivery.as_str(),
+                agent.is_none().then(|| author.uuid()),
+            )
+            .await?;
+            crate::runs::deliver_comment(cx.tenant(), &inserted).await?;
+        }
         let comment = Comment::from_row(inserted)?;
         comment.changed(cx, ChangeKind::Created)?;
         Ok(CommentAdded {
@@ -1494,7 +1531,12 @@ impl Operation for CommentUpdate {
         http: HttpBinding::post("/v1/comments/{comment_id}/update"),
         capability: Capability::Issues,
         effect: Effect::Write,
-        exposure: Exposure::ALL,
+        exposure: Exposure {
+            api: true,
+            mcp_remote: true,
+            mcp_injected: false,
+            cli: true,
+        },
         example: r#"{"comment_id": "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "body": "Please also cover the timeout.", "delivery": "steer"}"#,
     };
 
@@ -1572,7 +1614,12 @@ impl Operation for CommentCancel {
         http: HttpBinding::post("/v1/comments/{comment_id}/cancel"),
         capability: Capability::Issues,
         effect: Effect::Write,
-        exposure: Exposure::ALL,
+        exposure: Exposure {
+            api: true,
+            mcp_remote: true,
+            mcp_injected: false,
+            cli: true,
+        },
         example: r#"{"comment_id": "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"}"#,
     };
 

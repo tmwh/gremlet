@@ -23,6 +23,7 @@ use crate::operation::Effect;
 use crate::registry::{Registry, Services};
 use crate::runs::RunService;
 use crate::sessions::SessionService;
+use crate::toolset::{self, WriteLimits};
 
 /// Logs an internal failure and turns it into an error that tells the caller nothing more.
 pub(crate) fn internal(error: impl Display) -> Error {
@@ -52,6 +53,7 @@ pub struct Platform {
     runs: RunService,
     sessions: Option<SessionService>,
     registry: Registry,
+    limits: WriteLimits,
     sign_in_failures: RateLimiter,
     changes: watch::Sender<u64>,
 }
@@ -60,12 +62,13 @@ impl Platform {
     /// A platform whose secrets and objects are sealed under the keyring's master key.
     pub fn new(db: Db, registry: Registry, keys: Keyring) -> Self {
         Self {
-            runs: RunService::new(db.clone(), keys.clone()),
+            runs: RunService::new(db.clone(), keys.clone(), toolset::catalogue(&registry)),
             db,
             keys,
             blobs: None,
             sessions: None,
             registry,
+            limits: WriteLimits::default(),
             sign_in_failures: RateLimiter::default(),
             changes: watch::Sender::new(0),
         }
@@ -78,6 +81,12 @@ impl Platform {
         let sessions = SessionService::new(self.db.clone(), blobs);
         self.blobs = Some(sessions.blobs().clone());
         self.sessions = Some(sessions);
+        self
+    }
+
+    /// Bound what a team may write through the toolset by `limits` instead of the defaults.
+    pub fn with_write_limits(mut self, limits: WriteLimits) -> Self {
+        self.limits = limits;
         self
     }
 
@@ -412,6 +421,30 @@ impl Platform {
         name: &str,
         input: Value,
     ) -> Result<Value> {
+        self.call_keyed(principal, via, name, input, None).await
+    }
+
+    /// A team's toolset call. `call_id` is the worker's id for the call: a writing call seen
+    /// before returns its first result instead of running again (section 9.3).
+    pub async fn call_tool(
+        &self,
+        principal: Principal,
+        name: &str,
+        input: Value,
+        call_id: &str,
+    ) -> Result<Value> {
+        self.call_keyed(principal, Via::McpInjected, name, input, Some(call_id))
+            .await
+    }
+
+    async fn call_keyed(
+        &self,
+        principal: Principal,
+        via: Via,
+        name: &str,
+        input: Value,
+        call_id: Option<&str>,
+    ) -> Result<Value> {
         let output = self
             .registry
             .call(
@@ -419,11 +452,13 @@ impl Platform {
                     db: &self.db,
                     keys: &self.keys,
                     blobs: self.blobs.as_ref(),
+                    limits: &self.limits,
                 },
                 principal,
                 via,
                 name,
                 input,
+                call_id,
             )
             .await?;
         if self

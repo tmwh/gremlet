@@ -2,7 +2,6 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use gremlet_core::blob::BlobHash;
 use gremlet_core::id::{AgentId, AttachmentId, CommentId, IssueId, MemberId};
-use gremlet_core::principal::Principal;
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{AttachmentRow, NewAttachment};
@@ -143,9 +142,7 @@ impl Operation for AttachmentAdd {
                 return Err(Error::not_found("this issue has no such comment"));
             }
         }
-        let Principal::Member {
-            org_id, member_id, ..
-        } = *cx.principal();
+        let (org_id, member_id) = (cx.principal().org_id(), cx.principal().member_id());
         let size = i64::try_from(bytes.len()).map_err(internal)?;
         let hash = BlobHash::digest(&bytes);
         cx.blobs()?
@@ -302,7 +299,7 @@ impl Operation for AttachmentRead {
             .map_err(|_| not_found())?;
         let attachment = Attachment::from_row(row)?;
         let hash = attachment.sha256.parse::<BlobHash>().map_err(internal)?;
-        let Principal::Member { org_id, .. } = *cx.principal();
+        let org_id = cx.principal().org_id();
         let bytes = cx
             .blobs()?
             .get(org_id, hash)

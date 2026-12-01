@@ -10,7 +10,6 @@ use gremlet_core::model::{
     HoldReason, HoldScope, IssuePriority, Role, RunBlockedReason, RunOutcome, RunState, StopReason,
     TriggerKind, WaitKind, WaitResolution,
 };
-use gremlet_core::principal::Principal;
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{HoldRow, NewHold, RunRow, Tenant, WaitRow};
@@ -256,9 +255,7 @@ impl Hold {
 }
 
 fn member(cx: &Cx) -> (MemberId, Role) {
-    let Principal::Member {
-        member_id, role, ..
-    } = *cx.principal();
+    let (member_id, role) = (cx.principal().member_id(), cx.principal().role());
     (member_id, role)
 }
 

@@ -31,6 +31,18 @@ impl Tenant {
         .await
     }
 
+    pub async fn member_by_id(&mut self, member_id: Uuid) -> Result<Option<MemberRow>, Error> {
+        let org_id = self.org_id;
+        sqlx::query_as!(
+            MemberRow,
+            "SELECT id, user_id, role FROM member WHERE org_id = $1 AND id = $2",
+            org_id,
+            member_id,
+        )
+        .fetch_optional(self.conn())
+        .await
+    }
+
     pub async fn member_by_user(&mut self, user_id: Uuid) -> Result<Option<MemberRow>, Error> {
         let org_id = self.org_id;
         sqlx::query_as!(

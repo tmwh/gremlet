@@ -314,6 +314,7 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
             id: Uuid::now_v7(),
             issue_id: issue.id,
             author_member_id: Some(org.member_id),
+            author_agent_id: None,
             body: "Seed",
             delivery: "trigger",
             client_key: None,
@@ -404,6 +405,13 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         )
         .await
         .expect("tool call");
+    assert_eq!(
+        tenant
+            .claim_tool_write(run.id, "seed", team, "issue.create")
+            .await
+            .expect("tool write"),
+        gremlet_db::ToolWriteClaim::Claimed
+    );
     tenant
         .insert_permission_request(
             run.id,

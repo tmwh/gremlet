@@ -348,7 +348,7 @@ async fn us_26_a_run_waits_for_its_worker_outside_a_replaceable_pool_or_within_i
             _ => w.pool(true, 0).await,
         }
         if case == "personal" {
-            let gremlet_core::principal::Principal::Member { member_id, .. } = w.org.principal;
+            let member_id = w.org.principal.member_id();
             w.sql(
                 &format!(
                     "UPDATE worker SET owner_member_id = '{}' WHERE id = $1",

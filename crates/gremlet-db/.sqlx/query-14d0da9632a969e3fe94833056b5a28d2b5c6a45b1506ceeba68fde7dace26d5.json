@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE run SET state = 'ended', outcome = $2, outcome_detail = $3, note = $4,\n                ended_at = clock_timestamp()\n            WHERE id = $1\n            RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at\n            ",
+  "query": "\n            UPDATE run SET state = 'ended', outcome = $2, outcome_detail = $3, note = coalesce($4, note),\n                ended_at = clock_timestamp()\n            WHERE id = $1\n            RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at\n            ",
   "describe": {
     "columns": [
       {
@@ -195,5 +195,5 @@
       true
     ]
   },
-  "hash": "23fb1402d7f8ad1071a1c9f0e640f1bd82f61a2cd56250ca159a6c6d8870061c"
+  "hash": "14d0da9632a969e3fe94833056b5a28d2b5c6a45b1506ceeba68fde7dace26d5"
 }

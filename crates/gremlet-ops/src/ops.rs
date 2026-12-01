@@ -11,6 +11,7 @@ mod project;
 mod secret;
 mod structure;
 mod team;
+mod toolset;
 mod transcript;
 mod worker;
 pub(crate) mod workspace;
@@ -39,6 +40,7 @@ pub use project::{
 };
 pub use secret::{Secret, SecretDelete, SecretList, SecretSet};
 pub use team::{Team, TeamArchive, TeamCreate, TeamGet, TeamGrant, TeamList, TeamMove, TeamUpdate};
+pub use toolset::{ReportRun, WaitCancel, WaitCommand, WaitTimer};
 pub use transcript::{IssueSessionGet, TranscriptEvent, TranscriptList, TranscriptPage};
 pub use worker::{
     Worker, WorkerList, WorkerOwner, WorkerPairingConfirm, WorkerPool, WorkerPoolList,

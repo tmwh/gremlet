@@ -204,11 +204,25 @@ fn tool_list(workspace: &Workspace) -> Vec<Value> {
     let mut tools = super::commands::definitions();
     if let Some(attempt) = workspace.current() {
         tools.extend(attempt.toolset.iter().map(|name| {
-            json!({
-                "name": name,
-                "description": format!("Gremlet toolset: {name}"),
-                "inputSchema": {"type": "object", "additionalProperties": true},
-            })
+            match attempt
+                .tool_definitions
+                .iter()
+                .find(|tool| &tool.name == name)
+            {
+                Some(tool) => json!({
+                    "name": name,
+                    "description": tool.description,
+                    "inputSchema": serde_json::from_slice::<Value>(&tool.input_schema_json)
+                        .ok()
+                        .filter(Value::is_object)
+                        .unwrap_or_else(|| json!({"type": "object"})),
+                }),
+                None => json!({
+                    "name": name,
+                    "description": format!("Gremlet toolset: {name}"),
+                    "inputSchema": {"type": "object", "additionalProperties": true},
+                }),
+            }
         }));
     }
     tools

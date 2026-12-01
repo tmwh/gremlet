@@ -1,7 +1,6 @@
 use gremlet_core::Result;
 use gremlet_core::id::OrganizationId;
 use gremlet_core::model::{Role, UnofficialClientLogins};
-use gremlet_core::principal::Principal;
 use gremlet_core::timestamp::Timestamp;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -112,7 +111,7 @@ impl Operation for OrganizationSettingsUpdate {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        let Principal::Member { role, .. } = cx.principal();
+        let role = cx.principal().role();
         Ok(if matches!(role, Role::Owner | Role::Admin) {
             Decision::Allow
         } else {

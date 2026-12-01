@@ -146,7 +146,8 @@ pub struct Entry {
 }
 
 /// One model step. Text is rendered with `{{first_prompt}}`, `{{steers}}`, `{{canaries}}`
-/// (context lines containing CANARY, or NONE), `{{instructions}}`, and `{{results}}`.
+/// (context lines containing CANARY, or NONE), `{{instructions}}`, `{{results}}`, and
+/// `{{last_id}}` (the `id` of the agent's last tool result that was a JSON object with one).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case")]
 pub enum Step {

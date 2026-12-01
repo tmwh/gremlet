@@ -179,6 +179,7 @@ struct Agent {
     stream: bool,
     file: PathBuf,
     results: Vec<String>,
+    last_id: String,
     last_message: String,
     loaded: BTreeSet<PathBuf>,
 }
@@ -490,6 +491,7 @@ impl Stub {
             stream: true,
             file: self.main_file(),
             results: Vec::new(),
+            last_id: String::new(),
             last_message: String::new(),
             loaded: BTreeSet::new(),
         }
@@ -607,6 +609,7 @@ impl Stub {
         .replace("{{canaries}}", &canaries)
         .replace("{{instructions}}", &agent.instructions)
         .replace("{{results}}", &agent.results.join("; "))
+        .replace("{{last_id}}", &agent.last_id)
     }
 
     fn render_value(&self, agent: &Agent, value: &Value) -> Value {
@@ -822,7 +825,15 @@ impl Stub {
             (None, other) => Err(anyhow!("no tool {other}")),
         };
         let (status, output) = match outcome {
-            Ok(output) => ("ok", output),
+            Ok(output) => {
+                if let Some(id) = serde_json::from_str::<Value>(&output)
+                    .ok()
+                    .and_then(|value| value.get("id")?.as_str().map(str::to_string))
+                {
+                    agent.last_id = id;
+                }
+                ("ok", output)
+            }
             Err(e) => ("error", format!("{e:#}")),
         };
         self.emit(
@@ -998,6 +1009,7 @@ impl Stub {
             stream,
             file: self.subagent_file(&native_ref),
             results: Vec::new(),
+            last_id: String::new(),
             last_message: String::new(),
             loaded: BTreeSet::new(),
         };

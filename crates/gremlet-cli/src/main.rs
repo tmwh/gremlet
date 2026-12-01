@@ -97,7 +97,7 @@ enum WorkerCommand {
         /// The most attempts this worker runs at once.
         #[arg(long, env = "GREMLET_WORKER_MAX_ATTEMPTS", default_value_t = gremlet_worker::DEFAULT_MAX_ATTEMPTS)]
         max_attempts: u32,
-        /// The scripted stub harness, for tests: runs of harness `stub` use it.
+        /// The scripted stub harness, for tests: it stands in for every harness a team can run.
         #[arg(
             long,
             env = "GREMLET_WORKER_STUB_HARNESS",

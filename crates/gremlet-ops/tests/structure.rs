@@ -273,7 +273,7 @@ async fn teams_form_a_tree_and_a_move_cannot_make_a_cycle() {
         json!([{ "capability": "staffing", "scope": "" }])
     );
     assert_eq!(management["config_revision"], 1);
-    let Principal::Member { member_id, .. } = org.principal;
+    let member_id = org.principal.member_id();
     assert_eq!(
         management["reports_to_member_id"],
         json!(member_id.to_string())
@@ -639,7 +639,10 @@ async fn members_read_and_only_admins_manage_and_see_private_ones() {
         member_id,
         user_id,
         ..
-    } = org.principal;
+    } = org.principal
+    else {
+        panic!("a test organization's principal is its owner");
+    };
     let member = Principal::Member {
         org_id,
         member_id,

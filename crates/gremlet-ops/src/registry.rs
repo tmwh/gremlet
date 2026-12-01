@@ -5,8 +5,8 @@ use std::pin::Pin;
 
 use gremlet_core::model::Via;
 use gremlet_core::principal::Principal;
-use gremlet_core::{Error, Result};
-use gremlet_db::{Db, NewAuditEvent, NewChangeEvent};
+use gremlet_core::{Error, ErrorCode, Result};
+use gremlet_db::{Db, NewAuditEvent, NewChangeEvent, ToolWriteClaim};
 use schemars::{Schema, SchemaGenerator};
 use serde_json::{Map, Value};
 use time::OffsetDateTime;
@@ -16,6 +16,7 @@ use crate::blobs::BlobService;
 use crate::keys::Keyring;
 use crate::operation::{Change, Cx, Decision, Effect, HttpMethod, Operation, OperationDef};
 use crate::platform::internal;
+use crate::toolset::{self, WriteLimits};
 
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -112,6 +113,7 @@ pub(crate) struct Services<'a> {
     pub db: &'a Db,
     pub keys: &'a Keyring,
     pub blobs: Option<&'a BlobService>,
+    pub limits: &'a WriteLimits,
 }
 
 /// The only way to run an operation. A call validates its input, opens a
@@ -188,6 +190,10 @@ impl Registry {
             .with::<crate::ops::HoldRelease>()
             .with::<crate::ops::HoldList>()
             .with::<crate::ops::WaitList>()
+            .with::<crate::ops::WaitTimer>()
+            .with::<crate::ops::WaitCommand>()
+            .with::<crate::ops::WaitCancel>()
+            .with::<crate::ops::ReportRun>()
             .with::<crate::ops::OrganizationSettingsUpdate>()
             .with::<crate::ops::AccountCreate>()
             .with::<crate::ops::AccountList>()
@@ -249,14 +255,46 @@ impl Registry {
         via: Via,
         name: &str,
         input: Value,
+        call_id: Option<&str>,
     ) -> Result<Value> {
         let entry = self.entry(name)?;
         let def = entry.def();
-        let tenant = services
+        let mut tenant = services
             .db
             .begin_tenant(principal.org_id().uuid())
             .await
             .map_err(internal)?;
+        let mut claimed = None;
+        if let Some(caller) = principal.team() {
+            if let Err(error) = toolset::admit(&mut tenant, caller, &def).await {
+                return refuse(tenant, &principal, via, &def, error).await;
+            }
+            if def.effect == Effect::Write {
+                let call_id = call_id
+                    .ok_or_else(|| Error::internal("a team's writing call carries its call id"))?;
+                let run = caller.run_id.uuid();
+                if let Some(output) = first_result(&mut tenant, run, call_id, &def).await? {
+                    tenant.commit().await.map_err(internal)?;
+                    return Ok(output);
+                }
+                if let Err(error) =
+                    toolset::within_limits(&mut tenant, caller, &def, services.limits).await
+                {
+                    return refuse(tenant, &principal, via, &def, error).await;
+                }
+                match tenant
+                    .claim_tool_write(run, call_id, caller.team_id.uuid(), def.name)
+                    .await
+                    .map_err(internal)?
+                {
+                    ToolWriteClaim::Claimed => claimed = Some((run, call_id)),
+                    ToolWriteClaim::Done { operation, output } => {
+                        tenant.commit().await.map_err(internal)?;
+                        return replayed(&def, &operation, output);
+                    }
+                }
+            }
+        }
         let mut cx = Cx {
             principal,
             tenant,
@@ -305,11 +343,18 @@ impl Registry {
                                 .await
                                 .map_err(internal)?;
                         }
-                        let summary = format!("{} {}", def.name, first.label);
+                        let summary =
+                            attributed(&principal, format!("{} {}", def.name, first.label));
                         let event =
                             audit_event(&principal, via, &def, Some(first), "allowed", &summary);
                         tenant.append_audit_event(&event).await.map_err(internal)?;
                     }
+                }
+                if let Some((run, call_id)) = claimed {
+                    tenant
+                        .finish_tool_write(run, call_id, &output)
+                        .await
+                        .map_err(internal)?;
                 }
                 Ok(output)
             }
@@ -326,6 +371,55 @@ impl Registry {
     }
 }
 
+/// The result a team's writing call returned the first time, when this call id was seen before.
+async fn first_result(
+    tenant: &mut gremlet_db::Tenant,
+    run: Uuid,
+    call_id: &str,
+    def: &OperationDef,
+) -> Result<Option<Value>> {
+    match tenant.tool_write(run, call_id).await.map_err(internal)? {
+        None => Ok(None),
+        Some((operation, output)) => replayed(def, &operation, output).map(Some),
+    }
+}
+
+/// An audit summary that names the agent of a team's call (section 9.3).
+fn attributed(principal: &Principal, summary: String) -> String {
+    match principal.team() {
+        Some(caller) => format!("{summary} (by {} of the team)", caller.agent),
+        None => summary,
+    }
+}
+
+fn replayed(def: &OperationDef, operation: &str, output: Option<Value>) -> Result<Value> {
+    if operation != def.name {
+        return Err(Error::conflict(
+            "this call id was used for another tool; call the tool again",
+        ));
+    }
+    output.ok_or_else(|| Error::internal("a finished writing call has no result"))
+}
+
+/// Refuses a team's call before the operation runs: the refusal is audited, and the error says
+/// what the agent can do.
+async fn refuse(
+    mut tenant: gremlet_db::Tenant,
+    principal: &Principal,
+    via: Via,
+    def: &OperationDef,
+    error: Error,
+) -> Result<Value> {
+    if !matches!(error.code, ErrorCode::Forbidden | ErrorCode::RateLimited) {
+        return Err(error);
+    }
+    let summary = attributed(principal, error.message.clone());
+    let event = audit_event(principal, via, def, None, "denied", &summary);
+    tenant.append_audit_event(&event).await.map_err(internal)?;
+    tenant.commit().await.map_err(internal)?;
+    Err(error)
+}
+
 fn audit_event<'a>(
     principal: &Principal,
     via: Via,
@@ -334,15 +428,16 @@ fn audit_event<'a>(
     decision: &'a str,
     summary: &'a str,
 ) -> NewAuditEvent<'a> {
-    let (principal_type, principal_id) = match principal {
-        Principal::Member { member_id, .. } => ("member", member_id.uuid()),
+    let (principal_type, principal_id, on_behalf_of_member_id) = match principal {
+        Principal::Member { member_id, .. } => ("member", member_id.uuid(), None),
+        Principal::Team(caller) => ("team", caller.team_id.uuid(), Some(caller.member_id.uuid())),
     };
     NewAuditEvent {
         id: Uuid::now_v7(),
         occurred_at: OffsetDateTime::now_utc(),
         principal_type,
         principal_id,
-        on_behalf_of_member_id: None,
+        on_behalf_of_member_id,
         via: via.as_str(),
         operation: def.name,
         resource_type: resource.map(|change| change.entity_type),

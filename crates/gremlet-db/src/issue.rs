@@ -117,6 +117,8 @@ pub struct NewComment<'a> {
     pub id: Uuid,
     pub issue_id: Uuid,
     pub author_member_id: Option<Uuid>,
+    /// The agent who wrote it, for a team's comment. Exactly one author is set.
+    pub author_agent_id: Option<Uuid>,
     pub body: &'a str,
     pub delivery: &'a str,
     pub client_key: Option<&'a str>,
@@ -541,13 +543,15 @@ impl Tenant {
         let org_id = self.org_id;
         sqlx::query!(
             r#"
-            INSERT INTO comment (id, org_id, issue_id, author_member_id, body, delivery, client_key)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            INSERT INTO comment (id, org_id, issue_id, author_member_id, author_agent_id, body,
+                delivery, client_key)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             "#,
             new.id,
             org_id,
             new.issue_id,
             new.author_member_id,
+            new.author_agent_id,
             new.body,
             new.delivery,
             new.client_key,
