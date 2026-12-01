@@ -1125,6 +1125,41 @@ button.rule:hover { background: var(--muted); }
   .dl.x .n.o { display: block; }
 }
 
+/* ---- deliverables: the card with its review, and a document rendered ---- */
+.dlv { margin-left: 40px; border-radius: calc(var(--radius) * 1.25); box-shadow: inset 0 0 0 1px var(--border); background: var(--card); display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; min-width: 0; }
+.dlv-h { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; }
+.dlv-h .ico { width: 32px; height: 32px; border-radius: calc(var(--radius) * 0.875); background: var(--muted); display: grid; place-items: center; color: var(--muted-foreground); }
+.dlv-ref { font-size: 12.5px; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.dlv-f { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.dlv textarea.input { width: 100%; height: auto; min-height: 72px; padding: 8px 10px; resize: vertical; font: 400 14px/1.5 var(--font-prose); }
+.doc-wrap { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 16px 40px; }
+.doc-page { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.doc-page > .dlv { margin-left: 0; }
+.doc-page .prose h2 { font-size: 20px; font-weight: 600; margin: 4px 0 8px; }
+.doc-page .prose h3 { font-size: 16px; font-weight: 600; margin: 14px 0 6px; }
+.doc-page .prose .doc-img { margin: 12px 0; }
+.doc-page ins { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; background: color-mix(in oklab, var(--diff-add) 15%, transparent); }
+.doc-page del { text-decoration: line-through; background: color-mix(in oklab, var(--diff-del) 15%, transparent); }
+.blk-add { border-left: 3px solid var(--diff-add); padding-left: 10px; }
+.blk-del { border-left: 3px solid var(--diff-del); padding-left: 10px; text-decoration: line-through; }
+.doc-img { border: 1px dashed var(--border); border-radius: var(--radius); padding: 14px; font-size: 12.5px; color: var(--muted-foreground); display: flex; gap: 8px; align-items: center; justify-content: center; }
+.doc-plain { font: 400 14px/1.6 var(--font-prose); white-space: pre-wrap; overflow-wrap: anywhere; }
+.doc-bar { display: none; }
+@media (max-width: 760px) {
+  .dlv { margin-left: 0; }
+  .dlv-h { grid-template-columns: 32px minmax(0, 1fr); }
+  .dlv-h > .status { grid-column: 2; justify-self: start; }
+  .dlv textarea.input { font-size: 16px; }
+  .dlv-f > .grow { flex: 1 1 100%; min-width: 0; }
+  .dlv-f > span.grow:empty { height: 0; margin-top: -8px; }
+  .dlv-f > .btn { flex: 1 1 auto; }
+  .doc-strip .seg { display: flex; width: 100%; }
+  .doc-strip .seg button { flex: 1; justify-content: center; padding-left: 4px; padding-right: 4px; }
+  .doc-wrap { padding: 16px 12px 32px; }
+  .doc-bar { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); flex: none; }
+  .doc-bar .btn { flex: 1; }
+}
+
 </style>
 </head>
 <body>
@@ -1839,11 +1874,12 @@ function issueStream() {
   h += '<div class="work">' + workSum("run1", "Worked for 6m 02s · 31 steps", ["Fizz", "Snag"]) +
     (state.open.run1 ? step("book", "read", "docs/architecture.md", "0.3s") + step("bolt", "Fizz", "Developer · 22 steps", "4m 48s") + CompactStep() + step("bolt", "Snag", "QA · 6 steps", "58s") + step("pr", "deliverable_submit", "gremlet#31", "1.1s") + step("clock", "wait", "CI on gremlet#31", "") : "") + RunChanges(1) + "</div>";
   h += agentMsg("Rivet", "Core team lead", "Mon 17:26", "<p>Pairing works end to end: the worker asks for a code, a member confirms it, and the worker receives its identity. Draft pull request is up. Expiry and single use are not in yet. I am waiting on CI.</p>");
-  h += prCard();
+  h += DeliverableCard("pr");
   h += runDiv(2, "a CI result", "Mon 17:41", "2m 10s · 31k tokens", status("done", "Finished"));
   h += '<div class="work">' + workSum("run2", "Worked for 2m 10s · 9 steps") +
     (state.open.run2 ? step("terminal", "bash", "cargo clippy -p gremlet-server", "41s") + editStep("edit", "crates/gremlet-server/src/pairing.rs", stepCount("r2"), "0.8s") + StepDiff("r2") + step("branch", "bash", "git push", "3.2s") : "") + RunChanges(2) + "</div>";
   h += agentMsg("Rivet", "Core team lead", "Mon 17:43", "<p>CI failed on clippy: a needless borrow in <code>pairing.rs</code>. Fixed and pushed. All five checks pass now.</p>");
+  h += DeliverableCard(DLV[state.q.kind] && state.q.kind !== "pr" ? state.q.kind : "doc");
   h += personMsg("mira", "14:01", "<p>Codes should expire after 10 minutes and be single use. And show the key fingerprint on the confirm screen, so I can check I am pairing the machine in front of me.</p>");
   var live = state.run === "live" || state.run === "worker-offline" || state.run === "reseeded";
   h += runDiv(3, "your comment", "14:02", live ? "" : typeof runUsage === "function" && runUsage() ? "4m 31s · usage unknown" : "4m 31s · 44k tokens", state.run === "stopped" ? status("paused", "Stopped by you") : state.run === "needs" ? status("needs", "Needs you") : rs3() ? status(rs3().st, rs3().label) : "", live);
@@ -1998,10 +2034,10 @@ function PaneOverview() {
     '<dt>Parent</dt><dd><a class="prop-btn" href="' + href("issue/GRM-120") + '"><span class="mono muted">GRM-120</span><span class="trunc">Pair laptops and a server</span></a></dd>' +
     '<dt>Responsible</dt><dd><button class="prop-btn" title="Usage on this issue is counted against this person">' + personAv("mira", 18) + '<span class="trunc">Mira Kovač</span></button></dd>' +
     "</dl></div>" +
-    '<div class="sec"><div class="sec-h">Deliverables<span class="count">1</span></div>' +
-    '<div class="lrow" style="grid-template-columns:auto minmax(0,1fr) auto">' + icon("pr") + '<span class="col"><span class="trunc" style="font-weight:500">Pair workers by short-lived code</span><span class="t2 trunc"><span class="mono">gremlet#31</span> · Draft · <span style="color:var(--diff-add)">+412</span> <span style="color:var(--diff-del)">−38</span></span></span>' + icon("external", "sm") + "</div>" +
+    '<div class="sec"><div class="sec-h">Deliverables<span class="count">2</span></div>' +
+    '<div class="lrow" style="grid-template-columns:auto minmax(0,1fr) auto">' + icon("pr") + '<span class="col"><span class="trunc" style="font-weight:500">Pair workers by short-lived code</span><span class="t2 trunc"><span class="mono">gremlet#31</span> · Open · ' + dlvWord("pr") + ' · <span style="color:var(--diff-add)">+412</span> <span style="color:var(--diff-del)">−38</span></span></span>' + icon("external", "sm") + "</div>" +
     '<div class="checks" style="margin-top:6px">' + checks.map(function (c) { return '<div class="check">' + statusIcon("done") + '<span class="trunc">' + c[0] + '</span><span class="res num">' + c[1] + "</span></div>"; }).join("") + "</div>" +
-    '<p class="faint" style="font-size:12px;margin-top:6px">Passed at <span class="mono">9c41e7a</span>. New commits from this run will run them again.</p></div>' +
+    '<p class="faint" style="font-size:12px;margin-top:6px">Passed at <span class="mono">9c41e7a</span>. New commits from this run will run them again.</p>' + DlvPaneRow() + "</div>" +
     '<div class="sec"><div class="sec-h">Runs<span class="count">3</span></div>' +
     '<a class="lrow" href="#run-3"' + act("scroll-run", "3") + ">" + statusIcon(state.run === "live" ? "working" : state.run === "needs" ? "needs" : "paused") + '<span class="col"><span>Run 3 <span class="muted">· your comment</span></span></span><span class="t2 num">' + (state.run === "live" ? "4m 12s · 41k" : typeof runUsage === "function" && runUsage() ? "4m 31s · " + runUsage() : "4m 31s · 44k") + "</span></a>" +
     '<a class="lrow" href="#run-2"' + act("scroll-run", "2") + ">" + statusIcon("done") + '<span class="col"><span>Run 2 <span class="muted">· CI result</span></span></span><span class="t2 num">2m 10s · 31k</span></a>' +
@@ -2020,6 +2056,7 @@ Screens.issue = {
     var i = issueByKey(args[0]) || DATA.issues[0];
     if (typeof IssueOther === "function" && i.key !== "GRM-142") return IssueOther(i);
     if (args[1] === "changes") return IssueChanges(i);
+    if (args[1] === "doc") return IssueDocument(i);
     var paneTabs = [["overview", "Overview"], ["session", "Session"], ["changes", "Changes"], ["terminal", "Terminal"], ["context", "Context"]];
     var panes = { overview: PaneOverview, session: typeof PaneSession === "function" ? PaneSession : PaneOverview, changes: typeof PaneChanges === "function" ? PaneChanges : PaneOverview, context: typeof PaneContext === "function" ? PaneContext : PaneOverview, terminal: typeof PaneTerminal === "function" ? PaneTerminal : PaneOverview };
     var st = state.run === "needs" && !state.answered.n1 ? status("needs", "Needs you") : state.run === "stopped" ? status("paused", "Stopped") : rs3() && rs3().head ? status(rs3().head[0], rs3().head[1]) : status("working", "In progress");
@@ -2713,7 +2750,7 @@ function TeamSettings(id) {
     '<div class="block"><div class="block-h"><h3>Project</h3></div><div class="setrow"><span class="row">' + icon(pr.repo ? "branch" : "folder") + '<b style="font-weight:600">' + esc(pr.name) + '</b><span class="muted">· ' + (pr.repo ? esc(pr.repo) : "no repository") + '</span></span><a class="btn btn-outline btn-sm" href="' + href("project/" + pr.key) + '">Open project</a><span class="d">A team belongs to one project and takes only that project\'s issues. ' + (pr.repo ? "Its workspaces are checkouts of the project\'s repository." : "Its workspaces hold the project\'s Drive.") + " To have the same team in another project, hire it there from its template.</span></div></div>" + AccessBlock(id) +
     '<div class="block"><div class="block-h"><h3>Where it runs</h3></div><div class="setrow"><span><b style="font-weight:600">' + esc(t.worker) + '</b> <span class="muted">· ' + w.kind + " · " + w.isolation + '</span></span><button class="btn btn-outline btn-sm"' + act("dialog", "move") + ' data-arg2="' + id + '">Move to another worker</button><span class="d">Sessions and workspaces follow the team. A login does not: the team runs on the login of the worker it moves to, or on the organization\'s key.</span></div>' +
     '<div class="setrow"><span>Runs with</span><span class="muted">' + esc(t.account.worker) + "'s " + esc(t.account.label) + '</span><span class="d">The login of the worker it runs on. On a worker that is not signed in to ' + esc(t.harness) + ", the organization's key for it. Its limit: " + t.account.used + "% of the " + t.account.window + ", resets " + t.account.resets + " (seen " + t.account.seen + ").</span></div>" +
-    '<div class="setrow"><span>Harness</span><span class="muted">' + esc(t.harness) + " " + t.harnessVersion + '</span><span class="d">Every agent of the team runs on it. Rules and memory do not depend on the harness; sessions do.</span></div></div>' +
+    '<div class="setrow"><span>Harness</span><span class="muted">' + esc(t.harness) + " " + t.harnessVersion + '</span><span class="d">Every agent of the team runs on it. Rules and memory do not depend on the harness; sessions do.</span></div>' + CompactRow(id) + "</div>" +
     '<div class="block"><div class="block-h"><h3>Who pays and who it answers to</h3></div><div class="setrow"><span>Responsible member</span><span class="row">' + personAv(t.responsible, 20) + esc(person(t.responsible).name) + '</span><span class="d">Usage is counted against this person unless an issue has another responsible member.</span></div><div class="setrow"><span>Reports to <b style="font-weight:600">' + esc(t.reportsTo) + '</b></span>' + (isMember() ? "<span></span>" : '<button class="btn btn-outline btn-sm"' + act("dialog", "reports-to") + ' data-arg2="' + id + '">Change</button>') + '<span class="d">Work comes down from there as issues, and what blocks this team goes back up. <a class="link" href="' + href("project/" + pr.key) + '">See it in ' + esc(pr.name) + '’s tree</a></span></div></div>' +
     '<div class="block"><div class="block-h"><h3 class="grow">Budget</h3><button class="btn btn-outline btn-sm"' + act("dialog", "raise") + '>Change</button></div><div class="block-b col" style="gap:6px"><span class="row"><b class="num" style="font-size:16px">' + b.used + " of " + b.limit + " " + b.unit + '</b><span class="muted">of run time this week</span></span><span class="meter' + (b.used / b.limit >= 0.8 ? " warn" : "") + '"><i style="width:' + Math.round((b.used / b.limit) * 100) + '%"></i></span><span class="faint" style="font-size:12px">You are told at 50% and 80%. At 100% the team is paused until someone raises the limit. A team cannot raise its own budget.</span></div></div>' +
     '<div class="block"><div class="block-h"><h3>What it may do without asking</h3></div><div class="setrow"><span>Inside its workspace</span><span class="chip">Free</span><span class="d">Files, commands, commits, branches, drafts.</span></div><div class="setrow"><span>Merge, publish, send, deploy, delete</span><span class="chip">Asks first</span><span class="d">Anything that leaves the workspace or cannot be undone.</span></div><div class="setrow"><span>Hire teams, change budgets or rules</span><span class="chip">Asks first</span><span class="d">' + (id === "mgmt" ? "Management holds the management tools." : "This team does not hold the management tools.") + "</span></div></div>" +
@@ -3659,7 +3696,7 @@ var NO_DIFF = {
 function FileDiff(f, n, scope) {
   var shut = !!state.open["shut-" + scope + n], st = fileState(f);
   var body = shut ? "" : st !== "stored" ? '<p class="dv-note">' + NO_DIFF[st] + "</p>" : '<div class="dv-b"><div class="dv-in">' + diffLines(f.hunks, true) + "</div></div>";
-  return '<section class="dv" id="f-' + scope + n + '" aria-label="' + esc(f.path) + '"><div class="dv-h"><button class="btn btn-ghost btn-icon btn-sm" aria-expanded="' + !shut + '" title="' + (shut ? "Show" : "Hide") + ' this file"' + act("toggle", "shut-" + scope + n) + ">" + icon(shut ? "right" : "down", "sm") + '<span class="sr">' + (shut ? "Show " : "Hide ") + esc(f.path) + "</span></button>" + pathHtml(f.path) + '<span class="chip line">' + KIND[f.kind] + '</span><span class="grow"></span><span class="num" style="font-size:12px;white-space:nowrap">' + (f.bin ? '<span class="faint">binary</span>' : counts(f.add, f.del)) + "</span></div>" +
+  return '<section class="dv" id="f-' + scope + n + '" aria-label="' + esc(f.path) + '"><div class="dv-h"><button class="btn btn-ghost btn-icon btn-sm" aria-expanded="' + !shut + '" title="' + (shut ? "Show" : "Hide") + ' this file"' + act("toggle", "shut-" + scope + n) + ">" + icon(shut ? "right" : "down", "sm") + '<span class="sr">' + (shut ? "Show " : "Hide ") + esc(f.path) + "</span></button>" + pathHtml(f.path) + '<span class="chip line">' + KIND[f.kind] + "</span>" + docChip(f) + '<span class="grow"></span><span class="num" style="font-size:12px;white-space:nowrap">' + (f.bin ? '<span class="faint">binary</span>' : counts(f.add, f.del)) + "</span></div>" +
     (f.old && !shut ? '<p class="dv-note" style="border-bottom:1px solid var(--border)">Was <span class="mono">' + esc(f.old) + "</span></p>" : "") + body + "</section>";
 }
 
@@ -3726,7 +3763,7 @@ function reportLine() {
 function ChgStrip(inFile) {
   var rep = chgReport();
   return '<div class="chg-strip' + (inFile ? " in-file" : "") + '">' + chgRepos().map(function (r) { return '<div class="chg-repo">' + icon("branch", "sm") + '<b style="font-weight:600">' + r.repo + '</b><span class="mono">' + r.branch + "</span>" + pushChip(r) + "</div>"; }).join("") +
-    '<div class="chg-rep">' + (chgReports().length > 1 ? '<button class="chip" aria-haspopup="menu" aria-label="Which report: run ' + rep[0] + '"' + act("chg-report") + ">Run " + rep[0] + icon("down", "sm") + "</button>" : "") + '<span class="muted">' + reportLine() + "</span></div></div>";
+    PrLines() + '<div class="chg-rep">' + (chgReports().length > 1 ? '<button class="chip" aria-haspopup="menu" aria-label="Which report: run ' + rep[0] + '"' + act("chg-report") + ">Run " + rep[0] + icon("down", "sm") + "</button>" : "") + '<span class="muted">' + reportLine() + "</span></div></div>";
 }
 function chgEmpty() {
   var v = chgState(), rep = chgReport();
@@ -3781,7 +3818,7 @@ function PaneChanges() {
   if (!un.length && !co.length) return '<div class="sec">' + chgEmpty() + "</div>";
   var nc = repos.reduce(function (a, r) { return a + r.commits.length; }, 0);
   var list = function (files, scope, max) { return fileRows(files.slice(0, max), scope, 0) + (files.length > max ? '<a class="frow" href="' + chref({ scope: scope }) + '"><span></span><span class="muted">' + (files.length - max) + " more files</span><span></span></a>" : ""); };
-  return '<div class="sec"><div class="col" style="gap:6px;font-size:12.5px">' + repos.map(function (r) { return '<span class="row" style="gap:6px;flex-wrap:wrap">' + icon("branch", "sm") + '<span class="mono" style="font-size:12px;overflow-wrap:anywhere;min-width:0">' + r.branch + "</span>" + pushChip(r) + "</span>"; }).join("") + '<span class="muted">' + reportLine() + '</span><a class="btn btn-outline btn-sm" style="align-self:flex-start" href="' + chref() + '">Open changes</a></div></div>' +
+  return '<div class="sec"><div class="col" style="gap:6px;font-size:12.5px">' + repos.map(function (r) { return '<span class="row" style="gap:6px;flex-wrap:wrap">' + icon("branch", "sm") + '<span class="mono" style="font-size:12px;overflow-wrap:anywhere;min-width:0">' + r.branch + "</span>" + pushChip(r) + "</span>"; }).join("") + PrLines() + '<span class="muted">' + reportLine() + '</span><a class="btn btn-outline btn-sm" style="align-self:flex-start" href="' + chref() + '">Open changes</a></div></div>' +
     (un.length ? '<div class="sec"><div class="sec-h">Not committed<span class="count">' + un.length + (un.length === 1 ? " file" : " files") + '</span><span class="grow"></span><span class="num" style="font-weight:400">' + counts(su[0], su[1]) + "</span></div>" + list(un, "uncommitted", 6) + "</div>" : "") +
     (co.length ? '<div class="sec"><div class="sec-h">Committed<span class="count">' + co.length + " files · " + nc + (nc === 1 ? " commit" : " commits") + '</span><span class="grow"></span><span class="num" style="font-weight:400">' + counts(sc[0], sc[1]) + "</span></div>" + list(co, "committed", 4) + "</div>" : "");
 }
@@ -4208,6 +4245,174 @@ Dialogs["keep-team"] = function (arg) {
     limRow("x", "This is not undone. A standing team that is no longer wanted is archived.") +
     '</div></div><div class="dlg-f"><button class="btn btn-ghost" autofocus' + act("close-dialog", "force") + '>Cancel</button><span class="grow"></span><button class="btn btn-primary"' + (over ? " disabled" : act("save-done", t.name + " is a standing team now")) + ">Keep " + esc(t.name) + "</button></div></div>";
 };
+
+// Deliverables as the platform has them: a card per deliverable with its review, the review itself,
+// a document rendered with what changed, the pull request in the Changes strip, and the team's compaction row.
+var DLV_STATE = { submitted: ["review", "Waiting for review"], approved: ["done", "Approved"], changes: ["waiting", "Changes requested"], withdrawn: ["canceled", "Withdrawn"] };
+var DLV = {
+  pr: { kind: "pull_request", icon: "pr", title: "Pair workers by short-lived code", by: "Rivet of Core team submitted it at the end of run 1 · Mon 17:26" },
+  doc: { kind: "document", icon: "file", title: "Pairing by code, in the architecture document", by: "Rivet of Core team submitted it at the end of run 2 · Mon 17:43", note: "Section 4.2 now says how long a code lasts and that it works once." },
+  branch: { kind: "branch", icon: "branch", title: "Pairing by code", by: "Rivet of Core team submitted it at the end of run 2 · Mon 17:43" },
+  link: { kind: "link", icon: "external", title: "Pairing flow, as a board", by: "Rivet of Core team submitted it at the end of run 2 · Mon 17:43" },
+};
+// The query's variants apply to one card: the document's unless dv=pr.
+function dlvMine(id) { return id === "pr" ? state.q.dv === "pr" : state.q.dv !== "pr"; }
+function dlvStateOf(id) {
+  if (state.dlvDone && state.dlvDone[id]) return state.dlvDone[id];
+  if (!dlvMine(id)) return "submitted";
+  if (state.q.rev === "moved") return "approved";
+  return { approved: "approved", changes: "changes", withdrawn: "withdrawn" }[state.q.dlv] || "submitted";
+}
+function dlvWord(id) { return DLV_STATE[dlvStateOf(id)][1]; }
+function dlvContent(id) { var d = DLV[id]; return dlvMine(id) && (d.kind === "document" || d.kind === "branch") ? state.q.dc || "" : ""; }
+function dlvRevMode(id) { return state.dlvRev ? (state.dlvRev.id === id ? state.dlvRev.mode : "") : dlvMine(id) && !(state.dlvDone && state.dlvDone[id]) ? state.q.rev || "" : ""; }
+function outLink(what) { return '<button class="link mono"' + act("toast", "Opens " + what + " on GitHub") + ">" + what + "</button>"; }
+function dlvRef(id) {
+  var d = DLV[id], sha = '<span class="mono">9c41e7a</span>', c = dlvContent(id);
+  if (d.kind === "pull_request") return outLink("gremlet#31") + " · Open · at " + sha + " · " + counts(412, 38) + " · 5 of 5 checks passed";
+  if (d.kind === "branch") return 'Branch <span class="mono">grm-142-pairing-code</span> in gremlet/gremlet' + (c === "pending" ? "" : " · at " + sha);
+  if (d.kind === "document") return '<span class="mono">docs/architecture.md</span> in gremlet/gremlet' + (c === "pending" ? "" : " · at " + sha);
+  return '<span class="mono">boards.example.com/pairing-flow</span>';
+}
+function dlvOpens(id) {
+  var d = DLV[id], c = dlvContent(id), b = function (label, to) { return '<a class="btn btn-outline btn-sm" href="' + to + '">' + label + "</a>"; };
+  if (d.kind === "link") return '<button class="btn btn-outline btn-sm"' + act("toast", "Opens the link in a new tab") + ">Open the link" + icon("external", "sm") + "</button>";
+  if (d.kind === "document") return c === "pending" || c === "binary" ? "" : c === "large" ? b("Changes", chref({ scope: "committed" })) : b("Read", href("issue/GRM-142/doc"));
+  return c === "pending" || c === "notpushed" ? "" : b("Changes", chref({ scope: "committed" }));
+}
+var DLV_CONTENT = {
+  pending: function (d) { return ["clock", "", d.kind === "branch" ? "The commit is recorded when this run ends." : "The text arrives when this run ends."]; },
+  notpushed: function () { return ["alert", " warn", "<b>Not pushed.</b> The branch was not on the remote when the run ended, so there is nothing to fetch."]; },
+  large: function () { return ["file", "", "Larger than 256 KB, so it is not shown here. Its diff is in Changes."]; },
+  binary: function () { return ["file", "", "Not a text file, so it is not shown here."]; },
+};
+// What the card says once someone has reviewed it, or it was withdrawn.
+function dlvOutcome(id) {
+  var d = DLV[id], st = dlvStateOf(id), moved = dlvMine(id) && state.q.rev === "moved", mine = state.dlvDone && state.dlvDone[id];
+  var say = function (ic, html) { return '<div class="callout">' + icon(ic) + "<span>" + html + "</span></div>"; };
+  if (st === "approved") return (moved ? '<div class="callout warn">' + icon("alert") + "<span><b>Tomás Herrera approved this a moment ago.</b> Your review was not sent.</span></div>" : "") +
+    say("check", "<b>" + (moved ? "Tomás Herrera" : "Mira Kovač") + " approved it at " + (moved ? "14:19" : "14:20") + ".</b>" + (moved || mine ? "" : " “Clear. This is what I wanted section 4.2 to say.”") + (d.kind === "pull_request" ? " Approving merged nothing. Merging is Core team’s step, and it asks first." : ""));
+  if (st === "changes") return say("edit", "<b>Mira Kovač asked for changes at 14:20:</b> “Say what the worker shows when its code was already used.” Core team was woken with this comment.");
+  if (st === "withdrawn") return say("history", "<b>Core team withdrew it at 14:31.</b> Nothing waits on it.");
+  return "";
+}
+function dlvButtons(id, cls) {
+  var off = dlvContent(id) === "pending" ? " disabled" : "";
+  return '<button class="btn btn-outline' + (cls || "") + '"' + (off || act("dlv-rev", id + "|changes")) + '>Request changes</button><button class="btn btn-primary' + (cls || "") + '"' + (off || act("dlv-rev", id + "|approve")) + ">Approve</button>";
+}
+// The review, once a button was pressed: a comment that is optional when approving and required when asking for changes.
+function dlvForm(id) {
+  var m = dlvRevMode(id);
+  if (m !== "approve" && m !== "changes" && m !== "typed" && m !== "sending") return "";
+  var ask = m !== "approve", busy = m === "sending", has = m === "typed" || busy;
+  return '<div class="col" style="gap:8px"><label class="sr" for="rv-' + id + '">' + (ask ? "What should change?" : "Comment") + '</label><textarea id="rv-' + id + '" class="input" rows="3"' + (busy ? " disabled" : "") + ' placeholder="' + (ask ? "What should change?" : "Add a comment (optional)") + '">' + (has ? "Say what the worker shows when its code was already used." : "") + "</textarea>" +
+    '<div class="dlv-f"><span class="muted grow" style="font-size:12.5px;min-width:160px">' + (ask ? "Core team is woken with what you write. It is posted as your comment on this issue." : "Approving merges nothing. A comment is posted on this issue.") + '</span><button class="btn btn-ghost"' + (busy ? " disabled" : act("dlv-rev", id)) + '>Cancel</button><button class="btn btn-primary"' + (busy || (ask && !has) ? " disabled" : act("dlv-send", id + "|" + (ask ? "changes" : "approved"))) + ">" + (busy ? "Sending…" : ask ? "Send" : "Approve") + "</button></div></div>";
+}
+function DeliverableCard(id) {
+  var d = DLV[id], st = dlvStateOf(id), s = DLV_STATE[st], c = dlvContent(id), person = dlvMine(id) && state.q.dlv === "person";
+  var cn = c && DLV_CONTENT[c] ? DLV_CONTENT[c](d) : null, form = st === "submitted" ? dlvForm(id) : "";
+  return '<div class="dlv" id="dlv-' + id + '"><div class="dlv-h"><span class="ico">' + icon(d.icon) + '</span><div class="col"><span style="font-weight:600">' + esc(d.title) + '</span><span class="dlv-ref">' + dlvRef(id) + "</span></div>" + status(s[0], s[1]) + "</div>" +
+    (d.note ? '<p class="muted" style="font-size:13px">' + esc(d.note) + "</p>" : "") +
+    (cn ? '<div class="callout' + cn[1] + '">' + icon(cn[0]) + "<span>" + cn[2] + "</span></div>" : "") +
+    '<p class="faint" style="font-size:12px">' + (person ? "Mira Kovač added it at 14:05. Nothing waits on it." : d.by) + "</p>" +
+    dlvOutcome(id) + form +
+    (form ? "" : '<div class="dlv-f">' + dlvOpens(id) + '<span class="grow"></span>' + (st === "submitted" ? (person ? '<button class="btn btn-ghost btn-sm"' + act("toast", "Withdrawn") + ">Withdraw</button>" : "") + dlvButtons(id, " btn-sm") : "") + "</div>") +
+    (st === "submitted" && c === "pending" ? '<p class="faint" style="font-size:12px">You can review it when the run ends and the ' + (d.kind === "branch" ? "commit" : "text") + " is here.</p>" : "") + "</div>";
+}
+Actions["dlv-rev"] = function (arg) { var p = arg.split("|"); state.dlvRev = { id: p[0], mode: p[1] || "none" }; };
+Actions["dlv-send"] = function (arg) {
+  var p = arg.split("|"); state.dlvDone = state.dlvDone || {}; state.dlvDone[p[0]] = p[1]; state.dlvRev = null;
+  toast(p[1] === "approved" ? "Approved. Core team was told." : "Sent. Core team was woken with your comment.");
+};
+// Send is off until something is typed.
+document.addEventListener("input", function (ev) {
+  var el = ev.target, r = state.dlvRev;
+  if (!/^rv-/.test(el.id || "") || !r || (r.mode !== "changes" && r.mode !== "typed")) return;
+  var has = !!el.value.trim(), send = el.parentNode.querySelector(".btn-primary");
+  if (send) send.disabled = !has;
+});
+// The Overview pane lists every deliverable; the document is the second row.
+function DlvPaneRow() {
+  return '<a class="lrow" style="grid-template-columns:auto minmax(0,1fr) auto;margin-top:8px" href="' + href("issue/GRM-142/doc") + '">' + icon("file") + '<span class="col"><span class="trunc" style="font-weight:500">' + esc(DLV.doc.title) + '</span><span class="t2 trunc"><span class="mono">docs/architecture.md</span> · ' + dlvWord("doc") + "</span></span>" + icon("right", "sm") + "</a>";
+}
+
+// ---- the pull request in the Changes strip: number, state, head and the link, from the issue's deliverables ----
+function PrLines() {
+  var v = state.q.pr || "", cs = chgState();
+  if (v === "none" || cs === "readonly" || cs === "norepo") return "";
+  var s = DLV_STATE[dlvStateOf("pr")], mono = function (x) { return '<span class="mono">' + x + "</span>"; };
+  var word = v === "merged" ? "Merged" : v === "closed" ? "Closed" : "Open";
+  var note = v === "merged" ? "The change is in the base branch." : v === "closed" ? "Closed without merging." :
+    v === "behind" ? "This report is at " + mono("4d2e1f0") + ": the newer commits are not pushed." :
+    v === "ahead" ? "The pull request has newer commits than this report, which is at " + mono("a81f3c2") + "." : "";
+  var line = function (num, w, sha, n, chip) { return '<div class="chg-repo">' + icon("pr", "sm") + outLink(num) + '<b style="font-weight:600">' + w + '</b><span class="muted" style="min-width:0">at ' + mono(sha) + (n ? ". " + n : "") + "</span>" + chip + "</div>"; };
+  return line("gremlet#31", word, "9c41e7a", note, v === "merged" || v === "closed" ? "" : '<a class="chip line" href="' + href("issue/GRM-142") + '">' + s[1] + "</a>") + (v === "two" ? line("gremlet#27", "Closed", "51be0d4", "Closed without merging.", "") : "");
+}
+// A document file in Changes is marked; one that is a deliverable can be read rendered.
+function docChip(f) {
+  if (!/\.(md|markdown|mdx|txt|rst|adoc)$/.test(f.path) || f === DOC_FILE) return "";
+  return '<span class="chip line">Document</span>' + (f.path === "docs/architecture.md" ? '<a class="link" style="font-size:12px;white-space:nowrap" href="' + href("issue/GRM-142/doc") + '">Read rendered</a>' : "");
+}
+
+// ---- a document deliverable: rendered, what changed, and its source ----
+var DOC_FILE = { path: "docs/architecture.md", kind: "changed", add: 12, del: 2, hunks: [
+  ["@@ -214,12 +214,18 @@ ### 4.1 Workers", [" ## 4.2 Pairing a worker", " ", "-A worker joins an organization by a one-time code. The worker asks the platform for a", "+A worker joins an organization by a short-lived code. The worker asks the platform for a", " code and prints it with a link; a member confirms the code in a client and picks the", " owner and the pool.", " ", " 1. `gremlet-worker pair` asks for a code and prints it.", " 2. A member opens the link, or enters the code under Workers.", "-3. The member confirms.", "+3. The member checks the key fingerprint and confirms.", " 4. The worker receives its identity and connects.", " ", "+### Expiry and single use", "+", "+A code is good for ten minutes and for one confirmation. A used or expired code is", "+refused with a typed error, and the worker asks for a new one.", "+", "-A code stays valid until it is used. Unused codes are removed by hand.", " The worker keeps its identity in its own key store, never in a file in the checkout."]]] };
+function DocRendered(marks) {
+  var chg = function (was, now) { return marks ? "<del>" + was + "</del> <ins>" + now + "</ins>" : now; }, add = marks ? ' class="blk-add"' : "";
+  return '<div class="prose">' +
+    "<h2>4.2 Pairing a worker</h2>" +
+    "<p>A worker joins an organization by a " + chg("one-time", "short-lived") + " code. The worker asks the platform for a code and prints it with a link; a member confirms the code in a client and picks the owner and the pool.</p>" +
+    "<ol><li><code>gremlet-worker pair</code> asks for a code and prints it.</li><li>A member opens the link, or enters the code under Workers.</li><li>The member " + (marks ? "<ins>checks the key fingerprint and</ins> " : "checks the key fingerprint and ") + "confirms.</li><li>The worker receives its identity and connects.</li></ol>" +
+    '<div class="doc-img">' + icon("file", "sm") + "<span>Image: pairing-flow.png, not shown</span></div>" +
+    "<h3" + add + ">Expiry and single use</h3>" +
+    "<p" + add + ">A code is good for ten minutes and for one confirmation. A used or expired code is refused with a typed error, and the worker asks for a new one.</p>" +
+    (marks ? '<p class="blk-del">A code stays valid until it is used. Unused codes are removed by hand.</p>' : "") +
+    (state.q.docs === "markup" ? "<p><code>&lt;details&gt;&lt;summary&gt;Why ten minutes&lt;/summary&gt;</code> Long enough to walk to the machine, short enough that a code on a screen share is useless. <code>&lt;/details&gt;</code></p>" : "") +
+    "<p>The worker keeps its identity in its own key store, never in a file in the checkout.</p></div>";
+}
+function DocPlain(marks) {
+  var L = [[" ", "4.2 Pairing a worker"], [" ", ""], ["-", "A worker joins an organization by a one-time code."], ["+", "A worker joins an organization by a short-lived code."], [" ", "The worker asks the platform for a code and prints it with a link."], [" ", ""], ["+", "A code is good for ten minutes and for one confirmation."], ["-", "A code stays valid until it is used."]];
+  return '<div class="doc-plain">' + L.filter(function (l) { return marks || l[0] !== "-"; }).map(function (l) { return "<div" + (marks && l[0] === "+" ? ' class="blk-add"' : marks && l[0] === "-" ? ' class="blk-del"' : "") + ">" + (esc(l[1]) || "&nbsp;") + "</div>"; }).join("") + "</div>";
+}
+function dref(extra) {
+  var q = {};
+  ["docs", "doc", "dlv", "rev", "as"].forEach(function (k) { if (state.q[k]) q[k] = state.q[k]; });
+  Object.keys(extra || {}).forEach(function (k) { if (extra[k]) q[k] = extra[k]; else delete q[k]; });
+  return href("issue/GRM-142/doc", q);
+}
+Actions["doc-view"] = function (k) { location.hash = dref({ doc: k }); return false; };
+function IssueDocument(i) {
+  var v = state.q.docs || "", view = state.q.doc || "", st = dlvStateOf("doc"), s = DLV_STATE[st];
+  var noText = v === "pending" || v === "large" || v === "binary" || v === "loading" || v === "error", noDiff = noText || v === "new";
+  if (noText || (noDiff && view === "changed")) view = "";
+  var say = function (ic, title, text, more) { return '<div class="empty">' + icon(ic) + "<h2>" + title + "</h2><p>" + text + "</p>" + (more || "") + "</div>"; };
+  var head = '<header class="vh"><a class="btn btn-ghost btn-icon" href="' + href("issue/GRM-142") + '" aria-label="Back to the conversation">' + icon("back") + '</a><div class="vh-t"><span class="key">' + i.key + '</span><h1 class="trunc">docs/architecture.md</h1></div><span class="grow"></span><a class="chip only-desk" href="' + href("issue/GRM-142") + '">Conversation</a></header>';
+  var form = st === "submitted" ? dlvForm("doc") : "", can = st === "submitted" && !form && !noText;
+  var seg = '<span class="seg" role="group" aria-label="How to read it">' + [["", "Document"], ["changed", "What changed"], ["source", "Source"]].map(function (x) { var off = x[0] && (x[0] === "changed" ? noDiff : noText); return '<button aria-pressed="' + (view === x[0]) + '"' + (off ? " disabled" : act("doc-view", x[0])) + ">" + x[1] + "</button>"; }).join("") + "</span>";
+  var strip = '<div class="chg-strip doc-strip"><div class="chg-repo">' + icon("file", "sm") + '<b style="font-weight:600">' + esc(DLV.doc.title) + "</b>" + status(s[0], s[1]) + '</div><div class="chg-rep"><span class="muted">In gremlet/gremlet' + (v === "pending" ? "" : ', at <span class="mono">9c41e7a</span>') + ". Rivet of Core team submitted it at the end of run 2." +
+    (v === "later" ? ' This is the text as submitted. A later run changed the file: <a class="link" href="' + chref({ scope: "uncommitted" }) + '">see Changes</a>.' : "") + (v === "markup" ? " Some markup in this file is shown as text." : "") + '</span></div><div class="chg-rep">' + seg + '<span class="grow"></span>' + (can ? '<span class="row only-desk" style="gap:8px">' + dlvButtons("doc", " btn-sm") + "</span>" : "") + "</div></div>";
+  var body;
+  if (v === "loading") body = '<div class="skel" style="height:28px;width:60%"></div><div class="skel" style="height:120px"></div><div class="skel" style="height:80px"></div>';
+  else if (v === "error") body = say("alert", "The document could not be loaded", "The conversation is not affected.", '<button class="btn btn-outline btn-sm"' + act("toast", "Loading again") + ">Try again</button>");
+  else if (v === "pending") body = say("clock", "The text is not here yet", "It arrives when run 3 ends. Until then each edit is in the conversation as it is made.");
+  else if (v === "large") body = say("file", "Too large to show here", "docs/architecture.md is larger than 256 KB. Its diff is in Changes.", '<a class="btn btn-outline btn-sm" href="' + chref({ scope: "committed" }) + '">Open changes</a>');
+  else if (v === "binary") body = say("file", "Not a text file", "It has no text to render.");
+  else if (view === "source") body = FileDiff(DOC_FILE, 0, "doc");
+  else if (view === "changed" && v === "same") body = '<div class="callout">' + icon("check") + "<span>The text is the same as before.</span></div>" + DocRendered(false);
+  else if (view === "changed") body = '<p class="muted" style="font-size:12.5px">' + (v === "plain" ? "2 lines added and 2 removed since the text it replaces." : "2 paragraphs changed, 2 added and 1 removed since the text it replaces. Added text is underlined and has a bar at its side; removed text is struck through.") + "</p>" + (v === "plain" ? DocPlain(true) : DocRendered(true));
+  else body = (v === "new" ? '<div class="callout">' + icon("file") + "<span><b>New document.</b> There is no earlier text to compare.</span></div>" : "") + (v === "plain" ? DocPlain(false) : DocRendered(false));
+  return head + strip + '<div class="doc-wrap"><div class="doc-page">' + (st !== "submitted" ? dlvOutcome("doc") : "") + (form ? '<div class="dlv">' + form + "</div>" : "") + body + "</div></div>" +
+    (can ? '<div class="doc-bar">' + dlvButtons("doc") + "</div>" : "");
+}
+
+// ---- a team's setting: the size at which the harness compacts a session ----
+function CompactRow(id) {
+  var t = team(id), v = state.q.cmp || "", none = v === "none";
+  var ctl = none || isMember() ? '<span class="muted">' + (none ? "Not available" : v === "set" ? "120,000 tokens" : "The harness’s own") + "</span>" :
+    '<span class="row" style="gap:6px"><input class="input num" style="width:104px" aria-label="Compact the context at, in tokens" placeholder="its own" value="' + (v === "set" ? "120,000" : v === "range" ? "5,000" : "") + '"' + (v === "range" ? ' aria-invalid="true"' : "") + '><span class="muted">tokens</span></span>';
+  return '<div class="setrow"><span>Compact the context at</span>' + ctl + (v === "range" ? '<div class="err" role="alert" style="grid-column:1 / -1;flex:1 1 100%">' + icon("alert", "sm") + "<span>Between 10,000 and 10,000,000 tokens, or empty for the harness’s own.</span></div>" : "") +
+    '<span class="d">' + (none ? esc(t.harness) + " has no threshold to set, so it compacts when it decides to." : "When a session’s context reaches this size, " + esc(t.harness) + " compacts it, and Gremlet checks the standing context and delivers it again if it is gone. Empty leaves the size to the harness. A change applies from the next run.") + "</span></div>";
+}
 
 // Guards that keep work from getting stuck or from spending unseen: one plain statement with one action when a
 // team cannot run, the same cause shown on every issue that waits on it, a hold when runs stop making progress,
@@ -4743,15 +4948,22 @@ function mayOpenTerminal(t) { var w = t && DATA.workers[t.worker]; return !!w &&
 // ---- compaction: an event in the session, a count on the run ----
 // Whether a harness reports its compactions differs by harness; ?compact=unseen shows what is said when it does not.
 function compactSeen() { return state.q.compact !== "unseen"; }
-function compactMeta() { return compactSeen() ? " · 1 compaction" : ""; }
-function CompactStep() { return compactSeen() ? step("history", "compaction", "182k → 41k tokens · standing context delivered again", "") : ""; }
+function compactV() { return state.q.compact || ""; }
+function compactMeta() { return compactSeen() && compactV() !== "failed" ? " · 1 compaction" : ""; }
+function CompactStep() {
+  var v = compactV();
+  if (!compactSeen()) return "";
+  if (v === "failed") return step("alert", "compaction", "failed · the session went on with its context as it was", "");
+  return step("history", "compaction", (v === "nosize" ? "" : "182k → 41k tokens · ") + (v === "inforce" ? "standing context still in force" : v === "unchecked" ? "standing context not checked yet" : "standing context delivered again"), "");
+}
 function CompactEvent() {
   if (!compactSeen()) return '<div class="notice">' + icon("eye") + "<span>oh-my-pi does not report when it compacts a session, so none is shown here. Gremlet cannot tell whether one happened in this run, or check the standing context after it.</span></div>";
-  var open = !!state.open.compsum;
-  return '<div class="compact" id="compaction-1"><div class="compact-h">' + icon("history") + '<b>Context compacted</b><span class="faint num">Mon 17:23 · step 24 of run 1</span></div>' +
-    '<dl class="facts"><dt>Before</dt><dd class="num">182k tokens</dd><dt>After</dt><dd class="num">41k tokens</dd>' +
+  var open = !!state.open.compsum, v = compactV();
+  if (v === "failed") return '<div class="notice">' + icon("alert") + "<span><b>A compaction failed</b> at step 24 of run 1. The session went on with its context as it was. It is not counted.</span></div>";
+  return '<div class="compact" id="compaction-1"><div class="compact-h">' + icon("history") + '<b>Context compacted' + (v === "manual" ? " on request" : "") + '</b><span class="faint num">Mon 17:23 · step 24 of run 1</span></div>' +
+    '<dl class="facts">' + (v === "nosize" ? "<dt>Size</dt><dd>" + esc(team("core").harness) + " does not say how large the context was.</dd>" : '<dt>Before</dt><dd class="num">182k tokens</dd><dt>After</dt><dd class="num">41k tokens</dd>') +
     "<dt>Summary</dt><dd>" + (open ? "“Pairing by code: request, confirm and identity are implemented and tested. Open: expiry and single use. Fizz owns the server change, Snag the tests. The pull request is gremlet#31.” " : "oh-my-pi wrote one in place of the earlier turns. ") + '<button class="link"' + act("toggle", "compsum") + ">" + (open ? "Hide it" : "Show it") + "</button></dd>" +
-    '<dt>Standing context</dt><dd>Checked by the hash of its bundle, <span class="mono">7be0…d315</span>: no longer in force after the compaction. Delivered again at 17:23, with a pointer to the plan of this issue and to Core team\'s memory.</dd></dl></div>';
+    "<dt>Standing context</dt><dd>" + (v === "unchecked" ? "Not checked yet." : 'Checked by the hash of its bundle, <span class="mono">7be0…d315</span>: ' + (v === "inforce" ? "still in force. Nothing was sent again." : "no longer in force after the compaction. Delivered again at 17:23, with a pointer to the plan of this issue and to Core team’s memory." + (v === "steer" ? " It reached Rivet with its next request." : ""))) + "</dd></dl></div>";
 }
 function LeadSession() {
   return runDiv(1, "assignment", "Mon 17:20", "6m 02s · 88k tokens" + compactMeta(), status("waiting", "Waiting on CI for gremlet#31")) +

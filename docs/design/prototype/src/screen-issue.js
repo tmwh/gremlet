@@ -37,11 +37,12 @@ function issueStream() {
   h += '<div class="work">' + workSum("run1", "Worked for 6m 02s · 31 steps", ["Fizz", "Snag"]) +
     (state.open.run1 ? step("book", "read", "docs/architecture.md", "0.3s") + step("bolt", "Fizz", "Developer · 22 steps", "4m 48s") + CompactStep() + step("bolt", "Snag", "QA · 6 steps", "58s") + step("pr", "deliverable_submit", "gremlet#31", "1.1s") + step("clock", "wait", "CI on gremlet#31", "") : "") + RunChanges(1) + "</div>";
   h += agentMsg("Rivet", "Core team lead", "Mon 17:26", "<p>Pairing works end to end: the worker asks for a code, a member confirms it, and the worker receives its identity. Draft pull request is up. Expiry and single use are not in yet. I am waiting on CI.</p>");
-  h += prCard();
+  h += DeliverableCard("pr");
   h += runDiv(2, "a CI result", "Mon 17:41", "2m 10s · 31k tokens", status("done", "Finished"));
   h += '<div class="work">' + workSum("run2", "Worked for 2m 10s · 9 steps") +
     (state.open.run2 ? step("terminal", "bash", "cargo clippy -p gremlet-server", "41s") + editStep("edit", "crates/gremlet-server/src/pairing.rs", stepCount("r2"), "0.8s") + StepDiff("r2") + step("branch", "bash", "git push", "3.2s") : "") + RunChanges(2) + "</div>";
   h += agentMsg("Rivet", "Core team lead", "Mon 17:43", "<p>CI failed on clippy: a needless borrow in <code>pairing.rs</code>. Fixed and pushed. All five checks pass now.</p>");
+  h += DeliverableCard(DLV[state.q.kind] && state.q.kind !== "pr" ? state.q.kind : "doc");
   h += personMsg("mira", "14:01", "<p>Codes should expire after 10 minutes and be single use. And show the key fingerprint on the confirm screen, so I can check I am pairing the machine in front of me.</p>");
   var live = state.run === "live" || state.run === "worker-offline" || state.run === "reseeded";
   h += runDiv(3, "your comment", "14:02", live ? "" : typeof runUsage === "function" && runUsage() ? "4m 31s · usage unknown" : "4m 31s · 44k tokens", state.run === "stopped" ? status("paused", "Stopped by you") : state.run === "needs" ? status("needs", "Needs you") : rs3() ? status(rs3().st, rs3().label) : "", live);
@@ -196,10 +197,10 @@ function PaneOverview() {
     '<dt>Parent</dt><dd><a class="prop-btn" href="' + href("issue/GRM-120") + '"><span class="mono muted">GRM-120</span><span class="trunc">Pair laptops and a server</span></a></dd>' +
     '<dt>Responsible</dt><dd><button class="prop-btn" title="Usage on this issue is counted against this person">' + personAv("mira", 18) + '<span class="trunc">Mira Kovač</span></button></dd>' +
     "</dl></div>" +
-    '<div class="sec"><div class="sec-h">Deliverables<span class="count">1</span></div>' +
-    '<div class="lrow" style="grid-template-columns:auto minmax(0,1fr) auto">' + icon("pr") + '<span class="col"><span class="trunc" style="font-weight:500">Pair workers by short-lived code</span><span class="t2 trunc"><span class="mono">gremlet#31</span> · Draft · <span style="color:var(--diff-add)">+412</span> <span style="color:var(--diff-del)">−38</span></span></span>' + icon("external", "sm") + "</div>" +
+    '<div class="sec"><div class="sec-h">Deliverables<span class="count">2</span></div>' +
+    '<div class="lrow" style="grid-template-columns:auto minmax(0,1fr) auto">' + icon("pr") + '<span class="col"><span class="trunc" style="font-weight:500">Pair workers by short-lived code</span><span class="t2 trunc"><span class="mono">gremlet#31</span> · Open · ' + dlvWord("pr") + ' · <span style="color:var(--diff-add)">+412</span> <span style="color:var(--diff-del)">−38</span></span></span>' + icon("external", "sm") + "</div>" +
     '<div class="checks" style="margin-top:6px">' + checks.map(function (c) { return '<div class="check">' + statusIcon("done") + '<span class="trunc">' + c[0] + '</span><span class="res num">' + c[1] + "</span></div>"; }).join("") + "</div>" +
-    '<p class="faint" style="font-size:12px;margin-top:6px">Passed at <span class="mono">9c41e7a</span>. New commits from this run will run them again.</p></div>' +
+    '<p class="faint" style="font-size:12px;margin-top:6px">Passed at <span class="mono">9c41e7a</span>. New commits from this run will run them again.</p>' + DlvPaneRow() + "</div>" +
     '<div class="sec"><div class="sec-h">Runs<span class="count">3</span></div>' +
     '<a class="lrow" href="#run-3"' + act("scroll-run", "3") + ">" + statusIcon(state.run === "live" ? "working" : state.run === "needs" ? "needs" : "paused") + '<span class="col"><span>Run 3 <span class="muted">· your comment</span></span></span><span class="t2 num">' + (state.run === "live" ? "4m 12s · 41k" : typeof runUsage === "function" && runUsage() ? "4m 31s · " + runUsage() : "4m 31s · 44k") + "</span></a>" +
     '<a class="lrow" href="#run-2"' + act("scroll-run", "2") + ">" + statusIcon("done") + '<span class="col"><span>Run 2 <span class="muted">· CI result</span></span></span><span class="t2 num">2m 10s · 31k</span></a>' +
@@ -218,6 +219,7 @@ Screens.issue = {
     var i = issueByKey(args[0]) || DATA.issues[0];
     if (typeof IssueOther === "function" && i.key !== "GRM-142") return IssueOther(i);
     if (args[1] === "changes") return IssueChanges(i);
+    if (args[1] === "doc") return IssueDocument(i);
     var paneTabs = [["overview", "Overview"], ["session", "Session"], ["changes", "Changes"], ["terminal", "Terminal"], ["context", "Context"]];
     var panes = { overview: PaneOverview, session: typeof PaneSession === "function" ? PaneSession : PaneOverview, changes: typeof PaneChanges === "function" ? PaneChanges : PaneOverview, context: typeof PaneContext === "function" ? PaneContext : PaneOverview, terminal: typeof PaneTerminal === "function" ? PaneTerminal : PaneOverview };
     var st = state.run === "needs" && !state.answered.n1 ? status("needs", "Needs you") : state.run === "stopped" ? status("paused", "Stopped") : rs3() && rs3().head ? status(rs3().head[0], rs3().head[1]) : status("working", "In progress");

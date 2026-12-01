@@ -85,7 +85,7 @@ var NO_DIFF = {
 function FileDiff(f, n, scope) {
   var shut = !!state.open["shut-" + scope + n], st = fileState(f);
   var body = shut ? "" : st !== "stored" ? '<p class="dv-note">' + NO_DIFF[st] + "</p>" : '<div class="dv-b"><div class="dv-in">' + diffLines(f.hunks, true) + "</div></div>";
-  return '<section class="dv" id="f-' + scope + n + '" aria-label="' + esc(f.path) + '"><div class="dv-h"><button class="btn btn-ghost btn-icon btn-sm" aria-expanded="' + !shut + '" title="' + (shut ? "Show" : "Hide") + ' this file"' + act("toggle", "shut-" + scope + n) + ">" + icon(shut ? "right" : "down", "sm") + '<span class="sr">' + (shut ? "Show " : "Hide ") + esc(f.path) + "</span></button>" + pathHtml(f.path) + '<span class="chip line">' + KIND[f.kind] + '</span><span class="grow"></span><span class="num" style="font-size:12px;white-space:nowrap">' + (f.bin ? '<span class="faint">binary</span>' : counts(f.add, f.del)) + "</span></div>" +
+  return '<section class="dv" id="f-' + scope + n + '" aria-label="' + esc(f.path) + '"><div class="dv-h"><button class="btn btn-ghost btn-icon btn-sm" aria-expanded="' + !shut + '" title="' + (shut ? "Show" : "Hide") + ' this file"' + act("toggle", "shut-" + scope + n) + ">" + icon(shut ? "right" : "down", "sm") + '<span class="sr">' + (shut ? "Show " : "Hide ") + esc(f.path) + "</span></button>" + pathHtml(f.path) + '<span class="chip line">' + KIND[f.kind] + "</span>" + docChip(f) + '<span class="grow"></span><span class="num" style="font-size:12px;white-space:nowrap">' + (f.bin ? '<span class="faint">binary</span>' : counts(f.add, f.del)) + "</span></div>" +
     (f.old && !shut ? '<p class="dv-note" style="border-bottom:1px solid var(--border)">Was <span class="mono">' + esc(f.old) + "</span></p>" : "") + body + "</section>";
 }
 
@@ -152,7 +152,7 @@ function reportLine() {
 function ChgStrip(inFile) {
   var rep = chgReport();
   return '<div class="chg-strip' + (inFile ? " in-file" : "") + '">' + chgRepos().map(function (r) { return '<div class="chg-repo">' + icon("branch", "sm") + '<b style="font-weight:600">' + r.repo + '</b><span class="mono">' + r.branch + "</span>" + pushChip(r) + "</div>"; }).join("") +
-    '<div class="chg-rep">' + (chgReports().length > 1 ? '<button class="chip" aria-haspopup="menu" aria-label="Which report: run ' + rep[0] + '"' + act("chg-report") + ">Run " + rep[0] + icon("down", "sm") + "</button>" : "") + '<span class="muted">' + reportLine() + "</span></div></div>";
+    PrLines() + '<div class="chg-rep">' + (chgReports().length > 1 ? '<button class="chip" aria-haspopup="menu" aria-label="Which report: run ' + rep[0] + '"' + act("chg-report") + ">Run " + rep[0] + icon("down", "sm") + "</button>" : "") + '<span class="muted">' + reportLine() + "</span></div></div>";
 }
 function chgEmpty() {
   var v = chgState(), rep = chgReport();
@@ -207,7 +207,7 @@ function PaneChanges() {
   if (!un.length && !co.length) return '<div class="sec">' + chgEmpty() + "</div>";
   var nc = repos.reduce(function (a, r) { return a + r.commits.length; }, 0);
   var list = function (files, scope, max) { return fileRows(files.slice(0, max), scope, 0) + (files.length > max ? '<a class="frow" href="' + chref({ scope: scope }) + '"><span></span><span class="muted">' + (files.length - max) + " more files</span><span></span></a>" : ""); };
-  return '<div class="sec"><div class="col" style="gap:6px;font-size:12.5px">' + repos.map(function (r) { return '<span class="row" style="gap:6px;flex-wrap:wrap">' + icon("branch", "sm") + '<span class="mono" style="font-size:12px;overflow-wrap:anywhere;min-width:0">' + r.branch + "</span>" + pushChip(r) + "</span>"; }).join("") + '<span class="muted">' + reportLine() + '</span><a class="btn btn-outline btn-sm" style="align-self:flex-start" href="' + chref() + '">Open changes</a></div></div>' +
+  return '<div class="sec"><div class="col" style="gap:6px;font-size:12.5px">' + repos.map(function (r) { return '<span class="row" style="gap:6px;flex-wrap:wrap">' + icon("branch", "sm") + '<span class="mono" style="font-size:12px;overflow-wrap:anywhere;min-width:0">' + r.branch + "</span>" + pushChip(r) + "</span>"; }).join("") + PrLines() + '<span class="muted">' + reportLine() + '</span><a class="btn btn-outline btn-sm" style="align-self:flex-start" href="' + chref() + '">Open changes</a></div></div>' +
     (un.length ? '<div class="sec"><div class="sec-h">Not committed<span class="count">' + un.length + (un.length === 1 ? " file" : " files") + '</span><span class="grow"></span><span class="num" style="font-weight:400">' + counts(su[0], su[1]) + "</span></div>" + list(un, "uncommitted", 6) + "</div>" : "") +
     (co.length ? '<div class="sec"><div class="sec-h">Committed<span class="count">' + co.length + " files · " + nc + (nc === 1 ? " commit" : " commits") + '</span><span class="grow"></span><span class="num" style="font-weight:400">' + counts(sc[0], sc[1]) + "</span></div>" + list(co, "committed", 4) + "</div>" : "");
 }

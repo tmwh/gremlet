@@ -84,15 +84,22 @@ function mayOpenTerminal(t) { var w = t && DATA.workers[t.worker]; return !!w &&
 // ---- compaction: an event in the session, a count on the run ----
 // Whether a harness reports its compactions differs by harness; ?compact=unseen shows what is said when it does not.
 function compactSeen() { return state.q.compact !== "unseen"; }
-function compactMeta() { return compactSeen() ? " · 1 compaction" : ""; }
-function CompactStep() { return compactSeen() ? step("history", "compaction", "182k → 41k tokens · standing context delivered again", "") : ""; }
+function compactV() { return state.q.compact || ""; }
+function compactMeta() { return compactSeen() && compactV() !== "failed" ? " · 1 compaction" : ""; }
+function CompactStep() {
+  var v = compactV();
+  if (!compactSeen()) return "";
+  if (v === "failed") return step("alert", "compaction", "failed · the session went on with its context as it was", "");
+  return step("history", "compaction", (v === "nosize" ? "" : "182k → 41k tokens · ") + (v === "inforce" ? "standing context still in force" : v === "unchecked" ? "standing context not checked yet" : "standing context delivered again"), "");
+}
 function CompactEvent() {
   if (!compactSeen()) return '<div class="notice">' + icon("eye") + "<span>oh-my-pi does not report when it compacts a session, so none is shown here. Gremlet cannot tell whether one happened in this run, or check the standing context after it.</span></div>";
-  var open = !!state.open.compsum;
-  return '<div class="compact" id="compaction-1"><div class="compact-h">' + icon("history") + '<b>Context compacted</b><span class="faint num">Mon 17:23 · step 24 of run 1</span></div>' +
-    '<dl class="facts"><dt>Before</dt><dd class="num">182k tokens</dd><dt>After</dt><dd class="num">41k tokens</dd>' +
+  var open = !!state.open.compsum, v = compactV();
+  if (v === "failed") return '<div class="notice">' + icon("alert") + "<span><b>A compaction failed</b> at step 24 of run 1. The session went on with its context as it was. It is not counted.</span></div>";
+  return '<div class="compact" id="compaction-1"><div class="compact-h">' + icon("history") + '<b>Context compacted' + (v === "manual" ? " on request" : "") + '</b><span class="faint num">Mon 17:23 · step 24 of run 1</span></div>' +
+    '<dl class="facts">' + (v === "nosize" ? "<dt>Size</dt><dd>" + esc(team("core").harness) + " does not say how large the context was.</dd>" : '<dt>Before</dt><dd class="num">182k tokens</dd><dt>After</dt><dd class="num">41k tokens</dd>') +
     "<dt>Summary</dt><dd>" + (open ? "“Pairing by code: request, confirm and identity are implemented and tested. Open: expiry and single use. Fizz owns the server change, Snag the tests. The pull request is gremlet#31.” " : "oh-my-pi wrote one in place of the earlier turns. ") + '<button class="link"' + act("toggle", "compsum") + ">" + (open ? "Hide it" : "Show it") + "</button></dd>" +
-    '<dt>Standing context</dt><dd>Checked by the hash of its bundle, <span class="mono">7be0…d315</span>: no longer in force after the compaction. Delivered again at 17:23, with a pointer to the plan of this issue and to Core team\'s memory.</dd></dl></div>';
+    "<dt>Standing context</dt><dd>" + (v === "unchecked" ? "Not checked yet." : 'Checked by the hash of its bundle, <span class="mono">7be0…d315</span>: ' + (v === "inforce" ? "still in force. Nothing was sent again." : "no longer in force after the compaction. Delivered again at 17:23, with a pointer to the plan of this issue and to Core team’s memory." + (v === "steer" ? " It reached Rivet with its next request." : ""))) + "</dd></dl></div>";
 }
 function LeadSession() {
   return runDiv(1, "assignment", "Mon 17:20", "6m 02s · 88k tokens" + compactMeta(), status("waiting", "Waiting on CI for gremlet#31")) +
