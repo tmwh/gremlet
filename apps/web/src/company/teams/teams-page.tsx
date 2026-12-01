@@ -10,6 +10,7 @@ import { PauseControls } from "../orchestration/controls";
 import { type Team, useProject, useTeam, useTeams } from "../queries";
 import { accessLabels, harnessLabels } from "./fields";
 import { Gremlin } from "./gremlin";
+import { TeamChat } from "./team-chat";
 import { TeamQueue } from "./team-queue";
 import { TeamRoster } from "./team-roster";
 import { TeamSettings } from "./team-settings";
@@ -86,7 +87,7 @@ export function TeamsPage() {
   );
 }
 
-export type TeamTab = "roster" | "settings" | "queue";
+export type TeamTab = "chat" | "roster" | "settings" | "queue";
 type TeamTabs = { tab: TeamTab; onTabChange: (tab: TeamTab) => void };
 
 export function TeamPage({ teamId, tab, onTabChange }: TeamTabs & { teamId: string }) {
@@ -167,12 +168,16 @@ function TeamDetails({ team, tab, onTabChange }: TeamTabs & { team: Team }) {
       <Tabs
         value={tab}
         onValueChange={(value) => {
-          if (value === "queue" || value === "roster" || value === "settings") onTabChange(value);
+          if (value === "chat" || value === "queue" || value === "roster" || value === "settings")
+            onTabChange(value);
         }}
         className="gap-5"
       >
         <div className="border-b">
           <TabsList variant="line" aria-label={t`Team sections`}>
+            <TabsTrigger value="chat" className="px-3">
+              <Trans>Chat</Trans>
+            </TabsTrigger>
             <TabsTrigger value="queue" className="px-3">
               <Trans>Queue</Trans>
             </TabsTrigger>
@@ -184,6 +189,9 @@ function TeamDetails({ team, tab, onTabChange }: TeamTabs & { team: Team }) {
             </TabsTrigger>
           </TabsList>
         </div>
+        <TabsContent value="chat">
+          <TeamChat team={team} />
+        </TabsContent>
         <TabsContent value="queue">
           <TeamQueue team={team} />
         </TabsContent>

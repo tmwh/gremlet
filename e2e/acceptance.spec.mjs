@@ -3,6 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { admin, expect, test } from "./fixtures.mjs";
 import { registry } from "./registry.mjs";
+import { createIssue, runs, signIn, startRunWorker } from "./runs.mjs";
 
 async function fillSetup(page, code) {
   await page.getByLabel("Setup code").fill(code);
@@ -670,6 +671,289 @@ test("smoke/US-26.2 keeps a run and its events through a platform restart mid-ru
   const seqs = (await transcript()).map((e) => e.seq);
   expect(seqs).toEqual(seqs.map((_, i) => seqs[0] + i));
 });
+
+const seenTimes = () => {
+  window.__seen = {};
+  const marks = ["alpha-mark", "bravo-mark", "charlie-mark", "delta-mark"];
+  new MutationObserver(() => {
+    const now = Date.now();
+    const text = document.querySelector('[role="log"]')?.textContent ?? "";
+    for (const mark of marks)
+      if (!window.__seen[mark] && text.includes(mark)) window.__seen[mark] = now;
+    const running = document.querySelectorAll('[data-step-status="running"]').length;
+    const done = document.querySelectorAll('[data-step-status="ok"]').length;
+    if (running && !window.__seen[`call${running + done}`])
+      window.__seen[`call${running + done}`] = now;
+    if (done && !window.__seen[`result${done}`]) window.__seen[`result${done}`] = now;
+  }).observe(document, { subtree: true, childList: true, characterData: true });
+};
+
+async function watchIssue(browser, platform, issue, credentials) {
+  const context = await browser.newContext();
+  await context.addInitScript(seenTimes);
+  const page = await context.newPage();
+  await signIn(page, platform, credentials);
+  await page.goto(`${platform.origin}/issues?issue=${issue.key}`);
+  return { context, page, log: page.getByRole("log", { name: "Conversation" }) };
+}
+
+acceptance(
+  "US-13.1",
+  "shows agent text, tool calls and results to every watching client within 500 ms and resumes from its cursor without gaps or duplicates",
+  async ({ browser, platform, stub, scratch }) => {
+    test.setTimeout(150_000);
+    const api = await platform.setup();
+    const { project, team } = await startRunWorker({ platform, api, stub, scratch }, [
+      {
+        when: "Stream check",
+        steps: [
+          { do: "say", text: "alpha-mark" },
+          { do: "tool", name: "shell", input: { command: "sleep 2" } },
+          { do: "say", text: "bravo-mark" },
+          { do: "tool", name: "shell", input: { command: "sleep 12" } },
+          { do: "say", text: "charlie-mark" },
+          { do: "tool", name: "shell", input: { command: "sleep 2" } },
+          { do: "say", text: "delta-mark" },
+        ],
+      },
+    ]);
+    const issue = await createIssue(api, { title: "Hold", project_id: project.id });
+    const views = [
+      await watchIssue(browser, platform, issue),
+      await watchIssue(browser, platform, issue),
+    ];
+    for (const { page } of views) {
+      await expect(page.getByText("No team is assigned to this issue.")).toBeVisible();
+    }
+    await api(`/v1/issues/${issue.id}/update`, { method: "POST", data: { title: "Stream check" } });
+    await api(`/v1/issues/${issue.id}/assign`, { method: "POST", data: { team_id: team.id } });
+    for (const { log } of views) {
+      await expect(log.getByText("alpha-mark", { exact: true })).toBeVisible({ timeout: 30_000 });
+    }
+
+    await platform.restart();
+    for (const { page } of views) {
+      await expect(page.getByText(/^Reconnecting\./)).toBeVisible({ timeout: 10_000 });
+    }
+    for (const { page } of views) {
+      await expect(page.getByText(/^Reconnecting\./)).toHaveCount(0, { timeout: 20_000 });
+    }
+    await expect
+      .poll(async () => (await runs(api, issue))[0]?.outcome, { timeout: 40_000 })
+      .toBe("finished");
+    for (const { log } of views) {
+      for (const mark of ["alpha-mark", "bravo-mark", "charlie-mark", "delta-mark"]) {
+        await expect(log.getByText(mark, { exact: true })).toHaveCount(1);
+      }
+      await expect(log.getByText(/^Worked for .+ · 1 step$/)).toHaveCount(3);
+      await expect(log.getByText("Run 1", { exact: true })).toHaveCount(1);
+    }
+
+    const { items } = await api(`/v1/issues/${issue.id}/transcript`);
+    const at = (kind, index, text) =>
+      Date.parse(
+        items.filter((e) => e.kind === kind && (!text || e.payload.text === text))[index]
+          .occurred_at,
+      );
+    for (const { page, context } of views) {
+      const seen = await page.evaluate(() => window.__seen);
+      const delays = {
+        charlie: seen["charlie-mark"] - at("message", 0, "charlie-mark"),
+        delta: seen["delta-mark"] - at("message", 0, "delta-mark"),
+        call: seen.call3 - at("tool.call", 2),
+        result: seen.result3 - at("tool.result", 2),
+      };
+      for (const [what, delay] of Object.entries(delays)) {
+        expect(
+          delay,
+          `${what} reached the client ${delay} ms after the harness emitted it`,
+        ).toBeLessThan(500);
+      }
+      await context.close();
+    }
+  },
+);
+
+acceptance(
+  "US-13.2",
+  "lets a run finish with every client closed and shows its result when a client returns",
+  async ({ browser, platform, stub, scratch }) => {
+    test.setTimeout(120_000);
+    const api = await platform.setup();
+    const { team } = await startRunWorker({ platform, api, stub, scratch }, [
+      {
+        when: "Closed check",
+        steps: [
+          { do: "say", text: "first-mark" },
+          { do: "tool", name: "shell", input: { command: "sleep 4" } },
+          { do: "say", text: "closed-final-mark" },
+        ],
+      },
+    ]);
+    const issue = await createIssue(api, { title: "Closed check", assignee_team_id: team.id });
+    const first = await watchIssue(browser, platform, issue);
+    await expect(first.log.getByText("first-mark", { exact: true })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(first.log.getByText("closed-final-mark", { exact: true })).toHaveCount(0);
+    await first.context.close();
+
+    await expect
+      .poll(async () => (await runs(api, issue))[0]?.outcome, { timeout: 30_000 })
+      .toBe("finished");
+    const returning = await watchIssue(browser, platform, issue);
+    await expect(returning.log.getByText("closed-final-mark", { exact: true })).toBeVisible();
+    await expect(returning.log.getByText("Finished", { exact: true })).toBeVisible();
+    await expect(returning.page.getByText("Nothing is running on this issue.")).toBeVisible();
+    await returning.context.close();
+  },
+);
+
+acceptance(
+  "US-13.4",
+  "shows a change made in one client in every other within one second",
+  async ({ browser, platform }) => {
+    const api = await platform.setup();
+    const organization = await api("/v1/organization");
+    const member = await platform.addMember(organization.id);
+    const issue = await createIssue(api, { title: "Shared view" });
+    const owner = await watchIssue(browser, platform, issue);
+    const other = await watchIssue(browser, platform, issue, member);
+    for (const view of [owner, other]) {
+      await expect(view.page.getByText("No team is assigned to this issue.")).toBeVisible();
+    }
+
+    const send = async (from, to, text) => {
+      await from.page.getByRole("textbox", { name: "Message" }).fill(text);
+      const started = Date.now();
+      await from.page.getByRole("button", { name: "Send", exact: true }).click();
+      await expect(to.log.getByText(text, { exact: true })).toBeVisible({ timeout: 1_000 });
+      return Date.now() - started;
+    };
+    expect(await send(owner, other, "owner-change-mark")).toBeLessThan(1_000);
+    expect(await send(other, owner, "member-change-mark")).toBeLessThan(1_000);
+    const memberLabel = `mem_…${member.memberId.slice(-4)}`;
+    await expect(owner.log.getByRole("article", { name: memberLabel })).toContainText(
+      "member-change-mark",
+    );
+    await expect(other.log.getByRole("article", { name: "You" }).last()).toContainText(
+      "member-change-mark",
+    );
+    await owner.context.close();
+    await other.context.close();
+  },
+);
+
+acceptance(
+  "US-14.1",
+  "delivers a steer after the current step, stops a step on interrupt, shows receipts and the pending strip, and answers too late",
+  async ({ browser, platform, stub, scratch }) => {
+    test.setTimeout(150_000);
+    const api = await platform.setup();
+    const { team } = await startRunWorker({ platform, api, stub, scratch }, [
+      {
+        when: "Steer check",
+        steps: [
+          { do: "say", text: "steer-start-mark" },
+          { do: "tool", name: "shell", input: { command: "sleep 8" } },
+          { do: "say", text: "steer-after {{steers}}" },
+          { do: "tool", name: "shell", input: { command: "sleep 60" } },
+          { do: "say", text: "unreachable-mark" },
+        ],
+      },
+      { when: "", steps: [{ do: "say", text: "fallback-mark" }] },
+    ]);
+    const issue = await createIssue(api, { title: "Steer check", assignee_team_id: team.id });
+    const { page, log, context } = await watchIssue(browser, platform, issue);
+    const box = page.getByRole("textbox", { name: "Message" });
+    const strip = page.getByRole("list", { name: "Messages not delivered yet" });
+    const row = (text) => strip.getByRole("listitem").filter({ hasText: text });
+    const comments = async () => (await api(`/v1/issues/${issue.id}/comments`)).items;
+    const queue = async (text) => {
+      await page.getByRole("button", { name: "How this message is delivered" }).click();
+      await page.getByRole("menuitem", { name: /^Queue/ }).click();
+      await box.fill(text);
+      await page.getByRole("button", { name: "Queue", exact: true }).click();
+    };
+    await expect(log.getByText("steer-start-mark", { exact: true })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(page.getByRole("button", { name: "Steer", exact: true })).toBeVisible();
+
+    await queue("queued-mark");
+    await expect(row("queued-mark")).toContainText("Queued · read when this run ends · Pending");
+    for (const name of ["Send now", "Edit", "Cancel this message"]) {
+      await expect(row("queued-mark").getByRole("button", { name, exact: true })).toBeVisible();
+    }
+    await row("queued-mark").getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(box).toHaveValue("queued-mark");
+    await box.fill("queued-mark edited");
+    await page.getByRole("button", { name: "Save edit", exact: true }).click();
+    await expect(row("queued-mark edited")).toBeVisible();
+    await expect
+      .poll(async () => (await comments()).map((c) => [c.body, c.delivery, c.delivery_state]))
+      .toEqual([["queued-mark edited", "queue", "pending"]]);
+
+    await queue("cancel-mark");
+    await row("cancel-mark")
+      .getByRole("button", { name: "Cancel this message", exact: true })
+      .click();
+    await expect(page.getByText("Message canceled. Rivet never saw it.")).toBeVisible();
+    await expect(row("cancel-mark")).toHaveCount(0);
+    await expect
+      .poll(async () => (await comments()).find((c) => c.body === "cancel-mark")?.delivery_state)
+      .toBe("canceled");
+
+    await box.fill("steer-mark");
+    await box.press("Enter");
+    await expect(row("steer-mark")).toContainText("Steer · read after the current step");
+    await expect(row("steer-mark")).toHaveAttribute("data-delivery-state", "delivered", {
+      timeout: 5_000,
+    });
+    await row("steer-mark")
+      .getByRole("button", { name: "Cancel this message", exact: true })
+      .click();
+    await expect(page.getByText("Too late: Rivet has already read this.")).toBeVisible();
+    await expect(log.getByText("steer-after steer-mark", { exact: true })).toBeVisible({
+      timeout: 20_000,
+    });
+    const steer = log.getByRole("article", { name: "You" }).filter({ hasText: "steer-mark" });
+    await expect(steer).toContainText("Steer · accepted, read after the current step");
+    await expect(row("steer-mark")).toHaveCount(0);
+
+    await expect(page.getByRole("status").filter({ hasText: "is running sleep 60" })).toBeVisible({
+      timeout: 10_000,
+    });
+    await box.fill("interrupt-mark");
+    await box.press("ControlOrMeta+Shift+Enter");
+    await expect(log.getByText("fallback-mark", { exact: true })).toBeVisible({ timeout: 10_000 });
+    const interrupt = log
+      .getByRole("article", { name: "You" })
+      .filter({ hasText: "interrupt-mark" });
+    await expect(interrupt).toContainText("Interrupt · accepted, step stopped and read at once");
+    await expect(log.getByText("unreachable-mark", { exact: true })).toHaveCount(0);
+
+    const { items } = await api(`/v1/issues/${issue.id}/transcript`);
+    const byComment = new Map((await comments()).map((c) => [c.body, c]));
+    const firstSleep = items.find((e) => e.kind === "tool.result");
+    const accepted = items.find((e) => e.kind === "steer.accepted");
+    expect(accepted.payload.comment_id).toBe(byComment.get("steer-mark").id);
+    expect(accepted.seq).toBeGreaterThan(firstSleep.seq);
+    const stopped = items.filter((e) => e.kind === "tool.result")[1];
+    expect(stopped.payload.status).toBe("interrupted");
+    expect(
+      Date.parse(stopped.occurred_at) - Date.parse(byComment.get("interrupt-mark").created_at),
+    ).toBeLessThan(2_000);
+    expect(byComment.get("steer-mark").delivery_state).toBe("accepted");
+    expect(byComment.get("interrupt-mark").delivery_state).toBe("accepted");
+
+    await expect(strip).toHaveCount(0, { timeout: 30_000 });
+    await expect(
+      log.getByRole("article", { name: "You" }).filter({ hasText: "queued-mark edited" }),
+    ).toBeVisible();
+    await context.close();
+  },
+);
 
 assert.deepEqual(
   [...implemented].sort(),

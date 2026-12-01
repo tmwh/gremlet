@@ -107,16 +107,18 @@ test("US-25.5 keeps authoritative order, omits inaccessible rows and shows real 
         return Response.json(older);
       case `/v1/issues/${hidden.id}`:
         return Response.json({ detail: hidden.title }, { status: 404 });
-      case `/v1/issues/${waiting.id}/waits`:
+      case `/v1/teams/${team.id}/waits`:
         return Response.json({
           items: [
-            { id: "wait_1", issue_id: waiting.id, kind: "issue", waited_issue_id: hidden.id },
+            { id: "wait_1", issue_id: waiting.id, issue_key: waiting.key, kind: "issue" },
             { id: "wait_2", issue_id: waiting.id, kind: "command", resolved_at: timestamp },
           ],
         });
       case "/v1/holds":
-        expect(searchParams.get("issue")).toBe(waiting.id);
-        return Response.json({ items: [hold("issue", waiting.id, "no_progress")] });
+        expect(searchParams.get("issue")).toBeNull();
+        return Response.json({
+          items: [hold("issue", waiting.id, "no_progress"), hold("issue", hidden.id, "paused")],
+        });
       default:
         throw new Error(`Unexpected API path ${pathname}`);
     }
@@ -145,11 +147,12 @@ test("US-25.5 keeps authoritative order, omits inaccessible rows and shows real 
   const others = within(screen.getByRole("region", { name: "Not holding the team" }));
   expect(await others.findByText("Waiting for: Another issue")).toBeTruthy();
   expect(others.getByText("Issue: No progress")).toBeTruthy();
+  expect(others.queryByText("Issue: Paused")).toBeNull();
   expect(others.queryByText(/background command/i)).toBeNull();
   expect(fetch).toHaveBeenCalledTimes(6);
 });
 
-test("a hidden active run exposes no details and wait lookups stop after ten visible candidates", async () => {
+test("a hidden active run exposes no details and one team.waits call replaces the per-issue scan", async () => {
   const issues = Array.from({ length: 12 }, (_, i) => ({
     id: `iss_${i}`,
     key: `OPS-${i}`,
@@ -161,14 +164,29 @@ test("a hidden active run exposes no details and wait lookups stop after ten vis
     }
     if (pathname === "/v1/issues") return Response.json({ items: issues });
     if (pathname === `/v1/issues/${hidden.id}`) return new Response(null, { status: 403 });
-    if (pathname.endsWith("/waits") || pathname === "/v1/holds") {
-      return Response.json({ items: [] });
+    if (pathname === `/v1/teams/${team.id}/waits`) {
+      return Response.json({
+        items: [
+          { id: "wait_hidden", issue_id: hidden.id, issue_key: hidden.key, kind: "timer" },
+          { id: "wait_11", issue_id: "iss_11", issue_key: "OPS-11", kind: "ask" },
+        ],
+      });
     }
+    if (pathname === "/v1/holds") return Response.json({ items: [] });
     throw new Error(`Unexpected API path ${pathname}`);
   });
   expect(await screen.findByText("No active issue to show.")).toBeTruthy();
-  expect(await screen.findByText("No open waits or issue holds found in this view.")).toBeTruthy();
+  const others = within(screen.getByRole("region", { name: "Not holding the team" }));
+  expect(others.getByRole("link").getAttribute("href")).toBe("/issues?issue=OPS-11");
+  expect(others.getByText("Waiting for: Answer")).toBeTruthy();
   expect(screen.queryByText("Worker offline")).toBeNull();
   expect(screen.queryByText(hidden.key)).toBeNull();
-  expect(fetch).toHaveBeenCalledTimes(23);
+  expect(fetch).toHaveBeenCalledTimes(5);
+  expect(
+    fetch.mock.calls.some(
+      ([request]) =>
+        new URL(request.url).pathname.endsWith("/waits") &&
+        !new URL(request.url).pathname.startsWith("/v1/teams/"),
+    ),
+  ).toBe(false);
 });

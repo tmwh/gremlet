@@ -1,0 +1,120 @@
+import { expect, test } from "vitest";
+import { buildConversation, type Comment, isUnread, stepTarget } from "./conversation-model";
+import type { TranscriptEvent } from "./transcript-feed";
+
+let seq = 0;
+const at = (second: number) => `2026-12-01T10:00:${String(second).padStart(2, "0")}Z`;
+const event = (kind: string, second: number, payload: unknown, item_id = "", run_id = "run_1") =>
+  ({
+    seq: ++seq,
+    kind,
+    item_id,
+    run_id,
+    agent: kind.startsWith("run.") ? null : "sga_lead",
+    backfilled: false,
+    occurred_at: at(second),
+    payload,
+  }) as TranscriptEvent;
+const comment = (
+  id: string,
+  second: number,
+  delivery: Comment["delivery"],
+  state: Comment["delivery_state"],
+) =>
+  ({
+    id,
+    issue_id: "iss_1",
+    author_member_id: "mem_1",
+    body: id,
+    created_at: at(second),
+    delivery,
+    delivery_state: state,
+    mentions: [],
+  }) as Comment;
+
+test("US-13.1 orders people's comments and the team's output, with steps paired and a steer placed where it was read", () => {
+  seq = 0;
+  const events = [
+    event("run.started", 1, { inputs: ["comment"] }),
+    event("input", 2, { source: "trigger", text: "go" }),
+    event("message", 3, { text: "starting", final: false }, "m1"),
+    event("usage", 3, { input_tokens: 200, output_tokens: 20 }),
+    event("reasoning", 4, { text: "Check the tests first." }, "r1"),
+    event(
+      "tool.call",
+      4,
+      { name: "shell", origin: "builtin", input: { command: "sleep 6\nmore" } },
+      "t1",
+    ),
+    event("tool.result", 10, { status: "ok", output: "", duration_ms: null }, "t1"),
+    event("steer.accepted", 10, { comment_id: "cmt_steer", text: "use blue" }),
+    event("message", 11, { text: "after: use blue", final: true }, "m2"),
+    event("run.ended", 12, { outcome: "finished", duration_ms: 11000 }),
+  ];
+  const entries = buildConversation({
+    events,
+    comments: [
+      comment("cmt_trigger", 0, "trigger", "delivered"),
+      comment("cmt_steer", 5, "steer", "accepted"),
+      comment("cmt_pending", 6, "steer", "pending"),
+      comment("cmt_delivered", 6, "steer", "delivered"),
+      comment("cmt_canceled", 6, "steer", "canceled"),
+      {
+        ...comment("cmt_agent", 11, "trigger", "accepted"),
+        author_member_id: null,
+        author_agent_id: "agt_1",
+      },
+    ],
+    live: [{ item_id: "m3", agent: "lead", kind: "message", run_id: "run_1", text: "stream" }],
+    hasTeam: true,
+    liveSince: at(1),
+  });
+  expect(
+    entries.map((entry) => (entry.type === "comment" ? entry.comment.id : entry.type)),
+  ).toEqual(["cmt_trigger", "run", "message", "work", "cmt_steer", "message", "message"]);
+  const [, run, , work, steer, , live] = entries;
+  expect(run).toMatchObject({ number: 1, outcome: "finished", durationMs: 11000, tokens: 220 });
+  expect(work).toMatchObject({
+    live: false,
+    steps: [
+      { kind: "reasoning" },
+      { name: "shell", target: "sleep 6", status: "ok", durationMs: 6000 },
+    ],
+  });
+  expect(steer).toMatchObject({ readAt: { source: "steer" } });
+  expect(live).toMatchObject({ streaming: true, text: "stream" });
+});
+
+test("a running tool stays running until its result and is marked interrupted when the run ends", () => {
+  seq = 0;
+  const started = [
+    event("run.started", 1, {}),
+    event("tool.call", 2, { name: "shell", input: { command: "sleep 60" } }, "t1"),
+  ];
+  expect(
+    buildConversation({ events: started, comments: [], live: [], hasTeam: true })[1],
+  ).toMatchObject({
+    live: true,
+    steps: [{ status: "running" }],
+  });
+  const ended = [...started, event("run.ended", 3, { outcome: "stopped" })];
+  expect(
+    buildConversation({ events: ended, comments: [], live: [], hasTeam: true })[1],
+  ).toMatchObject({
+    live: false,
+    steps: [{ status: "interrupted" }],
+  });
+});
+
+test("unread comments stay out of the conversation until a run takes them", () => {
+  expect(isUnread(comment("a", 1, "steer", "pending"), true)).toBe(true);
+  expect(isUnread(comment("a", 1, "steer", "delivered"), true, at(0))).toBe(true);
+  expect(isUnread(comment("a", 1, "steer", "delivered"), true)).toBe(false);
+  expect(isUnread(comment("a", 1, "steer", "delivered"), true, at(2))).toBe(false);
+  expect(isUnread(comment("a", 1, "queue", "delivered"), true, at(0))).toBe(false);
+  expect(isUnread(comment("a", 1, "trigger", "delivered"), true)).toBe(false);
+  expect(isUnread(comment("a", 1, "trigger", "pending"), false)).toBe(false);
+  expect(isUnread(comment("a", 1, "steer", "converted"), true)).toBe(false);
+  expect(stepTarget({ path: "src/a.ts" })).toBe("src/a.ts");
+  expect(stepTarget({ n: 1 })).toBe('{"n":1}');
+});

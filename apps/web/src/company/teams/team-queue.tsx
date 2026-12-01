@@ -8,13 +8,7 @@ import { Link } from "@tanstack/react-router";
 import { Circle } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import type { Team } from "../queries";
-import {
-  type QueueIssue,
-  queueLimit,
-  useTeamQueue,
-  useTeamQueueWaits,
-  waitIssueLimit,
-} from "./team-queue-queries";
+import { type QueueIssue, queueLimit, recentLimit, useTeamQueue } from "./team-queue-queries";
 
 type Schemas = components["schemas"];
 
@@ -92,8 +86,6 @@ export function TeamQueue({ team }: { team: Team }) {
   const id = useId();
   const queue = useTeamQueue(team.id);
   const data = queue.isError ? undefined : queue.data;
-  const candidates = data?.waitCandidates ?? [];
-  const waits = useTeamQueueWaits(team.id, candidates);
 
   if (queue.isError) {
     return (
@@ -113,8 +105,7 @@ export function TeamQueue({ team }: { team: Team }) {
     );
   }
 
-  const { now, entries, holds } = data;
-  const candidatesById = new Map(candidates.map((issue) => [issue.id, issue]));
+  const { now, entries, holds, waiting } = data;
 
   return (
     <div className="grid gap-6">
@@ -220,59 +211,46 @@ export function TeamQueue({ team }: { team: Team }) {
         </h2>
         <p className="text-sm text-muted-foreground">
           <Trans>
-            Shows open waits and active issue holds found on up to {waitIssueLimit} recent visible
-            issues outside Now and Up next.
+            Open waits of the team’s issues, and holds on its {recentLimit} most recent visible
+            issues, outside Now and Up next.
           </Trans>
         </p>
-        {waits.isError ? (
-          <QueueError
-            retry={() => void waits.refetch()}
-          >{t`Couldn’t check issue waits and holds.`}</QueueError>
-        ) : waits.isFetching && !waits.data ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            <Trans>Checking issue waits and holds…</Trans>
-          </p>
-        ) : waits.data?.length ? (
+        {waiting.length ? (
           <ul className="divide-y overflow-hidden rounded-lg border border-border">
-            {waits.data.map(({ id, waits: open, holds: issueHolds }) => {
-              const issue = candidatesById.get(id);
-              return (
-                issue && (
-                  <li key={id}>
-                    <IssueLink
-                      issue={issue}
-                      detail={
-                        <>
-                          {open.map((wait) => {
-                            const what = i18n._(waitLabels[wait.kind]);
-                            return (
-                              <span key={wait.id}>
-                                <Trans>Waiting for: {what}</Trans>
-                                {wait.due_at && (
-                                  <>
-                                    {" "}
-                                    ·{" "}
-                                    <time dateTime={wait.due_at}>
-                                      {i18n.date(new Date(wait.due_at), {
-                                        dateStyle: "medium",
-                                        timeStyle: "short",
-                                      })}
-                                    </time>
-                                  </>
-                                )}
-                              </span>
-                            );
-                          })}
-                          {issueHolds.map((hold) => (
-                            <HoldDetails key={hold.id} hold={hold} />
-                          ))}
-                        </>
-                      }
-                    />
-                  </li>
-                )
-              );
-            })}
+            {waiting.map(({ issue, waits, holds: issueHolds }) => (
+              <li key={issue.id}>
+                <IssueLink
+                  issue={issue}
+                  detail={
+                    <>
+                      {waits.map((wait) => {
+                        const what = i18n._(waitLabels[wait.kind]);
+                        return (
+                          <span key={wait.id}>
+                            <Trans>Waiting for: {what}</Trans>
+                            {wait.due_at && (
+                              <>
+                                {" "}
+                                ·{" "}
+                                <time dateTime={wait.due_at}>
+                                  {i18n.date(new Date(wait.due_at), {
+                                    dateStyle: "medium",
+                                    timeStyle: "short",
+                                  })}
+                                </time>
+                              </>
+                            )}
+                          </span>
+                        );
+                      })}
+                      {issueHolds.map((hold) => (
+                        <HoldDetails key={hold.id} hold={hold} />
+                      ))}
+                    </>
+                  }
+                />
+              </li>
+            ))}
           </ul>
         ) : (
           <p className="text-sm text-muted-foreground">

@@ -1,0 +1,249 @@
+import { Card } from "@gremlet/ui/components/card";
+import { Trans, useLingui } from "@lingui/react/macro";
+import { Link } from "@tanstack/react-router";
+import { CircleAlert, WifiOff } from "lucide-react";
+import { useContext, useMemo, useState } from "react";
+import { ApiSessionContext } from "../api-session";
+import { useTeam } from "../company/queries";
+import { statusColors, statusLabels } from "../issues/list-status";
+import type { Issue } from "../use-issue-list";
+import { Composer, PendingStrip, StatusLine } from "./composer";
+import { Conversation, type Names, PersonMessage } from "./conversation";
+import { buildConversation, type Comment, isUnread } from "./conversation-model";
+import {
+  type Attachment,
+  useActiveHolds,
+  useIssueAttachments,
+  useIssueComments,
+  useIssueSession,
+  useIssueWaits,
+  useLatestRun,
+  useTranscript,
+  useWorkers,
+} from "./queries";
+import { runStatus } from "./status";
+
+export function IssueView({ issue, embedded = false }: { issue: Issue; embedded?: boolean }) {
+  const { i18n, t } = useLingui();
+  const session = useContext(ApiSessionContext);
+  const memberId = session?.memberId ?? "";
+  const hasTeam = Boolean(issue.assignee_team_id);
+  const team = useTeam(issue.assignee_team_id ?? "");
+  const feed = useTranscript(issue.id);
+  const run = useLatestRun(issue.id).data;
+  const running = Boolean(run && run.state !== "ended");
+  const [poll, setPoll] = useState(false);
+  const comments = useIssueComments(issue.id, poll);
+  const attachments = useIssueAttachments(issue.id);
+  const issueSession = useIssueSession(issue.id, running).data;
+  const waits = useIssueWaits(issue.id).data ?? [];
+  const holds = useActiveHolds().data ?? [];
+  const workers = useWorkers().data ?? [];
+  const [editing, setEditing] = useState<Comment>();
+  const [draft, setDraft] = useState({ text: "", version: 0 });
+  const [notice, setNotice] = useState<string>();
+
+  const liveSince = running ? run?.started_at : undefined;
+  const unread = (comments.data ?? []).filter((comment) => isUnread(comment, hasTeam, liveSince));
+  const waitingOnDelivery = unread.some((comment) => comment.author_member_id === memberId);
+  if (waitingOnDelivery !== poll) setPoll(waitingOnDelivery);
+
+  const entries = useMemo(
+    () =>
+      buildConversation({
+        events: feed.events,
+        comments: comments.data ?? [],
+        live: feed.live,
+        hasTeam,
+      }),
+    [feed.events, feed.live, comments.data, hasTeam],
+  );
+
+  const roster = team.data?.agents ?? [];
+  const lead = roster.find((agent) => agent.kind === "lead");
+  const sessionAgents = new Map(
+    (issueSession?.sessions ?? [])
+      .flatMap((entry) => entry.agents)
+      .map((agent) => [agent.id, agent]),
+  );
+  const names: Names = {
+    agent(id) {
+      const known = id ? sessionAgents.get(id) : undefined;
+      const isLead = !id || id === "lead" || known?.kind === "lead";
+      const member = known?.agent_id
+        ? roster.find((agent) => agent.id === known.agent_id)
+        : isLead
+          ? lead
+          : roster.find((agent) => `subagent:${agent.handle}` === id);
+      const fallback = isLead
+        ? t`Team lead`
+        : (known?.label ?? id?.replace(/^subagent:/, "") ?? "");
+      return {
+        name: member?.name ?? fallback,
+        role: member?.role_description ?? (isLead ? t`Lead` : t`Subagent`),
+        seed: member?.avatar_seed ?? member?.id ?? id ?? issue.id,
+        lead: isLead,
+      };
+    },
+    member(id) {
+      if (!id) return t`Someone`;
+      if (id === memberId) return t`You`;
+      return `mem_…${id.slice(-4)}`;
+    },
+  };
+  const leadName = lead?.name ?? t`The team`;
+
+  const byComment = new Map<string, Attachment[]>();
+  const onIssue: Attachment[] = [];
+  for (const attachment of attachments.data ?? []) {
+    if (!attachment.comment_id) onIssue.push(attachment);
+    else
+      byComment.set(attachment.comment_id, [
+        ...(byComment.get(attachment.comment_id) ?? []),
+        attachment,
+      ]);
+  }
+
+  const currentRunSteps = entries.flatMap((entry) =>
+    entry.type === "work" && entry.runId === run?.id ? entry.steps : [],
+  );
+  const streaming = feed.live.find((item) => item.kind === "message" && item.run_id === run?.id);
+  const status = runStatus({
+    issue,
+    run,
+    session: issueSession,
+    holds,
+    waits,
+    workers,
+    steps: currentRunSteps,
+    streaming: streaming ? streaming.agent : null,
+  });
+  const attempt = issueSession?.runs.find((entry) => entry.id === run?.id)?.attempts.at(-1);
+  const workerId = attempt?.worker_id ?? team.data?.target_worker_id;
+  const workerName = workers.find((worker) => worker.id === workerId)?.hostname;
+
+  const opening =
+    issue.description || onIssue.length ? (
+      <PersonMessage
+        comment={{
+          id: issue.id,
+          body: issue.description,
+          created_at: issue.created_at,
+          edited_at: null,
+        }}
+        name={issue.created_by_member_id ? names.member(issue.created_by_member_id) : leadName}
+        attachments={onIssue}
+      />
+    ) : null;
+
+  return (
+    <Card className="gap-0 overflow-hidden border bg-card py-0 ring-0">
+      <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-3 py-3 sm:px-5">
+        <span className="font-mono text-xs text-muted-foreground">{issue.key}</span>
+        {embedded ? (
+          <Link
+            to="/issues"
+            search={{ issue: issue.key }}
+            className="min-w-0 flex-1 font-semibold break-words hover:underline"
+          >
+            {issue.title}
+          </Link>
+        ) : (
+          <h2 className="min-w-0 flex-1 font-semibold break-words">{issue.title}</h2>
+        )}
+        <span className={`text-xs font-medium ${statusColors[issue.status]}`}>
+          {i18n._(statusLabels[issue.status])}
+        </span>
+        {team.data && (
+          <Link
+            to="/teams/$teamId"
+            params={{ teamId: team.data.id }}
+            className="rounded-full border border-border px-2 py-0.5 text-xs hover:bg-accent/50"
+          >
+            {team.data.name}
+          </Link>
+        )}
+        {embedded && (
+          <Link
+            to="/issues"
+            search={{ issue: issue.key }}
+            className="text-xs text-link underline-offset-4 hover:underline"
+          >
+            <Trans>Open issue</Trans>
+          </Link>
+        )}
+      </header>
+      {(feed.status === "reconnecting" ||
+        feed.status === "error" ||
+        feed.status === "unauthorized") && (
+        <p
+          role={feed.status === "reconnecting" ? "status" : "alert"}
+          className="flex items-center gap-2 border-b border-border bg-muted/60 px-3 py-2 text-sm sm:px-5"
+        >
+          {feed.status === "reconnecting" ? (
+            <WifiOff aria-hidden className="size-4" />
+          ) : (
+            <CircleAlert aria-hidden className="size-4" />
+          )}
+          {feed.status === "reconnecting"
+            ? t`Reconnecting. Nothing is lost: the conversation continues from where it stopped.`
+            : feed.status === "unauthorized"
+              ? t`Your session has ended. Sign in again to follow this issue live.`
+              : t`This issue’s live conversation is not available to you.`}
+        </p>
+      )}
+      {feed.status === "loading" && feed.events.length === 0 ? (
+        <p role="status" className="px-5 py-10 text-center text-sm text-muted-foreground">
+          <Trans>Loading the conversation…</Trans>
+        </p>
+      ) : (
+        <Conversation
+          entries={entries}
+          opening={opening}
+          attachments={byComment}
+          names={names}
+          live={running}
+        />
+      )}
+      {comments.isError && (
+        <p role="alert" className="px-5 pb-2 text-sm text-muted-foreground">
+          <Trans>Could not load comments.</Trans>
+        </p>
+      )}
+      <div className="border-t border-border bg-background/60">
+        <StatusLine
+          status={status}
+          issue={issue}
+          run={run}
+          agentName={(id) => names.agent(id).name}
+        />
+        <PendingStrip
+          comments={unread}
+          memberId={memberId}
+          memberName={names.member}
+          leadName={leadName}
+          canSendNow={status.kind === "working"}
+          onEdit={(comment) => {
+            setEditing(comment);
+            setDraft((current) => ({ text: comment.body, version: current.version + 1 }));
+          }}
+          onNotice={setNotice}
+        />
+        {!issue.archived_at && (
+          <Composer
+            issue={issue}
+            team={team.data}
+            status={status}
+            leadName={leadName}
+            workerName={workerName}
+            editing={editing}
+            draftSeed={draft}
+            onEditDone={() => setEditing(undefined)}
+            notice={notice}
+            onNotice={setNotice}
+          />
+        )}
+      </div>
+    </Card>
+  );
+}

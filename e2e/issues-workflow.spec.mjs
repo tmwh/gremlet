@@ -50,8 +50,8 @@ test("smoke/US-12.1 creates and assigns a one-sentence issue from the command pa
     .getByLabel("What needs doing?")
     .press(process.platform === "darwin" ? "Meta+Enter" : "Control+Enter");
   await expect(composer).toBeHidden();
-  const table = page.getByRole("table", { name: "Organization issues" });
-  await expect(table.getByRole("row", { name: new RegExp(title) })).toBeVisible();
+  await expect(page).toHaveURL(`${platform.origin}/issues?issue=ATL-1`);
+  await expect(page.getByRole("heading", { name: title, level: 2 })).toBeVisible();
 
   const { items } = await api(`/v1/issues?project_id=${atlas.id}`);
   expect(items).toEqual([

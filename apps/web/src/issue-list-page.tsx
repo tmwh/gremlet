@@ -6,9 +6,9 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { type ReactNode, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { type ApiSession, ApiSessionContext } from "./api-session";
-import { IssueRunControls } from "./company/orchestration/controls";
 import { useProjects, useTeams } from "./company/queries";
 import { getInstanceUrl } from "./instance-config";
+import { IssueView } from "./issue-view/issue-view";
 import { IssueListFilters } from "./issues/list-filters";
 import { IssueRows } from "./issues/list-rows";
 import { SecretSettings } from "./secrets/secret-settings";
@@ -265,6 +265,8 @@ function IssueResults({
           ) : (
             <IssueLoading selected={Boolean(reference)} />
           )
+        ) : reference && selected.data ? (
+          <IssueView key={selected.data.id} issue={selected.data} />
         ) : issues.length > 0 ? (
           <Card className="gap-0 border bg-card py-0 ring-0">
             <IssueRows
@@ -308,12 +310,7 @@ function IssueResults({
         )}
       </div>
       {reference && selected.data && (
-        <>
-          {!selected.data.archived_at && !selected.data.closed_at && (
-            <IssueRunControls key={selected.data.id} issue={selected.data} />
-          )}
-          <IssueSecrets key={selected.data.id} issueId={selected.data.id} />
-        </>
+        <IssueSecrets key={selected.data.id} issueId={selected.data.id} />
       )}
     </>
   );
