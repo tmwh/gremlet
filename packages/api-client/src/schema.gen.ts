@@ -3508,7 +3508,7 @@ export interface operations {
         };
         responses: {
             /** @description Add a harness account */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3609,7 +3609,7 @@ export interface operations {
         };
         responses: {
             /** @description Sign an account in on a worker */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
