@@ -511,6 +511,9 @@ test("smoke/TMW-115 a new organization pairs a computer, adds a project and a te
     .getByLabel("Pairing code")
     .fill(pairing.stdout.match(/Pairing code: (\S+)/)[1]);
   await workerDialog.getByRole("button", { name: "Look up the computer", exact: true }).click();
+  await workerDialog
+    .getByRole("checkbox", { name: "I am setting this computer up right now." })
+    .check();
   await workerDialog.getByRole("button", { name: "Confirm pairing", exact: true }).click();
   await expect(
     workerDialog.getByText("Paired as your personal worker", { exact: true }),

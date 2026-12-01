@@ -24,6 +24,7 @@ vi.mock("./add-worker-dialog", () => ({ AddWorkerDialog: () => null }));
 const timestamp = "2026-12-01T05:00:00Z";
 const worker: Worker = {
   id: "wkr_laptop",
+  name: "otter-mac",
   hostname: "otter-mac",
   owner_member_id: "mem_test",
   os: "macos",
@@ -150,6 +151,7 @@ test("US-05.2 shows reported worker state and machine details, with a link to Pr
                 {
                   ...worker,
                   id: "wkr_server",
+                  name: "Build box",
                   hostname: "build-host",
                   owner_member_id: null,
                   status: "offline",
@@ -190,10 +192,13 @@ test("US-05.2 shows reported worker state and machine details, with a link to Pr
   expect(within(server).getByText("Offline")).toBeTruthy();
   expect(within(server).queryByText("Draining")).toBeNull();
   expect(within(server).getByText("Shared worker · runs nothing without containers")).toBeTruthy();
+  expect(within(server).getByText("Build box")).toBeTruthy();
+  expect(server.textContent).toContain("build-host · ");
+  expect(laptop.textContent).not.toContain("otter-mac · ");
   expect(workerRequests).toEqual([null, "second"]);
 
   fireEvent.click(within(laptop).getByRole("link", { name: /otter-mac/ }));
-  expect(await screen.findByRole("heading", { name: worker.hostname })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: worker.name })).toBeTruthy();
   expect(screen.getByText("macos · aarch64")).toBeTruthy();
   expect(screen.getByText("0.2.0")).toBeTruthy();
   expect(screen.getByText("region: west")).toBeTruthy();

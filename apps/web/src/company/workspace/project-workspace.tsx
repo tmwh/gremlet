@@ -60,11 +60,11 @@ function RepositoryWorkspace({ project }: { project: Project }) {
   const memberId = useContext(ApiSessionContext)?.memberId;
   const [dialog, setDialog] = useState<OverrideDialog>();
   const opener = useRef<HTMLButtonElement>(null);
-  const workersById = new Map(workers.data?.map((worker) => [worker.id, worker.hostname]));
+  const workersById = new Map(workers.data?.map((worker) => [worker.id, worker.name]));
   const workerOptions =
     workers.data
       ?.filter((worker) => !worker.revoked_at && worker.status !== "revoked")
-      .map((worker) => ({ id: worker.id, name: worker.hostname })) ?? [];
+      .map((worker) => ({ id: worker.id, name: worker.name })) ?? [];
   const teamOptions = teams.data ?? [];
   const repositories = new Map(
     project.repositories.map((repo) => [repo.id, repositoryLabel(repo.remote_url, repo.id)]),

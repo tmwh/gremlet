@@ -74,8 +74,7 @@ export function runStatus({
   limitNotice?: { text: string; at: string };
   request?: string;
 }): RunStatus {
-  const workerName = (id?: string) =>
-    workers.find((worker) => worker.id === id)?.hostname ?? id ?? "";
+  const workerName = (id?: string) => workers.find((worker) => worker.id === id)?.name ?? id ?? "";
   const attempt = session?.runs.find((entry) => entry.id === run?.id)?.attempts.at(-1);
   const hold = holds.find(
     (entry) =>

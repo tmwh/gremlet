@@ -98,7 +98,7 @@ export function HireDialog({
   const piLogins = (logins.data ?? []).flatMap((login) => {
     const worker = liveWorkers.find((entry) => entry.id === login.worker_id);
     return login.harness === "oh_my_pi" && login.chosen && worker
-      ? [{ id: login.id, provider: login.provider, hostname: worker.hostname }]
+      ? [{ id: login.id, provider: login.provider, workerName: worker.name }]
       : [];
   });
   const projectName = openProjects.find((entry) => entry.id === projectChosen)?.name ?? "";
@@ -446,7 +446,11 @@ function Choice({
   );
 }
 
-function PiModelHint({ logins }: { logins: { id: string; provider: string; hostname: string }[] }) {
+function PiModelHint({
+  logins,
+}: {
+  logins: { id: string; provider: string; workerName: string }[];
+}) {
   return (
     <>
       <Trans>
@@ -458,7 +462,7 @@ function PiModelHint({ logins }: { logins: { id: string; provider: string; hostn
           <span key={login.id} data-pi-login={login.provider}>
             {index > 0 && " "}
             <Trans>
-              {login.hostname} uses <span className="font-mono">{login.provider}</span>.
+              {login.workerName} uses <span className="font-mono">{login.provider}</span>.
             </Trans>
           </span>
         ))

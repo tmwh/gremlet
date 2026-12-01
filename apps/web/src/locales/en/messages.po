@@ -131,7 +131,7 @@ msgstr "{0} cannot start with more teams than it may have."
 msgid "{0} changed, {1} added, {2} removed since the text it replaces."
 msgstr "{0} changed, {1} added, {2} removed since the text it replaces."
 
-#. placeholder {0}: worker.hostname
+#. placeholder {0}: worker.name
 #: src/workers/worker-logins.tsx:176
 msgid "{0} could not read this login when it last checked. Signing in again settles it."
 msgstr "{0} could not read this login when it last checked. Signing in again settles it."
@@ -173,7 +173,7 @@ msgstr "{0} is archived with its agents, and its budgets return to what they wer
 msgid "{0} is created. A team is hired into a project, and its issues wait until one is."
 msgstr "{0} is created. A team is hired into a project, and its issues wait until one is."
 
-#. placeholder {0}: workspaceWorker.hostname
+#. placeholder {0}: workspaceWorker.name
 #: src/issue-view/issue-view.tsx:204
 msgid "{0} is not connected. A terminal opens once it is back."
 msgstr "{0} is not connected. A terminal opens once it is back."
@@ -286,7 +286,7 @@ msgstr "{0} runs {name} on the organization's keys, and on this one when the tea
 msgid "{0} runs {name} on this key."
 msgstr "{0} runs {name} on this key."
 
-#. placeholder {0}: worker.hostname
+#. placeholder {0}: worker.name
 #: src/workers/worker-logins.tsx:158
 msgid "{0} runs attempts in containers, and {name}'s login is never used in one."
 msgstr "{0} runs attempts in containers, and {name}'s login is never used in one."
@@ -310,9 +310,9 @@ msgstr "{0} submitted it · <0/>"
 msgid "{0} tokens"
 msgstr "{0} tokens"
 
-#. placeholder {0}: login.hostname
+#. placeholder {0}: login.workerName
 #. placeholder {1}: login.provider
-#: src/company/teams/hire-dialog.tsx:460
+#: src/company/teams/hire-dialog.tsx:464
 msgid "{0} uses <0>{1}</0>."
 msgstr "{0} uses <0>{1}</0>."
 
@@ -343,8 +343,8 @@ msgstr "{0} was hired blank, so it lists no kinds of team to hire. A managing te
 msgid "{0} was hired on demand and counts against the team that hired it. Keep it as a standing team before it reports to another."
 msgstr "{0} was hired on demand and counts against the team that hired it. Keep it as a standing team before it reports to another."
 
-#. placeholder {0}: paired.hostname
-#: src/workers/add-worker-dialog.tsx:546
+#. placeholder {0}: paired.name
+#: src/workers/add-worker-dialog.tsx:551
 msgid "{0} was removed. Nothing runs on it."
 msgstr "{0} was removed. Nothing runs on it."
 
@@ -492,7 +492,7 @@ msgstr "{name} keeps a login per provider on this computer, each with its own no
 msgid "{name} must be a whole number between {min} and {max}."
 msgstr "{name} must be a whole number between {min} and {max}."
 
-#. placeholder {0}: worker.hostname
+#. placeholder {0}: worker.name
 #. placeholder {1}: notice.version
 #: src/workers/worker-logins.tsx:720
 msgid "{name} on {0} · Notice version {1}"
@@ -523,7 +523,7 @@ msgstr "{name} says {theirs}. A project can only be narrower: choose {theirs} or
 msgid "{name} says {theirs}. A team can only be narrower: choose {theirs} or less."
 msgstr "{name} says {theirs}. A team can only be narrower: choose {theirs} or less."
 
-#. placeholder {0}: worker.hostname
+#. placeholder {0}: worker.name
 #: src/workers/worker-logins.tsx:174
 msgid "{name} was signed in on {0} and no longer is."
 msgstr "{name} was signed in on {0} and no longer is."
@@ -964,7 +964,7 @@ msgstr "A token adds a shared worker: every team in the organization can run on 
 msgid "A tool call"
 msgstr "A tool call"
 
-#. placeholder {0}: worker.hostname
+#. placeholder {0}: worker.name
 #: src/workers/worker-logins.tsx:382
 msgid "A waiting team needs <0>{needed}</0>, and {0} has no login for it yet."
 msgstr "A waiting team needs <0>{needed}</0>, and {0} has no login for it yet."
@@ -1754,7 +1754,7 @@ msgstr "Back to the folder"
 msgid "Back to the issue"
 msgstr "Back to the issue"
 
-#: src/workers/add-worker-dialog.tsx:537
+#: src/workers/add-worker-dialog.tsx:542
 msgid "Back to workers"
 msgstr "Back to workers"
 
@@ -1924,7 +1924,7 @@ msgstr "Cached input (optional)"
 #: src/workers/worker-logins.tsx:562
 #: src/workers/worker-logins.tsx:689
 #: src/workers/worker-logins.tsx:770
-#: src/workers/worker-page.tsx:264
+#: src/workers/worker-page.tsx:272
 msgid "Cancel"
 msgstr "Cancel"
 
@@ -2037,11 +2037,11 @@ msgstr "Chat"
 msgid "Chat with {name}"
 msgstr "Chat with {name}"
 
-#: src/workers/add-worker-dialog.tsx:617
+#: src/workers/add-worker-dialog.tsx:629
 msgid "Check that its terminal printed this key fingerprint beside the code. If it did not, the code came from another machine: do not confirm it."
 msgstr "Check that its terminal printed this key fingerprint beside the code. If it did not, the code came from another machine: do not confirm it."
 
-#: src/workers/add-worker-dialog.tsx:566
+#: src/workers/add-worker-dialog.tsx:578
 msgid "Check that the terminal printed this key fingerprint. If it did not, the code came from another machine: remove it now."
 msgstr "Check that the terminal printed this key fingerprint. If it did not, the code came from another machine: remove it now."
 
@@ -2172,7 +2172,7 @@ msgstr "Clear stored disk budget"
 #: src/issue-view/terminal-panel.tsx:338
 #: src/workers/add-worker-dialog.tsx:127
 #: src/workers/add-worker-dialog.tsx:407
-#: src/workers/add-worker-dialog.tsx:534
+#: src/workers/add-worker-dialog.tsx:539
 msgid "Close"
 msgstr "Close"
 
@@ -2257,7 +2257,7 @@ msgstr "Compiled from every rule addressed to it; tagged {0}."
 msgid "Compiled from every rule addressed to it."
 msgstr "Compiled from every rule addressed to it."
 
-#. placeholder {0}: worker.hostname
+#. placeholder {0}: worker.name
 #. placeholder {1}: harnessNames[action.harness]
 #: src/workers/worker-logins.tsx:529
 msgid "Complete the provider's sign-in on {0}. The login stays where {1} always keeps it on that computer."
@@ -2280,16 +2280,16 @@ msgid "Confirm clear"
 msgstr "Confirm clear"
 
 #: src/desktop/this-computer.tsx:89
-#: src/workers/add-worker-dialog.tsx:649
+#: src/workers/add-worker-dialog.tsx:689
 msgid "Confirm pairing"
 msgstr "Confirm pairing"
 
 #. placeholder {0}: i18n.date(new Date(pairing.expires_at), { timeStyle: "short" })
-#: src/workers/add-worker-dialog.tsx:626
+#: src/workers/add-worker-dialog.tsx:666
 msgid "Confirming makes it your personal worker. The code expires at {0}."
 msgstr "Confirming makes it your personal worker. The code expires at {0}."
 
-#: src/workers/add-worker-dialog.tsx:649
+#: src/workers/add-worker-dialog.tsx:689
 msgid "Confirming…"
 msgstr "Confirming…"
 
@@ -2305,8 +2305,8 @@ msgstr "Connect to a Gremlet instance to view issues."
 msgid "Connect to an organization to view its projects."
 msgstr "Connect to an organization to view its projects."
 
-#: src/workers/worker-page.tsx:194
-#: src/workers/workers-page.tsx:162
+#: src/workers/worker-page.tsx:202
+#: src/workers/workers-page.tsx:164
 msgid "Connect to an organization to view its workers."
 msgstr "Connect to an organization to view its workers."
 
@@ -2466,8 +2466,8 @@ msgstr "Could not check enrollment. Retrying…"
 msgid "Could not clear the workspace policy. Try again."
 msgstr "Could not clear the workspace policy. Try again."
 
-#: src/workers/add-worker-dialog.tsx:502
-#: src/workers/add-worker-dialog.tsx:509
+#: src/workers/add-worker-dialog.tsx:507
+#: src/workers/add-worker-dialog.tsx:514
 msgid "Could not confirm the code. Check it and try again."
 msgstr "Could not confirm the code. Check it and try again."
 
@@ -2651,7 +2651,7 @@ msgstr "Could not load this team’s workspace policy."
 msgid "Could not load this template."
 msgstr "Could not load this template."
 
-#: src/workers/worker-page.tsx:182
+#: src/workers/worker-page.tsx:190
 msgid "Could not load this worker."
 msgstr "Could not load this worker."
 
@@ -2684,7 +2684,7 @@ msgid "Could not load workers for the preview."
 msgstr "Could not load workers for the preview."
 
 #: src/company/workspace/project-workspace.tsx:220
-#: src/workers/workers-page.tsx:150
+#: src/workers/workers-page.tsx:152
 msgid "Could not load workers."
 msgstr "Could not load workers."
 
@@ -2700,8 +2700,8 @@ msgstr "Could not load your devices."
 msgid "Could not load your push rules."
 msgstr "Could not load your push rules."
 
-#: src/workers/add-worker-dialog.tsx:467
-#: src/workers/add-worker-dialog.tsx:473
+#: src/workers/add-worker-dialog.tsx:470
+#: src/workers/add-worker-dialog.tsx:478
 msgid "Could not look up the code. Check it and try again."
 msgstr "Could not look up the code. Check it and try again."
 
@@ -2758,11 +2758,11 @@ msgstr "Could not remove {name}. Try again."
 msgid "Could not remove the key."
 msgstr "Could not remove the key."
 
-#: src/workers/add-worker-dialog.tsx:527
+#: src/workers/add-worker-dialog.tsx:532
 msgid "Could not remove the worker. Try again."
 msgstr "Could not remove the worker. Try again."
 
-#: src/workers/worker-page.tsx:225
+#: src/workers/worker-page.tsx:233
 msgid "Could not remove this worker. Try again."
 msgstr "Could not remove this worker. Try again."
 
@@ -3205,7 +3205,7 @@ msgstr "Document"
 #: src/issues/list-status.ts:24
 #: src/welcome/welcome-page.tsx:103
 #: src/workers/add-worker-dialog.tsx:407
-#: src/workers/add-worker-dialog.tsx:534
+#: src/workers/add-worker-dialog.tsx:539
 msgid "Done"
 msgstr "Done"
 
@@ -3702,13 +3702,13 @@ msgid "Gremlet never sees, stores, or moves this login. It lives where {name} al
 msgstr "Gremlet never sees, stores, or moves this login. It lives where {name} always keeps it on this computer, and it also works outside Gremlet."
 
 #. placeholder {0}: login.provider
-#. placeholder {1}: worker.hostname
+#. placeholder {1}: worker.name
 #: src/workers/worker-logins.tsx:116
 msgid "Gremlet now uses the {0} login on {1}."
 msgstr "Gremlet now uses the {0} login on {1}."
 
 #. placeholder {0}: harnessNames[action.login.harness]
-#. placeholder {1}: worker.hostname
+#. placeholder {1}: worker.name
 #: src/workers/worker-logins.tsx:549
 msgid "Gremlet stops using the {0} login on {1}. It stays signed in on that computer outside Gremlet."
 msgstr "Gremlet stops using the {0} login on {1}. It stays signed in on that computer outside Gremlet."
@@ -3721,7 +3721,7 @@ msgstr "Gremlet uses this login once its notice is read."
 msgid "Handle"
 msgstr "Handle"
 
-#: src/workers/worker-page.tsx:114
+#: src/workers/worker-page.tsx:122
 msgid "Hardware capacity, utilization, and running issues aren’t reported here."
 msgstr "Hardware capacity, utilization, and running issues aren’t reported here."
 
@@ -3953,6 +3953,10 @@ msgstr "How this message is delivered"
 msgid "How this project’s repositories reach a worker, how much is fetched, and how much disk they may use. A worker or a team can differ where it needs to."
 msgstr "How this project’s repositories reach a worker, how much is fetched, and how much disk they may use. A worker or a team can differ where it needs to."
 
+#: src/workers/add-worker-dialog.tsx:662
+msgid "I am setting this computer up right now."
+msgstr "I am setting this computer up right now."
+
 #: src/workers/worker-logins.tsx:741
 msgid "I have read the provider's terms."
 msgstr "I have read the provider's terms."
@@ -4161,7 +4165,7 @@ msgstr "Interrupt · stopping the step"
 msgid "interrupted"
 msgstr "interrupted"
 
-#: src/workers/add-worker-dialog.tsx:604
+#: src/workers/add-worker-dialog.tsx:616
 msgid "Is this your computer?"
 msgstr "Is this your computer?"
 
@@ -4267,7 +4271,7 @@ msgstr "It opens in the workspace’s directory, as your own user on {worker}. I
 msgid "It opens in the workspace’s directory, in a container without the run’s secrets or any harness login. It works during a run and between runs."
 msgstr "It opens in the workspace’s directory, in a container without the run’s secrets or any harness login. It works during a run and between runs."
 
-#: src/workers/add-worker-dialog.tsx:678
+#: src/workers/add-worker-dialog.tsx:718
 msgid "It prints a code and a link. Open the link, or enter the code here."
 msgstr "It prints a code and a link. Open the link, or enter the code here."
 
@@ -4294,7 +4298,7 @@ msgstr "its {0} {1} limit"
 msgid "Its connection stayed away too long, so it ended. The workspace is as you left it."
 msgstr "Its connection stayed away too long, so it ended. The workspace is as you left it."
 
-#: src/workers/worker-page.tsx:250
+#: src/workers/worker-page.tsx:258
 msgid "Its credential is revoked and its connection closes at once, and it stays listed as revoked. Its runs wait for a worker, or start again on another worker of a replaceable pool. To use this machine again, pair it again."
 msgstr "Its credential is revoked and its connection closes at once, and it stays listed as revoked. Its runs wait for a worker, or start again on another worker of a replaceable pool. To use this machine again, pair it again."
 
@@ -4389,7 +4393,7 @@ msgid "Label {labels}"
 msgstr "Label {labels}"
 
 #: src/company/teams/context-editors.tsx:215
-#: src/workers/worker-page.tsx:139
+#: src/workers/worker-page.tsx:147
 msgid "Labels"
 msgstr "Labels"
 
@@ -4430,7 +4434,7 @@ msgstr "Last fetch"
 msgid "Last push reached it at {0}"
 msgstr "Last push reached it at {0}"
 
-#: src/workers/worker-page.tsx:90
+#: src/workers/worker-page.tsx:98
 msgid "Last seen"
 msgstr "Last seen"
 
@@ -4649,12 +4653,12 @@ msgstr "Loading worker details"
 msgid "Loading worker repositories…"
 msgstr "Loading worker repositories…"
 
-#: src/workers/worker-page.tsx:190
+#: src/workers/worker-page.tsx:198
 msgid "Loading worker…"
 msgstr "Loading worker…"
 
 #: src/company/workspace/team-policy.tsx:157
-#: src/workers/workers-page.tsx:158
+#: src/workers/workers-page.tsx:160
 msgid "Loading workers…"
 msgstr "Loading workers…"
 
@@ -4692,7 +4696,7 @@ msgstr "Login not used here · runs wait for an organization key"
 msgid "Longest wait between two attempts, in seconds"
 msgstr "Longest wait between two attempts, in seconds"
 
-#: src/workers/add-worker-dialog.tsx:705
+#: src/workers/add-worker-dialog.tsx:745
 msgid "Look up the computer"
 msgstr "Look up the computer"
 
@@ -4700,7 +4704,7 @@ msgstr "Look up the computer"
 msgid "Looking up issue key…"
 msgstr "Looking up issue key…"
 
-#: src/workers/add-worker-dialog.tsx:705
+#: src/workers/add-worker-dialog.tsx:745
 msgid "Looking up…"
 msgstr "Looking up…"
 
@@ -4719,7 +4723,7 @@ msgstr "Lowercase letters, digits and hyphens. It names the template in files."
 msgid "M0 · Foundations"
 msgstr "M0 · Foundations"
 
-#: src/workers/worker-page.tsx:71
+#: src/workers/worker-page.tsx:79
 msgid "Machine"
 msgstr "Machine"
 
@@ -5076,7 +5080,7 @@ msgstr "No checkout"
 msgid "No commit changes a file yet."
 msgstr "No commit changes a file yet."
 
-#: src/workers/add-worker-dialog.tsx:466
+#: src/workers/add-worker-dialog.tsx:469
 msgid "No computer is waiting with this code. It may have expired or been used: run gremlet worker pair again for a new one."
 msgstr "No computer is waiting with this code. It may have expired or been used: run gremlet worker pair again for a new one."
 
@@ -5121,7 +5125,7 @@ msgstr "No issues yet"
 msgid "No key"
 msgstr "No key"
 
-#: src/workers/worker-page.tsx:156
+#: src/workers/worker-page.tsx:164
 msgid "No labels"
 msgstr "No labels"
 
@@ -5151,9 +5155,9 @@ msgstr "No open issues for this team."
 msgid "No open waits or issue holds found in this view."
 msgstr "No open waits or issue holds found in this view."
 
-#: src/workers/worker-page.tsx:134
-#: src/workers/workers-page.tsx:67
-#: src/workers/workers-page.tsx:122
+#: src/workers/worker-page.tsx:142
+#: src/workers/workers-page.tsx:68
+#: src/workers/workers-page.tsx:124
 msgid "No pool"
 msgstr "No pool"
 
@@ -5297,7 +5301,7 @@ msgstr "No worker capacity"
 msgid "No worker has {name} yet, so only workers created on demand use this key."
 msgstr "No worker has {name} yet, so only workers created on demand use this key."
 
-#: src/company/teams/hire-dialog.tsx:466
+#: src/company/teams/hire-dialog.tsx:470
 msgid "No worker has chosen an oh-my-pi login yet."
 msgstr "No worker has chosen an oh-my-pi login yet."
 
@@ -5319,7 +5323,7 @@ msgid "No workers are available to add."
 msgstr "No workers are available to add."
 
 #: src/surfaces.ts:44
-#: src/workers/workers-page.tsx:139
+#: src/workers/workers-page.tsx:141
 msgid "No workers connected"
 msgstr "No workers connected"
 
@@ -5450,8 +5454,8 @@ msgstr "Not pushed. The branch was not on the remote when the run ended, so ther
 
 #: src/company/workspace/worker-repositories.tsx:100
 #: src/company/workspace/worker-repositories.tsx:112
-#: src/workers/worker-page.tsx:86
-#: src/workers/worker-page.tsx:98
+#: src/workers/worker-page.tsx:94
+#: src/workers/worker-page.tsx:106
 #: src/workers/worker-repositories.tsx:134
 #: src/workers/worker-repositories.tsx:146
 msgid "Not reported"
@@ -5699,7 +5703,7 @@ msgstr "One team, from a template or set up by hand."
 
 #: src/desktop/this-computer.tsx:24
 #: src/workers/add-worker-dialog.tsx:321
-#: src/workers/add-worker-dialog.tsx:557
+#: src/workers/add-worker-dialog.tsx:569
 #: src/workers/worker-presentation.tsx:17
 msgid "Online"
 msgstr "Online"
@@ -5752,7 +5756,7 @@ msgstr "Only people hire"
 msgid "Only the newest {shown} approvals are listed."
 msgstr "Only the newest {shown} approvals are listed."
 
-#: src/workers/worker-page.tsx:61
+#: src/workers/worker-page.tsx:69
 msgid "Only the owner’s runs are placed on this worker. Agents run as the owner’s operating system user and aren’t confined to their workspaces."
 msgstr "Only the owner’s runs are placed on this worker. Agents run as the owner’s operating system user and aren’t confined to their workspaces."
 
@@ -5862,7 +5866,7 @@ msgstr "Opens a new issue for {name}. The title is written from your first line.
 msgid "Opens on its own, like any app on this device."
 msgstr "Opens on its own, like any app on this device."
 
-#: src/workers/worker-page.tsx:76
+#: src/workers/worker-page.tsx:84
 msgid "Operating system"
 msgstr "Operating system"
 
@@ -5999,19 +6003,19 @@ msgstr "Pair a worker"
 msgid "Pair this computer"
 msgstr "Pair this computer"
 
-#: src/workers/workers-page.tsx:142
+#: src/workers/workers-page.tsx:144
 msgid "Pair this computer or another machine to give your agents somewhere to run."
 msgstr "Pair this computer or another machine to give your agents somewhere to run."
 
-#: src/workers/worker-page.tsx:104
+#: src/workers/worker-page.tsx:112
 msgid "Paired"
 msgstr "Paired"
 
-#: src/workers/add-worker-dialog.tsx:552
+#: src/workers/add-worker-dialog.tsx:557
 msgid "Paired as your personal worker"
 msgstr "Paired as your personal worker"
 
-#: src/workers/add-worker-dialog.tsx:682
+#: src/workers/add-worker-dialog.tsx:722
 msgid "Pairing code"
 msgstr "Pairing code"
 
@@ -6128,8 +6132,8 @@ msgstr "Pinned worker"
 msgid "Platform · v{0}"
 msgstr "Platform · v{0}"
 
-#: src/workers/worker-page.tsx:131
-#: src/workers/workers-page.tsx:85
+#: src/workers/worker-page.tsx:139
+#: src/workers/workers-page.tsx:86
 msgid "Pool"
 msgstr "Pool"
 
@@ -6139,11 +6143,11 @@ msgid "pool {0}"
 msgstr "pool {0}"
 
 #. placeholder {0}: worker.pool
-#: src/workers/workers-page.tsx:67
+#: src/workers/workers-page.tsx:68
 msgid "Pool {0}"
 msgstr "Pool {0}"
 
-#: src/workers/worker-page.tsx:126
+#: src/workers/worker-page.tsx:134
 msgid "Pool and labels"
 msgstr "Pool and labels"
 
@@ -6393,7 +6397,7 @@ msgstr "Read rendered"
 msgid "Read the notice"
 msgstr "Read the notice"
 
-#. placeholder {0}: worker.hostname
+#. placeholder {0}: worker.name
 #: src/workers/worker-logins.tsx:656
 msgid "Read the provider's notice before {0} uses a login."
 msgstr "Read the provider's notice before {0} uses a login."
@@ -6477,9 +6481,9 @@ msgid "Remove"
 msgstr "Remove"
 
 #. placeholder {0}: file.name
-#. placeholder {0}: worker.hostname
+#. placeholder {0}: worker.name
 #: src/issue-view/composer.tsx:691
-#: src/workers/worker-page.tsx:247
+#: src/workers/worker-page.tsx:255
 msgid "Remove {0}"
 msgstr "Remove {0}"
 
@@ -6511,12 +6515,12 @@ msgstr "Remove the organization's {0} key for {1}. Its teams whose lead's model 
 msgid "Remove the organization's {0} key. Workers that are not signed in to {1} can no longer run its teams."
 msgstr "Remove the organization's {0} key. Workers that are not signed in to {1} can no longer run its teams."
 
-#: src/workers/add-worker-dialog.tsx:590
+#: src/workers/add-worker-dialog.tsx:602
 msgid "Remove this worker"
 msgstr "Remove this worker"
 
-#: src/workers/worker-page.tsx:242
-#: src/workers/worker-page.tsx:267
+#: src/workers/worker-page.tsx:250
+#: src/workers/worker-page.tsx:275
 msgid "Remove worker"
 msgstr "Remove worker"
 
@@ -7553,7 +7557,7 @@ msgstr "Specific worker"
 msgid "Staffing"
 msgstr "Staffing"
 
-#: src/workers/add-worker-dialog.tsx:559
+#: src/workers/add-worker-dialog.tsx:571
 msgid "Start it on that computer with <0>gremlet worker run</0>."
 msgstr "Start it on that computer with <0>gremlet worker run</0>."
 
@@ -7577,7 +7581,7 @@ msgstr "Starts a run"
 msgid "Starts a run on this issue."
 msgstr "Starts a run on this issue."
 
-#: src/workers/workers-page.tsx:82
+#: src/workers/workers-page.tsx:83
 msgid "State"
 msgstr "State"
 
@@ -7944,7 +7948,7 @@ msgstr "The checkout has uncommitted changes."
 #. placeholder {1}: pairing.hostname
 #. placeholder {2}: pairing.os
 #. placeholder {3}: pairing.arch
-#: src/workers/add-worker-dialog.tsx:607
+#: src/workers/add-worker-dialog.tsx:619
 msgid "The code {0} belongs to <0>{1}</0> ({2} · {3})."
 msgstr "The code {0} belongs to <0>{1}</0> ({2} · {3})."
 
@@ -7952,7 +7956,7 @@ msgstr "The code {0} belongs to <0>{1}</0> ({2} · {3})."
 msgid "The commit is recorded when this run ends."
 msgstr "The commit is recorded when this run ends."
 
-#: src/workers/add-worker-dialog.tsx:666
+#: src/workers/add-worker-dialog.tsx:706
 msgid "The computer becomes your personal worker. Only your teams run there, as your user, and their agents are not confined to their workspaces."
 msgstr "The computer becomes your personal worker. Only your teams run there, as your user, and their agents are not confined to their workspaces."
 
@@ -8649,7 +8653,7 @@ msgstr "This worker has not reported any harness."
 msgid "This worker hasn’t reported a repository copy for any project you can view."
 msgstr "This worker hasn’t reported a repository copy for any project you can view."
 
-#: src/workers/worker-page.tsx:177
+#: src/workers/worker-page.tsx:185
 msgid "This worker isn’t in your organization’s worker list."
 msgstr "This worker isn’t in your organization’s worker list."
 
@@ -8795,9 +8799,9 @@ msgstr "Trigger"
 #: src/workers/organization-keys.tsx:433
 #: src/workers/sign-in-terminal.tsx:195
 #: src/workers/worker-logins.tsx:214
-#: src/workers/worker-page.tsx:185
+#: src/workers/worker-page.tsx:193
 #: src/workers/worker-repositories.tsx:71
-#: src/workers/workers-page.tsx:153
+#: src/workers/workers-page.tsx:155
 msgid "Try again"
 msgstr "Try again"
 
@@ -8950,7 +8954,7 @@ msgstr "Use a plain git remote without credentials, or leave blank for no reposi
 msgid "Use an environment variable name: a letter or underscore, then letters, digits, and underscores."
 msgstr "Use an environment variable name: a letter or underscore, then letters, digits, and underscores."
 
-#: src/workers/add-worker-dialog.tsx:646
+#: src/workers/add-worker-dialog.tsx:686
 msgid "Use another code"
 msgstr "Use another code"
 
@@ -9335,7 +9339,7 @@ msgstr "with {0}'s approval"
 msgid "With the Gremlet CLI installed on the other machine, save the token in a private file named <0>{tokenFile}</0> with mode 600. Use a text editor, not your shell."
 msgstr "With the Gremlet CLI installed on the other machine, save the token in a private file named <0>{tokenFile}</0> with mode 600. Use a text editor, not your shell."
 
-#: src/workers/add-worker-dialog.tsx:672
+#: src/workers/add-worker-dialog.tsx:712
 msgid "With the Gremlet CLI installed, run this in a terminal on that computer:"
 msgstr "With the Gremlet CLI installed, run this in a terminal on that computer:"
 
@@ -9378,14 +9382,14 @@ msgstr "Work comes down to a team from the one it reports to, and what blocks it
 #: src/company/workspace/project-workspace.tsx:151
 #: src/company/workspace/project-workspace.tsx:411
 #: src/desktop/this-computer.tsx:138
-#: src/workers/worker-page.tsx:173
-#: src/workers/workers-page.tsx:79
+#: src/workers/worker-page.tsx:181
+#: src/workers/workers-page.tsx:80
 msgid "Worker"
 msgstr "Worker"
 
 #. placeholder {0}: worker.worker_version
-#: src/workers/workers-page.tsx:62
-#: src/workers/workers-page.tsx:111
+#: src/workers/workers-page.tsx:63
+#: src/workers/workers-page.tsx:113
 msgid "Worker {0}"
 msgstr "Worker {0}"
 
@@ -9409,6 +9413,10 @@ msgstr "Worker ID"
 msgid "Worker is short on disk space"
 msgstr "Worker is short on disk space"
 
+#: src/workers/add-worker-dialog.tsx:639
+msgid "Worker name"
+msgstr "Worker name"
+
 #: src/company/orchestration/controls.tsx:66
 #: src/company/teams/team-queue.tsx:34
 #: src/issue-view/composer.tsx:161
@@ -9423,7 +9431,7 @@ msgstr "Worker pool"
 msgid "Worker pool (optional)"
 msgstr "Worker pool (optional)"
 
-#: src/workers/worker-page.tsx:84
+#: src/workers/worker-page.tsx:92
 msgid "Worker version"
 msgstr "Worker version"
 
@@ -9435,7 +9443,7 @@ msgstr "Worker’s installed version"
 #: src/workers/worker-page.tsx:38
 #: src/workers/workers-page.tsx:29
 #: src/workers/workers-page.tsx:40
-#: src/workers/workers-page.tsx:75
+#: src/workers/workers-page.tsx:76
 msgid "Workers"
 msgstr "Workers"
 
@@ -9466,7 +9474,7 @@ msgstr "Workspace limit reached"
 msgid "Workspace limit: {0}"
 msgstr "Workspace limit: {0}"
 
-#: src/workers/worker-page.tsx:162
+#: src/workers/worker-page.tsx:170
 msgid "Workspace limits aren’t reported. Drain and rename aren’t available here."
 msgstr "Workspace limits aren’t reported. Drain and rename aren’t available here."
 
@@ -9495,7 +9503,7 @@ msgstr "Workspace settings"
 msgid "Workspace settings for {name}."
 msgstr "Workspace settings for {name}."
 
-#: src/workers/workers-page.tsx:130
+#: src/workers/workers-page.tsx:132
 msgid "Workspace usage and installed harnesses aren’t reported in the worker list."
 msgstr "Workspace usage and installed harnesses aren’t reported in the worker list."
 
@@ -9517,7 +9525,7 @@ msgstr "Write"
 msgid "Write a comment on {key}"
 msgstr "Write a comment on {key}"
 
-#: src/company/teams/hire-dialog.tsx:452
+#: src/company/teams/hire-dialog.tsx:456
 msgid "Write it as provider/model. The provider must be the oh-my-pi login the worker uses, or the team's runs wait."
 msgstr "Write it as provider/model. The provider must be the oh-my-pi login the worker uses, or the team's runs wait."
 

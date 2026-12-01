@@ -83,7 +83,7 @@ export function workersOnKey(
   harness: Harness,
   workers: Pick<
     Schemas["Worker"],
-    "id" | "hostname" | "harnesses" | "revoked_at" | "container_runtime"
+    "id" | "name" | "harnesses" | "revoked_at" | "container_runtime"
   >[],
   logins: WorkerLogin[],
 ) {
@@ -97,7 +97,7 @@ export function workersOnKey(
             logins.find((login) => login.worker_id === worker.id && login.harness === harness),
           )),
     )
-    .map((worker) => worker.hostname);
+    .map((worker) => worker.name);
 }
 
 export function useOrganizationKeys() {

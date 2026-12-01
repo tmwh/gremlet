@@ -44,8 +44,16 @@ export function WorkerPage({ workerId }: { workerId: string }) {
               <WorkerIcon worker={worker} />
               <div className="min-w-0">
                 <h1 className="font-display text-4xl tracking-tight wrap-anywhere sm:text-5xl">
-                  {worker.hostname}
+                  {worker.name}
                 </h1>
+                {worker.name !== worker.hostname && (
+                  <p
+                    className="mt-1 font-mono text-sm wrap-anywhere text-muted-foreground"
+                    data-hostname
+                  >
+                    {worker.hostname}
+                  </p>
+                )}
                 <p className="mt-1 text-sm text-muted-foreground">
                   <WorkerOwnership worker={worker} />
                 </p>
@@ -244,7 +252,7 @@ function RemoveWorker({ worker }: { worker: Worker }) {
         <DialogContent showCloseButton={!busy}>
           <DialogHeader>
             <DialogTitle>
-              <Trans>Remove {worker.hostname}</Trans>
+              <Trans>Remove {worker.name}</Trans>
             </DialogTitle>
             <DialogDescription>
               <Trans>

@@ -55,7 +55,8 @@ function setup(role: ApiSession["role"] = "admin", expiresInMs = 600_000, refuse
           });
     }
     if (path === "/v1/worker-pairings/confirm") {
-      pairings(await request.json());
+      const body = await request.json();
+      pairings(body);
       return refusePairing
         ? Response.json(
             {
@@ -69,6 +70,7 @@ function setup(role: ApiSession["role"] = "admin", expiresInMs = 600_000, refuse
         : Response.json(
             {
               id: "wkr_paired",
+              name: body.name ?? "otter-mac",
               hostname: "otter-mac",
               key_fingerprint: "SHA256:fixture-fingerprint",
               owner_member_id: "mem_test",
@@ -203,7 +205,7 @@ test("offers a browser member only this computer, by pairing, and never a token"
   expect(create).not.toHaveBeenCalled();
 });
 
-test("pairs this computer from the browser with the printed code, shows its fingerprint, and can remove it", async () => {
+test("TMW-163 pairs this computer from the browser with the printed code, a name and the setting-up tick, shows its fingerprint, and can remove it", async () => {
   const { lookups, pairings, removals } = setup("admin");
   fireEvent.click(screen.getByRole("button", { name: "Add worker" }));
   expect(screen.getByRole("radio", { name: /This computer/ })).toHaveProperty("checked", true);
@@ -215,14 +217,27 @@ test("pairs this computer from the browser with the printed code, shows its fing
     "The code k7q4-mxab belongs to otter-mac (macos · aarch64).",
   );
   expect(screen.getByText("SHA256:fixture-fingerprint")).toBeTruthy();
+  const name = screen.getByLabelText("Worker name");
+  expect(name).toHaveProperty("value", "otter-mac");
+  const confirm = screen.getByRole("button", { name: "Confirm pairing" });
+  expect(confirm).toHaveProperty("disabled", true);
+  fireEvent.change(name, { target: { value: "  Otter's laptop " } });
+  expect(confirm).toHaveProperty("disabled", true);
+  const tick = screen.getByRole("checkbox", { name: "I am setting this computer up right now." });
+  fireEvent.click(tick);
+  expect(confirm).toHaveProperty("disabled", false);
+  fireEvent.change(name, { target: { value: "   " } });
+  expect(confirm).toHaveProperty("disabled", true);
+  fireEvent.change(name, { target: { value: "  Otter's laptop " } });
   expect(pairings).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Confirm pairing" }));
+  fireEvent.click(confirm);
   expect(await screen.findByText("Paired as your personal worker")).toBeTruthy();
-  expect(pairings).toHaveBeenCalledExactlyOnceWith({ code: "k7q4-mxab" });
+  expect(pairings).toHaveBeenCalledExactlyOnceWith({ code: "k7q4-mxab", name: "Otter's laptop" });
   expect(screen.getByText("SHA256:fixture-fingerprint")).toBeTruthy();
-  expect(screen.getByText("otter-mac")).toBeTruthy();
+  expect(document.querySelector("[data-worker-name]")?.textContent).toBe("Otter's laptop");
+  expect(document.querySelector("[data-hostname]")?.textContent).toBe("otter-mac");
   fireEvent.click(screen.getByRole("button", { name: "Remove this worker" }));
-  expect(await screen.findByText("otter-mac was removed. Nothing runs on it.")).toBeTruthy();
+  expect(await screen.findByText("Otter's laptop was removed. Nothing runs on it.")).toBeTruthy();
   expect(removals).toHaveBeenCalledExactlyOnceWith({ id: "wkr_paired" });
 });
 

@@ -19,7 +19,14 @@ function setup(refuse = false) {
       if (path === "/v1/teams" && request.method === "GET") return Response.json({ items: [] });
       if (path === "/v1/workers") {
         return Response.json({
-          items: [{ id: "wkr_mac", hostname: "otter-mac", harnesses: [{ harness: "codex" }] }],
+          items: [
+            {
+              id: "wkr_mac",
+              name: "otter-mac",
+              hostname: "otter-mac",
+              harnesses: [{ harness: "codex" }],
+            },
+          ],
         });
       }
       if (path === "/v1/workers/logins") {

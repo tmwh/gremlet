@@ -45,6 +45,7 @@ test("oh-my-pi has a key row per provider, and adding or removing one names its 
         items: [
           {
             id: "wkr_1",
+            name: "atlas",
             hostname: "atlas",
             status: "online",
             revoked_at: null,

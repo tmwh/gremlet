@@ -113,7 +113,7 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
     setStopped("");
     try {
       await api.choose({ worker_id: worker.id, harness: login.harness, provider: login.provider });
-      setStopped(t`Gremlet now uses the ${login.provider} login on ${worker.hostname}.`);
+      setStopped(t`Gremlet now uses the ${login.provider} login on ${worker.name}.`);
     } catch {
       setChooseError(t`Could not use the ${login.provider} login. Try again.`);
     } finally {
@@ -155,7 +155,7 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
       const runs = key
         ? t`Its runs here use the organization's ${key.provider} API key.`
         : t`Its runs here wait until the organization has a key for it.`;
-      return `${t`${worker.hostname} runs attempts in containers, and ${name}'s login is never used in one.`} ${runs}`;
+      return `${t`${worker.name} runs attempts in containers, and ${name}'s login is never used in one.`} ${runs}`;
     }
     if (!login || login.state === "signed_out") return undefined;
     const until = key
@@ -171,9 +171,9 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
       return t`Runs that need this login wait and start again by themselves at ${at}. The organization's key is never used in its place.`;
     }
     if (login.state === "expired")
-      return `${t`${name} was signed in on ${worker.hostname} and no longer is.`} ${until}`;
+      return `${t`${name} was signed in on ${worker.name} and no longer is.`} ${until}`;
     if (login.state === "unknown")
-      return `${t`${worker.hostname} could not read this login when it last checked. Signing in again settles it.`} ${until}`;
+      return `${t`${worker.name} could not read this login when it last checked. Signing in again settles it.`} ${until}`;
     if (!login.acknowledged)
       return `${t`Gremlet uses this login once its notice is read.`} ${until}`;
     const shares = login.limits.flatMap((limit) => {
@@ -381,7 +381,7 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
                         <p className="text-xs text-muted-foreground" data-needed>
                           <Trans>
                             A waiting team needs <span className="font-mono">{needed}</span>, and{" "}
-                            {worker.hostname} has no login for it yet.
+                            {worker.name} has no login for it yet.
                           </Trans>
                         </p>
                       )}
@@ -527,7 +527,7 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
                 </DialogTitle>
                 <DialogDescription>
                   <Trans>
-                    Complete the provider's sign-in on {worker.hostname}. The login stays where{" "}
+                    Complete the provider's sign-in on {worker.name}. The login stays where{" "}
                     {harnessNames[action.harness]} always keeps it on that computer.
                   </Trans>
                 </DialogDescription>
@@ -548,7 +548,7 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
                 <DialogDescription>
                   <Trans>
                     Gremlet stops using the {harnessNames[action.login.harness]} login on{" "}
-                    {worker.hostname}. It stays signed in on that computer outside Gremlet.
+                    {worker.name}. It stays signed in on that computer outside Gremlet.
                   </Trans>
                 </DialogDescription>
               </DialogHeader>
@@ -653,7 +653,7 @@ function TermsStep({
             <Trans>Sign in to {name}</Trans>
           </DialogTitle>
           <DialogDescription>
-            <Trans>Read the provider's notice before {worker.hostname} uses a login.</Trans>
+            <Trans>Read the provider's notice before {worker.name} uses a login.</Trans>
           </DialogDescription>
         </DialogHeader>
         {harness === "oh_my_pi" && (
@@ -717,7 +717,7 @@ function TermsStep({
       <DialogHeader>
         <DialogTitle>{risk ? t`Provider risk warning` : t`Provider terms`}</DialogTitle>
         <DialogDescription className="wrap-anywhere">
-          {t`${name} on ${worker.hostname} · Notice version ${notice.version}`}
+          {t`${name} on ${worker.name} · Notice version ${notice.version}`}
         </DialogDescription>
       </DialogHeader>
       <p className="rounded-lg border bg-muted/30 p-3 text-sm whitespace-pre-wrap wrap-anywhere">

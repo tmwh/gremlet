@@ -182,7 +182,7 @@ export function IssueView({
   });
   const attempt = issueSession?.runs.find((entry) => entry.id === run?.id)?.attempts.at(-1);
   const workerId = attempt?.worker_id ?? team.data?.target_worker_id;
-  const workerName = workers.find((worker) => worker.id === workerId)?.hostname;
+  const workerName = workers.find((worker) => worker.id === workerId)?.name;
   const workspaceWorkerId = issueSession?.runs
     .flatMap((entry) => entry.attempts)
     .findLast((entry) => entry.worker_id)?.worker_id;
@@ -201,7 +201,7 @@ export function IssueView({
     : issueSession && !workspaceWorkerId
       ? t`This issue has no workspace on a worker yet. It gets one at its first run.`
       : workspaceWorker && workspaceWorker.status !== "online"
-        ? t`${workspaceWorker.hostname} is not connected. A terminal opens once it is back.`
+        ? t`${workspaceWorker.name} is not connected. A terminal opens once it is back.`
         : undefined;
   const paneOpen = Boolean(access) && pane === "terminal";
   const [paneMounted, setPaneMounted] = useState(paneOpen);
@@ -392,7 +392,7 @@ export function IssueView({
             report={changes.data}
             load={loadDiff}
             loadDocument={loadDocument}
-            workerName={workspaceWorker?.hostname}
+            workerName={workspaceWorker?.name}
             workerOffline={
               Boolean(workers.find((worker) => worker.id === changes.data.worker_id)) &&
               workers.find((worker) => worker.id === changes.data.worker_id)?.status !== "online"
@@ -522,7 +522,7 @@ export function IssueView({
             <TerminalPanel
               issueId={issue.id}
               issueKey={issue.key}
-              workerName={workspaceWorker?.hostname ?? workerName}
+              workerName={workspaceWorker?.name ?? workerName}
               access={access}
               unavailable={unavailable}
             />

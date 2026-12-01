@@ -437,7 +437,10 @@ export function PairComputer({
   const company = useCompany();
   const cache = useQueryClient();
   const codeId = useId();
+  const nameId = useId();
   const [code, setCode] = useState(initialCode);
+  const [name, setName] = useState("");
+  const [settingUp, setSettingUp] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [paired, setPaired] = useState<Paired>();
@@ -469,6 +472,8 @@ export function PairComputer({
         return;
       }
       setPreview({ code: value.trim(), pairing: data });
+      setName(data.hostname);
+      setSettingUp(false);
     } catch {
       setError(t`Could not look up the code. Check it and try again.`);
     } finally {
@@ -485,14 +490,14 @@ export function PairComputer({
 
   async function confirm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || !preview) return;
+    if (pending || !preview || !settingUp || !name.trim()) return;
     setPending(true);
     setError("");
     try {
       const { client, header } = company.request();
       const { data, error: problem } = await client.POST("/v1/worker-pairings/confirm", {
         params: { header },
-        body: { code: preview.code },
+        body: { code: preview.code, name: name.trim() },
         cache: "no-store",
       });
       if (!data) {
@@ -543,7 +548,7 @@ export function PairComputer({
       <div className="min-w-0 space-y-3" data-paired={removed ? "removed" : "paired"}>
         {removed ? (
           <p role="status">
-            <Trans>{paired.hostname} was removed. Nothing runs on it.</Trans>
+            <Trans>{paired.name} was removed. Nothing runs on it.</Trans>
           </p>
         ) : (
           <>
@@ -551,7 +556,14 @@ export function PairComputer({
               <h3 className="font-medium">
                 <Trans>Paired as your personal worker</Trans>
               </h3>
-              <p className="break-all">{paired.hostname}</p>
+              <p className="break-all" data-worker-name>
+                {paired.name}
+              </p>
+              {paired.name !== paired.hostname && (
+                <p className="break-all text-muted-foreground" data-hostname>
+                  {paired.hostname}
+                </p>
+              )}
               <p className="text-muted-foreground">
                 {current?.status === "online" ? (
                   <Trans>Online</Trans>
@@ -622,6 +634,34 @@ export function PairComputer({
         <pre className="rounded-md border bg-muted/40 p-3 text-xs break-all whitespace-pre-wrap">
           <code data-key-fingerprint>{pairing.key_fingerprint}</code>
         </pre>
+        <div className="space-y-1.5">
+          <Label htmlFor={nameId}>
+            <Trans>Worker name</Trans>
+          </Label>
+          <Input
+            id={nameId}
+            name="name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            maxLength={100}
+            autoComplete="off"
+            disabled={pending}
+            required
+          />
+        </div>
+        <label className="flex items-start gap-2">
+          <input
+            type="checkbox"
+            name="setting-up"
+            className="mt-0.5 accent-primary"
+            checked={settingUp}
+            disabled={pending}
+            onChange={(event) => setSettingUp(event.currentTarget.checked)}
+          />
+          <span>
+            <Trans>I am setting this computer up right now.</Trans>
+          </span>
+        </label>
         <p className="text-muted-foreground">
           <Trans>
             Confirming makes it your personal worker. The code expires at{" "}
@@ -645,7 +685,7 @@ export function PairComputer({
           >
             <Trans>Use another code</Trans>
           </Button>
-          <Button type="submit" disabled={pending}>
+          <Button type="submit" disabled={pending || !settingUp || !name.trim()}>
             {pending ? t`Confirming…` : t`Confirm pairing`}
           </Button>
         </DialogFooterOrRow>
