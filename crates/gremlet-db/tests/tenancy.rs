@@ -682,6 +682,25 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         .await
         .expect("workspace checkpoint");
     tenant
+        .replace_workspace_change(
+            &gremlet_db::NewWorkspaceChange {
+                id: Uuid::now_v7(),
+                issue_id: run.issue_id,
+                run_id: run.id,
+                attempt: 1,
+                worker_id,
+                repositories: &serde_json::json!([]),
+            },
+            &[gremlet_db::NewChangeDiff {
+                repository_id: "",
+                scope: "uncommitted",
+                path: "seed.txt",
+                diff: "+seed\n",
+            }],
+        )
+        .await
+        .expect("workspace change");
+    tenant
         .insert_trigger(&NewTrigger {
             id: Uuid::now_v7(),
             issue_id: other.id,

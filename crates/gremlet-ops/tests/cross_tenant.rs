@@ -234,16 +234,7 @@ async fn no_operation_reads_or_changes_another_organization() {
     .await;
     // The change report in the issue change operations' examples, and one of bravo's for
     // alpha's calls to miss.
-    let example = |prefix: &str| format!("{prefix}_019ad6a0c3e47b2a9f1d5e8c4b7a6d30");
-    test.change_report(
-        &alpha,
-        example("iss").parse().expect("an issue id"),
-        example("team").parse().expect("a team id"),
-        example("wkr").parse().expect("a worker id"),
-        example("rep").parse().expect("a repository id"),
-        "alpha-change",
-    )
-    .await;
+    test.change_fixtures(&alpha).await;
     let id_of = |value: &Value| value.as_str().expect("id").to_owned();
     test.change_report(
         &bravo,

@@ -1014,6 +1014,22 @@ impl TestPlatform {
         tenant.commit().await.expect("commit");
     }
 
+    /// The change report the issue change operations' examples read: on the structure
+    /// fixtures' first issue, by its team, on the login fixtures' worker, of the project's
+    /// repository. Needs [Self::structure_fixtures] and [Self::account_fixtures].
+    pub async fn change_fixtures(&self, org: &TestOrganization) {
+        let example = |prefix: &str| format!("{prefix}_019ad6a0c3e47b2a9f1d5e8c4b7a6d30");
+        self.change_report(
+            org,
+            example("iss").parse().expect("an issue id"),
+            example("team").parse().expect("a team id"),
+            example("wkr").parse().expect("a worker id"),
+            example("rep").parse().expect("a repository id"),
+            "example-change",
+        )
+        .await;
+    }
+
     /// An ended run of `team` on `issue`, on `worker`, whose changes report lists README.md
     /// of `repository` with a stored diff; `marker` is in the branch and the diff. Called with
     /// the issue, team, worker and repository of the examples, it is what issue.changes and

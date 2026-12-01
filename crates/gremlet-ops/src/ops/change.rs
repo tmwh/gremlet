@@ -61,12 +61,15 @@ pub struct FileChange {
     pub path: String,
     /// The path before a rename or a copy.
     pub old_path: Option<String>,
+    /// How the file changed.
     pub status: FileStatus,
     /// Lines added; null for a binary file.
     pub additions: Option<u32>,
     /// Lines removed; null for a binary file.
     pub deletions: Option<u32>,
+    /// Whether git treats the file as binary.
     pub binary: bool,
+    /// Whether `issue.change_diff` returns the file's diff, and when not, why.
     pub diff: DiffState,
     /// The size of the file's diff in bytes; null when it was never measured.
     pub diff_bytes: Option<u64>,
@@ -78,9 +81,13 @@ pub struct FileChange {
 /// One commit on the branch since its base.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CommitSummary {
+    /// The commit's full hash.
     pub sha: String,
+    /// The author's name as the commit records it.
     pub author_name: String,
+    /// The author's email as the commit records it.
     pub author_email: String,
+    /// When the commit was authored, as the commit records it.
     pub authored_at: Option<Timestamp>,
     /// The first line of the message.
     pub subject: String,
@@ -95,14 +102,17 @@ pub struct CommitSummary {
 pub struct RepositoryChanges {
     /// The project's repository; null when the worker did not name it.
     pub repository_id: Option<ProjectRepositoryId>,
+    /// The repository's remote URL.
     pub remote_url: String,
     /// The checkout's directory in the workspace; empty for the root.
     pub path: String,
     /// Null when HEAD is detached.
     pub branch: Option<String>,
+    /// The branch the workspace was made from; empty for the remote's default.
     pub base_ref: String,
     /// Where the branch left the base: the merge base of the head with the base.
     pub base_sha: Option<String>,
+    /// The checkout's HEAD.
     pub head_sha: Option<String>,
     /// The remote branch's head as the worker's copy last saw it; null when never pushed.
     pub pushed_sha: Option<String>,
@@ -284,8 +294,11 @@ pub enum WorkspaceState {
 /// One run attempt of the issue with a report.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct ChangeReportEntry {
+    /// The run that reported.
     pub run_id: RunId,
+    /// The run's attempt that reported.
     pub attempt: u32,
+    /// When the platform stored the report.
     pub reported_at: Timestamp,
 }
 
@@ -302,10 +315,13 @@ pub struct IssueChangesInput {
 /// What a run changed in the issue's workspace.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct IssueChanges {
+    /// The issue.
     pub issue_id: IssueId,
     /// The run whose end this report is; null when no run has reported yet.
     pub run_id: Option<RunId>,
+    /// The run's attempt that reported; null with no report.
     pub attempt: Option<u32>,
+    /// When the platform stored the report; null with no report.
     pub reported_at: Option<Timestamp>,
     /// The worker that reported it.
     pub worker_id: Option<WorkerId>,
@@ -447,10 +463,15 @@ impl ChangeScope {
 /// One file's diff.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct ChangeDiff {
+    /// The file's path in the checkout.
     pub path: String,
+    /// The path before a rename or a copy.
     pub old_path: Option<String>,
+    /// The list of the checkout the file is in.
     pub scope: ChangeScope,
+    /// How the file changed.
     pub status: FileStatus,
+    /// Whether git treats the file as binary.
     pub binary: bool,
     /// Whether the text is here; when it is not, why.
     pub state: DiffState,

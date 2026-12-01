@@ -1860,6 +1860,7 @@
         "description": "One file's diff.",
         "properties": {
           "binary": {
+            "description": "Whether git treats the file as binary.",
             "type": "boolean"
           },
           "diff": {
@@ -1876,16 +1877,19 @@
             "type": "integer"
           },
           "old_path": {
+            "description": "The path before a rename or a copy.",
             "type": [
               "string",
               "null"
             ]
           },
           "path": {
+            "description": "The file's path in the checkout.",
             "type": "string"
           },
           "scope": {
-            "$ref": "#/components/schemas/ChangeScope"
+            "$ref": "#/components/schemas/ChangeScope",
+            "description": "The list of the checkout the file is in."
           },
           "size_bytes": {
             "description": "The size of the diff in bytes; null when it was never measured.",
@@ -1901,7 +1905,8 @@
             "description": "Whether the text is here; when it is not, why."
           },
           "status": {
-            "$ref": "#/components/schemas/FileStatus"
+            "$ref": "#/components/schemas/FileStatus",
+            "description": "How the file changed."
           }
         },
         "required": [
@@ -1918,16 +1923,19 @@
         "description": "One run attempt of the issue with a report.",
         "properties": {
           "attempt": {
+            "description": "The run's attempt that reported.",
             "format": "uint32",
             "minimum": 0,
             "type": "integer"
           },
           "reported_at": {
+            "description": "When the platform stored the report.",
             "format": "date-time",
             "type": "string"
           },
           "run_id": {
-            "$ref": "#/components/schemas/RunId"
+            "$ref": "#/components/schemas/RunId",
+            "description": "The run that reported."
           }
         },
         "required": [
@@ -2268,12 +2276,15 @@
         "description": "One commit on the branch since its base.",
         "properties": {
           "author_email": {
+            "description": "The author's email as the commit records it.",
             "type": "string"
           },
           "author_name": {
+            "description": "The author's name as the commit records it.",
             "type": "string"
           },
           "authored_at": {
+            "description": "When the commit was authored, as the commit records it.",
             "format": "date-time",
             "type": [
               "string",
@@ -2293,6 +2304,7 @@
             "description": "The run whose report first listed the commit, among the reports kept: the run that made\nit, unless that report is no longer kept. Set when the report is read."
           },
           "sha": {
+            "description": "The commit's full hash.",
             "type": "string"
           },
           "subject": {
@@ -2848,6 +2860,7 @@
             ]
           },
           "binary": {
+            "description": "Whether git treats the file as binary.",
             "type": "boolean"
           },
           "deletions": {
@@ -2860,7 +2873,8 @@
             ]
           },
           "diff": {
-            "$ref": "#/components/schemas/DiffState"
+            "$ref": "#/components/schemas/DiffState",
+            "description": "Whether `issue.change_diff` returns the file's diff, and when not, why."
           },
           "diff_bytes": {
             "description": "The size of the file's diff in bytes; null when it was never measured.",
@@ -2883,7 +2897,8 @@
             "type": "string"
           },
           "status": {
-            "$ref": "#/components/schemas/FileStatus"
+            "$ref": "#/components/schemas/FileStatus",
+            "description": "How the file changed."
           }
         },
         "required": [
@@ -3993,6 +4008,7 @@
         "description": "What a run changed in the issue's workspace.",
         "properties": {
           "attempt": {
+            "description": "The run's attempt that reported; null with no report.",
             "format": "uint32",
             "minimum": 0,
             "type": [
@@ -4001,9 +4017,11 @@
             ]
           },
           "issue_id": {
-            "$ref": "#/components/schemas/IssueId"
+            "$ref": "#/components/schemas/IssueId",
+            "description": "The issue."
           },
           "reported_at": {
+            "description": "When the platform stored the report; null with no report.",
             "format": "date-time",
             "type": [
               "string",
@@ -6582,6 +6600,7 @@
         "description": "One checkout of the workspace.",
         "properties": {
           "base_ref": {
+            "description": "The branch the workspace was made from; empty for the remote's default.",
             "type": "string"
           },
           "base_sha": {
@@ -6621,6 +6640,7 @@
             "type": "boolean"
           },
           "head_sha": {
+            "description": "The checkout's HEAD.",
             "type": [
               "string",
               "null"
@@ -6638,6 +6658,7 @@
             ]
           },
           "remote_url": {
+            "description": "The repository's remote URL.",
             "type": "string"
           },
           "repository_id": {

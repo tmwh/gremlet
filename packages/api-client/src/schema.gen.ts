@@ -2767,6 +2767,7 @@ export interface components {
         };
         /** @description One file's diff. */
         ChangeDiff: {
+            /** @description Whether git treats the file as binary. */
             binary: boolean;
             /** @description The file's `git diff` output, headers included; null unless `state` is `stored`. */
             diff?: string | null;
@@ -2775,8 +2776,11 @@ export interface components {
              * @description The most one file's diff may hold.
              */
             limit_bytes: number;
+            /** @description The path before a rename or a copy. */
             old_path?: string | null;
+            /** @description The file's path in the checkout. */
             path: string;
+            /** @description The list of the checkout the file is in. */
             scope: components["schemas"]["ChangeScope"];
             /**
              * Format: uint64
@@ -2785,14 +2789,22 @@ export interface components {
             size_bytes?: number | null;
             /** @description Whether the text is here; when it is not, why. */
             state: components["schemas"]["DiffState"];
+            /** @description How the file changed. */
             status: components["schemas"]["FileStatus"];
         };
         /** @description One run attempt of the issue with a report. */
         ChangeReportEntry: {
-            /** Format: uint32 */
+            /**
+             * Format: uint32
+             * @description The run's attempt that reported.
+             */
             attempt: number;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the platform stored the report.
+             */
             reported_at: string;
+            /** @description The run that reported. */
             run_id: components["schemas"]["RunId"];
         };
         /**
@@ -2911,9 +2923,14 @@ export interface components {
         };
         /** @description One commit on the branch since its base. */
         CommitSummary: {
+            /** @description The author's email as the commit records it. */
             author_email: string;
+            /** @description The author's name as the commit records it. */
             author_name: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the commit was authored, as the commit records it.
+             */
             authored_at?: string | null;
             /**
              * @description The run whose report first listed the commit, among the reports kept: the run that made
@@ -2921,6 +2938,7 @@ export interface components {
              * @default null
              */
             run_id: components["schemas"]["RunId"] | null;
+            /** @description The commit's full hash. */
             sha: string;
             /** @description The first line of the message. */
             subject: string;
@@ -3121,12 +3139,14 @@ export interface components {
              * @description Lines added; null for a binary file.
              */
             additions?: number | null;
+            /** @description Whether git treats the file as binary. */
             binary: boolean;
             /**
              * Format: uint32
              * @description Lines removed; null for a binary file.
              */
             deletions?: number | null;
+            /** @description Whether `issue.change_diff` returns the file's diff, and when not, why. */
             diff: components["schemas"]["DiffState"];
             /**
              * Format: uint64
@@ -3137,6 +3157,7 @@ export interface components {
             old_path?: string | null;
             /** @description Relative to the checkout. */
             path: string;
+            /** @description How the file changed. */
             status: components["schemas"]["FileStatus"];
         };
         /** @description How a file changed. */
@@ -3503,10 +3524,17 @@ export interface components {
         };
         /** @description What a run changed in the issue's workspace. */
         IssueChanges: {
-            /** Format: uint32 */
+            /**
+             * Format: uint32
+             * @description The run's attempt that reported; null with no report.
+             */
             attempt?: number | null;
+            /** @description The issue. */
             issue_id: components["schemas"]["IssueId"];
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the platform stored the report; null with no report.
+             */
             reported_at?: string | null;
             /** @description Every run attempt of the issue with a report, newest first; the newest 20 are kept. */
             reports: components["schemas"]["ChangeReportEntry"][];
@@ -4430,6 +4458,7 @@ export interface components {
         RepoAccess: "write" | "read" | "none";
         /** @description One checkout of the workspace. */
         RepositoryChanges: {
+            /** @description The branch the workspace was made from; empty for the remote's default. */
             base_ref: string;
             /** @description Where the branch left the base: the merge base of the head with the base. */
             base_sha?: string | null;
@@ -4443,11 +4472,13 @@ export interface components {
             committed: components["schemas"]["FileChange"][];
             /** @description A list was cut at 1,000 files. */
             files_truncated: boolean;
+            /** @description The checkout's HEAD. */
             head_sha?: string | null;
             /** @description The checkout's directory in the workspace; empty for the root. */
             path: string;
             /** @description The remote branch's head as the worker's copy last saw it; null when never pushed. */
             pushed_sha?: string | null;
+            /** @description The repository's remote URL. */
             remote_url: string;
             /** @description The project's repository; null when the worker did not name it. */
             repository_id?: components["schemas"]["ProjectRepositoryId"] | null;
