@@ -71,5 +71,15 @@ web-test:
 web-build:
     pnpm build
 
+e2e browser_flags="": install web-build
+    node e2e/real.mjs --plan
+    pnpm exec playwright install chromium --only-shell {{browser_flags}}
+    cargo build --locked --bin gremlet-server --bin gremlet --bin gremlet-stub-harness
+    cargo test --locked -p gremlet-harness --test contract
+    pnpm exec playwright test --config e2e/playwright.config.mjs
+
+e2e-real:
+    node e2e/real.mjs
+
 release-plan:
     dist plan

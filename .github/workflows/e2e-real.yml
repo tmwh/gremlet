@@ -1,0 +1,61 @@
+name: Real harness acceptance
+
+on:
+  schedule:
+    - cron: "41 2 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-real
+  cancel-in-progress: false
+
+jobs:
+  real:
+    if: github.event_name == 'schedule' && github.repository == 'tmwh/gremlet' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Plan ready acceptance cases
+        id: plan
+        shell: bash
+        run: |
+          plan="$(node e2e/real.mjs --plan)"
+          printf '%s\n' "$plan" >> "$GITHUB_OUTPUT"
+      - name: Check provider keys
+        id: keys
+        shell: bash
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [[ ! "${ANTHROPIC_API_KEY:-}" =~ [^[:space:]] || ! "${OPENAI_API_KEY:-}" =~ [^[:space:]] ]]; then
+            echo "Skipped: configure both ANTHROPIC_API_KEY and OPENAI_API_KEY. No real tests ran."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install pinned harness binaries and Just
+        if: steps.plan.outputs.ready == 'true' && steps.keys.outputs.available == 'true'
+        shell: bash
+        env:
+          GREMLET_REAL_BIN_DIR: ${{ runner.temp }}/gremlet-real-bin
+        run: |
+          bash e2e/real-install.sh
+          printf '%s\n' "$GREMLET_REAL_BIN_DIR" >> "$GITHUB_PATH"
+      - name: Run ready real acceptance cases
+        if: steps.plan.outputs.ready == 'true' && steps.keys.outputs.available == 'true'
+        shell: bash
+        env:
+          GREMLET_REAL_BIN_DIR: ${{ runner.temp }}/gremlet-real-bin
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: just e2e-real
