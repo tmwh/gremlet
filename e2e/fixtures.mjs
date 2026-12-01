@@ -88,21 +88,44 @@ export const test = base.extend({
   platformEnv: async ({ browserName: _browserName }, use) => {
     await use({});
   },
+  // What the fake GitHub holds when it starts, in the shape gremlet-fake-github --seed reads:
+  // repositories with branches and pull requests, their checks and reviews. None by default.
+  githubSeed: async ({ browserName: _browserName }, use) => {
+    await use(null);
+  },
   // The fake GitHub of the Rust tests as a process (gremlet-fake-github): creating the App from
-  // a manifest, installing it, and the API the platform calls.
-  githubFake: async ({ scratch }, use) => {
-    const fake = processHandle(bin("gremlet-fake-github"), [], { PATH: "/usr/bin:/bin" }, scratch);
+  // a manifest, installing it, and the API the platform calls. It gives its URL and the pull
+  // requests the seed opened, each with its repository, number, and head commit.
+  githubFake: async ({ scratch, githubSeed }, use) => {
+    const args = [];
+    if (githubSeed) {
+      const file = resolve(scratch, "github-seed.json");
+      await writeFile(file, JSON.stringify(githubSeed));
+      args.push("--seed", file);
+    }
+    const fake = processHandle(
+      bin("gremlet-fake-github"),
+      args,
+      { PATH: "/usr/bin:/bin" },
+      scratch,
+    );
+    const announcement = () =>
+      fake.stdout
+        .split("\n")
+        .slice(0, -1)
+        .find((line) => line.includes('"url"'));
     try {
       await expect
         .poll(
           () => {
             assert.equal(fake.status, undefined, "The fake GitHub exited before listening");
-            return fake.stdout.match(/"url":"([^"]+)"/)?.[1];
+            return announcement();
           },
           { message: "The fake GitHub did not announce its address", timeout: 20_000 },
         )
         .toBeTruthy();
-      await use({ url: fake.stdout.match(/"url":"([^"]+)"/)[1] });
+      const { url, pulls } = JSON.parse(announcement());
+      await use({ url, pulls });
     } finally {
       await fake.stop();
     }
