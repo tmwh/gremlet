@@ -39,6 +39,11 @@ function SettingsLayout() {
                 </Link>
               </li>
               <li>
+                <Link to="/settings/members" className={sectionClass}>
+                  <Trans>Members</Trans>
+                </Link>
+              </li>
+              <li>
                 <Link to="/settings/tokens" className={sectionClass}>
                   <Trans>Tokens</Trans>
                 </Link>

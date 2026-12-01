@@ -4,6 +4,11 @@ type Schemas = components["schemas"];
 export type SessionInfo = Schemas["SessionInfo"];
 export type SetupFields = Omit<Schemas["SetupInput"], "client" | "client_name">;
 export type SignInFields = Omit<Schemas["SignInInput"], "client" | "client_name">;
+export type InvitationPreview = Schemas["InvitationPreview"];
+export type AcceptInvitationFields = Omit<
+  Schemas["AcceptInvitationInput"],
+  "client" | "client_name"
+>;
 
 export type WebAuthState =
   | { kind: "setup" }
@@ -43,6 +48,26 @@ export function createWebAuthApi(instance: URL) {
     },
     async setUp(fields: SetupFields): Promise<SessionInfo> {
       const { response, data } = await client.POST("/v1/setup", {
+        body: { ...fields, client: "web" },
+      });
+      return sessionInfo(response, data);
+    },
+    /** What an invitation link offers, or null when it is unknown, used, revoked, or expired. */
+    async previewInvitation(
+      token: string,
+      signal?: AbortSignal,
+    ): Promise<InvitationPreview | null> {
+      const { response, data } = await client.POST("/v1/invitations/preview", {
+        body: { token },
+        signal,
+        cache: "no-store",
+      });
+      if (response.status === 404) return null;
+      if (!response.ok || !data) throw new WebAuthError(response.status);
+      return data;
+    },
+    async acceptInvitation(fields: AcceptInvitationFields): Promise<SessionInfo> {
+      const { response, data } = await client.POST("/v1/invitations/accept", {
         body: { ...fields, client: "web" },
       });
       return sessionInfo(response, data);

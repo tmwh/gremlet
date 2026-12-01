@@ -71,10 +71,12 @@ export function AuthForm({
   children,
   action,
   onSubmit,
+  describeError = authError,
 }: {
   children: ReactNode;
   action: ReactNode;
   onSubmit: (fields: FormData) => Promise<void>;
+  describeError?: (status: number) => ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<number | null>(null);
@@ -106,14 +108,14 @@ export function AuthForm({
       </fieldset>
       {error !== null && (
         <p role="alert" className="text-sm text-destructive">
-          {authError(error)}
+          {describeError(error)}
         </p>
       )}
     </form>
   );
 }
 
-function authError(status: number): ReactNode {
+export function authError(status: number): ReactNode {
   switch (status) {
     case 400:
       return <Trans>Check the fields and try again.</Trans>;

@@ -22,10 +22,22 @@
   { "id": "US-02.1", "tag": "stub", "waitsFor": ["WP-41"] },
   { "id": "US-02.2", "tag": "stub", "waitsFor": [] },
   { "id": "US-02.3", "tag": "stub", "waitsFor": ["WP-41"] },
-  { "id": "US-03.1", "tag": "stub", "waitsFor": ["WP-30", "WP-41"] },
-  { "id": "US-03.2", "tag": "stub", "waitsFor": ["WP-30"] },
-  { "id": "US-03.3", "tag": "stub", "waitsFor": ["WP-30", "WP-31"] },
-  { "id": "US-03.4", "tag": "stub", "waitsFor": ["WP-30"] },
+  { "id": "US-03.1", "tag": "stub", "waitsFor": ["WP-41"] },
+  {
+    "id": "US-03.2",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": ["gremlet-ops::identity us_03_2_admins_change_roles_and_members_do_not"]
+  },
+  { "id": "US-03.3", "tag": "stub", "waitsFor": ["WP-31"] },
+  {
+    "id": "US-03.4",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-api::session us_03_4_invitations_roles_and_visibility_work_through_the_public_api"
+    ]
+  },
   { "id": "US-04.1", "tag": "manual", "waitsFor": ["WP-41"] },
   {
     "id": "US-04.2",

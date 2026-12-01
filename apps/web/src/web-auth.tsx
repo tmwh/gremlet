@@ -6,7 +6,9 @@ import { forgetThisDevice } from "./inbox/push-device";
 import { getInstanceUrl } from "./instance-config";
 import { useIssueStream } from "./issue-stream";
 import {
+  type AcceptInvitationFields,
   createWebAuthApi,
+  type InvitationPreview,
   type SessionInfo,
   type SetupFields,
   type SignInFields,
@@ -19,6 +21,8 @@ type WebAuth = {
   state: WebAuthState | { kind: "loading" } | { kind: "error" };
   signIn: (fields: SignInFields) => Promise<void>;
   setUp: (fields: SetupFields) => Promise<void>;
+  previewInvitation: (token: string, signal?: AbortSignal) => Promise<InvitationPreview | null>;
+  acceptInvitation: (fields: AcceptInvitationFields) => Promise<void>;
   signOut: () => Promise<void>;
   retry: () => void;
 };
@@ -95,6 +99,8 @@ function BrowserSession({ instance, children }: { instance: URL; children: React
         throw error;
       }
     },
+    previewInvitation: (token, signal) => api.previewInvitation(token, signal),
+    acceptInvitation: async (fields) => setSession(await api.acceptInvitation(fields)),
     signOut: async () => {
       if (apiSession) await forgetThisDevice(instance, apiSession);
       await api.signOut();
