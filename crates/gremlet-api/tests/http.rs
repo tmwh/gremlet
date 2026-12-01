@@ -66,6 +66,35 @@ async fn send(
 }
 
 #[tokio::test]
+async fn health_reports_build_identity_even_when_the_database_is_unavailable() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let app = gremlet_api::health_router(test.platform.clone());
+    let expected = |status| {
+        json!({
+            "status": status,
+            "version": env!("CARGO_PKG_VERSION"),
+            "commit": option_env!("GREMLET_BUILD_COMMIT").filter(|commit| !commit.is_empty()),
+        })
+    };
+
+    let health = send(&app, Method::GET, "/healthz", None, None).await;
+    assert_eq!(
+        (health.status, health.json()),
+        (StatusCode::OK, expected("ok"))
+    );
+
+    test.database().pool().close().await;
+    let health = send(&app, Method::GET, "/healthz", None, None).await;
+    assert_eq!(
+        (health.status, health.json()),
+        (StatusCode::SERVICE_UNAVAILABLE, expected("unavailable"))
+    );
+    test.drop().await;
+}
+
+#[tokio::test]
 async fn the_generated_routes_serve_the_operations() {
     let Some(test) = TestPlatform::with_fake_github().await else {
         return;
@@ -74,14 +103,7 @@ async fn the_generated_routes_serve_the_operations() {
     let bravo = test.organization("bravo", "BRV").await;
     let alpha_org = alpha.id.to_string();
     let auth = Some((alpha.token.as_str(), alpha_org.as_str()));
-    let app = gremlet_api::health_router(test.platform.clone())
-        .merge(gremlet_api::router(test.platform.clone()));
-
-    let health = send(&app, Method::GET, "/healthz", None, None).await;
-    assert_eq!(
-        (health.status, health.json()),
-        (StatusCode::OK, json!({ "status": "ok" }))
-    );
+    let app = gremlet_api::router(test.platform.clone());
 
     let created = send(
         &app,

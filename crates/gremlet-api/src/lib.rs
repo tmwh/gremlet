@@ -19,6 +19,7 @@ use axum::extract::{RawPathParams, RawQuery, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodFilter, get, on, post};
+use gremlet_core::build_info;
 use gremlet_core::id::OrganizationId;
 use gremlet_core::model::Via;
 use gremlet_core::{Error, Result};
@@ -134,13 +135,18 @@ async fn api_not_found() -> Response {
 }
 
 async fn health(State(platform): State<Arc<Platform>>) -> Response {
-    if platform.database_reachable().await {
-        (StatusCode::OK, axum::Json(json!({ "status": "ok" }))).into_response()
+    let (code, status) = if platform.database_reachable().await {
+        (StatusCode::OK, "ok")
     } else {
-        (
-            StatusCode::SERVICE_UNAVAILABLE,
-            axum::Json(json!({ "status": "unavailable" })),
-        )
-            .into_response()
-    }
+        (StatusCode::SERVICE_UNAVAILABLE, "unavailable")
+    };
+    (
+        code,
+        axum::Json(json!({
+            "status": status,
+            "version": build_info::VERSION,
+            "commit": build_info::COMMIT,
+        })),
+    )
+        .into_response()
 }

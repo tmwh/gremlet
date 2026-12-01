@@ -17,6 +17,7 @@ workspace = true
 
 [dependencies]
 clap.workspace = true
+gremlet-core.workspace = true
 gremlet-harness.workspace = true
 gremlet-harness-claude-code.workspace = true
 gremlet-harness-codex.workspace = true
@@ -26,6 +27,3 @@ tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
-
-[dev-dependencies]
-gremlet-core.workspace = true

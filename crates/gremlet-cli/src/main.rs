@@ -31,7 +31,7 @@ use gremlet_worker::{
 #[derive(Parser)]
 #[command(
     name = "gremlet",
-    version,
+    version = gremlet_core::build_info::version_with_commit(),
     about = "Gremlet: a company of AI agents, self-hosted."
 )]
 struct Cli {

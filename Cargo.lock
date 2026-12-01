@@ -1904,6 +1904,7 @@ dependencies = [
  "clap",
  "figment",
  "gremlet-api",
+ "gremlet-core",
  "gremlet-gateway",
  "gremlet-integrations",
  "gremlet-ops",

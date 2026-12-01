@@ -23,7 +23,7 @@ const CONNECT_ATTEMPTS: u32 = 30;
 
 /// The Gremlet platform server.
 #[derive(Parser)]
-#[command(version)]
+#[command(version = gremlet_core::build_info::version_with_commit())]
 struct Args {
     /// A TOML configuration file.
     #[arg(long, env = "GREMLET_CONFIG")]
