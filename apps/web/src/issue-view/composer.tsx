@@ -32,6 +32,7 @@ import { PauseControls } from "../company/orchestration/controls";
 import { type Team, useCompany } from "../company/queries";
 import { harnessLabels } from "../company/teams/fields";
 import type { Issue } from "../use-issue-list";
+import { ChangeProviderLink } from "../workers/change-provider-link";
 import { deliveryLabels, LiveClock, Time } from "./conversation";
 import type { Comment } from "./conversation-model";
 import { viewKey } from "./queries";
@@ -254,6 +255,12 @@ export function StatusLine({
             <span className="min-w-0">
               <span className="font-medium">{word}</span>
               {sentence && <span className="text-muted-foreground"> · {sentence}</span>}
+              {status.kind === "queued" && status.reason === "login_provider_mismatch" && (
+                <>
+                  {" "}
+                  <ChangeProviderLink teamId={issue.assignee_team_id} />
+                </>
+              )}
             </span>
           </>
         )}

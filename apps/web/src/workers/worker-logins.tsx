@@ -29,7 +29,7 @@ import {
 import { SignInTerminal } from "./sign-in-terminal";
 
 type Action =
-  | { kind: "sign-in" | "use"; harness: Harness }
+  | { kind: "sign-in" | "use"; harness: Harness; provider?: string }
   | { kind: "terminal"; harness: Harness; provider?: string }
   | { kind: "stop"; login: WorkerLogin };
 
@@ -55,6 +55,7 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [stopped, setStopped] = useState("");
+  const [chooseError, setChooseError] = useState("");
   const time = new Intl.DateTimeFormat(i18n.locale, { dateStyle: "medium", timeStyle: "short" });
   const shared = !worker.owner_member_id;
   const canManage = shared
@@ -83,8 +84,33 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
   function open(next: Action, trigger: HTMLElement) {
     returnFocus.current = trigger;
     setError("");
+    setChooseError("");
     setStopped("");
     setAction(next);
+  }
+
+  function providerState(login: WorkerLogin) {
+    if (login.chosen) return t`In use`;
+    if (login.state === "expired") return t`Sign-in expired`;
+    if (login.state === "unknown") return t`Sign-in state unknown`;
+    if (login.state !== "signed_in") return t`Not signed in`;
+    return login.acknowledged ? t`Notice read` : t`Notice not read yet`;
+  }
+
+  async function choose(login: WorkerLogin) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    setStopped("");
+    try {
+      await api.choose({ worker_id: worker.id, harness: login.harness, provider: login.provider });
+      setStopped(t`Gremlet now uses the ${login.provider} login on ${worker.hostname}.`);
+    } catch {
+      setChooseError(t`Could not use the ${login.provider} login. Try again.`);
+    } finally {
+      setBusy(false);
+      void api.refresh("worker-logins", worker.id);
+    }
   }
 
   function describe(harness: Harness, login?: WorkerLogin) {
@@ -155,7 +181,7 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
   }
 
   return (
-    <section aria-labelledby={headingId} className="space-y-3">
+    <section id="logins" aria-labelledby={headingId} className="scroll-mt-4 space-y-3">
       <div className="space-y-1">
         <h2 id={headingId} className="font-display text-2xl tracking-tight">
           <Trans>Harnesses and their logins</Trans>
@@ -190,7 +216,13 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
       ) : (
         <ul aria-label={t`Harnesses`} className="divide-y rounded-lg border bg-card">
           {harnesses.map((harness) => {
-            const login = logins.data.find((entry) => entry.harness === harness);
+            const own = logins.data.filter((entry) => entry.harness === harness);
+            const login =
+              own.find((entry) => entry.chosen) ??
+              own.find((entry) => entry.acknowledged) ??
+              own.find((entry) => entry.state === "signed_in") ??
+              own[0];
+            const providers = harness === "oh_my_pi" && !worker.container_runtime ? own : [];
             const versions = worker.harnesses.find((entry) => entry.harness === harness)?.versions;
             const forbidden =
               login?.blocked === "unofficial_client_forbidden" ||
@@ -246,20 +278,110 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
                         <Trans>Set the organization's key for {name}</Trans>
                       </Link>
                     )}
+                  {providers.length > 0 && (
+                    <div className="space-y-1 pt-1">
+                      <p className="text-xs text-muted-foreground">
+                        <Trans>
+                          {name} keeps a login per provider on this computer, each with its own
+                          notice. Gremlet uses the chosen one and never changes the choice by
+                          itself: a team whose models are another provider's runs on the
+                          organization's key for that provider, or waits when there is none.
+                        </Trans>
+                      </p>
+                      <ul aria-label={t`${name} providers`} className="divide-y rounded-md border">
+                        {providers.map((entry) => (
+                          <li
+                            key={entry.provider}
+                            data-provider={entry.provider}
+                            className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5"
+                          >
+                            <span className="min-w-0 text-sm wrap-anywhere">
+                              <span className="font-mono">{entry.provider}</span>
+                              <span className="text-muted-foreground" data-provider-state>
+                                {" · "}
+                                {providerState(entry)}
+                              </span>
+                            </span>
+                            {canManage && !forbidden && (
+                              <span className="flex flex-wrap gap-1">
+                                {entry.acknowledged &&
+                                  !entry.chosen &&
+                                  entry.state === "signed_in" && (
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      disabled={busy}
+                                      onClick={() => void choose(entry)}
+                                    >
+                                      <Trans>Use this login</Trans>
+                                    </Button>
+                                  )}
+                                {!entry.acknowledged && entry.state === "signed_in" && (
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={!online}
+                                    onClick={(event) =>
+                                      open(
+                                        { kind: "use", harness, provider: entry.provider },
+                                        event.currentTarget,
+                                      )
+                                    }
+                                  >
+                                    <Trans>Read the notice</Trans>
+                                  </Button>
+                                )}
+                                {entry.state !== "signed_in" && (
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={!online}
+                                    onClick={(event) =>
+                                      open(
+                                        { kind: "sign-in", harness, provider: entry.provider },
+                                        event.currentTarget,
+                                      )
+                                    }
+                                  >
+                                    <Trans>Sign in</Trans>
+                                  </Button>
+                                )}
+                                {entry.acknowledged && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={(event) =>
+                                      open({ kind: "stop", login: entry }, event.currentTarget)
+                                    }
+                                  >
+                                    <Trans>Stop using</Trans>
+                                  </Button>
+                                )}
+                              </span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </div>
                 {canManage && (
                   <div className="flex flex-wrap gap-1">
-                    {usable && !login.acknowledged && !forbidden && !containerOnly && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={!online}
-                        onClick={(event) => open({ kind: "use", harness }, event.currentTarget)}
-                      >
-                        <Trans>Use this login</Trans>
-                      </Button>
-                    )}
-                    {!usable && !forbidden && !containerOnly && (
+                    {usable &&
+                      !login.acknowledged &&
+                      !forbidden &&
+                      !containerOnly &&
+                      providers.length === 0 && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={!online}
+                          onClick={(event) => open({ kind: "use", harness }, event.currentTarget)}
+                        >
+                          <Trans>Use this login</Trans>
+                        </Button>
+                      )}
+                    {!usable && !forbidden && !containerOnly && providers.length === 0 && (
                       <Button
                         variant="outline"
                         size="sm"
@@ -269,7 +391,17 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
                         <Trans>Sign in</Trans>
                       </Button>
                     )}
-                    {login?.acknowledged && (
+                    {providers.length > 0 && !forbidden && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={!online}
+                        onClick={(event) => open({ kind: "sign-in", harness }, event.currentTarget)}
+                      >
+                        <Trans>Sign in to another provider</Trans>
+                      </Button>
+                    )}
+                    {login?.acknowledged && providers.length === 0 && (
                       <Button
                         variant="ghost"
                         size="sm"
@@ -302,6 +434,11 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
           {stopped}
         </p>
       )}
+      {chooseError && (
+        <p role="alert" className="text-sm text-destructive">
+          {chooseError}
+        </p>
+      )}
       <Dialog
         open={Boolean(action)}
         onOpenChange={(next) => {
@@ -319,12 +456,33 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
         >
           {(action?.kind === "sign-in" || action?.kind === "use") && (
             <TermsStep
-              key={action.harness}
+              key={`${action.harness}:${action.provider ?? ""}`}
               worker={worker}
               harness={action.harness}
-              login={logins.data?.find((entry) => entry.harness === action.harness)}
+              login={logins.data?.find(
+                (entry) =>
+                  entry.harness === action.harness &&
+                  (action.provider
+                    ? entry.provider === action.provider
+                    : action.harness !== "oh_my_pi"),
+              )}
+              providers={[
+                ...new Set([
+                  ...(logins.data ?? [])
+                    .filter((entry) => entry.harness === action.harness)
+                    .map((entry) => entry.provider),
+                  "anthropic",
+                  "openai-codex",
+                ]),
+              ]}
               use={action.kind === "use"}
               onDone={async (login) => {
+                if (login.harness === "oh_my_pi" && login.state === "signed_in" && !login.chosen)
+                  await api.choose({
+                    worker_id: worker.id,
+                    harness: login.harness,
+                    provider: login.provider,
+                  });
                 await api.refresh("worker-logins", worker.id);
                 setAction(
                   login.state === "signed_in"
@@ -417,12 +575,14 @@ function TermsStep({
   worker,
   harness,
   login,
+  providers,
   use,
   onDone,
 }: {
   worker: Worker;
   harness: Harness;
   login?: WorkerLogin;
+  providers: string[];
   use: boolean;
   onDone: (login: WorkerLogin) => Promise<void>;
 }) {
@@ -488,8 +648,11 @@ function TermsStep({
               <option value="" disabled>
                 {t`Choose a provider`}
               </option>
-              <option value="anthropic">Anthropic</option>
-              <option value="openai-codex">OpenAI</option>
+              {providers.map((entry) => (
+                <option key={entry} value={entry}>
+                  {entry}
+                </option>
+              ))}
             </select>
           </label>
         )}

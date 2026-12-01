@@ -158,6 +158,10 @@ export function useLoginActions() {
         await client.POST("/v1/workers/logins/acknowledge", { params: { header }, body }),
       );
     },
+    async choose(body: Schemas["WorkerLoginChooseInput"]) {
+      const { client, header } = company.request();
+      return result(await client.POST("/v1/workers/logins/choose", { params: { header }, body }));
+    },
     async signOut(body: Schemas["WorkerLoginSignOutInput"]) {
       const { client, header } = company.request();
       return result(await client.POST("/v1/workers/logins/sign-out", { params: { header }, body }));

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { admin, expect, test } from "./fixtures.mjs";
 import { registry } from "./registry.mjs";
@@ -1595,6 +1595,126 @@ acceptance(
     expect((await api(`/v1/workspace-terminals?issue=${issue.id}`)).items).toEqual([]);
   },
 );
+
+test("smoke/TMW-111 lists every oh-my-pi provider login of a worker, chooses one, and starts the run that waited for it", async ({
+  page,
+  platform,
+  scratch,
+  stub,
+}) => {
+  const api = await platform.setup();
+  const create = (path, data) => api(path, { method: "POST", status: 201, data });
+  const script = resolve(scratch, "provider-script.json");
+  await writeFile(
+    script,
+    JSON.stringify({
+      lead: [{ when: "", steps: [{ do: "say", text: "provider-done" }] }],
+      subagents: [],
+    }),
+  );
+  // oh-my-pi signed in to three providers on the computer outside Gremlet before the worker
+  // starts, where the stub keeps its logins for the worker.
+  const providers = ["anthropic", "openai-codex", "xai-oauth"];
+  const home = resolve(scratch, "omp-providers", "homes", "stub");
+  await mkdir(home, { recursive: true, mode: 0o700 });
+  await writeFile(
+    resolve(home, "login.json"),
+    JSON.stringify(
+      Object.fromEntries(
+        providers.map((provider) => [
+          provider,
+          { provider, identity: "member@example.test", plan: "stub-pro", token: "token-e2e" },
+        ]),
+      ),
+    ),
+  );
+  const workerId = await stubWorker(platform, api, "omp-providers", "linux", stub, { script });
+  const ompLogins = async () =>
+    (await api(`/v1/workers/logins?worker_id=${workerId}`)).items.filter(
+      (login) => login.harness === "oh_my_pi",
+    );
+  await expect
+    .poll(
+      async () =>
+        (await ompLogins())
+          .filter((login) => login.state === "signed_in")
+          .map((login) => login.provider)
+          .sort(),
+      { timeout: 60_000 },
+    )
+    .toEqual(providers);
+
+  await signIn(page, platform);
+  await page.goto(`${platform.origin}/workers/${workerId}`);
+  const row = page
+    .getByRole("main")
+    .getByRole("list", { name: "Harnesses" })
+    .getByRole("listitem", { name: "oh-my-pi" });
+  const list = row.getByRole("list", { name: "oh-my-pi providers" });
+  const line = (provider) => list.locator(`li[data-provider="${provider}"]`);
+  const state = (provider) => line(provider).locator("[data-provider-state]");
+  for (const provider of providers)
+    await expect(state(provider)).toContainText("Notice not read yet");
+  await expect(row.getByRole("button", { name: "Sign in to another provider" })).toBeVisible();
+
+  const readNotice = async (provider) => {
+    await line(provider).getByRole("button", { name: "Read the notice" }).click();
+    const dialog = page.getByRole("dialog", { name: "Provider risk warning" });
+    await dialog.getByLabel("I have read the provider's terms.").check();
+    const query = new URLSearchParams({ worker_id: workerId, harness: "oh_my_pi", provider });
+    const notice = await api(`/v1/workers/logins/notice?${query}`);
+    if (notice.confirmation)
+      await dialog.getByLabel("Provider confirmation").fill(notice.confirmation);
+    await dialog.getByRole("button", { name: "Use this login" }).click();
+    await expect(dialog).toBeHidden();
+  };
+  await readNotice("anthropic");
+  await expect(state("anthropic")).toContainText("In use");
+  await expect(row).toContainText("Signed in · anthropic");
+
+  const project = await create("/v1/projects", {
+    name: "Core",
+    key: "CORE",
+    default_pool: "linux",
+  });
+  const team = await create("/v1/teams", {
+    project_id: project.id,
+    name: "Development",
+    harness: "oh_my_pi",
+    lead: { name: "Dot", model: "openai-codex/stub-lead" },
+  });
+  const issue = await createIssue(api, {
+    title: "Answer on the chosen provider",
+    project_id: project.id,
+    assignee_team_id: team.id,
+  });
+  await expect
+    .poll(async () => (await runs(api, issue))[0]?.blocked_reason, { timeout: 30_000 })
+    .toBe("login_provider_mismatch");
+
+  await page.goto(`${platform.origin}/issues?issue=${issue.key}`);
+  const status = page.getByRole("status").and(page.locator("[data-status]"));
+  await expect(status).toContainText("another provider than the worker’s oh-my-pi login");
+  await page.getByRole("link", { name: "Change provider" }).click();
+  await expect(page).toHaveURL(`${platform.origin}/workers/${workerId}#logins`);
+
+  await readNotice("openai-codex");
+  await expect(state("openai-codex")).toContainText("In use");
+  await expect(state("anthropic")).toContainText("Notice read");
+  await expect(state("xai-oauth")).toContainText("Notice not read yet");
+  expect((await ompLogins()).find((login) => login.chosen)?.provider).toBe("openai-codex");
+  await expect
+    .poll(async () => (await runs(api, issue))[0]?.outcome ?? null, { timeout: 30_000 })
+    .toBe("finished");
+
+  await line("anthropic").getByRole("button", { name: "Use this login" }).click();
+  await expect(state("anthropic")).toContainText("In use");
+  await expect(state("openai-codex")).toContainText("Notice read");
+  await expect(
+    page.getByRole("main").getByRole("status").filter({ hasText: "Gremlet now uses" }),
+  ).toHaveText(/^Gremlet now uses the anthropic login on /);
+  expect((await ompLogins()).find((login) => login.chosen)?.provider).toBe("anthropic");
+});
 
 assert.deepEqual(
   [...implemented].sort(),

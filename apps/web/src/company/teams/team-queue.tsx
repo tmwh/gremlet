@@ -7,6 +7,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { Circle } from "lucide-react";
 import { type ReactNode, useId } from "react";
+import { ChangeProviderLink } from "../../workers/change-provider-link";
 import type { Team } from "../queries";
 import { type QueueIssue, queueLimit, recentLimit, useTeamQueue } from "./team-queue-queries";
 
@@ -143,6 +144,11 @@ export function TeamQueue({ team }: { team: Team }) {
                 </>
               }
             />
+            {now.blockedReason === "login_provider_mismatch" && (
+              <span className="shrink-0 px-3 py-2.5">
+                <ChangeProviderLink teamId={team.id} />
+              </span>
+            )}
           </div>
         ) : (
           <p className="rounded-lg border border-border px-3 py-2.5 text-sm text-muted-foreground">
