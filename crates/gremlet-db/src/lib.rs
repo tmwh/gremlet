@@ -50,7 +50,7 @@ pub use orchestration::{
     TriggerRow, WaitRow,
 };
 pub use organization::{MemberRow, OrganizationRow};
-pub use placement::{PlacementRunRow, PlacementWorkerRow};
+pub use placement::{LostAttemptRow, PlacementRunRow, PlacementWorkerRow, WorkerPoolRow};
 pub use registry::{AuditLink, ChangeRow, NewAuditEvent, NewChangeEvent, audit_hash};
 pub use run::{
     AttemptRow, CommandRow, FINISHED_PHASES, NewCommand, NewEvent, PendingAnswer, SessionAgentRow,

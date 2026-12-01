@@ -258,6 +258,7 @@ async fn us_13_1_an_issue_stream_replays_resumes_from_its_cursor_and_goes_live()
     runs.deltas(
         &credential,
         &run_id,
+        1,
         &[IncomingDelta {
             agent: "lead".to_owned(),
             item_id: "item-3".to_owned(),

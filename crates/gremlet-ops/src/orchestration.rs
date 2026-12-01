@@ -537,7 +537,7 @@ fn outcome(
 }
 
 /// Ends a run: its outcome, the issue's status, and unacknowledged steering turned into triggers.
-async fn end_run(
+pub(crate) async fn end_run(
     tenant: &mut Tenant,
     changes: &mut Vec<Change>,
     run: &RunRow,
@@ -661,20 +661,20 @@ fn run_trigger(row: TriggerRow) -> Result<RunTrigger> {
 }
 
 /// A transaction the orchestrator writes in, with the changes it publishes on commit.
-struct Work {
-    tenant: Tenant,
-    changes: Vec<Change>,
+pub(crate) struct Work {
+    pub(crate) tenant: Tenant,
+    pub(crate) changes: Vec<Change>,
 }
 
 impl Platform {
-    async fn work(&self, org_id: Uuid) -> Result<Work> {
+    pub(crate) async fn work(&self, org_id: Uuid) -> Result<Work> {
         Ok(Work {
             tenant: self.tenant(org_id).await?,
             changes: Vec::new(),
         })
     }
 
-    async fn commit(&self, work: Work) -> Result<()> {
+    pub(crate) async fn commit(&self, work: Work) -> Result<()> {
         let Work {
             mut tenant,
             changes,
@@ -748,6 +748,7 @@ impl Platform {
         channel: &dyn RunChannel,
     ) -> Result<OffsetDateTime> {
         self.sweep_waits(org).await?;
+        self.reclaim_lost_attempts(org).await?;
         let teams = self
             .tenant(org.uuid())
             .await?

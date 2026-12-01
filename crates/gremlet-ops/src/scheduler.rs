@@ -4,11 +4,16 @@
 //! A worker qualifies when it is connected and taking runs, is the team's worker or in the pool
 //! the team or else the project names, is shared or belongs to the run's responsible member,
 //! offers the team's harness at a version the team accepts, allows the workspace mode the
-//! policy resolves for it, has an account of the responsible member that is usable there, and
-//! has a free attempt. Among those it takes one that holds the project's repositories, and uses
-//! a cold one only when none that does is free within the policy's `max_cold_wait`; then the
-//! least loaded. The accounts come from [`accounts::candidates`] alone, so a run is never placed
-//! through another member's account.
+//! policy resolves for it and announces that mode, has an account of the responsible member that
+//! is usable there, and has a free attempt. An `existing` checkout serves only on the member's
+//! own worker that reports it, and until workspace checkpoints are uploaded an issue in `shared`
+//! mode comes back only on the worker that holds its parked work. Among those it prefers a
+//! worker whose checkout lease is free or already the issue's, then the worker of the issue's
+//! last attempt, then one that holds the project's repositories, using a cold one only when
+//! none that does is free within the policy's `max_cold_wait`; then the least loaded. It never
+//! takes or skips the lease: placement takes it after the scheduler answers. The accounts come
+//! from [`accounts::candidates`] alone, so a run is never placed through another member's
+//! account.
 
 use std::collections::BTreeMap;
 
@@ -138,16 +143,30 @@ pub fn place(input: &PlacementInput) -> Placement {
         return Placement::Blocked(RunBlockedReason::HarnessMissing);
     }
     let policy = |w: &PlacementWorkerRow| input.policies.get(&WorkerId::from_uuid(w.id));
+    let mode = |w: &PlacementWorkerRow| policy(w).map(|p| p.mode.value);
+    let parked_elsewhere = |w: &PlacementWorkerRow| {
+        mode(w) == Some(WorkspaceMode::Shared)
+            && run.last_worker_id.is_some_and(|last| last != w.id)
+    };
     let fitting: Vec<_> = offering
         .into_iter()
         .filter(|w| {
-            policy(w).is_some_and(|p| {
-                p.mode.value != WorkspaceMode::Existing || w.owner_member_id == Some(member)
-            })
+            mode(w).is_some_and(|mode| {
+                mode.feature()
+                    .is_none_or(|feature| w.features.iter().any(|f| f == feature))
+                    && (mode != WorkspaceMode::Existing
+                        || (w.owner_member_id == Some(member) && w.existing_checkout))
+            }) && !parked_elsewhere(w)
         })
         .collect();
     if fitting.is_empty() {
-        return Placement::Blocked(RunBlockedReason::NoWorker);
+        let parked_on_away_worker = run.last_worker_id.is_some()
+            && input.workers.iter().any(|w| parked_elsewhere(w));
+        return Placement::Blocked(if parked_on_away_worker {
+            RunBlockedReason::WorkerOffline
+        } else {
+            RunBlockedReason::NoWorker
+        });
     }
     let usable: Vec<_> = fitting
         .into_iter()
@@ -177,13 +196,20 @@ pub fn place(input: &PlacementInput) -> Placement {
                 waited >= Duration::seconds(i64::from(p.max_cold_wait_seconds.value))
             })
     };
+    let lease_free = |w: &PlacementWorkerRow| {
+        w.checkout_issue_id
+            .is_none_or(|issue| issue == run.issue_id)
+    };
+    let holds_issue = |w: &PlacementWorkerRow| run.last_worker_id == Some(w.id);
     free.into_iter()
-        .filter(|w| w.warm || cold_allowed(w))
+        .filter(|w| w.warm || holds_issue(w) || cold_allowed(w))
         .min_by(|a, b| {
             let (a_active, a_max) = load(a);
             let (b_active, b_max) = load(b);
-            b.warm
-                .cmp(&a.warm)
+            lease_free(b)
+                .cmp(&lease_free(a))
+                .then_with(|| holds_issue(b).cmp(&holds_issue(a)))
+                .then_with(|| b.warm.cmp(&a.warm))
                 .then_with(|| (a_active * b_max).cmp(&(b_active * a_max)))
                 .then_with(|| b.last_seen_at.cmp(&a.last_seen_at))
                 .then_with(|| a.id.cmp(&b.id))

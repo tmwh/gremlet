@@ -138,7 +138,9 @@ impl RunSession {
                         text: delta.text,
                     })
                     .collect();
-                service.deltas(worker, &batch.run_id, &deltas).await?;
+                service
+                    .deltas(worker, &batch.run_id, batch.attempt, &deltas)
+                    .await?;
             }
             worker_frame::Frame::RunStatus(status) => {
                 if let Some(report) = status_report(status) {

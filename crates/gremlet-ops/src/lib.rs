@@ -7,6 +7,7 @@ mod auth;
 mod blobs;
 pub mod feed;
 mod keys;
+pub mod lease;
 mod operation;
 mod ops;
 pub mod orchestration;

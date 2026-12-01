@@ -1,6 +1,7 @@
--- Placement (architecture sections 7.4 and 7.5): what each worker can run and how many
--- attempts it takes at once, from its inventory, and the cause a run waits with when no
--- worker offers the team's harness.
+-- Placement (architecture sections 5.5, 7.4 and 7.5): what each worker can run and how many
+-- attempts it takes at once, from its inventory; the cause a run waits with when no worker
+-- offers the team's harness; the account an attempt uses; and the pool settings that decide
+-- what happens to a run whose worker is lost.
 
 CREATE TABLE worker_harness (
     org_id uuid NOT NULL REFERENCES organization (id),
@@ -31,3 +32,21 @@ ALTER TABLE run ADD CONSTRAINT run_blocked_reason_check CHECK (blocked_reason IN
 
 -- The account an attempt uses (section 10.4); kept when the account is removed later.
 ALTER TABLE run_attempt ADD COLUMN account_id uuid REFERENCES harness_account (id) ON DELETE SET NULL;
+
+-- A pool's settings. A pool without a row is not replaceable: its runs wait for their worker.
+CREATE TABLE worker_pool (
+    org_id uuid NOT NULL REFERENCES organization (id),
+    name text NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
+    -- Whether a run whose worker has been away longer than grace_seconds starts again on
+    -- another worker of the pool.
+    replaceable boolean NOT NULL DEFAULT false,
+    grace_seconds integer NOT NULL DEFAULT 600 CHECK (grace_seconds BETWEEN 0 AND 604800),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (org_id, name)
+);
+
+ALTER TABLE worker_pool ENABLE ROW LEVEL SECURITY;
+ALTER TABLE worker_pool FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant ON worker_pool USING (org_id = current_org_id());
+
+GRANT SELECT, INSERT, UPDATE ON worker_pool TO gremlet_app;

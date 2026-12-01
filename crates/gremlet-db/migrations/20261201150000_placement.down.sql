@@ -1,3 +1,5 @@
+DROP TABLE worker_pool;
+
 ALTER TABLE run_attempt DROP COLUMN account_id;
 
 UPDATE run SET blocked_reason = 'no_worker' WHERE blocked_reason = 'harness_missing';

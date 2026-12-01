@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use gremlet_core::id::{
@@ -44,6 +44,9 @@ pub const TOOLSET_VERSION: &str = "1";
 
 /// How many commands one read of a worker's outbox returns.
 const OUTBOX_BATCH: i64 = 100;
+
+/// How long a worker found to hold a run's attempt is believed without asking again.
+const HOLDER_RECHECK: Duration = Duration::from_secs(2);
 
 /// The workspace runtime an assignment asks for until pools choose isolation (section 7.5).
 const HOST_RUNTIME: &str = "host_dir";
@@ -567,6 +570,8 @@ struct Inner {
     live: broadcast::Sender<LiveDelta>,
     items: Mutex<HashMap<(OrganizationId, IssueId), BTreeMap<String, LiveItem>>>,
     issues: Mutex<HashMap<Uuid, (OrganizationId, IssueId)>>,
+    /// Per run, the attempt and worker last found to hold it, and when.
+    holders: Mutex<HashMap<Uuid, (i32, Uuid, Instant)>>,
     in_flight: Mutex<HashSet<(Uuid, i32, String)>>,
     tools: RwLock<Arc<dyn ToolCallHandler>>,
     permissions: RwLock<Arc<dyn PermissionHandler>>,
@@ -643,6 +648,7 @@ impl RunService {
                 live,
                 items: Mutex::new(HashMap::new()),
                 issues: Mutex::new(HashMap::new()),
+                holders: Mutex::new(HashMap::new()),
                 in_flight: Mutex::new(HashSet::new()),
                 tools: RwLock::new(Arc::new(UnroutedTools)),
                 permissions: RwLock::new(Arc::new(DenyPermissions)),
@@ -1132,7 +1138,7 @@ impl RunService {
                 .lost_runs
                 .push(RunId::from_uuid(attempt.run_id).to_string());
         }
-        self.link(&mut tenant, worker, true).await?;
+        link(&mut tenant, worker.worker_id.uuid(), true).await?;
         tenant.commit().await.map_err(internal)?;
         self.stored();
         Ok(answer)
@@ -1142,40 +1148,15 @@ impl RunService {
     /// the scheduler to act on (section 5.5).
     pub async fn disconnected(&self, worker: &WorkerCredential) -> Result<()> {
         let mut tenant = self.tenant(worker.organization_id).await?;
-        self.link(&mut tenant, worker, false).await?;
+        link(&mut tenant, worker.worker_id.uuid(), false).await?;
         tenant.commit().await.map_err(internal)?;
         self.stored();
         Ok(())
     }
 
-    async fn link(
-        &self,
-        tenant: &mut Tenant,
-        worker: &WorkerCredential,
-        online: bool,
-    ) -> Result<()> {
-        for run_id in tenant
-            .set_worker_link(worker.worker_id.uuid(), online)
-            .await
-            .map_err(internal)?
-        {
-            if let Some(run) = tenant.lock_run(run_id).await.map_err(internal)? {
-                let (level, code, text) = if online {
-                    ("info", "worker_online", "The worker is back.")
-                } else {
-                    (
-                        "warning",
-                        "worker_offline",
-                        "The worker went offline; the run continues there and its events arrive when it returns.",
-                    )
-                };
-                notice(tenant, &run, level, code, text).await?;
-            }
-        }
-        Ok(())
-    }
-
-    /// The commands a worker has not acknowledged, oldest first.
+    /// The commands a worker has not acknowledged, oldest first. An assignment whose attempt is
+    /// no longer its run's live current one is withdrawn instead of sent, so its credentials
+    /// never reach a worker that lost it (section 5.6).
     pub async fn outbox(&self, worker: &WorkerCredential) -> Result<Vec<OutgoingCommand>> {
         let mut tenant = self.tenant(worker.organization_id).await?;
         let rows = tenant
@@ -1183,8 +1164,19 @@ impl RunService {
             .await
             .map_err(internal)?;
         let mut commands = Vec::with_capacity(rows.len());
+        let mut withdrawn = Vec::new();
         for row in rows {
             let command: Command = serde_json::from_value(row.payload).map_err(internal)?;
+            if let (Command::Assign(_), Some(run_id), Some(attempt)) =
+                (&command, row.run_id, row.attempt)
+                && !tenant
+                    .attempt_is_held(run_id, attempt, worker.worker_id.uuid())
+                    .await
+                    .map_err(internal)?
+            {
+                withdrawn.push(row.id);
+                continue;
+            }
             let (environment, account_key) = match &command {
                 Command::Assign(assign) => (
                     assignment_environment(&self.inner.keys, &mut tenant, assign).await?,
@@ -1198,6 +1190,12 @@ impl RunService {
                 environment,
                 account_key,
             });
+        }
+        if !withdrawn.is_empty() {
+            tenant
+                .ack_commands(worker.worker_id.uuid(), &withdrawn)
+                .await
+                .map_err(internal)?;
         }
         tenant.commit().await.map_err(internal)?;
         Ok(commands)
@@ -1457,7 +1455,7 @@ impl RunService {
 
     /// Store a signal once. Returns the payload of a background command's exit the first time
     /// it arrives, for [`Platform::worker_signal`] to resolve the waits on it. A signal of an
-    /// attempt this worker never had is stored nowhere.
+    /// attempt this worker never had, or of a fenced one, is stored nowhere.
     pub(crate) async fn signal(
         &self,
         worker: &WorkerCredential,
@@ -1468,6 +1466,7 @@ impl RunService {
         if let Some((run, attempt)) = self
             .worker_attempt(&mut tenant, worker, &signal.run_id, signal.attempt)
             .await?
+            && !self.fenced(&mut tenant, worker, &run, &attempt).await?
         {
             let fresh = tenant
                 .insert_signal(
@@ -1484,7 +1483,7 @@ impl RunService {
                 exited = Some(signal.payload.clone());
             }
         } else {
-            tracing::warn!(run_id = %signal.run_id, signal_id = %signal.signal_id, "a signal of an unknown attempt");
+            tracing::warn!(run_id = %signal.run_id, signal_id = %signal.signal_id, "a signal of an unknown or fenced attempt");
         }
         tenant.commit().await.map_err(internal)?;
         Ok(exited)
@@ -1686,16 +1685,37 @@ impl RunService {
         Ok(())
     }
 
-    /// Hand deltas to watching clients on this replica, and keep each item's text so far.
+    /// Hand deltas to watching clients on this replica, and keep each item's text so far. Only
+    /// the worker that holds the run's current attempt is heard, checked again every
+    /// [`HOLDER_RECHECK`] (section 5.6).
     pub async fn deltas(
         &self,
         worker: &WorkerCredential,
         run_id: &str,
+        attempt: u32,
         deltas: &[IncomingDelta],
     ) -> Result<()> {
-        let Ok(run) = run_id.parse::<RunId>() else {
+        let (Ok(run), Some(attempt)) = (run_id.parse::<RunId>(), attempt_number(attempt)) else {
             return Ok(());
         };
+        let worker_id = worker.worker_id.uuid();
+        let checked = lock(&self.inner.holders)
+            .get(&run.uuid())
+            .is_some_and(|(held, by, at)| {
+                *held == attempt && *by == worker_id && at.elapsed() < HOLDER_RECHECK
+            });
+        if !checked {
+            let mut tenant = self.tenant(worker.organization_id).await?;
+            let held = tenant
+                .attempt_is_held(run.uuid(), attempt, worker_id)
+                .await
+                .map_err(internal)?;
+            tenant.commit().await.map_err(internal)?;
+            if !held {
+                return Ok(());
+            }
+            lock(&self.inner.holders).insert(run.uuid(), (attempt, worker_id, Instant::now()));
+        }
         let known = lock(&self.inner.issues).get(&run.uuid()).copied();
         let (org_id, issue_id) = match known {
             Some(key) => key,
@@ -2021,7 +2041,30 @@ async fn queue(
     Ok(id)
 }
 
-async fn notice(
+/// Marks the link of the worker's current attempts, with a notice on each run that changed.
+pub(crate) async fn link(tenant: &mut Tenant, worker_id: Uuid, online: bool) -> Result<()> {
+    for run_id in tenant
+        .set_worker_link(worker_id, online)
+        .await
+        .map_err(internal)?
+    {
+        if let Some(run) = tenant.lock_run(run_id).await.map_err(internal)? {
+            let (level, code, text) = if online {
+                ("info", "worker_online", "The worker is back.")
+            } else {
+                (
+                    "warning",
+                    "worker_offline",
+                    "The worker went offline; the run continues there and its events arrive when it returns.",
+                )
+            };
+            notice(tenant, &run, level, code, text).await?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) async fn notice(
     tenant: &mut Tenant,
     run: &RunRow,
     level: &str,
