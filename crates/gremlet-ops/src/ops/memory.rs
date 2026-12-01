@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use super::agent::member_of;
 use super::rule::{Owner, Rule, check_description, may_edit, reload, unchanged, viewer};
-use super::structure::{check_slug, decode_cursor, encode_cursor, sees_private};
+use super::structure::{check_slug, decode_cursor, encode_cursor, sight};
 use super::worker::limit;
 use crate::operation::{
     Capability, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation, OperationDef,
@@ -79,9 +79,9 @@ async fn may(cx: &mut Cx, team_id: Option<TeamId>, tool: &str, edit: bool) -> Re
     if edit {
         return may_edit(cx, owner(team)).await;
     }
-    let see_private = sees_private(cx);
+    let sight = &sight(cx);
     cx.tenant()
-        .get_team(team.uuid(), see_private)
+        .get_team(team.uuid(), sight)
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::not_found("no team has this id"))?;
@@ -230,7 +230,7 @@ impl Operation for MemoryList {
             .tenant()
             .list_rules(
                 &filter,
-                viewer,
+                &viewer,
                 before.map(RuleId::uuid),
                 i64::from(limit) + 1,
             )
@@ -299,7 +299,7 @@ impl Operation for MemoryGet {
         let viewer = viewer(cx);
         let row = cx
             .tenant()
-            .get_rule(id, input.version, viewer)
+            .get_rule(id, input.version, &viewer)
             .await
             .map_err(internal)?
             .ok_or_else(|| match input.version {
@@ -524,7 +524,7 @@ impl Operation for MemoryRestore {
             .get_rule(
                 current.id,
                 Some(input.version.unwrap_or(current.version)),
-                viewer,
+                &viewer,
             )
             .await
             .map_err(internal)?

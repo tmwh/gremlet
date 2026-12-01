@@ -340,7 +340,9 @@ async fn us_07_6_a_team_can_neither_manage_a_workers_logins_nor_set_the_organiza
         attempt: 1,
         issue_id: IssueId::new(),
         member_id: member_of(&org.principal),
-        role: Role::Owner,
+        groups: Vec::new(),
+        projects: Vec::new(),
+        teams: Vec::new(),
     }));
     let login = json!({ "worker_id": shared, "harness": "codex" });
     for (name, input) in [
@@ -1653,7 +1655,9 @@ async fn a_plain_member_reads_only_their_own_and_the_shared_workers_logins_and_n
         attempt: 1,
         issue_id: IssueId::new(),
         member_id: member_of(&mia),
-        role: Role::Member,
+        groups: Vec::new(),
+        projects: Vec::new(),
+        teams: Vec::new(),
     }));
     for name in [
         "worker_login.list",

@@ -2111,6 +2111,63 @@ async fn us_18_5_the_reason_an_issue_cannot_run_names_the_team_that_paused_it() 
     w.test.drop().await;
 }
 
+/// US-18.5: the pause's reason names a private pausing team only to a team that sees it with its
+/// own sight: the team below it does, and a team beside it reads that a managing team paused it.
+#[tokio::test]
+async fn us_18_5_a_private_pausing_team_is_named_only_to_a_team_that_sees_it() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let secret = id(&w
+        .ok(
+            "team.create",
+            json!({ "project_id": w.project, "name": "Secret", "harness": "codex",
+                "lead": { "name": "Lead" }, "origin": "standing", "visibility": "private" }),
+        )
+        .await);
+    let under = w.create_team("Under", Some(&secret), "standing").await;
+    let board = w.create_team("Board", None, "standing").await;
+    let placer = w.run("Reorganize", &secret).await;
+    let below = w.run("Build the page", &under).await;
+    let beside = w.run("Draw the page", &board).await;
+    let issue = w
+        .ok(
+            "issue.create",
+            json!({ "title": "Icons", "project_id": w.project, "assignee_team_id": under }),
+        )
+        .await;
+    w.tool(
+        &placer,
+        "p-icons",
+        "hold_place",
+        json!({ "issue": issue["id"] }),
+    )
+    .await
+    .unwrap();
+
+    for (run, to, reads) in [
+        (&below, &board, "The issue is paused by the team Secret."),
+        (
+            &beside,
+            &w.management,
+            "The issue is paused by a team that manages it.",
+        ),
+    ] {
+        let (code, message) = refused(
+            w.tool(
+                run,
+                &format!("a-{to}"),
+                "issue_assign",
+                json!({ "issue": issue["id"], "team_id": to }),
+            )
+            .await,
+        );
+        assert_eq!(code, ErrorCode::Forbidden, "{message}");
+        assert!(message.contains(reads), "{message}");
+    }
+    w.test.drop().await;
+}
+
 /// US-18.5: a team cannot release another team's pause by moving the paused issue out from
 /// below it. The paused issue's own team, assigning it or sending it back to intake, and a team
 /// beside it are refused with the pause's reason; the team that placed the pause reassigns it and the change releases the pause, and so

@@ -26,9 +26,7 @@ use uuid::Uuid;
 use super::issue::find_row;
 use super::orchestration::Wait;
 use super::secret::{SecretValueInput, check_name, store};
-use super::structure::{
-    decode_cursor, encode_cursor, managers_only, optional, required, sees_private,
-};
+use super::structure::{decode_cursor, encode_cursor, managers_only, optional, required, sight};
 use super::toolset::{caller, note, team_only};
 use super::worker::limit;
 use crate::notifications;
@@ -1137,7 +1135,7 @@ impl Operation for ApprovalList {
             Some(reference) => Some(find_row(cx, reference).await?.id),
             None => None,
         };
-        let see_private = sees_private(cx);
+        let see_private = sight(cx).all;
         let mut rows = cx
             .tenant()
             .list_approvals(
@@ -1480,7 +1478,11 @@ impl Operation for GatePolicySet {
         if cx.principal().team().is_some() {
             return Ok(Decision::Deny("a team never sets its own gates".to_owned()));
         }
-        Ok(managers_only(cx, "set approval gates"))
+        Ok(managers_only(
+            cx,
+            Self::DEF.capability,
+            "set approval gates",
+        ))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -1490,7 +1492,7 @@ impl Operation for GatePolicySet {
                  wait for a person's approval (D49)",
             ));
         }
-        let see_private = sees_private(cx);
+        let sight = &sight(cx);
         let reference = input.scope_id.as_deref().map(str::trim);
         let (project, team) = match (input.scope, reference) {
             (GateScope::Organization, None) => (None, None),
@@ -1504,7 +1506,7 @@ impl Operation for GatePolicySet {
                     .parse()
                     .map_err(|_| Error::invalid_input("scope_id is a project id (prj_…)"))?;
                 cx.tenant()
-                    .get_project(id.uuid(), see_private)
+                    .get_project(id.uuid(), sight)
                     .await
                     .map_err(internal)?
                     .ok_or_else(|| Error::not_found("no project has this id"))?;
@@ -1515,7 +1517,7 @@ impl Operation for GatePolicySet {
                     .parse()
                     .map_err(|_| Error::invalid_input("scope_id is a team id (team_…)"))?;
                 cx.tenant()
-                    .get_team(id.uuid(), see_private)
+                    .get_team(id.uuid(), sight)
                     .await
                     .map_err(internal)?
                     .ok_or_else(|| Error::not_found("no team has this id"))?;

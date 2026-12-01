@@ -263,7 +263,7 @@ impl Operation for ProjectIntakeSet {
             labels and matches an issue carrying any of them. From then on, an issue of the \
             project that becomes ready without an assignee is assigned at once: to the team of the \
             first matching rule, else to the intake team, whose lead routes it on. Issues already \
-            waiting are not routed by this call. Owners and admins only.",
+            waiting are not routed by this call. Owners, admins, and teams granted projects.manage.",
         http: HttpBinding::post("/v1/projects/{project_id}/intake"),
         capability: Capability::Projects,
         effect: Effect::Write,
@@ -272,7 +272,11 @@ impl Operation for ProjectIntakeSet {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "set a project's intake"))
+        Ok(managers_only(
+            cx,
+            Self::DEF.capability,
+            "set a project's intake",
+        ))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {

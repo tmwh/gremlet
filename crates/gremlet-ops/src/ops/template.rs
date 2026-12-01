@@ -2008,7 +2008,7 @@ impl Operation for TemplateCreate {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "create templates"))
+        Ok(managers_only(cx, Self::DEF.capability, "create templates"))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -2054,7 +2054,7 @@ impl Operation for TemplatePublish {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "publish templates"))
+        Ok(managers_only(cx, Self::DEF.capability, "publish templates"))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -2101,7 +2101,11 @@ impl Operation for TemplateSaveTeam {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "save teams as templates"))
+        Ok(managers_only(
+            cx,
+            Self::DEF.capability,
+            "save teams as templates",
+        ))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -2241,7 +2245,7 @@ impl Operation for TemplateArchive {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "archive templates"))
+        Ok(managers_only(cx, Self::DEF.capability, "archive templates"))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -2269,7 +2273,7 @@ impl Operation for TemplateRestore {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "restore templates"))
+        Ok(managers_only(cx, Self::DEF.capability, "restore templates"))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -2341,7 +2345,11 @@ impl Operation for TemplateInstantiate {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "instantiate templates"))
+        Ok(managers_only(
+            cx,
+            Self::DEF.capability,
+            "instantiate templates",
+        ))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -2912,7 +2920,7 @@ impl Operation for TemplateImportApply {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "import templates"))
+        Ok(managers_only(cx, Self::DEF.capability, "import templates"))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {

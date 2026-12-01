@@ -13,6 +13,7 @@ use gremlet_core::drive_path::portable;
 use gremlet_core::id::{DriveId, RunId};
 use gremlet_core::worker::WorkerCredential;
 use gremlet_core::{Error, ErrorCode, Result};
+use gremlet_db::Sight;
 use gremlet_db::{DriveDeleter, DriveReader, NewDriveVersion, NewEvent, Tenant};
 use serde::Serialize;
 use serde_json::json;
@@ -531,7 +532,7 @@ async fn writer(
         ));
     }
     let team = tenant
-        .get_team(run.team_id, true)
+        .get_team(run.team_id, &Sight::all())
         .await
         .map_err(internal)?
         .ok_or_else(|| internal("a run's team is gone"))?;

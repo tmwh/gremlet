@@ -1,6 +1,6 @@
 //! Who is calling (architecture section 9.2).
 
-use crate::id::{AgentId, IssueId, MemberId, OrganizationId, RunId, TeamId, UserId};
+use crate::id::{AgentId, IssueId, MemberId, OrganizationId, ProjectId, RunId, TeamId, UserId};
 use crate::model::Role;
 
 /// The principal of a call. The system joins with reconcilers.
@@ -14,8 +14,9 @@ pub enum Principal {
         role: Role,
     },
     /// An agent of a team in one run, acting for the run's responsible member. What it may do
-    /// is the team's grants intersected with that member's permission, and only while the
-    /// attempt it called from is the run's live one.
+    /// comes from the team's own grants, never from that member's role, and only while the
+    /// attempt it called from is the run's live one; what it reads is the team's own sight,
+    /// never the member's private reach.
     Team(Box<TeamCaller>),
 }
 
@@ -35,10 +36,16 @@ pub struct TeamCaller {
     pub run_id: RunId,
     pub attempt: u32,
     pub issue_id: IssueId,
-    /// The run's responsible member, whose permission bounds the team.
+    /// The run's responsible member, whom the team acts for and whose rules, secrets, and
+    /// workers the run still uses. Their role and private reach do not bound the team.
     pub member_id: MemberId,
-    /// That member's role.
-    pub role: Role,
+    /// The capability groups the team holds: the defaults, its repository access, and its grants.
+    pub groups: Vec<String>,
+    /// The private projects the team reads, beside organization-visible ones: its own and those
+    /// of the teams above it.
+    pub projects: Vec<ProjectId>,
+    /// The private teams it reads: itself and the teams above it.
+    pub teams: Vec<TeamId>,
 }
 
 impl Principal {
@@ -58,11 +65,12 @@ impl Principal {
         }
     }
 
-    /// The role that bounds the call: the member's own, or that of the member a team acts for.
+    /// The role that bounds the call: the member's own, and a member's for a team, which holds
+    /// no person's role and manages only through its own grants.
     pub fn role(&self) -> Role {
         match self {
             Self::Member { role, .. } => *role,
-            Self::Team(caller) => caller.role,
+            Self::Team(_) => Role::Member,
         }
     }
 

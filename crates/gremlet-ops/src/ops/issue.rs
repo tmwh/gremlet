@@ -18,7 +18,7 @@ use uuid::Uuid;
 
 use super::intake::{Assignment, routing_of};
 use super::orchestration::Wait;
-use super::structure::{decode_cursor, encode_cursor, optional, patch, required, sees_private};
+use super::structure::{decode_cursor, encode_cursor, optional, patch, required, sight};
 use super::worker::limit;
 use crate::guards::{self, CannotRun};
 use crate::intake::{self, Actor};
@@ -31,6 +31,7 @@ use crate::orchestration::{self, WaitSpec, insert_wait};
 use crate::platform::internal;
 use crate::terminals;
 use gremlet_core::model::WaitKind;
+use gremlet_db::Sight;
 
 const TITLE_MAX_CHARS: usize = 500;
 const DESCRIPTION_MAX_CHARS: usize = 100_000;
@@ -167,12 +168,12 @@ impl Stuck {
     /// The cause on `source`, naming that issue only to a caller who may see it.
     pub(crate) async fn new(
         tenant: &mut Tenant,
-        see_private: bool,
+        sight: &Sight,
         source: Uuid,
         cause: CannotRun,
     ) -> Result<Self> {
         let key = tenant
-            .issue_keys(&[source], see_private)
+            .issue_keys(&[source], sight)
             .await
             .map_err(internal)?
             .pop()
@@ -261,12 +262,10 @@ impl Issue {
     /// The issue with its status line: why its team cannot start it now, if it cannot.
     async fn with_cause(mut self, cx: &mut Cx) -> Result<Self> {
         let viewer = cx.principal().clone();
-        let see_private = sees_private(cx);
+        let sight = &sight(cx);
         self.cannot_run = guards::runnable(cx.tenant(), self.id.uuid(), Some(&viewer)).await?;
         self.stuck = match guards::stuck(cx.tenant(), self.id.uuid(), Some(&viewer)).await? {
-            Some((source, cause)) => {
-                Some(Stuck::new(cx.tenant(), see_private, source, cause).await?)
-            }
+            Some((source, cause)) => Some(Stuck::new(cx.tenant(), sight, source, cause).await?),
             None => None,
         };
         Ok(self)
@@ -285,8 +284,8 @@ impl Issue {
 }
 
 async fn hydrate(cx: &mut Cx, rows: Vec<IssueRow>) -> Result<Vec<Issue>> {
-    let see_private = sees_private(cx);
-    hydrate_rows(cx.tenant(), see_private, rows).await
+    let sight = &sight(cx);
+    hydrate_rows(cx.tenant(), sight, rows).await
 }
 
 /// An issue as the orchestrator reports it in the change feed, seen by `viewer`.
@@ -295,10 +294,14 @@ pub(crate) async fn issue_view(
     id: Uuid,
     viewer: Uuid,
 ) -> Result<Option<Issue>> {
-    let Some(row) = tenant.get_issue(id, viewer, true).await.map_err(internal)? else {
+    let Some(row) = tenant
+        .get_issue(id, viewer, &Sight::all())
+        .await
+        .map_err(internal)?
+    else {
         return Ok(None);
     };
-    Ok(hydrate_rows(tenant, true, vec![row]).await?.pop())
+    Ok(hydrate_rows(tenant, &Sight::all(), vec![row]).await?.pop())
 }
 
 impl Issue {
@@ -316,7 +319,7 @@ impl Issue {
 
 async fn hydrate_rows(
     tenant: &mut Tenant,
-    see_private: bool,
+    sight: &Sight,
     rows: Vec<IssueRow>,
 ) -> Result<Vec<Issue>> {
     let ids: Vec<_> = rows.iter().map(|row| row.id).collect();
@@ -327,7 +330,7 @@ async fn hydrate_rows(
         .flat_map(|relation| [relation.issue_id, relation.related_issue_id])
         .collect();
     let keys: BTreeMap<_, _> = tenant
-        .issue_keys(&others, see_private)
+        .issue_keys(&others, sight)
         .await
         .map_err(internal)?
         .into_iter()
@@ -354,7 +357,7 @@ async fn hydrate_rows(
     let mut stuck = BTreeMap::new();
     for (issue, source, cause) in tenant.issues_stuck(&ids).await.map_err(internal)? {
         let cause = serde_json::from_value(cause).map_err(internal)?;
-        stuck.insert(issue, Stuck::new(tenant, see_private, source, cause).await?);
+        stuck.insert(issue, Stuck::new(tenant, sight, source, cause).await?);
     }
     rows.into_iter()
         .map(|row| {
@@ -423,9 +426,9 @@ pub(super) async fn find_row(cx: &mut Cx, reference: &str) -> Result<IssueRow> {
             .map_err(internal)?
             .ok_or_else(not_found)?
     };
-    let (member, see_private) = (viewer(cx), sees_private(cx));
+    let (member, sight) = (viewer(cx), &sight(cx));
     cx.tenant()
-        .get_issue(id, member.uuid(), see_private)
+        .get_issue(id, member.uuid(), sight)
         .await
         .map_err(internal)?
         .ok_or_else(not_found)
@@ -492,10 +495,10 @@ fn tree_error(error: gremlet_db::Error) -> Error {
 
 /// A team an issue can be assigned to: one the caller can see, not archived.
 pub(super) async fn assignable_team(cx: &mut Cx, id: TeamId) -> Result<gremlet_db::TeamRow> {
-    let see_private = sees_private(cx);
+    let sight = &sight(cx);
     let team = cx
         .tenant()
-        .get_team(id.uuid(), see_private)
+        .get_team(id.uuid(), sight)
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::not_found("no team has this id"))?;
@@ -571,7 +574,7 @@ impl Operation for IssueCreate {
                 "an issue is assigned to a team or to a member, not both",
             ));
         }
-        let see_private = sees_private(cx);
+        let sight = &sight(cx);
         let team = match input.assignee_team_id {
             Some(team) => Some(assignable_team(cx, team).await?),
             None => None,
@@ -590,7 +593,7 @@ impl Operation for IssueCreate {
             (None, None) => {
                 let projects = cx
                     .tenant()
-                    .list_projects(see_private, false, None, 2)
+                    .list_projects(sight, false, None, 2)
                     .await
                     .map_err(internal)?;
                 match projects.as_slice() {
@@ -605,7 +608,7 @@ impl Operation for IssueCreate {
         };
         let project = cx
             .tenant()
-            .get_project(project_id, see_private)
+            .get_project(project_id, sight)
             .await
             .map_err(internal)?
             .ok_or_else(|| Error::not_found("no project has this id"))?;
@@ -834,7 +837,7 @@ impl Operation for IssueList {
         };
         let filter = IssueFilter {
             viewer: viewer(cx).uuid(),
-            see_private: sees_private(cx),
+            sight: sight(cx),
             project_id: input.project_id.map(ProjectId::uuid),
             assignee_team_id: input.assignee_team_id.map(TeamId::uuid),
             assignee_member_id: input.assignee_member_id.map(MemberId::uuid),
@@ -1232,10 +1235,10 @@ impl Operation for IssueMove {
         if row.project_id == input.project_id.uuid() {
             return Err(Error::invalid_input("the issue is already in this project"));
         }
-        let see_private = sees_private(cx);
+        let sight = &sight(cx);
         let project = cx
             .tenant()
-            .get_project(input.project_id.uuid(), see_private)
+            .get_project(input.project_id.uuid(), sight)
             .await
             .map_err(internal)?
             .ok_or_else(|| Error::not_found("no project has this id"))?;
@@ -1828,7 +1831,7 @@ pub(super) async fn provenance(
         None => {
             let team = cx
                 .tenant()
-                .get_agent(agent, true)
+                .get_agent(agent, &Sight::all())
                 .await
                 .map_err(internal)?
                 .ok_or_else(|| internal("an author agent went missing"))?
@@ -1856,9 +1859,9 @@ async fn own_pending_comment(cx: &mut Cx, id: CommentId) -> Result<CommentRow> {
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::not_found("no comment has this id"))?;
-    let (member, see_private) = (viewer(cx), sees_private(cx));
+    let (member, sight) = (viewer(cx), &sight(cx));
     cx.tenant()
-        .get_issue(comment.issue_id, member.uuid(), see_private)
+        .get_issue(comment.issue_id, member.uuid(), sight)
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::not_found("no comment has this id"))?;

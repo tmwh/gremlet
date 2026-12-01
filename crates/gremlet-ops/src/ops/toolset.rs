@@ -380,7 +380,8 @@ impl Operation for ReportRun {
             .ok_or_else(|| Error::internal("a run being reported is gone"))?;
         let change = run_change(cx.tenant(), &row, ChangeKind::Updated).await?;
         cx.changed(change);
-        let run = Run::load(cx.tenant(), row, true).await?;
+        let sight = super::structure::sight(cx);
+        let run = Run::load(cx.tenant(), row, &sight).await?;
         Ok(RunReported {
             run,
             next: "Recorded. End your turn now: the run ends with it, with this outcome and note."

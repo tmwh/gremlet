@@ -12,7 +12,7 @@ use gremlet_core::context::{
 use gremlet_core::id::{RuleId, RunId, TeamId};
 use gremlet_core::model::{AgentKind, ContextKind, LoadMode, OwnerType, RuleSource};
 use gremlet_core::{Error, Result};
-use gremlet_db::{ProjectRepositoryRow, RuleRow, TeamRow, Tenant};
+use gremlet_db::{ProjectRepositoryRow, RuleRow, Sight, TeamRow, Tenant};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -112,15 +112,16 @@ fn candidate(row: RuleRow, repositories: &[ProjectRepositoryRow]) -> Result<Cand
 
 /// Compiles the context of a team's lead and roster: the rules of the organization, the team's
 /// project, the team, and `member_id`, with the roster's own instructions, matched against
-/// `labels` (none: no issue).
+/// `labels` (none: no issue). The team's project is read with `sight`.
 pub(crate) async fn compile_team(
     tenant: &mut Tenant,
     team: &TeamRow,
+    sight: &Sight,
     member_id: Uuid,
     labels: Option<Vec<String>>,
 ) -> Result<TeamContext> {
     let project = tenant
-        .get_project(team.project_id, true)
+        .get_project(team.project_id, sight)
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::internal("the team's project is missing"))?;
@@ -207,27 +208,36 @@ pub(crate) async fn compile_team(
 }
 
 /// Compiles a run's context and stores the bundle by its hash; compiling unchanged inputs
-/// again stores nothing new and returns the same hash.
+/// again stores nothing new and returns the same hash. It reads with the team's own sight, as
+/// the run's toolset calls do, never with the responsible member's.
 pub async fn compile_run(tenant: &mut Tenant, run_id: RunId) -> Result<RunContext> {
     let run = tenant
         .get_run(run_id.uuid())
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::not_found("no run has this id"))?;
+    let sight = tenant.team_sight(run.team_id).await.map_err(internal)?;
     let team = tenant
-        .get_team(run.team_id, true)
+        .get_team(run.team_id, &sight)
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::internal("the run's team is missing"))?;
     let issue = tenant
-        .get_issue(run.issue_id, run.responsible_member_id, true)
+        .get_issue(run.issue_id, run.responsible_member_id, &sight)
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::internal("the run's issue is missing"))?;
     let TeamContext {
         compilation,
         without_checkout,
-    } = compile_team(tenant, &team, run.responsible_member_id, Some(issue.labels)).await?;
+    } = compile_team(
+        tenant,
+        &team,
+        &sight,
+        run.responsible_member_id,
+        Some(issue.labels),
+    )
+    .await?;
     let bundle = compilation.bundle;
     let hash = bundle.hash();
     let content = serde_json::to_value(&bundle).map_err(internal)?;

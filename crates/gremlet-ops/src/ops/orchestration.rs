@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::issue::{Stuck, find_row};
-use super::structure::{optional, sees_private};
+use super::structure::{optional, sight};
 use super::worker::limit;
 use crate::accounts::model_provider;
 use crate::operation::{
@@ -28,6 +28,7 @@ use crate::operation::{
 use crate::orchestration::{end_run, hold_released, run_change, stop_run};
 use crate::platform::internal;
 use crate::runs::notice;
+use gremlet_db::Sight;
 
 const NOTE_MAX_CHARS: usize = 500;
 
@@ -142,11 +143,11 @@ impl Run {
     pub(crate) async fn load_all(
         tenant: &mut Tenant,
         rows: Vec<RunRow>,
-        see_private: bool,
+        sight: &Sight,
     ) -> Result<Vec<Self>> {
         let ids: Vec<Uuid> = rows.iter().map(|row| row.issue_id).collect();
         let keys: BTreeMap<Uuid, String> = tenant
-            .issue_keys(&ids, see_private)
+            .issue_keys(&ids, sight)
             .await
             .map_err(internal)?
             .into_iter()
@@ -199,8 +200,8 @@ impl Run {
         Ok(runs)
     }
 
-    pub(crate) async fn load(tenant: &mut Tenant, row: RunRow, see_private: bool) -> Result<Self> {
-        Self::load_all(tenant, vec![row], see_private)
+    pub(crate) async fn load(tenant: &mut Tenant, row: RunRow, sight: &Sight) -> Result<Self> {
+        Self::load_all(tenant, vec![row], sight)
             .await?
             .pop()
             .ok_or_else(|| Error::not_found("no run has this id"))
@@ -383,24 +384,25 @@ fn may_hold(cx: &Cx, scope: HoldScope) -> Decision {
     Decision::Allow
 }
 
-/// Whether a member who sees only shared projects and teams may see a hold: one on an issue,
-/// a team, or a project follows that scope's visibility.
+/// Whether a caller who does not see every private project and team may see a hold: one on an
+/// issue, a team, or a project follows that scope's visibility.
 async fn hold_visible(cx: &mut Cx, hold: &HoldRow) -> Result<bool> {
     let scope: HoldScope = hold.scope_type.parse().map_err(internal)?;
+    let sight = &sight(cx);
     let tenant = cx.tenant();
     Ok(match scope {
         HoldScope::Issue => !tenant
-            .issue_keys(&[hold.scope_id], false)
+            .issue_keys(&[hold.scope_id], sight)
             .await
             .map_err(internal)?
             .is_empty(),
         HoldScope::Team => tenant
-            .get_team(hold.scope_id, false)
+            .get_team(hold.scope_id, sight)
             .await
             .map_err(internal)?
             .is_some(),
         HoldScope::Project => tenant
-            .get_project(hold.scope_id, false)
+            .get_project(hold.scope_id, sight)
             .await
             .map_err(internal)?
             .is_some(),
@@ -409,9 +411,9 @@ async fn hold_visible(cx: &mut Cx, hold: &HoldRow) -> Result<bool> {
 }
 
 pub(super) async fn visible_team(cx: &mut Cx, id: TeamId) -> Result<gremlet_db::TeamRow> {
-    let see_private = sees_private(cx);
+    let sight = &sight(cx);
     cx.tenant()
-        .get_team(id.uuid(), see_private)
+        .get_team(id.uuid(), sight)
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::not_found("no team has this id"))
@@ -424,8 +426,8 @@ async fn visible_run(cx: &mut Cx, id: RunId) -> Result<(RunRow, Run)> {
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::not_found("no run has this id"))?;
-    let see_private = sees_private(cx);
-    let run = Run::load(cx.tenant(), row.clone(), see_private).await?;
+    let sight = &sight(cx);
+    let run = Run::load(cx.tenant(), row.clone(), sight).await?;
     Ok((row, run))
 }
 
@@ -534,7 +536,7 @@ impl Operation for TeamQueueGet {
             return Err(Error::invalid_input("limit must be 1 to 200"));
         }
         let team = visible_team(cx, input.team_id).await?;
-        let see_private = sees_private(cx);
+        let sight = &sight(cx);
         let tenant = cx.tenant();
         let holds = tenant
             .team_holds(team.id, team.project_id)
@@ -544,7 +546,7 @@ impl Operation for TeamQueueGet {
             .map(Hold::from_row)
             .collect::<Result<Vec<_>>>()?;
         let active_run = match tenant.active_run_of_team(team.id).await.map_err(internal)? {
-            Some(row) => Run::load_all(tenant, vec![row], see_private).await?.pop(),
+            Some(row) => Run::load_all(tenant, vec![row], sight).await?.pop(),
             None => None,
         };
         let rows = tenant
@@ -553,7 +555,7 @@ impl Operation for TeamQueueGet {
             .map_err(internal)?;
         let ids: Vec<Uuid> = rows.iter().map(|row| row.issue_id).collect();
         let keys: BTreeMap<Uuid, String> = tenant
-            .issue_keys(&ids, see_private)
+            .issue_keys(&ids, sight)
             .await
             .map_err(internal)?
             .into_iter()
@@ -579,7 +581,7 @@ impl Operation for TeamQueueGet {
         }
         let waiting = tenant.team_stuck_issues(team.id).await.map_err(internal)?;
         let waiting_keys: BTreeMap<Uuid, String> = tenant
-            .issue_keys(&waiting, see_private)
+            .issue_keys(&waiting, sight)
             .await
             .map_err(internal)?
             .into_iter()
@@ -593,7 +595,7 @@ impl Operation for TeamQueueGet {
             stuck.push(StuckEntry {
                 issue_id: IssueId::from_uuid(issue),
                 issue_key,
-                stuck: Stuck::new(tenant, see_private, source, cause).await?,
+                stuck: Stuck::new(tenant, sight, source, cause).await?,
             });
         }
         stuck.sort_by_key(|entry| waiting.iter().position(|id| *id == entry.issue_id.uuid()));
@@ -705,14 +707,14 @@ impl Operation for RunList {
             Some(team) => Some(visible_team(cx, team).await?.id),
             None => None,
         };
-        let see_private = sees_private(cx);
+        let sight = &sight(cx);
         let rows = cx
             .tenant()
             .list_runs(issue, team, i64::from(limit))
             .await
             .map_err(internal)?;
         Ok(RunListing {
-            items: Run::load_all(cx.tenant(), rows, see_private).await?,
+            items: Run::load_all(cx.tenant(), rows, sight).await?,
         })
     }
 }
@@ -783,8 +785,8 @@ impl Operation for RunStop {
             .await
             .map_err(internal)?
             .unwrap_or(row);
-        let see_private = sees_private(cx);
-        let run = Run::load(cx.tenant(), stopped, see_private).await?;
+        let sight = &sight(cx);
+        let run = Run::load(cx.tenant(), stopped, sight).await?;
         Ok(RunStopped { run, hold })
     }
 }
@@ -885,8 +887,8 @@ impl Operation for RunForceEnd {
         for change in changes {
             cx.changed(change);
         }
-        let see_private = sees_private(cx);
-        let run = Run::load(cx.tenant(), ended, see_private).await?;
+        let sight = &sight(cx);
+        let run = Run::load(cx.tenant(), ended, sight).await?;
         Ok(RunStopped { run, hold })
     }
 }
@@ -1041,9 +1043,9 @@ impl Operation for HoldPlace {
                 let project = input
                     .project_id
                     .ok_or_else(|| Error::internal("no project"))?;
-                let see_private = sees_private(cx);
+                let sight = &sight(cx);
                 cx.tenant()
-                    .get_project(project.uuid(), see_private)
+                    .get_project(project.uuid(), sight)
                     .await
                     .map_err(internal)?
                     .ok_or_else(|| Error::not_found("no project has this id"))?
@@ -1237,14 +1239,14 @@ impl Operation for HoldList {
                 "name at most one of issue, team_id, or project_id",
             ));
         }
-        let see_private = sees_private(cx);
+        let sight = &sight(cx);
         let scope = if let Some(reference) = input.issue.as_deref() {
             Some((HoldScope::Issue, find_row(cx, reference).await?.id))
         } else if let Some(team) = input.team_id {
             Some((HoldScope::Team, visible_team(cx, team).await?.id))
         } else if let Some(project) = input.project_id {
             cx.tenant()
-                .get_project(project.uuid(), see_private)
+                .get_project(project.uuid(), sight)
                 .await
                 .map_err(internal)?
                 .ok_or_else(|| Error::not_found("no project has this id"))?;
@@ -1263,7 +1265,7 @@ impl Operation for HoldList {
             .map_err(internal)?;
         let mut items = Vec::with_capacity(rows.len());
         for row in rows {
-            if see_private || hold_visible(cx, &row).await? {
+            if sight.all || hold_visible(cx, &row).await? {
                 items.push(Hold::from_row(row)?);
             }
         }
@@ -1369,7 +1371,7 @@ impl Operation for TeamWaitsList {
 /// Waits as the caller may see them (section 5.3): a wait on a hidden issue is left out, and a
 /// hidden issue waited on is blanked.
 async fn visible_waits(cx: &mut Cx, rows: Vec<WaitRow>) -> Result<WaitListing> {
-    let see_private = sees_private(cx);
+    let sight = &sight(cx);
     let ids: Vec<Uuid> = rows
         .iter()
         .flat_map(|row| [Some(row.issue_id), row.waited_issue_id])
@@ -1377,7 +1379,7 @@ async fn visible_waits(cx: &mut Cx, rows: Vec<WaitRow>) -> Result<WaitListing> {
         .collect();
     let keys: BTreeMap<Uuid, String> = cx
         .tenant()
-        .issue_keys(&ids, see_private)
+        .issue_keys(&ids, sight)
         .await
         .map_err(internal)?
         .into_iter()

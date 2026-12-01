@@ -2,7 +2,7 @@ use serde_json::Value;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::{Error, Tenant};
+use crate::{Error, Sight, Tenant};
 
 /// The name of the issue tree trigger's refusal, if `error` is one.
 pub fn issue_tree_violation(error: &Error) -> Option<String> {
@@ -79,7 +79,7 @@ pub struct IssueChanges<'a> {
 #[derive(Debug, Clone, Default)]
 pub struct IssueFilter<'a> {
     pub viewer: Uuid,
-    pub see_private: bool,
+    pub sight: Sight,
     pub project_id: Option<Uuid>,
     pub assignee_team_id: Option<Uuid>,
     pub assignee_member_id: Option<Uuid>,
@@ -173,7 +173,7 @@ impl Tenant {
         self.insert_issue_key(new.id, new.project_id, number)
             .await?;
         Ok(self
-            .get_issue(new.id, new.responsible_member_id, true)
+            .get_issue(new.id, new.responsible_member_id, &Sight::all())
             .await?
             .expect("the issue just inserted is visible"))
     }
@@ -218,7 +218,7 @@ impl Tenant {
         &mut self,
         id: Uuid,
         viewer: Uuid,
-        see_private: bool,
+        sight: &Sight,
     ) -> Result<Option<IssueRow>, Error> {
         sqlx::query_as!(
             IssueRow,
@@ -250,11 +250,12 @@ impl Tenant {
                 ) AS "unread_mentions!",
                 i.created_at, i.updated_at, i.closed_at, i.archived_at
             FROM issue i JOIN project p ON p.id = i.project_id
-            WHERE i.id = $2 AND ($3 OR p.visibility = 'organization')
+            WHERE i.id = $2 AND ($3 OR p.visibility = 'organization' OR p.id = ANY($4))
             "#,
             viewer,
             id,
-            see_private,
+            sight.all,
+            &sight.projects,
         )
         .fetch_optional(self.conn())
         .await
@@ -297,7 +298,7 @@ impl Tenant {
                 ) AS "unread_mentions!",
                 i.created_at, i.updated_at, i.closed_at, i.archived_at
             FROM issue i JOIN project p ON p.id = i.project_id
-            WHERE ($2 OR p.visibility = 'organization')
+            WHERE ($2 OR p.visibility = 'organization' OR p.id = ANY($15))
               AND ($3 OR i.archived_at IS NULL)
               AND ($4::uuid IS NULL OR i.project_id = $4)
               AND ($5::uuid IS NULL OR i.assignee_team_id = $5)
@@ -321,7 +322,7 @@ impl Tenant {
             LIMIT $14
             "#,
             filter.viewer,
-            filter.see_private,
+            filter.sight.all,
             filter.include_archived,
             filter.project_id,
             filter.assignee_team_id,
@@ -334,6 +335,7 @@ impl Tenant {
             filter.unread,
             before,
             limit,
+            &filter.sight.projects,
         )
         .fetch_all(self.conn())
         .await
@@ -539,16 +541,17 @@ impl Tenant {
     pub async fn issue_keys(
         &mut self,
         ids: &[Uuid],
-        see_private: bool,
+        sight: &Sight,
     ) -> Result<Vec<(Uuid, String)>, Error> {
         let rows = sqlx::query!(
             r#"
             SELECT i.id, p.key || '-' || i.number AS "key!"
             FROM issue i JOIN project p ON p.id = i.project_id
-            WHERE i.id = ANY($1) AND ($2 OR p.visibility = 'organization')
+            WHERE i.id = ANY($1) AND ($2 OR p.visibility = 'organization' OR p.id = ANY($3))
             "#,
             ids,
-            see_private,
+            sight.all,
+            &sight.projects,
         )
         .fetch_all(self.conn())
         .await?;

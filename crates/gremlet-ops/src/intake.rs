@@ -11,6 +11,7 @@ use uuid::Uuid;
 use crate::operation::{Change, Cx};
 use crate::orchestration::{Routed, assigned};
 use crate::platform::internal;
+use gremlet_db::Sight;
 
 /// The statement an unassigned issue carries when routing can start nothing: the project has
 /// routing rules, none matches, and it has no intake team (D68, point 8).
@@ -80,7 +81,7 @@ pub(crate) async fn route_if_ready(
     issue_id: Uuid,
 ) -> Result<()> {
     let Some(row) = tenant
-        .get_issue(issue_id, Uuid::nil(), true)
+        .get_issue(issue_id, Uuid::nil(), &Sight::all())
         .await
         .map_err(internal)?
     else {

@@ -13,6 +13,7 @@ use gremlet_core::id::{
 use gremlet_core::model::{Provenance, Role};
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
+use gremlet_db::Sight;
 use gremlet_db::{DriveDeleter, DriveFileRow, DriveReader, DriveRow, NewDriveVersion, Tenant};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -20,7 +21,7 @@ use unicode_normalization::UnicodeNormalization;
 use uuid::Uuid;
 
 use super::attachment::storable_media_type;
-use super::structure::sees_private;
+use super::structure::sight;
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
@@ -140,7 +141,7 @@ async fn resolve(cx: &mut Cx, scope: DriveScope, scope_id: Option<&str>) -> Resu
         let own = match scope {
             DriveScope::Project => {
                 cx.tenant()
-                    .get_team(caller.team_id.uuid(), true)
+                    .get_team(caller.team_id.uuid(), &Sight::all())
                     .await
                     .map_err(internal)?
                     .ok_or_else(|| Error::forbidden("this team does not exist"))?
@@ -165,12 +166,12 @@ async fn resolve(cx: &mut Cx, scope: DriveScope, scope_id: Option<&str>) -> Resu
             owner: Some(own),
         });
     }
-    let see_private = sees_private(cx);
+    let sight = sight(cx);
     let owner = match scope {
         DriveScope::Project => {
             let id = given.ok_or_else(|| Error::invalid_input("name the project with scope_id"))?;
             cx.tenant()
-                .get_project(id, see_private)
+                .get_project(id, &sight)
                 .await
                 .map_err(internal)?
                 .ok_or_else(|| Error::not_found("no project has this id"))?;
@@ -179,7 +180,7 @@ async fn resolve(cx: &mut Cx, scope: DriveScope, scope_id: Option<&str>) -> Resu
         DriveScope::Team => {
             let id = given.ok_or_else(|| Error::invalid_input("name the team with scope_id"))?;
             cx.tenant()
-                .get_team(id, see_private)
+                .get_team(id, &sight)
                 .await
                 .map_err(internal)?
                 .ok_or_else(|| Error::not_found("no team has this id"))?;
@@ -239,7 +240,7 @@ pub(super) fn team_refusal(scope: DriveScope) -> Option<String> {
 fn reader(cx: &Cx) -> DriveReader {
     DriveReader {
         member_id: cx.principal().member_id().uuid(),
-        see_private: sees_private(cx),
+        see_private: sight(cx).all,
         team_id: caller_team(cx),
     }
 }

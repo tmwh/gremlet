@@ -36,6 +36,7 @@ use crate::operation::{
 };
 use crate::orchestration::{Placement, release_outlived_pauses};
 use crate::platform::internal;
+use gremlet_db::Sight;
 
 /// How long a team hired on demand may have nothing to do before it is dismissed, when no
 /// policy sets it (D62).
@@ -173,10 +174,10 @@ fn hiring_scope(project_id: Option<ProjectId>, team_id: Option<TeamId>) -> Resul
 }
 
 async fn visible_project(cx: &mut Cx, id: ProjectId) -> Result<Uuid> {
-    let see_private = super::structure::sees_private(cx);
+    let sight = &super::structure::sight(cx);
     Ok(cx
         .tenant()
-        .get_project(id.uuid(), see_private)
+        .get_project(id.uuid(), sight)
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::not_found("no project has this id"))?
@@ -366,7 +367,11 @@ impl Operation for HiringPolicySet {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "set hiring policies"))
+        Ok(managers_only(
+            cx,
+            Self::DEF.capability,
+            "set hiring policies",
+        ))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -902,7 +907,7 @@ fn hire_writer(cx: &Cx) -> Decision {
     if cx.principal().team().is_some() {
         Decision::Allow
     } else {
-        managers_only(cx, "draft and withdraw hires")
+        managers_only(cx, Capability::Staffing, "draft and withdraw hires")
     }
 }
 
@@ -1347,13 +1352,13 @@ impl Operation for HireList {
             .hire_requests(team, input.state.map(HireState::as_str), limit)
             .await
             .map_err(internal)?;
-        let see_private = super::structure::sees_private(cx);
+        let sight = &super::structure::sight(cx);
         let mut items = Vec::with_capacity(rows.len());
         for row in rows {
             let visible = team.is_some()
                 || cx
                     .tenant()
-                    .get_team(row.managing_team_id, see_private)
+                    .get_team(row.managing_team_id, sight)
                     .await
                     .map_err(internal)?
                     .is_some();
@@ -1406,7 +1411,7 @@ impl Operation for TeamDismiss {
 
     async fn authorize(cx: &mut Cx, input: &Self::Input) -> Result<Decision> {
         let Some(caller) = cx.principal().team().map(|caller| caller.team_id) else {
-            return Ok(managers_only(cx, "dismiss teams"));
+            return Ok(managers_only(cx, Self::DEF.capability, "dismiss teams"));
         };
         let allowed = cx
             .tenant()
@@ -1566,7 +1571,7 @@ impl Operation for TeamKeep {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "keep teams"))
+        Ok(managers_only(cx, Self::DEF.capability, "keep teams"))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -1689,7 +1694,7 @@ async fn capacity_gap(
     let project = managing.project_id;
     let default_pool = cx
         .tenant()
-        .get_project(project, true)
+        .get_project(project, &Sight::all())
         .await
         .map_err(internal)?
         .and_then(|row| row.default_pool);

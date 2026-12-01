@@ -113,12 +113,36 @@ impl World {
 
     /// An issue for `team`, and the run the orchestrator starts on it.
     async fn run(&self, title: &str, team: &str) -> Run {
+        self.run_in(title, &self.project, team).await
+    }
+
+    /// An issue in `project` for `team`, and the run the orchestrator starts on it.
+    async fn run_in(&self, title: &str, project: &str, team: &str) -> Run {
+        self.run_for(title, project, team, self.org.principal.member_id())
+            .await
+    }
+
+    /// An issue in `project` that `member` is responsible for, assigned to `team`, and the
+    /// run the orchestrator starts on it.
+    async fn run_for(&self, title: &str, project: &str, team: &str, member: MemberId) -> Run {
         let issue = self
             .ok(
                 "issue.create",
-                json!({ "title": title, "project_id": self.project, "assignee_team_id": team }),
+                json!({ "title": title, "project_id": project }),
             )
             .await;
+        if member != self.org.principal.member_id() {
+            self.ok(
+                "issue.update",
+                json!({ "issue": issue["id"], "responsible_member_id": member }),
+            )
+            .await;
+        }
+        self.ok(
+            "issue.assign",
+            json!({ "issue": issue["id"], "team_id": team }),
+        )
+        .await;
         self.orchestrate().await;
         let runs = self.ok("run.list", json!({ "issue": issue["id"] })).await;
         let run = &runs["items"][0];
@@ -126,8 +150,23 @@ impl World {
         Run {
             issue: issue["id"].as_str().unwrap().parse().unwrap(),
             run: run["id"].as_str().unwrap().parse().unwrap(),
-            member: self.org.principal.member_id(),
+            member,
         }
+    }
+
+    /// A plain member of the organization, neither owner nor admin.
+    async fn plain_member(&self, name: &str) -> MemberId {
+        let (user, member) = (gremlet_core::id::UserId::new(), MemberId::new());
+        let system = self.test.database().system();
+        system
+            .create_user(user.uuid(), &format!("{name}@example.com"), name, None)
+            .await
+            .unwrap();
+        system
+            .add_member(member.uuid(), self.org.id.uuid(), user.uuid(), "member")
+            .await
+            .unwrap();
+        member
     }
 
     async fn tool(
@@ -644,10 +683,11 @@ async fn us_12_6_tools_follow_grants_and_audiences_and_calls_record_their_princi
     w.test.drop().await;
 }
 
-/// The team acts with the responsible member's visibility, never more: a member who cannot see
-/// a private project gives the team no way into it, and nothing reaches another organization.
+/// A team reads with its own sight, never with the private reach of the member it acts for: a
+/// private project it does not belong to stays hidden even when that member is the owner, and
+/// nothing reaches another organization.
 #[tokio::test]
-async fn a_team_reads_and_writes_only_what_its_member_and_organization_allow() {
+async fn a_team_reads_and_writes_only_what_its_own_sight_and_organization_allow() {
     let Some(w) = world().await else {
         return;
     };
@@ -685,9 +725,10 @@ async fn a_team_reads_and_writes_only_what_its_member_and_organization_allow() {
             json!({ "issue": secret["id"] }),
         )
         .await;
-    assert!(
-        seen.is_ok(),
-        "an owner's team sees the owner's private project"
+    assert_eq!(
+        code(seen).0,
+        ErrorCode::NotFound,
+        "a team acting for the owner does not borrow the owner's private reach"
     );
     sqlx::query("UPDATE member SET role = 'member' WHERE id = $1")
         .bind(run.member.uuid())
@@ -755,6 +796,342 @@ async fn a_team_reads_and_writes_only_what_its_member_and_organization_allow() {
         ErrorCode::Forbidden,
         "a run is found only in its organization"
     );
+    w.test.drop().await;
+}
+
+/// H6: a team's run reads its own project, private or not, and the projects of the teams
+/// above it, and no other private project, though the member it acts for is the owner. The run of
+/// a team inside a private project compiles its context and reads that project's issues; a
+/// managing team does not read down into a private project below it.
+#[tokio::test]
+async fn a_team_reads_its_own_private_project_and_its_managing_chains_and_no_other() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let id = |value: &Value| value["id"].as_str().unwrap().to_owned();
+    let private = |name: &str, key: &str| {
+        w.ok(
+            "project.create",
+            json!({ "name": name, "key": key, "visibility": "private" }),
+        )
+    };
+    let lab = private("Lab", "LAB").await;
+    let camp = private("Camp", "CAMP").await;
+    let vault = private("Vault", "VLT").await;
+    let research = w
+        .ok(
+            "team.create",
+            json!({ "project_id": lab["id"], "name": "Research", "harness": "codex",
+                "lead": { "name": "Ada" } }),
+        )
+        .await;
+    let field = w
+        .ok(
+            "team.create",
+            json!({ "project_id": camp["id"], "parent_team_id": research["id"], "name": "Field",
+                "harness": "codex", "lead": { "name": "Fen" } }),
+        )
+        .await;
+    let notes = w
+        .ok(
+            "issue.create",
+            json!({ "title": "Lab notes", "project_id": lab["id"] }),
+        )
+        .await;
+    let sealed = w
+        .ok(
+            "issue.create",
+            json!({ "title": "Sealed", "project_id": vault["id"] }),
+        )
+        .await;
+    let inside = w.run_in("Study", &id(&lab), &id(&research)).await;
+    let below = w.run_in("Survey", &id(&camp), &id(&field)).await;
+    for (run, who) in [
+        (&inside, "the team inside the private project"),
+        (&below, "a team below it in another private project"),
+    ] {
+        let read = w
+            .tool(
+                run,
+                "lead",
+                "r-1",
+                "issue_get",
+                json!({ "issue": notes["key"] }),
+            )
+            .await;
+        assert!(read.is_ok(), "{who} reads Lab's issues: {read:?}");
+        let listed = w
+            .tool(
+                run,
+                "lead",
+                "r-2",
+                "issue_list",
+                json!({ "project_id": lab["id"] }),
+            )
+            .await
+            .unwrap()
+            .to_string();
+        assert!(listed.contains("Lab notes"), "{who} lists them: {listed}");
+        let project = w
+            .tool(
+                run,
+                "lead",
+                "r-3",
+                "project_get",
+                json!({ "project_id": lab["id"] }),
+            )
+            .await;
+        assert!(project.is_ok(), "{who} reads the project: {project:?}");
+        let team = w
+            .tool(
+                run,
+                "lead",
+                "r-4",
+                "team_get",
+                json!({ "team_id": research["id"] }),
+            )
+            .await;
+        assert!(team.is_ok(), "{who} reads the team: {team:?}");
+        for issue in [sealed["key"].clone(), sealed["id"].clone()] {
+            let (code_, _) = code(
+                w.tool(run, "lead", "r-5", "issue_get", json!({ "issue": issue }))
+                    .await,
+            );
+            assert_eq!(code_, ErrorCode::NotFound, "{who} does not read Vault");
+        }
+        let listed = w
+            .tool(run, "lead", "r-6", "issue_list", json!({}))
+            .await
+            .unwrap()
+            .to_string();
+        assert!(!listed.contains("Sealed"), "{who}: {listed}");
+    }
+    let (code_, _) = code(
+        w.tool(
+            &inside,
+            "lead",
+            "r-7",
+            "issue_get",
+            json!({ "issue": below.issue }),
+        )
+        .await,
+    );
+    assert_eq!(
+        code_,
+        ErrorCode::NotFound,
+        "a managing team does not read down into a private project below it"
+    );
+    w.test.drop().await;
+}
+
+/// H6: a team manages the company by its own grants, never by the role of the member it acts
+/// for: a management team holding teams.manage and projects.manage hires and edits for a plain
+/// member, and a team without them is refused for the owner. It gives no grant it does not hold,
+/// no repository access above its own, no other responsible member, and no visibility, and it
+/// places no team where that team would see what the management team does not.
+#[tokio::test]
+async fn a_team_manages_by_its_own_grants_and_gives_nothing_it_does_not_hold() {
+    let Some(w) = world().await else {
+        return;
+    };
+    w.ok(
+        "team.update",
+        json!({ "team_id": w.management, "grants": [
+            { "capability": "teams.manage" }, { "capability": "projects.manage" }] }),
+    )
+    .await;
+    for gate in ["hire", "permission_change"] {
+        w.ok(
+            "gate_policy.set",
+            json!({ "scope": "organization", "gate": gate, "mode": "off" }),
+        )
+        .await;
+    }
+    let mia = w.plain_member("mia").await;
+    let run = w.run_for("Organize", &w.project, &w.management, mia).await;
+    let team = |name: &str, extra: Value| {
+        let mut input = json!({ "project_id": w.project, "name": name, "harness": "codex",
+            "lead": { "name": "Lee" } });
+        input
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        input
+    };
+    let hired = w
+        .tool(&run, "lead", "g-1", "team_create", team("Hired", json!({})))
+        .await;
+    assert!(
+        hired.is_ok(),
+        "the grant decides, not mia's role: {hired:?}"
+    );
+    let project = w
+        .tool(
+            &run,
+            "lead",
+            "g-2",
+            "project_create",
+            json!({ "name": "Annex", "key": "ANX" }),
+        )
+        .await;
+    assert!(project.is_ok(), "{project:?}");
+
+    let bare = w.run("Organize too", &w.development).await;
+    let (code_, message) = code(
+        w.tool(&bare, "lead", "b-1", "team_create", team("Nope", json!({})))
+            .await,
+    );
+    assert_eq!(
+        code_,
+        ErrorCode::Forbidden,
+        "the owner's role does not help"
+    );
+    assert!(message.contains("teams.manage"), "{message}");
+    let rule = |owner: Value| {
+        let mut input = json!({ "key": "tone", "description": "Tone", "load_mode": "always",
+            "body": "Be brief." });
+        input
+            .as_object_mut()
+            .unwrap()
+            .extend(owner.as_object().unwrap().clone());
+        input
+    };
+    let organization = json!({ "owner_type": "organization" });
+    let (code_, message) = code(
+        w.tool(
+            &bare,
+            "lead",
+            "b-2",
+            "rule_upsert",
+            rule(organization.clone()),
+        )
+        .await,
+    );
+    assert_eq!(code_, ErrorCode::Forbidden, "{message}");
+    let proposed = w
+        .tool(&run, "lead", "g-3", "rule_upsert", rule(organization))
+        .await
+        .unwrap();
+    assert_eq!(proposed["status"], "approval_required", "{proposed}");
+    let (code_, message) = code(
+        w.tool(
+            &run,
+            "lead",
+            "g-4",
+            "rule_upsert",
+            rule(json!({ "owner_type": "team", "team_id": w.development })),
+        )
+        .await,
+    );
+    assert_eq!(
+        code_,
+        ErrorCode::Forbidden,
+        "a team edits only its own team's rules: {message}"
+    );
+
+    let owner = w.org.principal.member_id();
+    for (call, input, what) in [
+        (
+            "e-1",
+            team(
+                "Rich",
+                json!({ "grants": [{ "capability": "budgets.manage" }] }),
+            ),
+            "a grant it does not hold",
+        ),
+        (
+            "e-2",
+            team("Writer", json!({ "repo_access": "write" })),
+            "repository access above its own",
+        ),
+        (
+            "e-3",
+            team("Owned", json!({ "responsible_member_id": owner })),
+            "another responsible member",
+        ),
+        (
+            "e-4",
+            team("Hidden", json!({ "visibility": "private" })),
+            "something it cannot see",
+        ),
+    ] {
+        let (code_, message) = code(w.tool(&run, "lead", call, "team_create", input).await);
+        assert_eq!(code_, ErrorCode::Forbidden, "{what}: {message}");
+    }
+    for (call, tool, input, what) in [
+        (
+            "u-1",
+            "team_update",
+            json!({ "team_id": w.development, "grants": [{ "capability": "budgets.manage" }] }),
+            "a grant it does not hold, to another team",
+        ),
+        (
+            "u-2",
+            "team_update",
+            json!({ "team_id": w.development, "visibility": "private" }),
+            "a team's visibility",
+        ),
+        (
+            "u-3",
+            "project_update",
+            json!({ "project_id": w.project, "visibility": "private" }),
+            "a project's visibility",
+        ),
+    ] {
+        let (code_, message) = code(w.tool(&run, "lead", call, tool, input).await);
+        assert_eq!(code_, ErrorCode::Forbidden, "{what}: {message}");
+    }
+
+    let vault = w
+        .ok(
+            "project.create",
+            json!({ "name": "Vault", "key": "VLT", "visibility": "private" }),
+        )
+        .await;
+    let keeper = w
+        .ok(
+            "team.create",
+            json!({ "project_id": vault["id"], "name": "Keeper", "harness": "codex",
+                "lead": { "name": "Kit" } }),
+        )
+        .await;
+    let outpost = w
+        .ok(
+            "team.create",
+            json!({ "project_id": w.project, "parent_team_id": keeper["id"], "name": "Outpost",
+                "harness": "codex", "lead": { "name": "Oz" } }),
+        )
+        .await;
+    let (code_, _) = code(
+        w.tool(
+            &run,
+            "lead",
+            "t-1",
+            "team_create",
+            team("Hidden", json!({ "parent_team_id": keeper["id"] })),
+        )
+        .await,
+    );
+    assert_eq!(code_, ErrorCode::NotFound, "a parent it cannot see");
+    for (call, tool, input) in [
+        (
+            "t-2",
+            "team_move",
+            json!({ "team_id": w.development, "parent_team_id": outpost["id"] }),
+        ),
+        (
+            "t-3",
+            "team_create",
+            team("Scout", json!({ "parent_team_id": outpost["id"] })),
+        ),
+    ] {
+        let (code_, message) = code(w.tool(&run, "lead", call, tool, input).await);
+        assert_eq!(
+            code_,
+            ErrorCode::Forbidden,
+            "below a team whose managing chain reaches Vault: {message}"
+        );
+    }
     w.test.drop().await;
 }
 

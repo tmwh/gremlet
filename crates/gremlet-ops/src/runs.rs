@@ -47,6 +47,7 @@ use crate::platform::{Platform, internal};
 use crate::scheduler;
 use crate::secrets::{SecretValue, open_harness_key, resolve_for_attempt};
 use crate::toolset::{CatalogueEntry, ToolDefinition, lead_tools, team_groups};
+use gremlet_db::Sight;
 
 /// The adapter contract an assignment asks for (section 4.3, rule 4).
 pub const ADAPTER_CONTRACT: &str = "1";
@@ -969,7 +970,7 @@ impl RunService {
             ));
         };
         let team = tenant
-            .get_team(run.team_id, true)
+            .get_team(run.team_id, &Sight::all())
             .await
             .map_err(internal)?
             .ok_or_else(|| internal("the run's team is missing"))?;
@@ -1150,7 +1151,7 @@ impl RunService {
             return rolled_back(tenant, Ok(Err(RunBlockedReason::Capacity))).await;
         }
         let team = tenant
-            .get_team(run.team_id, true)
+            .get_team(run.team_id, &Sight::all())
             .await
             .map_err(internal)?
             .ok_or_else(|| Error::not_found("no team has this id"))?;
@@ -2597,7 +2598,7 @@ async fn input_items(
                 if crate::intake::through_intake(&trigger.payload) =>
             {
                 let issue = tenant
-                    .get_issue(run.issue_id, run.responsible_member_id, true)
+                    .get_issue(run.issue_id, run.responsible_member_id, &Sight::all())
                     .await
                     .map_err(internal)?
                     .map(|issue| format!("{}\n\n{}", issue.title, issue.description))
@@ -2619,7 +2620,7 @@ async fn input_items(
                 .await?
                 .unwrap_or_default(),
             (TriggerKind::Assignment, None) => tenant
-                .get_issue(run.issue_id, run.responsible_member_id, true)
+                .get_issue(run.issue_id, run.responsible_member_id, &Sight::all())
                 .await
                 .map_err(internal)?
                 .map(|issue| format!("{}\n\n{}", issue.title, issue.description))
@@ -2649,12 +2650,16 @@ async fn comment_text(
     let Some(agent) = comment.author_agent_id else {
         return Ok(Some(comment.body));
     };
-    let team = match tenant.get_agent(agent, true).await.map_err(internal)? {
+    let team = match tenant
+        .get_agent(agent, &Sight::all())
+        .await
+        .map_err(internal)?
+    {
         Some(agent) if agent.team_id != run.team_id => agent.team_id,
         _ => return Ok(Some(comment.body)),
     };
     let name = tenant
-        .get_team(team, true)
+        .get_team(team, &Sight::all())
         .await
         .map_err(internal)?
         .map_or_else(|| "a team".to_owned(), |team| team.name);

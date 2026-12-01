@@ -149,7 +149,7 @@ impl Operation for GitHubAppCreate {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        let decision = managers_only(cx, "create the instance's GitHub App");
+        let decision = managers_only(cx, Self::DEF.capability, "create the instance's GitHub App");
         if decision != Decision::Allow {
             return Ok(decision);
         }
@@ -302,7 +302,11 @@ impl Operation for GitHubInstallationConnect {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "connect the GitHub App"))
+        Ok(managers_only(
+            cx,
+            Self::DEF.capability,
+            "connect the GitHub App",
+        ))
     }
 
     async fn execute(cx: &mut Cx, _: Self::Input) -> Result<Self::Output> {

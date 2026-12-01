@@ -35,7 +35,7 @@ export interface paths {
         put?: never;
         /**
          * Remove a subagent from a team
-         * @description Archives a subagent: it leaves the roster at the team's next run and its history stays. The lead cannot be archived; archive the team instead. Archiving an archived agent changes nothing. Owners and admins only.
+         * @description Archives a subagent: it leaves the roster at the team's next run and its history stays. The lead cannot be archived; archive the team instead. Archiving an archived agent changes nothing. Owners, admins, and teams granted teams.manage.
          */
         post: operations["agent_archive"];
         delete?: never;
@@ -55,7 +55,7 @@ export interface paths {
         put?: never;
         /**
          * Edit an agent
-         * @description Changes an agent's name, role, instructions, model, effort, tools, repository access, or position and returns it. Fields left out stay as they are; null clears model, effort, tools, or repo_access back to the default. The handle never changes. The team's configuration revision rises, and the change takes effect at the team's next run. Owners and admins only.
+         * @description Changes an agent's name, role, instructions, model, effort, tools, repository access, or position and returns it. Fields left out stay as they are; null clears model, effort, tools, or repo_access back to the default. The handle never changes. The team's configuration revision rises, and the change takes effect at the team's next run. Owners, admins, and teams granted teams.manage.
          */
         post: operations["agent_update"];
         delete?: never;
@@ -1943,7 +1943,7 @@ export interface paths {
         put?: never;
         /**
          * Create a project
-         * @description Creates a project in the current organization, optionally with a repository, and returns it. The project's key is the prefix of its issue keys; without one, Gremlet derives it from the name and adds a digit when the key is taken. A project needs no repository. Owners and admins only.
+         * @description Creates a project in the current organization, optionally with a repository, and returns it. The project's key is the prefix of its issue keys; without one, Gremlet derives it from the name and adds a digit when the key is taken. A project needs no repository. Owners, admins, and teams granted projects.manage.
          */
         post: operations["project_create"];
         delete?: never;
@@ -1961,7 +1961,7 @@ export interface paths {
         };
         /**
          * Get a project
-         * @description Returns one project of the current organization with its repositories. A private project is visible to owners and admins only.
+         * @description Returns one project of the current organization with its repositories. A private project is visible to owners and admins, and to a team in it or below one.
          */
         get: operations["project_get"];
         put?: never;
@@ -1983,7 +1983,7 @@ export interface paths {
         put?: never;
         /**
          * Archive a project
-         * @description Archives a project: it leaves the lists but its key stays reserved. A project with teams that are not archived cannot be archived; archive the teams first. Archiving an archived project changes nothing. Owners and admins only.
+         * @description Archives a project: it leaves the lists but its key stays reserved. A project with teams that are not archived cannot be archived; archive the teams first. Archiving an archived project changes nothing. Owners, admins, and teams granted projects.manage.
          */
         post: operations["project_archive"];
         delete?: never;
@@ -2007,7 +2007,7 @@ export interface paths {
         put?: never;
         /**
          * Set a project's intake and routing rules
-         * @description Replaces a project's intake team and its ordered routing rules and returns them. Every team must be one of the project's and not archived; a rule lists 1 to 20 labels and matches an issue carrying any of them. From then on, an issue of the project that becomes ready without an assignee is assigned at once: to the team of the first matching rule, else to the intake team, whose lead routes it on. Issues already waiting are not routed by this call. Owners and admins only.
+         * @description Replaces a project's intake team and its ordered routing rules and returns them. Every team must be one of the project's and not archived; a rule lists 1 to 20 labels and matches an issue carrying any of them. From then on, an issue of the project that becomes ready without an assignee is assigned at once: to the team of the first matching rule, else to the intake team, whose lead routes it on. Issues already waiting are not routed by this call. Owners, admins, and teams granted projects.manage.
          */
         post: operations["project_intake_set"];
         delete?: never;
@@ -2051,7 +2051,7 @@ export interface paths {
         put?: never;
         /**
          * Attach a repository to a project
-         * @description Attaches a repository to a project and returns it. A project can have several; the same remote cannot be attached twice. Owners and admins only.
+         * @description Attaches a repository to a project and returns it. A project can have several; the same remote cannot be attached twice. Owners, admins, and teams granted projects.manage.
          */
         post: operations["project_repository_add"];
         delete?: never;
@@ -2071,7 +2071,7 @@ export interface paths {
         put?: never;
         /**
          * Edit a project
-         * @description Changes a project's name, key, instructions, default pool, visibility, or settings and returns it. Fields left out stay as they are; a null default_pool clears the pool. A new key retires the old one, which stays reserved. Owners and admins only.
+         * @description Changes a project's name, key, instructions, default pool, visibility, or settings and returns it. Fields left out stay as they are; a null default_pool clears the pool. A new key retires the old one, which stays reserved. Owners, admins, and teams granted projects.manage.
          */
         post: operations["project_update"];
         delete?: never;
@@ -2135,7 +2135,7 @@ export interface paths {
         put?: never;
         /**
          * Set a project's workspace policy or an override
-         * @description Sets the project's workspace policy, or with team_id or worker_id an override for that team or worker, replacing what that scope had. A setting left out comes from a less specific scope: a team's setting wins over a worker's, and a worker's over the project's. Sparse paths add up across scopes. A new mode applies to workspaces made from then on. Owners and admins only.
+         * @description Sets the project's workspace policy, or with team_id or worker_id an override for that team or worker, replacing what that scope had. A setting left out comes from a less specific scope: a team's setting wins over a worker's, and a worker's over the project's. Sparse paths add up across scopes. A new mode applies to workspaces made from then on. Owners, admins, and teams granted projects.manage.
          */
         post: operations["workspace_policy_set"];
         delete?: never;
@@ -2155,7 +2155,7 @@ export interface paths {
         put?: never;
         /**
          * Clear a workspace policy or an override
-         * @description Removes the override for a team or a worker, or without either the project's own policy, and returns what was removed. Its settings then come from the less specific scope or the defaults. Owners and admins only.
+         * @description Removes the override for a team or a worker, or without either the project's own policy, and returns what was removed. Its settings then come from the less specific scope or the defaults. Owners, admins, and teams granted projects.manage.
          */
         post: operations["workspace_policy_clear"];
         delete?: never;
@@ -2343,7 +2343,7 @@ export interface paths {
         put?: never;
         /**
          * Detach a repository from a project
-         * @description Detaches a repository from its project and returns it. The repository itself is not touched. A repository on which issues own pull requests stays attached. Owners and admins only.
+         * @description Detaches a repository from its project and returns it. The repository itself is not touched. A repository on which issues own pull requests stays attached. Owners, admins, and teams granted projects.manage.
          */
         post: operations["project_repository_remove"];
         delete?: never;
@@ -2663,7 +2663,7 @@ export interface paths {
         put?: never;
         /**
          * Create a team
-         * @description Creates a team with its lead in a project and returns it with its roster. The team reports to another team, in any project, or to a member; the org chart is a tree at most 16 levels deep. A team runs on one harness and, until it names a worker or a pool, on the project's default pool. Owners and admins only.
+         * @description Creates a team with its lead in a project and returns it with its roster. The team reports to another team, in any project, or to a member; the org chart is a tree at most 16 levels deep. A team runs on one harness and, until it names a worker or a pool, on the project's default pool. Owners, admins, and teams granted teams.manage.
          */
         post: operations["team_create"];
         delete?: never;
@@ -2707,7 +2707,7 @@ export interface paths {
         put?: never;
         /**
          * Add a subagent to a team
-         * @description Adds a subagent to a team's roster and returns it. The roster is translated into the harness's own subagent definitions at the team's next run. A team has one lead, created with the team. The team's configuration revision rises. Owners and admins only.
+         * @description Adds a subagent to a team's roster and returns it. The roster is translated into the harness's own subagent definitions at the team's next run. A team has one lead, created with the team. The team's configuration revision rises. Owners, admins, and teams granted teams.manage.
          */
         post: operations["agent_add"];
         delete?: never;
@@ -2727,7 +2727,7 @@ export interface paths {
         put?: never;
         /**
          * Archive a team
-         * @description Archives a team and its agents for good: it leaves the lists and takes no new work, and its history stays. Its open issues become unassigned, so that they can be assigned or routed again. A team with a run that has not ended cannot be archived; stop the run or let it end first. A team with teams reporting to it that are not archived cannot be archived either; move or archive those first. Archiving an archived team changes nothing. Owners and admins only.
+         * @description Archives a team and its agents for good: it leaves the lists and takes no new work, and its history stays. Its open issues become unassigned, so that they can be assigned or routed again. A team with a run that has not ended cannot be archived; stop the run or let it end first. A team with teams reporting to it that are not archived cannot be archived either; move or archive those first. Archiving an archived team changes nothing. Owners, admins, and teams granted teams.manage.
          */
         post: operations["team_archive"];
         delete?: never;
@@ -2807,7 +2807,7 @@ export interface paths {
         put?: never;
         /**
          * Change whom a team reports to
-         * @description Moves a team, with everything under it, to report to another team in any project or to a member, and returns it. Give exactly one of parent_team_id and reports_to_member_id. A move that would make a team report to its own subordinate, or make the chart deeper than 16 levels, is refused with a conflict. Owners and admins only.
+         * @description Moves a team, with everything under it, to report to another team in any project or to a member, and returns it. Give exactly one of parent_team_id and reports_to_member_id. A move that would make a team report to its own subordinate, or make the chart deeper than 16 levels, is refused with a conflict. Owners, admins, and teams granted teams.manage.
          */
         post: operations["team_move"];
         delete?: never;
@@ -2867,7 +2867,7 @@ export interface paths {
         put?: never;
         /**
          * Edit a team
-         * @description Changes a team's name, purpose, harness, disciplines, instructions, repository access, target, responsible member, visibility, settings, or grants and returns it with its roster. Fields left out stay as they are. The team's configuration revision rises and the change takes effect at its next run. Use team.move to change whom it reports to. Owners and admins only.
+         * @description Changes a team's name, purpose, harness, disciplines, instructions, repository access, target, responsible member, visibility, settings, or grants and returns it with its roster. Fields left out stay as they are. The team's configuration revision rises and the change takes effect at its next run. Use team.move to change whom it reports to. Owners, admins, and teams granted teams.manage.
          */
         post: operations["team_update"];
         delete?: never;

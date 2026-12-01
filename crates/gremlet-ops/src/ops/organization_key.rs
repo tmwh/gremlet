@@ -96,7 +96,11 @@ impl Operation for OrganizationKeyList {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "list the organization's keys"))
+        Ok(managers_only(
+            cx,
+            Self::DEF.capability,
+            "list the organization's keys",
+        ))
     }
 
     async fn execute(cx: &mut Cx, _: Self::Input) -> Result<Self::Output> {
@@ -148,7 +152,11 @@ impl Operation for OrganizationKeySet {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "set the organization's harness keys"))
+        Ok(managers_only(
+            cx,
+            Self::DEF.capability,
+            "set the organization's harness keys",
+        ))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -240,7 +248,11 @@ impl Operation for OrganizationKeyDelete {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "delete the organization's harness keys"))
+        Ok(managers_only(
+            cx,
+            Self::DEF.capability,
+            "delete the organization's harness keys",
+        ))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {

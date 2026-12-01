@@ -15,8 +15,8 @@ use super::agent::{Agent, AgentSpec, insert_agent, member_of};
 use super::issue::issue_view;
 use super::project::load_project;
 use super::structure::{
-    check_slug, decode_cursor, encode_cursor, managers_only, optional, patch, required,
-    sees_private, settings, slugify,
+    Gives, check_slug, decode_cursor, encode_cursor, managers_only, optional, patch, required,
+    settings, sight, slugify, team_gives, team_places,
 };
 use super::worker::{limit, pool};
 use crate::guards;
@@ -270,10 +270,10 @@ async fn hydrate(cx: &mut Cx, rows: Vec<TeamRow>) -> Result<Vec<Team>> {
 
 /// Loads a team the caller may see, with its grants and roster.
 pub(super) async fn load_team(cx: &mut Cx, id: TeamId) -> Result<Team> {
-    let see_private = sees_private(cx);
+    let sight = &sight(cx);
     let row = cx
         .tenant()
-        .get_team(id.uuid(), see_private)
+        .get_team(id.uuid(), sight)
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::not_found("no team has this id"))?;
@@ -456,7 +456,7 @@ impl Operation for TeamCreate {
         description: "Creates a team with its lead in a project and returns it with its roster. \
             The team reports to another team, in any project, or to a member; the org chart is a \
             tree at most 16 levels deep. A team runs on one harness and, until it names a worker or \
-            a pool, on the project's default pool. Owners and admins only.",
+            a pool, on the project's default pool. Owners, admins, and teams granted teams.manage.",
         http: HttpBinding::post("/v1/teams").created(),
         capability: Capability::Teams,
         effect: Effect::Write,
@@ -465,10 +465,26 @@ impl Operation for TeamCreate {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "create teams"))
+        Ok(managers_only(cx, Self::DEF.capability, "create teams"))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let given = grants(input.grants.clone().unwrap_or_default())?;
+        team_gives(
+            cx,
+            Gives {
+                grants: &given,
+                repo_access: input.repo_access,
+                responsible: input.responsible_member_id,
+                visibility: input.visibility,
+                creating: true,
+            },
+        )
+        .await?;
+        if let Some(parent) = input.parent_team_id {
+            require_parent(cx, parent).await?;
+            team_places(cx, parent).await?;
+        }
         create_team(cx, input, &[], None).await
     }
 }
@@ -691,7 +707,7 @@ impl Operation for TeamList {
             project_id: input.project_id.map(ProjectId::uuid),
             parent_team_id: input.parent_team_id.map(TeamId::uuid),
             include_archived: input.include_archived.unwrap_or(false),
-            see_private: sees_private(cx),
+            sight: sight(cx),
         };
         let mut rows = cx
             .tenant()
@@ -777,7 +793,7 @@ impl Operation for TeamUpdate {
             access, target, responsible member, visibility, settings, or grants and returns it with \
             its roster. Fields left out stay as they are. The team's configuration revision rises \
             and the change takes effect at its next run. Use team.move to change whom it reports to. \
-            Owners and admins only.",
+            Owners, admins, and teams granted teams.manage.",
         http: HttpBinding::post("/v1/teams/{team_id}/update"),
         capability: Capability::Teams,
         effect: Effect::Write,
@@ -786,11 +802,23 @@ impl Operation for TeamUpdate {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "edit teams"))
+        Ok(managers_only(cx, Self::DEF.capability, "edit teams"))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
         let current = load_team(cx, input.team_id).await?;
+        let given = input.grants.clone().map(grants).transpose()?;
+        team_gives(
+            cx,
+            Gives {
+                grants: given.as_deref().unwrap_or_default(),
+                repo_access: input.repo_access,
+                responsible: input.responsible_member_id,
+                visibility: input.visibility,
+                creating: false,
+            },
+        )
+        .await?;
         let name = input
             .name
             .as_deref()
@@ -901,7 +929,7 @@ impl Operation for TeamMove {
         description: "Moves a team, with everything under it, to report to another team in any \
             project or to a member, and returns it. Give exactly one of parent_team_id and \
             reports_to_member_id. A move that would make a team report to its own subordinate, or \
-            make the chart deeper than 16 levels, is refused with a conflict. Owners and admins only.",
+            make the chart deeper than 16 levels, is refused with a conflict. Owners, admins, and teams granted teams.manage.",
         http: HttpBinding::post("/v1/teams/{team_id}/move"),
         capability: Capability::Teams,
         effect: Effect::Write,
@@ -910,7 +938,7 @@ impl Operation for TeamMove {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "move teams"))
+        Ok(managers_only(cx, Self::DEF.capability, "move teams"))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -922,6 +950,7 @@ impl Operation for TeamMove {
         load_team(cx, input.team_id).await?;
         if let Some(parent) = input.parent_team_id {
             require_parent(cx, parent).await?;
+            team_places(cx, parent).await?;
         }
         if let Some(member) = input.reports_to_member_id {
             require_member(cx, "reports_to_member_id", member).await?;
@@ -977,7 +1006,7 @@ impl Operation for TeamArchive {
             assigned or routed again. A team with a run that has not ended cannot be archived; \
             stop the run or let it end first. A team with teams reporting to it that are not \
             archived cannot be archived either; move or archive those first. Archiving an archived \
-            team changes nothing. Owners and admins only.",
+            team changes nothing. Owners, admins, and teams granted teams.manage.",
         http: HttpBinding::post("/v1/teams/{team_id}/archive"),
         capability: Capability::Teams,
         effect: Effect::Write,
@@ -986,7 +1015,7 @@ impl Operation for TeamArchive {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "archive teams"))
+        Ok(managers_only(cx, Self::DEF.capability, "archive teams"))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {

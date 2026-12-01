@@ -118,6 +118,7 @@ pub use staffing::{
     HireSubmit, HireUpdate, HireWithdraw, HiringPolicy, HiringPolicyEffective, HiringPolicyList,
     HiringPolicySet, TeamDismiss, TeamDismissal, TeamKeep,
 };
+pub(crate) use structure::sight_of;
 pub(crate) use team::compaction_threshold_tokens;
 pub use team::{Team, TeamArchive, TeamCreate, TeamGet, TeamGrant, TeamList, TeamMove, TeamUpdate};
 pub use template::{

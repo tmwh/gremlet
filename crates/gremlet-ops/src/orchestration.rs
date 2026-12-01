@@ -37,6 +37,7 @@ use crate::ops::workspace::{self, WorkspaceMode};
 use crate::ops::{Comment, Hold, Run, Wait, issue_view};
 use crate::platform::{Platform, internal};
 use crate::runs::{notice, release_workspace};
+use gremlet_db::Sight;
 
 /// How long an organization stays claimed by one orchestrator before another may take it.
 const LEASE: Duration = Duration::seconds(30);
@@ -433,7 +434,7 @@ pub(crate) async fn run_change(
     row: &RunRow,
     kind: ChangeKind,
 ) -> Result<Change> {
-    let run = Run::load(tenant, row.clone(), true).await?;
+    let run = Run::load(tenant, row.clone(), &Sight::all()).await?;
     Change::new(
         "run",
         row.id,
@@ -893,7 +894,11 @@ async fn checkout_holder(
     run: &RunRow,
     worker: WorkerId,
 ) -> Result<Option<Uuid>> {
-    let Some(team) = tenant.get_team(run.team_id, true).await.map_err(internal)? else {
+    let Some(team) = tenant
+        .get_team(run.team_id, &Sight::all())
+        .await
+        .map_err(internal)?
+    else {
         return Ok(None);
     };
     if team.repo_access != "write" {
@@ -1390,7 +1395,7 @@ impl Platform {
             }
             work_started(tenant, &mut work.changes, &row).await?;
             let change = run_change(tenant, &row, ChangeKind::Created).await?;
-            let run = Run::load(tenant, row, true).await?;
+            let run = Run::load(tenant, row, &Sight::all()).await?;
             work.changes.push(change);
             Ok(Dispatched::Started(Box::new(run)))
         })
@@ -1620,7 +1625,7 @@ impl Platform {
         let waited = self.in_work(org, async |work| {
         let Some(team) = work
             .tenant
-            .get_team(run.team_id, true)
+            .get_team(run.team_id, &Sight::all())
             .await
             .map_err(internal)?
         else {

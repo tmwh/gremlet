@@ -110,6 +110,10 @@ const SCRIPT: &str = r#"{
       {"do": "tool", "name": "ask_secret", "server": "gremlet", "input": {"prompt": "The cache password", "name": "CACHE_PASSWORD"}},
       {"do": "say", "text": "asked"}
     ]},
+    {"when": "reach for the owner's project", "steps": [
+      {"do": "tool", "name": "issue_get", "server": "gremlet", "input": {"issue": "VLT-1"}},
+      {"do": "say", "text": "reached"}
+    ]},
     {"when": "show the secret", "steps": [
       {"do": "tool", "name": "shell", "input": {"command": "echo token=$DEPLOY_TOKEN length=${#DEPLOY_TOKEN}; echo key=$STUB_API_KEY; env"}},
       {"do": "say", "text": "shown"}
@@ -2817,5 +2821,156 @@ async fn us_17_2_a_secret_given_in_an_ask_reaches_the_resumed_run_and_never_come
     listener.abort();
     drop(worker);
     served.stop().await;
+    test.drop().await;
+}
+
+fn tool_outputs(events: &[Value]) -> String {
+    events
+        .iter()
+        .filter(|event| event["kind"] == "tool.result")
+        .map(|event| event["payload"].to_string())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// H6: what a run reaches when a plain member, Mia, hands her issue to the owner and assigns it
+/// to a team. The owner keeps a private project with VLT-1, and the only worker is the owner's
+/// personal one.
+struct Handed {
+    handed: Result<Value, gremlet_core::Error>,
+    run: Value,
+    events: Vec<Value>,
+}
+
+async fn handed_to_the_owner(test: &TestPlatform, slug: &str, prefix: &str) -> Handed {
+    let company = company(test, slug, prefix, "unused").await;
+    let platform = test.platform.clone();
+    let owner = company.org.principal.member_id();
+    let vault = call(
+        &platform,
+        &company.org,
+        "project.create",
+        json!({ "name": "Vault", "key": "VLT", "visibility": "private" }),
+    )
+    .await;
+    call(
+        &platform,
+        &company.org,
+        "issue.create",
+        json!({ "title": "Launch codes", "description": "the-private-text-123",
+            "project_id": vault["id"] }),
+    )
+    .await;
+    let (user_id, member_id) = (
+        gremlet_core::id::UserId::new(),
+        gremlet_core::id::MemberId::new(),
+    );
+    let system = test.database().system();
+    system
+        .create_user(user_id.uuid(), "mia@example.com", "Mia", None)
+        .await
+        .unwrap();
+    system
+        .add_member(
+            member_id.uuid(),
+            company.org.id.uuid(),
+            user_id.uuid(),
+            "member",
+        )
+        .await
+        .unwrap();
+    let mia = gremlet_core::principal::Principal::Member {
+        org_id: company.org.id,
+        member_id,
+        user_id,
+        role: gremlet_core::model::Role::Member,
+    };
+    let as_mia = |name: &'static str, input: Value| {
+        let (platform, mia) = (platform.clone(), mia.clone());
+        async move { platform.call(mia, Via::Api, name, input).await }
+    };
+    let project = call(
+        &platform,
+        &company.org,
+        "issue.get",
+        json!({ "issue": company.issue.to_string() }),
+    )
+    .await["project_id"]
+        .clone();
+    let issue = as_mia(
+        "issue.create",
+        json!({ "title": "reach for the owner's project", "project_id": project }),
+    )
+    .await
+    .unwrap();
+    let handed = as_mia(
+        "issue.update",
+        json!({ "issue": issue["id"], "responsible_member_id": owner }),
+    )
+    .await;
+
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let worker = real_worker(&platform, &company.org, &format!("http://{addr}")).await;
+    connected(test, &company, worker.id).await;
+    as_mia(
+        "issue.assign",
+        json!({ "issue": issue["id"], "team_id": company.team }),
+    )
+    .await
+    .unwrap();
+    orchestrate(&platform, &company, &AnyOnlineWorker).await;
+    let run = eventually("the run to end or be blocked", || async {
+        let session = call(
+            &platform,
+            &company.org,
+            "issue.session",
+            json!({ "issue": issue["id"] }),
+        )
+        .await;
+        let run = session["runs"][0].clone();
+        (run["state"] == "ended" || run["blocked_reason"].is_string()).then_some(run)
+    })
+    .await;
+    let events = call(
+        &platform,
+        &company.org,
+        "issue.transcript",
+        json!({ "issue": issue["id"], "limit": 1000 }),
+    )
+    .await["items"]
+        .as_array()
+        .unwrap()
+        .clone();
+    drop(worker);
+    served.stop().await;
+    Handed {
+        handed,
+        run,
+        events,
+    }
+}
+
+/// H6 (shape B): Mia hands her issue to the owner, and the run that acts for the owner still
+/// gets NotFound for VLT-1: a team reads with its own sight, never the owner's private reach.
+#[tokio::test(flavor = "multi_thread")]
+async fn h6_a_run_handed_to_the_owner_does_not_read_the_owners_private_project() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let handed = handed_to_the_owner(&test, "handed", "HND").await;
+    assert!(handed.handed.is_ok(), "{:?}", handed.handed);
+    assert_eq!(handed.run["outcome"], "finished", "{}", handed.run);
+    let outputs = tool_outputs(&handed.events);
+    assert!(
+        outputs.contains("no issue has this id or key"),
+        "the run gets NotFound for VLT-1: {outputs}"
+    );
+    let everything = serde_json::to_string(&handed.events).unwrap();
+    assert!(!everything.contains("the-private-text-123"), "{everything}");
     test.drop().await;
 }

@@ -21,11 +21,12 @@ use uuid::Uuid;
 
 use crate::notifications;
 use crate::operation::{Change, ChangeKind};
-use crate::ops::{Hold, placement_policies};
+use crate::ops::{Hold, placement_policies, sight_of};
 use crate::orchestration::Placement;
 use crate::platform::internal;
 use crate::runs::notice;
 use crate::scheduler::{PlacementInput, place};
+use gremlet_db::Sight;
 
 /// The window the run caps count in.
 const CAP_WINDOW: Duration = Duration::HOUR;
@@ -272,7 +273,8 @@ fn person(viewer: Option<&Principal>) -> bool {
 }
 
 /// The statement for a pause a team placed on the issue or the team that is held: it names the
-/// team when the viewer may see it (US-18.5).
+/// team when the viewer may see it, with the viewer's own sight: a team sees only what its
+/// grants and place reach, never the private reach of the member it acts for (US-18.5).
 pub(crate) async fn paused_by_team(
     tenant: &mut Tenant,
     team: Uuid,
@@ -281,7 +283,7 @@ pub(crate) async fn paused_by_team(
 ) -> Result<String> {
     Ok(
         match tenant
-            .get_team(team, managers(viewer))
+            .get_team(team, &viewer.map(sight_of).unwrap_or_default())
             .await
             .map_err(internal)?
         {
@@ -424,7 +426,11 @@ pub(crate) async fn runnable(
     let Some(team_id) = tenant.issue_team(issue_id).await.map_err(internal)? else {
         return Ok(None);
     };
-    let Some(team) = tenant.get_team(team_id, true).await.map_err(internal)? else {
+    let Some(team) = tenant
+        .get_team(team_id, &Sight::all())
+        .await
+        .map_err(internal)?
+    else {
         return Ok(None);
     };
     if let Some(cause) = held(tenant, team.id, team.project_id, Some(issue_id), viewer).await? {

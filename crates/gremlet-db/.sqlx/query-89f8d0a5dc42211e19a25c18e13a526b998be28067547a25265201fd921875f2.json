@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT i.id, p.key || '-' || i.number AS \"key!\"\n            FROM issue i JOIN project p ON p.id = i.project_id\n            WHERE i.id = ANY($1) AND ($2 OR p.visibility = 'organization')\n            ",
+  "query": "\n            SELECT i.id, p.key || '-' || i.number AS \"key!\"\n            FROM issue i JOIN project p ON p.id = i.project_id\n            WHERE i.id = ANY($1) AND ($2 OR p.visibility = 'organization' OR p.id = ANY($3))\n            ",
   "describe": {
     "columns": [
       {
@@ -24,7 +24,8 @@
     "parameters": {
       "Left": [
         "UuidArray",
-        "Bool"
+        "Bool",
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -32,5 +33,5 @@
       null
     ]
   },
-  "hash": "87a3abd94448d91929b1196aafaae253a7a8b1bf1e1d70662eb6b9a5dc84aa2a"
+  "hash": "89f8d0a5dc42211e19a25c18e13a526b998be28067547a25265201fd921875f2"
 }

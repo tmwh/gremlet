@@ -6,9 +6,7 @@ use gremlet_db::{AgentChanges, AgentRow, NewAgent, unique_violation};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::structure::{
-    check_slug, managers_only, optional, patch, required, sees_private, slugify,
-};
+use super::structure::{check_slug, managers_only, optional, patch, required, sight, slugify};
 use super::team::{load_team, record_revision};
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
@@ -264,10 +262,10 @@ pub(super) async fn insert_agent(
 }
 
 async fn load_agent(cx: &mut Cx, id: AgentId) -> Result<Agent> {
-    let see_private = sees_private(cx);
+    let sight = &sight(cx);
     let row = cx
         .tenant()
-        .get_agent(id.uuid(), see_private)
+        .get_agent(id.uuid(), sight)
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::not_found("no agent has this id"))?;
@@ -312,7 +310,7 @@ impl Operation for AgentAdd {
         summary: "Add a subagent to a team",
         description: "Adds a subagent to a team's roster and returns it. The roster is translated \
             into the harness's own subagent definitions at the team's next run. A team has one lead, \
-            created with the team. The team's configuration revision rises. Owners and admins only.",
+            created with the team. The team's configuration revision rises. Owners, admins, and teams granted teams.manage.",
         http: HttpBinding::post("/v1/teams/{team_id}/agents").created(),
         capability: Capability::Teams,
         effect: Effect::Write,
@@ -321,7 +319,7 @@ impl Operation for AgentAdd {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "edit rosters"))
+        Ok(managers_only(cx, Self::DEF.capability, "edit rosters"))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -505,8 +503,8 @@ impl Operation for AgentUpdate {
         description: "Changes an agent's name, role, instructions, model, effort, tools, repository \
             access, or position and returns it. Fields left out stay as they are; null clears model, \
             effort, tools, or repo_access back to the default. The handle never changes. The team's \
-            configuration revision rises, and the change takes effect at the team's next run. Owners \
-            and admins only.",
+            configuration revision rises, and the change takes effect at the team's next run. Owners, \
+            admins, and teams granted teams.manage.",
         http: HttpBinding::post("/v1/agents/{agent_id}/update"),
         capability: Capability::Teams,
         effect: Effect::Write,
@@ -515,7 +513,7 @@ impl Operation for AgentUpdate {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "edit rosters"))
+        Ok(managers_only(cx, Self::DEF.capability, "edit rosters"))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -610,7 +608,7 @@ impl Operation for AgentArchive {
         summary: "Remove a subagent from a team",
         description: "Archives a subagent: it leaves the roster at the team's next run and its \
             history stays. The lead cannot be archived; archive the team instead. Archiving an \
-            archived agent changes nothing. Owners and admins only.",
+            archived agent changes nothing. Owners, admins, and teams granted teams.manage.",
         http: HttpBinding::post("/v1/agents/{agent_id}/archive"),
         capability: Capability::Teams,
         effect: Effect::Write,
@@ -619,7 +617,7 @@ impl Operation for AgentArchive {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "edit rosters"))
+        Ok(managers_only(cx, Self::DEF.capability, "edit rosters"))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {

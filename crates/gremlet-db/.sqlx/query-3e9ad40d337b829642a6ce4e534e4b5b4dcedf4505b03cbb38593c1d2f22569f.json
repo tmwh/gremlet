@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT a.id, a.team_id, a.kind, a.name, a.handle, a.avatar_seed, a.role_description,\n                a.instructions, a.model, a.effort, a.tools, a.repo_access, a.position,\n                a.created_at, a.updated_at, a.archived_at\n            FROM agent a\n            JOIN team t ON t.id = a.team_id\n            JOIN project p ON p.id = t.project_id\n            WHERE a.id = $1\n              AND ($2 OR (t.visibility = 'organization' AND p.visibility = 'organization'))\n            ",
+  "query": "\n            SELECT a.id, a.team_id, a.kind, a.name, a.handle, a.avatar_seed, a.role_description,\n                a.instructions, a.model, a.effort, a.tools, a.repo_access, a.position,\n                a.created_at, a.updated_at, a.archived_at\n            FROM agent a\n            JOIN team t ON t.id = a.team_id\n            JOIN project p ON p.id = t.project_id\n            WHERE a.id = $1\n              AND ($2 OR ((t.visibility = 'organization' OR t.id = ANY($4))\n                AND (p.visibility = 'organization' OR p.id = ANY($3))))\n            ",
   "describe": {
     "columns": [
       {
@@ -183,7 +183,9 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Bool"
+        "Bool",
+        "UuidArray",
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -205,5 +207,5 @@
       true
     ]
   },
-  "hash": "47967976d7a2f0f7de651b094ff01159cb1fd699a442a0be8f08d471e0c5d14c"
+  "hash": "3e9ad40d337b829642a6ce4e534e4b5b4dcedf4505b03cbb38593c1d2f22569f"
 }

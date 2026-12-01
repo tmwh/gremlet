@@ -9,7 +9,9 @@ use gremlet_core::id::{IssueId, MemberId, ProjectId, RuleId, RunId, TeamId};
 use gremlet_core::model::{ContextKind, LoadMode, OwnerType, Role, RuleSource};
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
-use gremlet_db::{NewRuleVersion, RuleFilter, RuleOwner, RuleRow, RuleViewer, unique_violation};
+use gremlet_db::{
+    NewRuleVersion, RuleFilter, RuleOwner, RuleRow, RuleViewer, Sight, unique_violation,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -17,7 +19,7 @@ use uuid::Uuid;
 
 use super::agent::member_of;
 use super::issue::find_row;
-use super::structure::{check_slug, decode_cursor, encode_cursor, sees_private};
+use super::structure::{check_slug, decode_cursor, encode_cursor, sight};
 use super::worker::limit;
 use crate::context::{TeamContext, compile_team};
 use crate::operation::{
@@ -141,7 +143,7 @@ impl Rule {
 pub(super) fn viewer(cx: &Cx) -> RuleViewer {
     RuleViewer {
         member_id: member_of(cx).uuid(),
-        see_private: sees_private(cx),
+        sight: sight(cx),
     }
 }
 
@@ -183,19 +185,49 @@ fn allow_if(allowed: bool, reason: &str) -> Decision {
 }
 
 /// Who may edit a rule follows its owner (CTX-2). An owner the caller cannot see is not found.
-/// A team acts for its run's responsible member: it may propose what that member may edit,
-/// and the change runs once the issue's responsible member approves it (D49).
+/// A team proposes by its own grants, never by the role of the member it acts for: the
+/// organization's rules with `teams.manage`, a project's with `projects.manage`, and only its
+/// own team's rules through its lead. The change runs once the issue's responsible member
+/// approves it (D49).
 pub(super) async fn may_edit(cx: &mut Cx, owner: Owner) -> Result<Decision> {
-    if cx.principal().team().is_some() && owner.owner_type == OwnerType::Member {
-        return Ok(Decision::Deny(
-            "a team proposes rules for the organization, a project, or a team, never a \
-             member's own rules"
-                .to_owned(),
-        ));
+    let sight = &sight(cx);
+    if let Some(caller) = cx.principal().team() {
+        let holds = |capability: Capability| {
+            caller
+                .groups
+                .iter()
+                .any(|group| group == capability.as_str())
+        };
+        let (own, lead) = (caller.team_id, caller.lead);
+        let (teams, projects) = (holds(Capability::Teams), holds(Capability::Projects));
+        return Ok(match owner.owner_type {
+            OwnerType::Member => Decision::Deny(
+                "a team proposes rules for the organization, a project, or a team, never a \
+                 member's own rules"
+                    .to_owned(),
+            ),
+            OwnerType::Organization => allow_if(
+                teams,
+                "a team needs the teams.manage grant to edit the organization's rules",
+            ),
+            OwnerType::Project => {
+                visible_owner(cx, owner, sight).await?;
+                allow_if(
+                    projects,
+                    "a team needs the projects.manage grant to edit a project's rules",
+                )
+            }
+            OwnerType::Team => {
+                visible_owner(cx, owner, sight).await?;
+                allow_if(
+                    owner.team_id == Some(own.uuid()) && lead,
+                    "a team edits only its own rules, through its lead",
+                )
+            }
+        });
     }
     let (role, member_id) = (cx.principal().role(), cx.principal().member_id());
     let manager = matches!(role, Role::Owner | Role::Admin);
-    let see_private = sees_private(cx);
     Ok(match owner.owner_type {
         OwnerType::Organization => allow_if(
             manager,
@@ -206,7 +238,7 @@ pub(super) async fn may_edit(cx: &mut Cx, owner: Owner) -> Result<Decision> {
                 .project_id
                 .ok_or_else(|| Error::internal("no project"))?;
             cx.tenant()
-                .get_project(id, see_private)
+                .get_project(id, sight)
                 .await
                 .map_err(internal)?
                 .ok_or_else(|| Error::not_found("no project has this id"))?;
@@ -216,7 +248,7 @@ pub(super) async fn may_edit(cx: &mut Cx, owner: Owner) -> Result<Decision> {
             let id = owner.team_id.ok_or_else(|| Error::internal("no team"))?;
             let team = cx
                 .tenant()
-                .get_team(id, see_private)
+                .get_team(id, sight)
                 .await
                 .map_err(internal)?
                 .ok_or_else(|| Error::not_found("no team has this id"))?;
@@ -230,6 +262,27 @@ pub(super) async fn may_edit(cx: &mut Cx, owner: Owner) -> Result<Decision> {
             "only a member edits their own rules",
         ),
     })
+}
+
+/// Refuses a project or team owner the caller cannot see as not found.
+async fn visible_owner(cx: &mut Cx, owner: Owner, sight: &Sight) -> Result<()> {
+    match (owner.project_id, owner.team_id) {
+        (_, Some(team)) => cx
+            .tenant()
+            .get_team(team, sight)
+            .await
+            .map_err(internal)?
+            .map(|_| ())
+            .ok_or_else(|| Error::not_found("no team has this id")),
+        (Some(project), None) => cx
+            .tenant()
+            .get_project(project, sight)
+            .await
+            .map_err(internal)?
+            .map(|_| ())
+            .ok_or_else(|| Error::not_found("no project has this id")),
+        (None, None) => Err(Error::internal("no project or team")),
+    }
 }
 
 /// Loads a rule of kind `rule` the caller may see, for a change.
@@ -247,7 +300,7 @@ fn written_here(row: &RuleRow) -> Result<()> {
 async fn visible_rule(cx: &mut Cx, id: RuleId) -> Result<RuleRow> {
     let viewer = viewer(cx);
     cx.tenant()
-        .get_rule(id.uuid(), None, viewer)
+        .get_rule(id.uuid(), None, &viewer)
         .await
         .map_err(internal)?
         .filter(|row| row.kind == RULE)
@@ -301,7 +354,7 @@ impl Operation for RuleGet {
         let viewer = viewer(cx);
         let row = cx
             .tenant()
-            .get_rule(input.rule_id.uuid(), input.version, viewer)
+            .get_rule(input.rule_id.uuid(), input.version, &viewer)
             .await
             .map_err(internal)?
             .ok_or_else(|| match input.version {
@@ -387,7 +440,7 @@ impl Operation for RuleList {
             .tenant()
             .list_rules(
                 &filter,
-                viewer,
+                &viewer,
                 before.map(RuleId::uuid),
                 i64::from(limit) + 1,
             )
@@ -627,7 +680,7 @@ pub(super) async fn team_rules(cx: &mut Cx, team_id: TeamId) -> Result<Vec<RuleR
     let viewer = viewer(cx);
     let mut rows = cx
         .tenant()
-        .list_rules(&filter, viewer, None, 1000)
+        .list_rules(&filter, &viewer, None, 1000)
         .await
         .map_err(internal)?;
     rows.sort_by(|a, b| a.key.cmp(&b.key));
@@ -664,7 +717,7 @@ pub(crate) async fn rule_base(
     let viewer = viewer(cx);
     let row = cx
         .tenant()
-        .get_rule(id, None, viewer)
+        .get_rule(id, None, &viewer)
         .await
         .map_err(internal)?;
     Ok(row.map(|row| json!({ "rule_id": RuleId::from_uuid(row.id), "version": row.version })))
@@ -759,7 +812,7 @@ impl Operation for RuleRollback {
             .ok_or_else(|| Error::not_found("no rule has this id"))?;
         let earlier = cx
             .tenant()
-            .get_rule(input.rule_id.uuid(), Some(input.version), viewer)
+            .get_rule(input.rule_id.uuid(), Some(input.version), &viewer)
             .await
             .map_err(internal)?
             .ok_or_else(|| Error::not_found("the rule has no version with this number"))?;
@@ -903,10 +956,10 @@ impl Operation for ContextEffective {
             .ok_or_else(|| {
                 Error::invalid_input("team_id is required unless the issue is assigned to a team")
             })?;
-        let see_private = sees_private(cx);
+        let sight = &sight(cx);
         let team = cx
             .tenant()
-            .get_team(team_id.uuid(), see_private)
+            .get_team(team_id.uuid(), sight)
             .await
             .map_err(internal)?
             .ok_or_else(|| Error::not_found("no team has this id"))?;
@@ -927,7 +980,7 @@ impl Operation for ContextEffective {
         let TeamContext {
             compilation,
             without_checkout,
-        } = compile_team(cx.tenant(), &team, responsible, labels.clone()).await?;
+        } = compile_team(cx.tenant(), &team, sight, responsible, labels.clone()).await?;
         let repositories = cx
             .tenant()
             .list_project_repositories(&[team.project_id])

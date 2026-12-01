@@ -32,6 +32,7 @@ use crate::platform::internal;
 use crate::pull_requests::{
     named_repository, poll_interval, project_repository, pull_state, state_of, token_for, verdict,
 };
+use gremlet_db::Sight;
 
 /// Served only to the agents of a run.
 const TEAMS: Exposure = Exposure {
@@ -137,7 +138,7 @@ fn title(value: &str) -> Result<&str> {
 async fn writer(cx: &mut Cx, caller: &TeamCaller) -> Result<gremlet_db::TeamRow> {
     let team = cx
         .tenant()
-        .get_team(caller.team_id.uuid(), true)
+        .get_team(caller.team_id.uuid(), &Sight::all())
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::forbidden("this team does not exist"))?;
@@ -307,7 +308,7 @@ pub(crate) async fn adopt(cx: &mut Cx, caller: &TeamCaller, url: &str) -> Result
     let github = cx.github()?.clone();
     let team = cx
         .tenant()
-        .get_team(caller.team_id.uuid(), true)
+        .get_team(caller.team_id.uuid(), &Sight::all())
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::forbidden("this team does not exist"))?;

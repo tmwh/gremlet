@@ -130,7 +130,7 @@ pub use staffing::{
 };
 pub use structure::{
     AgentChanges, AgentRow, NewAgent, NewProject, NewProjectRepository, NewTeam, ProjectChanges,
-    ProjectRepositoryRow, ProjectRow, TeamChanges, TeamFilter, TeamGrantRow, TeamRow,
+    ProjectRepositoryRow, ProjectRow, Sight, TeamChanges, TeamFilter, TeamGrantRow, TeamRow,
     lock_not_available, team_tree_violation, unique_violation,
 };
 pub use system::{FirstAdministrator, SetupOutcome, System};

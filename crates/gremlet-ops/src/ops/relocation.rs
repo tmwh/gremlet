@@ -5,6 +5,7 @@
 use gremlet_core::id::{RelocationId, TeamId, WorkerId};
 use gremlet_core::model::{RelocationState, Role};
 use gremlet_core::{Error, Result};
+use gremlet_db::Sight;
 use gremlet_db::{NewRelocation, TeamRow, unique_violation};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -110,7 +111,7 @@ async fn subject(cx: &mut Cx, input: &RelocationInput) -> Result<Subject> {
     }
     let project_pool = cx
         .tenant()
-        .get_project(team.project_id, true)
+        .get_project(team.project_id, &Sight::all())
         .await
         .map_err(internal)?
         .and_then(|project| project.default_pool);
@@ -535,7 +536,7 @@ impl Operation for RelocationCancel {
             Some(row) if row.requested_by_member_id != member => {
                 let team = cx
                     .tenant()
-                    .get_team(row.team_id, true)
+                    .get_team(row.team_id, &Sight::all())
                     .await
                     .map_err(internal)?;
                 if team.is_some_and(|team| team.responsible_member_id == member) {

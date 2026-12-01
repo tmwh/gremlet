@@ -21,6 +21,7 @@ use gremlet_core::model::{
 use gremlet_core::principal::Principal;
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
+use gremlet_db::Sight;
 use gremlet_db::{
     NewAsk, NewHold, PlacementRunRow, RelocationIssueRow, RelocationRow, SourceCopyRow, TeamRow,
     Tenant, WorkerRow,
@@ -253,7 +254,7 @@ async fn place_of(tenant: &mut Tenant, target: &Target) -> Result<String> {
 /// otherwise the id. The texts go to the whole organization in the move's change.
 async fn keys_of(tenant: &mut Tenant, ids: &[Uuid]) -> Result<HashMap<Uuid, String>> {
     let mut keys: HashMap<Uuid, String> = tenant
-        .issue_keys(ids, false)
+        .issue_keys(ids, &Sight::default())
         .await
         .map_err(internal)?
         .into_iter()
@@ -427,7 +428,7 @@ pub(crate) async fn assess(
     }
 
     let project = tenant
-        .get_project(team.project_id, true)
+        .get_project(team.project_id, &Sight::all())
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::not_found("no project has this id"))?;
@@ -1098,7 +1099,11 @@ impl Platform {
 async fn advance(work: &mut Work, row: RelocationRow) -> Result<()> {
     let state: RelocationState = row.state.parse().map_err(internal)?;
     let tenant = &mut work.tenant;
-    let Some(team) = tenant.get_team(row.team_id, true).await.map_err(internal)? else {
+    let Some(team) = tenant
+        .get_team(row.team_id, &Sight::all())
+        .await
+        .map_err(internal)?
+    else {
         return Ok(());
     };
     let target = Target::of(&row);
@@ -1556,7 +1561,10 @@ async fn finish(work: &mut Work, row: &RelocationRow, issues: &[RelocationIssueR
     let target = Target::of(row);
     match row.issue_id {
         Some(issue) => {
-            let team = tenant.get_team(row.team_id, true).await.map_err(internal)?;
+            let team = tenant
+                .get_team(row.team_id, &Sight::all())
+                .await
+                .map_err(internal)?;
             let back_with_its_team = team.is_some_and(|team| {
                 team.target_worker_id == target.worker_id && team.target_pool == target.pool
             });

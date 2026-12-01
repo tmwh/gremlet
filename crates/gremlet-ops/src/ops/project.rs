@@ -14,7 +14,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::structure::{
-    decode_cursor, encode_cursor, managers_only, optional, patch, required, sees_private, settings,
+    Gives, decode_cursor, encode_cursor, managers_only, optional, patch, required, settings, sight,
+    team_gives,
 };
 use super::worker::{limit, pool};
 use crate::context::NATIVE_INSTRUCTIONS;
@@ -23,6 +24,7 @@ use crate::operation::{
     OperationDef,
 };
 use crate::platform::internal;
+use gremlet_db::Sight;
 
 const NAME_MAX_CHARS: usize = 200;
 const INSTRUCTIONS_MAX_CHARS: usize = 50_000;
@@ -123,10 +125,10 @@ impl Project {
 
 /// Loads a project the caller may see, with its repositories.
 pub(super) async fn load_project(cx: &mut Cx, id: ProjectId) -> Result<Project> {
-    let see_private = sees_private(cx);
+    let sight = &sight(cx);
     let row = cx
         .tenant()
-        .get_project(id.uuid(), see_private)
+        .get_project(id.uuid(), sight)
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::not_found("no project has this id"))?;
@@ -141,7 +143,7 @@ pub(super) async fn platform_project(
     id: ProjectId,
 ) -> Result<Project> {
     let row = tenant
-        .get_project(id.uuid(), true)
+        .get_project(id.uuid(), &Sight::all())
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::not_found("no project has this id"))?;
@@ -312,7 +314,7 @@ impl Operation for ProjectCreate {
         description: "Creates a project in the current organization, optionally with a repository, \
             and returns it. The project's key is the prefix of its issue keys; without one, Gremlet \
             derives it from the name and adds a digit when the key is taken. A project needs no \
-            repository. Owners and admins only.",
+            repository. Owners, admins, and teams granted projects.manage.",
         http: HttpBinding::post("/v1/projects").created(),
         capability: Capability::Projects,
         effect: Effect::Write,
@@ -321,10 +323,19 @@ impl Operation for ProjectCreate {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "create projects"))
+        Ok(managers_only(cx, Self::DEF.capability, "create projects"))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        team_gives(
+            cx,
+            Gives {
+                visibility: input.visibility,
+                creating: true,
+                ..Gives::default()
+            },
+        )
+        .await?;
         let name = required("name", &input.name, NAME_MAX_CHARS)?;
         let instructions = optional(
             "instructions",
@@ -413,7 +424,7 @@ impl Operation for ProjectGet {
         name: "project.get",
         summary: "Get a project",
         description: "Returns one project of the current organization with its repositories. \
-            A private project is visible to owners and admins only.",
+            A private project is visible to owners and admins, and to a team in it or below one.",
         http: HttpBinding::get("/v1/projects/{project_id}"),
         capability: Capability::Issues,
         effect: Effect::Read,
@@ -481,11 +492,11 @@ impl Operation for ProjectList {
             .as_deref()
             .map(decode_cursor::<ProjectId>)
             .transpose()?;
-        let see_private = sees_private(cx);
+        let sight = &sight(cx);
         let mut rows = cx
             .tenant()
             .list_projects(
-                see_private,
+                sight,
                 input.include_archived.unwrap_or(false),
                 before.map(ProjectId::uuid),
                 i64::from(limit) + 1,
@@ -556,7 +567,7 @@ impl Operation for ProjectUpdate {
         summary: "Edit a project",
         description: "Changes a project's name, key, instructions, default pool, visibility, or \
             settings and returns it. Fields left out stay as they are; a null default_pool clears \
-            the pool. A new key retires the old one, which stays reserved. Owners and admins only.",
+            the pool. A new key retires the old one, which stays reserved. Owners, admins, and teams granted projects.manage.",
         http: HttpBinding::post("/v1/projects/{project_id}/update"),
         capability: Capability::Projects,
         effect: Effect::Write,
@@ -565,11 +576,19 @@ impl Operation for ProjectUpdate {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "edit projects"))
+        Ok(managers_only(cx, Self::DEF.capability, "edit projects"))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
         let current = load_project(cx, input.project_id).await?;
+        team_gives(
+            cx,
+            Gives {
+                visibility: input.visibility,
+                ..Gives::default()
+            },
+        )
+        .await?;
         let name = input
             .name
             .as_deref()
@@ -671,7 +690,7 @@ impl Operation for ProjectNativeInstructionsSet {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "edit projects"))
+        Ok(managers_only(cx, Self::DEF.capability, "edit projects"))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -740,7 +759,7 @@ impl Operation for ProjectArchive {
         summary: "Archive a project",
         description: "Archives a project: it leaves the lists but its key stays reserved. A project \
             with teams that are not archived cannot be archived; archive the teams first. Archiving \
-            an archived project changes nothing. Owners and admins only.",
+            an archived project changes nothing. Owners, admins, and teams granted projects.manage.",
         http: HttpBinding::post("/v1/projects/{project_id}/archive"),
         capability: Capability::Projects,
         effect: Effect::Write,
@@ -749,7 +768,7 @@ impl Operation for ProjectArchive {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "archive projects"))
+        Ok(managers_only(cx, Self::DEF.capability, "archive projects"))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -800,7 +819,7 @@ impl Operation for ProjectRepositoryAdd {
         name: "project_repository.add",
         summary: "Attach a repository to a project",
         description: "Attaches a repository to a project and returns it. A project can have \
-            several; the same remote cannot be attached twice. Owners and admins only.",
+            several; the same remote cannot be attached twice. Owners, admins, and teams granted projects.manage.",
         http: HttpBinding::post("/v1/projects/{project_id}/repositories").created(),
         capability: Capability::Projects,
         effect: Effect::Write,
@@ -809,7 +828,11 @@ impl Operation for ProjectRepositoryAdd {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "attach repositories"))
+        Ok(managers_only(
+            cx,
+            Self::DEF.capability,
+            "attach repositories",
+        ))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -890,7 +913,7 @@ impl Operation for ProjectRepositoryRemove {
         summary: "Detach a repository from a project",
         description: "Detaches a repository from its project and returns it. The repository \
             itself is not touched. A repository on which issues own pull requests stays \
-            attached. Owners and admins only.",
+            attached. Owners, admins, and teams granted projects.manage.",
         http: HttpBinding::post("/v1/repositories/{repository_id}/remove"),
         capability: Capability::Projects,
         effect: Effect::Write,
@@ -899,7 +922,11 @@ impl Operation for ProjectRepositoryRemove {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "detach repositories"))
+        Ok(managers_only(
+            cx,
+            Self::DEF.capability,
+            "detach repositories",
+        ))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {

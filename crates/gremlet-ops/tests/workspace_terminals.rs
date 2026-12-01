@@ -167,7 +167,9 @@ fn team(org: &TestOrganization) -> Principal {
         attempt: 1,
         issue_id: IssueId::new(),
         member_id: org.principal.member_id(),
-        role: Role::Owner,
+        groups: Vec::new(),
+        projects: Vec::new(),
+        teams: Vec::new(),
     }))
 }
 

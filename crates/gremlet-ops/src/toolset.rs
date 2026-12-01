@@ -9,8 +9,7 @@ use std::collections::BTreeSet;
 use std::sync::Weak;
 
 use async_trait::async_trait;
-use gremlet_core::id::{AgentId, MemberId, TeamId};
-use gremlet_core::model::Role;
+use gremlet_core::id::{AgentId, MemberId, ProjectId, TeamId};
 use gremlet_core::principal::{Principal, TeamCaller};
 use gremlet_core::{Error, ErrorCode, Result};
 use gremlet_db::{FINISHED_PHASES, Tenant};
@@ -24,6 +23,7 @@ use crate::operation::{Capability, Effect, OperationDef};
 use crate::platform::{Platform, internal};
 use crate::registry::Registry;
 use crate::runs::{ToolAnswer, ToolCallHandler, ToolCallRequest};
+use gremlet_db::Sight;
 
 /// The capability groups every team holds without a grant (section 9.2).
 pub const DEFAULT_GROUPS: &[&str] = &["issues", "delegation"];
@@ -168,7 +168,7 @@ pub(crate) async fn admit(
         .await
         .map_err(internal)?;
     let team = tenant
-        .get_team(caller.team_id.uuid(), true)
+        .get_team(caller.team_id.uuid(), &Sight::all())
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::forbidden("this team does not exist"))?;
@@ -311,6 +311,7 @@ impl Platform {
             .ok_or_else(|| {
                 Error::forbidden("the member this run acts for is no longer in the organization")
             })?;
+        let (groups, projects, teams) = team_bounds(&mut tenant, run.team_id).await?;
         tenant.commit().await.map_err(internal)?;
         let lead = agent.kind == "lead";
         Ok(Principal::Team(Box::new(TeamCaller {
@@ -328,9 +329,40 @@ impl Platform {
             attempt: call.attempt,
             issue_id: call.issue_id,
             member_id: MemberId::from_uuid(member.id),
-            role: member.role.parse::<Role>().map_err(internal)?,
+            groups,
+            projects,
+            teams,
         })))
     }
+}
+
+/// What bounds a team's calls, whoever it acts for: the capability groups it holds, and its own
+/// sight (its team and project and the teams above it with theirs), never a person's role or
+/// private reach.
+pub(crate) async fn team_bounds(
+    tenant: &mut Tenant,
+    team_id: uuid::Uuid,
+) -> Result<(Vec<String>, Vec<ProjectId>, Vec<TeamId>)> {
+    let team = tenant
+        .get_team(team_id, &Sight::all())
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| Error::forbidden("this team does not exist"))?;
+    let grants = tenant.team_grants(&[team_id]).await.map_err(internal)?;
+    let groups = team_groups(
+        &team.repo_access,
+        grants.into_iter().map(|grant| grant.capability),
+    );
+    let sight = tenant.team_sight(team_id).await.map_err(internal)?;
+    Ok((
+        groups.into_iter().collect(),
+        sight
+            .projects
+            .into_iter()
+            .map(ProjectId::from_uuid)
+            .collect(),
+        sight.teams.into_iter().map(TeamId::from_uuid).collect(),
+    ))
 }
 
 /// Routes toolset calls to the registry (section 9.3). Holds the platform weakly: the platform

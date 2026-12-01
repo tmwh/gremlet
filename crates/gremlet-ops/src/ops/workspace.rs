@@ -21,6 +21,7 @@ use crate::operation::{
     OperationDef,
 };
 use crate::platform::internal;
+use gremlet_db::Sight;
 
 const SPARSE_PATHS_MAX: usize = 200;
 const SPARSE_PATH_MAX_CHARS: usize = 500;
@@ -485,7 +486,7 @@ pub(crate) async fn policy_for_run(
     worker_id: WorkerId,
 ) -> Result<(Project, ResolvedWorkspacePolicy)> {
     let row = tenant
-        .get_project(project_id.uuid(), true)
+        .get_project(project_id.uuid(), &Sight::all())
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::not_found("no project has this id"))?;
@@ -777,7 +778,7 @@ impl Operation for WorkspacePolicySet {
             override for that team or worker, replacing what that scope had. A setting left out \
             comes from a less specific scope: a team's setting wins over a worker's, and a \
             worker's over the project's. Sparse paths add up across scopes. A new mode applies \
-            to workspaces made from then on. Owners and admins only.",
+            to workspaces made from then on. Owners, admins, and teams granted projects.manage.",
         http: HttpBinding::post("/v1/projects/{project_id}/workspace-policy"),
         capability: Capability::Projects,
         effect: Effect::Write,
@@ -786,7 +787,11 @@ impl Operation for WorkspacePolicySet {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "set workspace policies"))
+        Ok(managers_only(
+            cx,
+            Self::DEF.capability,
+            "set workspace policies",
+        ))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -880,7 +885,7 @@ impl Operation for WorkspacePolicyClear {
         summary: "Clear a workspace policy or an override",
         description: "Removes the override for a team or a worker, or without either the \
             project's own policy, and returns what was removed. Its settings then come from \
-            the less specific scope or the defaults. Owners and admins only.",
+            the less specific scope or the defaults. Owners, admins, and teams granted projects.manage.",
         http: HttpBinding::post("/v1/projects/{project_id}/workspace-policy/clear"),
         capability: Capability::Projects,
         effect: Effect::Write,
@@ -889,7 +894,11 @@ impl Operation for WorkspacePolicyClear {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "clear workspace policies"))
+        Ok(managers_only(
+            cx,
+            Self::DEF.capability,
+            "clear workspace policies",
+        ))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -1231,7 +1240,11 @@ impl Operation for WorkerRepositoryPrefetch {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "fetch repositories onto a worker"))
+        Ok(managers_only(
+            cx,
+            Self::DEF.capability,
+            "fetch repositories onto a worker",
+        ))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {

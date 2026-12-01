@@ -1,7 +1,7 @@
 {
   "cli": [
     {
-      "description": "Adds a subagent to a team's roster and returns it. The roster is translated into the harness's own subagent definitions at the team's next run. A team has one lead, created with the team. The team's configuration revision rises. Owners and admins only.",
+      "description": "Adds a subagent to a team's roster and returns it. The roster is translated into the harness's own subagent definitions at the team's next run. A team has one lead, created with the team. The team's configuration revision rises. Owners, admins, and teams granted teams.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "A new subagent.",
@@ -112,7 +112,7 @@
       "summary": "Add a subagent to a team"
     },
     {
-      "description": "Archives a subagent: it leaves the roster at the team's next run and its history stays. The lead cannot be archived; archive the team instead. Archiving an archived agent changes nothing. Owners and admins only.",
+      "description": "Archives a subagent: it leaves the roster at the team's next run and its history stays. The lead cannot be archived; archive the team instead. Archiving an archived agent changes nothing. Owners, admins, and teams granted teams.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "The agent to archive.",
@@ -197,7 +197,7 @@
       "summary": "List a team's roster"
     },
     {
-      "description": "Changes an agent's name, role, instructions, model, effort, tools, repository access, or position and returns it. Fields left out stay as they are; null clears model, effort, tools, or repo_access back to the default. The handle never changes. The team's configuration revision rises, and the change takes effect at the team's next run. Owners and admins only.",
+      "description": "Changes an agent's name, role, instructions, model, effort, tools, repository access, or position and returns it. Fields left out stay as they are; null clears model, effort, tools, or repo_access back to the default. The handle never changes. The team's configuration revision rises, and the change takes effect at the team's next run. Owners, admins, and teams granted teams.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "Changes to an agent. Fields left out stay as they are.",
@@ -5384,7 +5384,7 @@
       "summary": "Change the organization's settings"
     },
     {
-      "description": "Archives a project: it leaves the lists but its key stays reserved. A project with teams that are not archived cannot be archived; archive the teams first. Archiving an archived project changes nothing. Owners and admins only.",
+      "description": "Archives a project: it leaves the lists but its key stays reserved. A project with teams that are not archived cannot be archived; archive the teams first. Archiving an archived project changes nothing. Owners, admins, and teams granted projects.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "The project to archive.",
@@ -5410,7 +5410,7 @@
       "summary": "Archive a project"
     },
     {
-      "description": "Creates a project in the current organization, optionally with a repository, and returns it. The project's key is the prefix of its issue keys; without one, Gremlet derives it from the name and adds a digit when the key is taken. A project needs no repository. Owners and admins only.",
+      "description": "Creates a project in the current organization, optionally with a repository, and returns it. The project's key is the prefix of its issue keys; without one, Gremlet derives it from the name and adds a digit when the key is taken. A project needs no repository. Owners, admins, and teams granted projects.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "A new project.",
@@ -5527,7 +5527,7 @@
       "summary": "Create a project"
     },
     {
-      "description": "Returns one project of the current organization with its repositories. A private project is visible to owners and admins only.",
+      "description": "Returns one project of the current organization with its repositories. A private project is visible to owners and admins, and to a team in it or below one.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "The project to read.",
@@ -5592,7 +5592,7 @@
       "summary": "List projects"
     },
     {
-      "description": "Changes a project's name, key, instructions, default pool, visibility, or settings and returns it. Fields left out stay as they are; a null default_pool clears the pool. A new key retires the old one, which stays reserved. Owners and admins only.",
+      "description": "Changes a project's name, key, instructions, default pool, visibility, or settings and returns it. Fields left out stay as they are; a null default_pool clears the pool. A new key retires the old one, which stays reserved. Owners, admins, and teams granted projects.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "Changes to a project. Fields left out stay as they are.",
@@ -5698,7 +5698,7 @@
       "summary": "Get a project's intake and routing rules"
     },
     {
-      "description": "Replaces a project's intake team and its ordered routing rules and returns them. Every team must be one of the project's and not archived; a rule lists 1 to 20 labels and matches an issue carrying any of them. From then on, an issue of the project that becomes ready without an assignee is assigned at once: to the team of the first matching rule, else to the intake team, whose lead routes it on. Issues already waiting are not routed by this call. Owners and admins only.",
+      "description": "Replaces a project's intake team and its ordered routing rules and returns them. Every team must be one of the project's and not archived; a rule lists 1 to 20 labels and matches an issue carrying any of them. From then on, an issue of the project that becomes ready without an assignee is assigned at once: to the team of the first matching rule, else to the intake team, whose lead routes it on. Issues already waiting are not routed by this call. Owners, admins, and teams granted projects.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "A project's intake team and routing rules, replacing the ones it has.",
@@ -5766,7 +5766,7 @@
       "summary": "Set a project's intake and routing rules"
     },
     {
-      "description": "Attaches a repository to a project and returns it. A project can have several; the same remote cannot be attached twice. Owners and admins only.",
+      "description": "Attaches a repository to a project and returns it. A project can have several; the same remote cannot be attached twice. Owners, admins, and teams granted projects.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "The repository to attach, and where.",
@@ -5854,7 +5854,7 @@
       "summary": "List a project's repositories"
     },
     {
-      "description": "Detaches a repository from its project and returns it. The repository itself is not touched. A repository on which issues own pull requests stays attached. Owners and admins only.",
+      "description": "Detaches a repository from its project and returns it. The repository itself is not touched. A repository on which issues own pull requests stays attached. Owners, admins, and teams granted projects.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "The repository to detach.",
@@ -6885,7 +6885,7 @@
       "summary": "Set a secret"
     },
     {
-      "description": "Archives a team and its agents for good: it leaves the lists and takes no new work, and its history stays. Its open issues become unassigned, so that they can be assigned or routed again. A team with a run that has not ended cannot be archived; stop the run or let it end first. A team with teams reporting to it that are not archived cannot be archived either; move or archive those first. Archiving an archived team changes nothing. Owners and admins only.",
+      "description": "Archives a team and its agents for good: it leaves the lists and takes no new work, and its history stays. Its open issues become unassigned, so that they can be assigned or routed again. A team with a run that has not ended cannot be archived; stop the run or let it end first. A team with teams reporting to it that are not archived cannot be archived either; move or archive those first. Archiving an archived team changes nothing. Owners, admins, and teams granted teams.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "The team to archive.",
@@ -6911,7 +6911,7 @@
       "summary": "Archive a team"
     },
     {
-      "description": "Creates a team with its lead in a project and returns it with its roster. The team reports to another team, in any project, or to a member; the org chart is a tree at most 16 levels deep. A team runs on one harness and, until it names a worker or a pool, on the project's default pool. Owners and admins only.",
+      "description": "Creates a team with its lead in a project and returns it with its roster. The team reports to another team, in any project, or to a member; the org chart is a tree at most 16 levels deep. A team runs on one harness and, until it names a worker or a pool, on the project's default pool. Owners, admins, and teams granted teams.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "A new team.",
@@ -7389,7 +7389,7 @@
       "summary": "List teams"
     },
     {
-      "description": "Moves a team, with everything under it, to report to another team in any project or to a member, and returns it. Give exactly one of parent_team_id and reports_to_member_id. A move that would make a team report to its own subordinate, or make the chart deeper than 16 levels, is refused with a conflict. Owners and admins only.",
+      "description": "Moves a team, with everything under it, to report to another team in any project or to a member, and returns it. Give exactly one of parent_team_id and reports_to_member_id. A move that would make a team report to its own subordinate, or make the chart deeper than 16 levels, is refused with a conflict. Owners, admins, and teams granted teams.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "The team to move and where it reports from now on.",
@@ -7473,7 +7473,7 @@
       "summary": "Read a team's queue"
     },
     {
-      "description": "Changes a team's name, purpose, harness, disciplines, instructions, repository access, target, responsible member, visibility, settings, or grants and returns it with its roster. Fields left out stay as they are. The team's configuration revision rises and the change takes effect at its next run. Use team.move to change whom it reports to. Owners and admins only.",
+      "description": "Changes a team's name, purpose, harness, disciplines, instructions, repository access, target, responsible member, visibility, settings, or grants and returns it with its roster. Fields left out stay as they are. The team's configuration revision rises and the change takes effect at its next run. Use team.move to change whom it reports to. Owners, admins, and teams granted teams.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "Changes to a team. Fields left out stay as they are.",
@@ -11229,7 +11229,7 @@
       "summary": "Fetch a project's repositories onto a worker ahead of a move"
     },
     {
-      "description": "Removes the override for a team or a worker, or without either the project's own policy, and returns what was removed. Its settings then come from the less specific scope or the defaults. Owners and admins only.",
+      "description": "Removes the override for a team or a worker, or without either the project's own policy, and returns what was removed. Its settings then come from the less specific scope or the defaults. Owners, admins, and teams granted projects.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "The scope whose policy to clear.",
@@ -11351,7 +11351,7 @@
       "summary": "Resolve the workspace policy for a team on a worker"
     },
     {
-      "description": "Sets the project's workspace policy, or with team_id or worker_id an override for that team or worker, replacing what that scope had. A setting left out comes from a less specific scope: a team's setting wins over a worker's, and a worker's over the project's. Sparse paths add up across scopes. A new mode applies to workspaces made from then on. Owners and admins only.",
+      "description": "Sets the project's workspace policy, or with team_id or worker_id an override for that team or worker, replacing what that scope had. A setting left out comes from a less specific scope: a team's setting wins over a worker's, and a worker's over the project's. Sparse paths add up across scopes. A new mode applies to workspaces made from then on. Owners, admins, and teams granted projects.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "A scope's workspace policy. Every setting not given is cleared at this scope and comes from a\nless specific one.",
@@ -11741,7 +11741,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Adds a subagent to a team's roster and returns it. The roster is translated into the harness's own subagent definitions at the team's next run. A team has one lead, created with the team. The team's configuration revision rises. Owners and admins only.",
+      "description": "Adds a subagent to a team's roster and returns it. The roster is translated into the harness's own subagent definitions at the team's next run. A team has one lead, created with the team. The team's configuration revision rises. Owners, admins, and teams granted teams.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "A new subagent.",
@@ -12010,7 +12010,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Archives a subagent: it leaves the roster at the team's next run and its history stays. The lead cannot be archived; archive the team instead. Archiving an archived agent changes nothing. Owners and admins only.",
+      "description": "Archives a subagent: it leaves the roster at the team's next run and its history stays. The lead cannot be archived; archive the team instead. Archiving an archived agent changes nothing. Owners, admins, and teams granted teams.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "The agent to archive.",
@@ -12582,7 +12582,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Changes an agent's name, role, instructions, model, effort, tools, repository access, or position and returns it. Fields left out stay as they are; null clears model, effort, tools, or repo_access back to the default. The handle never changes. The team's configuration revision rises, and the change takes effect at the team's next run. Owners and admins only.",
+      "description": "Changes an agent's name, role, instructions, model, effort, tools, repository access, or position and returns it. Fields left out stay as they are; null clears model, effort, tools, or repo_access back to the default. The handle never changes. The team's configuration revision rises, and the change takes effect at the team's next run. Owners, admins, and teams granted teams.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "Changes to an agent. Fields left out stay as they are.",
@@ -38405,7 +38405,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Archives a project: it leaves the lists but its key stays reserved. A project with teams that are not archived cannot be archived; archive the teams first. Archiving an archived project changes nothing. Owners and admins only.",
+      "description": "Archives a project: it leaves the lists but its key stays reserved. A project with teams that are not archived cannot be archived; archive the teams first. Archiving an archived project changes nothing. Owners, admins, and teams granted projects.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "The project to archive.",
@@ -38605,7 +38605,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Creates a project in the current organization, optionally with a repository, and returns it. The project's key is the prefix of its issue keys; without one, Gremlet derives it from the name and adds a digit when the key is taken. A project needs no repository. Owners and admins only.",
+      "description": "Creates a project in the current organization, optionally with a repository, and returns it. The project's key is the prefix of its issue keys; without one, Gremlet derives it from the name and adds a digit when the key is taken. A project needs no repository. Owners, admins, and teams granted projects.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "A new project.",
@@ -38896,7 +38896,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Returns one project of the current organization with its repositories. A private project is visible to owners and admins only.",
+      "description": "Returns one project of the current organization with its repositories. A private project is visible to owners and admins, and to a team in it or below one.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "The project to read.",
@@ -39329,7 +39329,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Changes a project's name, key, instructions, default pool, visibility, or settings and returns it. Fields left out stay as they are; a null default_pool clears the pool. A new key retires the old one, which stays reserved. Owners and admins only.",
+      "description": "Changes a project's name, key, instructions, default pool, visibility, or settings and returns it. Fields left out stay as they are; a null default_pool clears the pool. A new key retires the old one, which stays reserved. Owners, admins, and teams granted projects.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "Changes to a project. Fields left out stay as they are.",
@@ -39681,7 +39681,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Replaces a project's intake team and its ordered routing rules and returns them. Every team must be one of the project's and not archived; a rule lists 1 to 20 labels and matches an issue carrying any of them. From then on, an issue of the project that becomes ready without an assignee is assigned at once: to the team of the first matching rule, else to the intake team, whose lead routes it on. Issues already waiting are not routed by this call. Owners and admins only.",
+      "description": "Replaces a project's intake team and its ordered routing rules and returns them. Every team must be one of the project's and not archived; a rule lists 1 to 20 labels and matches an issue carrying any of them. From then on, an issue of the project that becomes ready without an assignee is assigned at once: to the team of the first matching rule, else to the intake team, whose lead routes it on. Issues already waiting are not routed by this call. Owners, admins, and teams granted projects.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "A project's intake team and routing rules, replacing the ones it has.",
@@ -39821,7 +39821,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Attaches a repository to a project and returns it. A project can have several; the same remote cannot be attached twice. Owners and admins only.",
+      "description": "Attaches a repository to a project and returns it. A project can have several; the same remote cannot be attached twice. Owners, admins, and teams granted projects.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "The repository to attach, and where.",
@@ -40080,7 +40080,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Detaches a repository from its project and returns it. The repository itself is not touched. A repository on which issues own pull requests stays attached. Owners and admins only.",
+      "description": "Detaches a repository from its project and returns it. The repository itself is not touched. A repository on which issues own pull requests stays attached. Owners, admins, and teams granted projects.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "The repository to detach.",
@@ -47613,7 +47613,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Archives a team and its agents for good: it leaves the lists and takes no new work, and its history stays. Its open issues become unassigned, so that they can be assigned or routed again. A team with a run that has not ended cannot be archived; stop the run or let it end first. A team with teams reporting to it that are not archived cannot be archived either; move or archive those first. Archiving an archived team changes nothing. Owners and admins only.",
+      "description": "Archives a team and its agents for good: it leaves the lists and takes no new work, and its history stays. Its open issues become unassigned, so that they can be assigned or routed again. A team with a run that has not ended cannot be archived; stop the run or let it end first. A team with teams reporting to it that are not archived cannot be archived either; move or archive those first. Archiving an archived team changes nothing. Owners, admins, and teams granted teams.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "The team to archive.",
@@ -48083,7 +48083,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Creates a team with its lead in a project and returns it with its roster. The team reports to another team, in any project, or to a member; the org chart is a tree at most 16 levels deep. A team runs on one harness and, until it names a worker or a pool, on the project's default pool. Owners and admins only.",
+      "description": "Creates a team with its lead in a project and returns it with its roster. The team reports to another team, in any project, or to a member; the org chart is a tree at most 16 levels deep. A team runs on one harness and, until it names a worker or a pool, on the project's default pool. Owners, admins, and teams granted teams.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "A new team.",
@@ -49934,7 +49934,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Moves a team, with everything under it, to report to another team in any project or to a member, and returns it. Give exactly one of parent_team_id and reports_to_member_id. A move that would make a team report to its own subordinate, or make the chart deeper than 16 levels, is refused with a conflict. Owners and admins only.",
+      "description": "Moves a team, with everything under it, to report to another team in any project or to a member, and returns it. Give exactly one of parent_team_id and reports_to_member_id. A move that would make a team report to its own subordinate, or make the chart deeper than 16 levels, is refused with a conflict. Owners, admins, and teams granted teams.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "The team to move and where it reports from now on.",
@@ -51542,7 +51542,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Changes a team's name, purpose, harness, disciplines, instructions, repository access, target, responsible member, visibility, settings, or grants and returns it with its roster. Fields left out stay as they are. The team's configuration revision rises and the change takes effect at its next run. Use team.move to change whom it reports to. Owners and admins only.",
+      "description": "Changes a team's name, purpose, harness, disciplines, instructions, repository access, target, responsible member, visibility, settings, or grants and returns it with its roster. Fields left out stay as they are. The team's configuration revision rises and the change takes effect at its next run. Use team.move to change whom it reports to. Owners, admins, and teams granted teams.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "Changes to a team. Fields left out stay as they are.",
@@ -64045,7 +64045,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Removes the override for a team or a worker, or without either the project's own policy, and returns what was removed. Its settings then come from the less specific scope or the defaults. Owners and admins only.",
+      "description": "Removes the override for a team or a worker, or without either the project's own policy, and returns what was removed. Its settings then come from the less specific scope or the defaults. Owners, admins, and teams granted projects.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "The scope whose policy to clear.",
@@ -66194,7 +66194,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Sets the project's workspace policy, or with team_id or worker_id an override for that team or worker, replacing what that scope had. A setting left out comes from a less specific scope: a team's setting wins over a worker's, and a worker's over the project's. Sparse paths add up across scopes. A new mode applies to workspaces made from then on. Owners and admins only.",
+      "description": "Sets the project's workspace policy, or with team_id or worker_id an override for that team or worker, replacing what that scope had. A setting left out comes from a less specific scope: a team's setting wins over a worker's, and a worker's over the project's. Sparse paths add up across scopes. A new mode applies to workspaces made from then on. Owners, admins, and teams granted projects.manage.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "A scope's workspace policy. Every setting not given is cleared at this scope and comes from a\nless specific one.",

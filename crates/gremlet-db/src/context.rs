@@ -9,7 +9,7 @@ use serde_json::Value;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::{Error, Tenant};
+use crate::{Error, Sight, Tenant};
 
 /// A rule with one of its versions: the current one unless a read asked for another.
 #[derive(Debug, Clone, PartialEq)]
@@ -44,10 +44,10 @@ pub struct RuleRow {
 }
 
 /// Who reads: owners and admins see private projects and teams; a member sees their own rules.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct RuleViewer {
     pub member_id: Uuid,
-    pub see_private: bool,
+    pub sight: Sight,
 }
 
 /// The owner a rule belongs to, as stored.
@@ -91,7 +91,7 @@ impl Tenant {
         &mut self,
         id: Uuid,
         version: Option<i32>,
-        viewer: RuleViewer,
+        viewer: &RuleViewer,
     ) -> Result<Option<RuleRow>, Error> {
         sqlx::query_as!(
             RuleRow,
@@ -106,17 +106,21 @@ impl Tenant {
             JOIN context_item_version v ON v.item_id = i.id AND v.version = coalesce($2, i.current_version)
             WHERE i.id = $1
               AND (i.owner_type = 'organization'
-                OR (i.owner_type = 'project' AND ($3 OR EXISTS (
+                OR (i.owner_type = 'project' AND ($3 OR i.project_id = ANY($5) OR EXISTS (
                     SELECT 1 FROM project p WHERE p.id = i.project_id AND p.visibility = 'organization')))
                 OR (i.owner_type = 'team' AND ($3 OR EXISTS (
                     SELECT 1 FROM team t JOIN project p ON p.id = t.project_id
-                    WHERE t.id = i.team_id AND t.visibility = 'organization' AND p.visibility = 'organization')))
+                    WHERE t.id = i.team_id
+                      AND (t.visibility = 'organization' OR t.id = ANY($6))
+                      AND (p.visibility = 'organization' OR p.id = ANY($5)))))
                 OR (i.owner_type = 'member' AND i.member_id = $4))
             "#,
             id,
             version,
-            viewer.see_private,
+            viewer.sight.all,
             viewer.member_id,
+            &viewer.sight.projects,
+            &viewer.sight.teams,
         )
         .fetch_optional(self.conn())
         .await
@@ -126,7 +130,7 @@ impl Tenant {
     pub async fn list_rules(
         &mut self,
         filter: &RuleFilter,
-        viewer: RuleViewer,
+        viewer: &RuleViewer,
         before: Option<Uuid>,
         limit: i64,
     ) -> Result<Vec<RuleRow>, Error> {
@@ -142,11 +146,13 @@ impl Tenant {
             FROM context_item i
             JOIN context_item_version v ON v.item_id = i.id AND v.version = i.current_version
             WHERE (i.owner_type = 'organization'
-                OR (i.owner_type = 'project' AND ($1 OR EXISTS (
+                OR (i.owner_type = 'project' AND ($1 OR i.project_id = ANY($11) OR EXISTS (
                     SELECT 1 FROM project p WHERE p.id = i.project_id AND p.visibility = 'organization')))
                 OR (i.owner_type = 'team' AND ($1 OR EXISTS (
                     SELECT 1 FROM team t JOIN project p ON p.id = t.project_id
-                    WHERE t.id = i.team_id AND t.visibility = 'organization' AND p.visibility = 'organization')))
+                    WHERE t.id = i.team_id
+                      AND (t.visibility = 'organization' OR t.id = ANY($12))
+                      AND (p.visibility = 'organization' OR p.id = ANY($11)))))
                 OR (i.owner_type = 'member' AND i.member_id = $2))
               AND ($3::text IS NULL OR i.kind = $3)
               AND ($4::text IS NULL OR i.owner_type = $4)
@@ -158,7 +164,7 @@ impl Tenant {
             ORDER BY i.id DESC
             LIMIT $10
             "#,
-            viewer.see_private,
+            viewer.sight.all,
             viewer.member_id,
             filter.kind,
             filter.owner_type,
@@ -168,6 +174,8 @@ impl Tenant {
             filter.include_archived,
             before,
             limit,
+            &viewer.sight.projects,
+            &viewer.sight.teams,
         )
         .fetch_all(self.conn())
         .await

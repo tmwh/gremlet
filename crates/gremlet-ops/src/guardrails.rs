@@ -24,6 +24,7 @@ use crate::orchestration::{WaitSpec, insert_wait, resolve_waits_on};
 use crate::platform::{Platform, internal};
 use crate::runs::{PermissionAnswer, PermissionHandler, PermissionPrompt};
 use crate::toolset::team_groups;
+use gremlet_db::Sight;
 
 /// The operation a team calls to store a call for approval itself.
 pub(crate) const ASK_APPROVAL: &str = "ask.approval";
@@ -170,7 +171,11 @@ fn access_rank(access: &str) -> u8 {
 async fn above(tenant: &mut Tenant, ancestor: Uuid, team: Uuid) -> Result<bool> {
     let mut current = team;
     for _ in 0..64 {
-        let Some(row) = tenant.get_team(current, true).await.map_err(internal)? else {
+        let Some(row) = tenant
+            .get_team(current, &Sight::all())
+            .await
+            .map_err(internal)?
+        else {
             return Ok(false);
         };
         match row.parent_team_id {
@@ -233,7 +238,7 @@ pub(crate) async fn escalation(
         ));
     }
     let own_access = tenant
-        .get_team(own, true)
+        .get_team(own, &Sight::all())
         .await
         .map_err(internal)?
         .map(|team| team.repo_access)
@@ -262,7 +267,7 @@ pub(crate) async fn escalation(
     }
     if let Some(access) = input.get("repo_access").and_then(Value::as_str) {
         let mine = tenant
-            .get_team(own, true)
+            .get_team(own, &Sight::all())
             .await
             .map_err(internal)?
             .map(|team| team.repo_access)
@@ -521,7 +526,7 @@ impl Platform {
             }
             let team = work
                 .tenant
-                .get_team(run.team_id, true)
+                .get_team(run.team_id, &Sight::all())
                 .await
                 .map_err(internal)?
                 .ok_or_else(|| internal("a run's team is gone"))?;

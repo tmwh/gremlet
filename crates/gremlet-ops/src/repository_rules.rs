@@ -27,7 +27,7 @@ use gremlet_core::id::OrganizationId;
 use gremlet_core::rule_file::{self, RULES_DIR};
 use gremlet_core::{Error, Result};
 use gremlet_db::{
-    ProjectRepositoryRow, RepositoryRuleSyncRow, RepositoryRuleVersion, RuleRow, Tenant,
+    ProjectRepositoryRow, RepositoryRuleSyncRow, RepositoryRuleVersion, RuleRow, Sight, Tenant,
 };
 use gremlet_integrations::pulls::PullAccess;
 use serde_json::{Value, json};
@@ -97,7 +97,10 @@ impl Platform {
     pub(crate) async fn sync_team_repository_rules(&self, org: OrganizationId, team_id: Uuid) {
         let project = async {
             let mut tenant = self.tenant(org.uuid()).await?;
-            let team = tenant.get_team(team_id, true).await.map_err(internal);
+            let team = tenant
+                .get_team(team_id, &Sight::all())
+                .await
+                .map_err(internal);
             let team = ended(tenant, team).await?;
             Ok::<_, Error>(team.map(|team| team.project_id))
         }
@@ -199,7 +202,7 @@ impl Platform {
         let mut tenant = self.tenant(org.uuid()).await?;
         let looked = async {
             let switched_off = tenant
-                .get_project(repository.project_id, true)
+                .get_project(repository.project_id, &Sight::all())
                 .await
                 .map_err(internal)?
                 .is_none_or(|project| {

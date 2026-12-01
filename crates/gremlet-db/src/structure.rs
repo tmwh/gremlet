@@ -1,8 +1,9 @@
 //! Company structure (architecture section 8.4): projects, their keys and
 //! repositories, the tree of teams, and each team's agents, grants, and revisions.
 //!
-//! Reads that hide private projects and teams take `see_private`: true for owners and
-//! admins, false for members until access grants arrive. The tree of teams is checked
+//! Reads that hide private projects and teams take a [`Sight`]: everything for owners and
+//! admins, nothing private for members until access grants arrive, and for a team's run its own
+//! team and project and the teams above it with theirs. The tree of teams is checked
 //! by a trigger in the database; [`team_tree_violation`] recognises its refusal.
 
 use serde_json::Value;
@@ -176,7 +177,40 @@ pub struct TeamFilter {
     pub project_id: Option<Uuid>,
     pub parent_team_id: Option<Uuid>,
     pub include_archived: bool,
-    pub see_private: bool,
+    pub sight: Sight,
+}
+
+/// The private projects and teams a reader sees; organization-visible ones are always seen.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Sight {
+    /// Every private project and team: owners and admins.
+    pub all: bool,
+    /// Private projects seen by id.
+    pub projects: Vec<Uuid>,
+    /// Private teams seen by id, within projects the reader sees.
+    pub teams: Vec<Uuid>,
+}
+
+impl Sight {
+    /// Every private project and team.
+    pub fn all() -> Self {
+        Self {
+            all: true,
+            ..Self::default()
+        }
+    }
+
+    /// Owners and admins see everything; anyone else nothing private.
+    pub fn private(all: bool) -> Self {
+        Self {
+            all,
+            ..Self::default()
+        }
+    }
+
+    pub fn sees_project(&self, id: Uuid) -> bool {
+        self.all || self.projects.contains(&id)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -304,7 +338,7 @@ impl Tenant {
     pub async fn get_project(
         &mut self,
         id: Uuid,
-        see_private: bool,
+        sight: &Sight,
     ) -> Result<Option<ProjectRow>, Error> {
         sqlx::query_as!(
             ProjectRow,
@@ -312,10 +346,11 @@ impl Tenant {
             SELECT id, key, next_issue_number, name, instructions, default_pool, visibility,
                 settings, created_by_member_id, created_at, updated_at, archived_at
             FROM project
-            WHERE id = $1 AND ($2 OR visibility = 'organization')
+            WHERE id = $1 AND ($2 OR visibility = 'organization' OR id = ANY($3))
             "#,
             id,
-            see_private,
+            sight.all,
+            &sight.projects,
         )
         .fetch_optional(self.conn())
         .await
@@ -324,7 +359,7 @@ impl Tenant {
     /// Projects, newest first, after a keyset cursor on the id.
     pub async fn list_projects(
         &mut self,
-        see_private: bool,
+        sight: &Sight,
         include_archived: bool,
         before: Option<Uuid>,
         limit: i64,
@@ -335,16 +370,17 @@ impl Tenant {
             SELECT id, key, next_issue_number, name, instructions, default_pool, visibility,
                 settings, created_by_member_id, created_at, updated_at, archived_at
             FROM project
-            WHERE ($1 OR visibility = 'organization')
+            WHERE ($1 OR visibility = 'organization' OR id = ANY($5))
               AND ($2 OR archived_at IS NULL)
               AND ($3::uuid IS NULL OR id < $3)
             ORDER BY id DESC
             LIMIT $4
             "#,
-            see_private,
+            sight.all,
             include_archived,
             before,
             limit,
+            &sight.projects,
         )
         .fetch_all(self.conn())
         .await
@@ -412,7 +448,7 @@ impl Tenant {
         )
         .execute(self.conn())
         .await?;
-        self.get_project(id, true).await
+        self.get_project(id, &Sight::all()).await
     }
 
     /// Teams of a project that are not archived.
@@ -594,12 +630,30 @@ impl Tenant {
         .await
     }
 
+    /// What a team's run sees: the team and every team above it, to the depth cap, with their
+    /// projects, private or not; nothing else private.
+    pub async fn team_sight(&mut self, team_id: Uuid) -> Result<Sight, Error> {
+        let rows = sqlx::query!(
+            r#"
+            SELECT t.id, t.project_id FROM team_lineage($1) l JOIN team t ON t.id = l.id
+            ORDER BY l.depth
+            "#,
+            team_id,
+        )
+        .fetch_all(self.conn())
+        .await?;
+        let mut sight = Sight::default();
+        for row in rows {
+            sight.teams.push(row.id);
+            if !sight.projects.contains(&row.project_id) {
+                sight.projects.push(row.project_id);
+            }
+        }
+        Ok(sight)
+    }
+
     /// A team the caller may see: a private team, or a team in a private project, is hidden.
-    pub async fn get_team(
-        &mut self,
-        id: Uuid,
-        see_private: bool,
-    ) -> Result<Option<TeamRow>, Error> {
+    pub async fn get_team(&mut self, id: Uuid, sight: &Sight) -> Result<Option<TeamRow>, Error> {
         sqlx::query_as!(
             TeamRow,
             r#"
@@ -615,10 +669,13 @@ impl Tenant {
                 LEFT JOIN team_template tt ON tt.id = tv.template_id
                 LEFT JOIN team_template_child tc ON tc.id = t.template_child_id
             WHERE t.id = $1
-              AND ($2 OR (t.visibility = 'organization' AND p.visibility = 'organization'))
+              AND ($2 OR ((t.visibility = 'organization' OR t.id = ANY($4))
+                AND (p.visibility = 'organization' OR p.id = ANY($3))))
             "#,
             id,
-            see_private,
+            sight.all,
+            &sight.projects,
+            &sight.teams,
         )
         .fetch_optional(self.conn())
         .await
@@ -645,7 +702,8 @@ impl Tenant {
                 LEFT JOIN team_template_version tv ON tv.id = t.template_version_id
                 LEFT JOIN team_template tt ON tt.id = tv.template_id
                 LEFT JOIN team_template_child tc ON tc.id = t.template_child_id
-            WHERE ($1 OR (t.visibility = 'organization' AND p.visibility = 'organization'))
+            WHERE ($1 OR ((t.visibility = 'organization' OR t.id = ANY($8))
+                AND (p.visibility = 'organization' OR p.id = ANY($7))))
               AND ($2 OR t.archived_at IS NULL)
               AND ($3::uuid IS NULL OR t.project_id = $3)
               AND ($4::uuid IS NULL OR t.parent_team_id = $4)
@@ -653,12 +711,14 @@ impl Tenant {
             ORDER BY t.id DESC
             LIMIT $6
             "#,
-            filter.see_private,
+            filter.sight.all,
             filter.include_archived,
             filter.project_id,
             filter.parent_team_id,
             before,
             limit,
+            &filter.sight.projects,
+            &filter.sight.teams,
         )
         .fetch_all(self.conn())
         .await
@@ -924,11 +984,7 @@ impl Tenant {
     }
 
     /// An agent whose team the caller may see.
-    pub async fn get_agent(
-        &mut self,
-        id: Uuid,
-        see_private: bool,
-    ) -> Result<Option<AgentRow>, Error> {
+    pub async fn get_agent(&mut self, id: Uuid, sight: &Sight) -> Result<Option<AgentRow>, Error> {
         sqlx::query_as!(
             AgentRow,
             r#"
@@ -939,10 +995,13 @@ impl Tenant {
             JOIN team t ON t.id = a.team_id
             JOIN project p ON p.id = t.project_id
             WHERE a.id = $1
-              AND ($2 OR (t.visibility = 'organization' AND p.visibility = 'organization'))
+              AND ($2 OR ((t.visibility = 'organization' OR t.id = ANY($4))
+                AND (p.visibility = 'organization' OR p.id = ANY($3))))
             "#,
             id,
-            see_private,
+            sight.all,
+            &sight.projects,
+            &sight.teams,
         )
         .fetch_optional(self.conn())
         .await

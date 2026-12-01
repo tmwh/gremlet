@@ -27,6 +27,7 @@ use crate::operation::{
 use crate::platform::internal;
 use crate::terminals::TerminalSettings;
 use crate::toolset::{self, WriteLimits};
+use gremlet_db::Sight;
 
 /// `?` for a call that holds its transaction: rolls the transaction back before the error
 /// returns.
@@ -947,7 +948,7 @@ impl Registry {
             ));
         };
         let member = tenant.member_by_id(member_id).await.map_err(internal);
-        let Some(member) = or_abandon!(tenant, member) else {
+        let Some(_) = or_abandon!(tenant, member) else {
             return Ok(Attempt::Refused(
                 tenant,
                 "the member who approved is no longer in the organization".to_owned(),
@@ -959,7 +960,8 @@ impl Registry {
             .map_err(internal)
             .and_then(|run| run.ok_or_else(|| internal("an approval's run is gone")));
         let run = or_abandon!(tenant, run);
-        let role = or_abandon!(tenant, member.role.parse().map_err(internal));
+        let bounds = crate::toolset::team_bounds(&mut tenant, row.requested_by_team_id).await;
+        let (groups, projects, teams) = or_abandon!(tenant, bounds);
         let caller = TeamCaller {
             org_id: org,
             team_id: TeamId::from_uuid(row.requested_by_team_id),
@@ -971,7 +973,9 @@ impl Registry {
             attempt: u32::try_from(run.current_attempt).unwrap_or_default(),
             issue_id: IssueId::from_uuid(row.issue_id),
             member_id: MemberId::from_uuid(member_id),
-            role,
+            groups,
+            projects,
+            teams,
         };
         let escalation =
             guardrails::escalation(&mut tenant, &caller, def.name, &row.arguments).await;
@@ -1039,7 +1043,11 @@ impl Registry {
         let Some(parent) = idle.parent_team_id else {
             return Ok(false);
         };
-        let Some(managing) = tenant.get_team(parent, true).await.map_err(internal)? else {
+        let Some(managing) = tenant
+            .get_team(parent, &Sight::all())
+            .await
+            .map_err(internal)?
+        else {
             return Ok(false);
         };
         let Some(member) = tenant

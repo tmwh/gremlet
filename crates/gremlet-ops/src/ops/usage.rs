@@ -21,7 +21,7 @@ use uuid::Uuid;
 
 use super::issue::find_row;
 use super::orchestration::visible_team;
-use super::structure::{managers_only, sees_private};
+use super::structure::{managers_only, sight};
 use super::worker::MEMBERS_ONLY;
 use super::worker_login::{readable_logins, sees_credentials};
 use crate::budgets::{self, DEFAULT_THRESHOLDS};
@@ -29,6 +29,7 @@ use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation, OperationDef,
 };
 use crate::platform::internal;
+use gremlet_db::Sight;
 
 /// A limit on what a scope may use in a period, with what it used in the current one.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -190,9 +191,9 @@ async fn scope_id(cx: &mut Cx, scope: BudgetScope, input: &ScopeInput<'_>) -> Re
                 visible_team(cx, team).await?.id
             }
             (BudgetScope::Project, _, _, Some(project)) => {
-                let see_private = sees_private(cx);
+                let sight = &sight(cx);
                 cx.tenant()
-                    .get_project(project.uuid(), see_private)
+                    .get_project(project.uuid(), sight)
                     .await
                     .map_err(internal)?
                     .ok_or_else(|| Error::not_found("no project has this id"))?
@@ -215,7 +216,7 @@ pub(crate) async fn carve(
 ) -> Result<Uuid> {
     let team = cx
         .tenant()
-        .get_team(team_id, true)
+        .get_team(team_id, &Sight::all())
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::not_found("no team has this id"))?;
@@ -332,7 +333,7 @@ impl Operation for BudgetSet {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "set budgets"))
+        Ok(managers_only(cx, Self::DEF.capability, "set budgets"))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -490,7 +491,7 @@ impl Operation for BudgetArchive {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "end budgets"))
+        Ok(managers_only(cx, Self::DEF.capability, "end budgets"))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -638,7 +639,7 @@ impl Operation for ModelPriceSet {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, "set model prices"))
+        Ok(managers_only(cx, Self::DEF.capability, "set model prices"))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {

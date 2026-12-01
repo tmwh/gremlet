@@ -15,6 +15,7 @@ use gremlet_core::model::{
 };
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
+use gremlet_db::Sight;
 use gremlet_db::{
     ApprovalRow, AskRow, BudgetRow, Db, HoldRow, NewNotification, NotificationRow, PushDeliveryRow,
     PushResult, RunRow, Tenant,
@@ -751,7 +752,7 @@ pub(crate) async fn issue_stuck(
         .map_err(internal)?
     {
         tenant
-            .issue_keys(&[source], true)
+            .issue_keys(&[source], &Sight::all())
             .await
             .map_err(internal)?
             .pop()
@@ -811,17 +812,17 @@ async fn budget_parts(tenant: &mut Tenant, budget: &BudgetRow) -> Result<BudgetP
     let scope_name = match scope {
         BudgetScope::Organization => None,
         BudgetScope::Project => tenant
-            .get_project(id, true)
+            .get_project(id, &Sight::all())
             .await
             .map_err(internal)?
             .map(|project| project.name),
         BudgetScope::Team | BudgetScope::Subtree => tenant
-            .get_team(id, true)
+            .get_team(id, &Sight::all())
             .await
             .map_err(internal)?
             .map(|team| team.name),
         BudgetScope::Issue => tenant
-            .issue_keys(&[id], true)
+            .issue_keys(&[id], &Sight::all())
             .await
             .map_err(internal)?
             .pop()

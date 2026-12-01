@@ -10,7 +10,7 @@ use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use uuid::Uuid;
 
-use super::structure::sees_private;
+use super::structure::sight;
 use super::worker::MEMBERS_ONLY;
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation, OperationDef,
@@ -162,18 +162,18 @@ fn may(cx: &Cx, scope: SecretScope, write: bool) -> Decision {
 /// Fails as not found when the scope's project or issue is not one the caller can see.
 async fn check_visible(cx: &mut Cx, scope: SecretScope) -> Result<()> {
     let member_id = cx.principal().member_id();
-    let see_private = sees_private(cx);
+    let sight = &sight(cx);
     let visible = match scope {
         SecretScope::Organization | SecretScope::Member(_) => true,
         SecretScope::Project(id) => cx
             .tenant()
-            .get_project(id, see_private)
+            .get_project(id, sight)
             .await
             .map_err(internal)?
             .is_some(),
         SecretScope::Issue(id) => cx
             .tenant()
-            .get_issue(id, member_id.uuid(), see_private)
+            .get_issue(id, member_id.uuid(), sight)
             .await
             .map_err(internal)?
             .is_some(),
