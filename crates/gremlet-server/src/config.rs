@@ -6,11 +6,12 @@
 use std::collections::BTreeSet;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail, ensure};
 use figment::Figment;
 use figment::providers::{Env, Format, Toml};
+use gremlet_ops::{BlobStore, S3Config};
 use serde::Deserialize;
 
 /// A platform role (section 2.2). One process runs any non-empty set of them.
@@ -98,6 +99,14 @@ pub enum LogFormat {
     Text,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum BlobBackend {
+    #[default]
+    Local,
+    S3,
+}
+
 /// The configuration. It holds the database password, so it is never logged.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -121,6 +130,17 @@ pub struct Config {
     /// A tracing filter, such as `info` or `gremlet=debug,info`.
     #[serde(default = "default_log_level")]
     pub log_level: String,
+    #[serde(default)]
+    blob_backend: BlobBackend,
+    blob_directory: Option<PathBuf>,
+    s3_bucket: Option<String>,
+    s3_region: Option<String>,
+    s3_endpoint: Option<String>,
+    s3_access_key_id: Option<String>,
+    s3_secret_access_key: Option<String>,
+    s3_session_token: Option<String>,
+    #[serde(default)]
+    s3_allow_http: bool,
 }
 
 fn default_host() -> IpAddr {
@@ -178,6 +198,35 @@ impl Config {
         tracing_subscriber::EnvFilter::try_new(&self.log_level)
             .map_err(|error| anyhow::anyhow!("log_level is not a valid filter: {error}"))?;
         Ok(())
+    }
+
+    pub fn open_blob_store(&mut self) -> anyhow::Result<BlobStore> {
+        match self.blob_backend {
+            BlobBackend::Local => {
+                let directory = self
+                    .blob_directory
+                    .as_deref()
+                    .unwrap_or_else(|| Path::new("objects"));
+                BlobStore::local(directory).context("cannot open local blob storage")
+            }
+            BlobBackend::S3 => {
+                let bucket = self
+                    .s3_bucket
+                    .take()
+                    .context("GREMLET_S3_BUCKET is required for the s3 blob backend")?;
+                let region = self.s3_region.take().unwrap_or_else(|| "us-east-1".into());
+                BlobStore::s3(S3Config {
+                    bucket,
+                    region,
+                    endpoint: self.s3_endpoint.take(),
+                    access_key_id: self.s3_access_key_id.take(),
+                    secret_access_key: self.s3_secret_access_key.take(),
+                    session_token: self.s3_session_token.take(),
+                    allow_http: self.s3_allow_http,
+                })
+                .context("cannot configure S3 blob storage")
+            }
+        }
     }
 }
 
@@ -270,6 +319,29 @@ mod tests {
                 load_in(jail, None, None).is_err(),
                 "database_url is required"
             );
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn default_storage_is_local_and_s3_requires_a_bucket() {
+        Jail::expect_with(|jail| {
+            jail.clear_env();
+            jail.set_env("DATABASE_URL", "postgres://db/gremlet");
+            let mut config = load_in(jail, None, None).expect("loads");
+            assert_eq!(config.blob_backend, BlobBackend::Local);
+            assert!(config.blob_directory.is_none());
+            config.blob_directory = Some(jail.directory().join("custom-objects"));
+            assert!(config.open_blob_store().is_ok());
+            assert!(jail.directory().join("custom-objects").is_dir());
+
+            jail.set_env("GREMLET_BLOB_BACKEND", "s3");
+            let mut config = load_in(jail, None, None).expect("loads");
+            let error = config
+                .open_blob_store()
+                .err()
+                .expect("rejects missing bucket");
+            assert!(error.to_string().contains("GREMLET_S3_BUCKET"));
             Ok(())
         });
     }

@@ -35,10 +35,10 @@ The repository's `railway.toml` tells Railway to build the root `Dockerfile`, to
 
    Do not set `PORT`: Railway sets it, and the server listens on it. An unknown `GREMLET_*` variable stops the server with an error that names it, so a typo cannot go unnoticed.
 
-5. **Storage for files.** The platform will keep large objects (session bundles, workspace checkpoints, Drive files) in object storage (ADR-0025). The M0 server writes none yet. When it does, choose one of:
+5. **Storage for files.** Choose persistent storage for objects (ADR-0025):
 
-   - a Railway volume mounted at `/var/lib/gremlet`, the server's working directory, for local-disk storage with a single server; or
-   - an S3-compatible bucket, configured with `GREMLET_*` variables documented with that release, which is required as soon as you run more than one replica.
+   - a Railway volume mounted at `/var/lib/gremlet`, the server's working directory. The single-replica local backend defaults to its `objects` subdirectory; or
+   - an S3-compatible bucket, configured as described in [Object storage](../../deploy/README.md#object-storage). Multiple replicas need shared object storage.
 
 6. **Make it public.** Open the gremlet service, then Settings, then Networking, and generate a Railway domain or add your own. Railway terminates TLS in front of the server. This address is the one people open in a browser and the one workers connect to (`wss://<your-domain>/worker/v1/connect`).
 

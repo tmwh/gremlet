@@ -6,6 +6,7 @@
 use gremlet_db::testing::TestDatabase;
 use std::time::SystemTime;
 
+use gremlet_core::blob::BlobHash;
 use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::{
     Db, NewAgent, NewAuditEvent, NewChangeEvent, NewEnrollmentToken, NewIssue, NewProject,
@@ -113,10 +114,11 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
     .expect("pairing");
 
     let mut tenant = db.begin_tenant(org.id).await.expect("tenant");
+    let worker_id = Uuid::now_v7();
     let confirmed = tenant
         .confirm_worker_pairing(
             &code,
-            Uuid::now_v7(),
+            worker_id,
             &WorkerPlacement {
                 owner_member_id: Some(org.member_id),
                 pool: None,
@@ -127,6 +129,12 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         .await
         .expect("worker");
     assert!(matches!(confirmed, PairingConfirmation::Confirmed(_)));
+    let hash = BlobHash::digest(b"seed");
+    tenant.index_blob(hash, 4, 0).await.expect("blob");
+    tenant
+        .record_blob_upload(hash, worker_id)
+        .await
+        .expect("upload receipt");
     tenant
         .create_enrollment_token(&NewEnrollmentToken {
             id: Uuid::now_v7(),

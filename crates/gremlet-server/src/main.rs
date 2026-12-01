@@ -11,7 +11,7 @@ use std::time::Duration;
 use anyhow::Context;
 use axum::Router;
 use clap::Parser;
-use gremlet_ops::Platform;
+use gremlet_ops::{BlobStore, Platform};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
@@ -37,8 +37,15 @@ struct Args {
 #[tokio::main]
 async fn main() -> ExitCode {
     let args = Args::parse();
-    let config = match Config::load(args.config.as_deref(), args.roles.as_deref()) {
+    let mut config = match Config::load(args.config.as_deref(), args.roles.as_deref()) {
         Ok(config) => config,
+        Err(error) => {
+            eprintln!("gremlet-server: {error:#}");
+            return ExitCode::from(2);
+        }
+    };
+    let objects = match config.open_blob_store() {
+        Ok(objects) => objects,
         Err(error) => {
             eprintln!("gremlet-server: {error:#}");
             return ExitCode::from(2);
@@ -52,7 +59,7 @@ async fn main() -> ExitCode {
             .init(),
         LogFormat::Text => tracing_subscriber::fmt().with_env_filter(filter).init(),
     }
-    match run(config).await {
+    match run(config, objects).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!(error = format!("{error:#}"), "gremlet-server stopped");
@@ -61,8 +68,8 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn run(config: Config) -> anyhow::Result<()> {
-    let platform = Arc::new(connect(&config).await?);
+async fn run(config: Config, objects: BlobStore) -> anyhow::Result<()> {
+    let platform = Arc::new(connect(&config).await?.with_blob_store(objects));
     if config.database_migrate {
         platform.migrate().await?;
         tracing::info!("database migrations applied");
@@ -83,7 +90,12 @@ async fn run(config: Config) -> anyhow::Result<()> {
             Role::Gateway => {
                 let instance_id = platform.instance_id().await?;
                 let config = gremlet_gateway::GatewayConfig::new(instance_id.to_string(), None);
-                let gateway = gremlet_gateway::Gateway::new(config, platform.worker_store());
+                let blobs = platform.blobs().context("blob storage is not configured")?;
+                let gateway = gremlet_gateway::Gateway::with_blobs(
+                    config,
+                    platform.worker_store(),
+                    blobs.clone(),
+                );
                 app = app.merge(gateway.router());
                 // Workers get going_away and are marked offline before the process exits.
                 tokio::spawn(async move {

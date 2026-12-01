@@ -36,7 +36,8 @@ FROM debian:trixie-slim
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --uid 10001 --user-group --home-dir /var/lib/gremlet --create-home gremlet
+    && useradd --system --uid 10001 --user-group --home-dir /var/lib/gremlet --create-home gremlet \
+    && install --directory --owner=10001 --group=10001 --mode=0700 /var/lib/gremlet/objects
 COPY --from=server /src/target/release/gremlet-server /usr/local/bin/gremlet-server
 USER 10001:10001
 WORKDIR /var/lib/gremlet

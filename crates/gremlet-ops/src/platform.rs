@@ -7,6 +7,7 @@ use gremlet_core::principal::Principal;
 use gremlet_core::worker::WorkerStore;
 use gremlet_core::{Error, Result};
 use gremlet_db::{Db, FirstAdministrator, SessionRow, SetupOutcome, UserRow};
+use gremlet_store::BlobStore;
 use serde_json::Value;
 use time::OffsetDateTime;
 use tokio::sync::watch;
@@ -15,6 +16,7 @@ use uuid::Uuid;
 use crate::auth::{
     self, RateLimiter, SessionGrant, SessionInfo, SetupInput, SetupStatus, SignInInput, SignedIn,
 };
+use crate::blobs::BlobService;
 use crate::feed::{self, FeedBatch, FeedStart};
 use crate::operation::Effect;
 use crate::registry::Registry;
@@ -36,6 +38,7 @@ pub enum StartupError {
 /// What every role works with: the database and the operation registry.
 pub struct Platform {
     db: Db,
+    blobs: Option<BlobService>,
     registry: Registry,
     sign_in_failures: RateLimiter,
     changes: watch::Sender<u64>,
@@ -45,10 +48,22 @@ impl Platform {
     pub fn new(db: Db, registry: Registry) -> Self {
         Self {
             db,
+            blobs: None,
             registry,
             sign_in_failures: RateLimiter::default(),
             changes: watch::Sender::new(0),
         }
+    }
+
+    /// Configure content storage for the platform roles.
+    pub fn with_blob_store(mut self, objects: BlobStore) -> Self {
+        self.blobs = Some(BlobService::new(self.db.clone(), objects));
+        self
+    }
+
+    /// The content-addressed store, when configured.
+    pub fn blobs(&self) -> Option<&BlobService> {
+        self.blobs.as_ref()
     }
 
     pub async fn connect(database_url: &str, max_connections: u32) -> Result<Self, StartupError> {

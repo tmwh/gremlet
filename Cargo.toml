@@ -21,6 +21,7 @@ argon2 = "0.6"
 async-trait = "0.1"
 axum = { version = "0.8", features = ["ws"] }
 base64 = "0.22"
+bytes = "1"
 clap = { version = "4", features = ["derive", "env"] }
 ed25519-dalek = "3"
 figment = { version = "0.10.19", features = ["env", "toml"] }
@@ -42,6 +43,7 @@ gremlet-proto = { path = "crates/gremlet-proto" }
 gremlet-store = { path = "crates/gremlet-store" }
 gremlet-worker = { path = "crates/gremlet-worker" }
 http-body-util = "0.1.5"
+object_store = { version = "0.14.2", features = ["aws-base", "reqwest", "ring"] }
 prost = "0.14"
 prost-build = "0.14"
 prost-types = "0.14"

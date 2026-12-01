@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO blob_upload (org_id, hash, worker_id)\n            VALUES ($1, $2, $3)\n            ON CONFLICT (org_id, hash, worker_id) DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9fc29918b0109369733b67fe53aa1b09875615e370c4dac075aed058e8550ed1"
+}

@@ -14,3 +14,5 @@ The suite doesn't need an existing instance, a real harness, an account, an API 
 The stub report is written to `target/e2e/acceptance.md` and to the workflow's job summary. A registry entry without dependencies is eligible to run; only a successful result in the report says the test passed.
 
 Three current smoke checks cover narrower behavior than the stories. US-01.2 still needs a missing-setting error that gives the expected form (WP-33), US-02.1 needs the full empty-instance checklist (WP-41), and US-05.3 needs removal of a worker from the platform (WP-40). The sign-in smoke check also verifies the issue list, without treating that as a pass for any Mac or full issue-list case.
+
+WP-03's [blob transport integration test](../crates/gremlet-gateway/tests/blobs.rs) runs in the repository's Rust CI. It verifies the storage prerequisite for US-14.3, US-16.2, and US-22.4, including worker authentication and tenant isolation, but does not exercise attachments, Drive, or session sync. Those acceptance cases stay pending.

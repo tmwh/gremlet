@@ -18,7 +18,7 @@ use v1::ProtocolVersion;
 /// The protocol version this build speaks.
 pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 0 };
 
-/// The content type of every HTTPS request and response body under /worker/v1.
+/// The content type of the worker protocol's protobuf bodies (bulk blobs are raw bytes).
 pub const CONTENT_TYPE: &str = "application/x-protobuf";
 
 /// HTTPS paths of the worker protocol, relative to the instance's origin.
@@ -37,6 +37,8 @@ pub mod paths {
     pub const INFO: &str = "/worker/v1/info";
     /// GET with a WebSocket upgrade: the worker's connection.
     pub const CONNECT: &str = "/worker/v1/connect";
+    /// The prefix for authenticated bulk transfers by content address.
+    pub const BLOB_PREFIX: &str = "/worker/v1/blobs/";
 }
 
 /// Feature strings exchanged in Hello and Welcome (section 4.3, rule 2).

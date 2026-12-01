@@ -5,6 +5,7 @@
 //! challenge-and-response authentication, and the WebSocket session with
 //! liveness. Everything it persists goes through [`WorkerStore`].
 
+mod blobs;
 mod credentials;
 mod http;
 mod session;
@@ -19,7 +20,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use gremlet_core::id::WorkerId;
-use gremlet_ops as _;
+use gremlet_ops::BlobService;
 
 pub use credentials::{display_code, fingerprint, normalize_code};
 pub use gremlet_core::worker::WorkerStore;
@@ -99,6 +100,7 @@ pub struct Gateway {
 struct Inner {
     config: GatewayConfig,
     store: Arc<dyn WorkerStore>,
+    blobs: Option<BlobService>,
     shutdown: CancellationToken,
     connections: Mutex<HashMap<WorkerId, (Uuid, CancellationToken)>>,
 }
@@ -106,10 +108,28 @@ struct Inner {
 impl Gateway {
     /// A gateway over `store`.
     pub fn new(config: GatewayConfig, store: Arc<dyn WorkerStore>) -> Self {
+        Self::build(config, store, None)
+    }
+
+    /// A gateway with authenticated bulk transfers.
+    pub fn with_blobs(
+        config: GatewayConfig,
+        store: Arc<dyn WorkerStore>,
+        blobs: BlobService,
+    ) -> Self {
+        Self::build(config, store, Some(blobs))
+    }
+
+    fn build(
+        config: GatewayConfig,
+        store: Arc<dyn WorkerStore>,
+        blobs: Option<BlobService>,
+    ) -> Self {
         Self {
             inner: Arc::new(Inner {
                 config,
                 store,
+                blobs,
                 shutdown: CancellationToken::new(),
                 connections: Mutex::new(HashMap::new()),
             }),

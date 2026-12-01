@@ -24,7 +24,7 @@ use gremlet_proto::v1::{
 use gremlet_proto::{CONTENT_TYPE, PROTOCOL_VERSION, auth_message, paths};
 
 use crate::credentials::{self, display_code, fingerprint, sha256};
-use crate::{Gateway, session};
+use crate::{Gateway, blobs, session};
 
 pub(crate) fn router(gateway: Gateway) -> Router {
     Router::new()
@@ -35,6 +35,7 @@ pub(crate) fn router(gateway: Gateway) -> Router {
         .route(paths::CHALLENGE, post(challenge))
         .route(paths::TOKEN, post(token))
         .route(paths::CONNECT, get(connect))
+        .merge(blobs::router())
         .with_state(gateway)
 }
 
@@ -53,7 +54,7 @@ impl<T: Message> IntoResponse for Proto<T> {
 
 /// An error answer: a status and a short plain-text reason.
 #[derive(Debug)]
-pub(crate) struct Failure(StatusCode, &'static str);
+pub(crate) struct Failure(pub(crate) StatusCode, pub(crate) &'static str);
 
 impl IntoResponse for Failure {
     fn into_response(self) -> Response {
@@ -386,7 +387,19 @@ async fn connect(
             "this gateway is shutting down",
         ));
     }
-    let token = bearer(&headers).ok_or(UNAUTHORIZED_TOKEN)?;
+    let (credential, token_expires_at) = authenticated_worker(&gateway, &headers).await?;
+    let max = usize::try_from(gateway.config().max_frame_bytes).unwrap_or(usize::MAX);
+    Ok(upgrade
+        .max_message_size(max)
+        .max_frame_size(max)
+        .on_upgrade(move |socket| session::run(gateway, credential, token_expires_at, socket)))
+}
+
+pub(crate) async fn authenticated_worker(
+    gateway: &Gateway,
+    headers: &HeaderMap,
+) -> Result<(WorkerCredential, SystemTime), Failure> {
+    let token = bearer(headers).ok_or(UNAUTHORIZED_TOKEN)?;
     let Some((worker_id, token_expires_at)) = gateway
         .store()
         .token(sha256(token.as_bytes()), SystemTime::now())
@@ -394,10 +407,6 @@ async fn connect(
     else {
         return Err(UNAUTHORIZED_TOKEN);
     };
-    let credential = live_credential(&gateway, worker_id).await?;
-    let max = usize::try_from(gateway.config().max_frame_bytes).unwrap_or(usize::MAX);
-    Ok(upgrade
-        .max_message_size(max)
-        .max_frame_size(max)
-        .on_upgrade(move |socket| session::run(gateway, credential, token_expires_at, socket)))
+    let credential = live_credential(gateway, worker_id).await?;
+    Ok((credential, token_expires_at))
 }

@@ -658,7 +658,9 @@ The message set, grouped by purpose. Each frame carries a `run_id` and an `attem
 
 **Commands to the worker are at least once and idempotent.** Every platform-to-worker command is a row in `worker_command` with an id; the worker acknowledges by id and ignores an id it has already applied (it keeps the last 10,000 in its state database).
 
-**Blob transfers are content-addressed.** `HEAD /worker/v1/blobs/{sha256}` answers whether the platform already has a chunk; `PUT` uploads one, verified against its hash; a failed upload is simply repeated. Nothing references a chunk until a manifest that lists it is accepted.
+**Blob transfers are content-addressed.** `PUT /worker/v1/blobs/{sha256}` uploads one raw chunk of at most 8 MiB, verified against the lowercase SHA-256 of its plaintext. A retry with the same content is safe. `HEAD` probes a chunk the worker already uploaded or has a manifest grant to read. A worker cannot probe another worker's uploads simply because both are in the same organization. `GET` requires a grant to read the chunk on the worker's current attempt or restore. Without a grant, `HEAD` and `GET` use the same response as for a missing chunk. Nothing references a chunk until its manifest is accepted.
+
+The blob index and upload receipts are scoped by organization, as are backend object keys. An upload receipt helps retry an upload but does not grant a download. WP-03 leaves downloads disabled until the manifest layer (WP-13) wires its authorization check. WP-03 indexes plaintext as key version zero; WP-04 must wire encryption before session sync and other sensitive consumers use the store.
 
 ### 4.6 Liveness, reconnect, and resume
 
@@ -918,7 +920,7 @@ Before a restore, the scheduler checks what the target needs: the same harness a
 
 A session without its workspace is a memory of files that are not there. Uncommitted work is captured by the checkpointer (ADR-0012):
 
-- Next to each workspace, outside it, the worker keeps a **shadow git directory** whose work tree is the workspace root. A checkpoint runs `git add -A` into the shadow repository's own index (honouring the workspace's ignore files plus Gremlet's own excludes), writes a commit, and uploads an incremental `git bundle` from the previous checkpoint. The agent's own git state (index, branch, stash) is never touched.
+- Next to each workspace, outside it, the worker keeps a **shadow git directory** whose work tree is the workspace root. A checkpoint runs `git add -A` into the shadow repository's own index (honouring the workspace's ignore files plus Gremlet's own excludes), writes a commit, and uploads an incremental `git bundle` from the previous checkpoint in chunks (section 4.5). The agent's own git state (index, branch, stash) is never touched.
 - For repository workspaces the shadow repository borrows objects from the worktree's repository through git alternates, so only new content is stored, and the checkpoint records for each worktree its branch, its head, and any commits the remote does not have yet; those commits are included in the bundle.
 - Plain folders (NCW-1) work identically: the shadow repository is simply the only one.
 - **When**: after tool results while the tree is dirty, at most every 30 seconds; at the end of every run; before a move. "Continuously" in WRK-11 is implemented as "within 30 seconds".
@@ -3066,4 +3068,3 @@ Section 20 and section 3.7 otherwise fit as written: the compiler already handle
 | 10 Non-functional | Security, isolation, reliability, performance, scale, footprint, compatibility | 2.4, 4.3, 5.5, 7.3, 11, 15 |
 
 Drive in a workspace (DRV-1): each Drive in scope for a run (organization, project, team, member) is materialized under `<workspace>/drive/<scope>/` when the workspace is prepared, from the current versions on the platform, except the reserved folders `rules/`, `skills/`, and `memory/`, which reach the agent only through the compiled bundle (section 20.3). Files an agent writes there are uploaded as new versions when the run ends and whenever the agent calls `drive_write`; conflicting concurrent edits keep both versions. The mount is a synchronized directory, not a network filesystem, so it works identically in a worktree and in a container.
-
