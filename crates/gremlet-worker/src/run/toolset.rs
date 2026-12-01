@@ -340,7 +340,11 @@ async fn call(inner: &Arc<Inner>, workspace: &Workspace, params: &Value) -> Valu
         );
     };
     if name == super::web_fetch::TOOL && attempt.web_fetch {
-        return inner.config.web_fetch.call(&arguments).await;
+        return inner
+            .config
+            .web_fetch
+            .call(&attempt.key.0, &arguments)
+            .await;
     }
     if !attempt.toolset.iter().any(|tool| tool == name) {
         return text_result(&format!("There is no tool {name} for this team."), true);
