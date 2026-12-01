@@ -16389,6 +16389,10 @@
               "null"
             ]
           },
+          "name": {
+            "description": "The name the member gave it when confirming its pairing, or its host name when it was\ngiven none.",
+            "type": "string"
+          },
           "os": {
             "description": "The operating system: `macos`, `linux`, or `windows`.",
             "type": "string"
@@ -16440,6 +16444,7 @@
         },
         "required": [
           "id",
+          "name",
           "hostname",
           "os",
           "arch",
@@ -16881,6 +16886,13 @@
             "description": "Operator labels, at most 20.",
             "type": [
               "object",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "What to call the worker: 1 to 100 characters after trimming, with no control characters.\nDefaults to the machine's host name.",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -29374,7 +29386,7 @@
     },
     "/v1/worker-pairings/confirm": {
       "post": {
-        "description": "Registers the machine that is showing this pairing code as a worker of the current organization, and returns the worker. Check that the host name and key fingerprint in the result are the machine in front of you: the code lets that machine run the organization's agents. On a personal computer, agents run as its user and are not confined to their workspaces. A code is valid for ten minutes and once.",
+        "description": "Registers the machine that is showing this pairing code as a worker of the current organization, and returns the worker. Check that the host name and key fingerprint in the result are the machine in front of you, and name it, or it goes by its host name: the code lets that machine run the organization's agents. On a personal computer, agents run as its user and are not confined to their workspaces. A code is valid for ten minutes and once.",
         "operationId": "worker_pairing_confirm",
         "parameters": [
           {
@@ -29388,7 +29400,8 @@
                 "code": "K7Q4-MXAB",
                 "labels": {
                   "location": "office"
-                }
+                },
+                "name": "Mira's MacBook"
               },
               "schema": {
                 "$ref": "#/components/schemas/WorkerPairingConfirmInput"

@@ -43,6 +43,9 @@ pub(super) const MEMBERS_ONLY: Exposure = Exposure {
 pub struct Worker {
     /// The worker's identifier.
     pub id: WorkerId,
+    /// The name the member gave it when confirming its pairing, or its host name when it was
+    /// given none.
+    pub name: String,
     /// The machine's host name, as it reported at pairing.
     pub hostname: String,
     /// The operating system: `macos`, `linux`, or `windows`.
@@ -121,6 +124,7 @@ impl Worker {
         };
         Ok(Self {
             id: WorkerId::from_uuid(row.id),
+            name: row.name.unwrap_or_else(|| row.hostname.clone()),
             hostname: row.hostname,
             os: row.os,
             arch: row.arch,
@@ -182,6 +186,9 @@ pub enum WorkerOwner {
 pub struct WorkerPairingConfirmInput {
     /// The code the machine printed, such as `K7Q4-MXAB`. Case and separators do not matter.
     pub code: String,
+    /// What to call the worker: 1 to 100 characters after trimming, with no control characters.
+    /// Defaults to the machine's host name.
+    pub name: Option<String>,
     /// Who the worker belongs to. Defaults to `me`.
     pub owner: Option<WorkerOwner>,
     /// The pool to put the worker in.
@@ -201,14 +208,14 @@ impl Operation for WorkerPairingConfirm {
         summary: "Confirm a worker pairing code",
         description: "Registers the machine that is showing this pairing code as a worker of the current \
             organization, and returns the worker. Check that the host name and key fingerprint in the \
-            result are the machine in front of you: the code lets that machine run the organization's \
+            result are the machine in front of you, and name it, or it goes by its host name: the code lets that machine run the organization's \
             agents. On a personal computer, agents run as its user and are not confined to their \
             workspaces. A code is valid for ten minutes and once.",
         http: HttpBinding::post("/v1/worker-pairings/confirm").created(),
         capability: Capability::Workers,
         effect: Effect::Write,
         exposure: MEMBERS_ONLY,
-        example: r#"{"code": "K7Q4-MXAB", "labels": {"location": "office"}}"#,
+        example: r#"{"code": "K7Q4-MXAB", "name": "Mira's MacBook", "labels": {"location": "office"}}"#,
     };
 
     async fn authorize(cx: &mut Cx, input: &Self::Input) -> Result<Decision> {
@@ -225,6 +232,7 @@ impl Operation for WorkerPairingConfirm {
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
         let code = pairing_code(&input.code)?;
+        let name = worker_name(input.name.as_deref())?;
         let pool = pool(input.pool.as_deref())?;
         let labels = labels(input.labels)?;
         let member_id = cx.principal().member_id();
@@ -239,6 +247,7 @@ impl Operation for WorkerPairingConfirm {
                 WorkerId::new().uuid(),
                 &WorkerPlacement {
                     owner_member_id: owner,
+                    name,
                     pool,
                     labels: &labels,
                     created_by_member_id: Some(member_id.uuid()),
@@ -717,6 +726,19 @@ impl Operation for WorkerPoolList {
 }
 
 /// A pool name from input: trimmed, 1 to 100 characters.
+/// A worker's name from input, trimmed: 1 to 100 characters, with no control characters.
+fn worker_name(name: Option<&str>) -> Result<Option<&str>> {
+    let name = name.map(str::trim);
+    if name.is_some_and(|name| {
+        name.is_empty() || name.chars().count() > 100 || name.chars().any(char::is_control)
+    }) {
+        return Err(Error::invalid_input(
+            "name must be 1 to 100 characters, with no control characters",
+        ));
+    }
+    Ok(name)
+}
+
 pub(super) fn pool(pool: Option<&str>) -> Result<Option<&str>> {
     let pool = pool.map(str::trim);
     if pool.is_some_and(|pool| pool.is_empty() || pool.chars().count() > 100) {

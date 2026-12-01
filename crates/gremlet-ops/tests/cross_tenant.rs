@@ -116,7 +116,7 @@ async fn no_operation_reads_or_changes_another_organization() {
             bravo.principal.clone(),
             Via::Api,
             "worker_pairing.confirm",
-            json!({ "code": "brv2-3456" }),
+            json!({ "code": "brv2-3456", "name": "bravo-worker-name-marker" }),
         )
         .await
         .expect("bravo pairs a worker");
@@ -422,6 +422,7 @@ async fn no_operation_reads_or_changes_another_organization() {
             .expect("fingerprint")
             .to_owned(),
         "bravo-host".to_owned(),
+        "bravo-worker-name-marker".to_owned(),
         bravo_enrollment["token"]
             .as_str()
             .expect("token")

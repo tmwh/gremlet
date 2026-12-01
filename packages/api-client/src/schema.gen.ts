@@ -2683,7 +2683,7 @@ export interface paths {
         put?: never;
         /**
          * Confirm a worker pairing code
-         * @description Registers the machine that is showing this pairing code as a worker of the current organization, and returns the worker. Check that the host name and key fingerprint in the result are the machine in front of you: the code lets that machine run the organization's agents. On a personal computer, agents run as its user and are not confined to their workspaces. A code is valid for ten minutes and once.
+         * @description Registers the machine that is showing this pairing code as a worker of the current organization, and returns the worker. Check that the host name and key fingerprint in the result are the machine in front of you, and name it, or it goes by its host name: the code lets that machine run the organization's agents. On a personal computer, agents run as its user and are not confined to their workspaces. A code is valid for ten minutes and once.
          */
         post: operations["worker_pairing_confirm"];
         delete?: never;
@@ -8990,6 +8990,11 @@ export interface components {
              *     reported none: the scheduler then assumes the default of the worker protocol.
              */
             max_attempts?: number | null;
+            /**
+             * @description The name the member gave it when confirming its pairing, or its host name when it was
+             *     given none.
+             */
+            name: string;
             /** @description The operating system: `macos`, `linux`, or `windows`. */
             os: string;
             /** @description The member a personal worker belongs to. Null for a worker of the whole organization. */
@@ -9203,6 +9208,11 @@ export interface components {
             labels?: {
                 [key: string]: string;
             } | null;
+            /**
+             * @description What to call the worker: 1 to 100 characters after trimming, with no control characters.
+             *     Defaults to the machine's host name.
+             */
+            name?: string | null;
             /** @description Who the worker belongs to. Defaults to `me`. */
             owner?: components["schemas"]["WorkerOwner"] | null;
             /** @description The pool to put the worker in. */
@@ -15382,7 +15392,8 @@ export interface operations {
                  *       "code": "K7Q4-MXAB",
                  *       "labels": {
                  *         "location": "office"
-                 *       }
+                 *       },
+                 *       "name": "Mira's MacBook"
                  *     }
                  */
                 "application/json": components["schemas"]["WorkerPairingConfirmInput"];

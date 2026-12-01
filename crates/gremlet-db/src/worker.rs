@@ -29,6 +29,7 @@ pub struct WorkerRow {
     pub owner_member_id: Option<Uuid>,
     pub pool: Option<String>,
     pub labels: serde_json::Value,
+    pub name: Option<String>,
     pub hostname: String,
     pub os: String,
     pub arch: String,
@@ -59,6 +60,8 @@ pub struct WorkerHarnessRow {
 pub struct WorkerPlacement<'a> {
     /// Set for a personal worker.
     pub owner_member_id: Option<Uuid>,
+    /// The name the member gave it. None: it goes by its host name.
+    pub name: Option<&'a str>,
     pub pool: Option<&'a str>,
     pub labels: &'a serde_json::Value,
     pub created_by_member_id: Option<Uuid>,
@@ -143,15 +146,17 @@ impl Tenant {
         sqlx::query!(
             r#"
             INSERT INTO worker (
-                id, org_id, owner_member_id, pool, labels, hostname, os, arch, created_by_member_id
+                id, org_id, owner_member_id, pool, labels, name, hostname, os, arch,
+                created_by_member_id
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
             "#,
             worker_id,
             org_id,
             placement.owner_member_id,
             placement.pool,
             placement.labels,
+            placement.name,
             pairing.hostname,
             pairing.os,
             pairing.arch,
@@ -182,7 +187,7 @@ impl Tenant {
             WorkerRow,
             r#"
             SELECT
-                w.id, w.owner_member_id, w.pool, w.labels, w.hostname, w.os, w.arch,
+                w.id, w.owner_member_id, w.pool, w.labels, w.name, w.hostname, w.os, w.arch,
                 k.public_key, w.created_by_member_id, w.created_at, k.revoked_at, w.status,
                 w.availability, w.worker_version, w.connected_at, w.last_seen_at, w.disconnected_at,
                 w.features, w.max_attempts
@@ -260,7 +265,7 @@ impl Tenant {
             WorkerRow,
             r#"
             SELECT
-                w.id, w.owner_member_id, w.pool, w.labels, w.hostname, w.os, w.arch,
+                w.id, w.owner_member_id, w.pool, w.labels, w.name, w.hostname, w.os, w.arch,
                 k.public_key, w.created_by_member_id, w.created_at, k.revoked_at, w.status,
                 w.availability, w.worker_version, w.connected_at, w.last_seen_at, w.disconnected_at,
                 w.features, w.max_attempts

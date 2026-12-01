@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT\n                w.id, w.owner_member_id, w.pool, w.labels, w.hostname, w.os, w.arch,\n                k.public_key, w.created_by_member_id, w.created_at, k.revoked_at, w.status,\n                w.availability, w.worker_version, w.connected_at, w.last_seen_at, w.disconnected_at,\n                w.features, w.max_attempts\n            FROM worker w\n            JOIN worker_key k ON k.worker_id = w.id\n            WHERE w.org_id = $1 AND w.id = $2\n            ",
+  "query": "\n            SELECT\n                w.id, w.owner_member_id, w.pool, w.labels, w.name, w.hostname, w.os, w.arch,\n                k.public_key, w.created_by_member_id, w.created_at, k.revoked_at, w.status,\n                w.availability, w.worker_version, w.connected_at, w.last_seen_at, w.disconnected_at,\n                w.features, w.max_attempts\n            FROM worker w\n            JOIN worker_key k ON k.worker_id = w.id\n            WHERE w.org_id = $1\n              AND ($2::uuid IS NULL OR w.id < $2)\n            ORDER BY w.id DESC\n            LIMIT $3\n            ",
   "describe": {
     "columns": [
       {
@@ -49,6 +49,17 @@
       },
       {
         "ordinal": 4,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
         "name": "hostname",
         "type_info": "Text",
         "origin": {
@@ -59,7 +70,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "os",
         "type_info": "Text",
         "origin": {
@@ -70,7 +81,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "arch",
         "type_info": "Text",
         "origin": {
@@ -81,7 +92,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "public_key",
         "type_info": "Bytea",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "created_by_member_id",
         "type_info": "Uuid",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -114,7 +125,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "revoked_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -125,7 +136,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "status",
         "type_info": "Text",
         "origin": {
@@ -136,7 +147,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "availability",
         "type_info": "Text",
         "origin": {
@@ -147,7 +158,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "worker_version",
         "type_info": "Text",
         "origin": {
@@ -158,7 +169,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "connected_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -169,7 +180,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "last_seen_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -180,7 +191,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "disconnected_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -191,7 +202,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "features",
         "type_info": "TextArray",
         "origin": {
@@ -202,7 +213,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "max_attempts",
         "type_info": "Int4",
         "origin": {
@@ -216,7 +227,8 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Uuid"
+        "Uuid",
+        "Int8"
       ]
     },
     "nullable": [
@@ -224,6 +236,7 @@
       true,
       true,
       false,
+      true,
       false,
       false,
       false,
@@ -241,5 +254,5 @@
       true
     ]
   },
-  "hash": "c231e9d173e2a4dee5c110ef91b5a46a34480e3d3be71c9e433d957333e79fa9"
+  "hash": "368c8aa250efeb2b4048e32c017f90c27addd8b8358c618fae344a9a832ec33e"
 }

@@ -48765,6 +48765,10 @@
                     "null"
                   ]
                 },
+                "name": {
+                  "description": "The name the member gave it when confirming its pairing, or its host name when it was\ngiven none.",
+                  "type": "string"
+                },
                 "os": {
                   "description": "The operating system: `macos`, `linux`, or `windows`.",
                   "type": "string"
@@ -48854,6 +48858,7 @@
               },
               "required": [
                 "id",
+                "name",
                 "hostname",
                 "os",
                 "arch",

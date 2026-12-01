@@ -150,6 +150,7 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
             worker_id,
             &WorkerPlacement {
                 owner_member_id: Some(org.member_id),
+                name: None,
                 pool: None,
                 labels: &serde_json::json!({}),
                 created_by_member_id: Some(org.member_id),
