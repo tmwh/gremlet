@@ -17,7 +17,15 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,14 +34,20 @@ const bin = (name) => resolve(root, process.env.CARGO_TARGET_DIR || "target", "d
 const env = process.env;
 const need = (name) => env[name] || fail(name + " is required");
 const HARNESSES = {
-  claude: { team: "claude_code", provider: "anthropic", key: "ANTHROPIC_API_KEY", program: "claude" },
+  claude: {
+    team: "claude_code",
+    provider: "anthropic",
+    key: "ANTHROPIC_API_KEY",
+    program: "claude",
+  },
   codex: { team: "codex", provider: "openai", key: "OPENAI_API_KEY", program: "codex" },
   omp: { team: "oh_my_pi", provider: "openai", key: "OPENAI_API_KEY", program: "omp" },
 };
 const WAIT_MS = Number(env.GREMLET_REAL_WAIT_MS || 600_000);
 const routes = new Map(
-  Object.entries(JSON.parse(readFileSync(join(root, "api/openapi.json"), "utf8")).paths).flatMap(([path, methods]) =>
-    Object.entries(methods).map(([method, operation]) => [operation.operationId, [method, path]]),
+  Object.entries(JSON.parse(readFileSync(join(root, "api/openapi.json"), "utf8")).paths).flatMap(
+    ([path, methods]) =>
+      Object.entries(methods).map(([method, operation]) => [operation.operationId, [method, path]]),
   ),
 );
 
@@ -48,7 +62,8 @@ function step(message) {
 
 const dir = resolve(need("GREMLET_REAL_DIR"));
 const harnessName = need("GREMLET_REAL_HARNESS");
-const harness = HARNESSES[harnessName] || fail("GREMLET_REAL_HARNESS must be claude, codex, or omp");
+const harness =
+  HARNESSES[harnessName] || fail("GREMLET_REAL_HARNESS must be claude, codex, or omp");
 const statePath = join(dir, "instance.json");
 const workerDir = join(dir, "worker");
 const load = () => (existsSync(statePath) ? JSON.parse(readFileSync(statePath, "utf8")) : {});
@@ -64,7 +79,15 @@ function workerEnv() {
     HOME: need("HOME"),
     USER: need("USER"),
     LOGNAME: env.LOGNAME || need("USER"),
-    PATH: [harnessDir, "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(":"),
+    PATH: [
+      harnessDir,
+      "/opt/homebrew/bin",
+      "/usr/local/bin",
+      "/usr/bin",
+      "/bin",
+      "/usr/sbin",
+      "/sbin",
+    ].join(":"),
     LANG: "en_US.UTF-8",
   };
 }
@@ -125,14 +148,22 @@ async function server(state) {
     "server.log",
   );
   const origin = "http://127.0.0.1:" + state.port;
-  await until("the platform to answer", async () => {
-    if (daemon.status !== undefined) fail("the platform exited: " + daemon.out.slice(-2000));
-    if (!daemon.out.includes('"address":"127.0.0.1:' + state.port + '"')) return false;
-    return fetch(origin + "/healthz").then((r) => r.ok, () => false);
-  }, 30_000);
+  await until(
+    "the platform to answer",
+    async () => {
+      if (daemon.status !== undefined) fail("the platform exited: " + daemon.out.slice(-2000));
+      if (!daemon.out.includes('"address":"127.0.0.1:' + state.port + '"')) return false;
+      return fetch(origin + "/healthz").then(
+        (r) => r.ok,
+        () => false,
+      );
+    },
+    30_000,
+  );
   const setupCode = () => daemon.out.match(/"setup_code":"([^"]+)"/)?.[1];
   const call = async (name, input) => {
-    const [method, template] = routes.get(name.replaceAll(".", "_")) || fail("no route for " + name);
+    const [method, template] =
+      routes.get(name.replaceAll(".", "_")) || fail("no route for " + name);
     const rest = { ...input };
     let path = template.replace(/\{(\w+)\}/g, (_, key) => {
       const value = rest[key];
@@ -160,7 +191,11 @@ async function server(state) {
 }
 
 function git(cwd, ...args) {
-  return execFileSync("git", args, { cwd, encoding: "utf8", env: { ...env, GIT_CONFIG_NOSYSTEM: "1" } }).trim();
+  return execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    env: { ...env, GIT_CONFIG_NOSYSTEM: "1" },
+  }).trim();
 }
 
 async function prepare() {
@@ -201,7 +236,17 @@ async function prepare() {
       git(dir, "init", "-q", "-b", "main", seed);
       writeFileSync(join(seed, "README.md"), "Scratch repository for a real run.\n");
       git(seed, "add", "README.md");
-      git(seed, "-c", "user.name=Real Run", "-c", "user.email=real-run@example.test", "commit", "-q", "-m", "Start");
+      git(
+        seed,
+        "-c",
+        "user.name=Real Run",
+        "-c",
+        "user.email=real-run@example.test",
+        "commit",
+        "-q",
+        "-m",
+        "Start",
+      );
       git(seed, "push", "-q", origin, "main");
       const project = await platform.call("project.create", {
         name: "Scratch",
@@ -232,7 +277,22 @@ async function prepare() {
       const tokenFile = join(dir, "enrollment-token");
       writeFileSync(tokenFile, issued.token, { mode: 0o600 });
       try {
-        execFileSync(bin("gremlet"), ["worker", "--state-dir", workerDir, "enroll", "--key-store", "file", "--server", platform.origin, "--token-file", tokenFile], { env: workerEnv(), stdio: "inherit" });
+        execFileSync(
+          bin("gremlet"),
+          [
+            "worker",
+            "--state-dir",
+            workerDir,
+            "enroll",
+            "--key-store",
+            "file",
+            "--server",
+            platform.origin,
+            "--token-file",
+            tokenFile,
+          ],
+          { env: workerEnv(), stdio: "inherit" },
+        );
       } finally {
         rmSync(tokenFile, { force: true });
       }
@@ -244,7 +304,11 @@ async function prepare() {
       const workers = await platform.call("worker.list", {});
       const workerId = workers.items[0]?.id || fail("the enrolled worker is not listed");
       const provider = harness.team === "oh_my_pi" ? { provider: harness.provider } : {};
-      const notice = await platform.call("worker_login.notice", { worker_id: workerId, harness: harness.team, ...provider });
+      const notice = await platform.call("worker_login.notice", {
+        worker_id: workerId,
+        harness: harness.team,
+        ...provider,
+      });
       await platform.call("worker_login.acknowledge", {
         worker_id: workerId,
         harness: harness.team,
@@ -265,17 +329,26 @@ async function run() {
   const state = load();
   if (!state.worker) fail("run prepare first");
   const platform = await server(state);
-  const worker = start(bin("gremlet"), ["worker", "--state-dir", workerDir, "run"], workerEnv(), "worker.log");
+  const worker = start(
+    bin("gremlet"),
+    ["worker", "--state-dir", workerDir, "run"],
+    workerEnv(),
+    "worker.log",
+  );
   const started = Date.now();
   try {
     const teamId = state.teams[harnessName];
-    await until("the worker to be online with its " + harness.team + " login signed in", async () => {
-      if (worker.status !== undefined) fail("the worker exited: " + worker.out.slice(-2000));
-      const workers = await platform.call("worker.list", {});
-      if (!workers.items.some((w) => w.status === "online")) return false;
-      const logins = await platform.call("worker_login.list", {});
-      return logins.items.some((l) => l.harness === harness.team && l.state === "signed_in");
-    }, 120_000);
+    await until(
+      "the worker to be online with its " + harness.team + " login signed in",
+      async () => {
+        if (worker.status !== undefined) fail("the worker exited: " + worker.out.slice(-2000));
+        const workers = await platform.call("worker.list", {});
+        if (!workers.items.some((w) => w.status === "online")) return false;
+        const logins = await platform.call("worker_login.list", {});
+        return logins.items.some((l) => l.harness === harness.team && l.state === "signed_in");
+      },
+      120_000,
+    );
     step("the worker is online");
 
     const issue = await platform.call("issue.create", {
@@ -299,7 +372,9 @@ async function run() {
     };
     const runs = async () => (await platform.call("run.list", { issue: issue.id })).items;
 
-    await until("a tool call in the transcript", async () => (await transcript()).some((e) => e.kind === "tool.call"));
+    await until("a tool call in the transcript", async () =>
+      (await transcript()).some((e) => e.kind === "tool.call"),
+    );
     const steer = await platform.call("comment.add", {
       issue: issue.id,
       body: "Also put the word steered on a second line of hello.txt before you commit.",
@@ -311,7 +386,11 @@ async function run() {
       const [latest] = await runs();
       return latest?.state === "ended" && latest;
     });
-    step("the first run ended: " + first.outcome + (first.outcome_detail ? " (" + first.outcome_detail + ")" : ""));
+    step(
+      "the first run ended: " +
+        first.outcome +
+        (first.outcome_detail ? " (" + first.outcome_detail + ")" : ""),
+    );
     const comments = (await platform.call("comment.list", { issue: issue.id })).items;
     const steered = comments.find((c) => c.id === steer.comment.id);
     step("the steer is " + steered?.delivery_state);
@@ -335,7 +414,11 @@ async function run() {
       const all = await runs();
       return all.length >= 2 && all[0].state === "ended" && all[0];
     });
-    step("the second run ended: " + second.outcome + (second.outcome_detail ? " (" + second.outcome_detail + ")" : ""));
+    step(
+      "the second run ended: " +
+        second.outcome +
+        (second.outcome_detail ? " (" + second.outcome_detail + ")" : ""),
+    );
     if (worktree) step("  " + git(worktree, "log", "--oneline", "-3").replaceAll("\n", " | "));
 
     let uncovered;
@@ -351,15 +434,25 @@ async function run() {
         return all.length >= count && all[0].state === "ended" && all[0];
       };
       const asked = await until("the run with the uncovered tool to end", ended(3));
-      step("the run with the uncovered tool ended: " + asked.outcome + (asked.outcome_detail ? " (" + asked.outcome_detail + ")" : ""));
-      const pending = (await platform.call("approval.list", { issue: issue.id, state: "pending" })).items;
+      step(
+        "the run with the uncovered tool ended: " +
+          asked.outcome +
+          (asked.outcome_detail ? " (" + asked.outcome_detail + ")" : ""),
+      );
+      const pending = (await platform.call("approval.list", { issue: issue.id, state: "pending" }))
+        .items;
       step("pending approvals: " + JSON.stringify(pending).slice(0, 400));
       uncovered = { outcome: asked.outcome, pending: pending.length };
       if (pending[0]) {
         await platform.call("approval.decide", { id: pending[0].id, decision: "approve" });
         const after = await until("the run after the approval to end", ended(4));
         const approval = await platform.call("approval.get", { id: pending[0].id });
-        step("the run after the approval ended: " + after.outcome + "; the approval is " + approval.state);
+        step(
+          "the run after the approval ended: " +
+            after.outcome +
+            "; the approval is " +
+            approval.state,
+        );
         uncovered.after = after.outcome;
         uncovered.approval = approval.state;
       }
@@ -417,9 +510,11 @@ function findWorktree(start, file) {
     } catch {
       continue;
     }
-    if (entries.some((e) => e.name === file) && entries.some((e) => e.name === ".git")) return current;
+    if (entries.some((e) => e.name === file) && entries.some((e) => e.name === ".git"))
+      return current;
     for (const entry of entries) {
-      if (entry.isDirectory() && entry.name !== ".git" && entry.name !== "node_modules") stack.push(join(current, entry.name));
+      if (entry.isDirectory() && entry.name !== ".git" && entry.name !== "node_modules")
+        stack.push(join(current, entry.name));
     }
   }
   return undefined;
