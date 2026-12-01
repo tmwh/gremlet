@@ -828,6 +828,7 @@ async fn us_21_1_the_open_cards_follow_the_issue_to_its_new_responsible_member()
     .await;
     assert_eq!(w.count(&owner).await.1, 0);
     assert_eq!(w.count(&colleague).await.1, 0);
+    w.test.drop().await;
 }
 
 /// A deliverable a team submits asks the responsible member for a review until someone reviews
