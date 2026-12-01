@@ -455,6 +455,7 @@ impl TestPlatform {
                     due_date: None,
                     responsible_member_id: member_id.uuid(),
                     created_by_member_id: Some(member_id.uuid()),
+                    created_by_agent_id: None,
                 })
                 .await
                 .expect("an issue is stored");
@@ -509,7 +510,8 @@ impl TestPlatform {
                 filename: "retry.txt",
                 media_type: "text/plain",
                 size: i64::try_from(content.len()).expect("a small size"),
-                uploaded_by_member_id: member_id.uuid(),
+                uploaded_by_member_id: Some(member_id.uuid()),
+                uploaded_by_agent_id: None,
             })
             .await
             .expect("an attachment is stored");

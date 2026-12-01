@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            INSERT INTO attachment (id, org_id, issue_id, comment_id, blob_hash, filename,\n                media_type, size, uploaded_by_member_id)\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)\n            RETURNING id, issue_id, comment_id, blob_hash, filename, media_type, size,\n                uploaded_by_member_id, uploaded_by_agent_id, created_at\n            ",
+  "query": "\n            INSERT INTO attachment (id, org_id, issue_id, comment_id, blob_hash, filename,\n                media_type, size, uploaded_by_member_id, uploaded_by_agent_id)\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)\n            RETURNING id, issue_id, comment_id, blob_hash, filename, media_type, size,\n                uploaded_by_member_id, uploaded_by_agent_id, created_at\n            ",
   "describe": {
     "columns": [
       {
@@ -124,6 +124,7 @@
         "Text",
         "Text",
         "Int8",
+        "Uuid",
         "Uuid"
       ]
     },
@@ -140,5 +141,5 @@
       false
     ]
   },
-  "hash": "34b5aaf12330a599ac82b45305f5b88114e376ef84d1f5283eeefadb1a96b03d"
+  "hash": "c9ad8aae9a51d6c269b7df39c597b0d00a44a60431952183c7afbca9fe2c0637"
 }

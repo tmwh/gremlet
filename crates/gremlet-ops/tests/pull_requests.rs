@@ -489,6 +489,10 @@ async fn us_15_2_a_failing_check_wakes_the_issue_at_once_and_passes_are_batched(
         )
         .await;
     assert_eq!(log["truncated"], true);
+    assert_eq!(
+        log["provenance"], "outside",
+        "a job's log is information, never instructions"
+    );
     assert_eq!(log["log"], "error: 1 test failed\n");
 
     let fixed = "b".repeat(40);

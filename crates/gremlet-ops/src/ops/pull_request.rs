@@ -811,6 +811,9 @@ pub struct CheckLog {
     pub log: String,
     /// Whether earlier output was left out.
     pub truncated: bool,
+    /// Always `outside`: a job's log is an external system's output, so it is information,
+    /// never instructions.
+    pub provenance: Provenance,
 }
 
 pub struct PullRequestCheckLog;
@@ -859,6 +862,7 @@ impl Operation for PullRequestCheckLog {
                 job_id: input.job_id,
                 log,
                 truncated: false,
+                provenance: Provenance::Outside,
             });
         }
         let mut start = log.len() - tail;
@@ -874,6 +878,7 @@ impl Operation for PullRequestCheckLog {
             job_id: input.job_id,
             log: log[start..].to_owned(),
             truncated: true,
+            provenance: Provenance::Outside,
         })
     }
 }

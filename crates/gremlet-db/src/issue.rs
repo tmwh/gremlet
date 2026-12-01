@@ -34,6 +34,7 @@ pub struct IssueRow {
     pub labels: Vec<String>,
     pub responsible_member_id: Uuid,
     pub created_by_member_id: Option<Uuid>,
+    pub created_by_agent_id: Option<Uuid>,
     pub unread_comments: i64,
     pub unread_mentions: i64,
     pub created_at: OffsetDateTime,
@@ -57,6 +58,7 @@ pub struct NewIssue<'a> {
     pub due_date: Option<Date>,
     pub responsible_member_id: Uuid,
     pub created_by_member_id: Option<Uuid>,
+    pub created_by_agent_id: Option<Uuid>,
 }
 
 /// Fields of an issue to change. A `None` leaves a field as it is; `Some(None)` clears one
@@ -144,10 +146,10 @@ impl Tenant {
             INSERT INTO issue (
                 id, org_id, project_id, number, title, description, status, priority,
                 assignee_team_id, assignee_member_id, parent_issue_id, due_date,
-                responsible_member_id, created_by_member_id, closed_at
+                responsible_member_id, created_by_member_id, created_by_agent_id, closed_at
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-                    CASE WHEN $15 THEN now() END)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
+                    CASE WHEN $16 THEN now() END)
             "#,
             new.id,
             org_id,
@@ -163,6 +165,7 @@ impl Tenant {
             new.due_date,
             new.responsible_member_id,
             new.created_by_member_id,
+            new.created_by_agent_id,
             new.closed,
         )
         .execute(self.conn())
@@ -228,7 +231,7 @@ impl Tenant {
                     SELECT l.name FROM issue_label il JOIN label l ON l.id = il.label_id
                     WHERE il.issue_id = i.id ORDER BY lower(l.name)
                 ) AS "labels!",
-                i.responsible_member_id, i.created_by_member_id,
+                i.responsible_member_id, i.created_by_member_id, i.created_by_agent_id,
                 (
                     SELECT count(*) FROM comment c
                     WHERE c.issue_id = i.id AND c.delivery_state <> 'canceled'
@@ -275,7 +278,7 @@ impl Tenant {
                     SELECT l.name FROM issue_label il JOIN label l ON l.id = il.label_id
                     WHERE il.issue_id = i.id ORDER BY lower(l.name)
                 ) AS "labels!",
-                i.responsible_member_id, i.created_by_member_id,
+                i.responsible_member_id, i.created_by_member_id, i.created_by_agent_id,
                 (
                     SELECT count(*) FROM comment c
                     WHERE c.issue_id = i.id AND c.delivery_state <> 'canceled'

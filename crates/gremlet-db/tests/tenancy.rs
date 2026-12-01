@@ -353,6 +353,7 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         due_date: None,
         responsible_member_id: org.member_id,
         created_by_member_id: Some(org.member_id),
+        created_by_agent_id: None,
     };
     let issue = tenant
         .insert_issue(&new_issue(Uuid::now_v7(), "Seed"))
@@ -410,7 +411,8 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
             filename: "seed.txt",
             media_type: "text/plain",
             size: 4,
-            uploaded_by_member_id: org.member_id,
+            uploaded_by_member_id: Some(org.member_id),
+            uploaded_by_agent_id: None,
         })
         .await
         .expect("attachment");
