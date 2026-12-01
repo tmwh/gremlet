@@ -7,9 +7,9 @@ var DATA = {
   // A person can re-roll a gremlin; these are the looks this company settled on.
   hues: { Sprocket: "amber", Brass: "rust", Tock: "teal", Pip: "rose", Rivet: "lime", Gasket: "moss", Fizz: "violet", Snag: "sky", Cog: "indigo", Nib: "teal", Mote: "amber", Gremlet: "lime", Quill: "rose", Blot: "sky", Tack: "moss" },
   people: {
-    mira: { name: "Mira Kovač", initials: "MK", role: "Owner" },
+    mira: { name: "Mira Kovač", initials: "MK", role: "Owner", they: "she" },
     tomas: { name: "Tomás Herrera", initials: "TH", role: "Admin" },
-    wen: { name: "Wen Liu", initials: "WL", role: "Member" },
+    wen: { name: "Wen Liu", initials: "WL", role: "Member", they: "she" },
   },
   teams: {
     mgmt: {
@@ -127,6 +127,16 @@ var DATA = {
       facts: [["Error", "Codex CLI exited with code 1 after 14s"], ["Tried", "2 of 2 attempts"]] },
     { id: "n7", kind: "hire", risk: "external", team: "mgmt", verb: "asks to hire past the limit", title: "Hire “Web team 2” into Gremlet as a 4th development team", issue: "GRM-120", ago: "3h",
       facts: [["Why", "GRM-138 and GRM-139 wait on Web team; Core team and Core team 2 are busy"], ["Limit", "Management has 3 of 3 development teams. You set the range."], ["Team", "Development template: lead, engineering manager, developer, QA"], ["Runs on", "Claude Code on atlas, in containers · 4 of 8 slots free"], ["Pays", "Mira: she is responsible for GRM-120, where this work comes from. Runs use atlas's Claude Max"], ["Budget", "10 h a week, inside Gremlet's 55 h (31.9 used)"], ["Afterwards", "Dismissed after a day with no open issue. The range stays 3."]], confirm: "Hire as a 4th team" },
+    // Asks as the platform has them: a manual step with its command, a secret, a harness prompt the worker's rules did not
+    // cover (an approval that reads as what the agent tried), and an ask only another member can answer.
+    { id: "a1", kind: "step", team: "mgmt", verb: "asks for a step by hand", title: "Pair atlas-2 from the machine itself", issue: "GRM-120", ago: "26m",
+      prompt: "atlas-2 has the worker installed and is not paired. Only someone at that machine can run this and read the code it prints.", command: "gremlet worker pair" },
+    { id: "a2", kind: "secret", team: "launch", verb: "asks for a secret", title: "A token to publish the post to the blog", issue: "LCH-12", ago: "52m", secret: "BLOG_API_TOKEN",
+      prompt: "The blog takes posts through its API. A token that may create drafts is enough." },
+    { id: "a3", kind: "approval", team: "core2", verb: "needs an approval", title: "Wick tried to fetch a page from docs.rs", issue: "GRM-144", ago: "4m",
+      facts: [["Tool", "WebFetch"], ["Address", "https://docs.rs/portable-pty/latest/portable_pty/"], ["Why it waits", "atlas's rules for Claude Code do not cover this tool, so a person decides."], ["If you approve", "Wick may make this exact call once, the next time it tries. Any other call asks again."], ["Expires", "On 8 Dec, in 7 days. After that the call never runs."]] },
+    { id: "a4", kind: "step", team: "web", verb: "asks for a step by hand", title: "Look at the budget bar on a real phone", issue: "GRM-141", ago: "1h", who: "tomas",
+      prompt: "The bar wraps at 320 px in the emulator. Someone should look at it on a phone before gremlet#30 merges." },
   ],
   updates: [
     { id: "u0", team: "mgmt", text: "hired Core team 2 for GRM-144", sub: "On demand, from the Development template · 3 of 3 development teams under Management", ago: "12m" },

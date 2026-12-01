@@ -81,28 +81,63 @@ function issueStream() {
   return h;
 }
 
+// ---- the ask card (ux.md 4.3) ----
+// Only the issue's responsible member answers an ask. For everyone else the card is disabled with the reason, and a
+// person who may update the issue can take it over.
+function waitsOn(n) { return n.who && !state.took[n.id] ? n.who : null; }
+function mayUpdateIssue() { return state.q.as !== "member"; }
+// A question shows every option the ask carries; the platform allows ten. ?ask=ten gives Management's question that many.
+DATA.tenOptions = [["Servers", "atlas · containers · 4 of 8 slots free"], ["Laptops", "tomas-mbp · worktree · only while it is awake"], ["Servers, then laptops", "A laptop is used only when atlas is full"], ["Laptops, then servers", "atlas is used only when no laptop is awake"], ["atlas only", "A hire waits when atlas is full"], ["tomas-mbp only", "Only Tomás's runs can be placed there"], ["mira-mbp only", "Only your runs can be placed there"], ["The pool of the team that asked", "A hire runs where the team it helps runs"], ["A new pool", "I create it and ask you which workers join"], ["Ask me each time", "Every on-demand hire waits for your answer"]];
+function askOptions(n) { return n.id === "n2" && state.q.ask === "ten" ? DATA.tenOptions : n.options; }
+function askErr(id, text) { return state.askErr === id ? '<div class="err" role="alert">' + icon("alert", "sm") + text + "</div>" : ""; }
+// The controls of a question, a manual step and a secret: the same in a conversation and in the inbox.
+function askControls(n) {
+  var off = waitsOn(n) ? " disabled" : "", t = team(n.team), h = n.prompt ? '<p class="ask-p">' + esc(n.prompt) + "</p>" : "";
+  if (n.kind === "question") {
+    h += '<div class="col" style="gap:6px">' + askOptions(n).map(function (o, i) {
+      return '<button class="opt"' + off + act("answer", n.id + "|" + o[0]) + ">" + (i < 9 ? kbd(i + 1) : '<span class="kbd" style="visibility:hidden">0</span>') + "<span>" + esc(o[0]) + "<small>" + esc(o[1]) + "</small></span></button>";
+    }).join("") + "</div>" +
+      '<div class="ask-free"><input class="input" aria-label="Your own answer to ' + esc(t.name) + '" placeholder="Or answer in your own words"' + off + '><button class="btn btn-outline"' + off + act("answer-free", n.id) + ">Send</button></div>" + askErr(n.id, "Write an answer, or choose one above.");
+  } else if (n.kind === "step") {
+    h += (n.command ? '<div class="cmd"><code>' + esc(n.command) + '</code><button class="btn btn-ghost btn-sm"' + act("toast", "Command copied") + ">" + icon("copy", "sm") + "Copy</button></div>" : "") +
+      '<div class="ask-free"><input class="input" aria-label="Note for ' + esc(t.name) + ', optional" placeholder="What you did (optional)"' + off + '><button class="btn btn-primary"' + off + act("answer", n.id + "|Done") + ">Done</button></div>";
+  } else if (n.kind === "secret") {
+    h += '<div class="ask-free"><input class="input mono" type="password" autocomplete="off" aria-label="Value of ' + esc(n.secret) + '" placeholder="Value of ' + esc(n.secret) + '"' + off + '><button class="btn btn-primary"' + off + act("answer-secret", n.id) + ">Save</button></div>" + askErr(n.id, "Enter the value first.") +
+      '<p class="help" style="margin:0">Stored as <span class="mono">' + esc(n.secret) + "</span>, a secret of " + n.issue + ", and given to " + esc(t.name) + "'s runs on this issue. The value is never shown again. Anything a program prints enters the transcript, so use a token that is scoped to this work and can be revoked.</p>";
+  }
+  return h;
+}
+// Why this person cannot answer, and the one thing they may do about it.
+function askOff(n) {
+  var w = waitsOn(n); if (!w) return "";
+  var first = esc(person(w).name.split(" ")[0]), ask = n.kind !== "failed";
+  return '<div class="ask-off"><span class="mayans">' + personAv(w, 18) + "<span>" + (ask ? "Only " + first + " can answer: " + (person(w).they || "he") + " is responsible for this issue." : "Waiting on " + first + ", who is responsible for this issue.") + "</span></span>" +
+    (mayUpdateIssue() ? '<button class="btn btn-outline"' + act("take-over", n.id) + '>Take over this issue</button><span class="d">You become responsible for ' + n.issue + ": " + (ask ? "its asks are yours to answer" : "its failed run is yours to retry") + ", and its usage is counted against you.</span>" :
+      !ask ? "" : '<span class="d demo-note">For the demo: this is what a member who may not update the issue sees. Someone who may gets “Take over this issue” here.</span>') + "</div>";
+}
 function AskCard(n) {
   var t = team(n.team);
   var done = state.answered[n.id];
   if (done) return '<div class="ask answered"><div class="ask-h">' + icon("check", "sm") + esc(done) + "</div></div>";
+  var off = waitsOn(n), dis = off ? " disabled" : "";
   var body = "<h3>" + esc(n.title) + "</h3>";
   if (n.facts) body += '<dl class="facts">' + n.facts.map(function (f) { return "<dt>" + esc(f[0]) + "</dt><dd>" + esc(f[1]) + "</dd>"; }).join("") + "</dl>";
   var foot = "";
-  if (n.kind === "question") {
-    body += '<div class="col" style="gap:6px">' + n.options.map(function (o, i) {
-      return '<button class="opt"' + act("answer", n.id + "|" + o[0]) + ">" + kbd(i + 1) + "<span>" + esc(o[0]) + "<small>" + esc(o[1]) + "</small></span></button>";
-    }).join("") + "</div>";
+  if (n.kind === "question" || n.kind === "step" || n.kind === "secret") {
+    body += askControls(n);
   } else if (n.kind === "review") {
-    foot = '<a class="btn btn-outline" href="' + href("issue/" + n.issue) + '">Open draft</a><span class="grow"></span><button class="btn btn-outline"' + act("answer", n.id + "|Changes requested") + '>Request changes</button><button class="btn btn-primary"' + act("answer", n.id + "|Approved") + ">Approve</button>";
+    foot = '<a class="btn btn-outline" href="' + href("issue/" + n.issue) + '">Open draft</a><span class="grow"></span><button class="btn btn-outline"' + dis + act("answer", n.id + "|Changes requested") + '>Request changes</button><button class="btn btn-primary"' + dis + act("answer", n.id + "|Approved") + ">Approve</button>";
   } else if (n.kind === "signin") {
     foot = '<span class="grow"></span>' + SigninActs();
+  } else if (n.kind === "failed") {
+    foot = off ? "" : '<span class="grow"></span><a class="btn btn-outline" href="' + href("issue/" + n.issue) + '">Open issue</a><button class="btn btn-primary"' + act("answer", n.id + "|Retried") + ">Retry</button>";
   } else if (state.confirming === n.id) {
     foot = '<span class="muted grow" style="font-size:12.5px">This cannot be undone.</span><button class="btn btn-ghost"' + act("confirm-cancel") + '>Cancel</button><button class="btn btn-solid"' + act("answer", n.id + "|Approved") + ">" + esc(n.confirm) + "</button>";
   } else {
-    foot = '<span class="grow"></span><button class="btn btn-outline"' + act("answer", n.id + "|Denied") + '>Deny</button><button class="btn btn-primary"' + act(n.risk ? "confirm" : "answer", n.risk ? n.id : n.id + "|Approved") + ">Approve</button>";
+    foot = '<span class="grow"></span><button class="btn btn-outline"' + dis + act("answer", n.id + "|Denied") + '>Deny</button><button class="btn btn-primary"' + dis + act(n.risk ? "confirm" : "answer", n.risk ? n.id : n.id + "|Approved") + ">Approve</button>";
   }
-  var label = { approval: "Approval", question: "Question", review: "Review", hire: "Approval", signin: "Sign-in", failed: "Failed run" }[n.kind];
-  return '<div class="ask" id="ask-' + n.id + '"><div class="ask-h">' + icon("st-needs", "sm") + label + '<span class="muted" style="font-weight:400">' + esc(t.name) + " " + esc(n.verb) + '</span></div><div class="ask-b">' + body + (foot ? '<div class="ask-f">' + foot + "</div>" : "") + "</div></div>";
+  var label = { approval: "Approval", question: "Question", step: "Manual step", secret: "Secret", review: "Review", hire: "Approval", signin: "Sign-in", failed: "Failed run" }[n.kind];
+  return '<div class="ask' + (off ? " off" : "") + '" id="ask-' + n.id + '"><div class="ask-h">' + icon("st-needs", "sm") + label + '<span class="muted" style="font-weight:400">' + esc(t.name) + " " + esc(n.verb) + '</span></div><div class="ask-b">' + body + (foot ? '<div class="ask-f">' + foot + "</div>" : "") + askOff(n) + "</div></div>";
 }
 
 var RUNSTATE = {
@@ -207,10 +242,29 @@ Actions.confirm = function (id) { state.confirming = id; };
 Actions["confirm-cancel"] = function () { state.confirming = null; };
 Actions.answer = function (arg) {
   var p = arg.split("|"); var n = DATA.inbox.filter(function (x) { return x.id === p[0]; })[0];
-  var text = (n.kind === "question" ? "You chose “" + p[1] + "”" : "You " + p[1].toLowerCase().replace("approved", "approved this").replace("denied", "denied this")) + " · just now";
-  state.answered[p[0]] = text; state.confirming = null;
+  var text = (n.kind === "question" ? "You chose “" + p[1] + "”" : p[1] === "Done" ? "You marked this done" : p[1] === "Retried" ? "You started the run again" : "You " + p[1].toLowerCase().replace("approved", "approved this").replace("denied", "denied this")) + " · just now";
+  state.answered[p[0]] = text; state.confirming = null; state.askErr = null;
   var undoable = !n.risk || p[1] === "Denied";
-  toast(n.kind === "question" ? "Answer sent to " + team(n.team).name : p[1] + ". " + team(n.team).name + " picks it up.", undoable ? function () { delete state.answered[p[0]]; } : null);
+  toast(n.kind === "question" ? "Answer sent to " + team(n.team).name : (p[1] === "Done" ? "Marked done" : p[1]) + ". " + team(n.team).name + " picks it up.", undoable ? function () { delete state.answered[p[0]]; } : null);
+};
+// A free answer is always offered, with or without options.
+Actions["answer-free"] = function (id, el) {
+  var v = (el.parentNode.querySelector("input").value || "").trim(), n = DATA.inbox.filter(function (x) { return x.id === id; })[0];
+  if (!v) { state.askErr = id; return; }
+  state.askErr = null; state.answered[id] = "You answered “" + (v.length > 60 ? v.slice(0, 57) + "…" : v) + "” · just now";
+  toast("Answer sent to " + team(n.team).name, function () { delete state.answered[id]; });
+};
+// A secret is stored and never shown again, so saving it has no undo.
+Actions["answer-secret"] = function (id, el) {
+  var v = el.parentNode.querySelector("input").value, n = DATA.inbox.filter(function (x) { return x.id === id; })[0];
+  if (!v) { state.askErr = id; return; }
+  state.askErr = null; state.answered[id] = "You saved " + n.secret + " · just now";
+  toast("Saved. " + team(n.team).name + " picks it up.");
+};
+Actions["take-over"] = function (id) {
+  var n = DATA.inbox.filter(function (x) { return x.id === id; })[0];
+  state.took[id] = true;
+  toast("You are responsible for " + n.issue + " now. It is under Needs you.", function () { delete state.took[id]; });
 };
 Actions.send = function () {
   var ta = document.getElementById("composer"); var text = ta ? ta.value.trim() : "";

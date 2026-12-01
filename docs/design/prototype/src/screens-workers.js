@@ -1,5 +1,5 @@
 // Workers: the list, one worker, and pairing by code. A worker's logins and the sign-in dialog are in screens-logins.js.
-function workerState(w) { return w.state === "online" ? status("done", "Online") : status("offline", "Offline since 13:02"); }
+function workerState(w) { return workerOnline(w) ? status("done", "Online") : status("offline", "Offline since 13:02"); }
 Screens.workers = {
   title: "Workers",
   render: function () {
