@@ -61,6 +61,8 @@ pub(crate) struct Mapper {
     lead_done: Option<EndReason>,
     totals: UsageTotals,
     ended: bool,
+    /// The changes of each file-change item, for its approval request.
+    file_changes: HashMap<String, Value>,
 }
 
 pub(crate) fn tool_origin(server: &str) -> ToolOrigin {
@@ -212,6 +214,7 @@ impl Mapper {
             lead_done: None,
             totals: UsageTotals::default(),
             ended: false,
+            file_changes: HashMap::new(),
         }
     }
 
@@ -278,14 +281,37 @@ impl Mapper {
         let (tool, input, answer) = match method {
             "item/commandExecution/requestApproval" => (
                 "shell".to_string(),
-                json!({"command": p["command"], "cwd": p["cwd"], "reason": p["reason"]}),
+                json!({
+                    "command": p["command"],
+                    "cwd": p["cwd"],
+                    "reason": p["reason"],
+                    "kind": p["kind"],
+                    "networkApprovalContext": p["networkApprovalContext"],
+                }),
                 Answer::Decision,
             ),
-            "item/fileChange/requestApproval" => (
-                "apply_patch".to_string(),
-                json!({"reason": p["reason"], "grantRoot": p["grantRoot"]}),
-                Answer::Decision,
-            ),
+            "item/fileChange/requestApproval" => {
+                let changes = p["itemId"]
+                    .as_str()
+                    .and_then(|item| self.file_changes.get(item));
+                let paths: Vec<Value> = changes
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|change| [&change["path"], &change["kind"]["move_path"]])
+                    .filter(|path| path.is_string())
+                    .cloned()
+                    .collect();
+                (
+                    "apply_patch".to_string(),
+                    json!({
+                        "reason": p["reason"],
+                        "grantRoot": p["grantRoot"],
+                        "paths": paths,
+                    }),
+                    Answer::Decision,
+                )
+            }
             "item/permissions/requestApproval" => (
                 "permissions".to_string(),
                 p["permissions"].clone(),
@@ -456,6 +482,12 @@ impl Mapper {
     fn on_item(&mut self, thread: &str, item: &Value, started: bool) {
         let agent = self.agent(thread);
         let id = item["id"].as_str().map(str::to_string);
+        if item["type"] == "fileChange"
+            && let Some(id) = &id
+        {
+            self.file_changes
+                .insert(id.clone(), item["changes"].clone());
+        }
         match item["type"].as_str().unwrap_or_default() {
             "userMessage" if started => {
                 let text = texts(&item["content"]);
@@ -734,6 +766,47 @@ mod tests {
         assert!(
             matches!(&out[1], AdapterOutput::Permission(p) if p.tool == "shell" && p.agent.is_lead() && p.id.0 == "0")
         );
+    }
+
+    #[test]
+    fn an_approval_carries_what_the_worker_rules_judge() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut m, _shared, mut rx) = mapper(dir.path());
+        m.on_notification(
+            "item/started",
+            &completed(
+                "lead",
+                json!({"type": "fileChange", "id": "f1", "status": "inProgress", "changes": [
+                    {"path": "/ws/a.txt", "kind": {"type": "add"}, "diff": ""},
+                    {"path": "/ws/b.txt", "kind": {"type": "update", "move_path": "/ws/c.txt"}, "diff": ""}
+                ]}),
+            ),
+        );
+        assert!(m.on_request(
+            json!(0),
+            "item/fileChange/requestApproval",
+            &json!({"threadId": "lead", "itemId": "f1"})
+        ));
+        assert!(m.on_request(
+            json!(1),
+            "item/commandExecution/requestApproval",
+            &json!({"threadId": "lead", "itemId": "c1", "command": "curl x", "cwd": "/ws",
+                    "networkApprovalContext": {"host": "x", "protocol": "https"}})
+        ));
+        let prompts: Vec<_> = drain(&mut rx)
+            .into_iter()
+            .filter_map(|o| match o {
+                AdapterOutput::Permission(p) => Some(p.input),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            prompts[0]["paths"],
+            json!(["/ws/a.txt", "/ws/b.txt", "/ws/c.txt"])
+        );
+        assert_eq!(prompts[0]["grantRoot"], Value::Null);
+        assert_eq!(prompts[1]["cwd"], "/ws");
+        assert_eq!(prompts[1]["networkApprovalContext"]["host"], "x");
     }
 
     #[test]

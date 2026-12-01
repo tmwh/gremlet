@@ -64,6 +64,11 @@ const SCRIPT: &str = r#"{
       {"do": "tool", "name": "read", "input": {"path": "app/notes.txt"}},
       {"do": "say", "text": "session began with: {{first_prompt}}"}
     ]},
+    {"when": "ruled", "steps": [
+      {"do": "tool", "name": "Bash", "input": {"command": "echo ruled"}, "ask": true},
+      {"do": "tool", "name": "Write", "input": {"file_path": "../outside.txt", "content": "x"}, "ask": true},
+      {"do": "say", "text": "done"}
+    ]},
     {"when": "permission", "steps": [
       {"do": "tool", "name": "shell", "input": {"command": "echo permitted"}, "ask": true},
       {"do": "say", "text": "ran it"}
@@ -1027,6 +1032,51 @@ async fn a_permission_prompt_is_answered_by_the_platform() {
         })
         .await;
     assert_eq!(platform.ended("run-1").await.reason, "completed");
+}
+
+/// Section 3.8: the worker's rules answer the prompts they cover without asking the platform, and
+/// each answer is recorded on the run with the rule that gave it.
+#[tokio::test]
+async fn the_workers_rules_answer_a_prompt_and_record_the_rule() {
+    let fixture = Fixture::new().await;
+    let config = fixture.config().with_adapter(
+        "claude-code",
+        Arc::new(StubAdapter::new(stub_bin(), &fixture.script)),
+    );
+    let mut platform = Platform::new(Supervisor::new(config).unwrap());
+    let mut ruled = assign("run-1", "ws-1", "ruled");
+    if let Some(team) = ruled.team.as_mut() {
+        team.harness = "claude-code".into();
+    }
+    ruled.accounts[0].harness = "claude-code".into();
+    ruled.accounts[0].provider = "stub".into();
+    platform
+        .send("cmd-1", platform_frame::Frame::Assign(ruled))
+        .await;
+    platform
+        .event("run-1", |e, p| {
+            e.kind == "permission.decided"
+                && p["decided_by"] == "rule"
+                && p["rule"] == "shell_on_personal_worker"
+                && p["decision"]["decision"] == "allow"
+        })
+        .await;
+    platform
+        .event("run-1", |e, p| {
+            e.kind == "permission.decided"
+                && p["decided_by"] == "rule"
+                && p["rule"] == "outside_workspace"
+                && p["decision"]["decision"] == "deny"
+        })
+        .await;
+    assert_eq!(platform.ended("run-1").await.reason, "completed");
+    assert!(
+        !platform
+            .frames
+            .iter()
+            .any(|f| matches!(f, worker_frame::Frame::PermissionRequest(_))),
+        "no prompt reached the platform"
+    );
 }
 
 /// Cancel stops the harness within its grace period, and the attempt reports its end.

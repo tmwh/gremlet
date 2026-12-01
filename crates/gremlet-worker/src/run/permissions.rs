@@ -1,0 +1,406 @@
+//! The worker's permission rules (architecture section 3.8). A harness prompt whose target is
+//! inside the issue's workspace is allowed, one whose target is outside it is denied, and every
+//! other prompt goes to the platform.
+
+use std::path::{Component, Path, PathBuf};
+
+use gremlet_harness::{IsolationLevel, PermissionDecision, WorkspacePaths};
+use serde_json::Value;
+
+/// What the agent reads when a rule denies a prompt.
+pub(crate) const OUTSIDE_WORKSPACE: &str =
+    "The worker's rules deny this: it touches a path outside the issue's workspace.";
+
+/// A decision taken by a rule, and the rule's name.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Ruling {
+    pub(crate) rule: &'static str,
+    pub(crate) decision: PermissionDecision,
+}
+
+/// The rules for one attempt: its harness and its workspace.
+pub(crate) struct Rules {
+    harness: String,
+    /// The workspace root as the harness sees it.
+    inside: PathBuf,
+    /// The same directory on the worker's filesystem.
+    outside: PathBuf,
+    /// `outside` with symbolic links resolved; `None` when it cannot be resolved, and then no
+    /// rule applies.
+    root: Option<PathBuf>,
+    isolation: IsolationLevel,
+}
+
+impl Rules {
+    pub(crate) fn new(harness: &str, paths: &WorkspacePaths, isolation: IsolationLevel) -> Self {
+        Self {
+            harness: harness.to_owned(),
+            inside: paths.inside.clone(),
+            outside: paths.outside.clone(),
+            root: paths.outside.canonicalize().ok(),
+            isolation,
+        }
+    }
+
+    /// The ruling on a prompt, or `None` when no rule covers it.
+    pub(crate) fn decide(&self, tool: &str, input: &Value) -> Option<Ruling> {
+        self.root.as_ref()?;
+        match (self.harness.as_str(), tool) {
+            ("codex", "shell") => {
+                if !input["networkApprovalContext"].is_null()
+                    || !matches!(
+                        input["kind"].as_str(),
+                        None | Some("command" | "writeStdin")
+                    )
+                {
+                    return None;
+                }
+                self.within("command_in_workspace", [input["cwd"].as_str()?])
+            }
+            ("codex", "apply_patch") => {
+                if !input["grantRoot"].is_null() {
+                    return None;
+                }
+                let paths: Vec<&str> = input["paths"]
+                    .as_array()?
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect();
+                if paths.is_empty() {
+                    return None;
+                }
+                self.within("write_in_workspace", paths)
+            }
+            ("claude-code", "Edit" | "MultiEdit" | "Write") => {
+                self.within("write_in_workspace", [input["file_path"].as_str()?])
+            }
+            ("claude-code", "NotebookEdit") => {
+                self.within("write_in_workspace", [input["notebook_path"].as_str()?])
+            }
+            ("claude-code", "Read") => {
+                self.within("read_in_workspace", [input["file_path"].as_str()?])
+            }
+            ("claude-code", "Glob" | "Grep") => {
+                self.within("read_in_workspace", [input["path"].as_str().unwrap_or(".")])
+            }
+            ("claude-code", "Bash") => Some(Ruling {
+                rule: match self.isolation {
+                    IsolationLevel::HostDir => "shell_on_personal_worker",
+                    IsolationLevel::Container | IsolationLevel::MicroVm => "shell_in_container",
+                },
+                decision: PermissionDecision::Allow,
+            }),
+            _ => None,
+        }
+    }
+
+    fn within<'a>(
+        &self,
+        rule: &'static str,
+        paths: impl IntoIterator<Item = &'a str>,
+    ) -> Option<Ruling> {
+        let ruling = if paths.into_iter().all(|path| self.contains(path)) {
+            Ruling {
+                rule,
+                decision: PermissionDecision::Allow,
+            }
+        } else {
+            Ruling {
+                rule: "outside_workspace",
+                decision: PermissionDecision::Deny {
+                    message: OUTSIDE_WORKSPACE.to_owned(),
+                },
+            }
+        };
+        Some(ruling)
+    }
+
+    /// Whether `path`, as the harness names it, is inside the workspace once `..` and symbolic
+    /// links are followed the way the operating system follows them.
+    fn contains(&self, path: &str) -> bool {
+        let Some(root) = &self.root else {
+            return false;
+        };
+        let path = Path::new(path);
+        let absolute = if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            self.inside.join(path)
+        };
+        let on_worker = match absolute.strip_prefix(&self.inside) {
+            Ok(rest) => self.outside.join(rest),
+            Err(_) if self.isolation == IsolationLevel::HostDir => absolute,
+            Err(_) => return false,
+        };
+        resolve(&on_worker).is_some_and(|resolved| resolved.starts_with(root))
+    }
+}
+
+/// `path` resolved one component at a time: a symbolic link is followed where it occurs, so a
+/// later `..` leaves the link's target, as it does for the operating system. Components that do
+/// not exist yet are kept as they are. `None` when a link cannot be followed.
+fn resolve(path: &Path) -> Option<PathBuf> {
+    let mut resolved = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::Prefix(_) | Component::RootDir => resolved.push(component.as_os_str()),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                resolved.pop();
+            }
+            Component::Normal(name) => {
+                resolved.push(name);
+                if std::fs::symlink_metadata(&resolved).is_ok() {
+                    resolved = resolved.canonicalize().ok()?;
+                }
+            }
+        }
+    }
+    Some(resolved)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    struct Fixture {
+        _dir: tempfile::TempDir,
+        root: PathBuf,
+        elsewhere: PathBuf,
+    }
+
+    fn fixture() -> Fixture {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().canonicalize().unwrap();
+        let root = base.join("ws");
+        let elsewhere = base.join("elsewhere");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, root.join("out")).unwrap();
+        std::os::unix::fs::symlink(root.join("src"), root.join("in")).unwrap();
+        std::os::unix::fs::symlink(elsewhere.join("missing"), root.join("dangling")).unwrap();
+        Fixture {
+            _dir: dir,
+            root,
+            elsewhere,
+        }
+    }
+
+    fn host(harness: &str, f: &Fixture) -> Rules {
+        Rules::new(
+            harness,
+            &WorkspacePaths {
+                inside: f.root.clone(),
+                outside: f.root.clone(),
+            },
+            IsolationLevel::HostDir,
+        )
+    }
+
+    fn container(f: &Fixture) -> Rules {
+        Rules::new(
+            "claude-code",
+            &WorkspacePaths {
+                inside: PathBuf::from("/workspace"),
+                outside: f.root.clone(),
+            },
+            IsolationLevel::Container,
+        )
+    }
+
+    fn rule(ruling: Option<Ruling>) -> Option<&'static str> {
+        ruling.map(|r| r.rule)
+    }
+
+    fn path(f: &Fixture, rest: &str) -> String {
+        f.root.join(rest).display().to_string()
+    }
+
+    #[test]
+    fn claude_code_writes_inside_the_workspace_are_allowed() {
+        let f = fixture();
+        let rules = host("claude-code", &f);
+        for (tool, key) in [
+            ("Edit", "file_path"),
+            ("MultiEdit", "file_path"),
+            ("Write", "file_path"),
+            ("NotebookEdit", "notebook_path"),
+        ] {
+            let ruling = rules.decide(tool, &json!({ key: path(&f, "src/new.txt") }));
+            let allowed = Ruling {
+                rule: "write_in_workspace",
+                decision: PermissionDecision::Allow,
+            };
+            assert_eq!(ruling, Some(allowed), "{tool}");
+        }
+        assert_eq!(
+            rule(rules.decide("Write", &json!({"file_path": "src/relative.txt"}))),
+            Some("write_in_workspace")
+        );
+        assert_eq!(
+            rule(rules.decide("Write", &json!({"file_path": path(&f, "in/linked.txt")}))),
+            Some("write_in_workspace")
+        );
+        assert_eq!(
+            rule(rules.decide("Write", &json!({"file_path": path(&f, "src/../x.txt")}))),
+            Some("write_in_workspace")
+        );
+    }
+
+    #[test]
+    fn a_path_that_escapes_the_root_through_dots_or_a_link_is_denied() {
+        let f = fixture();
+        let rules = host("claude-code", &f);
+        let escapes = [
+            f.elsewhere.join("x.txt").display().to_string(),
+            path(&f, "../elsewhere/x.txt"),
+            path(&f, "src/../../elsewhere/x.txt"),
+            "../elsewhere/x.txt".to_owned(),
+            path(&f, "out/x.txt"),
+            path(&f, "out/../x.txt"),
+            path(&f, "dangling"),
+            "/etc/hosts".to_owned(),
+        ];
+        for escape in escapes {
+            let ruling = rules
+                .decide("Write", &json!({ "file_path": escape }))
+                .unwrap();
+            assert_eq!(ruling.rule, "outside_workspace", "{escape}");
+            assert!(
+                matches!(&ruling.decision, PermissionDecision::Deny { message } if message == OUTSIDE_WORKSPACE),
+                "{escape}"
+            );
+        }
+    }
+
+    #[test]
+    fn claude_code_reads_follow_the_same_boundary() {
+        let f = fixture();
+        let rules = host("claude-code", &f);
+        assert_eq!(
+            rule(rules.decide("Read", &json!({"file_path": path(&f, "src/a.rs")}))),
+            Some("read_in_workspace")
+        );
+        assert_eq!(
+            rule(rules.decide("Grep", &json!({"pattern": "x"}))),
+            Some("read_in_workspace")
+        );
+        let elsewhere = f.elsewhere.display().to_string();
+        assert_eq!(
+            rule(rules.decide("Glob", &json!({"pattern": "*", "path": elsewhere}))),
+            Some("outside_workspace")
+        );
+    }
+
+    #[test]
+    fn claude_code_shell_is_allowed_on_a_personal_worker_and_in_a_container() {
+        let f = fixture();
+        assert_eq!(
+            rule(host("claude-code", &f).decide("Bash", &json!({"command": "git commit -m x"}))),
+            Some("shell_on_personal_worker")
+        );
+        assert_eq!(
+            rule(container(&f).decide("Bash", &json!({"command": "rm -rf build"}))),
+            Some("shell_in_container")
+        );
+    }
+
+    #[test]
+    fn a_container_path_is_judged_on_the_worker_side_of_the_mount() {
+        let f = fixture();
+        let rules = container(&f);
+        assert_eq!(
+            rule(rules.decide("Edit", &json!({"file_path": "/workspace/src/a.rs"}))),
+            Some("write_in_workspace")
+        );
+        for escape in [
+            "/workspace/out/a.rs",
+            "/workspace/../etc/passwd",
+            "/etc/passwd",
+        ] {
+            assert_eq!(
+                rule(rules.decide("Edit", &json!({ "file_path": escape }))),
+                Some("outside_workspace"),
+                "{escape}"
+            );
+        }
+    }
+
+    #[test]
+    fn codex_commands_are_judged_by_their_working_directory() {
+        let f = fixture();
+        let rules = host("codex", &f);
+        let inside =
+            json!({"command": "git commit -m x", "cwd": path(&f, "src"), "kind": "command"});
+        assert_eq!(
+            rule(rules.decide("shell", &inside)),
+            Some("command_in_workspace")
+        );
+        let elsewhere = json!({"command": "ls", "cwd": f.elsewhere.display().to_string()});
+        assert_eq!(
+            rule(rules.decide("shell", &elsewhere)),
+            Some("outside_workspace")
+        );
+        let linked = json!({"command": "ls", "cwd": path(&f, "out")});
+        assert_eq!(
+            rule(rules.decide("shell", &linked)),
+            Some("outside_workspace")
+        );
+        let network = json!({
+            "command": "curl x",
+            "cwd": path(&f, ""),
+            "networkApprovalContext": {"host": "x", "protocol": "https"},
+        });
+        assert_eq!(rules.decide("shell", &network), None);
+        let human = json!({"command": "deploy", "cwd": path(&f, ""), "kind": "humanCommand"});
+        assert_eq!(rules.decide("shell", &human), None);
+        assert_eq!(rules.decide("shell", &json!({"command": "ls"})), None);
+    }
+
+    #[test]
+    fn codex_patches_are_judged_by_every_path_they_touch() {
+        let f = fixture();
+        let rules = host("codex", &f);
+        let inside = json!({"paths": [path(&f, "a.txt"), "src/b.txt"]});
+        assert_eq!(
+            rule(rules.decide("apply_patch", &inside)),
+            Some("write_in_workspace")
+        );
+        let one_outside = json!({"paths": [path(&f, "a.txt"), path(&f, "../x")]});
+        assert_eq!(
+            rule(rules.decide("apply_patch", &one_outside)),
+            Some("outside_workspace")
+        );
+        let grant = json!({"paths": [path(&f, "a.txt")], "grantRoot": "/"});
+        assert_eq!(rules.decide("apply_patch", &grant), None);
+        assert_eq!(rules.decide("apply_patch", &json!({"paths": []})), None);
+    }
+
+    #[test]
+    fn prompts_no_rule_covers_go_to_the_platform() {
+        let f = fixture();
+        assert_eq!(
+            host("claude-code", &f).decide("WebFetch", &json!({"url": "x"})),
+            None
+        );
+        assert_eq!(host("claude-code", &f).decide("Write", &json!({})), None);
+        assert_eq!(host("codex", &f).decide("permissions", &json!({})), None);
+        assert_eq!(host("codex", &f).decide("mcp:gremlet", &json!({})), None);
+        assert_eq!(
+            host("omp", &f).decide("bash", &json!({"details": "ls"})),
+            None
+        );
+        let gone = f.root.join("nowhere");
+        let missing = Rules::new(
+            "claude-code",
+            &WorkspacePaths {
+                inside: gone.clone(),
+                outside: gone,
+            },
+            IsolationLevel::HostDir,
+        );
+        assert_eq!(missing.decide("Bash", &json!({"command": "ls"})), None);
+    }
+}

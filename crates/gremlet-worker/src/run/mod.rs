@@ -18,6 +18,7 @@
 pub mod checkpoint;
 mod commands;
 mod convert;
+mod permissions;
 mod spool;
 pub mod sync;
 mod toolset;
@@ -1486,6 +1487,8 @@ async fn run(
     };
     workspace.attach(attempt.clone());
     attempt.set_phase(v1::RunPhase::Launching, None);
+    let rules =
+        permissions::Rules::new(&team.harness, &runtime.paths(&handle), runtime.isolation());
 
     let session_ref = assign.session.clone().unwrap_or_default();
     let mut session = SessionCx {
@@ -1631,7 +1634,7 @@ async fn run(
                         auto.touch();
                     }
                 }
-                if let Some(ended) = output_to_spool(inner, attempt, output, &mut emitted).await {
+                if let Some(ended) = output_to_spool(inner, attempt, &rules, output, &mut emitted).await {
                     report = Some(ended);
                     break;
                 }
@@ -1744,6 +1747,7 @@ async fn final_sync(
 async fn output_to_spool(
     inner: &Inner,
     attempt: &Attempt,
+    rules: &permissions::Rules,
     output: AdapterOutput,
     emitted: &mut EmittedIndex,
 ) -> Option<EndReport> {
@@ -1782,6 +1786,31 @@ async fn output_to_spool(
             None
         }
         AdapterOutput::Permission(request) => {
+            if let Some(ruling) = rules.decide(&request.tool, &request.input) {
+                let (kind, mut payload) =
+                    convert::kind_and_payload(&EventKind::PermissionDecided {
+                        id: request.id.clone(),
+                        decision: ruling.decision.clone(),
+                    });
+                if let Some(object) = payload.as_object_mut() {
+                    object.insert("decided_by".into(), json!("rule"));
+                    object.insert("rule".into(), json!(ruling.rule));
+                }
+                attempt
+                    .push(
+                        &kind,
+                        &convert::agent_id(&request.agent),
+                        "",
+                        false,
+                        &payload,
+                    )
+                    .await;
+                attempt.send_control(Control::Permission {
+                    id: request.id.0,
+                    decision: ruling.decision,
+                });
+                return None;
+            }
             let frame = v1::PermissionRequest {
                 run_id: attempt.key.0.clone(),
                 attempt: attempt.key.1,
