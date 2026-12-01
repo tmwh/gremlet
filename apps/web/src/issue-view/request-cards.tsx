@@ -33,6 +33,7 @@ const gateAsks = {
   external_message: msg`asks to send a message outside the organization`,
   deploy: msg`asks to deploy`,
   harness_permission: msg`asks for permission`,
+  context_change: msg`asks to change the rules`,
 } satisfies Record<Schemas["Gate"], ReturnType<typeof msg>>;
 
 export const requestElementId = (id: string) => `request-${id}`;

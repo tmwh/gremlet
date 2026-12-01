@@ -92,12 +92,12 @@ msgstr "{0} seconds"
 msgid "{0} tokens"
 msgstr "{0} tokens"
 
-#: src/issue-view/request-cards.tsx:503
+#: src/issue-view/request-cards.tsx:504
 msgid "{agent} asks for approval"
 msgstr "{agent} asks for approval"
 
 #. placeholder {0}: tried.tool
-#: src/issue-view/request-cards.tsx:500
+#: src/issue-view/request-cards.tsx:501
 msgid "{agent} tried to use {0}"
 msgstr "{agent} tried to use {0}"
 
@@ -199,15 +199,15 @@ msgstr "{share}% of {window} (seen {seen})"
 msgid "{teamCount, plural, one {# team} other {# teams}}"
 msgstr "{teamCount, plural, one {# team} other {# teams}}"
 
-#: src/issue-view/request-cards.tsx:297
+#: src/issue-view/request-cards.tsx:298
 msgid "{teamName} asks a question"
 msgstr "{teamName} asks a question"
 
-#: src/issue-view/request-cards.tsx:299
+#: src/issue-view/request-cards.tsx:300
 msgid "{teamName} asks for a secret"
 msgstr "{teamName} asks for a secret"
 
-#: src/issue-view/request-cards.tsx:300
+#: src/issue-view/request-cards.tsx:301
 msgid "{teamName} asks you to do a step"
 msgstr "{teamName} asks you to do a step"
 
@@ -393,15 +393,15 @@ msgstr "Add a {company} key for {name}"
 msgid "Add a {name} key"
 msgstr "Add a {name} key"
 
-#: src/issue-view/request-cards.tsx:415
+#: src/issue-view/request-cards.tsx:416
 msgid "Add a note (optional)"
 msgstr "Add a note (optional)"
 
-#: src/issue-view/request-cards.tsx:571
+#: src/issue-view/request-cards.tsx:572
 msgid "Add a note for the team (optional)"
 msgstr "Add a note for the team (optional)"
 
-#: src/issue-view/request-cards.tsx:417
+#: src/issue-view/request-cards.tsx:418
 msgid "Add a note to your choice, or answer in your own words"
 msgstr "Add a note to your choice, or answer in your own words"
 
@@ -507,7 +507,7 @@ msgid "All teams paused"
 msgstr "All teams paused"
 
 #. placeholder {0}: tried.tool
-#: src/issue-view/request-cards.tsx:514
+#: src/issue-view/request-cards.tsx:515
 msgid "Allow {agent} to use {0}?"
 msgstr "Allow {agent} to use {0}?"
 
@@ -524,7 +524,7 @@ msgstr "Allow unofficial client logins"
 msgid "Allowed"
 msgstr "Allowed"
 
-#: src/issue-view/request-cards.tsx:532
+#: src/issue-view/request-cards.tsx:533
 msgid "allows this exact call once, the next time the agent makes it."
 msgstr "allows this exact call once, the next time the agent makes it."
 
@@ -542,7 +542,7 @@ msgstr "an answer"
 msgid "an approval"
 msgstr "an approval"
 
-#: src/issue-view/request-cards.tsx:234
+#: src/issue-view/request-cards.tsx:235
 msgid "An owner or admin can take the issue over."
 msgstr "An owner or admin can take the issue over."
 
@@ -566,11 +566,11 @@ msgstr "Another member by ID"
 msgid "Answer"
 msgstr "Answer"
 
-#: src/issue-view/request-cards.tsx:443
+#: src/issue-view/request-cards.tsx:444
 msgid "Answering starts a run so the team can continue."
 msgstr "Answering starts a run so the team can continue."
 
-#: src/issue-view/request-cards.tsx:326
+#: src/issue-view/request-cards.tsx:327
 msgid "Answers"
 msgstr "Answers"
 
@@ -627,12 +627,12 @@ msgstr "Approval"
 msgid "Approval decided"
 msgstr "Approval decided"
 
-#: src/issue-view/request-cards.tsx:598
+#: src/issue-view/request-cards.tsx:599
 msgid "Approve"
 msgstr "Approve"
 
-#: src/issue-view/request-cards.tsx:531
-#: src/issue-view/request-cards.tsx:540
+#: src/issue-view/request-cards.tsx:532
+#: src/issue-view/request-cards.tsx:541
 msgid "Approving"
 msgstr "Approving"
 
@@ -654,7 +654,7 @@ msgstr "Archive subagent"
 msgid "Archived"
 msgstr "Archived"
 
-#: src/issue-view/request-cards.tsx:553
+#: src/issue-view/request-cards.tsx:554
 msgid "Arguments"
 msgstr "Arguments"
 
@@ -670,6 +670,10 @@ msgstr "asks for permission"
 #: src/issue-view/request-cards.tsx:28
 msgid "asks to change permissions"
 msgstr "asks to change permissions"
+
+#: src/issue-view/request-cards.tsx:36
+msgid "asks to change the rules"
+msgstr "asks to change the rules"
 
 #: src/issue-view/request-cards.tsx:29
 msgid "asks to delete"
@@ -806,7 +810,7 @@ msgstr "by the rule {0}"
 #: src/company/teams/team-roster.tsx:488
 #: src/company/workspace/policy-editor.tsx:571
 #: src/design-reference.tsx:240
-#: src/issue-view/request-cards.tsx:579
+#: src/issue-view/request-cards.tsx:580
 #: src/secrets/secret-settings.tsx:330
 #: src/workers/organization-keys.tsx:271
 #: src/workers/organization-keys.tsx:379
@@ -1104,7 +1108,7 @@ msgstr "Conversation"
 msgid "Copies for teams that only read are unavailable."
 msgstr "Copies for teams that only read are unavailable."
 
-#: src/issue-view/request-cards.tsx:396
+#: src/issue-view/request-cards.tsx:397
 msgid "Copy the command"
 msgstr "Copy the command"
 
@@ -1477,7 +1481,7 @@ msgstr "Delivered to the worker"
 msgid "denied"
 msgstr "denied"
 
-#: src/issue-view/request-cards.tsx:592
+#: src/issue-view/request-cards.tsx:593
 msgid "Deny"
 msgstr "Deny"
 
@@ -1523,7 +1527,7 @@ msgstr "Dismiss"
 msgid "Dismissed"
 msgstr "Dismissed"
 
-#: src/issue-view/request-cards.tsx:426
+#: src/issue-view/request-cards.tsx:427
 #: src/issues/list-status.ts:24
 #: src/workers/add-worker-dialog.tsx:350
 msgid "Done"
@@ -1677,7 +1681,7 @@ msgstr "Example issue list"
 msgid "Expand teams in {name}"
 msgstr "Expand teams in {name}"
 
-#: src/issue-view/request-cards.tsx:545
+#: src/issue-view/request-cards.tsx:546
 msgid "Expires"
 msgstr "Expires"
 
@@ -1887,7 +1891,7 @@ msgstr "I have read the provider's terms."
 msgid "Identity, fallback, and loading states."
 msgstr "Identity, fallback, and loading states."
 
-#: src/issue-view/request-cards.tsx:358
+#: src/issue-view/request-cards.tsx:359
 msgid "If a program prints the value, it enters the transcript."
 msgstr "If a program prints the value, it enters the transcript."
 
@@ -2669,8 +2673,8 @@ msgstr "Not signed in · runs use the organization's {0} API key"
 msgid "Not used: this organization forbids subscription logins through unofficial clients"
 msgstr "Not used: this organization forbids subscription logins through unofficial clients"
 
-#: src/issue-view/request-cards.tsx:406
-#: src/issue-view/request-cards.tsx:564
+#: src/issue-view/request-cards.tsx:407
+#: src/issue-view/request-cards.tsx:565
 msgid "Note"
 msgstr "Note"
 
@@ -2762,11 +2766,11 @@ msgstr "One shared checkout"
 msgid "Online"
 msgstr "Online"
 
-#: src/issue-view/request-cards.tsx:232
+#: src/issue-view/request-cards.tsx:233
 msgid "Only {name} can answer: they are responsible for this issue."
 msgstr "Only {name} can answer: they are responsible for this issue."
 
-#: src/issue-view/request-cards.tsx:233
+#: src/issue-view/request-cards.tsx:234
 msgid "Only {name} can decide: they are responsible for this issue."
 msgstr "Only {name} can decide: they are responsible for this issue."
 
@@ -2848,7 +2852,7 @@ msgstr "Opens on its own, like any app on this device."
 msgid "Operating system"
 msgstr "Operating system"
 
-#: src/issue-view/request-cards.tsx:537
+#: src/issue-view/request-cards.tsx:538
 msgid "Operation"
 msgstr "Operation"
 
@@ -3441,11 +3445,11 @@ msgstr "Runs that need it wait until a key is set or the worker is signed in."
 msgid "Runs that need this login wait and start again by themselves at {at}. The organization's key is never used in its place."
 msgstr "Runs that need this login wait and start again by themselves at {at}. The organization's key is never used in its place."
 
-#: src/issue-view/request-cards.tsx:541
+#: src/issue-view/request-cards.tsx:542
 msgid "runs this call once, exactly as shown, as the team."
 msgstr "runs this call once, exactly as shown, as the team."
 
-#: src/issue-view/request-cards.tsx:383
+#: src/issue-view/request-cards.tsx:384
 msgid "Save"
 msgstr "Save"
 
@@ -3501,11 +3505,11 @@ msgstr "Search results"
 msgid "Search themes and modes"
 msgstr "Search themes and modes"
 
-#: src/issue-view/request-cards.tsx:369
+#: src/issue-view/request-cards.tsx:370
 msgid "Secret"
 msgstr "Secret"
 
-#: src/issue-view/request-cards.tsx:376
+#: src/issue-view/request-cards.tsx:377
 #: src/secrets/secret-settings.tsx:304
 msgid "Secret value"
 msgstr "Secret value"
@@ -3546,7 +3550,7 @@ msgstr "Selected team"
 msgid "Send"
 msgstr "Send"
 
-#: src/issue-view/request-cards.tsx:437
+#: src/issue-view/request-cards.tsx:438
 msgid "Send answer"
 msgstr "Send answer"
 
@@ -3554,7 +3558,7 @@ msgstr "Send answer"
 msgid "Send now"
 msgstr "Send now"
 
-#: src/issue-view/request-cards.tsx:435
+#: src/issue-view/request-cards.tsx:436
 msgid "Send this answer instead"
 msgstr "Send this answer instead"
 
@@ -3837,7 +3841,7 @@ msgid "Stops the current step now, then {leadName} reads this."
 msgstr "Stops the current step now, then {leadName} reads this."
 
 #. placeholder {0}: ask.secret_name ?? ""
-#: src/issue-view/request-cards.tsx:357
+#: src/issue-view/request-cards.tsx:358
 msgid "Stored as the secret {0} of this issue. It is never shown again."
 msgstr "Stored as the secret {0} of this issue. It is never shown again."
 
@@ -3878,11 +3882,11 @@ msgstr "Table and badges"
 msgid "Tabs"
 msgstr "Tabs"
 
-#: src/issue-view/request-cards.tsx:251
+#: src/issue-view/request-cards.tsx:252
 msgid "Take over this issue"
 msgstr "Take over this issue"
 
-#: src/issue-view/request-cards.tsx:525
+#: src/issue-view/request-cards.tsx:526
 msgid "Target"
 msgstr "Target"
 
@@ -3944,8 +3948,8 @@ msgstr "Terminal"
 msgid "Terminal in the workspace of {issueKey}"
 msgstr "Terminal in the workspace of {issueKey}"
 
-#: src/issue-view/request-cards.tsx:132
-#: src/issue-view/request-cards.tsx:135
+#: src/issue-view/request-cards.tsx:133
+#: src/issue-view/request-cards.tsx:136
 msgid "That did not go through. Try again."
 msgstr "That did not go through. Try again."
 
@@ -4180,11 +4184,11 @@ msgstr "This app is connected to {current}."
 msgid "This app is not connected to an instance."
 msgstr "This app is not connected to an instance."
 
-#: src/issue-view/request-cards.tsx:547
+#: src/issue-view/request-cards.tsx:548
 msgid "This approval expired; the call will not run."
 msgstr "This approval expired; the call will not run."
 
-#: src/issue-view/request-cards.tsx:605
+#: src/issue-view/request-cards.tsx:606
 msgid "This cannot be undone. Press the action again to approve it."
 msgstr "This cannot be undone. Press the action again to approve it."
 
@@ -4344,7 +4348,7 @@ msgstr "Too late: {leadName} has already read this. Your text is still in the bo
 msgid "Too many attempts. Wait before trying again."
 msgstr "Too many attempts. Wait before trying again."
 
-#: src/issue-view/request-cards.tsx:521
+#: src/issue-view/request-cards.tsx:522
 msgid "Tool"
 msgstr "Tool"
 
@@ -4546,7 +4550,7 @@ msgstr "Wait for a worker with the repository: {wait}"
 msgid "Waiting"
 msgstr "Waiting"
 
-#: src/issue-view/request-cards.tsx:69
+#: src/issue-view/request-cards.tsx:70
 msgid "Waiting for a person"
 msgstr "Waiting for a person"
 
@@ -4802,7 +4806,7 @@ msgstr "you"
 msgid "You"
 msgstr "You"
 
-#: src/issue-view/request-cards.tsx:223
+#: src/issue-view/request-cards.tsx:224
 msgid "You answer this: you are responsible for this issue."
 msgstr "You answer this: you are responsible for this issue."
 
@@ -4814,7 +4818,7 @@ msgstr "You can already change your appearance from the theme menu in the header
 msgid "You closed this terminal."
 msgstr "You closed this terminal."
 
-#: src/issue-view/request-cards.tsx:224
+#: src/issue-view/request-cards.tsx:225
 msgid "You decide this: you are responsible for this issue."
 msgstr "You decide this: you are responsible for this issue."
 
@@ -4834,8 +4838,8 @@ msgstr "You see this tab because you are responsible for this issue. On a shared
 msgid "You're all caught up"
 msgstr "You're all caught up"
 
-#: src/issue-view/request-cards.tsx:406
-#: src/issue-view/request-cards.tsx:418
+#: src/issue-view/request-cards.tsx:407
+#: src/issue-view/request-cards.tsx:419
 msgid "Your answer"
 msgstr "Your answer"
 
