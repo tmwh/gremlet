@@ -132,8 +132,8 @@ msgstr "{0} leaves the list of templates to hire. Teams hired from it keep worki
 
 #. placeholder {0}: team.name
 #: src/company/teams/team-line-dialogs.tsx:205
-msgid "{0} leaves the sidebar, the tree and the pickers and takes no new work. Its issues, conversations and sessions are kept and stay readable. An archived team cannot be brought back."
-msgstr "{0} leaves the sidebar, the tree and the pickers and takes no new work. Its issues, conversations and sessions are kept and stay readable. An archived team cannot be brought back."
+msgid "{0} leaves the sidebar, the tree and the pickers and takes no new work. Its issues, conversations and sessions are kept and stay readable. While a run of the team has not ended it cannot be archived: stop the run or let it end first. An archived team cannot be brought back."
+msgstr "{0} leaves the sidebar, the tree and the pickers and takes no new work. Its issues, conversations and sessions are kept and stay readable. While a run of the team has not ended it cannot be archived: stop the run or let it end first. An archived team cannot be brought back."
 
 #. placeholder {0}: i18n.number(attachment.size / 1024 / 1024, { maximumFractionDigits: 1 })
 #: src/issue-view/conversation.tsx:633
@@ -991,7 +991,7 @@ msgstr "Archive"
 
 #. placeholder {0}: team.name
 #. placeholder {0}: template.name
-#: src/company/teams/team-line-dialogs.tsx:254
+#: src/company/teams/team-line-dialogs.tsx:255
 #: src/company/teams/team-settings.tsx:451
 #: src/company/templates/templates-page.tsx:531
 msgid "Archive {0}"
@@ -1031,7 +1031,7 @@ msgstr "Archived"
 msgid "Archived {0}. It takes no work."
 msgstr "Archived {0}. It takes no work."
 
-#: src/company/teams/team-line-dialogs.tsx:254
+#: src/company/teams/team-line-dialogs.tsx:255
 msgid "Archiving…"
 msgstr "Archiving…"
 
@@ -1232,7 +1232,7 @@ msgstr "by the rule {0}"
 #: src/company/teams/context-editors.tsx:568
 #: src/company/teams/hire-dialog.tsx:271
 #: src/company/teams/team-line-dialogs.tsx:151
-#: src/company/teams/team-line-dialogs.tsx:246
+#: src/company/teams/team-line-dialogs.tsx:247
 #: src/company/teams/team-roster.tsx:488
 #: src/company/templates/import-dialog.tsx:310
 #: src/company/templates/templates-page.tsx:513
@@ -1305,7 +1305,7 @@ msgstr "Change who {0} reports to"
 msgid "Change who it reports to"
 msgstr "Change who it reports to"
 
-#: src/company/teams/team-line-dialogs.tsx:228
+#: src/company/teams/team-line-dialogs.tsx:229
 msgid "Change who they report to, or archive them first."
 msgstr "Change who they report to, or archive them first."
 
@@ -2910,13 +2910,13 @@ msgstr "Issues of this team"
 msgid "It ends when you close it, or by itself after {minutes, plural, one {# minute} other {# minutes}} without input. The audit log records who opened and closed it, and when."
 msgstr "It ends when you close it, or by itself after {minutes, plural, one {# minute} other {# minutes}} without input. The audit log records who opened and closed it, and when."
 
-#: src/company/teams/team-line-dialogs.tsx:235
-msgid "It has {issues} open issues. They stay in the project and keep their history."
-msgstr "It has {issues} open issues. They stay in the project and keep their history."
+#: src/company/teams/team-line-dialogs.tsx:236
+msgid "It has {issues} open issues. They stay in the project with no team, so they can be assigned again."
+msgstr "It has {issues} open issues. They stay in the project with no team, so they can be assigned again."
 
-#: src/company/teams/team-line-dialogs.tsx:234
-msgid "It has 1 open issue. It stays in the project and keeps its history."
-msgstr "It has 1 open issue. It stays in the project and keeps its history."
+#: src/company/teams/team-line-dialogs.tsx:235
+msgid "It has 1 open issue. It stays in the project with no team, so it can be assigned again."
+msgstr "It has 1 open issue. It stays in the project with no team, so it can be assigned again."
 
 #: src/company/templates/templates-page.tsx:566
 msgid "It holds their rules and agents. It never holds secrets, accounts, members or memory."
@@ -5487,7 +5487,7 @@ msgid "Teams already hired keep the version they were hired from. Trees deeper t
 msgstr "Teams already hired keep the version they were hired from. Trees deeper than one level come from a template file for now."
 
 #. placeholder {0}: team.name
-#: src/company/teams/team-line-dialogs.tsx:214
+#: src/company/teams/team-line-dialogs.tsx:215
 msgid "Teams still report to {0}:"
 msgstr "Teams still report to {0}:"
 
