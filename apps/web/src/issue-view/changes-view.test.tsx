@@ -1,0 +1,192 @@
+// @vitest-environment jsdom
+import { setupI18n } from "@lingui/core";
+import { I18nProvider } from "@lingui/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import type { ChangeDiff, ChangedFile, ChangesReport, RepositoryChanges } from "./changes-model";
+import { changedFileCount, firstScope } from "./changes-model";
+import { ChangesView } from "./changes-view";
+
+afterEach(cleanup);
+
+const i18n = setupI18n({ locale: "en", messages: { en: {} } });
+
+const file = (path: string, extra: Partial<ChangedFile> = {}): ChangedFile => ({
+  path,
+  old_path: null,
+  status: "modified",
+  additions: 2,
+  deletions: 1,
+  binary: false,
+  diff: "stored",
+  diff_bytes: 120,
+  ...extra,
+});
+
+const repository = (extra: Partial<RepositoryChanges> = {}): RepositoryChanges => ({
+  repository_id: "rep_1",
+  remote_url: "https://github.com/acme/app.git",
+  path: "",
+  branch: "gremlet/grm-142",
+  base_ref: "main",
+  base_sha: "a".repeat(40),
+  head_sha: "b".repeat(40),
+  pushed_sha: null,
+  commits: [
+    {
+      sha: "b".repeat(40),
+      author_name: "Rivet",
+      author_email: "rivet@example.com",
+      authored_at: "2026-12-01T10:00:00Z",
+      subject: "Add the pairing code",
+    },
+  ],
+  commits_truncated: false,
+  committed: [file("src/a.rs")],
+  uncommitted: [],
+  files_truncated: false,
+  ...extra,
+});
+
+const report = (extra: Partial<ChangesReport> = {}): ChangesReport => ({
+  issue_id: "iss_1",
+  run_id: "run_2",
+  attempt: 1,
+  reported_at: "2026-12-01T17:02:11Z",
+  worker_id: "wkr_1",
+  workspace: "live",
+  reports: [
+    { run_id: "run_2", attempt: 1, reported_at: "2026-12-01T17:02:11Z" },
+    { run_id: "run_1", attempt: 1, reported_at: "2026-12-01T12:00:00Z" },
+  ],
+  repositories: [repository()],
+  ...extra,
+});
+
+const patch = [
+  "diff --git a/src/a.rs b/src/a.rs",
+  "index 1111111..2222222 100644",
+  "--- a/src/a.rs",
+  "+++ b/src/a.rs",
+  "@@ -10,3 +10,4 @@ fn pair()",
+  " keep",
+  "-old",
+  "+new",
+  "+extra",
+].join("\n");
+
+const stored = (path: string): ChangeDiff => ({
+  path,
+  old_path: null,
+  scope: "committed",
+  status: "modified",
+  binary: false,
+  state: "stored",
+  size_bytes: patch.length,
+  limit_bytes: 262144,
+  diff: patch,
+});
+
+const show = (
+  value: ChangesReport,
+  props: {
+    load?: (request: { path: string }) => Promise<ChangeDiff>;
+    workerOffline?: boolean;
+  } = {},
+) =>
+  render(
+    <I18nProvider i18n={i18n}>
+      <QueryClientProvider client={new QueryClient()}>
+        <ChangesView
+          report={value}
+          load={props.load ?? (async ({ path }) => stored(path))}
+          workerName="mira-mbp"
+          workerOffline={props.workerOffline}
+          onRun={() => {}}
+        />
+      </QueryClientProvider>
+    </I18nProvider>,
+  );
+
+test("no run has reported yet", () => {
+  show(report({ run_id: null, reports: [], repositories: [] }));
+  expect(screen.getByText(/No run has finished yet/)).toBeTruthy();
+});
+
+test("a repository with nothing changed says so", () => {
+  show(report({ repositories: [repository({ commits: [], committed: [] })] }));
+  expect(screen.getByText("Nothing has changed here yet.")).toBeTruthy();
+});
+
+test("a committed file opens as a diff with line numbers parsed from git's output", async () => {
+  const load = vi.fn(async ({ path }: { path: string }) => stored(path));
+  show(report(), { load });
+  expect(screen.getByText("acme/app")).toBeTruthy();
+  expect(screen.getByText("Not pushed")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /src\/a\.rs/ }));
+  await waitFor(() => expect(document.querySelectorAll("[data-diff-line]")).toHaveLength(4));
+  expect(load).toHaveBeenCalledWith(
+    expect.objectContaining({ scope: "committed", runId: "run_2" }),
+  );
+  expect(document.querySelector('[data-diff-line="add"]')?.textContent).toContain("new");
+  expect(screen.getByText("fn pair()")).toBeTruthy();
+});
+
+test("only uncommitted changes open on the uncommitted scope", () => {
+  const only = repository({
+    committed: [],
+    commits: [],
+    uncommitted: [file("notes.md", { status: "untracked" })],
+  });
+  expect(firstScope(only)).toBe("uncommitted");
+  show(report({ repositories: [only] }));
+  expect(screen.getByText("new, not tracked")).toBeTruthy();
+  expect(changedFileCount(report({ repositories: [only] }))).toBe(1);
+});
+
+test("a diff over the limit, one not stored and a binary file show a reason and fetch nothing", () => {
+  const load = vi.fn();
+  show(
+    report({
+      repositories: [
+        repository({
+          committed: [
+            file("big.sql", { diff: "too_large", diff_bytes: 900 * 1024 }),
+            file("late.ts", { diff: "not_stored", diff_bytes: null }),
+            file("logo.png", { binary: true, additions: null, deletions: null, diff: "binary" }),
+          ],
+        }),
+      ],
+    }),
+    { load },
+  );
+  for (const name of ["big.sql", "late.ts", "logo.png"])
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(name.replace(".", "\\.")) }));
+  expect(screen.getByText(/900 KiB, over the 256 KiB limit/)).toBeTruthy();
+  expect(screen.getByText(/report reached its size limit/)).toBeTruthy();
+  expect(screen.getByText(/A binary file/)).toBeTruthy();
+  expect(load).not.toHaveBeenCalled();
+});
+
+test("a diff that fails to load says so", async () => {
+  show(report(), { load: async () => Promise.reject(new Error("boom")) });
+  fireEvent.click(screen.getByRole("button", { name: /src\/a\.rs/ }));
+  expect(await screen.findByText("Could not load this diff.")).toBeTruthy();
+});
+
+test("an offline worker, a parked workspace and a released one each explain the report", () => {
+  const { unmount } = show(report(), { workerOffline: true });
+  expect(screen.getByText(/mira-mbp is offline/)).toBeTruthy();
+  unmount();
+  const parked = show(report({ workspace: "parked" }));
+  expect(screen.getByText(/parked and comes back at the next run/)).toBeTruthy();
+  parked.unmount();
+  show(report({ workspace: "released" }));
+  expect(screen.getByText(/workspace is released/)).toBeTruthy();
+});
+
+test("a branch that was pushed to an older head says that not all commits are pushed", () => {
+  show(report({ repositories: [repository({ pushed_sha: "c".repeat(40) })] }));
+  expect(screen.getByText("Not all commits are pushed")).toBeTruthy();
+});

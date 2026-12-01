@@ -63,7 +63,7 @@ export function countLines(file: FileChange) {
 }
 
 // A unified diff body, as Codex reports an update: "@@ -a,b +c,d @@" hunks of " ", "+" and "-" lines.
-function unifiedHunks(diff: string): DiffHunk[] {
+export function unifiedHunks(diff: string): DiffHunk[] {
   const hunks: DiffHunk[] = [];
   let hunk: DiffHunk | undefined;
   let oldNumber: number | undefined;
@@ -78,7 +78,12 @@ function unifiedHunks(diff: string): DiffHunk[] {
       continue;
     }
     if (!hunk) {
-      if (/^(---|\+\+\+|diff |index |\*\*\* )/.test(line)) continue;
+      if (
+        /^(---|\+\+\+|diff |index |\*\*\* |new file mode|deleted file mode|old mode|new mode|similarity index|dissimilarity index|rename from|rename to|copy from|copy to|Binary files)/.test(
+          line,
+        )
+      )
+        continue;
       hunk = { lines: [] };
       hunks.push(hunk);
     }
