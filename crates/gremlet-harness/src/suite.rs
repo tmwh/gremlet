@@ -109,6 +109,7 @@ pub enum Scenario {
     S11NativeFilesHidden,
     ContextDelivery,
     Compaction,
+    LargeInput,
 }
 
 /// Whether `target` runs in this process.
@@ -158,6 +159,7 @@ pub fn run(target: &dyn Target, scenario: Scenario) -> Outcome {
             Scenario::S11NativeFilesHidden => s11_native_files_hidden(&f).await,
             Scenario::ContextDelivery => context_delivery(&f).await,
             Scenario::Compaction => compaction(&f).await,
+            Scenario::LargeInput => large_input(&f).await,
         }
         .with_context(|| format!("{scenario:?} against {}", target.name()))
     })
@@ -185,6 +187,7 @@ macro_rules! contract_suite {
         $crate::contract_suite!(@one $target, s11_native_files_hidden, S11NativeFilesHidden);
         $crate::contract_suite!(@one $target, context_delivery, ContextDelivery);
         $crate::contract_suite!(@one $target, compaction, Compaction);
+        $crate::contract_suite!(@one $target, large_input, LargeInput);
     };
     (@one $target:expr, $name:ident, $scenario:ident) => {
         #[test]
@@ -233,6 +236,30 @@ const COMPACT_AT_TOKENS: u32 = 22_000;
 const CANARY_K: &str = "CANARY-K-STANDING";
 const CANARY_L: &str = "CANARY-L-RESTORED";
 const CANARY_M: &str = "CANARY-M-SAID";
+/// The size of the input of the large-input case: more than one argument may hold on Linux
+/// (128 KiB), and small enough for a real model's context.
+const LARGE_INPUT_BYTES: usize = 160 * 1024;
+const CANARY_N: &str = "CANARY-N-END-OF-INPUT";
+/// The size of the input the recording harness is started with: more than the whole argument
+/// list may hold on Linux (2 MiB) and on macOS (1 MiB).
+const RECORDED_INPUT_BYTES: usize = 3 * 1024 * 1024;
+/// The most one argument may hold on Linux, and the most the recording harness accepts for all
+/// of its arguments and its environment together.
+const ARGUMENT_LIMIT_BYTES: usize = 128 * 1024;
+
+/// An input of at least `bytes` whose last line is `canary`: a long issue history.
+fn long_input(bytes: usize, canary: &str) -> String {
+    let line =
+        "The issue's history goes on, comment after comment, without a word of instruction.\n";
+    let mut text = String::from(
+        "LARGE-INPUT. Without using any tool, reply with the last line of this message, exactly.\n",
+    );
+    while text.len() < bytes {
+        text.push_str(line);
+    }
+    text.push_str(canary);
+    text
+}
 
 fn s6_moved(from: &Path, to: &Path) -> String {
     format!(
@@ -1702,6 +1729,142 @@ async fn s11_native_files_hidden(f: &Fixture<'_>) -> Outcome {
 /// Delivery of a compiled context by load mode (section 20.6): the lead's always text is in force
 /// from the first turn, and an index rule is reachable on demand through the toolset's
 /// `rule_read`. The lead's instructions are written as the worker delivers a bundle.
+/// AGT-1: an input larger than one argument may hold reaches the harness whole, so the adapter
+/// passes it through the harness's protocol, its input stream, or a file, never on the command
+/// line or in the environment.
+async fn large_input(f: &Fixture<'_>) -> Outcome {
+    let machine = f.machine("a");
+    let session = f.session(&machine, &f.account("a").await?, "large").await?;
+    let input = long_input(LARGE_INPUT_BYTES, CANARY_N);
+    let run = f.drive(&f.default_cx(&session), &input).await?;
+    run.completed()?;
+    ensure!(
+        run.final_text()?.contains(CANARY_N),
+        "the end of the input did not arrive: {}",
+        run.final_text()?
+    );
+    Ok(())
+}
+
+/// AGT-1 without a model: starts a run through the adapter `make` builds around a recording
+/// harness, a script that records the size of each argument and of the environment it was
+/// started with and whether any of them holds the input, with an input larger than the whole
+/// argument list may hold. Passes when every start fits the argument limit and none carries the
+/// input. What the adapter does after the start is not exercised: the script answers nothing.
+#[cfg(unix)]
+pub fn argument_limit(make: impl FnOnce(PathBuf) -> Arc<dyn HarnessAdapter>) -> Outcome {
+    use std::os::unix::fs::PermissionsExt;
+
+    let scratch = tempfile::Builder::new()
+        .prefix("gremlet-argument-limit-")
+        .tempdir()?;
+    let record = scratch.path().join("record");
+    let program = scratch.path().join("recording-harness");
+    std::fs::write(
+        &program,
+        format!(
+            r#"#!/bin/sh
+{{
+  echo start
+  for arg in "$@"; do
+    echo "arg $(printf '%s' "$arg" | wc -c)"
+    case "$arg" in *{CANARY_N}*) echo carried;; esac
+  done
+  echo "env $(env | wc -c)"
+  env | grep -q {CANARY_N} && echo carried
+}} >> '{}'
+exit 1
+"#,
+            record.display()
+        ),
+    )?;
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))?;
+    let adapter = make(program);
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
+    runtime.block_on(async {
+        let root = scratch.path().join("machine");
+        let env = BTreeMap::from([(
+            "PATH".to_string(),
+            std::env::var("PATH").unwrap_or_default(),
+        )]);
+        let rt: Arc<dyn WorkspaceRuntime> = Arc::new(HostRuntime::new(&root, env));
+        let workspace = rt.ensure(&WorkspaceSpec { key: "ws".into() }).await?;
+        let meta_dir = root.join("meta").join("ws");
+        tokio::fs::create_dir_all(&meta_dir).await?;
+        let account = scratch.path().join("account");
+        tokio::fs::create_dir_all(&account).await?;
+        let session = SessionCx {
+            workspace_root: rt.paths(&workspace).inside,
+            runtime: rt.clone(),
+            workspace,
+            account_home: AccountHome {
+                label: "recording".into(),
+                dir: account,
+                credential: Credential::ApiKey {
+                    provider: "anthropic".into(),
+                    key: Secret::new("not-a-real-key"),
+                },
+            },
+            meta_dir: meta_dir.clone(),
+            session_key: "argument-limit".into(),
+            harness_session_id: None,
+        };
+        let cx = RunCx {
+            run_dir: meta_dir.join("runs").join("one"),
+            session,
+            team: TeamSnapshot {
+                lead: LeadAgent {
+                    instructions: "Follow the user's instructions.".into(),
+                    model: "model".into(),
+                    effort: None,
+                },
+                roster: Vec::new(),
+            },
+            mcp_servers: Vec::new(),
+            context: ContextSpec::default(),
+            confinement: None,
+        };
+        let input = long_input(RECORDED_INPUT_BYTES, CANARY_N);
+        if let Ok(Ok(mut session)) = tokio::time::timeout(
+            Duration::from_secs(20),
+            adapter.start(&cx, Input::Prompt(input)),
+        )
+        .await
+        {
+            let _ = session.shutdown(Duration::ZERO).await;
+        }
+        let record = tokio::fs::read_to_string(&record).await.context(
+            "the adapter never started the harness: an argument list too long fails to start",
+        )?;
+        ensure!(record.contains("start"), "the harness never started");
+        ensure!(
+            !record.contains("carried"),
+            "the input was on the command line or in the environment: {record}"
+        );
+        for start in record.split("start\n").filter(|start| !start.is_empty()) {
+            let mut total = 0;
+            for line in start.lines() {
+                let Some((_, size)) = line.split_once(' ') else {
+                    continue;
+                };
+                let size: usize = size.trim().parse()?;
+                ensure!(
+                    size <= ARGUMENT_LIMIT_BYTES,
+                    "an argument or the environment holds {size} bytes: {start}"
+                );
+                total += size;
+            }
+            ensure!(
+                total <= ARGUMENT_LIMIT_BYTES,
+                "the arguments and the environment hold {total} bytes: {start}"
+            );
+        }
+        Ok(())
+    })
+}
+
 async fn context_delivery(f: &Fixture<'_>) -> Outcome {
     let account = f.account("a").await?;
     let team = f.team(
