@@ -5,7 +5,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
+use gremlet_harness::process::NativeLine;
 use gremlet_harness::{
     AdapterOutput, AgentRef, Brief, CompactionTrigger, Delta, DeltaKind, EndReason, EndReport,
     Event, EventKind, FileChange, InputSource, LimitWindow, NoticeLevel, PermissionId,
@@ -13,6 +15,11 @@ use gremlet_harness::{
 };
 use serde_json::Value;
 use tokio::sync::mpsc;
+
+/// How long a run waits, after a result, for the compaction it asked for or for a steer sent
+/// after one, measured from the last line Claude Code wrote: a compaction that never comes must
+/// not hold the run (D69).
+pub(crate) const COMPACTION_WAIT: Duration = Duration::from_secs(300);
 
 /// What the session and the stream reader both see.
 #[derive(Default)]
@@ -25,6 +32,9 @@ pub(crate) struct Shared {
     pub steers: Vec<String>,
     /// Interrupts that carried a message: the aborted turn is followed by the message's turn.
     pub interrupts_with_message: usize,
+    /// Compactions asked for and not yet begun: `/compact` runs after the turn that asked for
+    /// it, so that turn's result does not end the run.
+    pub compacts_asked: usize,
 }
 
 pub(crate) fn tool_origin(name: &str) -> ToolOrigin {
@@ -245,6 +255,41 @@ pub(crate) struct Mapper {
     compaction: Option<EventKind>,
     /// The restore hook ran for the compaction under way.
     restored: bool,
+    /// A compaction happened since the last result: a steer sent after it starts the next turn
+    /// once the compaction's own result is in.
+    compacted_since_result: bool,
+    /// A result left the run going for a compaction or a steer after one, and no turn has
+    /// started since: [`pump`] ends the run when nothing comes within its wait.
+    waiting: bool,
+    /// The run was asked to stop: a result ends it instead of waiting.
+    stop_asked: bool,
+}
+
+/// Feeds Claude Code's lines to the mapper until standard output closes. A stop reaches a run
+/// that waits for a compaction, and a wait with nothing written ends the run (D69).
+pub(crate) async fn pump(
+    mut lines: mpsc::UnboundedReceiver<NativeLine>,
+    mut stops: mpsc::UnboundedReceiver<()>,
+    mut mapper: Mapper,
+    wait: Duration,
+) {
+    loop {
+        let waiting = mapper.waiting();
+        tokio::select! {
+            line = lines.recv() => match line {
+                Some(NativeLine::Json(v)) => mapper.on_line(v),
+                Some(NativeLine::Text(t)) => mapper.on_text(t),
+                Some(NativeLine::Eof) | None => break,
+            },
+            Some(()) = stops.recv() => mapper.stop(),
+            () = tokio::time::sleep(wait), if waiting => mapper.give_up_waiting(),
+        }
+    }
+    mapper.end(EndReason::HarnessError {
+        code: "process_exited".into(),
+        message: "the harness process exited before the run ended".into(),
+        retryable: true,
+    });
 }
 
 fn agent_key(agent: &AgentRef) -> String {
@@ -280,6 +325,9 @@ impl Mapper {
             restore_hash: None,
             compaction: None,
             restored: false,
+            compacted_since_result: false,
+            waiting: false,
+            stop_asked: false,
         }
     }
 
@@ -308,6 +356,10 @@ impl Mapper {
 
     fn shared(&self) -> std::sync::MutexGuard<'_, Shared> {
         self.shared.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn waiting(&self) -> bool {
+        self.waiting && !self.ended
     }
 
     fn agent(&self, line: &Value) -> AgentRef {
@@ -492,6 +544,7 @@ impl Mapper {
                 self.restored = true;
             }
             ("system", "compact_boundary") => {
+                self.compacted_since_result = true;
                 let meta = &line["compact_metadata"];
                 self.compaction = Some(EventKind::Compaction {
                     trigger: if meta["trigger"] == "manual" {
@@ -641,6 +694,7 @@ impl Mapper {
             found.map(|pos| shared.steers.remove(pos))
         };
         if steer.is_some() {
+            self.waiting = false;
             self.event(AgentRef::Lead, item, EventKind::SteerAccepted { text });
         } else if text.contains("[Request interrupted") {
             self.event(
@@ -707,11 +761,51 @@ impl Mapper {
             self.end(reason);
             return;
         }
-        if self.background.is_empty() {
-            self.end(EndReason::Completed);
+        let more = {
+            let mut shared = self.shared();
+            let asked = shared.compacts_asked > 0;
+            shared.compacts_asked = shared.compacts_asked.saturating_sub(1);
+            !self.stop_asked
+                && (asked || (self.compacted_since_result && !shared.steers.is_empty()))
+        };
+        self.compacted_since_result = false;
+        self.waiting = more && self.background.is_empty();
+        if self.background.is_empty() && !more {
+            self.end(if self.stop_asked {
+                EndReason::Interrupted
+            } else {
+                EndReason::Completed
+            });
         } else {
             self.flush_pending(false);
         }
+    }
+
+    /// The run was asked to stop. A run waiting for a compaction has no turn to interrupt, so
+    /// it ends here; otherwise the interrupted turn's result ends it.
+    pub(crate) fn stop(&mut self) {
+        self.stop_asked = true;
+        if self.waiting {
+            self.end(EndReason::Interrupted);
+        }
+    }
+
+    /// Nothing came within the wait after a result that left the run going: the compaction or
+    /// the steer it waited for is not coming, and the run ends with what it has.
+    pub(crate) fn give_up_waiting(&mut self) {
+        if !self.waiting {
+            return;
+        }
+        self.event(
+            AgentRef::Lead,
+            None,
+            EventKind::Notice {
+                level: NoticeLevel::Warning,
+                code: "compaction_not_performed".into(),
+                text: "Claude Code did not perform the compaction the run asked for".into(),
+            },
+        );
+        self.end(EndReason::Completed);
     }
 
     fn on_control_request(&mut self, line: &Value) {
@@ -1069,6 +1163,164 @@ mod tests {
             shared.lock().unwrap().pending_inputs["r1"],
             json!({"command": "touch x"})
         );
+    }
+
+    /// D69: `/compact` runs after the turn that asked for it, so that turn's result keeps the run
+    /// going; a steer sent once the context is restored runs after the compaction's own result,
+    /// and the run ends with the steer's turn.
+    #[test]
+    fn an_asked_compaction_and_a_steer_after_it_keep_the_run_going() {
+        let shared = Arc::new(Mutex::new(Shared {
+            turn_active: true,
+            compacts_asked: 1,
+            ..Default::default()
+        }));
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let mut mapper = Mapper::new(shared.clone(), tx, "s-1".into(), false);
+        let ended = |rx: &mut mpsc::UnboundedReceiver<AdapterOutput>| {
+            let mut ended = false;
+            while let Ok(output) = rx.try_recv() {
+                ended |= matches!(output, AdapterOutput::Ended(_));
+            }
+            ended
+        };
+        mapper.on_line(result(0.01));
+        assert!(!ended(&mut rx), "the asking turn's result ended the run");
+        mapper.on_line(json!({"type": "system", "subtype": "compact_boundary", "compact_metadata": {"trigger": "manual", "pre_tokens": 23_000}}));
+        assert_eq!(shared.lock().unwrap().compacts_asked, 0);
+        shared.lock().unwrap().steers.push("Now quote.".into());
+        mapper.on_line(result(0.02));
+        assert!(
+            !ended(&mut rx),
+            "the compaction's result ended the run before the steer ran"
+        );
+        mapper.on_line(json!({"type": "user", "uuid": "u2", "message": {"content": "Now quote."}}));
+        mapper.on_line(result(0.03));
+        assert!(ended(&mut rx), "the steer's turn did not end the run");
+    }
+
+    /// The ways out of a run that waits for a compaction it asked for (D69): each ends it.
+    struct Waiting {
+        lines: mpsc::UnboundedSender<NativeLine>,
+        stops: mpsc::UnboundedSender<()>,
+        out: mpsc::UnboundedReceiver<AdapterOutput>,
+    }
+
+    /// A run whose turn asked for a compaction and ended: the turn's result leaves it waiting.
+    fn waiting(wait: Duration) -> Waiting {
+        let shared = Arc::new(Mutex::new(Shared {
+            turn_active: true,
+            compacts_asked: 1,
+            ..Default::default()
+        }));
+        let (tx, out) = mpsc::unbounded_channel();
+        let (lines, line_rx) = mpsc::unbounded_channel();
+        let (stops, stop_rx) = mpsc::unbounded_channel();
+        let mapper = Mapper::new(shared, tx, "s-1".into(), false);
+        tokio::spawn(pump(line_rx, stop_rx, mapper, wait));
+        lines.send(NativeLine::Json(result(0.01))).unwrap();
+        Waiting { lines, stops, out }
+    }
+
+    impl Waiting {
+        async fn ended(&mut self) -> (EndReport, Vec<EventKind>) {
+            let mut kinds = Vec::new();
+            loop {
+                let output = tokio::time::timeout(Duration::from_secs(5), self.out.recv())
+                    .await
+                    .expect("the run ends")
+                    .expect("an output");
+                match output {
+                    AdapterOutput::Ended(report) => return (report, kinds),
+                    AdapterOutput::Event(event) => kinds.push(event.kind),
+                    _ => {}
+                }
+            }
+        }
+
+        async fn still_running(&mut self) {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            while let Ok(output) = self.out.try_recv() {
+                assert!(
+                    !matches!(output, AdapterOutput::Ended(_)),
+                    "the run ended early"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_run_waiting_for_a_compaction_ends_when_the_process_exits() {
+        let mut run = waiting(Duration::from_secs(60));
+        run.still_running().await;
+        run.lines.send(NativeLine::Eof).unwrap();
+        let (report, _) = run.ended().await;
+        assert!(
+            matches!(&report.reason, EndReason::HarnessError { code, .. } if code == "process_exited"),
+            "{report:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_run_waiting_for_a_compaction_ends_when_the_compaction_turn_errors() {
+        let mut run = waiting(Duration::from_secs(60));
+        run.lines
+            .send(NativeLine::Json(json!({"type": "result", "subtype": "error_during_execution", "is_error": true, "result": "compaction failed"})))
+            .unwrap();
+        let (report, _) = run.ended().await;
+        assert!(
+            matches!(report.reason, EndReason::HarnessError { .. }),
+            "{report:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_run_waiting_for_a_compaction_ends_when_claude_code_skips_it() {
+        let mut run = waiting(Duration::from_secs(60));
+        run.still_running().await;
+        run.lines.send(NativeLine::Json(result(0.02))).unwrap();
+        let (report, _) = run.ended().await;
+        assert_eq!(report.reason, EndReason::Completed);
+    }
+
+    #[tokio::test]
+    async fn a_run_waiting_for_a_compaction_ends_when_nothing_comes() {
+        let mut run = waiting(Duration::from_millis(100));
+        let (report, kinds) = run.ended().await;
+        assert_eq!(report.reason, EndReason::Completed);
+        assert!(
+            kinds.iter().any(|k| matches!(k, EventKind::Notice { code, .. } if code == "compaction_not_performed")),
+            "{kinds:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_stop_ends_a_run_waiting_for_a_compaction_at_once() {
+        let mut run = waiting(Duration::from_secs(60));
+        run.still_running().await;
+        run.stops.send(()).unwrap();
+        let (report, _) = run.ended().await;
+        assert_eq!(report.reason, EndReason::Interrupted);
+    }
+
+    #[tokio::test]
+    async fn a_stop_before_the_asking_turn_ends_keeps_the_run_from_waiting() {
+        let shared = Arc::new(Mutex::new(Shared {
+            turn_active: true,
+            compacts_asked: 1,
+            ..Default::default()
+        }));
+        let (tx, mut out) = mpsc::unbounded_channel();
+        let mut mapper = Mapper::new(shared, tx, "s-1".into(), false);
+        mapper.stop();
+        mapper.on_line(result(0.01));
+        let mut reason = None;
+        while let Ok(output) = out.try_recv() {
+            if let AdapterOutput::Ended(report) = output {
+                reason = Some(report.reason);
+            }
+        }
+        assert_eq!(reason, Some(EndReason::Interrupted));
     }
 
     #[test]

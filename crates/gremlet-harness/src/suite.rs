@@ -26,7 +26,8 @@ use tokio::io::AsyncWriteExt;
 
 use crate::account::{AccountHome, Credential, LoginMethod, Secret};
 use crate::capabilities::{
-    Capabilities, LimitReport, NativeFilesHide, PathTriggerDelivery, PermissionPrompts,
+    Capabilities, CompactionThreshold, LimitReport, NativeFilesHide, PathTriggerDelivery,
+    PermissionPrompts,
 };
 use crate::contract::HarnessAdapter;
 use crate::event::{
@@ -226,6 +227,9 @@ const CANARY_G: &str = "CANARY-G-LEAD";
 const CANARY_H: &str = "CANARY-H-SCOUT";
 const CANARY_I: &str = "CANARY-I-ANCESTOR";
 const CANARY_J: &str = "CANARY-J-ALWAYS";
+/// The compaction threshold for a harness that compacts only at one: above a session's opening
+/// context (about 19,000 tokens on Codex), below it plus the numbers the lead writes.
+const COMPACT_AT_TOKENS: u32 = 22_000;
 const CANARY_K: &str = "CANARY-K-STANDING";
 const CANARY_L: &str = "CANARY-L-RESTORED";
 const CANARY_M: &str = "CANARY-M-SAID";
@@ -1742,9 +1746,20 @@ async fn context_delivery(f: &Fixture<'_>) -> Outcome {
 /// D69, AGT-22 (US-20.4, US-20.5): a compaction is reported as an event with the sizes the harness
 /// gives, the adapter checks whether the always text survived, delivers the standing context
 /// again, and reports how; the lead's next step has the always text and the restore text, which
-/// points it to the issue's plan and the team's memory. On a harness that compacts only on
-/// request the suite asks for one after the lead's first message.
+/// points it to the issue's plan and the team's memory. On a real harness that compacts on request
+/// the lead runs a command with a long output twice and the suite asks for a compaction at the
+/// second result, when there is more than the harness keeps verbatim; where the harness compacts
+/// only at its threshold, the suite sets one just above the session's opening context. Once the
+/// context is restored it steers the lead to quote its instructions, since a summary may leave
+/// nothing of the opening's request.
 async fn compaction(f: &Fixture<'_>) -> Outcome {
+    let real = f.target.uses_models();
+    let on_demand = real && f.caps.compaction.on_demand;
+    let at_threshold = real && !on_demand;
+    if at_threshold && f.caps.compaction.threshold != CompactionThreshold::Tokens {
+        eprintln!("compaction: the harness neither compacts on request nor takes a threshold");
+        return Ok(());
+    }
     let account = f.account("a").await?;
     let team = f.team(
         &format!("\n\n{CANARY_K}: in force for the whole session."),
@@ -1753,7 +1768,7 @@ async fn compaction(f: &Fixture<'_>) -> Outcome {
     let session = f.session(&f.machine("a"), &account, "compaction").await?;
     let context = ContextSpec {
         compaction: CompactionSpec {
-            threshold_tokens: None,
+            threshold_tokens: at_threshold.then_some(COMPACT_AT_TOKENS),
             restore: Some(ContextRestore {
                 hash: "c0ffee".into(),
                 text: format!(
@@ -1763,22 +1778,35 @@ async fn compaction(f: &Fixture<'_>) -> Outcome {
         },
         ..ContextSpec::default()
     };
-    let on_demand = f.target.uses_models() && f.caps.compaction.on_demand;
-    let mut asked = false;
+    let mut results = 0;
     let run = f
         .drive_with(
             &f.run_cx(&session, team, context),
-            &format!(
-                "Compaction. {CANARY_M} is in this message. Reply OK, run the shell command 'sleep 1' twice, then {QUOTE}"
-            ),
+            &if at_threshold {
+                format!(
+                    "Compaction. {CANARY_M} is in this message. Reply OK, run the shell command 'sleep 1' twice, then {QUOTE}"
+                )
+            } else {
+                format!(
+                    "Compaction. {CANARY_M} is in this message. Run the shell command 'seq -s, 1 5000 | fold -w 700', then run it once more in a separate call, then {QUOTE}"
+                )
+            },
             |output| match output {
                 AdapterOutput::Event(Event {
-                    kind: EventKind::Message { .. },
+                    kind: EventKind::ToolResult { .. },
                     ..
-                }) if on_demand && !asked => {
-                    asked = true;
-                    vec![Action::Compact]
+                }) if on_demand => {
+                    results += 1;
+                    if results == 2 {
+                        vec![Action::Compact]
+                    } else {
+                        Vec::new()
+                    }
                 }
+                AdapterOutput::Event(Event {
+                    kind: EventKind::ContextRestored { .. },
+                    ..
+                }) if real => vec![Action::Steer(format!("Now {QUOTE}"))],
                 _ => Vec::new(),
             },
             false,

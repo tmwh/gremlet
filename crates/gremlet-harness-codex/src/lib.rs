@@ -133,7 +133,7 @@ impl HarnessAdapter for Codex {
                 native_files_hide: NativeFilesHide::Session,
                 compaction: CompactionSupport {
                     reported: true,
-                    on_demand: true,
+                    on_demand: false,
                     threshold: CompactionThreshold::Tokens,
                     always_text: AlwaysTextAfterCompaction::Unverified,
                 },
@@ -394,18 +394,13 @@ impl HarnessSession for CodexSession {
         Ok(())
     }
 
+    /// Refused: `thread/compact/start` ends the running turn as interrupted (spike S14), which
+    /// would end the run. Codex compacts at the team's threshold instead.
     async fn compact(&mut self) -> Result<()> {
-        if let Some((lead, _)) = self.running() {
-            lock(&self.shared).compact_requested = true;
-            self.rpc
-                .call(
-                    "thread/compact/start",
-                    json!({"threadId": lead}),
-                    RPC_TIMEOUT,
-                )
-                .await?;
-        }
-        Ok(())
+        Err(Error::Invalid(
+            "Codex compacts only at its threshold: an on-demand compaction ends the running turn"
+                .into(),
+        ))
     }
 
     async fn answer_permission(

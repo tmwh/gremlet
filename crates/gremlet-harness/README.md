@@ -35,6 +35,7 @@ gremlet_harness::contract_suite!(gremlet_harness_claude_code::contract_target())
 | `GREMLET_CONTRACT_API_KEY`                               | An API key: for S7's second half, and for every run when no account home is given. It reaches the harness only as the adapter's credential. |
 | `GREMLET_CONTRACT_MODEL`, `_MODEL_SMALL`, `_MODEL_LARGE` | The lead's and the two roster models, overriding the adapter's cheapest defaults.                                                           |
 | `GREMLET_CONTRACT_EFFORT`                                | The reasoning effort of the lead and both roster agents, overriding the adapter's default.                                                  |
+| `GREMLET_CONTRACT_PROVIDER`                              | The provider of the account's credential, overriding the target's: oh-my-pi's subscription login is `openai-codex`.                         |
 | `GREMLET_CONTRACT_SHIM`                                  | The `gremlet-stub-harness` binary that serves the logging MCP server; by default the nearest one above the test binary.                     |
 | `GREMLET_CONTRACT_REQUIRE`                               | Fail a test whose target is not selected instead of skipping it, so that a scheduled job cannot pass on a suite that never ran.             |
 | `GREMLET_CONTRACT_KEEP`                                  | Keep each test's directory (run logs, session files) and print where it is.                                                                 |
