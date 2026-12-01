@@ -8617,7 +8617,6 @@
         "gremlet/exposure": [
           "api",
           "mcp_remote",
-          "mcp_injected",
           "cli"
         ],
         "gremlet/operation": "rule.archive"
@@ -9542,7 +9541,6 @@
         "gremlet/exposure": [
           "api",
           "mcp_remote",
-          "mcp_injected",
           "cli"
         ],
         "gremlet/operation": "rule.rollback"
@@ -9813,7 +9811,6 @@
         "gremlet/exposure": [
           "api",
           "mcp_remote",
-          "mcp_injected",
           "cli"
         ],
         "gremlet/operation": "rule.upsert"
