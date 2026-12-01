@@ -114,7 +114,8 @@ pub struct StreamChange {
     pub entity_type: String,
     /// The entity's identifier, as the REST API returns it.
     pub entity_id: String,
-    /// What happened to the entity: `created`, `updated`, or `deleted`.
+    /// What happened to the entity: `created`, `updated`, or `deleted`; or `removed` when the
+    /// reader no longer sees it, with only its `id` in `data`.
     pub operation: String,
     /// When the change was made.
     pub occurred_at: Timestamp,

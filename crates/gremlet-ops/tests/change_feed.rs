@@ -262,13 +262,23 @@ async fn a_member_receives_no_change_of_a_private_project_they_cannot_see() {
         );
     }
     call(&test, &owner, "access_grant.remove", grant).await;
-    let removed = received(&test, &member, start).await;
+    let lost = removals(&test, &member, start).await;
+    let removed: Vec<_> = received(&test, &member, start)
+        .await
+        .into_iter()
+        .filter(|change| !lost.contains(change))
+        .collect();
     for private in &private_ids {
         assert!(
             !removed.iter().any(|(_, entity)| entity == private),
             "after the grant is taken away the next read leaves out {private}"
         );
     }
+    assert_eq!(
+        lost,
+        [("project".to_owned(), id(&closed))],
+        "only the project's removal, by its id"
+    );
     test.drop().await;
 }
 
@@ -753,6 +763,108 @@ async fn a_payload_carries_only_what_its_reader_may_read() {
     );
     for count in ["unread_comments", "unread_mentions"] {
         assert_eq!(members[count], api[count], "{count}: {members}");
+    }
+    test.drop().await;
+}
+
+/// The entities a reader is told they no longer see after a position, as type and id.
+async fn removals(test: &TestPlatform, reader: &Principal, after: i64) -> Vec<(String, String)> {
+    test.platform
+        .feed(reader, after)
+        .await
+        .expect("the feed")
+        .changes
+        .into_iter()
+        .filter(|change| change.change.operation == "removed")
+        .map(|change| (change.change.entity_type, change.change.entity_id))
+        .collect()
+}
+
+/// TMW-145: a reader who loses sight of a project, a team, or an issue is told so by its id
+/// alone, and readers who still see it are not: a grant taken away, a shared project or team
+/// made private, and an issue moved into a private project.
+#[tokio::test]
+async fn a_reader_who_loses_sight_of_an_entity_receives_its_removal() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("alpha", "ALP").await;
+    let owner = org.principal.clone();
+    let admin = colleague(&test, &org, "ada", Role::Admin).await;
+    let member = colleague(&test, &org, "dana", Role::Member).await;
+    let write = |name: &'static str, input: Value| call(&test, &owner, name, input);
+    let granted = write(
+        "project.create",
+        json!({ "name": "Granted", "key": "GRNT", "visibility": "private" }),
+    )
+    .await;
+    let shared = write("project.create", json!({ "name": "Shared", "key": "SHRD" })).await;
+    let closed = write(
+        "project.create",
+        json!({ "name": "Closed", "key": "SHUT", "visibility": "private" }),
+    )
+    .await;
+    let team = write(
+        "team.create",
+        json!({ "project_id": shared["id"], "name": "Open team", "harness": "codex",
+            "lead": { "name": "Ola" } }),
+    )
+    .await;
+    let issue = write(
+        "issue.create",
+        json!({ "title": "Moving work", "project_id": shared["id"] }),
+    )
+    .await;
+    let grant = json!({ "project_id": granted["id"], "member_id": member.member_id() });
+    write("access_grant.add", grant.clone()).await;
+    let start = test
+        .platform
+        .feed_start(&owner, None)
+        .await
+        .expect("a start")
+        .position;
+
+    write("access_grant.remove", grant).await;
+    write(
+        "team.update",
+        json!({ "team_id": team["id"], "visibility": "private" }),
+    )
+    .await;
+    write(
+        "issue.move",
+        json!({ "issue": issue["id"], "project_id": closed["id"] }),
+    )
+    .await;
+    let other = write(
+        "project.create",
+        json!({ "name": "Soon closed", "key": "SOON" }),
+    )
+    .await;
+    write(
+        "project.update",
+        json!({ "project_id": other["id"], "visibility": "private" }),
+    )
+    .await;
+
+    let lost = removals(&test, &member, start).await;
+    for (kind, entity) in [
+        ("project", id(&granted)),
+        ("team", id(&team)),
+        ("issue", id(&issue)),
+        ("project", id(&other)),
+    ] {
+        assert!(
+            lost.contains(&(kind.to_owned(), entity.clone())),
+            "the member is told {kind} {entity} is gone: {lost:?}"
+        );
+    }
+    assert_eq!(lost.len(), 4, "{lost:?}");
+    for reader in [&owner, &admin] {
+        let lost = removals(&test, reader, start).await;
+        assert!(
+            lost.is_empty(),
+            "who still sees everything loses nothing: {lost:?}"
+        );
     }
     test.drop().await;
 }

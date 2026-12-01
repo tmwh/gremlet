@@ -1252,7 +1252,17 @@ impl Operation for IssueMove {
             .move_issue(row.id, input.project_id.uuid())
             .await
             .map_err(internal)?;
-        let mut changes = Vec::new();
+        let id = IssueId::from_uuid(row.id);
+        let mut changes = vec![Change::removed(
+            "issue",
+            row.id,
+            id,
+            Audience::lost_issue(
+                id,
+                ProjectId::from_uuid(row.project_id),
+                row.assignee_team_id.map(TeamId::from_uuid),
+            ),
+        )?];
         orchestration::assigned(
             cx.tenant(),
             &mut changes,

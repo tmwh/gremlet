@@ -526,6 +526,24 @@ pub(crate) async fn assigned(
     {
         stop_run(tenant, changes, run.id, StopReason::Reassigned, None).await?;
     }
+    if previous_team != team
+        && let Some(issue) = tenant
+            .get_issue(issue_id, Uuid::nil(), &Sight::all())
+            .await
+            .map_err(internal)?
+    {
+        let id = IssueId::from_uuid(issue_id);
+        changes.push(Change::removed(
+            "issue",
+            issue_id,
+            id,
+            Audience::lost_issue(
+                id,
+                gremlet_core::id::ProjectId::from_uuid(issue.project_id),
+                previous_team.map(TeamId::from_uuid),
+            ),
+        )?);
+    }
     if let Some(team) = team
         && previous_team != Some(team)
     {

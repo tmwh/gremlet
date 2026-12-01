@@ -15998,7 +15998,7 @@
             "type": "string"
           },
           "operation": {
-            "description": "What happened to the entity: `created`, `updated`, or `deleted`.",
+            "description": "What happened to the entity: `created`, `updated`, or `deleted`; or `removed` when the\nreader no longer sees it, with only its `id` in `data`.",
             "type": "string"
           },
           "topic": {

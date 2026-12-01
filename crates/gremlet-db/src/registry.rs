@@ -275,13 +275,32 @@ impl Tenant {
                 CASE split_part(c.audience, ':', 1)
                     WHEN 'organization' THEN true
                     WHEN 'managers' THEN $4
-                    WHEN 'member' THEN right(c.audience, 32)::uuid = $5
+                    WHEN 'member' THEN coalesce(right(c.audience, 32)::uuid = $5, false)
                     WHEN 'project' THEN project_visible($4, right(c.audience, 32)::uuid)
                     WHEN 'team' THEN team_visible($4, right(c.audience, 32)::uuid)
                     WHEN 'issue' THEN $4 OR EXISTS (
                         SELECT 1 FROM issue i
                         WHERE i.id = right(c.audience, 32)::uuid
                           AND issue_visible(false, i.project_id, i.assignee_team_id))
+                    WHEN 'lost_project' THEN
+                        coalesce(split_part(c.audience, ':', 2) = 'all'
+                            OR split_part(c.audience, ':', 2) = replace($5::text, '-', ''), false)
+                        AND NOT project_visible($4, right(c.audience, 32)::uuid)
+                    WHEN 'lost_team' THEN
+                        coalesce(split_part(c.audience, ':', 2) = 'all'
+                            OR split_part(c.audience, ':', 2) = replace($5::text, '-', ''), false)
+                        AND NOT team_visible($4, right(c.audience, 32)::uuid)
+                        AND EXISTS (
+                            SELECT 1 FROM team t
+                            WHERE t.id = right(c.audience, 32)::uuid
+                              AND project_visible($4, t.project_id))
+                    WHEN 'lost_issue' THEN
+                        issue_visible($4, split_part(c.audience, ':', 2)::uuid,
+                            nullif(split_part(c.audience, ':', 3), 'none')::uuid)
+                        AND NOT ($4 OR EXISTS (
+                            SELECT 1 FROM issue i
+                            WHERE i.id = right(c.audience, 32)::uuid
+                              AND issue_visible(false, i.project_id, i.assignee_team_id)))
                     ELSE false
                 END AS "visible!"
             FROM change_event c

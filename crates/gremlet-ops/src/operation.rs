@@ -225,6 +225,8 @@ pub enum ChangeKind {
     Created,
     Updated,
     Deleted,
+    /// The reader no longer sees the entity; the change carries its id and nothing else.
+    Removed,
 }
 
 impl ChangeKind {
@@ -233,6 +235,7 @@ impl ChangeKind {
             Self::Created => "created",
             Self::Updated => "updated",
             Self::Deleted => "deleted",
+            Self::Removed => "removed",
         }
     }
 }
@@ -275,6 +278,23 @@ impl Change {
             audience: audience.0,
         })
     }
+
+    /// Tells the readers in `audience` that they no longer see an entity, by its id alone.
+    pub fn removed(
+        entity_type: &'static str,
+        entity_id: Uuid,
+        id: impl std::fmt::Display,
+        audience: Audience,
+    ) -> Result<Self> {
+        Self::new(
+            entity_type,
+            entity_id,
+            ChangeKind::Removed,
+            format!("{id} no longer visible"),
+            &serde_json::json!({ "id": id.to_string() }),
+            audience,
+        )
+    }
 }
 
 /// Who the change feed shows a change to: the people who may read its entity through the API.
@@ -310,6 +330,45 @@ impl Audience {
     /// Whoever may see the issue, as everything about an issue is.
     pub fn issue(issue: IssueId) -> Self {
         Self(format!("issue:{issue}"))
+    }
+
+    /// Whoever no longer sees the project: `member` alone, or every reader when it is none.
+    pub fn lost_project(member: Option<MemberId>, project: ProjectId) -> Self {
+        Self(format!(
+            "lost_project:{}:{}",
+            Self::who(member),
+            project.uuid().simple()
+        ))
+    }
+
+    /// Whoever sees the team's project and no longer the team: `member` alone, or every such
+    /// reader when it is none.
+    pub fn lost_team(member: Option<MemberId>, team: TeamId) -> Self {
+        Self(format!(
+            "lost_team:{}:{}",
+            Self::who(member),
+            team.uuid().simple()
+        ))
+    }
+
+    /// Whoever saw the issue in its project and team before a move and no longer sees it.
+    pub fn lost_issue(issue: IssueId, project: ProjectId, team: Option<TeamId>) -> Self {
+        Self(format!(
+            "lost_issue:{}:{}:{}",
+            project.uuid().simple(),
+            team.map_or_else(
+                || "none".to_owned(),
+                |team| team.uuid().simple().to_string()
+            ),
+            issue.uuid().simple()
+        ))
+    }
+
+    fn who(member: Option<MemberId>) -> String {
+        member.map_or_else(
+            || "all".to_owned(),
+            |member| member.uuid().simple().to_string(),
+        )
     }
 
     /// Whoever may read what a scope names, by the scope's kind as stored (`organization`,

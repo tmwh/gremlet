@@ -624,6 +624,16 @@ impl Operation for ProjectUpdate {
             .map_err(internal)?;
         let project = load_project(cx, input.project_id).await?;
         project.changed(cx, ChangeKind::Updated)?;
+        if current.visibility == Visibility::Organization
+            && project.visibility == Visibility::Private
+        {
+            cx.changed(Change::removed(
+                "project",
+                project.id.uuid(),
+                project.id,
+                Audience::lost_project(None, project.id),
+            )?);
+        }
         Ok(project)
     }
 }

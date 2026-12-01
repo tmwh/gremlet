@@ -284,6 +284,19 @@ impl Operation for AccessGrantRemove {
             .map_err(internal)?
         {
             changed(cx, input.target(), input.member_id, ChangeKind::Deleted)?;
+            let member = Some(input.member_id);
+            cx.changed(match (input.project_id, input.team_id) {
+                (Some(project), _) => Change::removed(
+                    "project",
+                    project.uuid(),
+                    project,
+                    Audience::lost_project(member, project),
+                )?,
+                (None, Some(team)) => {
+                    Change::removed("team", team.uuid(), team, Audience::lost_team(member, team))?
+                }
+                (None, None) => return Err(internal("a grant names a project or a team")),
+            });
         }
         grants(cx, target).await
     }

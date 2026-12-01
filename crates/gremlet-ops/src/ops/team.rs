@@ -880,7 +880,17 @@ impl Operation for TeamUpdate {
                 .await
                 .map_err(internal)?;
         }
-        record_revision(cx, input.team_id).await
+        let team = record_revision(cx, input.team_id).await?;
+        if current.visibility == Visibility::Organization && team.visibility == Visibility::Private
+        {
+            cx.changed(Change::removed(
+                "team",
+                team.id.uuid(),
+                team.id,
+                Audience::lost_team(None, team.id),
+            )?);
+        }
+        Ok(team)
     }
 }
 

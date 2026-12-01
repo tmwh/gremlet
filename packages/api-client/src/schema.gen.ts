@@ -9501,7 +9501,10 @@ export interface components {
              * @description When the change was made.
              */
             occurred_at: string;
-            /** @description What happened to the entity: `created`, `updated`, or `deleted`. */
+            /**
+             * @description What happened to the entity: `created`, `updated`, or `deleted`; or `removed` when the
+             *     reader no longer sees it, with only its `id` in `data`.
+             */
             operation: string;
             /** @description The topic the event belongs to: `org`. */
             topic: string;
