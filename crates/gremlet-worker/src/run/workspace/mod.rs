@@ -1509,15 +1509,59 @@ impl WorkspacePreparer for PlainWorktrees {
 }
 
 /// A commit of the checkout's tracked and untracked files on top of its `HEAD`, made with a
-/// separate index so the checkout's own index is left alone.
+/// separate index so the checkout's own index is left alone. Nothing is fetched: in a partial
+/// clone the entries a sparse checkout leaves out keep their object ids without their blobs, and
+/// only what the checkout changed must be here.
 async fn snapshot(dir: &Path, index: &Path) -> Result<String, PrepareError> {
     let _ = tokio::fs::remove_file(index).await;
-    let env = [("GIT_INDEX_FILE", index.as_os_str())];
+    let no_fetch = std::ffi::OsStr::new("1");
+    let env = [
+        ("GIT_INDEX_FILE", index.as_os_str()),
+        ("GIT_NO_LAZY_FETCH", no_fetch),
+    ];
     let result = async {
         run_git(dir, &["read-tree", "HEAD"], &env, None).await?;
         run_git(dir, &["add", "--all", "."], &env, None).await?;
-        let tree = run_git(dir, &["write-tree"], &env, None).await?;
+        let tree = run_git(dir, &["write-tree", "--missing-ok"], &env, None).await?;
         let head = git_output(dir, &["rev-parse", "HEAD"]).await?;
+        let changed = run_git(
+            dir,
+            &[
+                "diff-tree",
+                "-r",
+                "-z",
+                "--no-renames",
+                "--diff-filter=AMT",
+                head.trim(),
+                tree.trim(),
+            ],
+            &env,
+            None,
+        )
+        .await?;
+        let records: Vec<&str> = changed.split('\0').collect();
+        let blobs: String = records
+            .chunks(2)
+            .filter_map(|record| {
+                let fields: Vec<&str> = record[0].strip_prefix(':')?.split(' ').collect();
+                (fields.len() == 5 && fields[1] != "160000").then(|| format!("{}\n", fields[3]))
+            })
+            .collect();
+        if !blobs.is_empty() {
+            let answer = run_git(
+                dir,
+                &["cat-file", "--batch-check=%(objectname)"],
+                &env,
+                Some(blobs.as_bytes()),
+            )
+            .await?;
+            if let Some(missing) = answer.lines().find(|line| line.ends_with(" missing")) {
+                return Err(PrepareError::Git {
+                    command: "write-tree".to_owned(),
+                    message: format!("a changed file's object is not in the repository: {missing}"),
+                });
+            }
+        }
         let name = std::ffi::OsStr::new("Gremlet worker");
         let email = std::ffi::OsStr::new("worker@gremlet.invalid");
         let identity = [
