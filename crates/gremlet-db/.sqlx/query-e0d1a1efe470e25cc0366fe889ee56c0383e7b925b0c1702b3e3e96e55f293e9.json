@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT tc.key, tc.max_total,\n                (SELECT count(*) FROM team s\n                 WHERE s.parent_team_id = t.parent_team_id\n                   AND s.template_child_id = t.template_child_id\n                   AND s.archived_at IS NULL) AS \"count!\"\n            FROM team t JOIN team_template_child tc ON tc.id = t.template_child_id\n            WHERE t.id = $1 AND t.parent_team_id IS NOT NULL\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "team_template_child",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "max_total",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "team_template_child",
+            "name": "max_total"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "e0d1a1efe470e25cc0366fe889ee56c0383e7b925b0c1702b3e3e96e55f293e9"
+}

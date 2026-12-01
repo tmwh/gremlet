@@ -967,7 +967,8 @@ async fn check_hire_budgets(cx: &mut Cx, team: &TeamRow, items: &[HireBudget]) -
                 .map(|source| format!("{} {}", source.scope, source.scope_id))
                 .unwrap_or_default();
             return Err(Error::conflict(format!(
-                "over_max_budget_per_hire: a {} budget of {} is above the {} one hire may carve,                  set on the {source}",
+                "over_max_budget_per_hire: a {} budget of {} is above the {} one hire may carve, \
+                 set on the {source}",
                 item.metric, item.limit, max
             )));
         }
@@ -1548,7 +1549,9 @@ impl Operation for TeamKeep {
         name: "team.keep",
         summary: "Keep a team hired on demand",
         description: "Makes a team hired on demand a standing one: it is no longer dismissed when \
-            idle, and no managing team can dismiss it. Owners and admins keep teams.",
+            idle, and no managing team can dismiss it. Refused with above_range while its parent \
+            has more teams of its template entry than the entry's maximum. Owners and admins keep \
+            teams.",
         http: HttpBinding::post("/v1/teams/{team_id}/keep"),
         capability: Capability::Teams,
         effect: Effect::Write,
@@ -1562,6 +1565,18 @@ impl Operation for TeamKeep {
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
         let team = visible_team(cx, input.team_id).await?;
+        if let (Some(slot), Some(parent)) = (
+            cx.tenant().team_slot(team.id).await.map_err(internal)?,
+            team.parent_team_id,
+        ) && slot.count > i64::from(slot.max_total)
+        {
+            let managing = visible_team(cx, TeamId::from_uuid(parent)).await?;
+            return Err(Error::conflict(format!(
+                "above_range: {} is above the top of its range. {} has {} {} teams and the range \
+                 is up to {}. A team above the range is not kept: it stays hired on demand.",
+                team.name, managing.name, slot.count, slot.key, slot.max_total
+            )));
+        }
         if !cx.tenant().keep_team(team.id).await.map_err(internal)? {
             return Err(Error::conflict(
                 "only a team hired on demand that is not archived is kept",
@@ -2001,12 +2016,16 @@ async fn hire(
     child_id: Uuid,
 ) -> Result<()> {
     let managing = row.managing_team_id;
+    let hired_by_person = cx.principal().team().is_none();
     let (team_id, revived) = match preview.revives_team_id {
         Some(team) => {
             cx.tenant()
                 .revive_team(team.uuid())
                 .await
                 .map_err(internal)?;
+            if hired_by_person {
+                cx.tenant().keep_team(team.uuid()).await.map_err(internal)?;
+            }
             let version =
                 super::template::version_id(cx, &preview.template, preview.version).await?;
             cx.tenant()
@@ -2031,8 +2050,12 @@ async fn hire(
                 &preview.child_key,
             )
             .await?;
-            let made =
-                super::template::apply(cx, plan, TeamOrigin::OnDemand, Some(child_id)).await?;
+            let origin = if hired_by_person {
+                TeamOrigin::Standing
+            } else {
+                TeamOrigin::OnDemand
+            };
+            let made = super::template::apply(cx, plan, origin, Some(child_id)).await?;
             let root = made
                 .teams
                 .first()
@@ -2130,9 +2153,10 @@ impl Operation for HireSubmit {
             budget_exceeds_parent, or over_max_budget_per_hire. When no worker could run the new \
             team, it waits on an ask that names what is missing. Under the propose mode or past \
             any limit, a team's request waits for a person to approve the stored hire; otherwise \
-            the team is made, hired on demand under the managing team, with its carved budgets, \
-            or a dismissed team of the same entry comes back with its memory. The preview shows \
-            what it makes, who pays, and every limit with its count.",
+            the team is made under the managing team with its carved budgets, hired on demand \
+            when a team hires it and standing when a person does, or a dismissed team of the same \
+            entry comes back with its memory. The preview shows what it makes, who pays, and \
+            every limit with its count.",
         http: HttpBinding::post("/v1/hires/{hire_request_id}/submit"),
         capability: Capability::Staffing,
         effect: Effect::Write,

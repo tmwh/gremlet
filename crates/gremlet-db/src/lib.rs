@@ -96,7 +96,7 @@ pub use sqlx::Error;
 pub use sqlx::migrate::MigrateError;
 pub use staffing::{
     HireOutcome, HireRequestRow, HiringPolicyRow, IdleTeamRow, NewHireRequest, NewHiringPolicy,
-    SubtreeTeamRow,
+    SubtreeTeamRow, TeamSlotRow,
 };
 pub use structure::{
     AgentChanges, AgentRow, NewAgent, NewProject, NewProjectRepository, NewTeam, ProjectChanges,

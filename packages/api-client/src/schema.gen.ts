@@ -591,7 +591,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a hire
-         * @description Submits a draft, or a request whose capacity ask was answered, and runs the hiring checks in order. It is refused (state denied, with the code in refusal) with staffing_off, project_closed, free_team_exists naming the free team, account_limited, budget_exceeds_parent, or over_max_budget_per_hire. When no worker could run the new team, it waits on an ask that names what is missing. Under the propose mode or past any limit, a team's request waits for a person to approve the stored hire; otherwise the team is made, hired on demand under the managing team, with its carved budgets, or a dismissed team of the same entry comes back with its memory. The preview shows what it makes, who pays, and every limit with its count.
+         * @description Submits a draft, or a request whose capacity ask was answered, and runs the hiring checks in order. It is refused (state denied, with the code in refusal) with staffing_off, project_closed, free_team_exists naming the free team, account_limited, budget_exceeds_parent, or over_max_budget_per_hire. When no worker could run the new team, it waits on an ask that names what is missing. Under the propose mode or past any limit, a team's request waits for a person to approve the stored hire; otherwise the team is made under the managing team with its carved budgets, hired on demand when a team hires it and standing when a person does, or a dismissed team of the same entry comes back with its memory. The preview shows what it makes, who pays, and every limit with its count.
          */
         post: operations["hire_submit"];
         delete?: never;
@@ -2047,7 +2047,7 @@ export interface paths {
         put?: never;
         /**
          * Keep a team hired on demand
-         * @description Makes a team hired on demand a standing one: it is no longer dismissed when idle, and no managing team can dismiss it. Owners and admins keep teams.
+         * @description Makes a team hired on demand a standing one: it is no longer dismissed when idle, and no managing team can dismiss it. Refused with above_range while its parent has more teams of its template entry than the entry's maximum. Owners and admins keep teams.
          */
         post: operations["team_keep"];
         delete?: never;

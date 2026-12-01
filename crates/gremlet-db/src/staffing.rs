@@ -98,6 +98,13 @@ pub struct SubtreeTeamRow {
 }
 
 /// A team hired on demand that has nothing to do, and since when.
+#[derive(Debug, Clone)]
+pub struct TeamSlotRow {
+    pub key: String,
+    pub max_total: i32,
+    pub count: i64,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct IdleTeamRow {
     pub id: Uuid,
@@ -417,6 +424,26 @@ impl Tenant {
     }
 
     /// Makes a team hired on demand a standing one.
+    /// The child entry a team fills below its parent: its key, its maximum, and how many live
+    /// teams of the entry the parent has. None for a team that fills no entry.
+    pub async fn team_slot(&mut self, team_id: Uuid) -> Result<Option<TeamSlotRow>, Error> {
+        sqlx::query_as!(
+            TeamSlotRow,
+            r#"
+            SELECT tc.key, tc.max_total,
+                (SELECT count(*) FROM team s
+                 WHERE s.parent_team_id = t.parent_team_id
+                   AND s.template_child_id = t.template_child_id
+                   AND s.archived_at IS NULL) AS "count!"
+            FROM team t JOIN team_template_child tc ON tc.id = t.template_child_id
+            WHERE t.id = $1 AND t.parent_team_id IS NOT NULL
+            "#,
+            team_id,
+        )
+        .fetch_optional(self.conn())
+        .await
+    }
+
     pub async fn keep_team(&mut self, team_id: Uuid) -> Result<bool, Error> {
         let updated = sqlx::query!(
             r#"

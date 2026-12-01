@@ -424,7 +424,7 @@ async fn a_team_hired_on_demand_is_dismissed_with_its_subtree_and_returns_its_bu
 }
 
 #[tokio::test]
-async fn a_submitted_hire_is_checked_made_on_demand_and_brought_back_after_dismissal() {
+async fn a_submitted_hire_is_checked_and_a_team_a_person_hires_is_standing() {
     let Some(w) = world().await else { return };
     let project = w
         .call(
@@ -558,7 +558,10 @@ async fn a_submitted_hire_is_checked_made_on_demand_and_brought_back_after_dismi
     );
     let team_id = hired["created_team_id"].as_str().unwrap().to_owned();
     let team = w.call("team.get", json!({ "team_id": team_id })).await;
-    assert_eq!(team["origin"], "on_demand");
+    assert_eq!(
+        team["origin"], "standing",
+        "a team a person hires is standing (ORG-10)"
+    );
     assert_eq!(team["parent_team_id"], manager.as_str());
     assert_eq!(team["template"]["child_key"], "dev");
     let carved = w.call("budget.list", json!({ "team_id": team_id })).await;
@@ -569,14 +572,13 @@ async fn a_submitted_hire_is_checked_made_on_demand_and_brought_back_after_dismi
     assert_eq!(free["refusal"]["code"], "free_team_exists");
     assert_eq!(free["refusal"]["team_id"], team_id.as_str());
 
-    w.call("team.dismiss", json!({ "team_id": team_id })).await;
-    let back = submit(issue("Bring it back").await, "dev").await;
-    assert_eq!(back["state"], "ready", "{back}");
-    assert_eq!(back["revived"], true);
-    assert_eq!(back["created_team_id"], team_id.as_str());
-    let team = w.call("team.get", json!({ "team_id": team_id })).await;
-    assert_eq!(team["archived_at"], Value::Null);
-    assert_eq!(team["dismissed_at"], Value::Null);
+    let refused = w
+        .refused("team.dismiss", json!({ "team_id": team_id }))
+        .await;
+    assert!(
+        refused.contains("standing team is not dismissed"),
+        "{refused}"
+    );
 
     w.call(
         "hiring_policy.set",
@@ -749,6 +751,33 @@ async fn a_team_hire_waits_for_capacity_then_for_approval_and_runs_once_approved
     assert_eq!(team["origin"], "on_demand");
     assert_eq!(team["parent_team_id"], manager.as_str());
     assert_eq!(team["slug"], "dev");
+
+    w.call(
+        "team.dismiss",
+        json!({ "team_id": hired["created_team_id"] }),
+    )
+    .await;
+    let draft = w
+        .call(
+            "hire.draft",
+            json!({ "team_id": manager, "child_key": "dev", "issue": issue_id }),
+        )
+        .await;
+    let back = w
+        .call("hire.submit", json!({ "hire_request_id": draft["id"] }))
+        .await;
+    assert_eq!(back["state"], "ready", "{back}");
+    assert_eq!(back["revived"], true);
+    assert_eq!(back["created_team_id"], hired["created_team_id"]);
+    let team = w
+        .call("team.get", json!({ "team_id": back["created_team_id"] }))
+        .await;
+    assert_eq!(team["archived_at"], Value::Null);
+    assert_eq!(team["dismissed_at"], Value::Null);
+    assert_eq!(
+        team["origin"], "standing",
+        "a person who brings a team back keeps it"
+    );
 }
 
 /// A member of the organization besides its owner.
@@ -1048,4 +1077,48 @@ async fn the_capacity_check_reads_the_hired_team_models_not_the_managing_team() 
     assert_eq!(refused["refusal"]["code"], "staffing_capacity", "{refused}");
     let hired = submit("openai").await;
     assert_eq!(hired["state"], "ready", "{hired}");
+}
+
+#[tokio::test]
+async fn a_team_above_the_top_of_its_range_is_not_kept() {
+    let Some(w) = world().await else { return };
+    let manager = manager(
+        &w,
+        &[(
+            "dev",
+            json!({ "name": "Development", "harness": "codex", "lead": { "name": "Lead" } }),
+        )],
+    )
+    .await;
+    let mut hired = Vec::new();
+    for name in ["Core team 1", "Core team 2", "Core team 3"] {
+        hired.push(w.team(name, Some(&manager), true).await);
+    }
+    for id in &hired {
+        let id: gremlet_core::id::TeamId = id.parse().unwrap();
+        sqlx::query(
+            "UPDATE team SET template_child_id = (SELECT id FROM team_template_child \
+             WHERE key = 'dev') WHERE id = $1",
+        )
+        .bind(id.uuid())
+        .execute(w.test.database().pool())
+        .await
+        .unwrap();
+    }
+
+    let refused = w.refused("team.keep", json!({ "team_id": hired[1] })).await;
+    assert!(
+        refused.contains(
+            "above_range: Core team 2 is above the top of its range. Management has 3 dev teams \
+             and the range is up to 2. A team above the range is not kept: it stays hired on \
+             demand."
+        ),
+        "{refused}"
+    );
+    let team = w.call("team.get", json!({ "team_id": hired[1] })).await;
+    assert_eq!(team["origin"], "on_demand");
+
+    w.call("team.dismiss", json!({ "team_id": hired[2] })).await;
+    let kept = w.call("team.keep", json!({ "team_id": hired[1] })).await;
+    assert_eq!(kept["origin"], "standing");
 }
