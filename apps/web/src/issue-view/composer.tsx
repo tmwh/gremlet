@@ -167,12 +167,19 @@ export function StatusLine({
       );
       break;
     }
-    case "queued":
+    case "queued": {
       word = t`Queued`;
-      sentence = status.reason
-        ? i18n._(blockedSentences[status.reason])
-        : t`The team starts on it shortly.`;
+      const { reason, provider } = status;
+      sentence =
+        reason === "provider_key_missing" && provider
+          ? t`The organization has no ${provider} key for the lead’s model. Add one in Settings → API keys, or sign the worker in.`
+          : reason === "provider_login_only" && provider
+            ? t`The lead’s model is on ${provider}, which works only with a worker’s login. Give the lead a model of a provider that takes a key, or run on a worker whose login can be used.`
+            : reason
+              ? i18n._(blockedSentences[reason])
+              : t`The team starts on it shortly.`;
       break;
+    }
     case "refused": {
       word = t`Refused`;
       const { worker, reason } = status;

@@ -68,6 +68,18 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
     ]),
   ];
 
+  function orgKey(harness: Harness) {
+    const providers = (keys.data ?? [])
+      .filter((entry) => entry.harness === harness)
+      .map((entry) => entry.provider);
+    if (providers.length === 0) return undefined;
+    return {
+      provider: new Intl.ListFormat(i18n.locale, { style: "long", type: "disjunction" }).format(
+        providers,
+      ),
+    };
+  }
+
   function open(next: Action, trigger: HTMLElement) {
     returnFocus.current = trigger;
     setError("");
@@ -77,7 +89,7 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
 
   function describe(harness: Harness, login?: WorkerLogin) {
     if (harness === "oh_my_pi" && worker.container_runtime) {
-      const key = keys.data?.find((entry) => entry.harness === harness);
+      const key = orgKey(harness);
       return key
         ? t`Login not used here · runs use the organization's ${key.provider} API key`
         : t`Login not used here · runs wait for an organization key`;
@@ -93,7 +105,7 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
       return login.provider ? t`Signed in · ${login.provider}` : t`Signed in`;
     if (login?.state === "expired") return t`Sign-in expired`;
     if (login?.state === "unknown") return t`Sign-in state unknown`;
-    const key = keys.data?.find((entry) => entry.harness === harness);
+    const key = orgKey(harness);
     return key
       ? t`Not signed in · runs use the organization's ${key.provider} API key`
       : keys.isError
@@ -103,7 +115,7 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
 
   function explain(harness: Harness, login?: WorkerLogin) {
     const name = harnessNames[harness];
-    const key = keys.data?.find((entry) => entry.harness === harness);
+    const key = orgKey(harness);
     if (harness === "oh_my_pi" && worker.container_runtime) {
       const runs = key
         ? t`Its runs here use the organization's ${key.provider} API key.`

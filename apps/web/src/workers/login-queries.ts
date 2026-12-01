@@ -18,6 +18,18 @@ export const harnessNames: Record<Harness, string> = {
   oh_my_pi: "oh-my-pi",
 };
 
+export const keyProviders: Record<Harness, string[]> = {
+  claude_code: ["anthropic"],
+  codex: ["openai"],
+  oh_my_pi: ["anthropic", "google", "openai"],
+};
+
+export const providerNames: Record<string, string> = {
+  anthropic: "Anthropic",
+  google: "Google",
+  openai: "OpenAI",
+};
+
 export function useWorkerLogins(workerId: string) {
   const company = useCompany();
   return useQuery({
@@ -59,11 +71,20 @@ export function useAllWorkerLogins() {
 export const loginPays = (login?: WorkerLogin) =>
   Boolean(login && login.state === "signed_in" && login.acknowledged && !login.blocked);
 
-// The workers that run a harness on the organization's key: they have the harness and no login
+// oh-my-pi's login never serves a run in a container, so such a worker always uses a key.
+export const loginUnused = (
+  harness: Harness,
+  worker: Pick<Schemas["Worker"], "container_runtime">,
+) => harness === "oh_my_pi" && worker.container_runtime;
+
+// The workers that run a harness on the organization's keys: they have the harness and no login
 // of theirs pays for it.
 export function workersOnKey(
   harness: Harness,
-  workers: Pick<Schemas["Worker"], "id" | "hostname" | "harnesses" | "revoked_at">[],
+  workers: Pick<
+    Schemas["Worker"],
+    "id" | "hostname" | "harnesses" | "revoked_at" | "container_runtime"
+  >[],
   logins: WorkerLogin[],
 ) {
   return workers
@@ -71,9 +92,10 @@ export function workersOnKey(
       (worker) =>
         !worker.revoked_at &&
         worker.harnesses.some((entry) => entry.harness === harness) &&
-        !loginPays(
-          logins.find((login) => login.worker_id === worker.id && login.harness === harness),
-        ),
+        (loginUnused(harness, worker) ||
+          !loginPays(
+            logins.find((login) => login.worker_id === worker.id && login.harness === harness),
+          )),
     )
     .map((worker) => worker.hostname);
 }
@@ -140,12 +162,12 @@ export function useLoginActions() {
       const { client, header } = company.request();
       return result(await client.POST("/v1/workers/logins/sign-out", { params: { header }, body }));
     },
-    async deleteKey(harness: Harness) {
+    async deleteKey(harness: Harness, provider: string) {
       const { client, header } = company.request();
       result(
         await client.POST("/v1/organization/keys/delete", {
           params: { header },
-          body: { harness },
+          body: { harness, provider },
         }),
       );
     },

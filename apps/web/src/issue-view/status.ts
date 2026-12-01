@@ -14,7 +14,12 @@ export type RunStatus =
     }
   | { kind: "ending" }
   | { kind: "offline"; worker: string; since?: string | null }
-  | { kind: "queued"; reason?: Schemas["RunBlockedReason"] | null; blockedBy?: string | null }
+  | {
+      kind: "queued";
+      reason?: Schemas["RunBlockedReason"] | null;
+      blockedBy?: string | null;
+      provider?: string | null;
+    }
   | { kind: "refused"; worker: string; reason: string }
   | { kind: "held"; hold: Schemas["Hold"] }
   | { kind: "stopped"; detail?: string | null; held: boolean }
@@ -110,7 +115,12 @@ export function runStatus({
         reason: attempt.reject_reason,
       };
     }
-    return { kind: "queued", reason: run.blocked_reason, blockedBy: run.blocked_by_issue_id };
+    return {
+      kind: "queued",
+      reason: run.blocked_reason,
+      blockedBy: run.blocked_by_issue_id,
+      provider: run.blocked_provider,
+    };
   }
   if (request) return { kind: "needs", note: request };
   if (run?.outcome === "stopped")

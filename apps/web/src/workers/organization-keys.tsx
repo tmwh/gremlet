@@ -17,7 +17,9 @@ import { useMembers, useWorkers } from "../issue-view/queries";
 import {
   type Harness,
   harnessNames,
+  keyProviders,
   type OrganizationKey,
+  providerNames,
   useAllWorkerLogins,
   useLoginActions,
   useOrganizationKeys,
@@ -26,15 +28,12 @@ import {
 } from "./login-queries";
 
 type Action =
-  | { kind: "set"; harness: Harness; key?: OrganizationKey }
+  | { kind: "set"; harness: Harness; provider: string; key?: OrganizationKey }
   | { kind: "delete"; key: OrganizationKey };
 
 const fieldClass =
   "h-8 w-full rounded-lg border border-input bg-background px-2.5 py-1 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm";
-const fixedProvider: Partial<Record<Harness, string>> = {
-  claude_code: "anthropic",
-  codex: "openai",
-};
+const providerName = (provider: string) => providerNames[provider] ?? provider;
 
 export function OrganizationKeys() {
   const { t, i18n } = useLingui();
@@ -67,12 +66,24 @@ export function OrganizationKeys() {
     return t`${key.provider} key · set by ${who} on ${on}.`;
   }
 
-  function usedBy(harness: Harness) {
-    const hosts = onKey(harness);
+  function usedBy(key: OrganizationKey) {
+    const hosts = onKey(key.harness);
     if (!hosts) return undefined;
-    const name = harnessNames[harness];
+    const name = harnessNames[key.harness];
+    const anyWorker = workers.data?.some(
+      (worker) =>
+        !worker.revoked_at && worker.harnesses.some((entry) => entry.harness === key.harness),
+    );
     if (hosts.length === 0)
-      return t`Every worker with ${name} is signed in, so only workers created on demand use this key.`;
+      return anyWorker
+        ? t`Every worker with ${name} is signed in, so only workers created on demand use this key.`
+        : t`No worker has ${name} yet, so only workers created on demand use this key.`;
+    if (keyProviders[key.harness].length > 1) {
+      const provider = providerName(key.provider);
+      return hosts.length === 1
+        ? t`${hosts[0]} runs ${name} on the organization's keys, and on this one when the team lead's model is ${provider}'s.`
+        : t`${list(hosts)} run ${name} on the organization's keys, and on this one when the team lead's model is ${provider}'s.`;
+    }
     return hosts.length === 1
       ? t`${hosts[0]} runs ${name} on this key.`
       : t`${list(hosts)} run ${name} on this key.`;
@@ -108,7 +119,8 @@ export function OrganizationKeys() {
         <p className="text-sm text-muted-foreground">
           <Trans>
             A worker that is not signed in to a harness uses the organization's key for it. Workers
-            created on demand use only these.
+            created on demand use only these. oh-my-pi takes a key per provider, and a run uses the
+            one for the provider of its team lead's model.
           </Trans>
         </p>
       </div>
@@ -127,49 +139,65 @@ export function OrganizationKeys() {
         </p>
       ) : (
         <ul aria-label={t`API keys by harness`} className="divide-y border-t">
-          {(Object.keys(harnessNames) as Harness[]).map((harness) => {
-            const key = keys.data.find((entry) => entry.harness === harness);
-            const name = harnessNames[harness];
-            return (
-              <li
-                key={harness}
-                aria-label={name}
-                className="flex flex-wrap items-center justify-between gap-3 py-3"
-              >
-                <div className="min-w-0 space-y-0.5">
-                  <p className="font-medium">{name}</p>
-                  <p className="text-sm text-muted-foreground wrap-anywhere">
-                    {key ? setBy(key) : t`No key`}
-                  </p>
-                  {key && usedBy(harness) && (
-                    <p className="text-sm wrap-anywhere" data-key-workers>
-                      {usedBy(harness)}
+          {(Object.keys(harnessNames) as Harness[]).flatMap((harness) =>
+            keyProviders[harness].map((provider) => {
+              const key = keys.data.find(
+                (entry) => entry.harness === harness && entry.provider === provider,
+              );
+              const name = harnessNames[harness];
+              const perProvider = keyProviders[harness].length > 1;
+              const label = perProvider ? `${name} · ${providerName(provider)}` : name;
+              return (
+                <li
+                  key={`${harness}:${provider}`}
+                  aria-label={label}
+                  data-provider={provider}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="font-medium">
+                      {name}
+                      {perProvider && (
+                        <span className="ms-2 text-sm font-normal text-muted-foreground">
+                          {providerName(provider)}
+                        </span>
+                      )}
                     </p>
-                  )}
-                </div>
-                {editable && (
-                  <div className="flex flex-wrap gap-1">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={(event) => open({ kind: "set", harness, key }, event.currentTarget)}
-                    >
-                      {key ? t`Replace key` : t`Add key`}
-                    </Button>
-                    {key && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={(event) => open({ kind: "delete", key }, event.currentTarget)}
-                      >
-                        <Trans>Remove key</Trans>
-                      </Button>
+                    <p className="text-sm text-muted-foreground wrap-anywhere">
+                      {key ? setBy(key) : t`No key`}
+                    </p>
+                    {key && usedBy(key) && (
+                      <p className="text-sm wrap-anywhere" data-key-workers>
+                        {usedBy(key)}
+                      </p>
                     )}
                   </div>
-                )}
-              </li>
-            );
-          })}
+                  {editable && (
+                    <div className="flex flex-wrap gap-1">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={(event) =>
+                          open({ kind: "set", harness, provider, key }, event.currentTarget)
+                        }
+                      >
+                        {key ? t`Replace key` : t`Add key`}
+                      </Button>
+                      {key && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={(event) => open({ kind: "delete", key }, event.currentTarget)}
+                        >
+                          <Trans>Remove key</Trans>
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            }),
+          )}
         </ul>
       )}
       {!editable && (
@@ -191,12 +219,13 @@ export function OrganizationKeys() {
           {action?.kind === "set" && (
             <KeyForm
               harness={action.harness}
+              provider={action.provider}
               current={action.key}
               busy={busy}
               error={error}
-              onSubmit={(provider, apiKey) =>
+              onSubmit={(apiKey) =>
                 void write(
-                  () => api.setKey(action.harness, provider, apiKey),
+                  () => api.setKey(action.harness, action.provider, apiKey),
                   t`Could not save the key. Enter it again to retry.`,
                 )
               }
@@ -209,18 +238,27 @@ export function OrganizationKeys() {
                   <Trans>Remove key</Trans>
                 </DialogTitle>
                 <DialogDescription>
-                  <Trans>
-                    Remove the organization's {harnessNames[action.key.harness]} key. Workers that
-                    are not signed in to {harnessNames[action.key.harness]} can no longer run its
-                    teams.
-                  </Trans>
+                  {keyProviders[action.key.harness].length > 1 ? (
+                    <Trans>
+                      Remove the organization's {providerName(action.key.provider)} key for{" "}
+                      {harnessNames[action.key.harness]}. Its teams whose lead's model is{" "}
+                      {providerName(action.key.provider)}'s can no longer run on workers that are
+                      not signed in.
+                    </Trans>
+                  ) : (
+                    <Trans>
+                      Remove the organization's {harnessNames[action.key.harness]} key. Workers that
+                      are not signed in to {harnessNames[action.key.harness]} can no longer run its
+                      teams.
+                    </Trans>
+                  )}
                 </DialogDescription>
               </DialogHeader>
-              {usedBy(action.key.harness) && (
+              {usedBy(action.key) && (
                 <p className="text-sm" data-key-workers>
                   {(onKey(action.key.harness)?.length ?? 0) > 0
-                    ? `${usedBy(action.key.harness)} ${t`Runs that need it wait until a key is set or the worker is signed in.`}`
-                    : usedBy(action.key.harness)}
+                    ? `${usedBy(action.key)} ${t`Runs that need it wait until a key is set or the worker is signed in.`}`
+                    : usedBy(action.key)}
                 </p>
               )}
               {error && (
@@ -237,7 +275,7 @@ export function OrganizationKeys() {
                   disabled={busy}
                   onClick={() =>
                     void write(
-                      () => api.deleteKey(action.key.harness),
+                      () => api.deleteKey(action.key.harness, action.key.provider),
                       t`Could not remove the key.`,
                     )
                   }
@@ -255,73 +293,66 @@ export function OrganizationKeys() {
 
 function KeyForm({
   harness,
+  provider,
   current,
   busy,
   error,
   onSubmit,
 }: {
   harness: Harness;
+  provider: string;
   current?: OrganizationKey;
   busy: boolean;
   error: string;
-  onSubmit: (provider: string | undefined, apiKey: string) => void;
+  onSubmit: (apiKey: string) => void;
 }) {
   const { t } = useLingui();
   const keyInput = useRef<HTMLInputElement>(null);
-  const providerInput = useRef<HTMLInputElement>(null);
   const [validation, setValidation] = useState("");
   const name = harnessNames[harness];
+  const perProvider = keyProviders[harness].length > 1;
+  const company = providerName(provider);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const apiKey = keyInput.current?.value ?? "";
     if (keyInput.current) keyInput.current.value = "";
     if (busy) return;
-    const provider = fixedProvider[harness] ? undefined : (providerInput.current?.value ?? "");
-    if (provider !== undefined && !/^[a-z][a-z0-9-]{0,39}$/.test(provider)) {
-      setValidation(
-        t`Enter a provider using 1 to 40 lowercase letters, digits, or hyphens, starting with a letter.`,
-      );
-      providerInput.current?.focus();
-      return;
-    }
     if (!apiKey || apiKey.includes("\0") || new TextEncoder().encode(apiKey).length > 65536) {
       setValidation(t`Enter an API key between 1 byte and 64 KiB with no null characters.`);
       keyInput.current?.focus();
       return;
     }
     setValidation("");
-    onSubmit(provider, apiKey);
+    onSubmit(apiKey);
   }
 
   return (
     <form method="post" autoComplete="off" onSubmit={submit} className="grid gap-4">
       <DialogHeader>
-        <DialogTitle>{current ? t`Replace the ${name} key` : t`Add a ${name} key`}</DialogTitle>
+        <DialogTitle>
+          {perProvider
+            ? current
+              ? t`Replace the ${company} key for ${name}`
+              : t`Add a ${company} key for ${name}`
+            : current
+              ? t`Replace the ${name} key`
+              : t`Add a ${name} key`}
+        </DialogTitle>
         <DialogDescription>
           <Trans>Stored encrypted. Gremlet never shows it again.</Trans>
         </DialogDescription>
       </DialogHeader>
-      {fixedProvider[harness] ? (
-        <p className="text-sm">
-          <Trans>Provider</Trans>: <Badge variant="outline">{fixedProvider[harness]}</Badge>
+      <p className="text-sm">
+        <Trans>Provider</Trans>: <Badge variant="outline">{provider}</Badge>
+      </p>
+      {perProvider && (
+        <p className="text-sm text-muted-foreground">
+          <Trans>
+            {name} runs use it when the team lead's model is {company}'s. A key for another provider
+            is set in its own row.
+          </Trans>
         </p>
-      ) : (
-        <label className="grid gap-1.5">
-          <span>
-            <Trans>Provider</Trans>
-          </span>
-          <input
-            ref={providerInput}
-            className={fieldClass}
-            defaultValue={current?.provider}
-            placeholder="openai"
-            required
-            disabled={busy}
-            spellCheck={false}
-            autoCapitalize="off"
-          />
-        </label>
       )}
       <label className="grid gap-1.5">
         <span>

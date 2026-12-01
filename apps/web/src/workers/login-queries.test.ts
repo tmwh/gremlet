@@ -45,3 +45,14 @@ test("a worker runs a harness on the organization's key unless a login of its ow
   expect(loginPays(login("w2", { limited_until: "2999-01-01T00:00:00Z" }))).toBe(true);
   expect(loginPays(undefined)).toBe(false);
 });
+
+test("oh-my-pi on a container worker runs on the organization's keys even with a login that pays", () => {
+  const box = {
+    ...(worker("w1", "atlas", ["oh_my_pi"]) as object),
+    container_runtime: true,
+  } as never;
+  const laptop = worker("w2", "mira-mbp", ["oh_my_pi"]);
+  const logins = [login("w1", { harness: "oh_my_pi" }), login("w2", { harness: "oh_my_pi" })];
+  expect(workersOnKey("oh_my_pi", [box, laptop], logins)).toEqual(["atlas"]);
+  expect(workersOnKey("codex", [box], [login("w1")])).toEqual([]);
+});

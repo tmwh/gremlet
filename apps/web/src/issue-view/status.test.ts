@@ -34,3 +34,26 @@ test("a run that ended at a login's limit says why it waits", () => {
   });
   expect(earlier).toEqual({ kind: "waiting", waits: [wait], note: undefined });
 });
+
+test("a queued run that waits for a provider's key names the provider", () => {
+  const run = {
+    id: "run_1",
+    state: "queued",
+    started_at: null,
+    blocked_reason: "provider_key_missing",
+    blocked_provider: "google",
+  };
+  const status = runStatus({
+    issue: { id: "iss_1", assignee_team_id: "team_1", project_id: "prj_1" },
+    run: run as never,
+    holds: [],
+    waits: [],
+    workers: [],
+    steps: [],
+  });
+  expect(status).toMatchObject({
+    kind: "queued",
+    reason: "provider_key_missing",
+    provider: "google",
+  });
+});

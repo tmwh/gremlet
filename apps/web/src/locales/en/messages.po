@@ -18,7 +18,7 @@ msgid "{0, plural, one {# unread mention} other {# unread mentions}}"
 msgstr "{0, plural, one {# unread mention} other {# unread mentions}}"
 
 #. placeholder {0}: worker.hostname
-#: src/workers/worker-logins.tsx:129
+#: src/workers/worker-logins.tsx:141
 msgid "{0} could not read this login when it last checked. Signing in again settles it."
 msgstr "{0} could not read this login when it last checked. Signing in again settles it."
 
@@ -43,12 +43,12 @@ msgid "{0} KB"
 msgstr "{0} KB"
 
 #. placeholder {0}: key.provider
-#: src/workers/organization-keys.tsx:67
+#: src/workers/organization-keys.tsx:66
 msgid "{0} key · set by {who} on {on}."
 msgstr "{0} key · set by {who} on {on}."
 
 #. placeholder {0}: key.provider
-#: src/workers/organization-keys.tsx:62
+#: src/workers/organization-keys.tsx:61
 msgid "{0} key · set on {on}."
 msgstr "{0} key · set on {on}."
 
@@ -58,17 +58,27 @@ msgid "{0} MB"
 msgstr "{0} MB"
 
 #. placeholder {0}: list(hosts)
-#: src/workers/organization-keys.tsx:78
+#: src/workers/organization-keys.tsx:85
+msgid "{0} run {name} on the organization's keys, and on this one when the team lead's model is {provider}'s."
+msgstr "{0} run {name} on the organization's keys, and on this one when the team lead's model is {provider}'s."
+
+#. placeholder {0}: list(hosts)
+#: src/workers/organization-keys.tsx:89
 msgid "{0} run {name} on this key."
 msgstr "{0} run {name} on this key."
 
 #. placeholder {0}: hosts[0]
-#: src/workers/organization-keys.tsx:77
+#: src/workers/organization-keys.tsx:84
+msgid "{0} runs {name} on the organization's keys, and on this one when the team lead's model is {provider}'s."
+msgstr "{0} runs {name} on the organization's keys, and on this one when the team lead's model is {provider}'s."
+
+#. placeholder {0}: hosts[0]
+#: src/workers/organization-keys.tsx:88
 msgid "{0} runs {name} on this key."
 msgstr "{0} runs {name} on this key."
 
 #. placeholder {0}: worker.hostname
-#: src/workers/worker-logins.tsx:111
+#: src/workers/worker-logins.tsx:123
 msgid "{0} runs attempts in containers, and {name}'s login is never used in one."
 msgstr "{0} runs attempts in containers, and {name}'s login is never used in one."
 
@@ -119,15 +129,15 @@ msgstr "{lead} has nothing on its desk"
 msgid "{lead} is working on another issue"
 msgstr "{lead} is working on another issue"
 
-#: src/issue-view/composer.tsx:477
+#: src/issue-view/composer.tsx:484
 msgid "{leadName} reads this after the current step. ⌘⇧⏎ interrupts instead."
 msgstr "{leadName} reads this after the current step. ⌘⇧⏎ interrupts instead."
 
-#: src/issue-view/composer.tsx:485
+#: src/issue-view/composer.tsx:492
 msgid "{leadName} reads this when someone resumes the work."
 msgstr "{leadName} reads this when someone resumes the work."
 
-#: src/issue-view/composer.tsx:481
+#: src/issue-view/composer.tsx:488
 msgid "{leadName} reads this when this run ends."
 msgstr "{leadName} reads this when this run ends."
 
@@ -136,7 +146,7 @@ msgstr "{leadName} reads this when this run ends."
 msgid "{name} commits kept: {0}"
 msgstr "{name} commits kept: {0}"
 
-#: src/workers/worker-logins.tsx:210
+#: src/workers/worker-logins.tsx:222
 msgid "{name} is not this provider's official client."
 msgstr "{name} is not this provider's official client."
 
@@ -146,7 +156,7 @@ msgstr "{name} must be a whole number between {min} and {max}."
 
 #. placeholder {0}: worker.hostname
 #. placeholder {1}: notice.version
-#: src/workers/worker-logins.tsx:521
+#: src/workers/worker-logins.tsx:533
 msgid "{name} on {0} · Notice version {1}"
 msgstr "{name} on {0} · Notice version {1}"
 
@@ -159,8 +169,12 @@ msgstr "{name} paths: {0}"
 msgid "{name} paused"
 msgstr "{name} paused"
 
+#: src/workers/organization-keys.tsx:351
+msgid "{name} runs use it when the team lead's model is {company}'s. A key for another provider is set in its own row."
+msgstr "{name} runs use it when the team lead's model is {company}'s. A key for another provider is set in its own row."
+
 #. placeholder {0}: worker.hostname
-#: src/workers/worker-logins.tsx:127
+#: src/workers/worker-logins.tsx:139
 msgid "{name} was signed in on {0} and no longer is."
 msgstr "{name} was signed in on {0} and no longer is."
 
@@ -173,11 +187,11 @@ msgstr "{name}: {0}"
 msgid "{scope}: {reason}"
 msgstr "{scope}: {reason}"
 
-#: src/workers/worker-logins.tsx:140
+#: src/workers/worker-logins.tsx:152
 msgid "{share}% of {window} · resets {resets} (seen {seen})"
 msgstr "{share}% of {window} · resets {resets} (seen {seen})"
 
-#: src/workers/worker-logins.tsx:138
+#: src/workers/worker-logins.tsx:150
 msgid "{share}% of {window} (seen {seen})"
 msgstr "{share}% of {window} (seen {seen})"
 
@@ -222,11 +236,11 @@ msgstr "{worker} has not answered since <0/>. The run continues if it comes back
 msgid "{worker} is not connected. The run continues if it comes back."
 msgstr "{worker} is not connected. The run continues if it comes back."
 
-#: src/issue-view/composer.tsx:475
+#: src/issue-view/composer.tsx:482
 msgid "{worker} is offline. {leadName} reads this when it comes back."
 msgstr "{worker} is offline. {leadName} reads this when it comes back."
 
-#: src/issue-view/composer.tsx:179
+#: src/issue-view/composer.tsx:186
 msgid "{worker} refused the run: {reason}"
 msgstr "{worker} refused the run: {reason}"
 
@@ -258,11 +272,11 @@ msgstr "a finished command"
 msgid "A JSON object. Saving replaces all additional settings."
 msgstr "A JSON object. Saving replaces all additional settings."
 
-#: src/workers/worker-logins.tsx:155
+#: src/workers/worker-logins.tsx:167
 msgid "A login stays where the harness keeps it on this computer and also works outside Gremlet."
 msgstr "A login stays where the harness keeps it on this computer and also works outside Gremlet."
 
-#: src/workers/organization-keys.tsx:66
+#: src/workers/organization-keys.tsx:65
 msgid "a member"
 msgstr "a member"
 
@@ -307,7 +321,7 @@ msgid "a timer"
 msgstr "a timer"
 
 #. placeholder {0}: i18n.date(new Date(wait.due_at), { timeStyle: "short" })
-#: src/issue-view/composer.tsx:200
+#: src/issue-view/composer.tsx:207
 msgid "a timer until {0}"
 msgstr "a timer until {0}"
 
@@ -315,9 +329,9 @@ msgstr "a timer until {0}"
 msgid "A tool call"
 msgstr "A tool call"
 
-#: src/workers/organization-keys.tsx:109
-msgid "A worker that is not signed in to a harness uses the organization's key for it. Workers created on demand use only these."
-msgstr "A worker that is not signed in to a harness uses the organization's key for it. Workers created on demand use only these."
+#: src/workers/organization-keys.tsx:120
+msgid "A worker that is not signed in to a harness uses the organization's key for it. Workers created on demand use only these. oh-my-pi takes a key per provider, and a run uses the one for the provider of its team lead's model."
+msgstr "A worker that is not signed in to a harness uses the organization's key for it. Workers created on demand use only these. oh-my-pi takes a key per provider, and a run uses the one for the provider of its team lead's model."
 
 #: src/company/workspace/policy-values.tsx:11
 msgid "A worktree per issue"
@@ -371,7 +385,11 @@ msgstr "Activity"
 msgid "Activity and costs will appear here after your teams run their first issues."
 msgstr "Activity and costs will appear here after your teams run their first issues."
 
-#: src/workers/organization-keys.tsx:300
+#: src/workers/organization-keys.tsx:337
+msgid "Add a {company} key for {name}"
+msgstr "Add a {company} key for {name}"
+
+#: src/workers/organization-keys.tsx:340
 msgid "Add a {name} key"
 msgstr "Add a {name} key"
 
@@ -396,7 +414,7 @@ msgstr "Add a project"
 msgid "Add a project before creating an issue."
 msgstr "Add a project before creating an issue."
 
-#: src/workers/organization-keys.tsx:157
+#: src/workers/organization-keys.tsx:184
 msgid "Add key"
 msgstr "Add key"
 
@@ -497,12 +515,12 @@ msgstr "Allow {agent} to use {0}?"
 msgid "Allow no tools"
 msgstr "Allow no tools"
 
-#: src/workers/organization-keys.tsx:415
-#: src/workers/organization-keys.tsx:422
+#: src/workers/organization-keys.tsx:446
+#: src/workers/organization-keys.tsx:453
 msgid "Allow unofficial client logins"
 msgstr "Allow unofficial client logins"
 
-#: src/workers/organization-keys.tsx:411
+#: src/workers/organization-keys.tsx:442
 msgid "Allowed"
 msgstr "Allowed"
 
@@ -576,16 +594,16 @@ msgstr "Any worker pool"
 msgid "Anything that needs a decision shows up here and on your phone."
 msgstr "Anything that needs a decision shows up here and on your phone."
 
-#: src/workers/organization-keys.tsx:328
+#: src/workers/organization-keys.tsx:359
 msgid "API key"
 msgstr "API key"
 
 #: src/routes/_workspace.settings.tsx:30
-#: src/workers/organization-keys.tsx:106
+#: src/workers/organization-keys.tsx:117
 msgid "API keys"
 msgstr "API keys"
 
-#: src/workers/organization-keys.tsx:129
+#: src/workers/organization-keys.tsx:141
 msgid "API keys by harness"
 msgstr "API keys by harness"
 
@@ -705,7 +723,7 @@ msgstr "assignment"
 msgid "Assignment"
 msgstr "Assignment"
 
-#: src/workers/worker-logins.tsx:213
+#: src/workers/worker-logins.tsx:225
 msgid "At own risk"
 msgstr "At own risk"
 
@@ -713,12 +731,12 @@ msgstr "At own risk"
 msgid "At the limit, the least recently used waiting workspace is parked. Running workspaces are never parked."
 msgstr "At the limit, the least recently used waiting workspace is parked. Running workspaces are never parked."
 
-#: src/issue-view/composer.tsx:710
-#: src/issue-view/composer.tsx:711
+#: src/issue-view/composer.tsx:717
+#: src/issue-view/composer.tsx:718
 msgid "Attach a file"
 msgstr "Attach a file"
 
-#: src/issue-view/composer.tsx:691
+#: src/issue-view/composer.tsx:698
 msgid "Attach files"
 msgstr "Attach files"
 
@@ -790,16 +808,16 @@ msgstr "by the rule {0}"
 #: src/design-reference.tsx:240
 #: src/issue-view/request-cards.tsx:579
 #: src/secrets/secret-settings.tsx:330
-#: src/workers/organization-keys.tsx:233
-#: src/workers/organization-keys.tsx:348
-#: src/workers/worker-logins.tsx:369
-#: src/workers/worker-logins.tsx:490
-#: src/workers/worker-logins.tsx:571
+#: src/workers/organization-keys.tsx:271
+#: src/workers/organization-keys.tsx:379
+#: src/workers/worker-logins.tsx:381
+#: src/workers/worker-logins.tsx:502
+#: src/workers/worker-logins.tsx:583
 #: src/workers/worker-page.tsx:264
 msgid "Cancel"
 msgstr "Cancel"
 
-#: src/issue-view/composer.tsx:749
+#: src/issue-view/composer.tsx:756
 msgid "Cancel edit"
 msgstr "Cancel edit"
 
@@ -807,8 +825,8 @@ msgstr "Cancel edit"
 msgid "Cancel pairing"
 msgstr "Cancel pairing"
 
-#: src/issue-view/composer.tsx:383
-#: src/issue-view/composer.tsx:384
+#: src/issue-view/composer.tsx:390
+#: src/issue-view/composer.tsx:391
 msgid "Cancel this message"
 msgstr "Cancel this message"
 
@@ -889,7 +907,7 @@ msgstr "Choose a project"
 msgid "Choose a project."
 msgstr "Choose a project."
 
-#: src/workers/worker-logins.tsx:476
+#: src/workers/worker-logins.tsx:488
 msgid "Choose a provider"
 msgstr "Choose a provider"
 
@@ -997,7 +1015,7 @@ msgstr "Commits kept: {0}"
 
 #. placeholder {0}: worker.hostname
 #. placeholder {1}: harnessNames[action.harness]
-#: src/workers/worker-logins.tsx:336
+#: src/workers/worker-logins.tsx:348
 msgid "Complete the provider's sign-in on {0}. The login stays where {1} always keeps it on that computer."
 msgstr "Complete the provider's sign-in on {0}. The login stays where {1} always keeps it on that computer."
 
@@ -1070,7 +1088,7 @@ msgstr "Connecting to the same shell again…"
 msgid "Continue"
 msgstr "Continue"
 
-#: src/workers/worker-logins.tsx:574
+#: src/workers/worker-logins.tsx:586
 msgid "Continue to sign-in"
 msgstr "Continue to sign-in"
 
@@ -1094,7 +1112,7 @@ msgstr "Copy the command"
 msgid "Copy token"
 msgstr "Copy token"
 
-#: src/workers/worker-logins.tsx:515
+#: src/workers/worker-logins.tsx:527
 msgid "Could not acknowledge the notice. Check whether it has changed and try again."
 msgstr "Could not acknowledge the notice. Check whether it has changed and try again."
 
@@ -1102,8 +1120,8 @@ msgstr "Could not acknowledge the notice. Check whether it has changed and try a
 msgid "Could not change the hold. Check the current state and try again."
 msgstr "Could not change the hold. Check the current state and try again."
 
-#: src/issue-view/composer.tsx:308
-#: src/issue-view/composer.tsx:311
+#: src/issue-view/composer.tsx:315
+#: src/issue-view/composer.tsx:318
 msgid "Could not change the message. Try again."
 msgstr "Could not change the message. Try again."
 
@@ -1187,15 +1205,15 @@ msgstr "Could not load the current run."
 msgid "Could not load the effective policy on this worker."
 msgstr "Could not load the effective policy on this worker."
 
-#: src/workers/organization-keys.tsx:399
+#: src/workers/organization-keys.tsx:430
 msgid "Could not load the organization policy."
 msgstr "Could not load the organization policy."
 
-#: src/workers/organization-keys.tsx:118
+#: src/workers/organization-keys.tsx:130
 msgid "Could not load the organization's keys."
 msgstr "Could not load the organization's keys."
 
-#: src/workers/worker-logins.tsx:452
+#: src/workers/worker-logins.tsx:464
 msgid "Could not load the provider's notice. Try again."
 msgstr "Could not load the provider's notice. Try again."
 
@@ -1223,7 +1241,7 @@ msgstr "Could not load this team’s workspace policy."
 msgid "Could not load this worker."
 msgstr "Could not load this worker."
 
-#: src/workers/worker-logins.tsx:164
+#: src/workers/worker-logins.tsx:176
 msgid "Could not load this worker's logins."
 msgstr "Could not load this worker's logins."
 
@@ -1257,7 +1275,7 @@ msgstr "Could not load workspace policy."
 msgid "Could not mark {0} as read."
 msgstr "Could not mark {0} as read."
 
-#: src/issue-view/composer.tsx:596
+#: src/issue-view/composer.tsx:603
 msgid "Could not open a new issue. Your message is still here."
 msgstr "Could not open a new issue. Your message is still here."
 
@@ -1277,7 +1295,7 @@ msgstr "Could not reach the instance"
 msgid "Could not reach the instance. Try again."
 msgstr "Could not reach the instance. Try again."
 
-#: src/workers/organization-keys.tsx:241
+#: src/workers/organization-keys.tsx:279
 msgid "Could not remove the key."
 msgstr "Could not remove the key."
 
@@ -1297,7 +1315,7 @@ msgstr "Could not resume the teams. Try again."
 msgid "Could not revoke the token. Try again."
 msgstr "Could not revoke the token. Try again."
 
-#: src/workers/organization-keys.tsx:200
+#: src/workers/organization-keys.tsx:229
 msgid "Could not save the key. Enter it again to retry."
 msgstr "Could not save the key. Enter it again to retry."
 
@@ -1314,11 +1332,11 @@ msgstr "Could not save the workspace policy. Try again."
 msgid "Could not sign out. Try again."
 msgstr "Could not sign out. Try again."
 
-#: src/workers/worker-logins.tsx:385
+#: src/workers/worker-logins.tsx:397
 msgid "Could not stop using this login. Try again."
 msgstr "Could not stop using this login. Try again."
 
-#: src/workers/organization-keys.tsx:376
+#: src/workers/organization-keys.tsx:407
 msgid "Could not update the organization policy."
 msgstr "Could not update the organization policy."
 
@@ -1451,7 +1469,7 @@ msgstr "Delete the token file after enrolling, then run <0>gremlet worker run</0
 msgid "Deliverable review"
 msgstr "Deliverable review"
 
-#: src/issue-view/composer.tsx:340
+#: src/issue-view/composer.tsx:347
 msgid "Delivered to the worker"
 msgstr "Delivered to the worker"
 
@@ -1497,7 +1515,7 @@ msgstr "Disk budget in GB"
 msgid "Disk budget: {budget}"
 msgstr "Disk budget: {budget}"
 
-#: src/issue-view/composer.tsx:634
+#: src/issue-view/composer.tsx:641
 msgid "Dismiss"
 msgstr "Dismiss"
 
@@ -1528,7 +1546,7 @@ msgid "Each issue gets its own directory using one copy of the repository on the
 msgstr "Each issue gets its own directory using one copy of the repository on the worker."
 
 #: src/company/workspace/project-workspace.tsx:175
-#: src/issue-view/composer.tsx:378
+#: src/issue-view/composer.tsx:385
 msgid "Edit"
 msgstr "Edit"
 
@@ -1544,7 +1562,7 @@ msgstr "Edit override for {name}"
 msgid "edited"
 msgstr "edited"
 
-#: src/issue-view/composer.tsx:471
+#: src/issue-view/composer.tsx:478
 msgid "Editing a message {leadName} has not read yet."
 msgstr "Editing a message {leadName} has not read yet."
 
@@ -1590,15 +1608,11 @@ msgstr "Enter a JSON object of at most 16 KiB for additional settings."
 msgid "Enter a positive disk budget of up to 9007199.254740991 GB with at most nine decimal places."
 msgstr "Enter a positive disk budget of up to 9007199.254740991 GB with at most nine decimal places."
 
-#: src/workers/organization-keys.tsx:283
-msgid "Enter a provider using 1 to 40 lowercase letters, digits, or hyphens, starting with a letter."
-msgstr "Enter a provider using 1 to 40 lowercase letters, digits, or hyphens, starting with a letter."
-
 #: src/secrets/secret-settings.tsx:138
 msgid "Enter a value between 1 byte and 64 KiB with no null characters."
 msgstr "Enter a value between 1 byte and 64 KiB with no null characters."
 
-#: src/workers/organization-keys.tsx:289
+#: src/workers/organization-keys.tsx:322
 msgid "Enter an API key between 1 byte and 64 KiB with no null characters."
 msgstr "Enter an API key between 1 byte and 64 KiB with no null characters."
 
@@ -1639,11 +1653,11 @@ msgstr "Every commit and every file of every commit."
 msgid "Every eligible worker is busy. The run starts when one is free."
 msgstr "Every eligible worker is busy. The run starts when one is free."
 
-#: src/workers/worker-logins.tsx:153
+#: src/workers/worker-logins.tsx:165
 msgid "Every team that runs here uses this worker's login for its harness."
 msgstr "Every team that runs here uses this worker's login for its harness."
 
-#: src/workers/organization-keys.tsx:75
+#: src/workers/organization-keys.tsx:79
 msgid "Every worker with {name} is signed in, so only workers created on demand use this key."
 msgstr "Every worker with {name} is signed in, so only workers created on demand use this key."
 
@@ -1671,17 +1685,17 @@ msgstr "Expires"
 msgid "failed"
 msgstr "failed"
 
-#: src/issue-view/composer.tsx:217
+#: src/issue-view/composer.tsx:224
 #: src/issue-view/conversation.tsx:50
 msgid "Failed"
 msgstr "Failed"
 
 #. placeholder {0}: tooBig.map((file) => file.name).join(", ")
-#: src/issue-view/composer.tsx:697
+#: src/issue-view/composer.tsx:704
 msgid "Files over 10 MB can’t be attached: {0}"
 msgstr "Files over 10 MB can’t be attached: {0}"
 
-#: src/issue-view/composer.tsx:665
+#: src/issue-view/composer.tsx:672
 msgid "Files to attach"
 msgstr "Files to attach"
 
@@ -1712,15 +1726,15 @@ msgstr "For a team"
 msgid "For a worker"
 msgstr "For a worker"
 
-#: src/workers/organization-keys.tsx:422
+#: src/workers/organization-keys.tsx:453
 msgid "Forbid unofficial client logins"
 msgstr "Forbid unofficial client logins"
 
-#: src/workers/organization-keys.tsx:411
+#: src/workers/organization-keys.tsx:442
 msgid "Forbidden"
 msgstr "Forbidden"
 
-#: src/workers/organization-keys.tsx:390
+#: src/workers/organization-keys.tsx:421
 msgid "Forbidding unofficial clients stops workers from signing in to oh-my-pi with a subscription and stops new runs from using such logins. Runs already underway and API keys are unaffected."
 msgstr "Forbidding unofficial clients stops workers from signing in to oh-my-pi with a subscription and stops new runs from using such logins. Runs already underway and API keys are unaffected."
 
@@ -1762,7 +1776,7 @@ msgstr "Go to"
 msgid "Go to inbox"
 msgstr "Go to inbox"
 
-#: src/issue-view/composer.tsx:814
+#: src/issue-view/composer.tsx:821
 msgid "Goes to its queue instead of this issue"
 msgstr "Goes to its queue instead of this issue"
 
@@ -1770,17 +1784,17 @@ msgstr "Goes to its queue instead of this issue"
 msgid "Gremlet design system"
 msgstr "Gremlet design system"
 
-#: src/workers/worker-logins.tsx:528
+#: src/workers/worker-logins.tsx:540
 msgid "Gremlet never sees, stores, or moves this login. It lives where {name} always keeps it on this computer, and it also works outside Gremlet."
 msgstr "Gremlet never sees, stores, or moves this login. It lives where {name} always keeps it on this computer, and it also works outside Gremlet."
 
 #. placeholder {0}: harnessNames[action.login.harness]
 #. placeholder {1}: worker.hostname
-#: src/workers/worker-logins.tsx:356
+#: src/workers/worker-logins.tsx:368
 msgid "Gremlet stops using the {0} login on {1}. It stays signed in on that computer outside Gremlet."
 msgstr "Gremlet stops using the {0} login on {1}. It stays signed in on that computer outside Gremlet."
 
-#: src/workers/worker-logins.tsx:131
+#: src/workers/worker-logins.tsx:143
 msgid "Gremlet uses this login once its notice is read."
 msgstr "Gremlet uses this login once its notice is read."
 
@@ -1810,11 +1824,11 @@ msgstr "Harness sign-ins and API keys, in Settings"
 msgid "Harness version pin"
 msgstr "Harness version pin"
 
-#: src/workers/worker-logins.tsx:179
+#: src/workers/worker-logins.tsx:191
 msgid "Harnesses"
 msgstr "Harnesses"
 
-#: src/workers/worker-logins.tsx:149
+#: src/workers/worker-logins.tsx:161
 msgid "Harnesses and their logins"
 msgstr "Harnesses and their logins"
 
@@ -1827,7 +1841,7 @@ msgstr "Held because runs made no progress"
 msgid "Held by a budget"
 msgstr "Held by a budget"
 
-#: src/issue-view/composer.tsx:194
+#: src/issue-view/composer.tsx:201
 msgid "Held until someone resumes the issue."
 msgstr "Held until someone resumes the issue."
 
@@ -1857,7 +1871,7 @@ msgstr "Hold released for {name}"
 msgid "How many closed workspaces to keep on each worker when “Keep the last workspaces warm” applies."
 msgstr "How many closed workspaces to keep on each worker when “Keep the last workspaces warm” applies."
 
-#: src/issue-view/composer.tsx:775
+#: src/issue-view/composer.tsx:782
 msgid "How this message is delivered"
 msgstr "How this message is delivered"
 
@@ -1865,7 +1879,7 @@ msgstr "How this message is delivered"
 msgid "How this project’s repositories reach a worker, how much is fetched, and how much disk they may use. A worker or a team can differ where it needs to."
 msgstr "How this project’s repositories reach a worker, how much is fetched, and how much disk they may use. A worker or a team can differ where it needs to."
 
-#: src/workers/worker-logins.tsx:542
+#: src/workers/worker-logins.tsx:554
 msgid "I have read the provider's terms."
 msgstr "I have read the provider's terms."
 
@@ -1950,13 +1964,13 @@ msgstr "Instance address"
 msgid "Instructions"
 msgstr "Instructions"
 
-#: src/issue-view/composer.tsx:466
-#: src/issue-view/composer.tsx:798
+#: src/issue-view/composer.tsx:473
+#: src/issue-view/composer.tsx:805
 #: src/issue-view/conversation.tsx:57
 msgid "Interrupt"
 msgstr "Interrupt"
 
-#: src/issue-view/composer.tsx:335
+#: src/issue-view/composer.tsx:342
 msgid "Interrupt · stopping the step"
 msgstr "Interrupt · stopping the step"
 
@@ -2034,11 +2048,11 @@ msgid "Its credential is revoked and its connection closes at once, and it stays
 msgstr "Its credential is revoked and its connection closes at once, and it stays listed as revoked. Its runs wait for a worker, or start again on another worker of a replaceable pool. To use this machine again, pair it again."
 
 #. placeholder {0}: key.provider
-#: src/workers/worker-logins.tsx:109
+#: src/workers/worker-logins.tsx:121
 msgid "Its runs here use the organization's {0} API key."
 msgstr "Its runs here use the organization's {0} API key."
 
-#: src/workers/worker-logins.tsx:110
+#: src/workers/worker-logins.tsx:122
 msgid "Its runs here wait until the organization has a key for it."
 msgstr "Its runs here wait until the organization has a key for it."
 
@@ -2117,7 +2131,7 @@ msgid "Light"
 msgstr "Light"
 
 #. placeholder {0}: time.format(new Date(login.limited_until))
-#: src/workers/worker-logins.tsx:87
+#: src/workers/worker-logins.tsx:99
 msgid "Limited until {0}"
 msgstr "Limited until {0}"
 
@@ -2154,11 +2168,11 @@ msgstr "Loading issue"
 msgid "Loading issues"
 msgstr "Loading issues"
 
-#: src/workers/organization-keys.tsx:126
+#: src/workers/organization-keys.tsx:138
 msgid "Loading keys…"
 msgstr "Loading keys…"
 
-#: src/workers/worker-logins.tsx:172
+#: src/workers/worker-logins.tsx:184
 msgid "Loading logins…"
 msgstr "Loading logins…"
 
@@ -2166,7 +2180,7 @@ msgstr "Loading logins…"
 msgid "Loading more issues"
 msgstr "Loading more issues"
 
-#: src/workers/organization-keys.tsx:407
+#: src/workers/organization-keys.tsx:438
 msgid "Loading organization policy…"
 msgstr "Loading organization policy…"
 
@@ -2242,11 +2256,11 @@ msgid "Loading…"
 msgstr "Loading…"
 
 #. placeholder {0}: key.provider
-#: src/workers/worker-logins.tsx:82
+#: src/workers/worker-logins.tsx:94
 msgid "Login not used here · runs use the organization's {0} API key"
 msgstr "Login not used here · runs use the organization's {0} API key"
 
-#: src/workers/worker-logins.tsx:83
+#: src/workers/worker-logins.tsx:95
 msgid "Login not used here · runs wait for an organization key"
 msgstr "Login not used here · runs wait for an organization key"
 
@@ -2312,20 +2326,20 @@ msgid "Member ID:"
 msgstr "Member ID:"
 
 #: src/company/teams/team-chat.tsx:219
-#: src/issue-view/composer.tsx:644
+#: src/issue-view/composer.tsx:651
 #: src/issue-view/conversation.tsx:55
 msgid "Message"
 msgstr "Message"
 
-#: src/issue-view/composer.tsx:493
+#: src/issue-view/composer.tsx:500
 msgid "Message {teamName} about {key}"
 msgstr "Message {teamName} about {key}"
 
-#: src/issue-view/composer.tsx:309
+#: src/issue-view/composer.tsx:316
 msgid "Message canceled. {leadName} never saw it."
 msgstr "Message canceled. {leadName} never saw it."
 
-#: src/issue-view/composer.tsx:320
+#: src/issue-view/composer.tsx:327
 msgid "Messages not delivered yet"
 msgstr "Messages not delivered yet"
 
@@ -2367,7 +2381,7 @@ msgstr "Navigation"
 
 #: src/inbox/inbox-page.tsx:23
 #: src/inbox/inbox-page.tsx:50
-#: src/issue-view/composer.tsx:213
+#: src/issue-view/composer.tsx:220
 #: src/issue-view/conversation.tsx:49
 #: src/issues/list-status.ts:22
 msgid "Needs you"
@@ -2385,7 +2399,7 @@ msgstr "Never used"
 msgid "New issue"
 msgstr "New issue"
 
-#: src/issue-view/composer.tsx:813
+#: src/issue-view/composer.tsx:820
 msgid "New issue for {teamName}"
 msgstr "New issue for {teamName}"
 
@@ -2440,7 +2454,7 @@ msgstr "No issues match these filters"
 msgid "No issues yet"
 msgstr "No issues yet"
 
-#: src/workers/organization-keys.tsx:142
+#: src/workers/organization-keys.tsx:167
 msgid "No key"
 msgstr "No key"
 
@@ -2452,7 +2466,7 @@ msgstr "No labels"
 msgid "No limit"
 msgstr "No limit"
 
-#: src/workers/worker-logins.tsx:142
+#: src/workers/worker-logins.tsx:154
 msgid "No limit seen yet."
 msgstr "No limit seen yet."
 
@@ -2530,11 +2544,11 @@ msgstr "No signed-in account"
 msgid "No team is assigned to read this"
 msgstr "No team is assigned to read this"
 
-#: src/issue-view/composer.tsx:238
+#: src/issue-view/composer.tsx:245
 msgid "No team is assigned to this issue."
 msgstr "No team is assigned to this issue."
 
-#: src/issue-view/composer.tsx:473
+#: src/issue-view/composer.tsx:480
 msgid "No team is assigned. People on this issue see your message."
 msgstr "No team is assigned. People on this issue see your message."
 
@@ -2566,6 +2580,10 @@ msgstr "No worker can take this team’s runs right now."
 #: src/company/teams/team-queue.tsx:36
 msgid "No worker capacity"
 msgstr "No worker capacity"
+
+#: src/workers/organization-keys.tsx:80
+msgid "No worker has {name} yet, so only workers created on demand use this key."
+msgstr "No worker has {name} yet, so only workers created on demand use this key."
 
 #: src/company/orchestration/controls.tsx:75
 #: src/company/teams/team-queue.tsx:42
@@ -2630,24 +2648,24 @@ msgstr "Not paired"
 msgid "Not reported"
 msgstr "Not reported"
 
-#: src/issue-view/composer.tsx:566
+#: src/issue-view/composer.tsx:573
 msgid "Not sent. Nothing was lost: your message is still here."
 msgstr "Not sent. Nothing was lost: your message is still here."
 
-#: src/workers/worker-logins.tsx:100
+#: src/workers/worker-logins.tsx:112
 msgid "Not signed in"
 msgstr "Not signed in"
 
-#: src/workers/worker-logins.tsx:101
+#: src/workers/worker-logins.tsx:113
 msgid "Not signed in · nothing can run"
 msgstr "Not signed in · nothing can run"
 
 #. placeholder {0}: key.provider
-#: src/workers/worker-logins.tsx:98
+#: src/workers/worker-logins.tsx:110
 msgid "Not signed in · runs use the organization's {0} API key"
 msgstr "Not signed in · runs use the organization's {0} API key"
 
-#: src/workers/worker-logins.tsx:89
+#: src/workers/worker-logins.tsx:101
 msgid "Not used: this organization forbids subscription logins through unofficial clients"
 msgstr "Not used: this organization forbids subscription logins through unofficial clients"
 
@@ -2656,7 +2674,7 @@ msgstr "Not used: this organization forbids subscription logins through unoffici
 msgid "Note"
 msgstr "Note"
 
-#: src/issue-view/composer.tsx:237
+#: src/issue-view/composer.tsx:244
 msgid "Nothing is running on this issue."
 msgstr "Nothing is running on this issue."
 
@@ -2668,7 +2686,7 @@ msgstr "Nothing more here"
 msgid "Nothing needs you. The gremlins have it."
 msgstr "Nothing needs you. The gremlins have it."
 
-#: src/issue-view/composer.tsx:187
+#: src/issue-view/composer.tsx:194
 msgid "Nothing runs until someone resumes it."
 msgstr "Nothing runs until someone resumes it."
 
@@ -2752,7 +2770,7 @@ msgstr "Only {name} can answer: they are responsible for this issue."
 msgid "Only {name} can decide: they are responsible for this issue."
 msgstr "Only {name} can decide: they are responsible for this issue."
 
-#: src/workers/organization-keys.tsx:177
+#: src/workers/organization-keys.tsx:205
 msgid "Only owners and admins can change the organization's keys."
 msgstr "Only owners and admins can change the organization's keys."
 
@@ -2760,7 +2778,7 @@ msgstr "Only owners and admins can change the organization's keys."
 msgid "Only owners and admins can change these secrets."
 msgstr "Only owners and admins can change these secrets."
 
-#: src/workers/organization-keys.tsx:429
+#: src/workers/organization-keys.tsx:460
 msgid "Only owners and admins can change this setting."
 msgstr "Only owners and admins can change this setting."
 
@@ -2772,11 +2790,11 @@ msgstr "Only owners and admins can pause every team at once."
 msgid "Only the owner’s runs are placed on this worker. Agents run as the owner’s operating system user and aren’t confined to their workspaces."
 msgstr "Only the owner’s runs are placed on this worker. Agents run as the owner’s operating system user and aren’t confined to their workspaces."
 
-#: src/workers/worker-logins.tsx:154
+#: src/workers/worker-logins.tsx:166
 msgid "Only the owner's runs use this worker's logins."
 msgstr "Only the owner's runs use this worker's logins."
 
-#: src/workers/worker-logins.tsx:285
+#: src/workers/worker-logins.tsx:297
 msgid "Only this worker's owner manages its logins."
 msgstr "Only this worker's owner manages its logins."
 
@@ -2892,7 +2910,7 @@ msgstr "Override the fetch or add paths for this repository only."
 msgid "Overview"
 msgstr "Overview"
 
-#: src/workers/worker-logins.tsx:284
+#: src/workers/worker-logins.tsx:296
 msgid "Owners and admins manage this worker's logins."
 msgstr "Owners and admins manage this worker's logins."
 
@@ -2976,7 +2994,7 @@ msgstr "Pause team"
 msgid "Paused"
 msgstr "Paused"
 
-#: src/issue-view/composer.tsx:340
+#: src/issue-view/composer.tsx:347
 msgid "Pending"
 msgstr "Pending"
 
@@ -3076,21 +3094,20 @@ msgstr "Projects"
 msgid "Projects bring issues, instructions, environments, and optional repositories together."
 msgstr "Projects bring issues, instructions, environments, and optional repositories together."
 
-#: src/workers/organization-keys.tsx:307
-#: src/workers/organization-keys.tsx:312
-#: src/workers/worker-logins.tsx:466
+#: src/workers/organization-keys.tsx:347
+#: src/workers/worker-logins.tsx:478
 msgid "Provider"
 msgstr "Provider"
 
-#: src/workers/worker-logins.tsx:548
+#: src/workers/worker-logins.tsx:560
 msgid "Provider confirmation"
 msgstr "Provider confirmation"
 
-#: src/workers/worker-logins.tsx:519
+#: src/workers/worker-logins.tsx:531
 msgid "Provider risk warning"
 msgstr "Provider risk warning"
 
-#: src/workers/worker-logins.tsx:519
+#: src/workers/worker-logins.tsx:531
 msgid "Provider terms"
 msgstr "Provider terms"
 
@@ -3107,8 +3124,8 @@ msgid "Question answered"
 msgstr "Question answered"
 
 #: src/company/teams/teams-page.tsx:192
-#: src/issue-view/composer.tsx:468
-#: src/issue-view/composer.tsx:804
+#: src/issue-view/composer.tsx:475
+#: src/issue-view/composer.tsx:811
 msgid "Queue"
 msgstr "Queue"
 
@@ -3117,11 +3134,11 @@ msgstr "Queue"
 msgid "Queued"
 msgstr "Queued"
 
-#: src/issue-view/composer.tsx:333
+#: src/issue-view/composer.tsx:340
 msgid "Queued · read when this run ends"
 msgstr "Queued · read when this run ends"
 
-#: src/issue-view/composer.tsx:793
+#: src/issue-view/composer.tsx:800
 msgid "Read after the current step"
 msgstr "Read after the current step"
 
@@ -3129,12 +3146,12 @@ msgstr "Read after the current step"
 msgid "Read only"
 msgstr "Read only"
 
-#: src/workers/worker-logins.tsx:493
+#: src/workers/worker-logins.tsx:505
 msgid "Read the notice"
 msgstr "Read the notice"
 
 #. placeholder {0}: worker.hostname
-#: src/workers/worker-logins.tsx:460
+#: src/workers/worker-logins.tsx:472
 msgid "Read the provider's notice before {0} uses a login."
 msgstr "Read the provider's notice before {0} uses a login."
 
@@ -3150,7 +3167,7 @@ msgstr "Read when the run ended"
 msgid "Read when the run started"
 msgstr "Read when the run started"
 
-#: src/issue-view/composer.tsx:805
+#: src/issue-view/composer.tsx:812
 msgid "Read when this run ends"
 msgstr "Read when this run ends"
 
@@ -3174,7 +3191,7 @@ msgstr "Recent issues"
 msgid "Reconnecting. Nothing is lost: the conversation continues from where it stopped."
 msgstr "Reconnecting. Nothing is lost: the conversation continues from where it stopped."
 
-#: src/issue-view/composer.tsx:177
+#: src/issue-view/composer.tsx:184
 msgid "Refused"
 msgstr "Refused"
 
@@ -3188,7 +3205,7 @@ msgstr "Release worker"
 
 #. placeholder {0}: file.name
 #. placeholder {0}: worker.hostname
-#: src/issue-view/composer.tsx:675
+#: src/issue-view/composer.tsx:682
 #: src/workers/worker-page.tsx:247
 msgid "Remove {0}"
 msgstr "Remove {0}"
@@ -3197,15 +3214,22 @@ msgstr "Remove {0}"
 msgid "Remove its workspace"
 msgstr "Remove its workspace"
 
-#: src/workers/organization-keys.tsx:165
-#: src/workers/organization-keys.tsx:209
-#: src/workers/organization-keys.tsx:245
+#: src/workers/organization-keys.tsx:192
+#: src/workers/organization-keys.tsx:238
+#: src/workers/organization-keys.tsx:283
 msgid "Remove key"
 msgstr "Remove key"
 
+#. placeholder {0}: providerName(action.key.provider)
+#. placeholder {1}: harnessNames[action.key.harness]
+#. placeholder {2}: providerName(action.key.provider)
+#: src/workers/organization-keys.tsx:242
+msgid "Remove the organization's {0} key for {1}. Its teams whose lead's model is {2}'s can no longer run on workers that are not signed in."
+msgstr "Remove the organization's {0} key for {1}. Its teams whose lead's model is {2}'s can no longer run on workers that are not signed in."
+
 #. placeholder {0}: harnessNames[action.key.harness]
 #. placeholder {1}: harnessNames[action.key.harness]
-#: src/workers/organization-keys.tsx:212
+#: src/workers/organization-keys.tsx:249
 msgid "Remove the organization's {0} key. Workers that are not signed in to {1} can no longer run its teams."
 msgstr "Remove the organization's {0} key. Workers that are not signed in to {1} can no longer run its teams."
 
@@ -3222,7 +3246,7 @@ msgstr "Replace"
 msgid "Replace {name}"
 msgstr "Replace {name}"
 
-#: src/workers/organization-keys.tsx:157
+#: src/workers/organization-keys.tsx:184
 msgid "Replace key"
 msgstr "Replace key"
 
@@ -3230,7 +3254,11 @@ msgstr "Replace key"
 msgid "Replace secret"
 msgstr "Replace secret"
 
-#: src/workers/organization-keys.tsx:300
+#: src/workers/organization-keys.tsx:336
+msgid "Replace the {company} key for {name}"
+msgstr "Replace the {company} key for {name}"
+
+#: src/workers/organization-keys.tsx:339
 msgid "Replace the {name} key"
 msgstr "Replace the {name} key"
 
@@ -3308,7 +3336,7 @@ msgstr "Resume project"
 msgid "Resume team"
 msgstr "Resume team"
 
-#: src/issue-view/composer.tsx:627
+#: src/issue-view/composer.tsx:634
 #: src/issues/new-issue-dialog.tsx:230
 #: src/issues/new-issue-dialog.tsx:249
 msgid "Retry"
@@ -3356,7 +3384,7 @@ msgstr "Run {number}"
 
 #: src/company/orchestration/controls.tsx:105
 #: src/company/orchestration/controls.tsx:109
-#: src/issue-view/composer.tsx:226
+#: src/issue-view/composer.tsx:233
 msgid "Run controls"
 msgstr "Run controls"
 
@@ -3389,7 +3417,7 @@ msgid "Run starting"
 msgstr "Run starting"
 
 #: src/company/orchestration/controls.tsx:126
-#: src/issue-view/composer.tsx:193
+#: src/issue-view/composer.tsx:200
 msgid "Run stopped"
 msgstr "Run stopped"
 
@@ -3405,11 +3433,11 @@ msgstr "Run this in the directory containing the token file:"
 msgid "Running elsewhere"
 msgstr "Running elsewhere"
 
-#: src/workers/organization-keys.tsx:222
+#: src/workers/organization-keys.tsx:260
 msgid "Runs that need it wait until a key is set or the worker is signed in."
 msgstr "Runs that need it wait until a key is set or the worker is signed in."
 
-#: src/workers/worker-logins.tsx:124
+#: src/workers/worker-logins.tsx:136
 msgid "Runs that need this login wait and start again by themselves at {at}. The organization's key is never used in its place."
 msgstr "Runs that need this login wait and start again by themselves at {at}. The organization's key is never used in its place."
 
@@ -3429,11 +3457,11 @@ msgstr "Save address"
 msgid "Save agent"
 msgstr "Save agent"
 
-#: src/issue-view/composer.tsx:462
+#: src/issue-view/composer.tsx:469
 msgid "Save edit"
 msgstr "Save edit"
 
-#: src/workers/organization-keys.tsx:351
+#: src/workers/organization-keys.tsx:382
 msgid "Save key"
 msgstr "Save key"
 
@@ -3514,7 +3542,7 @@ msgstr "Selected issue:"
 msgid "Selected team"
 msgstr "Selected team"
 
-#: src/issue-view/composer.tsx:469
+#: src/issue-view/composer.tsx:476
 msgid "Send"
 msgstr "Send"
 
@@ -3522,7 +3550,7 @@ msgstr "Send"
 msgid "Send answer"
 msgstr "Send answer"
 
-#: src/issue-view/composer.tsx:368
+#: src/issue-view/composer.tsx:375
 msgid "Send now"
 msgstr "Send now"
 
@@ -3547,7 +3575,7 @@ msgstr "Set by you"
 msgid "Set only what differs here. Leave fields blank or choose Inherit to use the policy from another scope or the default."
 msgstr "Set only what differs here. Leave fields blank or choose Inherit to use the policy from another scope or the default."
 
-#: src/workers/worker-logins.tsx:234
+#: src/workers/worker-logins.tsx:246
 msgid "Set the organization's key for {name}"
 msgstr "Set the organization's key for {name}"
 
@@ -3587,7 +3615,7 @@ msgstr "Shared worker cannot run on the host"
 msgid "Sheet"
 msgstr "Sheet"
 
-#: src/issue-view/composer.tsx:255
+#: src/issue-view/composer.tsx:262
 msgid "Show"
 msgstr "Show"
 
@@ -3630,17 +3658,17 @@ msgstr "Sidebar and separator"
 #: src/routes/sign-in.tsx:15
 #: src/routes/sign-in.tsx:31
 #: src/routes/sign-in.tsx:33
-#: src/workers/worker-logins.tsx:257
+#: src/workers/worker-logins.tsx:269
 #: src/workspace.tsx:153
 msgid "Sign in"
 msgstr "Sign in"
 
 #. placeholder {0}: harnessNames[action.harness]
-#: src/workers/worker-logins.tsx:333
+#: src/workers/worker-logins.tsx:345
 msgid "Sign in to {0}"
 msgstr "Sign in to {0}"
 
-#: src/workers/worker-logins.tsx:457
+#: src/workers/worker-logins.tsx:469
 msgid "Sign in to {name}"
 msgstr "Sign in to {name}"
 
@@ -3663,11 +3691,11 @@ msgstr "Sign out"
 msgid "Sign-in command exited with code {0}."
 msgstr "Sign-in command exited with code {0}."
 
-#: src/workers/worker-logins.tsx:94
+#: src/workers/worker-logins.tsx:106
 msgid "Sign-in expired"
 msgstr "Sign-in expired"
 
-#: src/workers/worker-logins.tsx:95
+#: src/workers/worker-logins.tsx:107
 msgid "Sign-in state unknown"
 msgstr "Sign-in state unknown"
 
@@ -3675,12 +3703,12 @@ msgstr "Sign-in state unknown"
 msgid "Sign-in terminal"
 msgstr "Sign-in terminal"
 
-#: src/workers/worker-logins.tsx:93
+#: src/workers/worker-logins.tsx:105
 msgid "Signed in"
 msgstr "Signed in"
 
 #. placeholder {0}: login.provider
-#: src/workers/worker-logins.tsx:93
+#: src/workers/worker-logins.tsx:105
 msgid "Signed in · {0}"
 msgstr "Signed in · {0}"
 
@@ -3689,11 +3717,11 @@ msgstr "Signed in · {0}"
 msgid "Signed in as {0}."
 msgstr "Signed in as {0}."
 
-#: src/workers/worker-logins.tsx:91
+#: src/workers/worker-logins.tsx:103
 msgid "Signed in on this computer · not used by Gremlet yet"
 msgstr "Signed in on this computer · not used by Gremlet yet"
 
-#: src/workers/worker-logins.tsx:278
+#: src/workers/worker-logins.tsx:290
 msgid "Signing in needs this worker online."
 msgstr "Signing in needs this worker online."
 
@@ -3740,11 +3768,11 @@ msgstr "Start with a letter, up to 10 letters and digits. Leave blank to generat
 msgid "started by {source}"
 msgstr "started by {source}"
 
-#: src/issue-view/composer.tsx:338
+#: src/issue-view/composer.tsx:345
 msgid "Starts a run"
 msgstr "Starts a run"
 
-#: src/issue-view/composer.tsx:488
+#: src/issue-view/composer.tsx:495
 msgid "Starts a run on this issue."
 msgstr "Starts a run on this issue."
 
@@ -3761,17 +3789,17 @@ msgstr "Status"
 msgid "Status type"
 msgstr "Status type"
 
-#: src/issue-view/composer.tsx:464
-#: src/issue-view/composer.tsx:792
+#: src/issue-view/composer.tsx:471
+#: src/issue-view/composer.tsx:799
 #: src/issue-view/conversation.tsx:56
 msgid "Steer"
 msgstr "Steer"
 
-#: src/issue-view/composer.tsx:337
+#: src/issue-view/composer.tsx:344
 msgid "Steer · read after the current step"
 msgstr "Steer · read after the current step"
 
-#: src/issue-view/composer.tsx:492
+#: src/issue-view/composer.tsx:499
 msgid "Steer {teamName} on {key}"
 msgstr "Steer {teamName} on {key}"
 
@@ -3784,16 +3812,16 @@ msgstr "Stop run"
 msgid "Stop run on {name}?"
 msgstr "Stop run on {name}?"
 
-#: src/issue-view/composer.tsx:799
+#: src/issue-view/composer.tsx:806
 msgid "Stop the current step now"
 msgstr "Stop the current step now"
 
-#: src/workers/worker-logins.tsx:266
-#: src/workers/worker-logins.tsx:392
+#: src/workers/worker-logins.tsx:278
+#: src/workers/worker-logins.tsx:404
 msgid "Stop using"
 msgstr "Stop using"
 
-#: src/workers/worker-logins.tsx:353
+#: src/workers/worker-logins.tsx:365
 msgid "Stop using this login"
 msgstr "Stop using this login"
 
@@ -3804,7 +3832,7 @@ msgstr "Stop using this login"
 msgid "Stopped"
 msgstr "Stopped"
 
-#: src/issue-view/composer.tsx:479
+#: src/issue-view/composer.tsx:486
 msgid "Stops the current step now, then {leadName} reads this."
 msgstr "Stops the current step now, then {leadName} reads this."
 
@@ -3813,7 +3841,7 @@ msgstr "Stops the current step now, then {leadName} reads this."
 msgid "Stored as the secret {0} of this issue. It is never shown again."
 msgstr "Stored as the secret {0} of this issue. It is never shown again."
 
-#: src/workers/organization-keys.tsx:302
+#: src/workers/organization-keys.tsx:343
 msgid "Stored encrypted. Gremlet never shows it again."
 msgstr "Stored encrypted. Gremlet never shows it again."
 
@@ -3922,7 +3950,7 @@ msgid "That did not go through. Try again."
 msgstr "That did not go through. Try again."
 
 #. placeholder {0}: limit.window.replaceAll("_", " ")
-#: src/workers/worker-logins.tsx:136
+#: src/workers/worker-logins.tsx:148
 msgid "the {0} window"
 msgstr "the {0} window"
 
@@ -3993,18 +4021,26 @@ msgstr "The lead model’s provider works only with a worker’s login"
 msgid "The lead reads this to decide when to call the subagent."
 msgstr "The lead reads this to decide when to call the subagent."
 
+#: src/issue-view/composer.tsx:177
+msgid "The lead’s model is on {provider}, which works only with a worker’s login. Give the lead a model of a provider that takes a key, or run on a worker whose login can be used."
+msgstr "The lead’s model is on {provider}, which works only with a worker’s login. Give the lead a model of a provider that takes a key, or run on a worker whose login can be used."
+
 #. placeholder {0}: key.provider
-#: src/workers/worker-logins.tsx:119
+#: src/workers/worker-logins.tsx:131
 msgid "The login stays on this computer. New runs of {name} here use the organization's {0} API key."
 msgstr "The login stays on this computer. New runs of {name} here use the organization's {0} API key."
 
-#: src/workers/worker-logins.tsx:120
+#: src/workers/worker-logins.tsx:132
 msgid "The login stays on this computer. Nothing new can run {name} here until the organization has a key for it."
 msgstr "The login stays on this computer. Nothing new can run {name} here until the organization has a key for it."
 
 #: src/company/workspace/project-workspace.tsx:183
 msgid "The most specific setting wins: a team’s over a worker’s, a worker’s over the project’s."
 msgstr "The most specific setting wins: a team’s over a worker’s, a worker’s over the project’s."
+
+#: src/issue-view/composer.tsx:175
+msgid "The organization has no {provider} key for the lead’s model. Add one in Settings → API keys, or sign the worker in."
+msgstr "The organization has no {provider} key for the lead’s model. Add one in Settings → API keys, or sign the worker in."
 
 #: src/issue-view/composer.tsx:60
 msgid "The organization has no key for the provider of the lead’s model. Add an organization key for that provider, or sign the worker in."
@@ -4026,11 +4062,11 @@ msgstr "The repository"
 msgid "The request was rejected. For first-run setup, check the current setup code in the server log."
 msgstr "The request was rejected. For first-run setup, check the current setup code in the server log."
 
-#: src/issue-view/composer.tsx:483
+#: src/issue-view/composer.tsx:490
 msgid "The run has not started yet. {leadName} reads this when it does."
 msgstr "The run has not started yet. {leadName} reads this when it does."
 
-#: src/issue-view/composer.tsx:487
+#: src/issue-view/composer.tsx:494
 msgid "The run is ending. This starts the next run."
 msgstr "The run is ending. This starts the next run."
 
@@ -4068,7 +4104,7 @@ msgstr "The team"
 msgid "The team is held."
 msgstr "The team is held."
 
-#: src/issue-view/composer.tsx:174
+#: src/issue-view/composer.tsx:180
 msgid "The team starts on it shortly."
 msgstr "The team starts on it shortly."
 
@@ -4252,7 +4288,7 @@ msgstr "This terminal runs only <0>{command}</0> on the selected worker."
 msgid "This terminal runs only the harness’s sign-in command on the selected worker."
 msgstr "This terminal runs only the harness’s sign-in command on the selected worker."
 
-#: src/workers/worker-logins.tsx:176
+#: src/workers/worker-logins.tsx:188
 msgid "This worker has not reported any harness."
 msgstr "This worker has not reported any harness."
 
@@ -4296,11 +4332,11 @@ msgstr "Token copied."
 msgid "Token used. Waiting for the worker to appear…"
 msgstr "Token used. Waiting for the worker to appear…"
 
-#: src/issue-view/composer.tsx:307
+#: src/issue-view/composer.tsx:314
 msgid "Too late: {leadName} has already read this."
 msgstr "Too late: {leadName} has already read this."
 
-#: src/issue-view/composer.tsx:539
+#: src/issue-view/composer.tsx:546
 msgid "Too late: {leadName} has already read this. Your text is still in the box; send it as a new message."
 msgstr "Too late: {leadName} has already read this. Your text is still in the box; send it as a new message."
 
@@ -4341,10 +4377,10 @@ msgstr "Track work from the first conversation to the final deliverable."
 #: src/issue-list-page.tsx:276
 #: src/issue-view/terminal-panel.tsx:402
 #: src/secrets/secret-settings.tsx:207
-#: src/workers/organization-keys.tsx:121
-#: src/workers/organization-keys.tsx:402
+#: src/workers/organization-keys.tsx:133
+#: src/workers/organization-keys.tsx:433
 #: src/workers/sign-in-terminal.tsx:197
-#: src/workers/worker-logins.tsx:167
+#: src/workers/worker-logins.tsx:179
 #: src/workers/worker-page.tsx:185
 #: src/workers/worker-repositories.tsx:71
 #: src/workers/workers-page.tsx:153
@@ -4356,7 +4392,7 @@ msgid "Try the building blocks of the Gremlet workspace. Changes affect only thi
 msgstr "Try the building blocks of the Gremlet workspace. Changes affect only this preview."
 
 #. placeholder {0}: notice.confirmation ?? provider
-#: src/workers/worker-logins.tsx:560
+#: src/workers/worker-logins.tsx:572
 msgid "Type {0} exactly to accept the risk."
 msgstr "Type {0} exactly to accept the risk."
 
@@ -4377,7 +4413,7 @@ msgstr "Unavailable checkout modes"
 msgid "Undo"
 msgstr "Undo"
 
-#: src/workers/organization-keys.tsx:387
+#: src/workers/organization-keys.tsx:418
 msgid "Unofficial clients"
 msgstr "Unofficial clients"
 
@@ -4389,12 +4425,12 @@ msgstr "Unread only"
 msgid "until a person approves it"
 msgstr "until a person approves it"
 
-#: src/workers/worker-logins.tsx:116
+#: src/workers/worker-logins.tsx:128
 msgid "Until then nothing can run {name} here."
 msgstr "Until then nothing can run {name} here."
 
 #. placeholder {0}: key.provider
-#: src/workers/worker-logins.tsx:115
+#: src/workers/worker-logins.tsx:127
 msgid "Until then runs use the organization's {0} API key."
 msgstr "Until then runs use the organization's {0} API key."
 
@@ -4455,8 +4491,8 @@ msgstr "Use lowercase letters, numbers, and hyphens."
 msgid "Use the one-time code from the server log to create the first administrator and organization."
 msgstr "Use the one-time code from the server log to create the first administrator and organization."
 
-#: src/workers/worker-logins.tsx:247
-#: src/workers/worker-logins.tsx:574
+#: src/workers/worker-logins.tsx:259
+#: src/workers/worker-logins.tsx:586
 msgid "Use this login"
 msgstr "Use this login"
 
@@ -4505,7 +4541,7 @@ msgid "Wait for a worker with the repository: {wait}"
 msgstr "Wait for a worker with the repository: {wait}"
 
 #: src/company/teams/team-chat.tsx:29
-#: src/issue-view/composer.tsx:197
+#: src/issue-view/composer.tsx:204
 #: src/issue-view/conversation.tsx:48
 msgid "Waiting"
 msgstr "Waiting"
@@ -4539,7 +4575,7 @@ msgstr "Waiting for worker capacity"
 msgid "Waiting for: {what}"
 msgstr "Waiting for: {what}"
 
-#: src/issue-view/composer.tsx:206
+#: src/issue-view/composer.tsx:213
 msgid "Waiting on {list}."
 msgstr "Waiting on {list}."
 
@@ -4744,7 +4780,7 @@ msgstr "Workspaces to keep warm: {0}"
 msgid "Write"
 msgstr "Write"
 
-#: src/issue-view/composer.tsx:490
+#: src/issue-view/composer.tsx:497
 msgid "Write a comment on {key}"
 msgstr "Write a comment on {key}"
 
@@ -4756,7 +4792,7 @@ msgstr "Write what needs doing on the first line."
 msgid "Writing teams take turns using one checkout on each worker."
 msgstr "Writing teams take turns using one checkout on each worker."
 
-#: src/workers/organization-keys.tsx:65
+#: src/workers/organization-keys.tsx:64
 msgid "you"
 msgstr "you"
 
