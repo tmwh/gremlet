@@ -1,3 +1,4 @@
+import { Badge } from "@gremlet/ui/components/badge";
 import { Button } from "@gremlet/ui/components/button";
 import {
   Dialog,
@@ -9,7 +10,9 @@ import {
   DialogTitle,
 } from "@gremlet/ui/components/dialog";
 import { Input } from "@gremlet/ui/components/input";
+import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
+import { Link } from "@tanstack/react-router";
 import { useContext, useId, useRef, useState } from "react";
 import { ApiSessionContext } from "../api-session";
 import type { Worker } from "../company/workspace/queries";
@@ -29,6 +32,12 @@ type Action =
   | { kind: "sign-in" | "use"; harness: Harness }
   | { kind: "terminal"; harness: Harness; provider?: string }
   | { kind: "stop"; login: WorkerLogin };
+
+const windowNames: Record<string, ReturnType<typeof msg>> = {
+  five_hour: msg`the 5-hour window`,
+  weekly: msg`the weekly window`,
+  seven_day: msg`the 7-day window`,
+};
 
 const fieldClass =
   "h-8 w-full rounded-lg border border-input bg-background px-2.5 py-1 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm";
@@ -84,6 +93,41 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
       : keys.isError
         ? t`Not signed in`
         : t`Not signed in · nothing can run`;
+  }
+
+  function explain(harness: Harness, login?: WorkerLogin) {
+    if (!login || login.state === "signed_out") return undefined;
+    const name = harnessNames[harness];
+    const key = keys.data?.find((entry) => entry.harness === harness);
+    const until = key
+      ? t`Until then runs use the organization's ${key.provider} API key.`
+      : t`Until then nothing can run ${name} here.`;
+    if (login.blocked === "unofficial_client_forbidden") {
+      return key
+        ? t`The login stays on this computer. New runs of ${name} here use the organization's ${key.provider} API key.`
+        : t`The login stays on this computer. Nothing new can run ${name} here until the organization has a key for it.`;
+    }
+    if (login.limited_until && Date.parse(login.limited_until) > Date.now()) {
+      const at = time.format(new Date(login.limited_until));
+      return t`Runs that need this login wait and start again by themselves at ${at}. The organization's key is never used in its place.`;
+    }
+    if (login.state === "expired")
+      return `${t`${name} was signed in on ${worker.hostname} and no longer is.`} ${until}`;
+    if (login.state === "unknown")
+      return `${t`${worker.hostname} could not read this login when it last checked. Signing in again settles it.`} ${until}`;
+    if (!login.acknowledged)
+      return `${t`Gremlet uses this login once its notice is read.`} ${until}`;
+    const shares = login.limits.flatMap((limit) => {
+      if (limit.used_fraction === null || limit.used_fraction === undefined) return [];
+      const share = Math.round(limit.used_fraction * 100);
+      const named = windowNames[limit.window];
+      const window = named ? i18n._(named) : t`the ${limit.window.replaceAll("_", " ")} window`;
+      const seen = time.format(new Date(limit.observed_at));
+      if (!limit.resets_at) return [t`${share}% of ${window} (seen ${seen})`];
+      const resets = time.format(new Date(limit.resets_at));
+      return [t`${share}% of ${window} · resets ${resets} (seen ${seen})`];
+    });
+    return shares.length > 0 ? `${shares.join("; ")}.` : t`No limit seen yet.`;
   }
 
   return (
@@ -143,8 +187,33 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
                         {versions.join(", ")}
                       </span>
                     ) : null}
+                    {login && !login.official_client && login.state !== "signed_out" && (
+                      <Badge
+                        variant="outline"
+                        className="ms-2 border-status-needs-you/60 text-status-needs-you"
+                        title={t`${name} is not this provider's official client.`}
+                        data-own-risk
+                      >
+                        <Trans>At own risk</Trans>
+                      </Badge>
+                    )}
                   </p>
                   <p className="text-sm wrap-anywhere">{describe(harness, login)}</p>
+                  {explain(harness, login) && (
+                    <p className="text-xs text-muted-foreground wrap-anywhere" data-login-detail>
+                      {explain(harness, login)}
+                    </p>
+                  )}
+                  {(!login || login.state === "signed_out" || forbidden) &&
+                    keys.isSuccess &&
+                    !keys.data.some((entry) => entry.harness === harness) && (
+                      <Link
+                        to="/settings/api-keys"
+                        className="text-xs text-link underline-offset-4 hover:underline"
+                      >
+                        <Trans>Set the organization's key for {name}</Trans>
+                      </Link>
+                    )}
                 </div>
                 {canManage && (
                   <div className="flex flex-wrap gap-1">

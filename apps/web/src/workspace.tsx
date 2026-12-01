@@ -108,7 +108,7 @@ function WorkspaceNavigation() {
                     <SidebarMenuItem key={path}>
                       <SidebarMenuButton
                         className="h-9 gap-3 px-2.5"
-                        isActive={pathname === path}
+                        isActive={pathname === path || pathname.startsWith(`${path}/`)}
                         render={<Link to={path} onClick={closeMobile} />}
                       >
                         <Icon aria-hidden />

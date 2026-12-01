@@ -112,6 +112,8 @@ test("smoke/US-07.1 signs a shared worker in to a harness through the notice and
   expect(socket.url()).toContain("/terminal/v1/sign-in/");
   await signInThroughTerminal(page, page.getByRole("dialog", { name: "Sign in to Claude Code" }));
   await expect(claude).toContainText("Signed in · anthropic", { timeout: 15_000 });
+  await expect(claude.locator("[data-login-detail]")).toHaveText("No limit seen yet.");
+  await expect(claude.locator("[data-own-risk]")).toHaveCount(0);
   const claudeLogin = async () => (await logins()).find((login) => login.harness === "claude_code");
   expect(await claudeLogin()).toMatchObject({
     state: "signed_in",
@@ -165,7 +167,7 @@ test("smoke/US-07.4 sets the organization's keys in settings and forbids unoffic
   const canary = `fake-e2e-api-key-${randomUUID()}`;
 
   await signIn(page, platform.origin);
-  await page.goto(`${platform.origin}/settings`);
+  await page.goto(`${platform.origin}/settings/api-keys`);
   const keys = main(page).getByRole("list", { name: "API keys by harness" });
   const codex = keys.getByRole("listitem", { name: "Codex CLI" });
   await expect(codex).toContainText("No key");
@@ -181,7 +183,10 @@ test("smoke/US-07.4 sets the organization's keys in settings and forbids unoffic
   ]);
   expect(saved.status()).toBe(200);
   await expect(form).toBeHidden();
-  await expect(codex).toContainText("openai key");
+  await expect(codex).toContainText("openai key · set by you on");
+  await expect(codex.locator("[data-key-workers]")).toHaveText(
+    /^\S+ runs Codex CLI on this key\.$/,
+  );
   await expectNoKeyOnPage(page, canary);
   const [listing] = await Promise.all([
     page.waitForResponse(
@@ -201,7 +206,7 @@ test("smoke/US-07.4 sets the organization's keys in settings and forbids unoffic
   const pi = harnessRow(page, "oh-my-pi");
   await expect(button(pi, "Sign in")).toBeVisible();
 
-  await page.goto(`${platform.origin}/settings`);
+  await page.goto(`${platform.origin}/settings/security`);
   const policy = page.getByRole("switch", { name: "Allow unofficial client logins" });
   await expect(policy).toHaveAttribute("aria-checked", "true");
   await policy.click();
@@ -213,7 +218,7 @@ test("smoke/US-07.4 sets the organization's keys in settings and forbids unoffic
   const memberPage = await browser.newPage({ locale: "en-US", serviceWorkers: "block" });
   try {
     await signIn(memberPage, platform.origin, member);
-    await memberPage.goto(`${platform.origin}/settings`);
+    await memberPage.goto(`${platform.origin}/settings/api-keys`);
     const seen = main(memberPage).getByRole("list", { name: "API keys by harness" });
     await expect(seen.getByRole("listitem", { name: "Codex CLI" })).toContainText("openai key");
     await expect(seen.getByRole("button")).toHaveCount(0);
@@ -224,9 +229,12 @@ test("smoke/US-07.4 sets the organization's keys in settings and forbids unoffic
     await memberPage.close();
   }
 
-  await page.goto(`${platform.origin}/settings`);
+  await page.goto(`${platform.origin}/settings/api-keys`);
   await button(codex, "Remove key").click();
   const remove = page.getByRole("dialog", { name: "Remove key" });
+  await expect(remove.locator("[data-key-workers]")).toContainText(
+    "runs Codex CLI on this key. Runs that need it wait until a key is set or the worker is signed in.",
+  );
   await button(remove, "Remove key").click();
   await expect(remove).toBeHidden();
   await expect(codex).toContainText("No key");

@@ -1,36 +1,45 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Trans, useLingui } from "@lingui/react/macro";
+import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
 import { useCompany } from "../company/queries";
-import { InstanceSettings } from "../desktop/this-computer";
-import { hostBridge } from "../host-bridge";
-import { getInstanceUrl } from "../instance-config";
-import { SecretSettings } from "../secrets/secret-settings";
 import { SurfacePage } from "../surface-page";
 import { surfaces } from "../surfaces";
-import { OrganizationKeys, UnofficialClientSettings } from "../workers/organization-keys";
 
 export const Route = createFileRoute("/_workspace/settings")({
-  component: SettingsPage,
+  component: SettingsLayout,
 });
 
-function SettingsPage() {
+const sectionClass =
+  "rounded-full border border-border px-3 py-1.5 text-sm outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:border-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium";
+
+function SettingsLayout() {
+  const { t } = useLingui();
   const { scope } = useCompany();
   return (
-    <>
-      <SurfacePage surface={surfaces.settings}>
-        {scope && (
-          <div className="space-y-4">
-            <SecretSettings scope={{ kind: "member" }} />
-            <SecretSettings scope={{ kind: "organization" }} />
-            <OrganizationKeys />
-            <UnofficialClientSettings />
-          </div>
-        )}
-      </SurfacePage>
-      {hostBridge.isDesktop() ? (
-        <div className="mx-auto w-full max-w-6xl px-5 pb-12 sm:px-9 lg:px-12">
-          <InstanceSettings current={getInstanceUrl()?.origin} />
+    <SurfacePage surface={surfaces.settings}>
+      {scope && (
+        <div className="space-y-5">
+          <nav aria-label={t`Settings sections`}>
+            <ul className="flex flex-wrap gap-2">
+              <li>
+                <Link to="/settings" activeOptions={{ exact: true }} className={sectionClass}>
+                  <Trans>Secrets</Trans>
+                </Link>
+              </li>
+              <li>
+                <Link to="/settings/api-keys" className={sectionClass}>
+                  <Trans>API keys</Trans>
+                </Link>
+              </li>
+              <li>
+                <Link to="/settings/security" className={sectionClass}>
+                  <Trans>Security</Trans>
+                </Link>
+              </li>
+            </ul>
+          </nav>
+          <Outlet />
         </div>
-      ) : null}
-    </>
+      )}
+    </SurfacePage>
   );
 }

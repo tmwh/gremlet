@@ -38,6 +38,46 @@ export function useWorkerLogins(workerId: string) {
   });
 }
 
+export function useAllWorkerLogins() {
+  const company = useCompany();
+  return useQuery({
+    queryKey: company.key("worker-logins", "all"),
+    enabled: Boolean(company.scope),
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const { client, header } = company.request();
+      const { items } = result(
+        await client.GET("/v1/workers/logins", { params: { header }, signal, cache: "no-store" }),
+      );
+      return items;
+    },
+  });
+}
+
+// Whether runs of the login's harness on its worker use it: a limited login still does, and
+// waits instead of falling back to the organization's key.
+export const loginPays = (login?: WorkerLogin) =>
+  Boolean(login && login.state === "signed_in" && login.acknowledged && !login.blocked);
+
+// The workers that run a harness on the organization's key: they have the harness and no login
+// of theirs pays for it.
+export function workersOnKey(
+  harness: Harness,
+  workers: Pick<Schemas["Worker"], "id" | "hostname" | "harnesses" | "revoked_at">[],
+  logins: WorkerLogin[],
+) {
+  return workers
+    .filter(
+      (worker) =>
+        !worker.revoked_at &&
+        worker.harnesses.some((entry) => entry.harness === harness) &&
+        !loginPays(
+          logins.find((login) => login.worker_id === worker.id && login.harness === harness),
+        ),
+    )
+    .map((worker) => worker.hostname);
+}
+
 export function useOrganizationKeys() {
   const company = useCompany();
   return useQuery({

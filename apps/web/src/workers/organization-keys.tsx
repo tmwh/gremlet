@@ -10,15 +10,19 @@ import {
   DialogTitle,
 } from "@gremlet/ui/components/dialog";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { type FormEvent, useId, useRef, useState } from "react";
+import { type FormEvent, useContext, useId, useRef, useState } from "react";
+import { ApiSessionContext } from "../api-session";
 import { useCompany } from "../company/queries";
+import { useMembers, useWorkers } from "../issue-view/queries";
 import {
   type Harness,
   harnessNames,
   type OrganizationKey,
+  useAllWorkerLogins,
   useLoginActions,
   useOrganizationKeys,
   useUnofficialLogins,
+  workersOnKey,
 } from "./login-queries";
 
 type Action =
@@ -36,6 +40,10 @@ export function OrganizationKeys() {
   const { t, i18n } = useLingui();
   const company = useCompany();
   const keys = useOrganizationKeys();
+  const workers = useWorkers();
+  const logins = useAllWorkerLogins();
+  const members = useMembers().data ?? [];
+  const session = useContext(ApiSessionContext);
   const api = useLoginActions();
   const headingId = useId();
   const returnFocus = useRef<HTMLElement>(null);
@@ -44,6 +52,31 @@ export function OrganizationKeys() {
   const [error, setError] = useState("");
   const editable = company.role === "owner" || company.role === "admin";
   const date = new Intl.DateTimeFormat(i18n.locale, { dateStyle: "medium" });
+  const onKey = (harness: Harness) =>
+    workers.data && logins.data ? workersOnKey(harness, workers.data, logins.data) : undefined;
+  const list = (names: string[]) =>
+    new Intl.ListFormat(i18n.locale, { style: "long", type: "conjunction" }).format(names);
+
+  function setBy(key: OrganizationKey) {
+    const on = date.format(new Date(key.created_at));
+    if (!key.created_by_member_id) return t`${key.provider} key · set on ${on}.`;
+    const who =
+      key.created_by_member_id === session?.memberId
+        ? t`you`
+        : (members.find((member) => member.id === key.created_by_member_id)?.name ?? t`a member`);
+    return t`${key.provider} key · set by ${who} on ${on}.`;
+  }
+
+  function usedBy(harness: Harness) {
+    const hosts = onKey(harness);
+    if (!hosts) return undefined;
+    const name = harnessNames[harness];
+    if (hosts.length === 0)
+      return t`Every worker with ${name} is signed in, so only workers created on demand use this key.`;
+    return hosts.length === 1
+      ? t`${hosts[0]} runs ${name} on this key.`
+      : t`${list(hosts)} run ${name} on this key.`;
+  }
 
   function open(next: Action, trigger: HTMLElement) {
     returnFocus.current = trigger;
@@ -106,10 +139,13 @@ export function OrganizationKeys() {
                 <div className="min-w-0 space-y-0.5">
                   <p className="font-medium">{name}</p>
                   <p className="text-sm text-muted-foreground wrap-anywhere">
-                    {key
-                      ? t`${key.provider} key · set ${date.format(new Date(key.created_at))}`
-                      : t`No key`}
+                    {key ? setBy(key) : t`No key`}
                   </p>
+                  {key && usedBy(harness) && (
+                    <p className="text-sm wrap-anywhere" data-key-workers>
+                      {usedBy(harness)}
+                    </p>
+                  )}
                 </div>
                 {editable && (
                   <div className="flex flex-wrap gap-1">
@@ -180,6 +216,13 @@ export function OrganizationKeys() {
                   </Trans>
                 </DialogDescription>
               </DialogHeader>
+              {usedBy(action.key.harness) && (
+                <p className="text-sm" data-key-workers>
+                  {(onKey(action.key.harness)?.length ?? 0) > 0
+                    ? `${usedBy(action.key.harness)} ${t`Runs that need it wait until a key is set or the worker is signed in.`}`
+                    : usedBy(action.key.harness)}
+                </p>
+              )}
               {error && (
                 <p role="alert" className="text-sm text-destructive">
                   {error}

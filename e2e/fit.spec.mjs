@@ -225,6 +225,8 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
     `/workers/${worker.id}`,
     "/usage",
     "/settings",
+    "/settings/api-keys",
+    "/settings/security",
     "/more",
     "/design",
   ];
@@ -248,7 +250,7 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
       },
     ],
     [
-      "/settings",
+      "/settings/api-keys",
       "key",
       (page) =>
         page
