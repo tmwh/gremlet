@@ -13,6 +13,7 @@ mod identity;
 mod issue;
 mod organization;
 mod registry;
+mod secret;
 mod structure;
 mod system;
 #[cfg(feature = "testing")]
@@ -37,6 +38,10 @@ pub use issue::{
 };
 pub use organization::{MemberRow, OrganizationRow};
 pub use registry::{AuditLink, ChangeRow, NewAuditEvent, NewChangeEvent, audit_hash};
+pub use secret::{
+    MasterKeyCheck, NewOrganizationKey, NewSecret, OrganizationKeyRow, SealedSecretRow, SecretRow,
+    SecretScope,
+};
 pub use sqlx::Error;
 pub use sqlx::migrate::MigrateError;
 pub use structure::{

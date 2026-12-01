@@ -1,5 +1,5 @@
 # Gremlet with Docker Compose (architecture section 2.4, INS-1).
-#   cp .env.example .env    # then set POSTGRES_PASSWORD
+#   cp .env.example .env    # then set POSTGRES_PASSWORD and GREMLET_MASTER_KEY
 #   docker compose up --build
 # The server builds from the root Dockerfile, waits for Postgres, applies the
 # migrations, and serves the web app, the API, and /healthz on GREMLET_PORT.
@@ -32,6 +32,7 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: postgres://gremlet:${POSTGRES_PASSWORD}@postgres:5432/gremlet
+      GREMLET_MASTER_KEY: ${GREMLET_MASTER_KEY:?set GREMLET_MASTER_KEY in .env (openssl rand -base64 32)}
       GREMLET_LOG_FORMAT: ${GREMLET_LOG_FORMAT:-json}
     volumes:
       - objects:/var/lib/gremlet/objects

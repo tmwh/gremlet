@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, bail, ensure};
 use figment::Figment;
 use figment::providers::{Env, Format, Toml};
-use gremlet_ops::{BlobStore, S3Config};
+use gremlet_ops::{BlobStore, MasterKey, S3Config};
 use serde::Deserialize;
 
 /// A platform role (section 2.2). One process runs any non-empty set of them.
@@ -107,7 +107,8 @@ enum BlobBackend {
     S3,
 }
 
-/// The configuration. It holds the database password, so it is never logged.
+/// The configuration. It holds the database password and the master key, so it is never
+/// logged.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
@@ -130,6 +131,10 @@ pub struct Config {
     /// A tracing filter, such as `info` or `gremlet=debug,info`.
     #[serde(default = "default_log_level")]
     pub log_level: String,
+    /// The master key every secret and stored object is encrypted under: 32 random bytes
+    /// in base64 (architecture section 10.5). Or `master_key_file`, a file holding it.
+    master_key: Option<String>,
+    master_key_file: Option<PathBuf>,
     #[serde(default)]
     blob_backend: BlobBackend,
     blob_directory: Option<PathBuf>,
@@ -198,6 +203,30 @@ impl Config {
         tracing_subscriber::EnvFilter::try_new(&self.log_level)
             .map_err(|error| anyhow::anyhow!("log_level is not a valid filter: {error}"))?;
         Ok(())
+    }
+
+    /// Takes the master key out of the configuration and parses it. A missing, unreadable,
+    /// or malformed key stops the server; no message repeats any part of it.
+    pub fn open_master_key(&mut self) -> anyhow::Result<MasterKey> {
+        let text = match (self.master_key.take(), self.master_key_file.take()) {
+            (Some(_), Some(_)) => {
+                bail!("set GREMLET_MASTER_KEY or GREMLET_MASTER_KEY_FILE, not both")
+            }
+            (Some(text), None) => zeroize::Zeroizing::new(text),
+            (None, Some(file)) => {
+                zeroize::Zeroizing::new(std::fs::read_to_string(&file).with_context(|| {
+                    format!("cannot read the master key file {}", file.display())
+                })?)
+            }
+            (None, None) => bail!(
+                "no master key: every secret and stored object is encrypted under it. Make one \
+                 once with `openssl rand -base64 32`, keep it with your backups, and give it to \
+                 the server as GREMLET_MASTER_KEY or in the file GREMLET_MASTER_KEY_FILE names \
+                 (deploy/README.md, \"Master key\")"
+            ),
+        };
+        MasterKey::parse(&text)
+            .map_err(|error| anyhow::anyhow!("the master key is malformed: {error}"))
     }
 
     pub fn open_blob_store(&mut self) -> anyhow::Result<BlobStore> {
@@ -319,6 +348,70 @@ mod tests {
                 load_in(jail, None, None).is_err(),
                 "database_url is required"
             );
+            Ok(())
+        });
+    }
+
+    const KEY: &str = "WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo=";
+
+    #[test]
+    fn the_master_key_is_required_and_never_repeated_when_malformed() {
+        Jail::expect_with(|jail| {
+            jail.clear_env();
+            jail.set_env("DATABASE_URL", "postgres://db/gremlet");
+            let mut config = load_in(jail, None, None).expect("loads");
+            let missing = config.open_master_key().expect_err("required");
+            assert!(
+                format!("{missing:#}").contains("GREMLET_MASTER_KEY"),
+                "{missing:#}"
+            );
+
+            jail.set_env("GREMLET_MASTER_KEY", KEY);
+            let mut config = load_in(jail, None, None).expect("loads");
+            config.open_master_key().expect("a valid key");
+            assert!(
+                config.master_key.is_none(),
+                "the key leaves the configuration"
+            );
+
+            for bad in ["c2hvcnQtbWFya2Vy", "not base64 marker!", "WlpaWlpa-marker"] {
+                jail.set_env("GREMLET_MASTER_KEY", bad);
+                let mut config = load_in(jail, None, None).expect("loads");
+                let error = config.open_master_key().expect_err("malformed");
+                let shown = format!("{error:#} {error:?}");
+                assert!(shown.contains("malformed"), "{shown}");
+                assert!(!shown.contains("marker") && !shown.contains(bad), "{shown}");
+            }
+
+            jail.create_file("master.key", &format!("{KEY}\n"))?;
+            jail.set_env(
+                "GREMLET_MASTER_KEY_FILE",
+                jail.directory().join("master.key").display(),
+            );
+            let mut config = load_in(jail, None, None).expect("loads");
+            assert!(config.open_master_key().is_err(), "both are refused");
+            Ok(())
+        });
+        Jail::expect_with(|jail| {
+            jail.clear_env();
+            jail.set_env("DATABASE_URL", "postgres://db/gremlet");
+            jail.create_file("master.key", &format!("{KEY}\n"))?;
+            jail.set_env(
+                "GREMLET_MASTER_KEY_FILE",
+                jail.directory().join("master.key").display(),
+            );
+            let mut config = load_in(jail, None, None).expect("loads");
+            config
+                .open_master_key()
+                .expect("a key file with a trailing newline");
+
+            jail.set_env(
+                "GREMLET_MASTER_KEY_FILE",
+                jail.directory().join("absent.key").display(),
+            );
+            let mut config = load_in(jail, None, None).expect("loads");
+            let error = config.open_master_key().expect_err("unreadable");
+            assert!(format!("{error:#}").contains("absent.key"), "{error:#}");
             Ok(())
         });
     }

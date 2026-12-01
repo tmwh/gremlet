@@ -3,6 +3,8 @@ use std::future::Future;
 use gremlet_core::principal::Principal;
 use gremlet_core::{Error, Result};
 use gremlet_db::Tenant;
+
+use crate::keys::Keyring;
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -121,6 +123,8 @@ pub enum Capability {
     Projects,
     /// Create and edit teams and their rosters.
     Teams,
+    /// Set, list, and delete secrets. Never read their values.
+    Secrets,
 }
 
 impl Capability {
@@ -130,6 +134,7 @@ impl Capability {
             Self::Workers => "workers",
             Self::Projects => "projects.manage",
             Self::Teams => "teams.manage",
+            Self::Secrets => "secrets.manage",
         }
     }
 }
@@ -234,6 +239,7 @@ impl Change {
 pub struct Cx {
     pub(crate) principal: Principal,
     pub(crate) tenant: Tenant,
+    pub(crate) keys: Keyring,
     pub(crate) changes: Vec<Change>,
     pub(crate) blobs: Option<BlobService>,
 }

@@ -3,6 +3,7 @@
 - Status: Proposed (approved together with the architecture document)
 - Date: 2026-11-30
 - Architecture: section 10.5
+- Refined by: ADR-0038 (key versions, the master key binding, secret scopes)
 
 ## Context
 

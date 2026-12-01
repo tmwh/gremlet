@@ -1,5 +1,7 @@
-//! Tenant-scoped, content-addressed object storage.
+//! Tenant-scoped, content-addressed object storage, sealed under the organization's
+//! data key (architecture sections 6 and 10.5).
 
+mod envelope;
 mod s3;
 
 use std::fs::DirBuilder;
@@ -15,9 +17,14 @@ use object_store::local::LocalFileSystem;
 use object_store::path::Path as ObjectPath;
 use object_store::{ObjectStore, ObjectStoreExt, PutMode};
 
+pub use envelope::{
+    EnvelopeError, FIRST_KEY_VERSION, KEY_BYTES, MasterKey, MasterKeyId, NONCE_BYTES,
+    OrganizationKey, OrganizationKeys, SealedValue, WrappedKey,
+};
 pub use s3::S3Config;
 
-/// Index key version for the plaintext format, before WP-04 adds encryption.
+/// The key version of objects stored as plaintext, before envelope encryption. They stay
+/// readable; nothing writes this version any more.
 pub const PLAINTEXT_KEY_VERSION: i32 = 0;
 
 #[derive(Debug, thiserror::Error)]
@@ -26,6 +33,12 @@ pub enum BlobError {
     HashMismatch,
     #[error("stored blob does not match its content address")]
     IntegrityMismatch,
+    #[error("the keys given are for another organization")]
+    WrongOrganization,
+    #[error("a sealed blob needs the organization's keys to read")]
+    KeysRequired,
+    #[error("blob encryption failed: {0}")]
+    Envelope(#[source] EnvelopeError),
     #[error("could not initialize the local blob directory: {0}")]
     LocalRoot(#[source] std::io::Error),
     #[error("invalid S3 blob configuration: {0}")]
@@ -85,50 +98,104 @@ impl BlobStore {
         })
     }
 
-    /// Insert a blob if absent. A duplicate succeeds only if the stored plaintext verifies.
+    /// Insert a blob if absent: verify the plaintext's SHA-256, seal it under the
+    /// organization's current key, and create the object. Returns the key version the
+    /// stored object is under, which the index records. A duplicate succeeds only if the
+    /// stored object opens and verifies; it keeps the version it was written with.
     pub async fn put(
         &self,
         org: OrganizationId,
         expected: BlobHash,
         bytes: Bytes,
-    ) -> Result<(), BlobError> {
+        keys: &OrganizationKeys,
+    ) -> Result<i32, BlobError> {
+        if keys.organization() != org {
+            return Err(BlobError::WrongOrganization);
+        }
         if BlobHash::digest(&bytes) != expected {
             return Err(BlobError::HashMismatch);
         }
+        let sealed = keys
+            .seal_object(expected, &bytes)
+            .map_err(BlobError::Envelope)?;
 
         let path = Self::path(org, expected);
         match self
             .objects
-            .put_opts(&path, bytes.into(), PutMode::Create.into())
+            .put_opts(&path, sealed.into(), PutMode::Create.into())
             .await
         {
-            Ok(_) => Ok(()),
+            Ok(_) => Ok(keys.current_version()),
             Err(object_store::Error::AlreadyExists { .. }) => {
-                match self.get(org, expected).await? {
-                    Some(_) => Ok(()),
-                    None => Err(BlobError::Backend {
+                let Some(stored) = self.read_object(&path).await? else {
+                    return Err(BlobError::Backend {
                         operation: "verify existing object",
                         reason: "object disappeared after conditional creation failed",
-                    }),
-                }
+                    });
+                };
+                Self::existing_version(expected, &stored, keys)
             }
             Err(error) => Err(BlobError::backend("create object", error)),
         }
     }
 
-    /// Read and verify a blob, returning `None` only when the object is missing.
+    /// The version of an object found at the address: sealed under one of the keys and
+    /// opening to the expected plaintext, or plaintext from before encryption.
+    fn existing_version(
+        expected: BlobHash,
+        stored: &[u8],
+        keys: &OrganizationKeys,
+    ) -> Result<i32, BlobError> {
+        if let Some(version) = OrganizationKeys::object_version(stored)
+            && keys
+                .open_object(expected, stored)
+                .is_ok_and(|plaintext| BlobHash::digest(&plaintext) == expected)
+        {
+            return Ok(version);
+        }
+        if BlobHash::digest(stored) == expected {
+            return Ok(PLAINTEXT_KEY_VERSION);
+        }
+        Err(BlobError::IntegrityMismatch)
+    }
+
+    /// Read, open, and verify a blob stored under `key_version`, the version its index row
+    /// records, returning `None` only when the object is missing. Version zero is a
+    /// plaintext object and needs no keys.
     pub async fn get(
         &self,
         org: OrganizationId,
         hash: BlobHash,
+        key_version: i32,
+        keys: Option<&OrganizationKeys>,
     ) -> Result<Option<Bytes>, BlobError> {
-        let Some(bytes) = self.read_object(&Self::path(org, hash)).await? else {
+        let Some(stored) = self.read_object(&Self::path(org, hash)).await? else {
             return Ok(None);
         };
-        if BlobHash::digest(&bytes) != hash {
+        let plaintext = if key_version == PLAINTEXT_KEY_VERSION {
+            stored
+        } else {
+            let keys = keys.ok_or(BlobError::KeysRequired)?;
+            if keys.organization() != org {
+                return Err(BlobError::WrongOrganization);
+            }
+            if OrganizationKeys::object_version(&stored) != Some(key_version) {
+                return Err(BlobError::IntegrityMismatch);
+            }
+            match keys.open_object(hash, &stored) {
+                Ok(plaintext) => Bytes::from(plaintext),
+                Err(EnvelopeError::UnknownKeyVersion(version)) => {
+                    return Err(BlobError::Envelope(EnvelopeError::UnknownKeyVersion(
+                        version,
+                    )));
+                }
+                Err(_) => return Err(BlobError::IntegrityMismatch),
+            }
+        };
+        if BlobHash::digest(&plaintext) != hash {
             return Err(BlobError::IntegrityMismatch);
         }
-        Ok(Some(bytes))
+        Ok(Some(plaintext))
     }
 
     /// Check for an object's presence without downloading or verifying its contents.

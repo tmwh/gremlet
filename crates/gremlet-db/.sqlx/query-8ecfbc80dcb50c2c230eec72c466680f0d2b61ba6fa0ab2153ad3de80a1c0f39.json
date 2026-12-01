@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT key_id FROM master_key_check",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "key_id",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "master_key_check",
+            "name": "key_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8ecfbc80dcb50c2c230eec72c466680f0d2b61ba6fa0ab2153ad3de80a1c0f39"
+}

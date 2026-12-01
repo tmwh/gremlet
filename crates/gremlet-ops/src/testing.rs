@@ -9,7 +9,14 @@ use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::testing::TestDatabase;
 use time::{Duration, OffsetDateTime};
 
-use crate::{BlobStore, Platform, Registry, new_session_token};
+use gremlet_store::MasterKey;
+
+use crate::{BlobStore, Keyring, Platform, Registry, new_session_token};
+
+/// The master key test platforms seal under. Tests only: it is public.
+pub fn master_key() -> MasterKey {
+    MasterKey::from_bytes(&[0x5a; gremlet_store::KEY_BYTES])
+}
 
 pub struct TestPlatform {
     pub platform: Arc<Platform>,
@@ -38,7 +45,8 @@ impl TestPlatform {
         let objects = BlobStore::local(blobs.path()).expect("a local content store");
         Some(Self {
             platform: Arc::new(
-                Platform::new(database.db.clone(), registry).with_blob_store(objects),
+                Platform::new(database.db.clone(), registry, Keyring::new(master_key()))
+                    .with_blob_store(objects),
             ),
             database,
             _blobs: blobs,
@@ -333,6 +341,21 @@ impl TestPlatform {
             .await
             .expect("an attachment is stored");
         tenant.commit().await.expect("commit");
+    }
+
+    /// The secret named in secret.delete's example, DEPLOY_TOKEN on project prj_..6d30 of
+    /// [Self::structure_fixtures], set through the registry like any secret.
+    pub async fn secret_fixtures(&self, org: &TestOrganization) {
+        self.platform
+            .call(
+                org.principal.clone(),
+                gremlet_core::model::Via::Api,
+                "secret.set",
+                serde_json::json!({ "name": "DEPLOY_TOKEN", "value": "fixture-value",
+                    "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30" }),
+            )
+            .await
+            .expect("a secret is set");
     }
 
     pub fn database(&self) -> &gremlet_db::Db {

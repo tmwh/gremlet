@@ -6,7 +6,7 @@ use gremlet_core::model::{ClientKind, Role, Via};
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::WorkerStore;
 use gremlet_core::{Error, Result};
-use gremlet_db::{Db, FirstAdministrator, SessionRow, SetupOutcome, UserRow};
+use gremlet_db::{Db, FirstAdministrator, MasterKeyCheck, SessionRow, SetupOutcome, UserRow};
 use gremlet_store::BlobStore;
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -18,8 +18,9 @@ use crate::auth::{
 };
 use crate::blobs::BlobService;
 use crate::feed::{self, FeedBatch, FeedStart};
+use crate::keys::Keyring;
 use crate::operation::Effect;
-use crate::registry::Registry;
+use crate::registry::{Registry, Services};
 
 /// Logs an internal failure and turns it into an error that tells the caller nothing more.
 pub(crate) fn internal(error: impl Display) -> Error {
@@ -33,11 +34,18 @@ pub enum StartupError {
     Connect(#[source] gremlet_db::Error),
     #[error("cannot apply the database migrations: {0}")]
     Migrate(#[source] gremlet_db::MigrateError),
+    #[error("cannot check the master key against the database: {0}")]
+    CheckMasterKey(#[source] gremlet_db::Error),
+    #[error(
+        "the master key is not the one this database was set up with, so nothing encrypted          under it can be read; start the server with the original GREMLET_MASTER_KEY (restore          it from your backup) or point it at a new, empty database"
+    )]
+    WrongMasterKey,
 }
 
 /// What every role works with: the database and the operation registry.
 pub struct Platform {
     db: Db,
+    keys: Keyring,
     blobs: Option<BlobService>,
     registry: Registry,
     sign_in_failures: RateLimiter,
@@ -45,9 +53,11 @@ pub struct Platform {
 }
 
 impl Platform {
-    pub fn new(db: Db, registry: Registry) -> Self {
+    /// A platform whose secrets and objects are sealed under the keyring's master key.
+    pub fn new(db: Db, registry: Registry, keys: Keyring) -> Self {
         Self {
             db,
+            keys,
             blobs: None,
             registry,
             sign_in_failures: RateLimiter::default(),
@@ -57,7 +67,11 @@ impl Platform {
 
     /// Configure content storage for the platform roles.
     pub fn with_blob_store(mut self, objects: BlobStore) -> Self {
-        self.blobs = Some(BlobService::new(self.db.clone(), objects));
+        self.blobs = Some(BlobService::new(
+            self.db.clone(),
+            objects,
+            self.keys.clone(),
+        ));
         self
     }
 
@@ -66,15 +80,59 @@ impl Platform {
         self.blobs.as_ref()
     }
 
-    pub async fn connect(database_url: &str, max_connections: u32) -> Result<Self, StartupError> {
+    pub async fn connect(
+        database_url: &str,
+        max_connections: u32,
+        keys: Keyring,
+    ) -> Result<Self, StartupError> {
         let db = Db::connect(database_url, max_connections)
             .await
             .map_err(StartupError::Connect)?;
-        Ok(Self::new(db, Registry::standard()))
+        Ok(Self::new(db, Registry::standard(), keys))
     }
 
     pub async fn migrate(&self) -> Result<(), StartupError> {
         self.db.migrate().await.map_err(StartupError::Migrate)
+    }
+
+    /// Stops a server started with another master key than the database was set up
+    /// with, before anything fails to decrypt. The first start records the key.
+    pub async fn verify_master_key(&self) -> Result<MasterKeyCheck, StartupError> {
+        match self
+            .keys
+            .check(&self.db)
+            .await
+            .map_err(StartupError::CheckMasterKey)?
+        {
+            MasterKeyCheck::Differs => Err(StartupError::WrongMasterKey),
+            check => Ok(check),
+        }
+    }
+
+    /// Adds a new version of an organization's data key and re-seals its secrets under
+    /// it, in one transaction. Objects keep the version they were written with and keep
+    /// opening. Returns the new version.
+    pub async fn rotate_organization_key(&self, org_id: OrganizationId) -> Result<i32> {
+        let mut tenant = self
+            .db
+            .begin_tenant(org_id.uuid())
+            .await
+            .map_err(internal)?;
+        let keys = self
+            .keys
+            .add_version(&mut tenant)
+            .await
+            .map_err(|error| match error {
+                crate::keys::KeyringError::Concurrent => {
+                    Error::conflict("the key is being rotated by another request; try again")
+                }
+                error => internal(error),
+            })?;
+        let resealed = crate::secrets::reseal_all(&mut tenant, &keys).await?;
+        tenant.commit().await.map_err(internal)?;
+        let version = keys.current_version();
+        tracing::info!(org_id = %org_id, version, resealed, "organization data key rotated");
+        Ok(version)
     }
 
     pub async fn database_reachable(&self) -> bool {
@@ -340,7 +398,17 @@ impl Platform {
     ) -> Result<Value> {
         let output = self
             .registry
-            .call(&self.db, principal, via, name, input, self.blobs.as_ref())
+            .call(
+                Services {
+                    db: &self.db,
+                    keys: &self.keys,
+                    blobs: self.blobs.as_ref(),
+                },
+                principal,
+                via,
+                name,
+                input,
+            )
             .await?;
         if self
             .registry
@@ -356,5 +424,10 @@ impl Platform {
     #[cfg(feature = "testing")]
     pub(crate) fn db(&self) -> &Db {
         &self.db
+    }
+
+    #[cfg(all(test, feature = "testing"))]
+    pub(crate) fn keys(&self) -> &Keyring {
+        &self.keys
     }
 }

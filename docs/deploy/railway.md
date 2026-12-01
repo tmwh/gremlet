@@ -25,6 +25,14 @@ The repository's `railway.toml` tells Railway to build the root `Dockerfile`, to
 
    `Postgres` is the name of the database service; use yours if you renamed it. The reference uses Railway's private network, so the database needs no public address.
 
+   Then add the master key every secret and stored object is encrypted under. Make it once on your own computer with `openssl rand -base64 32` and add it as a variable:
+
+   ```
+   GREMLET_MASTER_KEY=<the 44 characters openssl printed>
+   ```
+
+   The server does not start without it. Save the same key in your password manager before the first deploy: **losing it loses every secret and stored session**, and Railway's backups cannot restore them. Never change it afterwards; a different key stops the server at start ([Master key](../../deploy/README.md#master-key)).
+
 4. **Optional settings.** Every other setting has a default. The ones an operator may want on Railway:
 
    | Variable | Default | Meaning |
@@ -56,5 +64,5 @@ The repository's `railway.toml` tells Railway to build the root `Dockerfile`, to
 
 - **Workers do not run on Railway.** A worker drives agent CLIs in workspaces on a machine you control: a laptop, a desktop, or a server with Docker. Install the worker there and pair it with the platform; it opens one outbound connection to your Railway domain. Nothing on Railway needs to reach the worker.
 - **One replica.** Until object storage on S3 and the multi-replica bus are configured (architecture section 2.5), run the gremlet service with one replica.
-- **Backups** are Railway's Postgres backups plus the object storage you chose (INS-5).
+- **Backups** are Railway's Postgres backups plus the object storage you chose (INS-5), and your own copy of the master key.
 - Do not create the Railway resources from Gremlet itself: deploying is the operator's step.

@@ -43,6 +43,7 @@ A new decision gets the next number. A decision that replaces an earlier one say
 | [0035](0035-workspace-policy.md) | A workspace policy per project, with parking of waiting issues and an optional shared checkout under a lease |
 | [0036](0036-run-guards-and-recovery.md) | Guards on wakes and retries, stuck causes shown up the chain, and ending a run without the worker |
 | [0037](0037-permission-trace-and-call-bound-approvals.md) | One permission decision with a trace, and approvals bound to the exact call |
+| [0038](0038-key-versions-master-key-binding-and-secret-scopes.md) | Data key versions, the master key bound to the database, and who manages secrets in each scope |
 
 ## Template
 

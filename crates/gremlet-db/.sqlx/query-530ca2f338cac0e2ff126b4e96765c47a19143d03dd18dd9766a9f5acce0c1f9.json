@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO master_key_check (key_id) VALUES ($1) ON CONFLICT (singleton) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "530ca2f338cac0e2ff126b4e96765c47a19143d03dd18dd9766a9f5acce0c1f9"
+}

@@ -36,6 +36,13 @@ test("smoke/config rejects missing and malformed settings at startup", async ({
   const file = resolve(scratch, "invalid.toml");
   await writeFile(file, 'database_url = "sqlite://invalid"\n');
   await rejects({}, diagnostic, "--config", file);
+  const database = { DATABASE_URL: "postgres://gremlet@127.0.0.1:9/none" };
+  await rejects(database, /no master key: .*GREMLET_MASTER_KEY/);
+  const malformed = "c2hvcnQtbWFya2Vy";
+  const result = await configServer({ ...database, GREMLET_MASTER_KEY: malformed });
+  expect(result.code).toBe(2);
+  expect(result.stderr).toMatch(/the master key is malformed/);
+  expect(result.stderr).not.toContain(malformed);
 });
 
 acceptance(

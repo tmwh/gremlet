@@ -3034,6 +3034,288 @@
           }
         ]
       },
+      "Secret": {
+        "description": "A secret's name and metadata. Its value is never returned.",
+        "properties": {
+          "created_at": {
+            "description": "When it was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who set it first. Null when the platform did."
+          },
+          "id": {
+            "$ref": "#/components/schemas/SecretId",
+            "description": "The secret's identifier."
+          },
+          "issue_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssueId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The issue, for an issue secret."
+          },
+          "last_used_at": {
+            "description": "When a run last received it. Null until one does.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member, for a member's own secret."
+          },
+          "name": {
+            "description": "The environment variable runs receive it as.",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The project, for a project secret."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/SecretScopeKind",
+            "description": "Where it applies."
+          },
+          "updated_at": {
+            "description": "When its value was last replaced.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "scope",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "SecretDeleteInput": {
+        "additionalProperties": false,
+        "description": "The secret to delete, by its scope and name.",
+        "properties": {
+          "issue_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssueId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The issue it is set on."
+          },
+          "member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Your member id, for one of your own secrets."
+          },
+          "name": {
+            "description": "The secret's name.",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The project it is set on. Leave out project_id, member_id, and issue_id for the\norganization."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "SecretId": {
+        "description": "A secret's identifier. Not its value.",
+        "examples": [
+          "sec_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^sec_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "SecretListInput": {
+        "additionalProperties": false,
+        "description": "The scope to list.",
+        "properties": {
+          "issue_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssueId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "List this issue's secrets."
+          },
+          "member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "List your own secrets: your member id."
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "List this project's secrets. Leave out project_id, member_id, and issue_id for the\norganization's."
+          }
+        },
+        "type": "object"
+      },
+      "SecretListing": {
+        "description": "The secrets of one scope, by name, without their values.",
+        "properties": {
+          "items": {
+            "description": "The scope's secrets, by name.",
+            "items": {
+              "$ref": "#/components/schemas/Secret"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "SecretScopeKind": {
+        "description": "Where a secret applies (SEC-1). For a run, an issue's secret overrides the\nresponsible member's of the same name, which overrides the project's, which\noverrides the organization's.",
+        "oneOf": [
+          {
+            "const": "organization",
+            "description": "Every run in the organization.",
+            "type": "string"
+          },
+          {
+            "const": "project",
+            "description": "Every run in one project.",
+            "type": "string"
+          },
+          {
+            "const": "member",
+            "description": "Runs one member is responsible for.",
+            "type": "string"
+          },
+          {
+            "const": "issue",
+            "description": "Runs on one issue.",
+            "type": "string"
+          }
+        ]
+      },
+      "SecretSetInput": {
+        "additionalProperties": false,
+        "description": "A secret to create or replace.",
+        "properties": {
+          "issue_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssueId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set it on this issue."
+          },
+          "member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set it for your own runs only: your member id."
+          },
+          "name": {
+            "description": "The environment variable name runs receive it as, such as DEPLOY_TOKEN.",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set it on this project. Leave out project_id, member_id, and issue_id for the\norganization."
+          },
+          "value": {
+            "$ref": "#/components/schemas/SecretValue",
+            "description": "The value, 1 byte to 64 KiB of text. No operation ever returns it."
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "type": "object"
+      },
+      "SecretValue": {
+        "description": "The value, 1 to 65536 bytes of text without NUL characters. Write-only: no operation returns it.",
+        "maxLength": 65536,
+        "minLength": 1,
+        "type": "string",
+        "writeOnly": true
+      },
       "SessionId": {
         "description": "A session's identifier.",
         "examples": [
@@ -7964,6 +8246,205 @@
           "project_repository"
         ],
         "x-gremlet-capability": "projects.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/secrets": {
+      "get": {
+        "description": "Lists the names and metadata of the secrets in one scope, by name: the organization's, a project's, your own (member_id), or an issue's. Values are never returned. A member's secrets are listed only to that member.",
+        "operationId": "secret_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "List this issue's secrets.",
+            "in": "query",
+            "name": "issue_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/IssueId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "List this issue's secrets."
+            }
+          },
+          {
+            "description": "List your own secrets: your member id.",
+            "in": "query",
+            "name": "member_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MemberId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "List your own secrets: your member id."
+            }
+          },
+          {
+            "description": "List this project's secrets. Leave out project_id, member_id, and issue_id for the\norganization's.",
+            "example": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ProjectId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "List this project's secrets. Leave out project_id, member_id, and issue_id for the\norganization's."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretListing"
+                }
+              }
+            },
+            "description": "List secrets"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List secrets",
+        "tags": [
+          "secret"
+        ],
+        "x-gremlet-capability": "secrets.manage",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Stores a named value, encrypted, for runs to receive as an environment variable, or replaces the value of the secret with that name in the same scope. The scope is the organization, a project, a member (only their own), or an issue; a run receives the organization's, its project's, its responsible member's, and its issue's secrets, and on a name clash the issue's wins over the member's, the member's over the project's, and the project's over the organization's. No operation ever returns the value. Owners and admins set organization and project secrets; any member who can see an issue sets its secrets. A value a program in the run prints enters the transcript, so prefer scoped, revocable credentials.",
+        "operationId": "secret_set",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "name": "DEPLOY_TOKEN",
+                "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                "value": "example-value"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/SecretSetInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Secret"
+                }
+              }
+            },
+            "description": "Set a secret"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Set a secret",
+        "tags": [
+          "secret"
+        ],
+        "x-gremlet-capability": "secrets.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/secrets/delete": {
+      "post": {
+        "description": "Deletes the secret with this name in this scope. Runs that start afterwards no longer receive it; a broader secret of the same name, if any, applies again. Returns what was deleted, without the value. Owners and admins delete organization and project secrets; a member deletes their own.",
+        "operationId": "secret_delete",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "name": "DEPLOY_TOKEN",
+                "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/SecretDeleteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Secret"
+                }
+              }
+            },
+            "description": "Delete a secret"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Delete a secret",
+        "tags": [
+          "secret"
+        ],
+        "x-gremlet-capability": "secrets.manage",
         "x-gremlet-effect": "write"
       }
     },

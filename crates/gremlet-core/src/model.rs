@@ -279,6 +279,22 @@ vocabulary!(
     }
 );
 
+vocabulary!(
+    /// Where a secret applies (SEC-1). For a run, an issue's secret overrides the
+    /// responsible member's of the same name, which overrides the project's, which
+    /// overrides the organization's.
+    SecretScopeKind, "secret scope" {
+        /// Every run in the organization.
+        Organization => "organization",
+        /// Every run in one project.
+        Project => "project",
+        /// Runs one member is responsible for.
+        Member => "member",
+        /// Runs on one issue.
+        Issue => "issue",
+    }
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;

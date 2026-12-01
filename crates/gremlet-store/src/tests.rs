@@ -1,10 +1,52 @@
 use super::*;
 
 const TEST_BYTES: Bytes = Bytes::from_static(b"document bytes");
+const MASTER: [u8; KEY_BYTES] = [9; KEY_BYTES];
+
+fn keys(org: OrganizationId, versions: &[i32]) -> OrganizationKeys {
+    let master = MasterKey::from_bytes(&MASTER);
+    OrganizationKeys::new(
+        org,
+        versions
+            .iter()
+            .map(|&version| master.generate(org, version).expect("a data key").0),
+    )
+    .expect("keys")
+}
+
+/// The same data keys, unwrapped again, with any newer versions added.
+fn rotate(org: OrganizationId, wrapped: &[(i32, WrappedKey)], new: i32) -> OrganizationKeys {
+    let master = MasterKey::from_bytes(&MASTER);
+    let mut all: Vec<_> = wrapped
+        .iter()
+        .map(|(version, key)| master.unwrap(org, *version, key).expect("unwraps"))
+        .collect();
+    all.push(master.generate(org, new).expect("a data key").0);
+    OrganizationKeys::new(org, all).expect("keys")
+}
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle)
+}
+
+async fn raw(store: &BlobStore, org: OrganizationId, hash: BlobHash) -> Bytes {
+    store
+        .objects
+        .get(&BlobStore::path(org, hash))
+        .await
+        .expect("raw GET")
+        .bytes()
+        .await
+        .expect("raw bytes")
+}
 
 async fn backend_contract(store: &BlobStore) {
     let org = OrganizationId::new();
     let other = OrganizationId::new();
+    let org_keys = keys(org, &[1]);
+    let other_keys = keys(other, &[1]);
     let hash = BlobHash::digest(&TEST_BYTES);
 
     assert!(
@@ -14,14 +56,21 @@ async fn backend_contract(store: &BlobStore) {
             .expect("HEAD for missing blob")
     );
     assert_eq!(
-        store.get(org, hash).await.expect("GET for missing blob"),
+        store
+            .get(org, hash, 1, Some(&org_keys))
+            .await
+            .expect("GET for missing blob"),
         None
     );
     assert!(matches!(
         store
-            .put(org, hash, Bytes::from_static(b"wrong bytes"))
+            .put(org, hash, Bytes::from_static(b"wrong bytes"), &org_keys)
             .await,
         Err(BlobError::HashMismatch)
+    ));
+    assert!(matches!(
+        store.put(org, hash, TEST_BYTES, &other_keys).await,
+        Err(BlobError::WrongOrganization)
     ));
     assert!(
         !store
@@ -31,61 +80,192 @@ async fn backend_contract(store: &BlobStore) {
     );
 
     let (first, second) = tokio::join!(
-        store.put(org, hash, TEST_BYTES),
-        store.put(org, hash, TEST_BYTES),
+        store.put(org, hash, TEST_BYTES, &org_keys),
+        store.put(org, hash, TEST_BYTES, &org_keys),
     );
-    first.expect("atomic create or matching duplicate");
-    second.expect("atomic create or matching duplicate");
+    assert_eq!(first.expect("atomic create or matching duplicate"), 1);
+    assert_eq!(second.expect("atomic create or matching duplicate"), 1);
     assert!(store.exists(org, hash).await.expect("HEAD after upload"));
+    let stored = raw(store, org, hash).await;
+    assert!(
+        !contains(&stored, &TEST_BYTES),
+        "the backend holds ciphertext, not the plaintext"
+    );
+    assert_eq!(OrganizationKeys::object_version(&stored), Some(1));
     assert_eq!(
-        store.get(org, hash).await.expect("GET after upload"),
+        store
+            .get(org, hash, 1, Some(&org_keys))
+            .await
+            .expect("GET after upload"),
         Some(TEST_BYTES),
     );
+    assert!(matches!(
+        store.get(org, hash, 1, None).await,
+        Err(BlobError::KeysRequired)
+    ));
+    assert!(matches!(
+        store.get(org, hash, 1, Some(&other_keys)).await,
+        Err(BlobError::WrongOrganization)
+    ));
 
     assert!(!store.exists(other, hash).await.expect("other tenant HEAD"));
     assert_eq!(
-        store.get(other, hash).await.expect("other tenant GET"),
+        store
+            .get(other, hash, 1, Some(&other_keys))
+            .await
+            .expect("other tenant GET"),
         None
     );
     store
-        .put(other, hash, TEST_BYTES)
+        .put(other, hash, TEST_BYTES, &other_keys)
         .await
         .expect("same content in other tenant");
 
-    let tampered = Bytes::from_static(b"corrupt bytes!");
+    let moved = raw(store, other, hash).await;
     let path = BlobStore::path(org, hash);
+    store
+        .objects
+        .put(&path, moved.clone().into())
+        .await
+        .expect("move another tenant's object here");
+    assert!(
+        matches!(
+            store.get(org, hash, 1, Some(&org_keys)).await,
+            Err(BlobError::IntegrityMismatch)
+        ),
+        "another tenant's ciphertext does not open here"
+    );
+
+    let tampered = Bytes::from_static(b"corrupt bytes!");
     store
         .objects
         .put(&path, tampered.clone().into())
         .await
         .expect("inject corrupt object");
     assert!(matches!(
-        store.get(org, hash).await,
+        store.get(org, hash, 1, Some(&org_keys)).await,
         Err(BlobError::IntegrityMismatch)
     ));
     assert!(matches!(
-        store.put(org, hash, TEST_BYTES).await,
+        store.get(org, hash, PLAINTEXT_KEY_VERSION, None).await,
+        Err(BlobError::IntegrityMismatch)
+    ));
+    assert!(matches!(
+        store.put(org, hash, TEST_BYTES, &org_keys).await,
         Err(BlobError::IntegrityMismatch),
     ));
     assert_eq!(
-        store
-            .objects
-            .get(&path)
-            .await
-            .expect("raw GET")
-            .bytes()
-            .await
-            .expect("raw bytes"),
+        raw(store, org, hash).await,
         tampered,
         "a conditional create must not overwrite an object, even if it is corrupt",
     );
     assert_eq!(
         store
-            .get(other, hash)
+            .get(other, hash, 1, Some(&other_keys))
             .await
             .expect("other tenant's stored blob"),
         Some(TEST_BYTES),
     );
+
+    plaintext_objects_stay_readable(store).await;
+    rotation_keeps_older_versions_readable(store).await;
+}
+
+/// Objects written before envelope encryption are key version zero: they read without
+/// keys, and putting the same content again keeps them as they are.
+async fn plaintext_objects_stay_readable(store: &BlobStore) {
+    let org = OrganizationId::new();
+    let org_keys = keys(org, &[1]);
+    let hash = BlobHash::digest(&TEST_BYTES);
+    store
+        .objects
+        .put(&BlobStore::path(org, hash), TEST_BYTES.into())
+        .await
+        .expect("a plaintext object from before encryption");
+    assert_eq!(
+        store
+            .get(org, hash, PLAINTEXT_KEY_VERSION, None)
+            .await
+            .expect("plaintext read"),
+        Some(TEST_BYTES)
+    );
+    assert_eq!(
+        store
+            .put(org, hash, TEST_BYTES, &org_keys)
+            .await
+            .expect("a duplicate of a plaintext object"),
+        PLAINTEXT_KEY_VERSION
+    );
+    assert_eq!(raw(store, org, hash).await, TEST_BYTES);
+    assert!(
+        matches!(
+            store.get(org, hash, 1, Some(&org_keys)).await,
+            Err(BlobError::IntegrityMismatch)
+        ),
+        "a plaintext object is not accepted where the index records a sealed one"
+    );
+}
+
+/// After a new key version, objects under the older one still open, new objects are
+/// sealed under the new one, and a duplicate keeps its original version.
+async fn rotation_keeps_older_versions_readable(store: &BlobStore) {
+    let org = OrganizationId::new();
+    let master = MasterKey::from_bytes(&MASTER);
+    let (first, wrapped) = master.generate(org, 1).expect("version 1");
+    let before = OrganizationKeys::new(org, [first]).expect("keys");
+    let old = BlobHash::digest(&TEST_BYTES);
+    assert_eq!(
+        store
+            .put(org, old, TEST_BYTES, &before)
+            .await
+            .expect("stored under 1"),
+        1
+    );
+
+    let after = rotate(org, &[(1, wrapped)], 2);
+    assert_eq!(after.current_version(), 2);
+    assert_eq!(
+        store
+            .get(org, old, 1, Some(&after))
+            .await
+            .expect("version 1 still opens"),
+        Some(TEST_BYTES)
+    );
+    assert_eq!(
+        store
+            .put(org, old, TEST_BYTES, &after)
+            .await
+            .expect("duplicate"),
+        1
+    );
+    let fresh_bytes = Bytes::from_static(b"written after rotation");
+    let fresh = BlobHash::digest(&fresh_bytes);
+    assert_eq!(
+        store
+            .put(org, fresh, fresh_bytes.clone(), &after)
+            .await
+            .expect("stored under 2"),
+        2
+    );
+    assert_eq!(
+        OrganizationKeys::object_version(&raw(store, org, fresh).await),
+        Some(2)
+    );
+    assert_eq!(
+        store
+            .get(org, fresh, 2, Some(&after))
+            .await
+            .expect("version 2 opens"),
+        Some(fresh_bytes)
+    );
+    assert!(matches!(
+        store.get(org, fresh, 2, Some(&before)).await,
+        Err(BlobError::Envelope(EnvelopeError::UnknownKeyVersion(2)))
+    ));
+    assert!(matches!(
+        store.get(org, fresh, 1, Some(&after)).await,
+        Err(BlobError::IntegrityMismatch)
+    ));
 }
 
 #[tokio::test]
@@ -101,21 +281,26 @@ async fn local_backend_reopens_persisted_bytes() {
     let temp = tempfile::tempdir().expect("temp directory");
     let root = temp.path().join("objects");
     let org = OrganizationId::new();
+    let org_keys = keys(org, &[1]);
     let hash = BlobHash::digest(&TEST_BYTES);
     {
         let store = BlobStore::local(&root).expect("create local store");
-        store.put(org, hash, TEST_BYTES).await.expect("write blob");
+        store
+            .put(org, hash, TEST_BYTES, &org_keys)
+            .await
+            .expect("write blob");
     }
     let store = BlobStore::local(&root).expect("reopen local store");
     assert_eq!(
-        store.get(org, hash).await.expect("read persisted blob"),
+        store
+            .get(org, hash, 1, Some(&org_keys))
+            .await
+            .expect("read persisted blob"),
         Some(TEST_BYTES)
     );
-    assert_eq!(
-        std::fs::read(root.join(org.to_string()).join(hash.to_string()))
-            .expect("read tenant-qualified file"),
-        TEST_BYTES
-    );
+    let file = std::fs::read(root.join(org.to_string()).join(hash.to_string()))
+        .expect("read tenant-qualified file");
+    assert!(!contains(&file, &TEST_BYTES), "the file on disk is sealed");
 }
 
 #[test]

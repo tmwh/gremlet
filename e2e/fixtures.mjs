@@ -11,6 +11,8 @@ const exec = promisify(execFile);
 const root = fileURLToPath(new URL("../", import.meta.url));
 const bin = (name) => resolve(root, process.env.CARGO_TARGET_DIR || "target", "debug", name);
 const server = bin("gremlet-server");
+// The master key every test server seals under: 32 bytes in base64, for tests only.
+export const masterKey = Buffer.alloc(32, 0x2e).toString("base64");
 const stubScript = resolve(root, "crates/gremlet-harness/src/stub/contract-script.json");
 
 export const admin = {
@@ -123,6 +125,7 @@ export const test = base.extend({
     const startServer = async () => {
       daemon = run(server, [], {
         DATABASE_URL: database,
+        GREMLET_MASTER_KEY: masterKey,
         GREMLET_HOST: "127.0.0.1",
         GREMLET_PORT: String(port),
       });

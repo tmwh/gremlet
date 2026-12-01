@@ -5,8 +5,9 @@
 # docker compose (deploy/compose) and Railway (railway.toml) both build this file.
 #
 # The server listens on 0.0.0.0 and on PORT when it is set (8080 otherwise),
-# takes the database from DATABASE_URL, applies migrations at start, and answers
-# GET /healthz. Every other setting is a GREMLET_* variable (README).
+# takes the database from DATABASE_URL and the master key from GREMLET_MASTER_KEY
+# or GREMLET_MASTER_KEY_FILE (deploy/README.md), applies migrations at start, and
+# answers GET /healthz. Every other setting is a GREMLET_* variable (README).
 
 FROM node:24-trixie-slim AS web
 WORKDIR /src

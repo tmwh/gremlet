@@ -5,11 +5,13 @@
 mod auth;
 mod blobs;
 pub mod feed;
+mod keys;
 mod operation;
 mod ops;
 mod platform;
 mod registry;
 pub mod schema;
+mod secrets;
 #[cfg(feature = "testing")]
 pub mod testing;
 
@@ -19,7 +21,9 @@ pub use auth::{
 };
 pub use blobs::{BlobReadAuthorization, BlobService, BlobServiceError};
 pub use gremlet_core::{Error, ErrorCode, Result};
-pub use gremlet_store::{BlobStore, S3Config};
+pub use gremlet_db::MasterKeyCheck;
+pub use gremlet_store::{BlobStore, EnvelopeError, MasterKey, S3Config};
+pub use keys::{Keyring, KeyringError};
 pub use operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, HttpMethod,
     Operation, OperationDef,
@@ -31,7 +35,9 @@ pub use ops::{
 };
 pub use ops::{
     Agent, Comment, Issue, IssueCreate, IssueList, Organization, OrganizationGet, Project,
-    ProjectRepository, Team, TeamGrant, Worker, WorkerList, WorkerOwner, WorkerPairingConfirm,
+    ProjectRepository, Secret, Team, TeamGrant, Worker, WorkerList, WorkerOwner,
+    WorkerPairingConfirm,
 };
 pub use platform::{Platform, StartupError};
 pub use registry::Registry;
+pub use secrets::{InjectedSecret, RunSecrets, SecretValue};

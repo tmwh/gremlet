@@ -111,8 +111,12 @@ async fn worker_blobs_are_immutable_and_downloads_require_a_tenant_manifest_gran
     let bravo = test.organization("bravo", "BRV").await;
     let scratch = tempfile::tempdir().expect("scratch directory");
     let objects = BlobStore::local(scratch.path()).expect("open blobs");
-    let platform =
-        Platform::new(test.database().clone(), Registry::standard()).with_blob_store(objects);
+    let platform = Platform::new(
+        test.database().clone(),
+        Registry::standard(),
+        gremlet_ops::Keyring::new(gremlet_ops::testing::master_key()),
+    )
+    .with_blob_store(objects);
     let instance = platform
         .instance_id()
         .await

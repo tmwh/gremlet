@@ -20,6 +20,7 @@ const NOT_TENANT_DATA: &[&str] = &[
     "client_session",
     "instance",
     "instance_setup",
+    "master_key_check",
     "worker_challenge",
     "worker_key",
     "worker_pairing",
@@ -141,9 +142,27 @@ async fn no_operation_reads_or_changes_another_organization() {
         )
         .await
         .expect("bravo creates a team");
+    // The secret in secret.delete's example, for alpha to delete.
+    test.secret_fixtures(&alpha).await;
+    let mut bravo_secrets = Vec::new();
+    for scope in [json!({}), json!({ "project_id": bravo_project["id"] })] {
+        let mut input = json!({ "name": "BRAVO_VAULT_KEY", "value": "bravo-secret-value-marker" });
+        input
+            .as_object_mut()
+            .expect("an object")
+            .extend(scope.as_object().expect("an object").clone());
+        let secret = platform
+            .call(bravo.principal.clone(), Via::Api, "secret.set", input)
+            .await
+            .expect("bravo sets a secret");
+        bravo_secrets.push(secret["id"].as_str().expect("id").to_owned());
+    }
 
     let mut markers = identifiers(&bravo.principal);
+    markers.extend(bravo_secrets);
     markers.extend([
+        "BRAVO_VAULT_KEY".to_owned(),
+        "bravo-secret-value-marker".to_owned(),
         bravo_worker["id"].as_str().expect("id").to_owned(),
         bravo_worker["key_fingerprint"]
             .as_str()

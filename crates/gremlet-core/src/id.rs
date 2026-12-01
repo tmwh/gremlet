@@ -131,6 +131,12 @@ id_type!(
     "An enrollment token's identifier."
 );
 id_type!(
+    /// A named value given to runs as an environment variable (section 10.5).
+    SecretId,
+    "sec",
+    "A secret's identifier. Not its value."
+);
+id_type!(
     /// An issue.
     IssueId,
     "iss",

@@ -11,7 +11,7 @@ use std::time::Duration;
 use anyhow::Context;
 use axum::Router;
 use clap::Parser;
-use gremlet_ops::{BlobStore, Platform};
+use gremlet_ops::{BlobStore, Keyring, MasterKeyCheck, Platform};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
@@ -44,6 +44,13 @@ async fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let keys = match config.open_master_key() {
+        Ok(master_key) => Keyring::new(master_key),
+        Err(error) => {
+            eprintln!("gremlet-server: {error:#}");
+            return ExitCode::from(2);
+        }
+    };
     let objects = match config.open_blob_store() {
         Ok(objects) => objects,
         Err(error) => {
@@ -59,7 +66,7 @@ async fn main() -> ExitCode {
             .init(),
         LogFormat::Text => tracing_subscriber::fmt().with_env_filter(filter).init(),
     }
-    match run(config, objects).await {
+    match run(config, keys, objects).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!(error = format!("{error:#}"), "gremlet-server stopped");
@@ -68,11 +75,14 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn run(config: Config, objects: BlobStore) -> anyhow::Result<()> {
-    let platform = Arc::new(connect(&config).await?.with_blob_store(objects));
+async fn run(config: Config, keys: Keyring, objects: BlobStore) -> anyhow::Result<()> {
+    let platform = Arc::new(connect(&config, keys).await?.with_blob_store(objects));
     if config.database_migrate {
         platform.migrate().await?;
         tracing::info!("database migrations applied");
+    }
+    if platform.verify_master_key().await? == MasterKeyCheck::Recorded {
+        tracing::info!("this database is now bound to the configured master key");
     }
 
     let mut app: Router = gremlet_api::health_router(platform.clone());
@@ -122,10 +132,16 @@ async fn run(config: Config, objects: BlobStore) -> anyhow::Result<()> {
 }
 
 /// Connects to Postgres, waiting up to half a minute for it to come up.
-async fn connect(config: &Config) -> anyhow::Result<Platform> {
+async fn connect(config: &Config, keys: Keyring) -> anyhow::Result<Platform> {
     let mut attempt = 1;
     loop {
-        match Platform::connect(&config.database_url, config.database_max_connections).await {
+        match Platform::connect(
+            &config.database_url,
+            config.database_max_connections,
+            keys.clone(),
+        )
+        .await
+        {
             Ok(platform) => return Ok(platform),
             Err(error) if attempt < CONNECT_ATTEMPTS => {
                 tracing::warn!(%error, attempt, "waiting for Postgres");

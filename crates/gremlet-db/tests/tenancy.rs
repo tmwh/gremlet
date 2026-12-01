@@ -10,7 +10,8 @@ use gremlet_core::blob::BlobHash;
 use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::{
     Db, NewAgent, NewAttachment, NewAuditEvent, NewChangeEvent, NewComment, NewEnrollmentToken,
-    NewIssue, NewProject, NewProjectRepository, NewTeam, PairingConfirmation, WorkerPlacement,
+    NewIssue, NewOrganizationKey, NewProject, NewProjectRepository, NewSecret, NewTeam,
+    PairingConfirmation, SecretScope, WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{Duration, OffsetDateTime};
@@ -26,6 +27,8 @@ const NOT_TENANT_DATA: &[&str] = &[
     // known (architecture section 4.2). The worker table is tenant data.
     "instance",
     "instance_setup",
+    // Which master key the database was set up with, checked at start (section 10.5).
+    "master_key_check",
     "worker_challenge",
     "worker_key",
     "worker_pairing",
@@ -310,6 +313,29 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         .mark_issue_read(issue.id, org.member_id)
         .await
         .expect("read state");
+    assert!(
+        tenant
+            .insert_organization_key(&NewOrganizationKey {
+                version: 1,
+                wrapped_key: &[1; 48],
+                nonce: &[2; 24],
+                master_key_id: &[3; 32],
+            })
+            .await
+            .expect("organization key")
+    );
+    tenant
+        .insert_secret(&NewSecret {
+            id: Uuid::now_v7(),
+            scope: SecretScope::Issue(issue.id),
+            name: "SEED",
+            ciphertext: &[4; 32],
+            nonce: &[5; 24],
+            key_version: 1,
+            created_by_member_id: Some(org.member_id),
+        })
+        .await
+        .expect("secret");
     tenant
         .append_audit_event(&NewAuditEvent {
             id: Uuid::now_v7(),

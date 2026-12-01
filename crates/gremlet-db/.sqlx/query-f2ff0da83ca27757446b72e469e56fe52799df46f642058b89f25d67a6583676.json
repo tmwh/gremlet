@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO organization_key (org_id, version, wrapped_key, nonce, master_key_id)\n            VALUES ($1, $2, $3, $4, $5)\n            ON CONFLICT (org_id, version) DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Bytea",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f2ff0da83ca27757446b72e469e56fe52799df46f642058b89f25d67a6583676"
+}

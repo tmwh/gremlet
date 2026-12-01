@@ -6,6 +6,7 @@ mod enrollment;
 mod issue;
 mod organization;
 mod project;
+mod secret;
 mod structure;
 mod team;
 mod worker;
@@ -24,6 +25,7 @@ pub use project::{
     Project, ProjectArchive, ProjectCreate, ProjectGet, ProjectList, ProjectRepository,
     ProjectRepositoryAdd, ProjectRepositoryList, ProjectRepositoryRemove, ProjectUpdate,
 };
+pub use secret::{Secret, SecretDelete, SecretList, SecretSet};
 pub use team::{Team, TeamArchive, TeamCreate, TeamGet, TeamGrant, TeamList, TeamMove, TeamUpdate};
 pub use worker::{Worker, WorkerList, WorkerOwner, WorkerPairingConfirm};
 pub use workspace::{

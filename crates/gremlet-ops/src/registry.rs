@@ -13,6 +13,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::blobs::BlobService;
+use crate::keys::Keyring;
 use crate::operation::{Change, Cx, Decision, Effect, HttpMethod, Operation, OperationDef};
 use crate::platform::internal;
 
@@ -106,6 +107,13 @@ impl<O: Operation> Entry for Typed<O> {
     }
 }
 
+/// What a call's context is built from: the database, the keyring, and the blob store.
+pub(crate) struct Services<'a> {
+    pub db: &'a Db,
+    pub keys: &'a Keyring,
+    pub blobs: Option<&'a BlobService>,
+}
+
 /// The only way to run an operation. A call validates its input, opens a
 /// transaction confined to the principal's organization, authorizes, executes,
 /// writes the change-feed and audit rows, and commits (section 9.1).
@@ -165,6 +173,9 @@ impl Registry {
             .with::<crate::ops::AgentList>()
             .with::<crate::ops::AgentUpdate>()
             .with::<crate::ops::AgentArchive>()
+            .with::<crate::ops::SecretSet>()
+            .with::<crate::ops::SecretList>()
+            .with::<crate::ops::SecretDelete>()
     }
 
     /// Adds an operation. Panics on a duplicate name, which is a programming error.
@@ -212,26 +223,27 @@ impl Registry {
         self.entry(name)?.decode_http(path, query, body)
     }
 
-    pub async fn call(
+    pub(crate) async fn call(
         &self,
-        db: &Db,
+        services: Services<'_>,
         principal: Principal,
         via: Via,
         name: &str,
         input: Value,
-        blobs: Option<&BlobService>,
     ) -> Result<Value> {
         let entry = self.entry(name)?;
         let def = entry.def();
-        let tenant = db
+        let tenant = services
+            .db
             .begin_tenant(principal.org_id().uuid())
             .await
             .map_err(internal)?;
         let mut cx = Cx {
             principal,
             tenant,
+            keys: services.keys.clone(),
             changes: Vec::new(),
-            blobs: blobs.cloned(),
+            blobs: services.blobs.cloned(),
         };
         let outcome = entry.run(&mut cx, input).await?;
         let Cx {

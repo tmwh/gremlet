@@ -22,10 +22,11 @@ The recipes: `fmt-check`, `clippy`, `test`, `deny`, `crate-deps`, `proto-lint`, 
 
 ```sh
 pnpm build                                   # optional: the web app to embed
-DATABASE_URL=postgres://... cargo run -p gremlet-server
+[ -f master.key ] || (umask 077 && openssl rand -base64 32 > master.key)   # once
+DATABASE_URL=postgres://... GREMLET_MASTER_KEY_FILE=master.key cargo run -p gremlet-server
 ```
 
-The server listens on `0.0.0.0:8080` (or `PORT`), applies migrations, and serves `/healthz`, the API under `/v1`, and the web app. Settings come from `PORT` and `DATABASE_URL`, a TOML file given with `--config`, and `GREMLET_*` variables (`GREMLET_LOG_FORMAT=text` for a terminal); an unknown key stops it. For a full installation see [deploy/](deploy/README.md) and [Railway](docs/deploy/railway.md).
+The server listens on `0.0.0.0:8080` (or `PORT`), applies migrations, and serves `/healthz`, the API under `/v1`, and the web app. The server needs a master key and refuses to start without one; the first line makes a development key once (`master.key` is ignored by git) and keeps it, because a database is bound to the key it first started with (see [deploy/](deploy/README.md#master-key)). Settings come from `PORT` and `DATABASE_URL`, a TOML file given with `--config`, and `GREMLET_*` variables (`GREMLET_LOG_FORMAT=text` for a terminal); an unknown key stops it. For a full installation see [deploy/](deploy/README.md) and [Railway](docs/deploy/railway.md).
 
 ## License
 

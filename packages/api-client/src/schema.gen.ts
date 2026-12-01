@@ -632,6 +632,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/secrets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List secrets
+         * @description Lists the names and metadata of the secrets in one scope, by name: the organization's, a project's, your own (member_id), or an issue's. Values are never returned. A member's secrets are listed only to that member.
+         */
+        get: operations["secret_list"];
+        put?: never;
+        /**
+         * Set a secret
+         * @description Stores a named value, encrypted, for runs to receive as an environment variable, or replaces the value of the secret with that name in the same scope. The scope is the organization, a project, a member (only their own), or an issue; a run receives the organization's, its project's, its responsible member's, and its issue's secrets, and on a name clash the issue's wins over the member's, the member's over the project's, and the project's over the organization's. No operation ever returns the value. Owners and admins set organization and project secrets; any member who can see an issue sets its secrets. A value a program in the run prints enters the transcript, so prefer scoped, revocable credentials.
+         */
+        post: operations["secret_set"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/secrets/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete a secret
+         * @description Deletes the secret with this name in this scope. Runs that start afterwards no longer receive it; a broader secret of the same name, if any, applies again. Returns what was deleted, without the value. Owners and admins delete organization and project secrets; a member deletes their own.
+         */
+        post: operations["secret_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/session": {
         parameters: {
             query?: never;
@@ -1919,6 +1963,98 @@ export interface components {
         };
         /** @description A member's role in an organization. */
         Role: "owner" | "admin" | "member";
+        /** @description A secret's name and metadata. Its value is never returned. */
+        Secret: {
+            /**
+             * Format: date-time
+             * @description When it was created.
+             */
+            created_at: string;
+            /** @description Who set it first. Null when the platform did. */
+            created_by_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The secret's identifier. */
+            id: components["schemas"]["SecretId"];
+            /** @description The issue, for an issue secret. */
+            issue_id?: components["schemas"]["IssueId"] | null;
+            /**
+             * Format: date-time
+             * @description When a run last received it. Null until one does.
+             */
+            last_used_at?: string | null;
+            /** @description The member, for a member's own secret. */
+            member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The environment variable runs receive it as. */
+            name: string;
+            /** @description The project, for a project secret. */
+            project_id?: components["schemas"]["ProjectId"] | null;
+            /** @description Where it applies. */
+            scope: components["schemas"]["SecretScopeKind"];
+            /**
+             * Format: date-time
+             * @description When its value was last replaced.
+             */
+            updated_at: string;
+        };
+        /** @description The secret to delete, by its scope and name. */
+        SecretDeleteInput: {
+            /** @description The issue it is set on. */
+            issue_id?: components["schemas"]["IssueId"] | null;
+            /** @description Your member id, for one of your own secrets. */
+            member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The secret's name. */
+            name: string;
+            /**
+             * @description The project it is set on. Leave out project_id, member_id, and issue_id for the
+             *     organization.
+             */
+            project_id?: components["schemas"]["ProjectId"] | null;
+        };
+        /**
+         * @description A secret's identifier. Not its value.
+         * @example sec_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        SecretId: string;
+        /** @description The scope to list. */
+        SecretListInput: {
+            /** @description List this issue's secrets. */
+            issue_id?: components["schemas"]["IssueId"] | null;
+            /** @description List your own secrets: your member id. */
+            member_id?: components["schemas"]["MemberId"] | null;
+            /**
+             * @description List this project's secrets. Leave out project_id, member_id, and issue_id for the
+             *     organization's.
+             */
+            project_id?: components["schemas"]["ProjectId"] | null;
+        };
+        /** @description The secrets of one scope, by name, without their values. */
+        SecretListing: {
+            /** @description The scope's secrets, by name. */
+            items: components["schemas"]["Secret"][];
+        };
+        /**
+         * @description Where a secret applies (SEC-1). For a run, an issue's secret overrides the
+         *     responsible member's of the same name, which overrides the project's, which
+         *     overrides the organization's.
+         */
+        SecretScopeKind: "organization" | "project" | "member" | "issue";
+        /** @description A secret to create or replace. */
+        SecretSetInput: {
+            /** @description Set it on this issue. */
+            issue_id?: components["schemas"]["IssueId"] | null;
+            /** @description Set it for your own runs only: your member id. */
+            member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The environment variable name runs receive it as, such as DEPLOY_TOKEN. */
+            name: string;
+            /**
+             * @description Set it on this project. Leave out project_id, member_id, and issue_id for the
+             *     organization.
+             */
+            project_id?: components["schemas"]["ProjectId"] | null;
+            /** @description The value, 1 byte to 64 KiB of text. No operation ever returns it. */
+            value: components["schemas"]["SecretValue"];
+        };
+        /** @description The value, 1 to 65536 bytes of text without NUL characters. Write-only: no operation returns it. */
+        SecretValue: string;
         /**
          * @description A session's identifier.
          * @example ses_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
@@ -4052,6 +4188,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectRepository"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    secret_list: {
+        parameters: {
+            query?: {
+                /** @description List this issue's secrets. */
+                issue_id?: components["schemas"]["IssueId"] | null;
+                /** @description List your own secrets: your member id. */
+                member_id?: components["schemas"]["MemberId"] | null;
+                /**
+                 * @description List this project's secrets. Leave out project_id, member_id, and issue_id for the
+                 *     organization's.
+                 * @example prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+                 */
+                project_id?: components["schemas"]["ProjectId"] | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List secrets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretListing"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    secret_set: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "DEPLOY_TOKEN",
+                 *       "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "value": "example-value"
+                 *     }
+                 */
+                "application/json": components["schemas"]["SecretSetInput"];
+            };
+        };
+        responses: {
+            /** @description Set a secret */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Secret"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    secret_delete: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "DEPLOY_TOKEN",
+                 *       "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": components["schemas"]["SecretDeleteInput"];
+            };
+        };
+        responses: {
+            /** @description Delete a secret */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Secret"];
                 };
             };
             default: components["responses"]["Problem"];

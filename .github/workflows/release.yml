@@ -220,6 +220,7 @@ jobs:
           trap 'docker logs gremlet-smoke; docker rm -f gremlet-smoke' EXIT
           docker run --detach --name gremlet-smoke --network host \
             --env "DATABASE_URL=postgres://gremlet:gremlet-ci@127.0.0.1:$POSTGRES_PORT/gremlet" \
+            --env "GREMLET_MASTER_KEY=$(openssl rand -base64 32)" \
             gremlet-server:smoke
           status="$(curl --silent --show-error --retry 30 --retry-all-errors \
             --retry-delay 2 --max-time 5 --fail --output /dev/null --write-out '%{http_code}' \

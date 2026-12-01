@@ -8,6 +8,8 @@ use gremlet_core::worker::WorkerCredential;
 use gremlet_db::{BlobRow, Db};
 use gremlet_store::{BlobError, BlobStore, PLAINTEXT_KEY_VERSION};
 
+use crate::keys::{Keyring, KeyringError};
+
 /// A failed blob-store operation. API boundaries return a static public error.
 #[derive(Debug, thiserror::Error)]
 pub enum BlobServiceError {
@@ -19,6 +21,8 @@ pub enum BlobServiceError {
     Index(#[from] gremlet_db::Error),
     #[error("the blob is too large")]
     Size,
+    #[error("blob keys failed")]
+    Keys(#[source] KeyringError),
 }
 
 impl From<BlobError> for BlobServiceError {
@@ -45,14 +49,16 @@ pub trait BlobReadAuthorization: Send + Sync {
 pub struct BlobService {
     db: Db,
     objects: BlobStore,
+    keys: Keyring,
     read_authorization: Option<Arc<dyn BlobReadAuthorization>>,
 }
 
 impl BlobService {
-    pub(crate) fn new(db: Db, objects: BlobStore) -> Self {
+    pub(crate) fn new(db: Db, objects: BlobStore, keys: Keyring) -> Self {
         Self {
             db,
             objects,
+            keys,
             read_authorization: None,
         }
     }
@@ -82,10 +88,10 @@ impl BlobService {
         org: OrganizationId,
         hash: BlobHash,
     ) -> Result<Option<Bytes>, BlobServiceError> {
-        if self.indexed(org, hash).await?.is_none() {
+        let Some(row) = self.indexed(org, hash).await? else {
             return Ok(None);
-        }
-        Ok(self.objects.get(org, hash).await?)
+        };
+        self.read(org, hash, &row).await
     }
 
     /// Persist a chunk authenticated by a worker access token.
@@ -116,7 +122,7 @@ impl BlobService {
             if !self.may_read(worker, hash).await? {
                 return Ok(false);
             }
-            if !self.is_downloadable_chunk(org, hash).await? {
+            if self.downloadable_chunk(org, hash).await?.is_none() {
                 return Ok(false);
             }
         }
@@ -130,10 +136,37 @@ impl BlobService {
         hash: BlobHash,
     ) -> Result<Option<Bytes>, BlobServiceError> {
         let org = worker.organization_id;
-        if !self.may_read(worker, hash).await? || !self.is_downloadable_chunk(org, hash).await? {
+        if !self.may_read(worker, hash).await? {
             return Ok(None);
         }
-        Ok(self.objects.get(org, hash).await?)
+        let Some(row) = self.downloadable_chunk(org, hash).await? else {
+            return Ok(None);
+        };
+        self.read(org, hash, &row).await
+    }
+
+    /// Opens an object under the key version its index row records. Plaintext objects
+    /// from before encryption (version zero) need no keys.
+    async fn read(
+        &self,
+        org: OrganizationId,
+        hash: BlobHash,
+        row: &BlobRow,
+    ) -> Result<Option<Bytes>, BlobServiceError> {
+        if row.key_version == PLAINTEXT_KEY_VERSION {
+            return Ok(self.objects.get(org, hash, row.key_version, None).await?);
+        }
+        let mut tenant = self.db.begin_tenant(org.uuid()).await?;
+        let keys = self
+            .keys
+            .existing_keys(&mut tenant)
+            .await
+            .map_err(BlobServiceError::Keys)?;
+        tenant.commit().await?;
+        Ok(self
+            .objects
+            .get(org, hash, row.key_version, keys.as_ref())
+            .await?)
     }
 
     async fn indexed(
@@ -147,12 +180,12 @@ impl BlobService {
         Ok(row)
     }
 
-    async fn is_downloadable_chunk(
+    async fn downloadable_chunk(
         &self,
         org: OrganizationId,
         hash: BlobHash,
-    ) -> Result<bool, BlobServiceError> {
-        Ok(self.indexed(org, hash).await?.is_some_and(|row| {
+    ) -> Result<Option<BlobRow>, BlobServiceError> {
+        Ok(self.indexed(org, hash).await?.filter(|row| {
             usize::try_from(row.size).is_ok_and(|size| size <= MAX_WORKER_BLOB_BYTES)
         }))
     }
@@ -176,9 +209,16 @@ impl BlobService {
         uploader: Option<&WorkerCredential>,
     ) -> Result<(), BlobServiceError> {
         let size = i64::try_from(bytes.len()).map_err(|_| BlobServiceError::Size)?;
-        self.objects.put(org, hash, bytes).await?;
         let mut tenant = self.db.begin_tenant(org.uuid()).await?;
-        tenant.index_blob(hash, size, PLAINTEXT_KEY_VERSION).await?;
+        let keys = self
+            .keys
+            .keys(&mut tenant)
+            .await
+            .map_err(BlobServiceError::Keys)?;
+        tenant.commit().await?;
+        let key_version = self.objects.put(org, hash, bytes, &keys).await?;
+        let mut tenant = self.db.begin_tenant(org.uuid()).await?;
+        tenant.index_blob(hash, size, key_version).await?;
         if let Some(worker) = uploader {
             tenant
                 .record_blob_upload(hash, worker.worker_id.uuid())
