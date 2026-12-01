@@ -516,8 +516,28 @@ async fn an_attempt_s_phase_and_its_worker_going_offline_reach_the_issue_s_follo
     test.drop().await;
 }
 
+/// Reads a stream until the run's ended change and says whether its `run.ended` event came
+/// before it. Every event is looked at, so none is skipped on the way.
+async fn run_ended_came_first(events: &mut Events, run_id: &str) -> bool {
+    let mut ended_event = false;
+    loop {
+        let (name, _, data) = events.next_named().await;
+        if name == "transcript" && data["kind"] == "run.ended" {
+            ended_event = true;
+        }
+        if name == "change"
+            && data["entity_type"] == "run"
+            && data["data"]["id"] == run_id
+            && !data["data"]["outcome"].is_null()
+        {
+            return ended_event;
+        }
+    }
+}
+
 /// A follower of both topics never sees a run ended before its `run.ended` event: the run's end
-/// and the event are stored in one transaction, and the stream sends the event first.
+/// and the event are stored in one transaction, and each pass of the stream sends the
+/// transcript before the changes, live and when it resumes from a cursor taken before the end.
 #[tokio::test]
 async fn a_run_s_end_reaches_a_follower_after_its_run_ended_event() {
     let Some(test) = TestPlatform::new().await else {
@@ -534,10 +554,11 @@ async fn a_run_s_end_reaches_a_follower_after_its_run_ended_event() {
     let topic = format!("issue:{issue_id}");
     let bearer = format!("Bearer {}", alpha.token);
     let uri = format!("/v1/stream?organization={}&topics=org,{topic}", alpha.id);
-    let mut stream = open(&app, &uri, &[("Authorization", bearer.as_str())])
+    let mut live = open(&app, &uri, &[("Authorization", bearer.as_str())])
         .await
         .unwrap();
-    assert_eq!(stream.next_named().await.0, "ready");
+    let (name, cursor, _) = live.next_named().await;
+    assert_eq!(name, "ready");
 
     test.platform
         .worker_status(
@@ -557,33 +578,28 @@ async fn a_run_s_end_reaches_a_follower_after_its_run_ended_event() {
         )
         .await
         .unwrap();
-    change_of(&mut stream, "session_run", |data| {
-        data["id"] == run_id.as_str()
-    })
-    .await;
-    test.platform
-        .orchestrate(alpha.id, &AnyOnlineWorker, test.platform.runs())
-        .await
-        .unwrap();
+    assert!(
+        run_ended_came_first(&mut live, &run_id).await,
+        "the live stream sent the run ended before its run.ended event"
+    );
+    drop(live);
 
-    let mut ended_event = false;
-    loop {
-        let (name, _, data) = stream.next_named().await;
-        if name == "transcript" && data["kind"] == "run.ended" {
-            ended_event = true;
-        }
-        if name == "change"
-            && data["entity_type"] == "run"
-            && data["data"]["id"] == run_id.as_str()
-            && !data["data"]["outcome"].is_null()
-        {
-            assert!(
-                ended_event,
-                "the run ended before its run.ended event reached the stream"
-            );
-            break;
-        }
-    }
+    let cursor = cursor.unwrap();
+    let mut resumed = open(
+        &app,
+        &uri,
+        &[
+            ("Authorization", bearer.as_str()),
+            ("Last-Event-ID", cursor.as_str()),
+        ],
+    )
+    .await
+    .unwrap();
+    assert_eq!(resumed.next_named().await.0, "ready");
+    assert!(
+        run_ended_came_first(&mut resumed, &run_id).await,
+        "the resumed stream sent the run ended before its run.ended event"
+    );
     test.drop().await;
 }
 
