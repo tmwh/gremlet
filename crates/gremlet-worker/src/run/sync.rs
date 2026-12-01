@@ -92,11 +92,13 @@ pub trait SessionRemote: Send + Sync {
 
 enum Tokens {
     Fixed(String),
-    Signed {
-        state: WorkerState,
-        key: SigningKey,
-        cached: Mutex<Option<String>>,
-    },
+    Signed(Box<Signer>),
+}
+
+struct Signer {
+    state: WorkerState,
+    key: SigningKey,
+    cached: Mutex<Option<String>>,
 }
 
 /// [`SessionRemote`] over the worker endpoints, with the worker's access token.
@@ -111,11 +113,11 @@ impl ApiRemote {
     pub fn signed(api: Api, state: WorkerState, key: SigningKey) -> Self {
         Self {
             api,
-            tokens: Tokens::Signed {
+            tokens: Tokens::Signed(Box::new(Signer {
                 state,
                 key,
                 cached: Mutex::new(None),
-            },
+            })),
         }
     }
 
@@ -130,10 +132,13 @@ impl ApiRemote {
     async fn token(&self, fresh: bool) -> Result<String, ApiError> {
         match &self.tokens {
             Tokens::Fixed(token) => Ok(token.clone()),
-            Tokens::Signed { state, key, cached } => {
-                let mut cached = cached.lock().await;
+            Tokens::Signed(signer) => {
+                let mut cached = signer.cached.lock().await;
                 if fresh || cached.is_none() {
-                    *cached = Some(crate::connection::authenticate(&self.api, state, key).await?);
+                    *cached = Some(
+                        crate::connection::authenticate(&self.api, &signer.state, &signer.key)
+                            .await?,
+                    );
                 }
                 Ok(cached.clone().unwrap_or_default())
             }

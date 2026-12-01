@@ -11,7 +11,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use gremlet_core::id::{
-    AgentId, CommentId, IssueId, MemberId, OrganizationId, ProjectId, RunId, TeamId, TeamSessionId,
+    AgentId, CheckpointId, CommentId, IssueId, MemberId, OrganizationId, ProjectId, RunId, TeamId,
+    TeamSessionId,
 };
 use gremlet_core::model::{AttemptPhase, CommentDelivery, RunBlockedReason, TriggerKind, WaitKind};
 use gremlet_core::worker::WorkerCredential;
