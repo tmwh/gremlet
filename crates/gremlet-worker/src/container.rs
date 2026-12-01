@@ -473,6 +473,14 @@ impl Mounts {
 }
 
 impl ContainerRuntime {
+    /// The account location a path lies in, as this worker resolves account locations: the one
+    /// source of the account mount, present only for the launch that names it.
+    fn account_location(&self, path: &Path) -> Option<PathBuf> {
+        let accounts = self.root.join("accounts");
+        let account = path.strip_prefix(&accounts).ok()?.components().next()?;
+        Some(accounts.join(account))
+    }
+
     /// What a path a launch names becomes in the container: a path in the workspace moves under
     /// [`WORKSPACE_PATH`]; an account home, or a file outside the worker's root and the host's
     /// home, is mounted at the same path; anything else is passed as it is and not mounted.
@@ -487,12 +495,8 @@ impl ContainerRuntime {
         if DOCKER_SOCKETS.iter().any(|socket| path.starts_with(socket)) || !path.exists() {
             return value.to_owned();
         }
-        let accounts = self.root.join("accounts");
-        if let Ok(rest) = path.strip_prefix(&accounts) {
-            if let Some(account) = rest.components().next() {
-                let home = accounts.join(account);
-                mounts.bind(&home, &home, false);
-            }
+        if let Some(home) = self.account_location(path) {
+            mounts.bind(&home, &home, false);
             return value.to_owned();
         }
         if path.starts_with(self.meta(key)) || path.starts_with(&self.root) {

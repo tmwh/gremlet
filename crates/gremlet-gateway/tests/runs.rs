@@ -300,18 +300,10 @@ async fn real_worker(platform: &Platform, org: &TestOrganization, origin: &str) 
 
 /// A shared worker of the organization, enrolled with a token, running every process in a
 /// container (section 7.3).
-async fn container_worker(
-    platform: &Platform,
-    org: &TestOrganization,
-    origin: &str,
-    container: ContainerConfig,
-) -> RealWorker {
+async fn container_worker(token: &str, origin: &str, container: ContainerConfig) -> RealWorker {
     let dir = tempfile::tempdir().unwrap();
     let state = StateDir::new(dir.path().join("state"));
-    let token = enrollment_token(platform, org).await;
-    let registration = enroll(origin, &state, KeyStore::File, &token)
-        .await
-        .unwrap();
+    let registration = enroll(origin, &state, KeyStore::File, token).await.unwrap();
     start_worker(
         dir,
         state,
@@ -1379,9 +1371,13 @@ async fn us_05_3_a_removed_worker_is_closed_at_once_and_refused_when_it_returns(
 
 /// US-05.3: a removed worker's run is left to the rules for a worker that went away. On a shared
 /// worker of a replaceable pool, once the grace period is over, the attempt ends as lost and the
-/// run goes back to the queue for another worker.
+/// run goes back to the queue for another worker. A shared worker runs attempts in containers, so
+/// the test needs Docker (section 7.3).
 #[tokio::test(flavor = "multi_thread")]
 async fn us_05_3_a_removed_workers_run_is_left_to_the_rules_for_a_lost_worker() {
+    if !docker("us_05_3_a_removed_workers_run_is_left_to_the_rules_for_a_lost_worker").await {
+        return;
+    }
     let Some(test) = TestPlatform::new().await else {
         return;
     };
@@ -1407,9 +1403,12 @@ async fn us_05_3_a_removed_workers_run_is_left_to_the_rules_for_a_lost_worker() 
         .local_addr()
         .unwrap();
     let served = serve(&platform, addr).await;
-    let worker =
-        real_worker_enrolled_with(token["token"].as_str().unwrap(), &format!("http://{addr}"))
-            .await;
+    let worker = container_worker(
+        token["token"].as_str().unwrap(),
+        &format!("http://{addr}"),
+        ContainerConfig::default(),
+    )
+    .await;
     connected(&test, &company, worker.id).await;
     start(&platform, &company, &AnyOnlineWorker).await;
     wait_for_event(&platform, &company, "the run to work", |e| {
@@ -2089,8 +2088,7 @@ async fn us_06_3_a_run_on_a_shared_worker_runs_in_a_container_and_finishes() {
         .unwrap();
     let _served = serve(&platform, addr).await;
     let worker = container_worker(
-        &platform,
-        &company.org,
+        &enrollment_token(&platform, &company.org).await,
         &format!("http://{addr}"),
         ContainerConfig::default(),
     )
