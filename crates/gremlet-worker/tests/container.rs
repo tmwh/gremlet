@@ -490,6 +490,76 @@ async fn a_run_on_the_organizations_key_cannot_read_the_workers_login() {
     assert!(std::fs::metadata(home.join("login.json")).unwrap().len() > 0);
 }
 
+/// TMW-103: a login home that the container user's home holds several levels deep (a worker root
+/// under the worker user's home) leaves no root-owned mount point behind: a later process without
+/// the login can write where it was mounted, and the workspace can be destroyed.
+#[tokio::test]
+async fn a_workspace_is_destroyed_after_a_container_run_with_a_nested_login_home() {
+    if !docker("a_workspace_is_destroyed_after_a_container_run_with_a_nested_login_home").await {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("worker");
+    let host_home = PathBuf::from(std::env::var_os("HOME").unwrap());
+    let nested = host_home.join(format!(".gremlet-test-{}", uuid::Uuid::now_v7().simple()));
+    let login = nested.join("homes").join("stub");
+    std::fs::create_dir_all(&login).unwrap();
+    let runtime = Arc::new(ContainerRuntime::new(
+        &root,
+        gremlet_bin(),
+        ContainerConfig::default(),
+    ));
+    let handle = runtime
+        .ensure(&WorkspaceSpec { key: "ws".into() })
+        .await
+        .unwrap();
+    let harness = runtime
+        .clone()
+        .for_attempt(
+            &AccountHome {
+                label: "stub".into(),
+                dir: login.clone(),
+                credential: Credential::Subscription {
+                    provider: "stub".into(),
+                },
+            },
+            &[],
+        )
+        .unwrap();
+    let inside = Path::new(HOME_PATH).join(login.strip_prefix(&host_home).unwrap());
+    let run = |runtime: Arc<dyn WorkspaceRuntime>, command: String| {
+        let handle = handle.clone();
+        async move {
+            let mut child = runtime
+                .spawn(
+                    &handle,
+                    ProcessSpec {
+                        program: PathBuf::from("/bin/sh"),
+                        args: vec!["-c".into(), command],
+                        env: BTreeMap::new(),
+                        cwd: None,
+                    },
+                )
+                .await
+                .unwrap();
+            child.wait().await.unwrap()
+        }
+    };
+    let status = run(harness, format!("test -d '{}'", inside.display())).await;
+    assert_eq!(status.code, Some(0), "the login home is mounted");
+    let plain: Arc<dyn WorkspaceRuntime> = runtime.clone();
+    let status = run(plain, format!("touch '{}/after'", inside.display())).await;
+    assert_eq!(
+        status.code,
+        Some(0),
+        "the mount point belongs to the worker's user"
+    );
+    let result = runtime.destroy(&handle).await;
+    std::fs::remove_dir_all(&nested).unwrap();
+    result.unwrap();
+    assert!(!root.join("meta/ws/home").exists());
+}
+
 /// A stand-in for the docker command: it records its arguments and answers the probes as a
 /// daemon would, as one whose daemon is down, or as one without the image.
 fn fake_docker(dir: &Path, daemon: &str) -> (PathBuf, PathBuf) {

@@ -19,6 +19,10 @@
 //! - the program, and the files the launch names outside the host's home directory, read-only,
 //!   at the same paths.
 //!
+//! A mount point inside another mounted directory, such as a login home under `/home/gremlet`,
+//! is created by the worker as its own user before the start, so that Docker leaves nothing
+//! root-owned in the worker's directories.
+//!
 //! Nothing else of the host: not its home directory, not the Docker socket, not the worker's
 //! state, not another workspace. Processes run as the worker's own user ID with every capability
 //! dropped and `no-new-privileges`, under the CPU, memory, and process limits of the worker's
@@ -451,6 +455,59 @@ impl Mounts {
             .insert(target.to_path_buf(), (source.to_path_buf(), read_only));
     }
 
+    /// Creates each missing mount point that lies inside another bound directory, as the worker's
+    /// user: Docker would create it as root in the worker's directory, where the worker could not
+    /// remove it when the workspace is destroyed. The path is walked one component at a time and
+    /// a link is never followed: a component that is not a plain directory stops the walk, and the
+    /// container resolves the rest inside itself.
+    fn create_mount_points(&self) -> Result<()> {
+        for (target, (source, _)) in &self.0 {
+            let Some((outer, (outer_source, _))) = self
+                .0
+                .iter()
+                .filter(|(other, _)| *other != target && target.starts_with(other))
+                .max_by_key(|(other, _)| other.components().count())
+            else {
+                continue;
+            };
+            let Ok(rest) = target.strip_prefix(outer) else {
+                continue;
+            };
+            if !outer_source.is_dir() {
+                continue;
+            }
+            let mut point = outer_source.clone();
+            let mut components = rest.components().peekable();
+            while let Some(component) = components.next() {
+                let std::path::Component::Normal(name) = component else {
+                    break;
+                };
+                point.push(name);
+                let made = match std::fs::symlink_metadata(&point) {
+                    Ok(meta) if meta.is_dir() => continue,
+                    Ok(_) => break,
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                        if components.peek().is_none() && !source.is_dir() {
+                            std::fs::OpenOptions::new()
+                                .write(true)
+                                .create_new(true)
+                                .open(&point)
+                                .map(drop)
+                        } else {
+                            std::fs::create_dir(&point)
+                        }
+                    }
+                    Err(error) => Err(error),
+                };
+                made.map_err(|source| Error::Io {
+                    context: format!("create the mount point {}", point.display()),
+                    source,
+                })?;
+            }
+        }
+        Ok(())
+    }
+
     fn args(&self) -> Result<Vec<String>> {
         let mut args = Vec::new();
         for (target, (source, read_only)) in &self.0 {
@@ -596,8 +653,10 @@ impl ContainerRuntime {
         for (source, target) in &login.mounts {
             mounts.bind(source, target, false);
         }
-        for hidden in &login.hidden {
-            mounts.bind(Path::new(EMPTY_FILE), hidden, true);
+        for (file, hidden) in &login.hidden {
+            if std::fs::symlink_metadata(file).is_ok_and(|meta| meta.is_file()) {
+                mounts.bind(Path::new(EMPTY_FILE), hidden, true);
+            }
         }
         mounts.bind(&home, Path::new(HOME_PATH), false);
         mounts.bind(&meta, &meta, false);
@@ -657,6 +716,7 @@ impl ContainerRuntime {
                 "systempaths=unconfined",
             ]);
         }
+        mounts.create_mount_points()?;
         command.args(mounts.args()?);
         for (name, value) in &env {
             if PLAIN_ENV.contains(&name.as_str()) || CLIENT_ENV.contains(&name.as_str()) {
@@ -840,8 +900,9 @@ impl WorkspaceRuntime for LoginRuntime {
 struct Login {
     /// Host path and container path, mounted read-write.
     mounts: Vec<(PathBuf, PathBuf)>,
-    /// Container paths covered with an empty read-only file.
-    hidden: Vec<PathBuf>,
+    /// Login files on the host and the container paths that cover them with an empty read-only
+    /// file, while the file is there.
+    hidden: Vec<(PathBuf, PathBuf)>,
 }
 
 /// Where a harness's login home is in the container (D70, ADR-0039), the one source of the login
@@ -865,7 +926,7 @@ fn login_mounts(login: &Path, host_home: Option<&Path>, hide: Option<&[&str]>) -
             .filter(|name| {
                 std::fs::symlink_metadata(login.join(name)).is_ok_and(|meta| meta.is_file())
             })
-            .map(|name| target.join(name))
+            .map(|name| (login.join(name), target.join(name)))
             .collect();
         return Login {
             mounts: vec![(login.to_path_buf(), target)],
@@ -1098,7 +1159,10 @@ mod tests {
             login_mounts(&claude, Some(home.path()), Some(&hide)),
             Login {
                 mounts: vec![(claude.clone(), Path::new(HOME_PATH).join(".claude"))],
-                hidden: vec![Path::new(HOME_PATH).join(".claude/.credentials.json")],
+                hidden: vec![(
+                    claude.join(".credentials.json"),
+                    Path::new(HOME_PATH).join(".claude/.credentials.json")
+                )],
             }
         );
         assert!(
@@ -1106,6 +1170,33 @@ mod tests {
                 .hidden
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn mount_points_inside_a_bound_directory_are_made_by_the_worker_without_following_links() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("home");
+        let login = dir.path().join("login");
+        let elsewhere = dir.path().join("elsewhere");
+        for path in [&home, &login, &elsewhere] {
+            std::fs::create_dir_all(path).unwrap();
+        }
+        std::fs::write(login.join("file"), "x").unwrap();
+        std::os::unix::fs::symlink(&elsewhere, home.join("link")).unwrap();
+        let mut mounts = Mounts::default();
+        mounts.bind(&home, Path::new(HOME_PATH), false);
+        mounts.bind(&login, &Path::new(HOME_PATH).join("a/b/login"), false);
+        mounts.bind(&login.join("file"), &Path::new(HOME_PATH).join("a/f"), true);
+        mounts.bind(&login, &Path::new(HOME_PATH).join("link/inside"), false);
+        mounts.bind(&login, Path::new("/elsewhere/login"), false);
+        mounts.create_mount_points().unwrap();
+        assert!(home.join("a/b/login").is_dir());
+        assert!(home.join("a/f").is_file());
+        assert!(
+            std::fs::read_dir(&elsewhere).unwrap().next().is_none(),
+            "a link in the bound directory is not followed"
+        );
+        mounts.create_mount_points().unwrap();
     }
 
     #[test]
