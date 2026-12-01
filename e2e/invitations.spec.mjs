@@ -21,8 +21,13 @@ test("smoke/an admin invites by link and the invited person joins from the link"
     const guest = await invited.newPage();
     await guest.goto(link);
     await expect(guest.getByRole("heading", { name: /^Join / })).toBeVisible();
-    await expect(guest.getByLabel("Email")).toHaveValue("dana@example.test");
+    await expect(guest.getByLabel("Email")).toHaveValue("");
+    await guest.getByLabel("Email").fill("eve@example.test");
     await guest.getByLabel("Name").fill("Dana");
+    await guest.getByLabel("Password").fill("a long enough password");
+    await guest.getByRole("button", { name: "Join" }).click();
+    await expect(guest.getByText("This link does not work with this email address")).toBeVisible();
+    await guest.getByLabel("Email").fill("dana@example.test");
     await guest.getByLabel("Password").fill("a long enough password");
     await guest.getByRole("button", { name: "Join" }).click();
     await expect(guest).toHaveURL(platform.origin + "/inbox");

@@ -29,10 +29,13 @@ function inviteError(status: number): ReactNode {
           This email already has an account here. Enter that account's password to join with it.
         </Trans>
       );
-    case 403:
-      return <Trans>This invitation is for another email address.</Trans>;
     case 404:
-      return <Trans>This invitation link no longer works. Ask for a new one.</Trans>;
+      return (
+        <Trans>
+          This link does not work with this email address, or no longer works. Check the address, or
+          ask for a new link.
+        </Trans>
+      );
     case 409:
       return <Trans>You are already a member of this organization. Sign in instead.</Trans>;
     default:
@@ -100,7 +103,7 @@ function Invite() {
           const name = String(fields.get("name") ?? "").trim();
           await auth.acceptInvitation({
             token,
-            email: invitation.email ?? String(fields.get("email") ?? "").trim(),
+            email: String(fields.get("email") ?? "").trim(),
             name: name || null,
             password: String(fields.get("password") ?? ""),
           });
@@ -111,11 +114,7 @@ function Invite() {
           <Label htmlFor="invite-email">
             <Trans>Email</Trans>
           </Label>
-          {invitation.email ? (
-            <Input id="invite-email" type="email" value={invitation.email} readOnly />
-          ) : (
-            <Input id="invite-email" name="email" type="email" autoComplete="username" required />
-          )}
+          <Input id="invite-email" name="email" type="email" autoComplete="username" required />
         </div>
         <div className="space-y-2">
           <Label htmlFor="invite-name">

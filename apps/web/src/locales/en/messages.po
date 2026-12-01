@@ -375,7 +375,7 @@ msgstr "{hiddenIssues, plural, one {# open issue} other {# open issues}}"
 msgid "{intakeTeam}, the intake team, passes it on."
 msgstr "{intakeTeam}, the intake team, passes it on."
 
-#: src/routes/invite.$token.tsx:91
+#: src/routes/invite.$token.tsx:94
 msgid "{inviter} invited you to join as {role}."
 msgstr "{inviter} invited you to join as {role}."
 
@@ -659,7 +659,7 @@ msgstr "A JSON object. Saving replaces all additional settings."
 msgid "A later one was submitted at"
 msgstr "A later one was submitted at"
 
-#: src/routes/invite.$token.tsx:72
+#: src/routes/invite.$token.tsx:75
 msgid "A link works once and lasts seven days. Ask whoever invited you for a new one."
 msgstr "A link works once and lasts seven days. Ask whoever invited you for a new one."
 
@@ -854,7 +854,7 @@ msgstr "A worktree per issue"
 msgid "About this issue"
 msgstr "About this issue"
 
-#: src/routes/invite.$token.tsx:58
+#: src/routes/invite.$token.tsx:61
 msgid "Accept an invitation"
 msgstr "Accept an invitation"
 
@@ -1472,7 +1472,7 @@ msgstr "Assignment"
 msgid "at <0>{0}</0> · "
 msgstr "at <0>{0}</0> · "
 
-#: src/routes/invite.$token.tsx:143
+#: src/routes/invite.$token.tsx:142
 msgid "At least 10 characters. If this email already has an account here, its password."
 msgstr "At least 10 characters. If this email already has an account here, its password."
 
@@ -2109,7 +2109,7 @@ msgstr "copied"
 msgid "Copies for teams that only read are unavailable."
 msgstr "Copies for teams that only read are unavailable."
 
-#: src/members/member-settings.tsx:216
+#: src/members/member-settings.tsx:217
 msgid "Copy"
 msgstr "Copy"
 
@@ -2951,7 +2951,7 @@ msgid "Effort of {agent}"
 msgstr "Effort of {agent}"
 
 #: src/routes/desktop.sign-in.tsx:76
-#: src/routes/invite.$token.tsx:112
+#: src/routes/invite.$token.tsx:115
 #: src/routes/setup.tsx:87
 #: src/routes/sign-in.tsx:43
 msgid "Email"
@@ -3136,7 +3136,7 @@ msgstr "First fetch duration"
 msgid "Five steps from an empty instance to teams that work while you do something else. About ten minutes."
 msgstr "Five steps from an empty instance to teams that work while you do something else. About ten minutes."
 
-#: src/routes/invite.$token.tsx:126
+#: src/routes/invite.$token.tsx:125
 msgid "For a new account. An existing account keeps its name."
 msgstr "For a new account. An existing account keeps its name."
 
@@ -3704,7 +3704,7 @@ msgstr "Interrupt · stopping the step"
 msgid "interrupted"
 msgstr "interrupted"
 
-#: src/members/member-settings.tsx:209
+#: src/members/member-settings.tsx:210
 msgid "Invitation link"
 msgstr "Invitation link"
 
@@ -3848,11 +3848,11 @@ msgstr "Its selector cannot be evaluated: {0}"
 msgid "Its template lists no kinds of team under it, so it has nothing to hire."
 msgstr "Its template lists no kinds of team under it, so it has nothing to hire."
 
-#: src/routes/invite.$token.tsx:97
+#: src/routes/invite.$token.tsx:100
 msgid "Join"
 msgstr "Join"
 
-#: src/routes/invite.$token.tsx:89
+#: src/routes/invite.$token.tsx:92
 msgid "Join {organization}"
 msgstr "Join {organization}"
 
@@ -4400,7 +4400,7 @@ msgid "My secrets"
 msgstr "My secrets"
 
 #: src/company/teams/team-roster.tsx:260
-#: src/routes/invite.$token.tsx:122
+#: src/routes/invite.$token.tsx:121
 #: src/usage/usage-page.tsx:68
 msgid "Name"
 msgstr "Name"
@@ -5165,7 +5165,7 @@ msgstr "Open Projects"
 msgid "Open Teams"
 msgstr "Open Teams"
 
-#: src/routes/invite.$token.tsx:59
+#: src/routes/invite.$token.tsx:62
 msgid "Open the invitation link in a browser to accept it."
 msgstr "Open the invitation link in a browser to accept it."
 
@@ -5369,7 +5369,7 @@ msgid "Parent team"
 msgstr "Parent team"
 
 #: src/routes/desktop.sign-in.tsx:88
-#: src/routes/invite.$token.tsx:131
+#: src/routes/invite.$token.tsx:130
 #: src/routes/setup.tsx:93
 #: src/routes/sign-in.tsx:49
 msgid "Password"
@@ -5438,7 +5438,7 @@ msgstr "Pays"
 msgid "Pending"
 msgstr "Pending"
 
-#: src/members/member-settings.tsx:226
+#: src/members/member-settings.tsx:227
 msgid "Pending invitations"
 msgstr "Pending invitations"
 
@@ -6002,7 +6002,7 @@ msgstr "Review decided"
 msgid "Review the release checklist"
 msgstr "Review the release checklist"
 
-#: src/members/member-settings.tsx:242
+#: src/members/member-settings.tsx:243
 msgid "Revoke"
 msgstr "Revoke"
 
@@ -6550,7 +6550,7 @@ msgstr "Sign a worker in"
 #: src/issue-list-page.tsx:62
 #: src/routes/desktop.sign-in.tsx:49
 #: src/routes/desktop.sign-in.tsx:104
-#: src/routes/invite.$token.tsx:78
+#: src/routes/invite.$token.tsx:81
 #: src/routes/sign-in.tsx:15
 #: src/routes/sign-in.tsx:31
 #: src/routes/sign-in.tsx:33
@@ -7216,8 +7216,8 @@ msgid "The least it can be is {0} tokens: below that, a harness compacts before 
 msgstr "The least it can be is {0} tokens: below that, a harness compacts before every request."
 
 #: src/members/member-settings.tsx:202
-msgid "The link works once and lasts 7 days. With an email, only that address can accept it. Nothing is sent: give the person the link."
-msgstr "The link works once and lasts 7 days. With an email, only that address can accept it. Nothing is sent: give the person the link."
+msgid "The link works once and lasts 7 days. Nothing is sent: give the person the link privately, as you would a password. With an email, they must also type that address to join."
+msgstr "The link works once and lasts 7 days. Nothing is sent: give the person the link privately, as you would a password. With an email, they must also type that address to join."
 
 #. placeholder {0}: key.provider
 #: src/workers/worker-logins.tsx:166
@@ -7535,17 +7535,9 @@ msgstr "This instance has no GitHub App yet. Create it, then install it."
 msgid "This instance is not configured for GitHub."
 msgstr "This instance is not configured for GitHub."
 
-#: src/routes/invite.$token.tsx:33
-msgid "This invitation is for another email address."
-msgstr "This invitation is for another email address."
-
-#: src/routes/invite.$token.tsx:70
+#: src/routes/invite.$token.tsx:73
 msgid "This invitation link no longer works"
 msgstr "This invitation link no longer works"
-
-#: src/routes/invite.$token.tsx:35
-msgid "This invitation link no longer works. Ask for a new one."
-msgstr "This invitation link no longer works. Ask for a new one."
 
 #: src/company/templates/import-dialog.tsx:91
 msgid "This is not a template file. Nothing was added."
@@ -7570,6 +7562,10 @@ msgstr "This issue will be unassigned."
 #: src/issue-view/issue-view.tsx:338
 msgid "This issue’s live conversation is not available to you."
 msgstr "This issue’s live conversation is not available to you."
+
+#: src/routes/invite.$token.tsx:34
+msgid "This link does not work with this email address, or no longer works. Check the address, or ask for a new link."
+msgstr "This link does not work with this email address, or no longer works. Check the address, or ask for a new link."
 
 #: src/github/github-settings.tsx:16
 msgid "This link was used before, has expired, or was not issued by this instance. Start again from this page."
@@ -8488,7 +8484,7 @@ msgstr "You"
 msgid "You answer this: you are responsible for this issue."
 msgstr "You answer this: you are responsible for this issue."
 
-#: src/routes/invite.$token.tsx:37
+#: src/routes/invite.$token.tsx:40
 msgid "You are already a member of this organization. Sign in instead."
 msgstr "You are already a member of this organization. Sign in instead."
 

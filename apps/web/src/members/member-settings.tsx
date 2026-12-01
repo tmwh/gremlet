@@ -200,8 +200,9 @@ export function MemberSettings() {
           </div>
           <p className="text-xs text-muted-foreground">
             <Trans>
-              The link works once and lasts 7 days. With an email, only that address can accept it.
-              Nothing is sent: give the person the link.
+              The link works once and lasts 7 days. Nothing is sent: give the person the link
+              privately, as you would a password. With an email, they must also type that address to
+              join.
             </Trans>
           </p>
           {link && (
