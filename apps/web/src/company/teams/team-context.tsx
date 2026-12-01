@@ -73,12 +73,12 @@ export function TeamContext({ team }: { team: Team }) {
   );
 }
 
-export function useAgentName(team: Team) {
+export function useAgentName(team?: Team) {
   const { t } = useLingui();
   return (handle: string) =>
     handle === "lead"
-      ? (team.agents.find((agent) => agent.kind === "lead")?.name ?? t`Team lead`)
-      : (team.agents.find((agent) => agent.handle === handle)?.name ?? handle);
+      ? (team?.agents.find((agent) => agent.kind === "lead")?.name ?? t`Team lead`)
+      : (team?.agents.find((agent) => agent.handle === handle)?.name ?? handle);
 }
 
 export function useAddressee() {

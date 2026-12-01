@@ -38,7 +38,7 @@ export function RuleEditor({
   memberName,
   onClose,
 }: {
-  team: Team;
+  team?: Team;
   rule?: Rule;
   initialKey?: string;
   readOnly: boolean;
@@ -56,14 +56,15 @@ export function RuleEditor({
   const [roles, setRoles] = useState((selector.roles ?? []).join(", "));
   const [labels, setLabels] = useState((selector.labels ?? []).join(", "));
   const [body, setBody] = useState(current?.body ?? "");
-  const effective = useEffectiveContext(team.id, []);
+  const scope = team?.id ?? "organization";
+  const effective = useEffectiveContext(team?.id, []);
   const agentName = useAgentName(team);
-  const save = useContextWrite(team.id, ({ client, header }) =>
+  const save = useContextWrite(scope, ({ client, header }) =>
     client.POST("/v1/rules", {
       params: { header },
       body: {
-        owner_type: "team",
-        team_id: team.id,
+        owner_type: team ? "team" : "organization",
+        team_id: team?.id,
         key,
         description: description.trim(),
         load_mode: mode,
@@ -79,7 +80,7 @@ export function RuleEditor({
       },
     }),
   );
-  const archive = useContextWrite(team.id, ({ client, header }) =>
+  const archive = useContextWrite(scope, ({ client, header }) =>
     client.POST("/v1/rules/{rule_id}/archive", {
       params: { header, path: { rule_id: rule?.id ?? "" } },
       body: {},
@@ -117,7 +118,11 @@ export function RuleEditor({
         <DialogHeader>
           <DialogTitle>{rule ? t`Edit rule` : t`New rule`}</DialogTitle>
           <DialogDescription>
-            <Trans>Owned by {team.name}.</Trans>
+            {team ? (
+              <Trans>Owned by {team.name}.</Trans>
+            ) : (
+              <Trans>Owned by the organization.</Trans>
+            )}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -131,7 +136,11 @@ export function RuleEditor({
           <Field
             id={`${id}-key`}
             label={t`Key`}
-            hint={t`A rule with the same key as a broader one replaces it for this team.`}
+            hint={
+              team
+                ? t`A rule with the same key as a broader one replaces it for this team.`
+                : t`A team or a project can replace this rule with one of the same key.`
+            }
           >
             <input
               id={`${id}-key`}
@@ -226,25 +235,28 @@ export function RuleEditor({
               className={areaClass}
             />
           </Field>
-          <div className="grid gap-1">
-            <span className="text-sm font-medium">
-              <Trans>Who gets this</Trans>
-            </span>
-            <p className="text-sm text-muted-foreground" data-testid="who-gets-this">
-              {reached.length === 0 ? (
-                <Trans>Nobody in {team.name}.</Trans>
-              ) : (
-                <Trans>
-                  {reachedNames} · {reached.length} of {agents.length} agents in {team.name}.
-                </Trans>
-              )}{" "}
-              {missed.length > 0 && <Trans>Not {missedNames}.</Trans>}
-            </p>
-          </div>
+          {team && (
+            <div className="grid gap-1">
+              <span className="text-sm font-medium">
+                <Trans>Who gets this</Trans>
+              </span>
+              <p className="text-sm text-muted-foreground" data-testid="who-gets-this">
+                {reached.length === 0 ? (
+                  <Trans>Nobody in {team.name}.</Trans>
+                ) : (
+                  <Trans>
+                    {reachedNames} · {reached.length} of {agents.length} agents in {team.name}.
+                  </Trans>
+                )}{" "}
+                {missed.length > 0 && <Trans>Not {missedNames}.</Trans>}
+              </p>
+            </div>
+          )}
         </form>
         {rule && (
           <Versions
-            team={team}
+            scope={scope}
+            teamId={team?.id}
             rule={rule}
             readOnly={readOnly}
             author={(version) =>
@@ -286,24 +298,26 @@ export function RuleEditor({
 }
 
 function Versions({
-  team,
+  scope,
+  teamId,
   rule,
   readOnly,
   author,
 }: {
-  team: Team;
+  scope: string;
+  teamId?: string;
   rule: Rule;
   readOnly: boolean;
   author: (version: RuleVersion) => string;
 }) {
   const { t, i18n } = useLingui();
-  const versions = useVersions(team.id, rule);
+  const versions = useVersions(scope, rule);
   const memory = rule.kind === "memory";
-  const restore = useContextWrite(team.id, ({ client, header }, version: number) =>
+  const restore = useContextWrite(scope, ({ client, header }, version: number) =>
     memory
       ? client.POST("/v1/memory/{key}/restore", {
           params: { header, path: { key: rule.key } },
-          body: { team_id: team.id, version },
+          body: { team_id: teamId ?? "", version },
         })
       : client.POST("/v1/rules/{rule_id}/rollback", {
           params: { header, path: { rule_id: rule.id } },
@@ -544,7 +558,15 @@ function MemoryForm({
           </span>
         </label>
       </form>
-      {entry && <Versions team={team} rule={entry} readOnly={readOnly} author={author} />}
+      {entry && (
+        <Versions
+          scope={team.id}
+          teamId={team.id}
+          rule={entry}
+          readOnly={readOnly}
+          author={author}
+        />
+      )}
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error.message}
