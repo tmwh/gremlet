@@ -712,7 +712,7 @@ async function limitWorker(platform, api, stub, scratch, name, resetsAt) {
       subagents: [],
     }),
   );
-  return stubWorker(platform, api, name, "linux", stub, script);
+  return stubWorker(platform, api, name, "linux", stub, { script });
 }
 
 // The worker's codex login, acknowledged and signed in through the sign-in terminal.
