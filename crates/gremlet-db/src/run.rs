@@ -47,6 +47,10 @@ pub struct AttemptRow {
     pub worker_offline_since: Option<OffsetDateTime>,
     pub created_at: OffsetDateTime,
     pub ended_at: Option<OffsetDateTime>,
+    /// The worker's login the attempt used, once placement chose one.
+    pub account_id: Option<Uuid>,
+    /// The organization's key the attempt used, once placement chose it.
+    pub organization_key_id: Option<Uuid>,
 }
 
 impl AttemptRow {
@@ -253,7 +257,7 @@ impl Tenant {
             VALUES ($1, $2, $3, $4, $5, $6)
             RETURNING run_id, attempt, worker_id, session_id, workspace_id, phase, acked_seq,
                 harness_session_id, end_reason, end_report, reject_reason, worker_link,
-                worker_offline_since, created_at, ended_at
+                worker_offline_since, created_at, ended_at, account_id, organization_key_id
             "#,
             org,
             run_id,
@@ -277,7 +281,7 @@ impl Tenant {
             r#"
             SELECT run_id, attempt, worker_id, session_id, workspace_id, phase, acked_seq, harness_session_id,
                 end_reason, end_report, reject_reason, worker_link, worker_offline_since, created_at,
-                ended_at
+                ended_at, account_id, organization_key_id
             FROM run_attempt WHERE run_id = $1 AND attempt = $2 FOR UPDATE
             "#,
             run_id,
@@ -294,7 +298,8 @@ impl Tenant {
             r#"
             SELECT a.run_id, a.attempt, a.worker_id, a.session_id, a.workspace_id, a.phase,
                 a.acked_seq, a.harness_session_id, a.end_reason, a.end_report, a.reject_reason,
-                a.worker_link, a.worker_offline_since, a.created_at, a.ended_at
+                a.worker_link, a.worker_offline_since, a.created_at, a.ended_at, a.account_id,
+                a.organization_key_id
             FROM run_attempt a JOIN run r ON r.id = a.run_id
             WHERE r.issue_id = $1 ORDER BY a.run_id, a.attempt
             "#,
@@ -312,7 +317,8 @@ impl Tenant {
             r#"
             SELECT a.run_id, a.attempt, a.worker_id, a.session_id, a.workspace_id, a.phase,
                 a.acked_seq, a.harness_session_id, a.end_reason, a.end_report, a.reject_reason,
-                a.worker_link, a.worker_offline_since, a.created_at, a.ended_at
+                a.worker_link, a.worker_offline_since, a.created_at, a.ended_at, a.account_id,
+                a.organization_key_id
             FROM run r JOIN run_attempt a ON a.run_id = r.id AND a.attempt = r.current_attempt
             WHERE r.id = $1
             "#,
@@ -332,7 +338,7 @@ impl Tenant {
             r#"
             SELECT run_id, attempt, worker_id, session_id, workspace_id, phase, acked_seq, harness_session_id,
                 end_reason, end_report, reject_reason, worker_link, worker_offline_since, created_at,
-                ended_at
+                ended_at, account_id, organization_key_id
             FROM run_attempt
             WHERE worker_id = $1 AND phase NOT IN ('ended', 'rejected', 'fenced', 'lost')
             ORDER BY run_id, attempt
@@ -472,7 +478,7 @@ impl Tenant {
             r#"
             SELECT run_id, attempt, worker_id, session_id, workspace_id, phase, acked_seq, harness_session_id,
                 end_reason, end_report, reject_reason, worker_link, worker_offline_since, created_at,
-                ended_at
+                ended_at, account_id, organization_key_id
             FROM run_attempt
             WHERE run_id = $1 AND phase NOT IN ('ended', 'rejected', 'fenced', 'lost')
             ORDER BY attempt

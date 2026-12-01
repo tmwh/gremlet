@@ -76,18 +76,24 @@ impl Tenant {
         Ok(row.map(|row| (row.max_attempts, row.active)))
     }
 
-    /// Records the account an attempt uses (section 10.4).
-    pub async fn set_attempt_account(
+    /// Records the credential an attempt uses: a worker's login or the organization's key
+    /// (section 10.4).
+    pub async fn set_attempt_credential(
         &mut self,
         run_id: Uuid,
         attempt: i32,
-        account_id: Uuid,
+        account_id: Option<Uuid>,
+        organization_key_id: Option<Uuid>,
     ) -> Result<(), Error> {
         sqlx::query!(
-            "UPDATE run_attempt SET account_id = $3 WHERE run_id = $1 AND attempt = $2",
+            r#"
+            UPDATE run_attempt SET account_id = $3, organization_key_id = $4
+            WHERE run_id = $1 AND attempt = $2
+            "#,
             run_id,
             attempt,
             account_id,
+            organization_key_id,
         )
         .execute(self.conn())
         .await?;

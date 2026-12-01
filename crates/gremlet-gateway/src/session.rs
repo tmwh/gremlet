@@ -100,6 +100,7 @@ pub(crate) async fn run(
     };
 
     let connection_id = Uuid::now_v7();
+    let (replaced, mut outbound) = gateway.register(worker_id, connection_id);
     let connected = gateway
         .store()
         .connected(
@@ -116,6 +117,7 @@ pub(crate) async fn run(
         .await;
     if let Err(error) = connected {
         tracing::error!(%error, %worker_id, "could not record the connection");
+        gateway.unregister(worker_id, connection_id);
         close(&mut socket, CloseCode::GoingAway, "storage failed").await;
         return;
     }
@@ -127,6 +129,7 @@ pub(crate) async fn run(
             Ok(reconciliation) => Some(runs::welcome_runs(reconciliation)),
             Err(error) => {
                 tracing::error!(%error, %worker_id, "could not reconcile the worker's runs");
+                gateway.unregister(worker_id, connection_id);
                 close(&mut socket, CloseCode::GoingAway, "storage failed").await;
                 let _ = gateway
                     .store()
@@ -137,7 +140,6 @@ pub(crate) async fn run(
         },
         None => None,
     };
-    let (replaced, mut outbound) = gateway.register(worker_id, connection_id);
     if let Some(inventory) = &hello.inventory
         && let Err(error) =
             set_accounts(&gateway, &credential, connection_id, &inventory.accounts).await
@@ -540,11 +542,8 @@ async fn handle(
     }
 }
 
-/// The account homes a worker reports, as the store keeps them. A home named by something
-/// that is not an account id is left out; a worker reports signed in, signed out, or unknown,
-/// and the store decides when signed out means expired.
-/// Records the account homes a worker reports: through the platform when the gateway serves
-/// one, so each account's owner sees the change.
+/// Records the harness logins a worker reports: through the platform when the gateway serves
+/// one, so members see the change.
 async fn set_accounts(
     gateway: &Gateway,
     credential: &WorkerCredential,
@@ -567,11 +566,15 @@ async fn set_accounts(
     }
 }
 
+/// The harness logins a worker reports, as the store keeps them: by harness, whatever account
+/// id a report carries (D70). A report for a harness Gremlet does not know is left out; a
+/// worker reports signed in, signed out, or unknown, and the store decides when signed out
+/// means expired.
 fn account_reports(accounts: &[AccountPresence]) -> Vec<AccountReport> {
     accounts
         .iter()
         .filter_map(|account| {
-            let account_id = account.account_id.parse().ok()?;
+            let harness = account.harness.parse().ok()?;
             let state = match account.state.as_str() {
                 "" if account.signed_in => PresenceState::SignedIn,
                 "" => PresenceState::SignedOut,
@@ -579,7 +582,7 @@ fn account_reports(accounts: &[AccountPresence]) -> Vec<AccountReport> {
                 "unknown" => PresenceState::Unknown,
                 _ => PresenceState::SignedOut,
             };
-            Some(AccountReport { account_id, state })
+            Some(AccountReport { harness, state })
         })
         .collect()
 }

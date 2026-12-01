@@ -18,7 +18,7 @@ use tokio_tungstenite::tungstenite::{self, Message};
 use tokio_util::sync::CancellationToken;
 
 use gremlet_core::id::{AccountId, MemberId, OrganizationId, TerminalId, WorkerId};
-use gremlet_core::model::PresenceState;
+use gremlet_core::model::{Harness, PresenceState};
 use gremlet_core::worker::{AccountReport, SignInTerminal, parse_sign_in_ticket, sign_in_ticket};
 use gremlet_gateway::{Gateway, GatewayConfig, MemoryStore, TERMINAL_PROTOCOL, normalize_code};
 use gremlet_harness::HarnessAdapter;
@@ -303,7 +303,7 @@ async fn a_member_signs_in_through_a_terminal_that_runs_only_the_sign_in_command
     assert_eq!(
         reported,
         [AccountReport {
-            account_id: account,
+            harness: Harness::ClaudeCode,
             state: PresenceState::SignedIn
         }]
     );
@@ -361,7 +361,7 @@ async fn closing_the_client_ends_the_sign_in_command_and_a_ticket_opens_nothing_
     assert_eq!(
         reported,
         [AccountReport {
-            account_id: account,
+            harness: Harness::ClaudeCode,
             state: PresenceState::SignedOut
         }],
         "the sign-in command was ended before a login was stored"

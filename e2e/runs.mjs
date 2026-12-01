@@ -14,15 +14,14 @@ export async function signIn(
   await expect(page).toHaveURL(`${platform.origin}/issues`);
 }
 
-// A worker that runs every harness on the stub, playing the given script, and a codex API key
-// account for the organization. Runs of a codex team then really start on it.
+// A worker that runs every harness on the stub, playing the given script, and the
+// organization's codex key. Runs of a codex team then really start on it.
 export async function startRunWorker({ platform, api, stub, scratch }, lead, name = "runner") {
   const script = resolve(scratch, `${name}-script.json`);
   await writeFile(script, JSON.stringify({ lead, subagents: [] }));
-  await api("/v1/accounts", {
+  await api("/v1/organization/keys", {
     method: "POST",
-    status: 201,
-    data: { harness: "codex", kind: "api_key", label: "Stub key", api_key: "e2e-not-a-real-key" },
+    data: { harness: "codex", api_key: "e2e-not-a-real-key" },
   });
   const { token } = await api("/v1/enrollment-tokens", { method: "POST", status: 201, data: {} });
   const worker = platform.worker(name);

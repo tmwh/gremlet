@@ -40,12 +40,37 @@ async function stubWorker(platform, api, name, pool, stub, script = stub.script)
   return id;
 }
 
-// Signs an account in on a worker through the sign-in terminal, typing the stub's code.
-async function signInOnWorker(platform, api, accountId, workerId) {
-  const terminal = await api("/v1/accounts/sign-in", {
+// The worker's login for a harness, or undefined while it has none.
+async function login(api, workerId, harness) {
+  const { items } = await api(`/v1/workers/logins?worker_id=${workerId}`);
+  return items.find((item) => item.harness === harness);
+}
+
+// Reads the provider notice of a worker's login for a harness and acknowledges it, typing the
+// confirmation a risk notice asks for. Returns the notice and the login it created.
+async function acknowledge(api, workerId, harness, provider) {
+  const named = provider ? { provider } : {};
+  const query = new URLSearchParams({ worker_id: workerId, harness, ...named });
+  const notice = await api(`/v1/workers/logins/notice?${query}`);
+  const login = await api("/v1/workers/logins/acknowledge", {
+    method: "POST",
+    data: {
+      worker_id: workerId,
+      harness,
+      ...named,
+      notice_version: notice.version,
+      ...(notice.confirmation ? { confirmation: notice.confirmation } : {}),
+    },
+  });
+  return { notice, login };
+}
+
+// Signs a worker in to a harness through the sign-in terminal, typing the stub's code.
+async function signInOnWorker(platform, api, workerId, harness) {
+  const terminal = await api("/v1/workers/logins/sign-in", {
     method: "POST",
     status: 201,
-    data: { account_id: accountId, worker_id: workerId },
+    data: { worker_id: workerId, harness },
   });
   const socket = new WebSocket(platform.origin.replace(/^http/, "ws") + terminal.stream_path, [
     "gremlet-terminal.v1",
@@ -54,7 +79,8 @@ async function signInOnWorker(platform, api, accountId, workerId) {
   socket.binaryType = "arraybuffer";
   return new Promise((resolve, reject) => {
     let seen = "";
-    socket.onerror = () => reject(new Error(`terminal failed after: ${seen}`));
+    socket.onerror = () =>
+      reject(new Error(`the sign-in terminal failed after: ${JSON.stringify(seen)}`));
     socket.onmessage = ({ data }) => {
       if (typeof data === "string") return resolve({ end: JSON.parse(data), seen });
       seen += Buffer.from(data).toString();
@@ -66,16 +92,14 @@ async function signInOnWorker(platform, api, accountId, workerId) {
   });
 }
 
-// The team, account and issue of one run: a codex team in a new project whose issue's title is
-// what the stub's script answers to.
+// The team, the organization's key and the issue of one run: a codex team in a new project
+// whose issue's title is what the stub's script answers to.
 async function stubRun(api, { pool, title }) {
   const create = (path, data) => api(path, { method: "POST", status: 201, data });
   const project = await create("/v1/projects", { name: "Core", key: "CORE", default_pool: pool });
-  await create("/v1/accounts", {
-    harness: "codex",
-    kind: "api_key",
-    label: "Stub key",
-    api_key: "e2e-not-a-real-key",
+  await api("/v1/organization/keys", {
+    method: "POST",
+    data: { harness: "codex", api_key: "e2e-not-a-real-key" },
   });
   const team = await create("/v1/teams", {
     project_id: project.id,
@@ -487,7 +511,7 @@ test("smoke/US-05.3 shows a personal worker online after pairing and reconnectin
   await expect.poll(() => daemon.status).toBe(0);
 });
 
-test("smoke/US-07 signs an account in through the sign-in terminal and forbids unofficial clients", async ({
+test("smoke/US-07 signs a worker in through the sign-in terminal, stops using it on sign-out, and forbids unofficial clients", async ({
   platform,
   stub,
 }) => {
@@ -506,55 +530,48 @@ test("smoke/US-07 signs an account in through the sign-in terminal and forbids u
   const online = async () => (await api("/v1/workers")).items.find((w) => w.id === workerId);
   await expect.poll(async () => (await online())?.status).toBe("online");
 
-  const account = await api("/v1/accounts", {
+  await api("/v1/workers/logins/sign-in", {
     method: "POST",
-    status: 201,
-    data: { harness: "claude_code", kind: "subscription", label: "Work Claude" },
+    status: 404,
+    data: { worker_id: workerId, harness: "claude_code" },
   });
-  expect(account).toMatchObject({ blocked: "needs_acknowledgement", notice: { kind: "terms" } });
-  await api("/v1/accounts/acknowledge", {
-    method: "POST",
-    data: { account_id: account.id, notice_version: account.notice.version },
-  });
-  const { end, seen } = await signInOnWorker(platform, api, account.id, workerId);
+  const claude = await acknowledge(api, workerId, "claude_code");
+  expect(claude.notice.kind).toBe("terms");
+  expect(claude.login.blocked ?? null).toBeNull();
+  const { end, seen } = await signInOnWorker(platform, api, workerId, "claude_code");
   expect(end).toEqual({ closed: true, exit_code: 0 });
   expect(seen).toContain("Signed in as");
-  const presence = async () =>
-    (await api("/v1/accounts")).items.find((a) => a.id === account.id).presence;
   await expect
-    .poll(presence)
-    .toEqual([expect.objectContaining({ worker_id: workerId, state: "signed_in" })]);
+    .poll(async () => (await login(api, workerId, "claude_code"))?.state)
+    .toBe("signed_in");
 
-  const pi = await api("/v1/accounts", {
-    method: "POST",
-    status: 201,
-    data: { harness: "oh_my_pi", provider: "anthropic", kind: "subscription", label: "Pi Claude" },
-  });
-  expect(pi.notice.kind).toBe("risk");
-  await api("/v1/accounts/acknowledge", {
-    method: "POST",
-    data: {
-      account_id: pi.id,
-      notice_version: pi.notice.version,
-      confirmation: pi.notice.confirmation,
-    },
-  });
+  const pi = await acknowledge(api, workerId, "oh_my_pi", "anthropic");
+  expect(pi.notice).toMatchObject({ kind: "risk", confirmation: expect.any(String) });
   await api("/v1/organization/settings", {
     method: "POST",
     data: { unofficial_client_logins: "forbidden" },
   });
-  const listed = (await api("/v1/accounts")).items;
-  expect(listed.find((a) => a.id === pi.id).blocked).toBe("unofficial_client_forbidden");
-  expect(listed.find((a) => a.id === account.id).blocked ?? null).toBeNull();
-  await api("/v1/accounts/sign-in", {
+  expect((await login(api, workerId, "oh_my_pi")).blocked).toBe("unofficial_client_forbidden");
+  expect((await login(api, workerId, "claude_code")).blocked ?? null).toBeNull();
+  await api("/v1/workers/logins/sign-in", {
     method: "POST",
     status: 403,
-    data: { account_id: pi.id, worker_id: workerId },
+    data: { worker_id: workerId, harness: "oh_my_pi" },
   });
-  await api("/v1/accounts", {
+
+  const signedOut = await api("/v1/workers/logins/sign-out", {
     method: "POST",
-    status: 403,
-    data: { harness: "oh_my_pi", provider: "openai", kind: "subscription", label: "Pi GPT" },
+    data: { worker_id: workerId, harness: "claude_code" },
+  });
+  expect(signedOut.login.id).toBe(claude.login.id);
+  expect(signedOut.left_on_worker).toBe(
+    "Gremlet stops using this login; it stays on the machine and usable outside Gremlet.",
+  );
+  expect(await login(api, workerId, "claude_code")).toMatchObject({
+    id: claude.login.id,
+    acknowledged: false,
+    state: "signed_in",
+    blocked: "needs_acknowledgement",
   });
 });
 
@@ -582,25 +599,12 @@ acceptance(
     const api = await platform.setup();
     const create = (path, data) => api(path, { method: "POST", status: 201, data });
     const workerId = await stubWorker(platform, api, "pi", "linux", stub);
-    const pi = await create("/v1/accounts", {
-      harness: "oh_my_pi",
-      provider: "anthropic",
-      kind: "subscription",
-      label: "Pi Claude",
-    });
-    await api("/v1/accounts/acknowledge", {
-      method: "POST",
-      data: {
-        account_id: pi.id,
-        notice_version: pi.notice.version,
-        confirmation: pi.notice.confirmation,
-      },
-    });
-    const { end } = await signInOnWorker(platform, api, pi.id, workerId);
+    await acknowledge(api, workerId, "oh_my_pi", "anthropic");
+    const { end } = await signInOnWorker(platform, api, workerId, "oh_my_pi");
     expect(end).toEqual({ closed: true, exit_code: 0 });
     await expect
-      .poll(async () => (await api("/v1/accounts")).items.find((a) => a.id === pi.id).presence)
-      .toEqual([expect.objectContaining({ worker_id: workerId, state: "signed_in" })]);
+      .poll(async () => (await login(api, workerId, "oh_my_pi"))?.state)
+      .toBe("signed_in");
     await api("/v1/organization/settings", {
       method: "POST",
       data: { unofficial_client_logins: "forbidden" },
@@ -626,6 +630,178 @@ acceptance(
     expect((await api(`/v1/issues/${issue.id}/session`)).runs.flatMap((r) => r.attempts)).toEqual(
       [],
     );
+  },
+);
+
+// A shared stub worker in pool "linux" whose lead, on an issue titled "hit the limit", reaches
+// its login's limit with the window resetting at `resetsAt`, comes back when woken at the reset,
+// and does any other work.
+async function limitWorker(platform, api, stub, scratch, name, resetsAt) {
+  const script = resolve(scratch, `${name}-script.json`);
+  await writeFile(
+    script,
+    JSON.stringify({
+      lead: [
+        {
+          when: "hit the limit",
+          steps: [
+            { do: "limit", resets_at: resetsAt.toISOString() },
+            { do: "say", text: "done after the limit" },
+          ],
+        },
+        { when: "limit window resets", steps: [{ do: "say", text: "back after the reset" }] },
+        { when: "", steps: [{ do: "say", text: "other work done" }] },
+      ],
+      subagents: [],
+    }),
+  );
+  return stubWorker(platform, api, name, "linux", stub, script);
+}
+
+// The worker's codex login, acknowledged and signed in through the sign-in terminal.
+async function codexLogin(platform, api, workerId) {
+  await acknowledge(api, workerId, "codex");
+  const { end } = await signInOnWorker(platform, api, workerId, "codex");
+  expect(end).toEqual({ closed: true, exit_code: 0 });
+  await expect.poll(async () => (await login(api, workerId, "codex"))?.state).toBe("signed_in");
+  return login(api, workerId, "codex");
+}
+
+// A codex team in a new project of pool "linux", and a function that files an issue for it.
+async function codexTeam(api) {
+  const create = (path, data) => api(path, { method: "POST", status: 201, data });
+  const project = await create("/v1/projects", {
+    name: "Core",
+    key: "CORE",
+    default_pool: "linux",
+  });
+  const team = await create("/v1/teams", {
+    project_id: project.id,
+    name: "Builders",
+    harness: "codex",
+    lead: { name: "Lead" },
+  });
+  return (title) =>
+    create("/v1/issues", { project_id: project.id, title, assignee_team_id: team.id });
+}
+
+// What a person sees of an issue's runs: each run's state and each attempt's worker, session,
+// the login or key it used and how it ended; the issue's open waits; and its notices and
+// messages.
+async function limitView(api, issueId) {
+  const session = await api("/v1/issues/" + issueId + "/session");
+  const events = (await api("/v1/issues/" + issueId + "/transcript?limit=200")).items;
+  const waits = (await api("/v1/issues/" + issueId + "/waits")).items;
+  return {
+    queued: (await api("/v1/runs?issue=" + issueId)).items.filter((r) => r.state === "queued"),
+    attempts: session.runs.flatMap((r) =>
+      r.attempts.map((attempt) => ({
+        worker: attempt.worker_id,
+        session: attempt.session_id,
+        login: attempt.account_id,
+        key: attempt.organization_key_id,
+        end: attempt.end_reason,
+      })),
+    ),
+    waits: waits.map(({ kind, due_at }) => ({ kind, due_at })),
+    notices: events.filter((e) => e.kind === "notice").map((e) => e.payload),
+    said: events.filter((e) => e.kind === "message").map((e) => e.payload.text),
+  };
+}
+
+acceptance(
+  "US-23.2",
+  "leaves no run of an issue limited on a worker's login to move to another login or the key",
+  async ({ platform, stub, scratch }) => {
+    const api = await platform.setup();
+    const resetsAt = new Date(Date.now() + 60 * 60_000);
+    const workers = [
+      await limitWorker(platform, api, stub, scratch, "limits-a", resetsAt),
+      await limitWorker(platform, api, stub, scratch, "limits-b", resetsAt),
+    ];
+    const logins = [];
+    for (const workerId of workers) logins.push(await codexLogin(platform, api, workerId));
+    await api("/v1/organization/keys", {
+      method: "POST",
+      data: { harness: "codex", api_key: "e2e-not-a-real-key" },
+    });
+    const issue = await codexTeam(api);
+
+    const limited = await issue("hit the limit");
+    const notice = async () =>
+      (await limitView(api, limited.id)).notices.find((n) => n.code === "account_limited");
+    await expect.poll(notice, { timeout: 30_000 }).toBeTruthy();
+    const view = await limitView(api, limited.id);
+    expect(view.attempts).toHaveLength(1);
+    const [first] = view.attempts;
+    expect(first).toMatchObject({ end: "limit", key: null });
+    expect(logins.find((l) => l.id === first.login)?.worker_id).toBe(first.worker);
+    expect((await notice()).account_id).toBe(first.login);
+    expect(Math.abs(Date.parse((await notice()).limited_until) - resetsAt.getTime())).toBeLessThan(
+      1000,
+    );
+    expect(view.queued).toEqual([]);
+    expect(view.waits).toEqual([{ kind: "timer", due_at: expect.any(String) }]);
+    expect(Math.abs(Date.parse(view.waits[0].due_at) - resetsAt.getTime())).toBeLessThan(1000);
+    const [window] = (await login(api, first.worker, "codex")).limits;
+    expect(window).toMatchObject({ window: "turn", source: "limit_error" });
+
+    const other = await issue("other work");
+    await expect
+      .poll(async () => (await limitView(api, other.id)).said, { timeout: 30_000 })
+      .toContain("other work done");
+    const [elsewhere] = (await limitView(api, other.id)).attempts;
+    expect(elsewhere.worker).not.toBe(first.worker);
+    expect(elsewhere).toMatchObject({ key: null });
+    const after = await limitView(api, limited.id);
+    expect(after.attempts).toEqual([first]);
+    expect(after.queued).toEqual([]);
+  },
+);
+
+acceptance(
+  "US-23.1",
+  "waits out a limited login, takes other work meanwhile, and continues the session at the reset",
+  async ({ platform, stub, scratch }) => {
+    test.setTimeout(150_000);
+    const api = await platform.setup();
+    const resetsAt = new Date(Date.now() + 20_000);
+    const workerId = await limitWorker(platform, api, stub, scratch, "limits", resetsAt);
+    const plan = await codexLogin(platform, api, workerId);
+    const issue = await codexTeam(api);
+
+    const waiting = await issue("hit the limit");
+    await expect
+      .poll(async () => (await limitView(api, waiting.id)).notices.map((n) => n.code), {
+        timeout: 30_000,
+      })
+      .toContain("account_limited");
+    expect((await limitView(api, waiting.id)).waits).toEqual([
+      { kind: "timer", due_at: expect.any(String) },
+    ]);
+    const other = await issue("other work");
+    await expect
+      .poll(
+        async () =>
+          (await limitView(api, other.id)).attempts.length > 0 ||
+          (await limitView(api, other.id)).queued.length > 0,
+        { timeout: 30_000 },
+      )
+      .toBe(true);
+    await expect
+      .poll(async () => (await limitView(api, other.id)).said, { timeout: 60_000 })
+      .toContain("other work done");
+    await expect
+      .poll(async () => (await limitView(api, waiting.id)).attempts.length, { timeout: 60_000 })
+      .toBeGreaterThan(1);
+    await expect
+      .poll(async () => (await limitView(api, waiting.id)).said, { timeout: 30_000 })
+      .toContain("back after the reset");
+    const { attempts } = await limitView(api, waiting.id);
+    expect(attempts[0]).toMatchObject({ end: "limit" });
+    for (const attempt of attempts) {
+      expect(attempt).toMatchObject({ login: plan.id, key: null, session: attempts[0].session });
+    }
   },
 );
 
@@ -964,7 +1140,7 @@ acceptance(
 const gremlet = (name, input) => ({ do: "tool", server: "gremlet", name, input });
 
 // A team on the given harness whose lead plays `lead` on a CLI worker started with the stub
-// harness, which stands in for every harness, and an API key account the stub accepts.
+// harness, which stands in for every harness, and the organization's key the stub accepts.
 async function stubTeam(platform, scratch, stub, harness, lead) {
   const api = await platform.setup();
   const create = (path, data) => api(path, { method: "POST", status: 201, data });
@@ -976,11 +1152,9 @@ async function stubTeam(platform, scratch, stub, harness, lead) {
     key: "CORE",
     default_pool: "linux",
   });
-  await create("/v1/accounts", {
-    harness,
-    kind: "api_key",
-    label: "Stub key",
-    api_key: "e2e-not-a-real-key",
+  await api("/v1/organization/keys", {
+    method: "POST",
+    data: { harness, api_key: "e2e-not-a-real-key" },
   });
   const team = await create("/v1/teams", {
     project_id: project.id,

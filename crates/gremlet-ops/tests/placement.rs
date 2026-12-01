@@ -1,7 +1,8 @@
 //! Placement through the scheduler (US-05, US-06, US-07; architecture sections 7.4, 7.5 and
 //! 7.7, WRK-7, WRK-20, AGT-17): a queued run goes only to a worker that qualifies, waits with one
-//! named cause while none does, and starts by itself once one does. A run is never placed
-//! through an account of anyone but its responsible member.
+//! named cause while none does, and starts by itself once one does. A run pays with the
+//! worker's login for the team's harness, else the organization's key (D67); a personal worker,
+//! and so its login, serves only its owner's runs.
 
 #![allow(clippy::unwrap_used)]
 
@@ -18,7 +19,7 @@ use gremlet_ops::testing::{RecordingChannel, TestOrganization, TestPlatform};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-const FAKE_KEY: &str = "sk-test-placement-not-a-real-key";
+const FAKE_KEY: &str = "[redacted]";
 const REPO: &str = "https://example.test/acme/core.git";
 
 struct World {
@@ -188,7 +189,7 @@ impl World {
                 accounts
                     .iter()
                     .map(|a| AccountReport {
-                        account_id: a["id"].as_str().unwrap().parse().unwrap(),
+                        harness: a["harness"].as_str().unwrap().parse().unwrap(),
                         state: PresenceState::SignedIn,
                     })
                     .collect(),
@@ -198,27 +199,22 @@ impl World {
             .unwrap();
     }
 
-    async fn subscription(&self, by: &Principal, label: &str) -> Value {
-        let account = self
-            .call(
-                by,
-                "account.create",
-                json!({ "harness": "codex", "kind": "subscription", "label": label }),
-            )
-            .await;
+    /// The worker's Codex login, its notice acknowledged by `by`; signed in once reported.
+    async fn login(&self, by: &Principal, worker: &Worker) -> Value {
         self.call(
             by,
-            "account.acknowledge",
-            json!({ "account_id": account["id"], "notice_version": account["notice"]["version"] }),
+            "worker_login.acknowledge",
+            json!({ "worker_id": worker.id, "harness": "codex", "notice_version": 1 }),
         )
         .await
     }
 
-    async fn api_key(&self, by: &Principal) -> Value {
+    /// The organization's Codex key.
+    async fn api_key(&self) -> Value {
         self.call(
-            by,
-            "account.create",
-            json!({ "harness": "codex", "kind": "api_key", "label": "Key", "api_key": FAKE_KEY }),
+            &self.admin(),
+            "organization_key.set",
+            json!({ "harness": "codex", "api_key": FAKE_KEY }),
         )
         .await
     }
@@ -275,13 +271,13 @@ async fn a_run_waits_with_one_cause_until_a_worker_qualifies_and_then_starts_by_
         return;
     };
     let team = w.team(json!({})).await;
-    let account = w.subscription(&w.admin(), "Work Codex").await;
     let issue = w.issue(&w.admin(), &team).await;
     assert_eq!(w.blocked(&issue).await.as_deref(), Some("no_worker"));
 
     let mac = w.worker("mac", Some("mac")).await;
     w.offer(&mac, &["0.9.0"], Some(4)).await;
-    w.signed_in(&mac, &[&account]).await;
+    let mac_login = w.login(&w.admin(), &mac).await;
+    w.signed_in(&mac, &[&mac_login]).await;
     assert_eq!(
         w.blocked(&issue).await.as_deref(),
         Some("no_worker"),
@@ -292,7 +288,13 @@ async fn a_run_waits_with_one_cause_until_a_worker_qualifies_and_then_starts_by_
     assert_eq!(w.blocked(&issue).await.as_deref(), Some("harness_missing"));
     w.offer(&linux, &["0.9.0"], Some(4)).await;
     assert_eq!(w.blocked(&issue).await.as_deref(), Some("account_missing"));
-    w.signed_in(&linux, &[&account]).await;
+    let linux_login = w.login(&w.admin(), &linux).await;
+    assert_eq!(
+        w.blocked(&issue).await.as_deref(),
+        Some("account_missing"),
+        "a login counts only once the worker reports it signed in"
+    );
+    w.signed_in(&linux, &[&linux_login]).await;
     w.offer(&linux, &["0.9.0"], Some(0)).await;
     assert_eq!(w.blocked(&issue).await.as_deref(), Some("capacity"));
     w.offer(&linux, &["0.9.0"], Some(4)).await;
@@ -313,8 +315,7 @@ async fn the_team_target_its_version_pin_and_availability_decide() {
     let Some(w) = world(Some("linux"), false).await else {
         return;
     };
-    let account = w.api_key(&w.admin()).await;
-    assert_eq!(account["kind"], "api_key");
+    w.api_key().await;
     let gpu = w.worker("gpu", Some("gpu")).await;
     let linux = w.worker("linux", Some("linux")).await;
     w.offer(&gpu, &["1.20.0"], Some(2)).await;
@@ -353,41 +354,112 @@ async fn the_team_target_its_version_pin_and_availability_decide() {
     w.test.drop().await;
 }
 
+/// US-07.3 (D67): a member's login on their own worker serves only their own runs. Another
+/// member's run never goes there, even when it is the only worker with a login; it waits, and
+/// goes to a shared worker once the organization's key can pay for it.
 #[tokio::test]
-async fn us_07_3_a_run_never_uses_another_members_account_even_when_it_is_the_only_way() {
+async fn us_07_3_a_personal_workers_login_serves_only_its_owners_runs() {
     let Some(w) = world(None, false).await else {
         return;
     };
     let team = w.team(json!({})).await;
     let b = w.member("b@acme.example").await;
-    let first = w.worker("first", None).await;
-    let second = w.worker("second", None).await;
-    for worker in [&first, &second] {
+    let laptop = w.worker("a-laptop", None).await;
+    w.sql(
+        &format!(
+            "UPDATE worker SET owner_member_id = '{}' WHERE id = $1",
+            member_uuid(&w.admin())
+        ),
+        laptop.id.uuid(),
+    )
+    .await;
+    let shared = w.worker("shared", None).await;
+    for worker in [&laptop, &shared] {
         w.offer(worker, &["0.9.0"], Some(4)).await;
     }
-    let a_account = w.subscription(&w.admin(), "A's Codex").await;
-    let a_key = w.api_key(&w.admin()).await;
-    w.signed_in(&first, &[&a_account]).await;
+    let a_login = w.login(&w.admin(), &laptop).await;
+    w.signed_in(&laptop, &[&a_login]).await;
 
     let b_issue = w.issue(&b, &team).await;
     assert_eq!(
         w.blocked(&b_issue).await.as_deref(),
         Some("account_missing"),
-        "A's subscription and A's API key are the only accounts, and B's run may use neither"
+        "A's login on A's laptop is the only one, and B's run may not use it"
     );
     assert_eq!(w.placed_on(&b_issue), None);
-    assert!(a_key["id"].is_string());
 
-    let b_account = w.subscription(&b, "B's Codex").await;
-    w.signed_in(&second, &[&b_account]).await;
+    let a_team = w.team(json!({ "name": "A's team" })).await;
+    let a_issue = w.issue(&w.admin(), &a_team).await;
+    w.pass().await;
+    assert_eq!(
+        w.placed_on(&a_issue),
+        Some(laptop.id),
+        "A's own run uses A's login"
+    );
+
+    w.api_key().await;
     w.pass().await;
     assert_eq!(
         w.placed_on(&b_issue),
-        Some(second.id),
-        "B's run goes where B is signed in, never where only A is"
+        Some(shared.id),
+        "B's run goes to the shared worker, paid by the organization's key"
     );
     let assignment = w.channel.assignments().last().unwrap().clone();
     assert_eq!(assignment.responsible_member_id.uuid(), member_uuid(&b));
+    w.test.drop().await;
+}
+
+/// D70: a login the worker reports but nobody has acknowledged is listed as present on the
+/// machine and never pays for a run; acknowledging it starts using it under the same id.
+#[tokio::test]
+async fn us_07_5_a_worker_without_a_login_in_use_runs_on_the_organizations_key_else_waits() {
+    let Some(w) = world(None, false).await else {
+        return;
+    };
+    let team = w.team(json!({})).await;
+    let shared = w.worker("shared", None).await;
+    w.offer(&shared, &["0.9.0"], Some(4)).await;
+    w.signed_in(&shared, &[&json!({ "harness": "codex" })])
+        .await;
+    let listed = w
+        .call(
+            &w.admin(),
+            "worker_login.list",
+            json!({ "worker_id": shared.id }),
+        )
+        .await;
+    let present = listed["items"][0].clone();
+    assert_eq!(listed["items"].as_array().unwrap().len(), 1, "{listed}");
+    assert_eq!(present["harness"], "codex");
+    assert_eq!(present["state"], "signed_in");
+    assert_eq!(present["acknowledged"], false);
+    assert_eq!(present["blocked"], "needs_acknowledgement");
+    assert_eq!(present["provider"], "openai");
+    assert!(present["notice"]["version"].is_number(), "{present}");
+
+    let issue = w.issue(&w.admin(), &team).await;
+    assert_eq!(
+        w.blocked(&issue).await.as_deref(),
+        Some("account_missing"),
+        "a login present on the machine is not used until its notice is acknowledged"
+    );
+    assert_eq!(w.placed_on(&issue), None);
+
+    w.api_key().await;
+    w.pass().await;
+    assert_eq!(
+        w.placed_on(&issue),
+        Some(shared.id),
+        "the organization's key pays for the run, since the present login is not in use"
+    );
+
+    let login = w.login(&w.admin(), &shared).await;
+    assert_eq!(
+        login["id"], present["id"],
+        "acknowledging keeps the login's id"
+    );
+    assert_eq!(login["acknowledged"], true);
+    assert_eq!(login["state"], "signed_in");
     w.test.drop().await;
 }
 
@@ -408,8 +480,7 @@ async fn a_personal_worker_takes_only_its_owners_runs() {
     )
     .await;
     w.offer(&laptop, &["0.9.0"], Some(4)).await;
-    w.api_key(&w.admin()).await;
-    w.api_key(&b).await;
+    w.api_key().await;
 
     let b_issue = w.issue(&b, &team).await;
     assert_eq!(w.blocked(&b_issue).await.as_deref(), Some("no_worker"));
@@ -428,7 +499,7 @@ async fn a_worker_that_holds_the_repository_is_preferred_and_a_cold_one_waits_it
         return;
     };
     let team = w.team(json!({})).await;
-    w.api_key(&w.admin()).await;
+    w.api_key().await;
     let warm = w.worker("warm", None).await;
     let cold = w.worker("cold", None).await;
     w.offer(&warm, &["0.9.0"], Some(0)).await;
@@ -479,7 +550,7 @@ async fn the_existing_checkout_mode_runs_only_on_the_responsible_members_own_wor
     )
     .await;
     let team = w.team(json!({})).await;
-    w.api_key(&w.admin()).await;
+    w.api_key().await;
     let server = w.worker("server", None).await;
     w.offer(&server, &["0.9.0"], Some(4)).await;
     let issue = w.issue(&w.admin(), &team).await;
@@ -536,7 +607,7 @@ async fn a_shared_checkout_run_prefers_a_worker_whose_lease_is_free() {
     let second_team = w
         .team(json!({ "name": "Second", "repo_access": "write" }))
         .await;
-    w.api_key(&w.admin()).await;
+    w.api_key().await;
     let plain = w.worker("plain", None).await;
     w.offer(&plain, &["0.9.0"], Some(4)).await;
     let first_issue = w.issue(&w.admin(), &first_team).await;

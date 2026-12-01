@@ -759,13 +759,16 @@ impl WorkerStore for Db {
             Some(row) if row.revoked_at.is_some() => Presence::Revoked,
             Some(row) if row.connection_id != Some(connection_id) => Presence::Replaced,
             Some(_) => {
-                let ids: Vec<Uuid> = accounts.iter().map(|a| a.account_id.uuid()).collect();
+                let harnesses: Vec<String> = accounts
+                    .iter()
+                    .map(|a| a.harness.as_str().to_owned())
+                    .collect();
                 let states: Vec<String> = accounts
                     .iter()
                     .map(|a| a.state.as_str().to_owned())
                     .collect();
                 tenant
-                    .replace_account_presence(worker.worker_id.uuid(), &ids, &states, at(now))
+                    .replace_account_presence(worker.worker_id.uuid(), &harnesses, &states, at(now))
                     .await
                     .map_err(backend)?;
                 Presence::Current

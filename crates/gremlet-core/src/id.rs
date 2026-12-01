@@ -197,13 +197,19 @@ id_type!(
     "An agent's identifier."
 );
 id_type!(
-    /// One way a member pays for one harness: a subscription login or an API key (section 10.4).
+    /// A worker's login for one harness (D67, section 10.4).
     AccountId,
     "acct",
-    "A harness account's identifier."
+    "A worker login's identifier."
 );
 id_type!(
-    /// A terminal on a worker restricted to one account's sign-in command (section 10.4).
+    /// The organization's API key for one harness (D67, section 10.4).
+    OrganizationKeyId,
+    "okey",
+    "An organization key's identifier."
+);
+id_type!(
+    /// A terminal on a worker restricted to one login's sign-in command (section 10.4).
     TerminalId,
     "term",
     "A sign-in terminal's identifier."

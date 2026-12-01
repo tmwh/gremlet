@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE secret SET last_used_at = now()\n            WHERE org_id = $1 AND (\n                scope = 'organization'\n                OR (scope = 'project' AND project_id = $2)\n                OR (scope = 'member' AND member_id = $3)\n                OR (scope = 'issue' AND issue_id = $4)\n            )\n            AND NOT EXISTS (SELECT 1 FROM harness_account a WHERE a.secret_id = secret.id)\n            RETURNING id, scope, project_id, member_id, issue_id, name, ciphertext, nonce,\n                key_version\n            ",
+  "query": "\n            UPDATE secret SET last_used_at = now()\n            WHERE org_id = $1 AND (\n                scope = 'organization'\n                OR (scope = 'project' AND project_id = $2)\n                OR (scope = 'member' AND member_id = $3)\n                OR (scope = 'issue' AND issue_id = $4)\n            )\n            AND NOT EXISTS (SELECT 1 FROM organization_harness_key k WHERE k.secret_id = secret.id)\n            RETURNING id, scope, project_id, member_id, issue_id, name, ciphertext, nonce,\n                key_version\n            ",
   "describe": {
     "columns": [
       {
@@ -123,5 +123,5 @@
       false
     ]
   },
-  "hash": "f0a4360e3d577d2788277bcf8af17bac9dd9b177620091aec7c7f01bcfe94e1c"
+  "hash": "71d765a0bed07531e8130dbd98951f286eb493bd3d18ba69b25a5ac97a750186"
 }

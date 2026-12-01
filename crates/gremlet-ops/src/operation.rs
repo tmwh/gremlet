@@ -126,8 +126,8 @@ pub enum Capability {
     Teams,
     /// Set, list, and delete secrets. Never read their values.
     Secrets,
-    /// Add, sign in, and remove one's own harness accounts, and set the organization's
-    /// rule for unofficial clients. Never read a credential.
+    /// Manage workers' harness logins and the organization's harness keys, and set the
+    /// organization's rule for unofficial clients. Never read a credential.
     Accounts,
 }
 

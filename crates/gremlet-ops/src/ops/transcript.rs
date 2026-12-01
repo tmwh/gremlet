@@ -2,7 +2,10 @@
 //! agent in order, and the tree of team sessions, agents, and runs it came from. Both read
 //! only an issue the caller may see.
 
-use gremlet_core::id::{AgentId, IssueId, RunId, SessionAgentId, TeamId, TeamSessionId, WorkerId};
+use gremlet_core::id::{
+    AccountId, AgentId, IssueId, OrganizationKeyId, RunId, SessionAgentId, TeamId, TeamSessionId,
+    WorkerId,
+};
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{
@@ -207,6 +210,11 @@ pub struct RunAttempt {
     pub attempt: i32,
     /// The worker it was assigned to.
     pub worker_id: WorkerId,
+    /// The worker's login it used (D67). An attempt that ended at the login's limit has
+    /// end_reason limit.
+    pub account_id: Option<AccountId>,
+    /// The organization's key it used, when its worker had no login for the harness (D67).
+    pub organization_key_id: Option<OrganizationKeyId>,
     /// The team session it continued.
     pub session_id: TeamSessionId,
     /// "online", or "offline" while its worker is not connected.
@@ -378,6 +386,10 @@ fn run_of(run: RunRow, attempts: &[AttemptRow]) -> SessionRun {
             .map(|attempt| RunAttempt {
                 attempt: attempt.attempt,
                 worker_id: WorkerId::from_uuid(attempt.worker_id),
+                account_id: attempt.account_id.map(AccountId::from_uuid),
+                organization_key_id: attempt
+                    .organization_key_id
+                    .map(OrganizationKeyId::from_uuid),
                 session_id: TeamSessionId::from_uuid(attempt.session_id),
                 worker_link: attempt.worker_link.clone(),
                 worker_offline_since: attempt.worker_offline_since.map(Into::into),

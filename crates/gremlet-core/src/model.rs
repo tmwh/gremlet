@@ -348,9 +348,10 @@ vocabulary!(
         NoWorker => "no_worker",
         /// The run is pinned to a worker that is away.
         WorkerOffline => "worker_offline",
-        /// No account is signed in for the team's harness.
+        /// No worker the run may use has a login for the team's harness, and the organization
+        /// has no key for it.
         AccountMissing => "account_missing",
-        /// Every usable account is at its limit.
+        /// The logins that would pay for the run are at their limit.
         AccountLimited => "account_limited",
         /// Every suitable worker is busy.
         Capacity => "capacity",
@@ -456,10 +457,10 @@ vocabulary!(
 vocabulary!(
     /// How a harness account pays (section 10.4).
     AccountKind, "account kind" {
-        /// A login the member creates with the harness's own sign-in, in an account home on
-        /// each worker where they sign in.
+        /// A worker's login, made with the harness's own sign-in in an account home on that
+        /// worker.
         Subscription => "subscription",
-        /// A provider API key, kept encrypted as the member's secret and usable on any worker.
+        /// The organization's API key for the harness, kept encrypted and usable on any worker.
         ApiKey => "api_key",
     }
 );
@@ -471,7 +472,7 @@ vocabulary!(
         SignedIn => "signed_in",
         /// The home exists and is not signed in.
         SignedOut => "signed_out",
-        /// The home was signed in and no longer is: the member must sign in again.
+        /// The home was signed in and no longer is: someone must sign in again.
         Expired => "expired",
         /// The worker could not read the home's status.
         Unknown => "unknown",

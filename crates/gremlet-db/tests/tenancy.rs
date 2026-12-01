@@ -9,11 +9,11 @@ use std::time::SystemTime;
 use gremlet_core::blob::BlobHash;
 use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::{
-    Db, NewAccount, NewAcknowledgement, NewAgent, NewAttachment, NewAuditEvent, NewChangeEvent,
-    NewCheckpoint, NewCommand, NewComment, NewEnrollmentToken, NewEvent, NewHold, NewIssue,
-    NewManifest, NewOrganizationKey, NewProject, NewProjectRepository, NewRuleVersion, NewSecret,
-    NewSignInTerminal, NewTeam, NewTrigger, NewWait, PairingConfirmation, RuleOwner, SecretScope,
-    WorkerPlacement,
+    Db, NewAccountLimit, NewAcknowledgement, NewAgent, NewAttachment, NewAuditEvent,
+    NewChangeEvent, NewCheckpoint, NewCommand, NewComment, NewEnrollmentToken, NewEvent,
+    NewHarnessKey, NewHold, NewIssue, NewLogin, NewManifest, NewOrganizationKey, NewProject,
+    NewProjectRepository, NewRuleVersion, NewSecret, NewSignInTerminal, NewTeam, NewTrigger,
+    NewWait, PairingConfirmation, RuleOwner, SecretScope, WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{Duration, OffsetDateTime};
@@ -478,36 +478,43 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("secret");
-    let account_secret = Uuid::now_v7();
+    let worker_id: Uuid = sqlx::query_scalar("SELECT id FROM worker LIMIT 1")
+        .fetch_one(tenant.connection())
+        .await
+        .expect("a worker");
+    let key_secret = Uuid::now_v7();
     tenant
         .insert_secret(&NewSecret {
-            id: account_secret,
-            scope: SecretScope::Member(org.member_id),
-            name: "GREMLET_ACCOUNT_SEED",
+            id: key_secret,
+            scope: SecretScope::Organization,
+            name: "GREMLET_HARNESS_KEY_SEED",
             ciphertext: &[4; 32],
             nonce: &[5; 24],
             key_version: 1,
             created_by_member_id: Some(org.member_id),
         })
         .await
-        .expect("account secret");
-    let new_account = |label, kind, secret_id| NewAccount {
-        id: Uuid::now_v7(),
-        member_id: org.member_id,
-        harness: "claude_code",
-        provider: "anthropic",
-        kind,
-        label,
-        secret_id,
-    };
+        .expect("harness key secret");
     tenant
-        .insert_account(&new_account("Seed key", "api_key", Some(account_secret)))
+        .insert_harness_key(&NewHarnessKey {
+            id: Uuid::now_v7(),
+            harness: "claude_code",
+            provider: "anthropic",
+            secret_id: key_secret,
+            created_by_member_id: org.member_id,
+        })
         .await
-        .expect("api key account");
+        .expect("organization harness key");
     let account = tenant
-        .insert_account(&new_account("Seed", "subscription", None))
+        .insert_login(&NewLogin {
+            id: Uuid::now_v7(),
+            worker_id,
+            harness: "claude_code",
+            provider: "anthropic",
+            created_by_member_id: org.member_id,
+        })
         .await
-        .expect("account");
+        .expect("login");
     tenant
         .insert_acknowledgement(&NewAcknowledgement {
             account_id: account.id,
@@ -520,19 +527,26 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("acknowledgement");
-    let worker_id: Uuid = sqlx::query_scalar("SELECT id FROM worker LIMIT 1")
-        .fetch_one(tenant.connection())
-        .await
-        .expect("a worker");
     tenant
         .replace_account_presence(
             worker_id,
-            &[account.id],
+            &["claude_code".to_owned()],
             &["signed_in".to_owned()],
             OffsetDateTime::now_utc(),
         )
         .await
-        .expect("account presence");
+        .expect("login state");
+    tenant
+        .record_account_limit(&NewAccountLimit {
+            account_id: account.id,
+            window: "turn",
+            used_fraction: None,
+            resets_at: None,
+            limited_until: Some(OffsetDateTime::now_utc() + Duration::minutes(1)),
+            source: "limit_error",
+        })
+        .await
+        .expect("account limit");
     tenant
         .insert_sign_in_terminal(&NewSignInTerminal {
             id: Uuid::now_v7(),

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE run_attempt SET account_id = $3, organization_key_id = $4\n            WHERE run_id = $1 AND attempt = $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8effdafaeb70ea9607ea24c20ca68b382dbf3182cd88fc37c752b2a8c6171839"
+}

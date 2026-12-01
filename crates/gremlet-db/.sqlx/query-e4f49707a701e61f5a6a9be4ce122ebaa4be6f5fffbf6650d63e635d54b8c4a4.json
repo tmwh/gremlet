@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, scope, project_id, member_id, issue_id, name, key_version,\n                created_by_member_id, created_at, updated_at, last_used_at\n            FROM secret\n            WHERE org_id = $1 AND scope = $2\n              AND project_id IS NOT DISTINCT FROM $3\n              AND member_id IS NOT DISTINCT FROM $4\n              AND issue_id IS NOT DISTINCT FROM $5\n              AND NOT EXISTS (SELECT 1 FROM harness_account a WHERE a.secret_id = secret.id)\n            ORDER BY name\n            ",
+  "query": "\n            UPDATE secret SET last_used_at = now()\n            FROM organization_harness_key k\n            WHERE secret.org_id = $1 AND k.id = $2 AND k.secret_id = secret.id\n            RETURNING secret.id, secret.scope, secret.project_id, secret.member_id,\n                secret.issue_id, secret.name, secret.ciphertext, secret.nonce, secret.key_version\n            ",
   "describe": {
     "columns": [
       {
@@ -71,6 +71,28 @@
       },
       {
         "ordinal": 6,
+        "name": "ciphertext",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "secret",
+            "name": "ciphertext"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "nonce",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "secret",
+            "name": "nonce"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "key_version",
         "type_info": "Int4",
         "origin": {
@@ -79,57 +101,10 @@
             "name": "key_version"
           }
         }
-      },
-      {
-        "ordinal": 7,
-        "name": "created_by_member_id",
-        "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "secret",
-            "name": "created_by_member_id"
-          }
-        }
-      },
-      {
-        "ordinal": 8,
-        "name": "created_at",
-        "type_info": "Timestamptz",
-        "origin": {
-          "Table": {
-            "table": "secret",
-            "name": "created_at"
-          }
-        }
-      },
-      {
-        "ordinal": 9,
-        "name": "updated_at",
-        "type_info": "Timestamptz",
-        "origin": {
-          "Table": {
-            "table": "secret",
-            "name": "updated_at"
-          }
-        }
-      },
-      {
-        "ordinal": 10,
-        "name": "last_used_at",
-        "type_info": "Timestamptz",
-        "origin": {
-          "Table": {
-            "table": "secret",
-            "name": "last_used_at"
-          }
-        }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Text",
-        "Uuid",
         "Uuid",
         "Uuid"
       ]
@@ -142,11 +117,9 @@
       true,
       false,
       false,
-      true,
       false,
-      false,
-      true
+      false
     ]
   },
-  "hash": "df07dbf801fbeb7ebcfcfc30c207ffcb5df2cdb72459224aa55f63974c937075"
+  "hash": "e4f49707a701e61f5a6a9be4ce122ebaa4be6f5fffbf6650d63e635d54b8c4a4"
 }

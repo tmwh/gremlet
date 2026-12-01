@@ -91,7 +91,7 @@ function mount() {
     <I18nProvider i18n={i18n}>
       <QueryClientProvider client={cache}>
         <ApiSessionContext.Provider value={session}>
-          <SignInTerminal accountId="acct_test" workerId="wrk_test" />
+          <SignInTerminal workerId="wrk_test" harness="claude_code" />
         </ApiSessionContext.Provider>
       </QueryClientProvider>
     </I18nProvider>,

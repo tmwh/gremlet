@@ -165,20 +165,28 @@ async fn no_operation_reads_or_changes_another_organization() {
         .expect("bravo writes a rule");
     // The secret in secret.delete's example, for alpha to delete.
     test.secret_fixtures(&alpha).await;
-    // The worker and accounts in the account operations' examples.
+    // The worker, logins, and key in the login and key operations' examples.
     test.account_fixtures(&alpha).await;
     // The worker in worker.remove's example, for alpha to remove.
     test.worker_remove_fixture(&alpha).await;
-    let bravo_account = platform
+    let bravo_key = platform
         .call(
             bravo.principal.clone(),
             Via::Api,
-            "account.create",
-            json!({ "harness": "codex", "kind": "api_key", "label": "Bravo Codex Key",
-                "api_key": "bravo-api-key-marker" }),
+            "organization_key.set",
+            json!({ "harness": "codex", "api_key": "bravo-api-key-marker" }),
         )
         .await
-        .expect("bravo adds an account");
+        .expect("bravo sets a key");
+    let bravo_login = platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "worker_login.acknowledge",
+            json!({ "worker_id": bravo_worker["id"], "harness": "codex", "notice_version": 1 }),
+        )
+        .await
+        .expect("bravo acknowledges a login");
     // The pool that worker_pool.set's example names, so alpha's call meets bravo's row.
     let bravo_pool = platform
         .call(
@@ -207,9 +215,9 @@ async fn no_operation_reads_or_changes_another_organization() {
     markers.extend(bravo_secrets);
     markers.extend([
         "BRAVO_VAULT_KEY".to_owned(),
-        bravo_account["id"].as_str().expect("id").to_owned(),
+        bravo_key["id"].as_str().expect("id").to_owned(),
+        bravo_login["id"].as_str().expect("id").to_owned(),
         bravo_pool["id"].as_str().expect("id").to_owned(),
-        "Bravo Codex Key".to_owned(),
         "bravo-api-key-marker".to_owned(),
         "bravo-secret-value-marker".to_owned(),
         bravo_worker["id"].as_str().expect("id").to_owned(),
@@ -309,7 +317,7 @@ async fn no_operation_reads_or_changes_another_organization() {
     assert_eq!(
         alpha_workers["items"].as_array().map(Vec::len),
         Some(3),
-        "alpha sees its own three workers (paired, the account fixtures' and the removed one) and \
+        "alpha sees its own three workers (paired, the login fixtures' and the removed one) and \
          not bravo's"
     );
 

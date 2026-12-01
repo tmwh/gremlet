@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT account_id, member_id, harness, provider, notice_kind, notice_version,\n                text_hash, acknowledged_at\n            FROM account_acknowledgement\n            WHERE account_id = ANY($1)\n            ORDER BY account_id, notice_version DESC\n            ",
+  "query": "\n            SELECT account_id, member_id, harness, provider, notice_kind, notice_version,\n                text_hash, acknowledged_at\n            FROM account_acknowledgement\n            WHERE account_id = ANY($1)\n            ORDER BY account_id, notice_version DESC, acknowledged_at DESC\n            ",
   "describe": {
     "columns": [
       {
@@ -108,5 +108,5 @@
       false
     ]
   },
-  "hash": "78d081a8eab5c5361202d2fbd03481c4672e453c0a0c9619111a28d2006ec18b"
+  "hash": "a6f25d4172d3252e6bb6e7a9bb5e2d38c001b14d216593202b04fa7be7188b91"
 }

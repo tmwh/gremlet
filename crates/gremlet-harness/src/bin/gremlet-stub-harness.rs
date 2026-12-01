@@ -170,6 +170,8 @@ fn mcp_shim(args: &[String]) -> Result<()> {
 enum Flow {
     Continue,
     Interrupted(Option<String>),
+    /// The account reached its limit; when it resets, if known.
+    Limited(Option<String>),
 }
 
 /// What arrived on standard input while a step ran.
@@ -325,6 +327,20 @@ fn read_frames(path: &Path) -> Result<Vec<Frame>> {
 
 fn new_item() -> String {
     uuid::Uuid::now_v7().simple().to_string()
+}
+
+/// A limit step: once per account home, and never on an API key.
+fn limit(resets_at: Option<String>) -> Result<Flow> {
+    if std::env::var(API_KEY_ENV).is_ok_and(|key| !key.is_empty()) {
+        return Ok(Flow::Continue);
+    }
+    let marker = config_root()?.join("limit-reached");
+    if marker.exists() {
+        return Ok(Flow::Continue);
+    }
+    fs::create_dir_all(config_root()?)?;
+    fs::write(&marker, resets_at.as_deref().unwrap_or_default())?;
+    Ok(Flow::Limited(resets_at))
 }
 
 fn find(entries: &[Entry], text: &str) -> Vec<Step> {
@@ -526,6 +542,7 @@ impl Stub {
         let mut lead = self.lead();
         let mut next = Some((text, source.to_string()));
         let mut status = "completed";
+        let mut resets_at = None;
         self.accepted.clear();
         while let Some((text, source)) = next.take() {
             self.emit(
@@ -543,10 +560,15 @@ impl Stub {
                 Flow::Continue => {}
                 Flow::Interrupted(Some(more)) => next = Some((more, "interrupt".into())),
                 Flow::Interrupted(None) => status = "interrupted",
+                Flow::Limited(at) => {
+                    status = "limit";
+                    resets_at = at;
+                }
             }
         }
         print_frame(&Frame::TurnEnd {
             status: status.into(),
+            resets_at,
         })
     }
 
@@ -566,14 +588,15 @@ impl Stub {
                     input,
                     ask,
                 } => self.tool(agent, name, server.as_deref(), input, *ask)?,
+                Step::Limit { resets_at } => limit(resets_at.clone())?,
                 Step::Subagent {
                     handle,
                     task,
                     stream,
                 } => self.subagent(agent, handle, task, *stream)?,
             };
-            if let Flow::Interrupted(more) = flow {
-                return Ok(Flow::Interrupted(more));
+            if !matches!(flow, Flow::Continue) {
+                return Ok(flow);
             }
         }
         Ok(Flow::Continue)

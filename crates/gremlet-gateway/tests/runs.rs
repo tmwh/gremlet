@@ -228,9 +228,8 @@ async fn company(test: &TestPlatform, slug: &str, prefix: &str, prompt: &str) ->
     call(
         platform,
         &org,
-        "account.create",
-        json!({ "harness": "codex", "kind": "api_key", "label": "Runs",
-            "api_key": "sk-test-not-a-real-key" }),
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": "sk-test-not-a-real-key" }),
     )
     .await;
     let issue = call(
@@ -1505,9 +1504,8 @@ async fn us_19_3_writing_teams_take_turns_on_the_shared_checkout_through_the_gat
     call(
         &platform,
         &org,
-        "account.create",
-        json!({ "harness": "codex", "kind": "api_key", "label": "Runs",
-            "api_key": "sk-test-not-a-real-key" }),
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": "sk-test-not-a-real-key" }),
     )
     .await;
 

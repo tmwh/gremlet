@@ -19,7 +19,6 @@ import { WORKER_ENROLLMENT_LABEL } from "./worker-labels";
 import { WorkerPage } from "./worker-page";
 import { WorkersPage } from "./workers-page";
 
-vi.mock("./worker-accounts", () => ({ WorkerAccounts: () => null }));
 vi.mock("./add-worker-dialog", () => ({ AddWorkerDialog: () => null }));
 
 const timestamp = "2026-12-01T05:00:00Z";

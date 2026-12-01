@@ -1,12 +1,12 @@
 //! Every operation definition.
 
-mod account;
 mod agent;
 mod attachment;
 mod enrollment;
 mod issue;
 mod orchestration;
 mod organization;
+mod organization_key;
 mod project;
 mod rule;
 mod secret;
@@ -15,13 +15,9 @@ mod team;
 mod toolset;
 mod transcript;
 mod worker;
+mod worker_login;
 pub(crate) mod workspace;
 
-pub(crate) use account::presence_changes;
-pub use account::{
-    Account, AccountAcknowledge, AccountCreate, AccountDelete, AccountList, AccountPresence,
-    AccountSignIn, SIGN_IN_TERMINAL_PATH, SignInTerminal,
-};
 pub use agent::{Agent, AgentAdd, AgentArchive, AgentGet, AgentList, AgentUpdate};
 pub use attachment::{AttachmentAdd, AttachmentList, AttachmentRead};
 pub use enrollment::{EnrollmentTokenCreate, EnrollmentTokenList, EnrollmentTokenRevoke};
@@ -36,6 +32,9 @@ pub use orchestration::{
     RunStopped, TeamQueue, TeamQueueGet, TeamWaitsList, Wait, WaitList,
 };
 pub use organization::{MemberList, Organization, OrganizationGet, OrganizationSettingsUpdate};
+pub use organization_key::{
+    OrganizationKey, OrganizationKeyDelete, OrganizationKeyList, OrganizationKeySet,
+};
 pub use project::{
     Project, ProjectArchive, ProjectCreate, ProjectGet, ProjectList, ProjectRepository,
     ProjectRepositoryAdd, ProjectRepositoryList, ProjectRepositoryRemove, ProjectUpdate,
@@ -49,6 +48,12 @@ pub use transcript::{IssueSessionGet, TranscriptEvent, TranscriptList, Transcrip
 pub use worker::{
     Worker, WorkerList, WorkerOwner, WorkerPairingConfirm, WorkerPool, WorkerPoolList,
     WorkerPoolSet, WorkerRemove,
+};
+pub(crate) use worker_login::login_changes;
+pub use worker_login::{
+    AccountLimit, SIGN_IN_TERMINAL_PATH, SignInTerminal, SignedOutLogin, WorkerLogin,
+    WorkerLoginAcknowledge, WorkerLoginList, WorkerLoginNotice, WorkerLoginSignIn,
+    WorkerLoginSignOut,
 };
 pub(crate) use workspace::placement_policies;
 pub(crate) use workspace::policy_for_run;

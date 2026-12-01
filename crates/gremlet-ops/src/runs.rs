@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use gremlet_core::id::{
-    AccountId, AgentId, CheckpointId, CommentId, IssueId, MemberId, OrganizationId, ProjectId,
-    RunId, TeamId, TeamSessionId,
+    AccountId, AgentId, CheckpointId, CommentId, IssueId, MemberId, OrganizationId,
+    OrganizationKeyId, ProjectId, RunId, TeamId, TeamSessionId,
 };
 use gremlet_core::model::{
     AccountKind, AttemptPhase, CommentDelivery, Harness, RunBlockedReason, TriggerKind, WaitKind,
@@ -26,7 +26,7 @@ use time::OffsetDateTime;
 use tokio::sync::{broadcast, watch};
 use uuid::Uuid;
 
-use crate::accounts;
+use crate::accounts::{self, Credential};
 use crate::context;
 use crate::keys::Keyring;
 use crate::operation::Change;
@@ -39,7 +39,7 @@ use crate::orchestration::{
 };
 use crate::platform::{Platform, internal};
 use crate::scheduler;
-use crate::secrets::{SecretValue, open_account_key, resolve_for_attempt};
+use crate::secrets::{SecretValue, open_harness_key, resolve_for_attempt};
 use crate::toolset::{CatalogueEntry, ToolDefinition, lead_tools, team_groups};
 
 /// The adapter contract an assignment asks for (section 4.3, rule 4).
@@ -805,16 +805,31 @@ impl RunService {
             .map_err(internal)?
             .ok_or_else(|| Error::not_found("no team has this id"))?;
         let harness: Harness = team.harness.parse().map_err(internal)?;
-        let Some(account) = accounts::candidates(
-            &mut tenant,
-            MemberId::from_uuid(run.responsible_member_id),
-            harness,
-        )
-        .await?
-        .into_iter()
-        .filter(|account| account.usable_on(assignment.worker_id))
-        .min_by_key(|account| account.kind != AccountKind::Subscription) else {
-            return Ok(Err(RunBlockedReason::AccountMissing));
+        let credentials =
+            accounts::credentials(&mut tenant, harness, &[assignment.worker_id]).await?;
+        let credential = match scheduler::credential(
+            &credentials,
+            assignment.worker_id,
+            OffsetDateTime::now_utc(),
+        ) {
+            Ok(credential) => credential,
+            Err(reason) => return Ok(Err(reason)),
+        };
+        let (choice_id, kind, provider, account_id, key_id) = match &credential {
+            Credential::Login(login) => (
+                login.account_id.to_string(),
+                AccountKind::Subscription,
+                login.provider.clone(),
+                Some(login.account_id.uuid()),
+                None,
+            ),
+            Credential::OrganizationKey(key) => (
+                key.key_id.to_string(),
+                AccountKind::ApiKey,
+                key.provider.clone(),
+                None,
+                Some(key.key_id.uuid()),
+            ),
         };
         let agents = tenant
             .list_agents(&[team.id], false)
@@ -877,7 +892,7 @@ impl RunService {
             .await
             .map_err(internal)?;
         tenant
-            .set_attempt_account(run.id, number, account.account_id.uuid())
+            .set_attempt_credential(run.id, number, account_id, key_id)
             .await
             .map_err(internal)?;
         let compiled =
@@ -942,6 +957,8 @@ impl RunService {
             payload: json!({
                 "attempt": number,
                 "worker_id": assignment.worker_id.to_string(),
+                "account_id": account_id.map(|id| AccountId::from_uuid(id).to_string()),
+                "organization_key_id": key_id.map(|id| OrganizationKeyId::from_uuid(id).to_string()),
                 "harness": team.harness,
                 "inputs": input.iter().map(|item| &item.source).collect::<Vec<_>>(),
             }),
@@ -980,10 +997,10 @@ impl RunService {
                 manifest_version: u64::try_from(manifest_version).unwrap_or_default(),
             },
             accounts: vec![AccountChoice {
-                account_id: account.account_id.to_string(),
+                account_id: choice_id,
                 harness: wire_harness(&team.harness).to_owned(),
-                kind: account.kind.as_str().to_owned(),
-                provider: account.provider.clone(),
+                kind: kind.as_str().to_owned(),
+                provider,
             }],
             input,
             toolset: tools.iter().map(|tool| tool.name.clone()).collect(),
@@ -1474,7 +1491,18 @@ impl RunService {
                     .withdraw_unsent_deliveries(run.id, attempt.attempt)
                     .await
                     .map_err(internal)?;
-                let wait_until = end.resets_at.filter(|_| end.reason == "limit");
+                let wait_until = match attempt.account_id {
+                    Some(account) if end.reason == "limit" => Some(
+                        self.login_limited(
+                            &mut tenant,
+                            &run,
+                            AccountId::from_uuid(account),
+                            end.resets_at,
+                        )
+                        .await?,
+                    ),
+                    _ => end.resets_at.filter(|_| end.reason == "limit"),
+                };
                 Some((
                     RunReport::Ended {
                         failure: end_failure(&end, wait_until.is_some()),
@@ -1876,6 +1904,55 @@ impl RunService {
         Ok((attempt.worker_id == worker.worker_id.uuid()).then_some((run, attempt)))
     }
 
+    /// An attempt ended at its worker login's limit (sections 10.4 and 13.3): marks the login
+    /// limited and posts a note on the issue. The run ends and its issue waits until the limit
+    /// lifts, then starts a new run that continues the session; the team takes other work
+    /// meanwhile (D67, D31). Returns when the limit lifts.
+    async fn login_limited(
+        &self,
+        tenant: &mut Tenant,
+        run: &RunRow,
+        account: AccountId,
+        resets_at: Option<OffsetDateTime>,
+    ) -> Result<OffsetDateTime> {
+        let now = OffsetDateTime::now_utc();
+        let limit = accounts::record_limit_error(tenant, account, resets_at, now).await?;
+        let lifts_at = limit.limited_until.unwrap_or(now);
+        let until = lifts_at
+            .format(&time::format_description::well_known::Rfc3339)
+            .map_err(internal)?;
+        let login = tenant
+            .login(account.uuid())
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| Error::not_found("no login has this id"))?;
+        let text = format!(
+            "This worker's {} login for {} reached its limit, which lifts at {until}. The \
+             issue waits and starts again by itself then; the team takes other work meanwhile.",
+            login.provider, login.harness,
+        );
+        let event = NewEvent {
+            attempt: None,
+            session_agent_id: None,
+            kind: "notice".to_owned(),
+            item_id: String::new(),
+            payload: json!({
+                "level": "warning",
+                "code": "account_limited",
+                "text": text,
+                "account_id": account.to_string(),
+                "limited_until": until,
+            }),
+            occurred_at: now,
+            backfilled: false,
+        };
+        tenant
+            .append_events(run.issue_id, run.id, &[event])
+            .await
+            .map_err(internal)?;
+        Ok(lifts_at)
+    }
+
     /// Whether an attempt was replaced. A replaced attempt still sending gets a fenced cancel,
     /// once (section 5.6).
     async fn fenced(
@@ -2090,7 +2167,7 @@ async fn assignment_environment(
         .collect())
 }
 
-/// The key of the assignment's API-key account, if it uses one.
+/// The organization's key the assignment uses, if it uses one.
 async fn assignment_key(
     keys: &Keyring,
     tenant: &mut Tenant,
@@ -2103,8 +2180,8 @@ async fn assignment_key(
     else {
         return Ok(None);
     };
-    let id: AccountId = account.account_id.parse().map_err(internal)?;
-    open_account_key(keys, tenant, id.uuid()).await
+    let id: OrganizationKeyId = account.account_id.parse().map_err(internal)?;
+    open_harness_key(keys, tenant, id.uuid()).await
 }
 
 async fn queue(

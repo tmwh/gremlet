@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT a.run_id, a.attempt, a.worker_id, a.session_id, a.workspace_id, a.phase,\n                a.acked_seq, a.harness_session_id, a.end_reason, a.end_report, a.reject_reason,\n                a.worker_link, a.worker_offline_since, a.created_at, a.ended_at\n            FROM run_attempt a JOIN run r ON r.id = a.run_id\n            WHERE r.issue_id = $1 ORDER BY a.run_id, a.attempt\n            ",
+  "query": "\n            INSERT INTO run_attempt (org_id, run_id, attempt, worker_id, session_id, workspace_id)\n            VALUES ($1, $2, $3, $4, $5, $6)\n            RETURNING run_id, attempt, worker_id, session_id, workspace_id, phase, acked_seq,\n                harness_session_id, end_reason, end_report, reject_reason, worker_link,\n                worker_offline_since, created_at, ended_at, account_id, organization_key_id\n            ",
   "describe": {
     "columns": [
       {
@@ -167,11 +167,38 @@
             "name": "ended_at"
           }
         }
+      },
+      {
+        "ordinal": 15,
+        "name": "account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "run_attempt",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "organization_key_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "run_attempt",
+            "name": "organization_key_id"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Uuid",
+        "Uuid",
+        "Text"
       ]
     },
     "nullable": [
@@ -189,8 +216,10 @@
       false,
       true,
       false,
+      true,
+      true,
       true
     ]
   },
-  "hash": "1a4438ffd3a2ce3d722bc45f22b4532c68ea2747bf1c0cce4f4fd834d91481b7"
+  "hash": "d8981788e76e7c1c980e57468f34a69abf305110805efec556b6bd225ce133ca"
 }

@@ -3,31 +3,41 @@ use uuid::Uuid;
 
 use crate::{Error, Tenant};
 
-/// A harness account. A subscription's login is not on the platform at all; an API key
-/// account references the member secret that holds the key.
+/// A worker's login for one harness (D67). The login itself stays in the harness's own store
+/// in one account home on that worker; the platform keeps what the worker last reported about
+/// it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AccountRow {
+pub struct LoginRow {
     pub id: Uuid,
-    pub member_id: Uuid,
+    pub worker_id: Uuid,
     pub harness: String,
     pub provider: String,
-    pub kind: String,
-    pub label: String,
-    pub secret_id: Option<Uuid>,
+    pub state: String,
+    pub verified_at: Option<OffsetDateTime>,
+    pub created_by_member_id: Option<Uuid>,
     pub created_at: OffsetDateTime,
 }
 
-pub struct NewAccount<'a> {
+pub struct NewLogin<'a> {
     pub id: Uuid,
-    pub member_id: Uuid,
+    pub worker_id: Uuid,
     pub harness: &'a str,
     pub provider: &'a str,
-    pub kind: &'a str,
-    pub label: &'a str,
-    pub secret_id: Option<Uuid>,
+    pub created_by_member_id: Uuid,
 }
 
-/// The owner's acceptance of one version of a provider notice.
+/// What a worker reports about its user's login to a harness that Gremlet does not use yet:
+/// no one has acknowledged its notice (D70).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LoginStateRow {
+    pub id: Uuid,
+    pub worker_id: Uuid,
+    pub harness: String,
+    pub state: String,
+    pub verified_at: OffsetDateTime,
+}
+
+/// One member's acceptance of one version of a login's provider notice.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AcknowledgementRow {
     pub account_id: Uuid,
@@ -50,13 +60,44 @@ pub struct NewAcknowledgement<'a> {
     pub text_hash: &'a [u8],
 }
 
-/// What one worker last reported about one account home.
+/// The organization's API key for one harness, sealed in an organization secret.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PresenceRow {
+pub struct HarnessKeyRow {
+    pub id: Uuid,
+    pub harness: String,
+    pub provider: String,
+    pub secret_id: Uuid,
+    pub created_by_member_id: Option<Uuid>,
+    pub created_at: OffsetDateTime,
+}
+
+pub struct NewHarnessKey<'a> {
+    pub id: Uuid,
+    pub harness: &'a str,
+    pub provider: &'a str,
+    pub secret_id: Uuid,
+    pub created_by_member_id: Uuid,
+}
+
+/// The last observation of one limit window of one login (section 13.3).
+#[derive(Clone, Debug, PartialEq)]
+pub struct AccountLimitRow {
     pub account_id: Uuid,
-    pub worker_id: Uuid,
-    pub state: String,
-    pub verified_at: OffsetDateTime,
+    pub window: String,
+    pub used_fraction: Option<f32>,
+    pub resets_at: Option<OffsetDateTime>,
+    pub limited_until: Option<OffsetDateTime>,
+    pub observed_at: OffsetDateTime,
+    pub source: String,
+}
+
+pub struct NewAccountLimit<'a> {
+    pub account_id: Uuid,
+    pub window: &'a str,
+    pub used_fraction: Option<f32>,
+    pub resets_at: Option<OffsetDateTime>,
+    pub limited_until: Option<OffsetDateTime>,
+    pub source: &'a str,
 }
 
 pub struct NewSignInTerminal<'a> {
@@ -79,7 +120,7 @@ pub struct OpenedSignInTerminal {
     pub provider: String,
 }
 
-/// What signing in on a worker depends on.
+/// What managing a worker's logins depends on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SignInWorkerRow {
     pub owner_member_id: Option<Uuid>,
@@ -106,51 +147,83 @@ impl Tenant {
         .await
     }
 
-    pub async fn insert_account(&mut self, account: &NewAccount<'_>) -> Result<AccountRow, Error> {
-        let org = self.org_id;
+    /// The logins of one worker, or of every worker, by worker and harness.
+    pub async fn worker_logins(&mut self, worker_id: Option<Uuid>) -> Result<Vec<LoginRow>, Error> {
         sqlx::query_as!(
-            AccountRow,
+            LoginRow,
             r#"
-            INSERT INTO harness_account (id, org_id, member_id, harness, provider, kind, label, secret_id)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-            RETURNING id, member_id, harness, provider, kind, label, secret_id, created_at
+            SELECT a.id, a.worker_id, a.harness, a.provider,
+                COALESCE(s.state, 'signed_out') AS "state!", s.verified_at AS "verified_at?",
+                a.created_by_member_id, a.created_at
+            FROM harness_account a
+            LEFT JOIN worker_login_state s ON s.worker_id = a.worker_id AND s.harness = a.harness
+            WHERE $1::uuid IS NULL OR a.worker_id = $1
+            ORDER BY a.worker_id, a.harness
             "#,
-            account.id,
-            org,
-            account.member_id,
-            account.harness,
-            account.provider,
-            account.kind,
-            account.label,
-            account.secret_id,
-        )
-        .fetch_one(self.conn())
-        .await
-    }
-
-    /// One member's accounts, oldest first.
-    pub async fn member_accounts(&mut self, member_id: Uuid) -> Result<Vec<AccountRow>, Error> {
-        sqlx::query_as!(
-            AccountRow,
-            r#"
-            SELECT id, member_id, harness, provider, kind, label, secret_id, created_at
-            FROM harness_account
-            WHERE member_id = $1
-            ORDER BY created_at, id
-            "#,
-            member_id,
+            worker_id,
         )
         .fetch_all(self.conn())
         .await
     }
 
-    pub async fn account(&mut self, id: Uuid) -> Result<Option<AccountRow>, Error> {
+    /// What workers report about harness logins Gremlet does not use yet, by worker and
+    /// harness: of one worker, or of every worker.
+    pub async fn unused_login_states(
+        &mut self,
+        worker_id: Option<Uuid>,
+    ) -> Result<Vec<LoginStateRow>, Error> {
         sqlx::query_as!(
-            AccountRow,
+            LoginStateRow,
             r#"
-            SELECT id, member_id, harness, provider, kind, label, secret_id, created_at
-            FROM harness_account
-            WHERE id = $1
+            SELECT s.id, s.worker_id, s.harness, s.state, s.verified_at
+            FROM worker_login_state s
+            WHERE ($1::uuid IS NULL OR s.worker_id = $1)
+                AND NOT EXISTS (
+                    SELECT 1 FROM harness_account a
+                    WHERE a.worker_id = s.worker_id AND a.harness = s.harness
+                )
+            ORDER BY s.worker_id, s.harness
+            "#,
+            worker_id,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    /// The logins for one harness on these workers.
+    pub async fn harness_logins(
+        &mut self,
+        harness: &str,
+        worker_ids: &[Uuid],
+    ) -> Result<Vec<LoginRow>, Error> {
+        sqlx::query_as!(
+            LoginRow,
+            r#"
+            SELECT a.id, a.worker_id, a.harness, a.provider,
+                COALESCE(s.state, 'signed_out') AS "state!", s.verified_at AS "verified_at?",
+                a.created_by_member_id, a.created_at
+            FROM harness_account a
+            LEFT JOIN worker_login_state s ON s.worker_id = a.worker_id AND s.harness = a.harness
+            WHERE a.harness = $1 AND a.worker_id = ANY($2)
+            ORDER BY a.worker_id
+            "#,
+            harness,
+            worker_ids,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    pub async fn login(&mut self, id: Uuid) -> Result<Option<LoginRow>, Error> {
+        sqlx::query_as!(
+            LoginRow,
+            r#"
+            SELECT a.id, a.worker_id, a.harness, a.provider,
+                COALESCE(s.state, 'signed_out') AS "state!", s.verified_at AS "verified_at?",
+                a.created_by_member_id, a.created_at
+            FROM harness_account a
+            LEFT JOIN worker_login_state s ON s.worker_id = a.worker_id AND s.harness = a.harness
+            WHERE a.id = $1
             "#,
             id,
         )
@@ -158,29 +231,61 @@ impl Tenant {
         .await
     }
 
-    /// Deletes an account with its presence, acknowledgements, and sign-in terminals, and
-    /// then the secret that held its key, if any.
-    pub async fn delete_account(&mut self, id: Uuid) -> Result<Option<AccountRow>, Error> {
-        let row = sqlx::query_as!(
-            AccountRow,
+    /// Adds a worker's login for a harness, or returns the one it already has. A login the
+    /// worker already reported keeps the id it was reported under.
+    pub async fn insert_login(&mut self, login: &NewLogin<'_>) -> Result<LoginRow, Error> {
+        let org = self.org_id;
+        sqlx::query!(
             r#"
-            DELETE FROM harness_account
-            WHERE id = $1
-            RETURNING id, member_id, harness, provider, kind, label, secret_id, created_at
+            INSERT INTO harness_account (id, org_id, worker_id, harness, provider, created_by_member_id)
+            VALUES (
+                COALESCE(
+                    (SELECT id FROM worker_login_state WHERE worker_id = $3 AND harness = $4),
+                    $1
+                ),
+                $2, $3, $4, $5, $6
+            )
+            ON CONFLICT (worker_id, harness) DO NOTHING
             "#,
-            id,
+            login.id,
+            org,
+            login.worker_id,
+            login.harness,
+            login.provider,
+            login.created_by_member_id,
         )
-        .fetch_optional(self.conn())
+        .execute(self.conn())
         .await?;
-        if let Some(secret_id) = row.as_ref().and_then(|row| row.secret_id) {
-            sqlx::query!("DELETE FROM secret WHERE id = $1", secret_id)
+        sqlx::query_as!(
+            LoginRow,
+            r#"
+            SELECT a.id, a.worker_id, a.harness, a.provider,
+                COALESCE(s.state, 'signed_out') AS "state!", s.verified_at AS "verified_at?",
+                a.created_by_member_id, a.created_at
+            FROM harness_account a
+            LEFT JOIN worker_login_state s ON s.worker_id = a.worker_id AND s.harness = a.harness
+            WHERE a.worker_id = $1 AND a.harness = $2
+            "#,
+            login.worker_id,
+            login.harness,
+        )
+        .fetch_one(self.conn())
+        .await
+    }
+
+    /// Removes a login with its acknowledgements, limits, and sign-in terminals. What the
+    /// worker reports about the harness stays: the login itself stays on the machine.
+    pub async fn delete_login(&mut self, id: Uuid) -> Result<Option<LoginRow>, Error> {
+        let row = self.login(id).await?;
+        if row.is_some() {
+            sqlx::query!("DELETE FROM harness_account WHERE id = $1", id)
                 .execute(self.conn())
                 .await?;
         }
         Ok(row)
     }
 
-    /// Every acknowledgement of these accounts, newest notice version first.
+    /// Every acknowledgement of these logins, newest notice version first.
     pub async fn account_acknowledgements(
         &mut self,
         account_ids: &[Uuid],
@@ -192,7 +297,7 @@ impl Tenant {
                 text_hash, acknowledged_at
             FROM account_acknowledgement
             WHERE account_id = ANY($1)
-            ORDER BY account_id, notice_version DESC
+            ORDER BY account_id, notice_version DESC, acknowledged_at DESC
             "#,
             account_ids,
         )
@@ -200,8 +305,8 @@ impl Tenant {
         .await
     }
 
-    /// Records an acknowledgement. Returns the stored row: the earlier one when this
-    /// version was already acknowledged.
+    /// Records an acknowledgement. Returns the stored row: the earlier one when this member
+    /// already acknowledged this version.
     pub async fn insert_acknowledgement(
         &mut self,
         ack: &NewAcknowledgement<'_>,
@@ -212,7 +317,7 @@ impl Tenant {
             INSERT INTO account_acknowledgement
                 (org_id, account_id, member_id, harness, provider, notice_kind, notice_version, text_hash)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-            ON CONFLICT (account_id, notice_version) DO NOTHING
+            ON CONFLICT (account_id, member_id, notice_version) DO NOTHING
             "#,
             org,
             ack.account_id,
@@ -231,88 +336,216 @@ impl Tenant {
             SELECT account_id, member_id, harness, provider, notice_kind, notice_version,
                 text_hash, acknowledged_at
             FROM account_acknowledgement
-            WHERE account_id = $1 AND notice_version = $2
+            WHERE account_id = $1 AND member_id = $2 AND notice_version = $3
             "#,
             ack.account_id,
+            ack.member_id,
             ack.notice_version,
         )
         .fetch_one(self.conn())
         .await
     }
 
-    /// What the workers last reported about these accounts, by account and worker.
-    pub async fn account_presence(
-        &mut self,
-        account_ids: &[Uuid],
-    ) -> Result<Vec<PresenceRow>, Error> {
-        sqlx::query_as!(
-            PresenceRow,
-            r#"
-            SELECT account_id, worker_id, state, verified_at
-            FROM account_presence
-            WHERE account_id = ANY($1)
-            ORDER BY account_id, worker_id
-            "#,
-            account_ids,
-        )
-        .fetch_all(self.conn())
-        .await
-    }
-
-    /// The accounts a worker last reported a home of.
-    pub async fn accounts_present_on_worker(
-        &mut self,
-        worker_id: Uuid,
-    ) -> Result<Vec<Uuid>, Error> {
-        sqlx::query_scalar!(
-            "SELECT account_id FROM account_presence WHERE worker_id = $1 ORDER BY account_id",
-            worker_id,
-        )
-        .fetch_all(self.conn())
-        .await
-    }
-
-    /// Replaces what a worker reports about account homes. Homes of accounts that do not
-    /// exist in this organization are ignored; a home that was signed in and now reports
-    /// signed out becomes expired; accounts the worker no longer reports lose their row.
+    /// Records what a worker reports about its operating-system user's login to each harness
+    /// (D70): the best state reported for a harness wins; a harness it reported before and no
+    /// longer reports is signed out; and a login that was signed in and now reports signed out
+    /// becomes expired. A harness reported for the first time takes the id of the worker's
+    /// login for it, or a new one.
     pub async fn replace_account_presence(
         &mut self,
         worker_id: Uuid,
-        account_ids: &[Uuid],
+        harnesses: &[String],
         states: &[String],
         at: OffsetDateTime,
     ) -> Result<(), Error> {
         let org = self.org_id;
-        sqlx::query!(
-            "DELETE FROM account_presence WHERE worker_id = $1 AND NOT (account_id = ANY($2))",
-            worker_id,
-            account_ids,
-        )
-        .execute(self.conn())
-        .await?;
+        let ids: Vec<Uuid> = harnesses.iter().map(|_| Uuid::now_v7()).collect();
         sqlx::query!(
             r#"
-            INSERT INTO account_presence (org_id, account_id, worker_id, state, verified_at)
-            SELECT $1, a.id, $2, r.state, $5
-            FROM unnest($3::uuid[], $4::text[]) AS r (account_id, state)
-            JOIN harness_account a ON a.id = r.account_id
-            ON CONFLICT (account_id, worker_id) DO UPDATE SET
+            WITH reported AS (
+                SELECT r.harness,
+                    (array_agg(r.state ORDER BY CASE r.state
+                        WHEN 'signed_in' THEN 0 WHEN 'unknown' THEN 1 ELSE 2 END))[1] AS state,
+                    (array_agg(r.id))[1] AS id
+                FROM unnest($3::text[], $4::text[], $6::uuid[]) AS r (harness, state, id)
+                WHERE r.harness IN ('claude_code', 'codex', 'oh_my_pi')
+                GROUP BY r.harness
+            ), known AS (
+                SELECT harness FROM reported
+                UNION
+                SELECT harness FROM worker_login_state WHERE worker_id = $2
+            )
+            INSERT INTO worker_login_state (id, org_id, worker_id, harness, state, verified_at)
+            SELECT
+                COALESCE(
+                    (SELECT a.id FROM harness_account a
+                     WHERE a.worker_id = $2 AND a.harness = k.harness),
+                    (SELECT s.id FROM worker_login_state s
+                     WHERE s.worker_id = $2 AND s.harness = k.harness),
+                    r.id
+                ),
+                $1, $2, k.harness, COALESCE(r.state, 'signed_out'), $5
+            FROM known k LEFT JOIN reported r USING (harness)
+            ON CONFLICT (worker_id, harness) DO UPDATE SET
                 state = CASE
                     WHEN EXCLUDED.state = 'signed_out'
-                        AND account_presence.state IN ('signed_in', 'expired') THEN 'expired'
+                        AND worker_login_state.state IN ('signed_in', 'expired')
+                        THEN 'expired'
                     ELSE EXCLUDED.state
                 END,
                 verified_at = EXCLUDED.verified_at
             "#,
             org,
             worker_id,
-            account_ids,
+            harnesses,
             states,
             at,
+            &ids,
         )
         .execute(self.conn())
         .await?;
         Ok(())
+    }
+
+    /// The organization's keys, by harness.
+    pub async fn harness_keys(&mut self) -> Result<Vec<HarnessKeyRow>, Error> {
+        sqlx::query_as!(
+            HarnessKeyRow,
+            r#"
+            SELECT id, harness, provider, secret_id, created_by_member_id, created_at
+            FROM organization_harness_key
+            ORDER BY harness
+            "#,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    pub async fn harness_key(&mut self, harness: &str) -> Result<Option<HarnessKeyRow>, Error> {
+        sqlx::query_as!(
+            HarnessKeyRow,
+            r#"
+            SELECT id, harness, provider, secret_id, created_by_member_id, created_at
+            FROM organization_harness_key
+            WHERE harness = $1
+            "#,
+            harness,
+        )
+        .fetch_optional(self.conn())
+        .await
+    }
+
+    pub async fn harness_key_by_id(&mut self, id: Uuid) -> Result<Option<HarnessKeyRow>, Error> {
+        sqlx::query_as!(
+            HarnessKeyRow,
+            r#"
+            SELECT id, harness, provider, secret_id, created_by_member_id, created_at
+            FROM organization_harness_key
+            WHERE id = $1
+            "#,
+            id,
+        )
+        .fetch_optional(self.conn())
+        .await
+    }
+
+    pub async fn insert_harness_key(
+        &mut self,
+        key: &NewHarnessKey<'_>,
+    ) -> Result<HarnessKeyRow, Error> {
+        let org = self.org_id;
+        sqlx::query_as!(
+            HarnessKeyRow,
+            r#"
+            INSERT INTO organization_harness_key
+                (id, org_id, harness, provider, secret_id, created_by_member_id)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            RETURNING id, harness, provider, secret_id, created_by_member_id, created_at
+            "#,
+            key.id,
+            org,
+            key.harness,
+            key.provider,
+            key.secret_id,
+            key.created_by_member_id,
+        )
+        .fetch_one(self.conn())
+        .await
+    }
+
+    /// Deletes the organization's key for a harness and the secret that held it.
+    pub async fn delete_harness_key(
+        &mut self,
+        harness: &str,
+    ) -> Result<Option<HarnessKeyRow>, Error> {
+        let row = sqlx::query_as!(
+            HarnessKeyRow,
+            r#"
+            DELETE FROM organization_harness_key
+            WHERE harness = $1
+            RETURNING id, harness, provider, secret_id, created_by_member_id, created_at
+            "#,
+            harness,
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        if let Some(row) = &row {
+            sqlx::query!("DELETE FROM secret WHERE id = $1", row.secret_id)
+                .execute(self.conn())
+                .await?;
+        }
+        Ok(row)
+    }
+
+    /// The limit windows observed on these logins.
+    pub async fn account_limits(
+        &mut self,
+        account_ids: &[Uuid],
+    ) -> Result<Vec<AccountLimitRow>, Error> {
+        sqlx::query_as!(
+            AccountLimitRow,
+            r#"
+            SELECT account_id, "window", used_fraction, resets_at, limited_until, observed_at, source
+            FROM account_limit
+            WHERE account_id = ANY($1)
+            ORDER BY account_id, "window"
+            "#,
+            account_ids,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    /// Records the latest observation of one window, replacing the one before.
+    pub async fn record_account_limit(
+        &mut self,
+        limit: &NewAccountLimit<'_>,
+    ) -> Result<AccountLimitRow, Error> {
+        let org = self.org_id;
+        sqlx::query_as!(
+            AccountLimitRow,
+            r#"
+            INSERT INTO account_limit
+                (org_id, account_id, "window", used_fraction, resets_at, limited_until, source)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            ON CONFLICT (account_id, "window") DO UPDATE SET
+                used_fraction = EXCLUDED.used_fraction,
+                resets_at = EXCLUDED.resets_at,
+                limited_until = EXCLUDED.limited_until,
+                observed_at = now(),
+                source = EXCLUDED.source
+            RETURNING account_id, "window", used_fraction, resets_at, limited_until, observed_at, source
+            "#,
+            org,
+            limit.account_id,
+            limit.window,
+            limit.used_fraction,
+            limit.resets_at,
+            limit.limited_until,
+            limit.source,
+        )
+        .fetch_one(self.conn())
+        .await
     }
 
     pub async fn insert_sign_in_terminal(

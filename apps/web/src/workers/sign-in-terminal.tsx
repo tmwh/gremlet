@@ -12,14 +12,12 @@ type Harness = components["schemas"]["Harness"];
 type State = { kind: "opening" | "connected" | "error" } | { kind: "exited"; code: number };
 
 export function SignInTerminal({
-  accountId,
   workerId,
   harness,
   provider,
 }: {
-  accountId: string;
   workerId: string;
-  harness?: Harness;
+  harness: Harness;
   provider?: string;
 }) {
   const { t } = useLingui();
@@ -89,9 +87,9 @@ export function SignInTerminal({
         };
 
         const client = createApiClient({ baseUrl: session.origin, credential: session.credential });
-        const { data, response } = await client.POST("/v1/accounts/sign-in", {
+        const { data, response } = await client.POST("/v1/workers/logins/sign-in", {
           params: { header: { "Gremlet-Organization": session.organizationId } },
-          body: { account_id: accountId, worker_id: workerId },
+          body: { worker_id: workerId, harness },
           cache: "no-store",
           signal,
         });
@@ -160,7 +158,7 @@ export function SignInTerminal({
       disposeTerminal?.();
       element.replaceChildren();
     };
-  }, [accountId, workerId, attempt, session, cache]);
+  }, [harness, workerId, attempt, session, cache]);
 
   const failed = state.kind === "error" || (state.kind === "exited" && state.code !== 0);
   return (

@@ -222,9 +222,8 @@ async fn us_12_2_the_lead_delegates_through_the_toolset_and_wakes_when_the_sub_i
     call(
         &platform,
         &org,
-        "account.create",
-        json!({ "harness": "codex", "kind": "api_key", "label": "Runs",
-            "api_key": "sk-test-not-a-real-key" }),
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": "sk-test-not-a-real-key" }),
     )
     .await;
     let management = call(

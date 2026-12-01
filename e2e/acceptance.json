@@ -28,10 +28,33 @@
   { "id": "US-06.4", "tag": "stub", "waitsFor": ["G1"] },
   { "id": "US-07.1", "tag": "manual", "waitsFor": [] },
   { "id": "US-07.2", "tag": "manual", "waitsFor": [] },
-  { "id": "US-07.3", "tag": "stub", "waitsFor": ["G1"] },
+  {
+    "id": "US-07.3",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::placement us_07_3_a_personal_workers_login_serves_only_its_owners_runs"
+    ]
+  },
   { "id": "US-07.4", "tag": "stub", "waitsFor": [] },
-  { "id": "US-07.5", "tag": "stub", "waitsFor": ["WP-16"] },
-  { "id": "US-07.6", "tag": "stub", "waitsFor": ["WP-16"] },
+  {
+    "id": "US-07.5",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::placement us_07_5_a_worker_without_a_login_in_use_runs_on_the_organizations_key_else_waits"
+    ]
+  },
+  {
+    "id": "US-07.6",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::accounts us_07_6_a_team_can_neither_manage_a_workers_logins_nor_set_the_organizations_keys",
+      "gremlet-ops::accounts only_its_owner_manages_a_personal_workers_logins_and_owners_or_admins_a_shared_ones",
+      "gremlet-ops::accounts owners_and_admins_set_the_organizations_key_per_harness_and_nobody_reads_it"
+    ]
+  },
   { "id": "US-08.1", "tag": "stub", "waitsFor": ["WP-26", "WP-28", "WP-37"] },
   {
     "id": "US-08.2",
@@ -170,8 +193,8 @@
       "gremlet-gateway::sessions us_22_4_a_lost_worker_loses_at_most_the_work_after_its_last_checkpoint"
     ]
   },
-  { "id": "US-23.1", "tag": "stub", "waitsFor": ["WP-16"] },
-  { "id": "US-23.2", "tag": "stub", "waitsFor": ["WP-16"] },
+  { "id": "US-23.1", "tag": "stub", "waitsFor": [] },
+  { "id": "US-23.2", "tag": "stub", "waitsFor": [] },
   { "id": "US-23.3", "tag": "stub", "waitsFor": ["WP-17", "WP-41"] },
   { "id": "US-24.1", "tag": "stub", "waitsFor": ["WP-17", "WP-29"] },
   { "id": "US-24.2", "tag": "stub", "waitsFor": ["WP-17", "WP-41"] },

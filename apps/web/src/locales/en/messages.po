@@ -17,12 +17,6 @@ msgstr "{0, plural, one {# unread comment} other {# unread comments}}"
 msgid "{0, plural, one {# unread mention} other {# unread mentions}}"
 msgstr "{0, plural, one {# unread mention} other {# unread mentions}}"
 
-#. placeholder {0}: account.label
-#. placeholder {1}: notice.version
-#: src/workers/worker-accounts.tsx:564
-msgid "{0} · Notice version {1}"
-msgstr "{0} · Notice version {1}"
-
 #. placeholder {0}: i18n.number(diskBudget.value / 1_000_000_000, { maximumFractionDigits: 9 })
 #: src/company/workspace/policy-values.tsx:84
 msgid "{0} GB"
@@ -224,30 +218,14 @@ msgstr "accepted, step stopped and read at once"
 msgid "Account"
 msgstr "Account"
 
-#: src/workers/worker-accounts.tsx:439
-msgid "Account label"
-msgstr "Account label"
-
 #: src/company/orchestration/controls.tsx:68
 #: src/company/teams/team-queue.tsx:35
 msgid "Account limit reached"
 msgstr "Account limit reached"
 
-#: src/workers/worker-accounts.tsx:466
-msgid "Account type"
-msgstr "Account type"
-
-#: src/workers/worker-accounts.tsx:346
-msgid "Account unavailable"
-msgstr "Account unavailable"
-
 #: src/phone/more-page.tsx:65
 msgid "Accounts"
 msgstr "Accounts"
-
-#: src/workers/worker-accounts.tsx:603
-msgid "Acknowledge notice"
-msgstr "Acknowledge notice"
 
 #: src/issues/command-palette.tsx:140
 #: src/issues/command-palette.tsx:203
@@ -272,10 +250,6 @@ msgstr "Activity"
 msgid "Activity and costs will appear here after your teams run their first issues."
 msgstr "Activity and costs will appear here after your teams run their first issues."
 
-#: src/workers/worker-accounts.tsx:433
-msgid "Add a personal subscription or API key for one harness."
-msgstr "Add a personal subscription or API key for one harness."
-
 #: src/company/projects/add-project-dialog.tsx:78
 #: src/company/projects/add-project-dialog.tsx:87
 msgid "Add a project"
@@ -284,11 +258,6 @@ msgstr "Add a project"
 #: src/issues/new-issue-dialog.tsx:239
 msgid "Add a project before creating an issue."
 msgstr "Add a project before creating an issue."
-
-#: src/workers/worker-accounts.tsx:136
-#: src/workers/worker-accounts.tsx:430
-msgid "Add account"
-msgstr "Add account"
 
 #: src/secrets/secret-settings.tsx:192
 #: src/secrets/secret-settings.tsx:276
@@ -382,15 +351,6 @@ msgstr "All teams paused"
 msgid "Allow no tools"
 msgstr "Allow no tools"
 
-#: src/workers/worker-accounts.tsx:663
-#: src/workers/worker-accounts.tsx:670
-msgid "Allow unofficial client logins"
-msgstr "Allow unofficial client logins"
-
-#: src/workers/worker-accounts.tsx:659
-msgid "Allowed"
-msgstr "Allowed"
-
 #: src/company/teams/team-roster.tsx:391
 msgid "An agent can only have the team’s access or less."
 msgstr "An agent can only have the team’s access or less."
@@ -440,12 +400,6 @@ msgstr "Any worker"
 #: src/company/projects/project-page.tsx:52
 msgid "Any worker pool"
 msgstr "Any worker pool"
-
-#: src/workers/worker-accounts.tsx:201
-#: src/workers/worker-accounts.tsx:475
-#: src/workers/worker-accounts.tsx:504
-msgid "API key"
-msgstr "API key"
 
 #: src/theme-menu.tsx:49
 msgid "Appearance"
@@ -514,10 +468,6 @@ msgstr "assignment"
 msgid "Assignment"
 msgstr "Assignment"
 
-#: src/workers/worker-accounts.tsx:195
-msgid "At own risk"
-msgstr "At own risk"
-
 #: src/company/workspace/policy-editor.tsx:55
 msgid "At the limit, the least recently used waiting workspace is parked. Running workspaces are never parked."
 msgstr "At the limit, the least recently used waiting workspace is parked. Running workspaces are never parked."
@@ -559,10 +509,6 @@ msgstr "Backlog"
 msgid "Blocked"
 msgstr "Blocked"
 
-#: src/workers/worker-accounts.tsx:171
-msgid "Blocked by organization policy"
-msgstr "Blocked by organization policy"
-
 #: src/company/teams/teams-page.tsx:47
 msgid "Browse projects"
 msgstr "Browse projects"
@@ -597,7 +543,6 @@ msgstr "By priority, then by how long the oldest trigger has waited"
 #: src/company/workspace/policy-editor.tsx:571
 #: src/design-reference.tsx:240
 #: src/secrets/secret-settings.tsx:330
-#: src/workers/worker-accounts.tsx:696
 msgid "Cancel"
 msgstr "Cancel"
 
@@ -745,14 +690,6 @@ msgstr "Close"
 msgid "Close details"
 msgstr "Close details"
 
-#: src/workers/worker-accounts.tsx:287
-msgid "Close this dialog and check the account’s current status."
-msgstr "Close this dialog and check the account’s current status."
-
-#: src/workers/worker-accounts.tsx:349
-msgid "Close this dialog and check your current accounts."
-msgstr "Close this dialog and check your current accounts."
-
 #: src/issues/list-status.ts:28
 msgid "Closed"
 msgstr "Closed"
@@ -828,7 +765,7 @@ msgstr "Connect to a Gremlet instance to view issues."
 msgid "Connect to an organization to view its projects."
 msgstr "Connect to an organization to view its projects."
 
-#: src/workers/worker-page.tsx:179
+#: src/workers/worker-page.tsx:177
 #: src/workers/workers-page.tsx:162
 msgid "Connect to an organization to view its workers."
 msgstr "Connect to an organization to view its workers."
@@ -845,7 +782,7 @@ msgstr "Connect to your instance"
 msgid "Connected"
 msgstr "Connected"
 
-#: src/workers/sign-in-terminal.tsx:190
+#: src/workers/sign-in-terminal.tsx:188
 msgid "Connected to the worker."
 msgstr "Connected to the worker."
 
@@ -876,14 +813,6 @@ msgstr "Copies for teams that only read are unavailable."
 #: src/workers/add-worker-dialog.tsx:312
 msgid "Copy token"
 msgstr "Copy token"
-
-#: src/workers/worker-accounts.tsx:559
-msgid "Could not acknowledge the notice. Check whether it has changed and try again."
-msgstr "Could not acknowledge the notice. Check whether it has changed and try again."
-
-#: src/workers/worker-accounts.tsx:422
-msgid "Could not add the subscription account. Check the organization policy and use a unique account label."
-msgstr "Could not add the subscription account. Check the organization policy and use a unique account label."
 
 #: src/company/orchestration/controls.tsx:251
 msgid "Could not change the hold. Check the current state and try again."
@@ -917,10 +846,6 @@ msgstr "Could not create the issue. Try again."
 #: src/company/projects/add-project-dialog.tsx:181
 msgid "Could not create the project. Check the details and try again."
 msgstr "Could not create the project. Check the details and try again."
-
-#: src/workers/worker-accounts.tsx:335
-msgid "Could not delete the account."
-msgstr "Could not delete the account."
 
 #: src/secrets/secret-settings.tsx:159
 msgid "Could not delete the secret."
@@ -978,10 +903,6 @@ msgstr "Could not load the current run."
 msgid "Could not load the effective policy on this worker."
 msgstr "Could not load the effective policy on this worker."
 
-#: src/workers/worker-accounts.tsx:647
-msgid "Could not load the organization policy."
-msgstr "Could not load the organization policy."
-
 #: src/company/workspace/project-workspace.tsx:383
 msgid "Could not load the settings for this override."
 msgstr "Could not load the settings for this override."
@@ -1002,7 +923,7 @@ msgstr "Could not load this team’s project."
 msgid "Could not load this team’s workspace policy."
 msgstr "Could not load this team’s workspace policy."
 
-#: src/workers/worker-page.tsx:167
+#: src/workers/worker-page.tsx:165
 msgid "Could not load this worker."
 msgstr "Could not load this worker."
 
@@ -1022,10 +943,6 @@ msgstr "Could not load workers."
 #: src/company/workspace/project-workspace.tsx:211
 msgid "Could not load workspace policy."
 msgstr "Could not load workspace policy."
-
-#: src/workers/worker-accounts.tsx:148
-msgid "Could not load your accounts."
-msgstr "Could not load your accounts."
 
 #. placeholder {0}: feedback.key
 #: src/issue-list-page.tsx:250
@@ -1060,10 +977,6 @@ msgstr "Could not resume the teams. Try again."
 msgid "Could not revoke the token. Try again."
 msgstr "Could not revoke the token. Try again."
 
-#: src/workers/worker-accounts.tsx:417
-msgid "Could not save the API key. Enter it again to retry."
-msgstr "Could not save the API key. Enter it again to retry."
-
 #: src/secrets/secret-settings.tsx:160
 msgid "Could not save the secret. Enter the value again to retry."
 msgstr "Could not save the secret. Enter the value again to retry."
@@ -1076,10 +989,6 @@ msgstr "Could not save the workspace policy. Try again."
 #: src/workspace.tsx:513
 msgid "Could not sign out. Try again."
 msgstr "Could not sign out. Try again."
-
-#: src/workers/worker-accounts.tsx:626
-msgid "Could not update the organization policy."
-msgstr "Could not update the organization policy."
 
 #: src/company/teams/team-roster.tsx:234
 msgid "Couldn’t archive this subagent. Try again."
@@ -1193,25 +1102,9 @@ msgstr "Default worker pool"
 msgid "Delete"
 msgstr "Delete"
 
-#. placeholder {0}: selected.label
-#: src/workers/worker-accounts.tsx:321
-msgid "Delete {0} and its stored API key. New runs will no longer use it."
-msgstr "Delete {0} and its stored API key. New runs will no longer use it."
-
-#. placeholder {0}: selected.label
-#: src/workers/worker-accounts.tsx:322
-msgid "Delete {0} from Gremlet. New runs will no longer use it. This does not sign you out of the provider on any worker."
-msgstr "Delete {0} from Gremlet. New runs will no longer use it. This does not sign you out of the provider on any worker."
-
 #: src/secrets/secret-settings.tsx:246
 msgid "Delete {name}"
 msgstr "Delete {name}"
-
-#: src/workers/worker-accounts.tsx:235
-#: src/workers/worker-accounts.tsx:317
-#: src/workers/worker-accounts.tsx:338
-msgid "Delete account"
-msgstr "Delete account"
 
 #: src/secrets/secret-settings.tsx:279
 #: src/secrets/secret-settings.tsx:337
@@ -1360,21 +1253,9 @@ msgstr "Enter a JSON object of at most 16 KiB for additional settings."
 msgid "Enter a positive disk budget of up to 9007199.254740991 GB with at most nine decimal places."
 msgstr "Enter a positive disk budget of up to 9007199.254740991 GB with at most nine decimal places."
 
-#: src/workers/worker-accounts.tsx:398
-msgid "Enter a provider using 1 to 40 lowercase letters, digits, or hyphens, starting with a letter."
-msgstr "Enter a provider using 1 to 40 lowercase letters, digits, or hyphens, starting with a letter."
-
 #: src/secrets/secret-settings.tsx:138
 msgid "Enter a value between 1 byte and 64 KiB with no null characters."
 msgstr "Enter a value between 1 byte and 64 KiB with no null characters."
-
-#: src/workers/worker-accounts.tsx:392
-msgid "Enter an account label between 1 and 100 characters."
-msgstr "Enter an account label between 1 and 100 characters."
-
-#: src/workers/worker-accounts.tsx:407
-msgid "Enter an API key between 1 byte and 64 KiB with no null characters."
-msgstr "Enter an API key between 1 byte and 64 KiB with no null characters."
 
 #: src/company/teams/team-roster.tsx:186
 msgid "Enter at most 200 tool names, each up to 200 characters."
@@ -1474,18 +1355,6 @@ msgstr "For a team"
 msgid "For a worker"
 msgstr "For a worker"
 
-#: src/workers/worker-accounts.tsx:670
-msgid "Forbid unofficial client logins"
-msgstr "Forbid unofficial client logins"
-
-#: src/workers/worker-accounts.tsx:659
-msgid "Forbidden"
-msgstr "Forbidden"
-
-#: src/workers/worker-accounts.tsx:638
-msgid "Forbidding unofficial clients blocks subscription accounts like oh-my-pi from being added, signed in, or used for new runs. Existing worker logins, runs already underway, and API keys are unaffected."
-msgstr "Forbidding unofficial clients blocks subscription accounts like oh-my-pi from being added, signed in, or used for new runs. Existing worker logins, runs already underway, and API keys are unaffected."
-
 #: src/routes/setup.tsx:57
 msgid "Full name"
 msgstr "Full name"
@@ -1536,18 +1405,13 @@ msgstr "Gremlet design system"
 msgid "Handle"
 msgstr "Handle"
 
-#: src/workers/worker-page.tsx:101
+#: src/workers/worker-page.tsx:100
 msgid "Hardware capacity, utilization, running issues, and installed harness versions aren’t reported here."
 msgstr "Hardware capacity, utilization, running issues, and installed harness versions aren’t reported here."
 
 #: src/company/teams/team-settings.tsx:200
-#: src/workers/worker-accounts.tsx:445
 msgid "Harness"
 msgstr "Harness"
-
-#: src/workers/worker-accounts.tsx:121
-msgid "Harness accounts"
-msgstr "Harness accounts"
 
 #: src/company/teams/team-roster.tsx:93
 #: src/company/teams/team-roster.tsx:324
@@ -1610,10 +1474,6 @@ msgstr "How this message is delivered"
 msgid "How this project’s repositories reach a worker, how much is fetched, and how much disk they may use. A worker or a team can differ where it needs to."
 msgstr "How this project’s repositories reach a worker, how much is fetched, and how much disk they may use. A worker or a team can differ where it needs to."
 
-#: src/workers/worker-accounts.tsx:576
-msgid "I have read this notice and this is my own account."
-msgstr "I have read this notice and this is my own account."
-
 #: src/design-reference.tsx:511
 msgid "Identity, fallback, and loading states."
 msgstr "Identity, fallback, and loading states."
@@ -1658,7 +1518,7 @@ msgstr "Inherit team access"
 msgid "Inherits checkout mode"
 msgstr "Inherits checkout mode"
 
-#: src/workers/sign-in-terminal.tsx:179
+#: src/workers/sign-in-terminal.tsx:177
 msgid "Input is not recorded. Closing the dialog ends the command."
 msgstr "Input is not recorded. Closing the dialog ends the command."
 
@@ -1788,7 +1648,7 @@ msgstr "Key fingerprint"
 msgid "Label"
 msgstr "Label"
 
-#: src/workers/worker-page.tsx:126
+#: src/workers/worker-page.tsx:124
 msgid "Labels"
 msgstr "Labels"
 
@@ -1797,7 +1657,7 @@ msgstr "Labels"
 msgid "Last fetch"
 msgstr "Last fetch"
 
-#: src/workers/worker-page.tsx:77
+#: src/workers/worker-page.tsx:76
 msgid "Last seen"
 msgstr "Last seen"
 
@@ -1841,10 +1701,6 @@ msgstr "Load more"
 msgid "Loading {0}"
 msgstr "Loading {0}"
 
-#: src/workers/worker-accounts.tsx:156
-msgid "Loading accounts…"
-msgstr "Loading accounts…"
-
 #: src/company/orchestration/controls.tsx:118
 msgid "Loading current run…"
 msgstr "Loading current run…"
@@ -1864,10 +1720,6 @@ msgstr "Loading issues"
 #: src/issue-list-page.tsx:297
 msgid "Loading more issues"
 msgstr "Loading more issues"
-
-#: src/workers/worker-accounts.tsx:655
-msgid "Loading organization policy…"
-msgstr "Loading organization policy…"
 
 #: src/company/workspace/project-workspace.tsx:387
 msgid "Loading override settings…"
@@ -1917,7 +1769,7 @@ msgstr "Loading worker details"
 msgid "Loading worker repositories…"
 msgstr "Loading worker repositories…"
 
-#: src/workers/worker-page.tsx:175
+#: src/workers/worker-page.tsx:173
 msgid "Loading worker…"
 msgstr "Loading worker…"
 
@@ -1950,7 +1802,7 @@ msgstr "Low"
 msgid "M0 · Foundations"
 msgstr "M0 · Foundations"
 
-#: src/workers/worker-page.tsx:58
+#: src/workers/worker-page.tsx:57
 msgid "Machine"
 msgstr "Machine"
 
@@ -2035,10 +1887,6 @@ msgstr "More"
 msgid "Most workspaces"
 msgstr "Most workspaces"
 
-#: src/workers/worker-accounts.tsx:121
-msgid "My harness accounts"
-msgstr "My harness accounts"
-
 #: src/secrets/secret-settings.tsx:105
 msgid "My secrets"
 msgstr "My secrets"
@@ -2054,14 +1902,6 @@ msgstr "Name one directory per line. These paths add to inherited paths. With no
 #: src/design-reference.tsx:334
 msgid "Navigation"
 msgstr "Navigation"
-
-#: src/workers/worker-accounts.tsx:173
-msgid "Needs provider notice acknowledgement"
-msgstr "Needs provider notice acknowledgement"
-
-#: src/workers/worker-accounts.tsx:184
-msgid "Needs sign-in"
-msgstr "Needs sign-in"
 
 #: src/issue-view/composer.tsx:206
 #: src/issue-view/conversation.tsx:47
@@ -2136,7 +1976,7 @@ msgstr "No issues match these filters"
 msgid "No issues yet"
 msgstr "No issues yet"
 
-#: src/workers/worker-page.tsx:143
+#: src/workers/worker-page.tsx:141
 msgid "No labels"
 msgstr "No labels"
 
@@ -2160,7 +2000,7 @@ msgstr "No open waits or issue holds found in this view."
 msgid "No parent team"
 msgstr "No parent team"
 
-#: src/workers/worker-page.tsx:121
+#: src/workers/worker-page.tsx:119
 #: src/workers/workers-page.tsx:67
 #: src/workers/workers-page.tsx:122
 msgid "No pool"
@@ -2302,8 +2142,8 @@ msgstr "Not paired"
 
 #: src/company/workspace/worker-repositories.tsx:100
 #: src/company/workspace/worker-repositories.tsx:112
-#: src/workers/worker-page.tsx:73
-#: src/workers/worker-page.tsx:85
+#: src/workers/worker-page.tsx:72
+#: src/workers/worker-page.tsx:84
 #: src/workers/worker-repositories.tsx:134
 #: src/workers/worker-repositories.tsx:146
 msgid "Not reported"
@@ -2388,21 +2228,13 @@ msgstr "Online"
 msgid "Only owners and admins can change these secrets."
 msgstr "Only owners and admins can change these secrets."
 
-#: src/workers/worker-accounts.tsx:677
-msgid "Only owners and admins can change this setting."
-msgstr "Only owners and admins can change this setting."
-
 #: src/phone/more-page.tsx:78
 msgid "Only owners and admins can pause every team at once."
 msgstr "Only owners and admins can pause every team at once."
 
-#: src/workers/worker-page.tsx:48
+#: src/workers/worker-page.tsx:47
 msgid "Only the owner’s runs are placed on this worker. Agents run as the owner’s operating system user and aren’t confined to their workspaces."
 msgstr "Only the owner’s runs are placed on this worker. Agents run as the owner’s operating system user and aren’t confined to their workspaces."
-
-#: src/workers/worker-accounts.tsx:124
-msgid "Only your accounts are shown. A subscription login stays on the worker where you sign in; an API key works on any worker that runs its harness."
-msgstr "Only your accounts are shown. A subscription login stays on the worker where you sign in; an API key works on any worker that runs its harness."
 
 #: src/issues/list-status.ts:28
 msgid "Open"
@@ -2425,7 +2257,7 @@ msgstr "Open waits of the team’s issues, and holds on its {recentLimit} most r
 msgid "Open Workspace for {0}"
 msgstr "Open Workspace for {0}"
 
-#: src/workers/sign-in-terminal.tsx:188
+#: src/workers/sign-in-terminal.tsx:186
 msgid "Opening the sign-in terminal…"
 msgstr "Opening the sign-in terminal…"
 
@@ -2437,7 +2269,7 @@ msgstr "Opens a new issue for {name}. The title is written from your first line.
 msgid "Opens on its own, like any app on this device."
 msgstr "Opens on its own, like any app on this device."
 
-#: src/workers/worker-page.tsx:63
+#: src/workers/worker-page.tsx:62
 msgid "Operating system"
 msgstr "Operating system"
 
@@ -2512,7 +2344,7 @@ msgstr "Pair this computer"
 msgid "Pair this computer or another machine to give your agents somewhere to run."
 msgstr "Pair this computer or another machine to give your agents somewhere to run."
 
-#: src/workers/worker-page.tsx:91
+#: src/workers/worker-page.tsx:90
 msgid "Paired"
 msgstr "Paired"
 
@@ -2599,7 +2431,7 @@ msgstr "Pick an area of the sample workspace."
 msgid "Pinned worker"
 msgstr "Pinned worker"
 
-#: src/workers/worker-page.tsx:118
+#: src/workers/worker-page.tsx:116
 #: src/workers/workers-page.tsx:85
 msgid "Pool"
 msgstr "Pool"
@@ -2609,7 +2441,7 @@ msgstr "Pool"
 msgid "Pool {0}"
 msgstr "Pool {0}"
 
-#: src/workers/worker-page.tsx:113
+#: src/workers/worker-page.tsx:111
 msgid "Pool and labels"
 msgstr "Pool and labels"
 
@@ -2679,26 +2511,6 @@ msgstr "Projects"
 msgid "Projects bring issues, instructions, environments, and optional repositories together."
 msgstr "Projects bring issues, instructions, environments, and optional repositories together."
 
-#: src/workers/worker-accounts.tsx:488
-msgid "Provider"
-msgstr "Provider"
-
-#: src/workers/worker-accounts.tsx:582
-msgid "Provider confirmation"
-msgstr "Provider confirmation"
-
-#: src/workers/worker-accounts.tsx:284
-msgid "Provider notice unavailable"
-msgstr "Provider notice unavailable"
-
-#: src/workers/worker-accounts.tsx:563
-msgid "Provider risk warning"
-msgstr "Provider risk warning"
-
-#: src/workers/worker-accounts.tsx:563
-msgid "Provider terms"
-msgstr "Provider terms"
-
 #: src/company/teams/team-settings.tsx:162
 msgid "Purpose"
 msgstr "Purpose"
@@ -2733,10 +2545,6 @@ msgstr "Read after the current step"
 #: src/company/teams/fields.tsx:13
 msgid "Read only"
 msgstr "Read only"
-
-#: src/workers/worker-accounts.tsx:214
-msgid "Read provider notice"
-msgstr "Read provider notice"
 
 #: src/issue-view/conversation.tsx:459
 msgid "Read when the next run started"
@@ -2978,10 +2786,6 @@ msgstr "Run this in the directory containing the token file:"
 msgid "Running elsewhere"
 msgstr "Running elsewhere"
 
-#: src/workers/worker-accounts.tsx:523
-msgid "Save account"
-msgstr "Save account"
-
 #: src/desktop/this-computer.tsx:243
 msgid "Save address"
 msgstr "Save address"
@@ -3145,32 +2949,13 @@ msgstr "Sidebar and separator"
 #: src/routes/sign-in.tsx:15
 #: src/routes/sign-in.tsx:31
 #: src/routes/sign-in.tsx:33
-#: src/workers/worker-accounts.tsx:225
 #: src/workspace.tsx:146
 msgid "Sign in"
 msgstr "Sign in"
 
-#: src/workers/worker-accounts.tsx:142
-msgid "Sign in on an online organization worker or an online worker you own."
-msgstr "Sign in on an online organization worker or an online worker you own."
-
-#: src/workers/worker-accounts.tsx:177
-msgid "Sign in on each worker you use"
-msgstr "Sign in on each worker you use"
-
-#. placeholder {0}: selected.label
-#. placeholder {1}: worker.hostname
-#: src/workers/worker-accounts.tsx:299
-msgid "Sign in to {0} on {1}. This login stays on this worker."
-msgstr "Sign in to {0} on {1}. This login stays on this worker."
-
 #: src/routes/desktop.sign-in.tsx:53
 msgid "Sign in to {origin}."
 msgstr "Sign in to {origin}."
-
-#: src/workers/worker-accounts.tsx:295
-msgid "Sign in to a harness"
-msgstr "Sign in to a harness"
 
 #: src/issue-list-page.tsx:49
 msgid "Sign in to view issues for your organization."
@@ -3183,19 +2968,11 @@ msgid "Sign out"
 msgstr "Sign out"
 
 #. placeholder {0}: state.code
-#: src/workers/sign-in-terminal.tsx:192
+#: src/workers/sign-in-terminal.tsx:190
 msgid "Sign-in command exited with code {0}."
 msgstr "Sign-in command exited with code {0}."
 
-#: src/workers/worker-accounts.tsx:181
-msgid "Sign-in expired"
-msgstr "Sign-in expired"
-
-#: src/workers/worker-accounts.tsx:183
-msgid "Sign-in status unknown"
-msgstr "Sign-in status unknown"
-
-#: src/workers/sign-in-terminal.tsx:167
+#: src/workers/sign-in-terminal.tsx:165
 msgid "Sign-in terminal"
 msgstr "Sign-in terminal"
 
@@ -3203,10 +2980,6 @@ msgstr "Sign-in terminal"
 #: src/desktop/this-computer.tsx:196
 msgid "Signed in as {0}."
 msgstr "Signed in as {0}."
-
-#: src/workers/worker-accounts.tsx:179
-msgid "Signed in here"
-msgstr "Signed in here"
 
 #: src/phone/more-page.tsx:218
 #: src/workspace.tsx:509
@@ -3322,11 +3095,6 @@ msgstr "Subagent"
 msgid "Submitting…"
 msgstr "Submitting…"
 
-#: src/workers/worker-accounts.tsx:201
-#: src/workers/worker-accounts.tsx:474
-msgid "Subscription"
-msgstr "Subscription"
-
 #: src/design-reference.tsx:126
 msgid "Summarize provider updates"
 msgstr "Summarize provider updates"
@@ -3440,10 +3208,6 @@ msgstr "The most specific setting wins: a team’s over a worker’s, a worker�
 msgid "The organization is held."
 msgstr "The organization is held."
 
-#: src/workers/worker-accounts.tsx:482
-msgid "The organization policy could not be confirmed. You can still use an API key."
-msgstr "The organization policy could not be confirmed. You can still use an API key."
-
 #: src/issue-view/composer.tsx:68
 msgid "The project is held."
 msgstr "The project is held."
@@ -3476,7 +3240,7 @@ msgstr "The saved budget is too large to display exactly. Replace it or clear it
 msgid "The selected team is unavailable. This issue will be unassigned."
 msgstr "The selected team is unavailable. This issue will be unassigned."
 
-#: src/workers/sign-in-terminal.tsx:193
+#: src/workers/sign-in-terminal.tsx:191
 msgid "The sign-in terminal did not complete. Check that the worker is online and try again."
 msgstr "The sign-in terminal did not complete. Check that the worker is online and try again."
 
@@ -3540,10 +3304,6 @@ msgstr "Theme"
 msgid "Thinking"
 msgstr "Thinking"
 
-#: src/workers/worker-accounts.tsx:300
-msgid "This account cannot sign in on this worker right now."
-msgstr "This account cannot sign in on this worker right now."
-
 #: src/issue-list-page.tsx:44
 msgid "This account does not belong to an organization yet."
 msgstr "This account does not belong to an organization yet."
@@ -3591,10 +3351,6 @@ msgstr "This member’s accounts pay for the team’s runs."
 msgid "This moves {title} to In review in the example table."
 msgstr "This moves {title} to In review in the example table."
 
-#: src/workers/worker-accounts.tsx:481
-msgid "This organization forbids subscription logins through unofficial clients. You can still use an API key."
-msgstr "This organization forbids subscription logins through unofficial clients. You can still use an API key."
-
 #: src/company/workspace/team-policy.tsx:39
 msgid "This project has no repository, so there’s no workspace policy to configure."
 msgstr "This project has no repository, so there’s no workspace policy to configure."
@@ -3635,11 +3391,11 @@ msgstr "This team has write access and uses the checkout mode shown above."
 msgid "This team inherits the project’s policy. Team overrides take precedence over worker and project settings. Paths are added to inherited paths."
 msgstr "This team inherits the project’s policy. Team overrides take precedence over worker and project settings. Paths are added to inherited paths."
 
-#: src/workers/sign-in-terminal.tsx:170
+#: src/workers/sign-in-terminal.tsx:168
 msgid "This terminal runs only <0>{command}</0> on the selected worker."
 msgstr "This terminal runs only <0>{command}</0> on the selected worker."
 
-#: src/workers/sign-in-terminal.tsx:175
+#: src/workers/sign-in-terminal.tsx:173
 msgid "This terminal runs only the harness’s sign-in command on the selected worker."
 msgstr "This terminal runs only the harness’s sign-in command on the selected worker."
 
@@ -3647,7 +3403,7 @@ msgstr "This terminal runs only the harness’s sign-in command on the selected 
 msgid "This worker hasn’t reported a repository copy for any project you can view."
 msgstr "This worker hasn’t reported a repository copy for any project you can view."
 
-#: src/workers/worker-page.tsx:162
+#: src/workers/worker-page.tsx:160
 msgid "This worker isn’t in your organization’s worker list."
 msgstr "This worker isn’t in your organization’s worker list."
 
@@ -3723,10 +3479,8 @@ msgstr "Track work from the first conversation to the final deliverable."
 #: src/company/workspace/worker-repositories.tsx:47
 #: src/issue-list-page.tsx:262
 #: src/secrets/secret-settings.tsx:207
-#: src/workers/sign-in-terminal.tsx:197
-#: src/workers/worker-accounts.tsx:151
-#: src/workers/worker-accounts.tsx:650
-#: src/workers/worker-page.tsx:170
+#: src/workers/sign-in-terminal.tsx:195
+#: src/workers/worker-page.tsx:168
 #: src/workers/worker-repositories.tsx:71
 #: src/workers/workers-page.tsx:153
 msgid "Try again"
@@ -3735,11 +3489,6 @@ msgstr "Try again"
 #: src/design-reference.tsx:149
 msgid "Try the building blocks of the Gremlet workspace. Changes affect only this preview."
 msgstr "Try the building blocks of the Gremlet workspace. Changes affect only this preview."
-
-#. placeholder {0}: expected ?? account.provider
-#: src/workers/worker-accounts.tsx:596
-msgid "Type {0} exactly to accept the risk."
-msgstr "Type {0} exactly to accept the risk."
 
 #: src/issues/list-rows.tsx:193
 #: src/issues/new-issue-dialog.tsx:198
@@ -3757,10 +3506,6 @@ msgstr "Unavailable checkout modes"
 #: src/company/orchestration/controls.tsx:239
 msgid "Undo"
 msgstr "Undo"
-
-#: src/workers/worker-accounts.tsx:635
-msgid "Unofficial clients"
-msgstr "Unofficial clients"
 
 #: src/issues/list-filters.tsx:223
 msgid "Unread only"
@@ -3960,7 +3705,7 @@ msgstr "Work assigned to a team will appear here with its conversation, runs, an
 #: src/company/workspace/project-workspace.tsx:151
 #: src/company/workspace/project-workspace.tsx:411
 #: src/desktop/this-computer.tsx:138
-#: src/workers/worker-page.tsx:158
+#: src/workers/worker-page.tsx:156
 #: src/workers/workers-page.tsx:79
 msgid "Worker"
 msgstr "Worker"
@@ -4005,7 +3750,7 @@ msgstr "Worker pool"
 msgid "Worker pool (optional)"
 msgstr "Worker pool (optional)"
 
-#: src/workers/worker-page.tsx:71
+#: src/workers/worker-page.tsx:70
 msgid "Worker version"
 msgstr "Worker version"
 
@@ -4014,7 +3759,7 @@ msgid "Worker’s installed version"
 msgstr "Worker’s installed version"
 
 #: src/surfaces.ts:40
-#: src/workers/worker-page.tsx:25
+#: src/workers/worker-page.tsx:24
 #: src/workers/workers-page.tsx:29
 #: src/workers/workers-page.tsx:40
 #: src/workers/workers-page.tsx:75
@@ -4028,10 +3773,6 @@ msgstr "Workers report the size of their repository copies. This doesn’t inclu
 #: src/issue-view/composer.tsx:119
 msgid "Working"
 msgstr "Working"
-
-#: src/workers/worker-accounts.tsx:175
-msgid "Works on any worker"
-msgstr "Works on any worker"
 
 #: src/company/projects/project-page.tsx:82
 #: src/design-reference.tsx:355
@@ -4051,7 +3792,7 @@ msgstr "Workspace limit reached"
 msgid "Workspace limit: {0}"
 msgstr "Workspace limit: {0}"
 
-#: src/workers/worker-page.tsx:149
+#: src/workers/worker-page.tsx:147
 msgid "Workspace limits aren’t reported. Drain, rename, and revoke aren’t available here."
 msgstr "Workspace limits aren’t reported. Drain, rename, and revoke aren’t available here."
 
@@ -4118,10 +3859,6 @@ msgstr "You"
 #: src/surfaces.ts:76
 msgid "You can already change your appearance from the theme menu in the header."
 msgstr "You can already change your appearance from the theme menu in the header."
-
-#: src/workers/worker-accounts.tsx:160
-msgid "You have not added a harness account yet."
-msgstr "You have not added a harness account yet."
 
 #: src/surfaces.ts:19
 msgid "You're all caught up"

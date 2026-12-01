@@ -6,7 +6,6 @@ import { getInstanceUrl } from "../instance-config";
 import { SecretSettings } from "../secrets/secret-settings";
 import { SurfacePage } from "../surface-page";
 import { surfaces } from "../surfaces";
-import { AccountsSettings } from "../workers/worker-accounts";
 
 export const Route = createFileRoute("/_workspace/settings")({
   component: SettingsPage,
@@ -19,7 +18,6 @@ function SettingsPage() {
       <SurfacePage surface={surfaces.settings}>
         {scope && (
           <div className="space-y-4">
-            <AccountsSettings />
             <SecretSettings scope={{ kind: "member" }} />
             <SecretSettings scope={{ kind: "organization" }} />
           </div>

@@ -1,0 +1,107 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT a.id, a.worker_id, a.harness, a.provider,\n                COALESCE(s.state, 'signed_out') AS \"state!\", s.verified_at AS \"verified_at?\",\n                a.created_by_member_id, a.created_at\n            FROM harness_account a\n            LEFT JOIN worker_login_state s ON s.worker_id = a.worker_id AND s.harness = a.harness\n            WHERE $1::uuid IS NULL OR a.worker_id = $1\n            ORDER BY a.worker_id, a.harness\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "harness_account",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "worker_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "harness_account",
+            "name": "worker_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "harness",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "harness_account",
+            "name": "harness"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "provider",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "harness_account",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "state!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "verified_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "worker_login_state",
+            "name": "verified_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "created_by_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "harness_account",
+            "name": "created_by_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "harness_account",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "11befb3631621e7d1c0cc718fe5969dd99ee2d6c37bbcbad40a4f7f427a584ee"
+}

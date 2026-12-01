@@ -5325,6 +5325,17 @@
                   "items": {
                     "description": "One attempt of a run on a worker.",
                     "properties": {
+                      "account_id": {
+                        "description": "The worker's login it used (D67). An attempt that ended at the login's limit has\nend_reason limit.",
+                        "examples": [
+                          "acct_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                        ],
+                        "pattern": "^acct_[0-9a-f]{32}$",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
                       "acked_seq": {
                         "description": "The highest sequence number of the attempt stored without a gap.",
                         "format": "int64",
@@ -5350,6 +5361,17 @@
                       "ended_at": {
                         "description": "When it finished.",
                         "format": "date-time",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "organization_key_id": {
+                        "description": "The organization's key it used, when its worker had no login for the harness (D67).",
+                        "examples": [
+                          "okey_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                        ],
+                        "pattern": "^okey_[0-9a-f]{32}$",
                         "type": [
                           "string",
                           "null"
@@ -10388,12 +10410,12 @@
                   },
                   {
                     "const": "account_missing",
-                    "description": "No account is signed in for the team's harness.",
+                    "description": "No worker the run may use has a login for the team's harness, and the organization\nhas no key for it.",
                     "type": "string"
                   },
                   {
                     "const": "account_limited",
-                    "description": "Every usable account is at its limit.",
+                    "description": "The logins that would pay for the run are at their limit.",
                     "type": "string"
                   },
                   {
@@ -10714,12 +10736,12 @@
                         },
                         {
                           "const": "account_missing",
-                          "description": "No account is signed in for the team's harness.",
+                          "description": "No worker the run may use has a login for the team's harness, and the organization\nhas no key for it.",
                           "type": "string"
                         },
                         {
                           "const": "account_limited",
-                          "description": "Every usable account is at its limit.",
+                          "description": "The logins that would pay for the run are at their limit.",
                           "type": "string"
                         },
                         {
@@ -11054,12 +11076,12 @@
                       },
                       {
                         "const": "account_missing",
-                        "description": "No account is signed in for the team's harness.",
+                        "description": "No worker the run may use has a login for the team's harness, and the organization\nhas no key for it.",
                         "type": "string"
                       },
                       {
                         "const": "account_limited",
-                        "description": "Every usable account is at its limit.",
+                        "description": "The logins that would pay for the run are at their limit.",
                         "type": "string"
                       },
                       {
@@ -11496,12 +11518,12 @@
                       },
                       {
                         "const": "account_missing",
-                        "description": "No account is signed in for the team's harness.",
+                        "description": "No worker the run may use has a login for the team's harness, and the organization\nhas no key for it.",
                         "type": "string"
                       },
                       {
                         "const": "account_limited",
-                        "description": "Every usable account is at its limit.",
+                        "description": "The logins that would pay for the run are at their limit.",
                         "type": "string"
                       },
                       {
@@ -14410,12 +14432,12 @@
                       },
                       {
                         "const": "account_missing",
-                        "description": "No account is signed in for the team's harness.",
+                        "description": "No worker the run may use has a login for the team's harness, and the organization\nhas no key for it.",
                         "type": "string"
                       },
                       {
                         "const": "account_limited",
-                        "description": "Every usable account is at its limit.",
+                        "description": "The logins that would pay for the run are at their limit.",
                         "type": "string"
                       },
                       {

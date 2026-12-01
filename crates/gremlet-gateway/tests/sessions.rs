@@ -341,9 +341,8 @@ impl World {
             .await;
         self.ok(
             org,
-            "account.create",
-            json!({ "harness": "codex", "kind": "api_key", "label": "Sessions",
-                "api_key": "sk-test-not-a-real-key" }),
+            "organization_key.set",
+            json!({ "harness": "codex", "api_key": "sk-test-not-a-real-key" }),
         )
         .await;
         let issue = self

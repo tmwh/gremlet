@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            DELETE FROM harness_account\n            WHERE id = $1\n            RETURNING id, member_id, harness, provider, kind, label, secret_id, created_at\n            ",
+  "query": "\n            SELECT a.id, a.worker_id, a.harness, a.provider,\n                COALESCE(s.state, 'signed_out') AS \"state!\", s.verified_at AS \"verified_at?\",\n                a.created_by_member_id, a.created_at\n            FROM harness_account a\n            LEFT JOIN worker_login_state s ON s.worker_id = a.worker_id AND s.harness = a.harness\n            WHERE a.worker_id = $1 AND a.harness = $2\n            ",
   "describe": {
     "columns": [
       {
@@ -16,12 +16,12 @@
       },
       {
         "ordinal": 1,
-        "name": "member_id",
+        "name": "worker_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "harness_account",
-            "name": "member_id"
+            "name": "worker_id"
           }
         }
       },
@@ -49,34 +49,29 @@
       },
       {
         "ordinal": 4,
-        "name": "kind",
+        "name": "state!",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "harness_account",
-            "name": "kind"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 5,
-        "name": "label",
-        "type_info": "Text",
+        "name": "verified_at?",
+        "type_info": "Timestamptz",
         "origin": {
           "Table": {
-            "table": "harness_account",
-            "name": "label"
+            "table": "worker_login_state",
+            "name": "verified_at"
           }
         }
       },
       {
         "ordinal": 6,
-        "name": "secret_id",
+        "name": "created_by_member_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "harness_account",
-            "name": "secret_id"
+            "name": "created_by_member_id"
           }
         }
       },
@@ -94,7 +89,8 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Text"
       ]
     },
     "nullable": [
@@ -102,11 +98,11 @@
       false,
       false,
       false,
-      false,
-      false,
+      null,
+      true,
       true,
       false
     ]
   },
-  "hash": "c93d8371bb8717b7afa839a7f007d5dc54aa88e394db3ea16ec65f5b574c34c9"
+  "hash": "204942f5da91862058c0fa5cae7ec86be39dcc461384c3899f9ef1b9d31db58f"
 }

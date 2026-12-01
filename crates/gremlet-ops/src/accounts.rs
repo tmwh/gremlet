@@ -1,29 +1,28 @@
-//! Harness accounts (AGT-4, AGT-17, D28, D30, D33, D42; architecture section 10.4): which
-//! provider each harness signs in to and is the official client of, the provider notices a
-//! member acknowledges before a subscription account is used, and the accounts a run of a
-//! member may use, by worker, for placement.
+//! Harness logins and keys (D67, AGT-4, AGT-17, D28, D33, D42; architecture section 10.4):
+//! which provider each harness signs in to and is the official client of, the provider notices
+//! acknowledged before a worker's login is signed in or used, the credentials a run may use on
+//! each worker, and the limits observed on logins (section 13.3).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::time::SystemTime;
 
-use gremlet_core::id::{AccountId, MemberId, WorkerId};
-use gremlet_core::model::{
-    AccountKind, Harness, NoticeKind, PresenceState, UnofficialClientLogins,
-};
+use gremlet_core::id::{AccountId, OrganizationKeyId, WorkerId};
+use gremlet_core::model::{Harness, NoticeKind, PresenceState, UnofficialClientLogins};
 use gremlet_core::worker::{AccountReport, Presence, StoreError, WorkerCredential};
 use gremlet_core::{Error, Result};
-use gremlet_db::{AccountRow, Tenant};
+use gremlet_db::{AccountLimitRow, LoginRow, NewAccountLimit, Tenant};
 use schemars::JsonSchema;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::ops::presence_changes;
+use crate::ops::login_changes;
 use crate::platform::{Platform, internal};
 
-/// The provider a harness signs in to when the member does not name one, and whether it
-/// is the harness's only one. oh-my-pi signs in to many and has no default.
-fn home_provider(harness: Harness) -> Option<&'static str> {
+/// The provider a harness signs in to when none is named, and whether it is the harness's
+/// only one. oh-my-pi signs in to many and has no default.
+pub(crate) fn home_provider(harness: Harness) -> Option<&'static str> {
     match harness {
         Harness::ClaudeCode => Some("anthropic"),
         Harness::Codex => Some("openai"),
@@ -31,7 +30,7 @@ fn home_provider(harness: Harness) -> Option<&'static str> {
     }
 }
 
-/// The provider an account of this harness uses: the one named, or the harness's own.
+/// The provider a login or key of this harness uses: the one named, or the harness's own.
 /// Claude Code works only with Anthropic and Codex CLI only with OpenAI.
 pub(crate) fn provider_for(harness: Harness, provider: Option<&str>) -> Result<String> {
     let provider = match (home_provider(harness), provider) {
@@ -45,7 +44,7 @@ pub(crate) fn provider_for(harness: Harness, provider: Option<&str>) -> Result<S
         (None, Some(named)) => named,
         (None, None) => {
             return Err(Error::invalid_input(format!(
-                "name the provider this {harness} account signs in to, such as anthropic"
+                "name the provider {harness} signs in to, such as anthropic"
             )));
         }
     };
@@ -71,15 +70,15 @@ pub(crate) fn official(harness: Harness, provider: &str) -> bool {
     home_provider(harness) == Some(provider)
 }
 
-/// A notice a member reads and acknowledges before a subscription account is signed in or
-/// used (D28, D33). Notices ship with Gremlet, one per harness and provider; a material
-/// change raises the version and asks the member again.
+/// A notice acknowledged before a worker's login is signed in or used (D28, D33, D67).
+/// Notices ship with Gremlet, one per harness and provider; a material change raises the
+/// version and asks again.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Notice {
     /// terms: the provider's terms for its own client. risk: the harness is not the
     /// provider's official client and the provider may restrict or ban the account.
     pub kind: NoticeKind,
-    /// The notice's version, which account.acknowledge names.
+    /// The notice's version, which worker_login.acknowledge names.
     pub version: i32,
     /// The text to show, in full.
     pub text: String,
@@ -95,11 +94,24 @@ impl Notice {
     }
 }
 
-const API_KEY_ALTERNATIVE: &str =
-    "An API key for the same provider works on the same team and carries none of this risk.";
+const API_KEY_ALTERNATIVE: &str = "An API key carries none of this risk.";
 
-/// The current notice for a subscription account of this harness and provider.
-pub(crate) fn notice(harness: Harness, provider: &str) -> Notice {
+/// What a login on a shared worker adds to its notice (D67).
+const SHARED_WORKER: &str = "This is a shared worker: the teams of every member whose runs it \
+     takes will use this login. The provider treats a subscription as one person's. An API key \
+     is recommended for shared workers.";
+
+/// The current notice for a login of this harness and provider, on a shared worker or on a
+/// member's personal one.
+pub(crate) fn notice(harness: Harness, provider: &str, shared: bool) -> Notice {
+    let mut notice = base_notice(harness, provider);
+    if shared {
+        notice.text = format!("{} {SHARED_WORKER}", notice.text);
+    }
+    notice
+}
+
+fn base_notice(harness: Harness, provider: &str) -> Notice {
     let terms = |text: &str| Notice {
         kind: NoticeKind::Terms,
         version: 1,
@@ -166,119 +178,147 @@ pub(crate) async fn unofficial_client_logins(
     }
 }
 
-/// Why an account cannot be used now, or None when it can (section 10.4).
+/// Why a login cannot be used now, or None when it can (section 10.4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Blocked {
-    /// A subscription account whose owner has not acknowledged the current notice.
+    /// Nobody has acknowledged the login's current notice.
     NeedsAcknowledgement,
-    /// A subscription through an unofficial client, in an organization that forbids those.
+    /// A login through an unofficial client, in an organization that forbids those.
     UnofficialClientForbidden,
 }
 
-/// Whether an account is blocked, given its latest acknowledged notice version and the
+/// Whether a login is blocked, given the latest notice version acknowledged for it and the
 /// organization's setting.
 pub(crate) fn blocked(
-    account: &AccountRow,
+    login: &LoginRow,
     acknowledged: Option<i32>,
     setting: UnofficialClientLogins,
 ) -> Result<Option<Blocked>> {
-    if account.kind != AccountKind::Subscription.as_str() {
-        return Ok(None);
-    }
-    let harness: Harness = account.harness.parse().map_err(internal)?;
-    if setting == UnofficialClientLogins::Forbidden && !official(harness, &account.provider) {
+    let harness: Harness = login.harness.parse().map_err(internal)?;
+    if setting == UnofficialClientLogins::Forbidden && !official(harness, &login.provider) {
         return Ok(Some(Blocked::UnofficialClientForbidden));
     }
-    if acknowledged != Some(notice(harness, &account.provider).version) {
+    if acknowledged != Some(base_notice(harness, &login.provider).version) {
         return Ok(Some(Blocked::NeedsAcknowledgement));
     }
     Ok(None)
 }
 
-/// An account a run of its owner may use.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AccountCandidate {
-    pub account_id: AccountId,
-    pub kind: AccountKind,
-    pub provider: String,
-    /// The workers where a subscription account is signed in. Empty for an API key, which
-    /// works on any worker.
-    pub signed_in_on: BTreeSet<WorkerId>,
-}
-
-impl AccountCandidate {
-    /// Whether a run may use this account on the worker.
-    pub fn usable_on(&self, worker: WorkerId) -> bool {
-        self.kind == AccountKind::ApiKey || self.signed_in_on.contains(&worker)
-    }
-}
-
-/// The accounts a run whose responsible member is `member` may use on a team of
-/// `harness` (AGT-17, D30): only that member's own, never another member's; subscription
-/// accounts only where they are signed in, with the current notice acknowledged, and not
-/// through an unofficial client the organization forbids. Placement (WP-06) puts the run on
-/// a worker where one of them is usable, or keeps it queued with the reason.
-pub async fn candidates(
+/// The latest notice version acknowledged for each login.
+pub(crate) async fn acknowledged_versions(
     tenant: &mut Tenant,
-    member: MemberId,
-    harness: Harness,
-) -> Result<Vec<AccountCandidate>> {
-    let accounts: Vec<AccountRow> = tenant
-        .member_accounts(member.uuid())
-        .await
-        .map_err(internal)?
-        .into_iter()
-        .filter(|account| account.harness == harness.as_str())
-        .collect();
-    let ids: Vec<_> = accounts.iter().map(|a| a.id).collect();
-    let setting = unofficial_client_logins(tenant).await?;
-    let mut acknowledged = BTreeMap::new();
+    ids: &[Uuid],
+) -> Result<BTreeMap<Uuid, i32>> {
+    let mut versions: BTreeMap<Uuid, i32> = BTreeMap::new();
     for ack in tenant
-        .account_acknowledgements(&ids)
+        .account_acknowledgements(ids)
         .await
         .map_err(internal)?
     {
-        acknowledged
-            .entry(ack.account_id)
-            .or_insert(ack.notice_version);
+        let latest = versions.entry(ack.account_id).or_insert(ack.notice_version);
+        *latest = (*latest).max(ack.notice_version);
     }
-    let mut signed_in: BTreeMap<_, BTreeSet<WorkerId>> = BTreeMap::new();
-    for row in tenant.account_presence(&ids).await.map_err(internal)? {
-        if row.state == PresenceState::SignedIn.as_str() {
-            signed_in
-                .entry(row.account_id)
-                .or_default()
-                .insert(WorkerId::from_uuid(row.worker_id));
+    Ok(versions)
+}
+
+/// Until when each login is known to be exhausted: the latest `limited_until` of its windows.
+pub(crate) fn limited_until(limits: &[AccountLimitRow]) -> BTreeMap<Uuid, OffsetDateTime> {
+    let mut out: BTreeMap<Uuid, OffsetDateTime> = BTreeMap::new();
+    for row in limits {
+        if let Some(until) = row.limited_until {
+            let latest = out.entry(row.account_id).or_insert(until);
+            *latest = (*latest).max(until);
         }
     }
-    let mut out = Vec::new();
-    for account in accounts {
-        if blocked(&account, acknowledged.get(&account.id).copied(), setting)?.is_some() {
+    out
+}
+
+/// A worker's login a run may use: signed in, acknowledged, and allowed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoginCandidate {
+    pub account_id: AccountId,
+    pub provider: String,
+    pub limited_until: Option<OffsetDateTime>,
+}
+
+impl LoginCandidate {
+    /// Whether the login is inside a limit window at `now`.
+    pub fn limited_at(&self, now: OffsetDateTime) -> bool {
+        self.limited_until.is_some_and(|until| until > now)
+    }
+}
+
+/// The organization's key for a harness.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyCandidate {
+    pub key_id: OrganizationKeyId,
+    pub provider: String,
+}
+
+/// What a run of one harness may pay with: each worker's usable login, and the
+/// organization's key for workers without one (D67).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Credentials {
+    pub logins: BTreeMap<WorkerId, LoginCandidate>,
+    pub key: Option<KeyCandidate>,
+}
+
+/// The credential an attempt uses.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Credential {
+    /// The worker's own login for the harness.
+    Login(LoginCandidate),
+    /// The organization's key for the harness.
+    OrganizationKey(KeyCandidate),
+}
+
+/// The credentials for `harness` on `workers`: logins only where they are signed in, with the
+/// current notice acknowledged, and not through an unofficial client the organization forbids.
+pub async fn credentials(
+    tenant: &mut Tenant,
+    harness: Harness,
+    workers: &[WorkerId],
+) -> Result<Credentials> {
+    let ids: Vec<Uuid> = workers.iter().map(|w| w.uuid()).collect();
+    let logins = tenant
+        .harness_logins(harness.as_str(), &ids)
+        .await
+        .map_err(internal)?;
+    let login_ids: Vec<Uuid> = logins.iter().map(|l| l.id).collect();
+    let setting = unofficial_client_logins(tenant).await?;
+    let acknowledged = acknowledged_versions(tenant, &login_ids).await?;
+    let limited = limited_until(&tenant.account_limits(&login_ids).await.map_err(internal)?);
+    let mut out = Credentials::default();
+    for login in logins {
+        if login.state != PresenceState::SignedIn.as_str()
+            || blocked(&login, acknowledged.get(&login.id).copied(), setting)?.is_some()
+        {
             continue;
         }
-        let kind: AccountKind = account.kind.parse().map_err(internal)?;
-        let signed_in_on = match kind {
-            AccountKind::ApiKey => BTreeSet::new(),
-            AccountKind::Subscription => match signed_in.remove(&account.id) {
-                Some(workers) => workers,
-                None => continue,
+        out.logins.insert(
+            WorkerId::from_uuid(login.worker_id),
+            LoginCandidate {
+                account_id: AccountId::from_uuid(login.id),
+                limited_until: limited.get(&login.id).copied(),
+                provider: login.provider,
             },
-        };
-        out.push(AccountCandidate {
-            account_id: AccountId::from_uuid(account.id),
-            kind,
-            provider: account.provider,
-            signed_in_on,
-        });
+        );
     }
+    out.key = tenant
+        .harness_key(harness.as_str())
+        .await
+        .map_err(internal)?
+        .map(|key| KeyCandidate {
+            key_id: OrganizationKeyId::from_uuid(key.id),
+            provider: key.provider,
+        });
     Ok(out)
 }
 
 impl Platform {
-    /// Records the account homes a worker reports on a connection, as the worker store does,
-    /// and shows each account whose presence on the worker may have changed in its owner's
-    /// change feed: those the worker reported before and those it reports now.
+    /// Records the harness logins a worker reports on a connection, as the worker store does,
+    /// and shows that worker's logins in the change feed, where every member sees them.
     pub async fn report_accounts(
         &self,
         worker: &WorkerCredential,
@@ -287,32 +327,71 @@ impl Platform {
         now: SystemTime,
     ) -> std::result::Result<Presence, StoreError> {
         let backend = |error: Error| StoreError::Backend(error.to_string());
-        let org = worker.organization_id.uuid();
-        let mut tenant = self.tenant(org).await.map_err(backend)?;
-        let mut ids: BTreeSet<Uuid> = tenant
-            .accounts_present_on_worker(worker.worker_id.uuid())
-            .await
-            .map_err(|error| StoreError::Backend(error.to_string()))?
-            .into_iter()
-            .collect();
-        tenant
-            .commit()
-            .await
-            .map_err(|error| StoreError::Backend(error.to_string()))?;
-        ids.extend(accounts.iter().map(|account| account.account_id.uuid()));
         let presence = self
             .worker_store()
             .set_accounts(worker, connection_id, accounts, now)
             .await?;
         if presence == Presence::Current {
-            let mut work = self.work(org).await.map_err(backend)?;
-            work.changes = presence_changes(&mut work.tenant, ids)
+            let mut work = self
+                .work(worker.organization_id.uuid())
+                .await
+                .map_err(backend)?;
+            work.changes = login_changes(&mut work.tenant, worker.worker_id.uuid())
                 .await
                 .map_err(backend)?;
             self.commit(work).await.map_err(backend)?;
         }
         Ok(presence)
     }
+}
+
+/// The window a limit error that ends a turn is kept under: it names no window of its own.
+pub const TURN_WINDOW: &str = "turn";
+/// How long a login counts as limited after a limit error that names no reset: from 30
+/// seconds, doubling while the errors follow one another, up to 30 minutes (RUN-16).
+const FIRST_BACKOFF: Duration = Duration::seconds(30);
+const MAX_BACKOFF: Duration = Duration::minutes(30);
+
+/// Marks a login limited after a limit error ended a turn on it (section 13.3): until the
+/// reset the provider reported, or by the backoff when it reported none or one already past.
+/// Returns the stored observation.
+pub async fn record_limit_error(
+    tenant: &mut Tenant,
+    account_id: AccountId,
+    resets_at: Option<OffsetDateTime>,
+    now: OffsetDateTime,
+) -> Result<AccountLimitRow> {
+    let limited_until = match resets_at.filter(|at| *at > now) {
+        Some(at) => at,
+        None => {
+            let previous = tenant
+                .account_limits(&[account_id.uuid()])
+                .await
+                .map_err(internal)?
+                .into_iter()
+                .find(|row| row.window == TURN_WINDOW && row.resets_at.is_none());
+            let span = previous
+                .and_then(|row| {
+                    let until = row.limited_until?;
+                    (until + MAX_BACKOFF >= now).then(|| (until - row.observed_at) * 2)
+                })
+                .map_or(FIRST_BACKOFF, |span: Duration| {
+                    span.clamp(FIRST_BACKOFF, MAX_BACKOFF)
+                });
+            now + span
+        }
+    };
+    tenant
+        .record_account_limit(&NewAccountLimit {
+            account_id: account_id.uuid(),
+            window: TURN_WINDOW,
+            used_fraction: Some(1.0),
+            resets_at,
+            limited_until: Some(limited_until),
+            source: "limit_error",
+        })
+        .await
+        .map_err(internal)
 }
 
 #[cfg(test)]
@@ -344,15 +423,29 @@ mod tests {
         assert!(official(Harness::Codex, "openai"));
         assert!(!official(Harness::OhMyPi, "anthropic"));
         assert_eq!(
-            notice(Harness::ClaudeCode, "anthropic").kind,
+            notice(Harness::ClaudeCode, "anthropic", false).kind,
             NoticeKind::Terms
         );
         for provider in ["anthropic", "google", "openai", "example"] {
-            let notice = notice(Harness::OhMyPi, provider);
+            let notice = notice(Harness::OhMyPi, provider, false);
             assert_eq!(notice.kind, NoticeKind::Risk);
             assert_eq!(notice.confirmation.as_deref(), Some(provider));
             assert!(notice.text.contains("may restrict or ban the account"));
             assert!(notice.text.ends_with(API_KEY_ALTERNATIVE));
+        }
+    }
+
+    #[test]
+    fn a_login_on_a_shared_worker_says_that_every_members_teams_use_it() {
+        for (harness, provider) in [
+            (Harness::ClaudeCode, "anthropic"),
+            (Harness::OhMyPi, "google"),
+        ] {
+            let personal = notice(harness, provider, false);
+            let shared = notice(harness, provider, true);
+            assert_eq!(shared.version, personal.version);
+            assert!(!personal.text.contains(SHARED_WORKER));
+            assert_eq!(shared.text, format!("{} {SHARED_WORKER}", personal.text));
         }
     }
 }

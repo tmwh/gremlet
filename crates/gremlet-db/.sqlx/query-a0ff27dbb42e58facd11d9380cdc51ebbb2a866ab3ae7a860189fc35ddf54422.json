@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            INSERT INTO harness_account (id, org_id, member_id, harness, provider, kind, label, secret_id)\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)\n            RETURNING id, member_id, harness, provider, kind, label, secret_id, created_at\n            ",
+  "query": "\n            SELECT a.id, a.worker_id, a.harness, a.provider,\n                COALESCE(s.state, 'signed_out') AS \"state!\", s.verified_at AS \"verified_at?\",\n                a.created_by_member_id, a.created_at\n            FROM harness_account a\n            LEFT JOIN worker_login_state s ON s.worker_id = a.worker_id AND s.harness = a.harness\n            WHERE a.id = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -16,12 +16,12 @@
       },
       {
         "ordinal": 1,
-        "name": "member_id",
+        "name": "worker_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "harness_account",
-            "name": "member_id"
+            "name": "worker_id"
           }
         }
       },
@@ -49,34 +49,29 @@
       },
       {
         "ordinal": 4,
-        "name": "kind",
+        "name": "state!",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "harness_account",
-            "name": "kind"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 5,
-        "name": "label",
-        "type_info": "Text",
+        "name": "verified_at?",
+        "type_info": "Timestamptz",
         "origin": {
           "Table": {
-            "table": "harness_account",
-            "name": "label"
+            "table": "worker_login_state",
+            "name": "verified_at"
           }
         }
       },
       {
         "ordinal": 6,
-        "name": "secret_id",
+        "name": "created_by_member_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "harness_account",
-            "name": "secret_id"
+            "name": "created_by_member_id"
           }
         }
       },
@@ -94,13 +89,6 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Uuid",
-        "Uuid",
-        "Text",
-        "Text",
-        "Text",
-        "Text",
         "Uuid"
       ]
     },
@@ -109,11 +97,11 @@
       false,
       false,
       false,
-      false,
-      false,
+      null,
+      true,
       true,
       false
     ]
   },
-  "hash": "cf9821f18825b55e8d5b9e86f078c626e665e4bb1af5d8453b966b65530e51d8"
+  "hash": "a0ff27dbb42e58facd11d9380cdc51ebbb2a866ab3ae7a860189fc35ddf54422"
 }

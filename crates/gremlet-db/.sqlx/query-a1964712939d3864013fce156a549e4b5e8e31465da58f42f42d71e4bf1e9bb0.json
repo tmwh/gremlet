@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, member_id, harness, provider, kind, label, secret_id, created_at\n            FROM harness_account\n            WHERE id = $1\n            ",
+  "query": "\n            SELECT account_id, member_id, harness, provider, notice_kind, notice_version,\n                text_hash, acknowledged_at\n            FROM account_acknowledgement\n            WHERE account_id = $1 AND member_id = $2 AND notice_version = $3\n            ",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
+        "name": "account_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "harness_account",
-            "name": "id"
+            "table": "account_acknowledgement",
+            "name": "account_id"
           }
         }
       },
@@ -20,7 +20,7 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "harness_account",
+            "table": "account_acknowledgement",
             "name": "member_id"
           }
         }
@@ -31,7 +31,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "harness_account",
+            "table": "account_acknowledgement",
             "name": "harness"
           }
         }
@@ -42,59 +42,61 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "harness_account",
+            "table": "account_acknowledgement",
             "name": "provider"
           }
         }
       },
       {
         "ordinal": 4,
-        "name": "kind",
+        "name": "notice_kind",
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "harness_account",
-            "name": "kind"
+            "table": "account_acknowledgement",
+            "name": "notice_kind"
           }
         }
       },
       {
         "ordinal": 5,
-        "name": "label",
-        "type_info": "Text",
+        "name": "notice_version",
+        "type_info": "Int4",
         "origin": {
           "Table": {
-            "table": "harness_account",
-            "name": "label"
+            "table": "account_acknowledgement",
+            "name": "notice_version"
           }
         }
       },
       {
         "ordinal": 6,
-        "name": "secret_id",
-        "type_info": "Uuid",
+        "name": "text_hash",
+        "type_info": "Bytea",
         "origin": {
           "Table": {
-            "table": "harness_account",
-            "name": "secret_id"
+            "table": "account_acknowledgement",
+            "name": "text_hash"
           }
         }
       },
       {
         "ordinal": 7,
-        "name": "created_at",
+        "name": "acknowledged_at",
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
-            "table": "harness_account",
-            "name": "created_at"
+            "table": "account_acknowledgement",
+            "name": "acknowledged_at"
           }
         }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Uuid",
+        "Int4"
       ]
     },
     "nullable": [
@@ -104,9 +106,9 @@
       false,
       false,
       false,
-      true,
+      false,
       false
     ]
   },
-  "hash": "53ca40e4fede9d474cca400de71d960ae95722700d633680d26272e53699322a"
+  "hash": "a1964712939d3864013fce156a549e4b5e8e31465da58f42f42d71e4bf1e9bb0"
 }

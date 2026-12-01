@@ -494,11 +494,11 @@ async fn read_frames(
             }
         };
         match frame {
-            Frame::TurnEnd { status } => {
-                break if status == "interrupted" {
-                    EndReason::Interrupted
-                } else {
-                    EndReason::Completed
+            Frame::TurnEnd { status, resets_at } => {
+                break match status.as_str() {
+                    "interrupted" => EndReason::Interrupted,
+                    "limit" => EndReason::Limit { resets_at },
+                    _ => EndReason::Completed,
                 };
             }
             Frame::Error { ref code, .. } if code == "auth_required" => auth_required = true,

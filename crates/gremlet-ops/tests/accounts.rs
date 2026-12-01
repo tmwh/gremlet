@@ -1,27 +1,22 @@
-//! Harness accounts through the operation registry (US-07, AGT-4, AGT-17, GOV-11;
-//! architecture section 10.4): adding, seeing, and removing accounts of each kind, provider
-//! notices and their acknowledgement, the sign-in terminal's ticket, presence as workers
-//! report it, the rule for unofficial clients, and the accounts a run may use. An account is
-//! its member's alone: another member, an admin included, can neither see nor use it.
-//!
-//! The placement halves of US-07.3 and US-07.4 (an issue that does not start on a worker and
-//! says why) wait for the scheduler (WP-06); what is proved here is the query it places by.
+//! Worker logins and the organization's keys through the operation registry (D67, US-07,
+//! AGT-4, AGT-17, GOV-11; architecture section 10.4): a worker's login per harness, its
+//! provider notice and who may acknowledge, sign in, and sign out, the sign-in terminal's
+//! ticket, a login's state as workers report it, the rule for unofficial clients, the
+//! organization's key per harness, and the credential a run uses on a worker.
 
 use std::time::SystemTime;
 
 use gremlet_core::ErrorCode;
-use gremlet_core::id::{AccountId, MemberId, OrganizationId, TerminalId, UserId, WorkerId};
-use gremlet_core::model::{Harness, Role, Via, WorkerAvailability};
-use gremlet_core::principal::Principal;
+use gremlet_core::id::{
+    AccountId, AgentId, IssueId, MemberId, RunId, TeamId, TerminalId, UserId, WorkerId,
+};
+use gremlet_core::model::{Harness, PresenceState, Role, Via, WorkerAvailability};
+use gremlet_core::principal::{Principal, TeamCaller};
 use gremlet_core::worker::{AccountReport, Connection, WorkerStore, parse_sign_in_ticket};
-use gremlet_ops::accounts::candidates;
+use gremlet_ops::accounts::{Credential, credentials};
 use gremlet_ops::testing::{TestOrganization, TestPlatform};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use uuid::Uuid;
-
-const WORKER: &str = "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30";
-const API_KEY: &str = "[redacted]";
 
 async fn call(
     test: &TestPlatform,
@@ -81,31 +76,45 @@ fn member_of(principal: &Principal) -> MemberId {
     principal.member_id()
 }
 
-fn org_of(principal: &Principal) -> OrganizationId {
-    principal.org_id()
+/// A shared worker of the organization, enrolled and connected, with no login.
+async fn shared_worker(test: &TestPlatform, org: &TestOrganization, hostname: &str) -> WorkerId {
+    test.enrolled_worker(org.id, hostname, None).await.0
 }
 
-/// A subscription account of the caller, its current notice acknowledged.
+/// A personal worker of `principal`, paired with `code` (eight letters and digits).
+async fn personal_worker(test: &TestPlatform, principal: &Principal, code: &str) -> WorkerId {
+    test.open_worker_pairing(code, &format!("{code}-laptop"))
+        .await;
+    let worker = ok(
+        test,
+        principal,
+        "worker_pairing.confirm",
+        json!({ "code": format!("{}-{}", &code[..4], &code[4..]), "owner": "me" }),
+    )
+    .await;
+    worker["id"]
+        .as_str()
+        .expect("id")
+        .parse()
+        .expect("a worker id")
+}
+
+/// The worker's login for a harness, its current notice acknowledged by `principal`.
 async fn acknowledged(
     test: &TestPlatform,
     principal: &Principal,
+    worker: WorkerId,
     harness: &str,
     provider: Option<&str>,
-    label: &str,
 ) -> Value {
-    let mut input = json!({ "harness": harness, "kind": "subscription", "label": label });
+    let mut input = json!({ "worker_id": worker, "harness": harness });
     if let Some(provider) = provider {
         input["provider"] = json!(provider);
     }
-    let account = ok(test, principal, "account.create", input).await;
-    ok(
-        test,
-        principal,
-        "account.acknowledge",
-        json!({ "account_id": account["id"], "notice_version": account["notice"]["version"],
-            "confirmation": account["notice"]["confirmation"] }),
-    )
-    .await
+    let notice = ok(test, principal, "worker_login.notice", input.clone()).await;
+    input["notice_version"] = notice["version"].clone();
+    input["confirmation"] = notice["confirmation"].clone();
+    ok(test, principal, "worker_login.acknowledge", input).await
 }
 
 /// What a worker reports, recorded as the gateway records it: on the worker's connection.
@@ -135,41 +144,53 @@ async fn report(test: &TestPlatform, worker: WorkerId, accounts: Vec<AccountRepo
         .expect("account homes recorded");
 }
 
-fn account_id(account: &Value) -> AccountId {
-    account["id"]
+fn account_id(login: &Value) -> AccountId {
+    login["id"]
         .as_str()
         .expect("id")
         .parse()
-        .expect("an account id")
+        .expect("a login id")
 }
 
-fn signed_in(account: &Value) -> AccountReport {
-    AccountReport {
-        account_id: account_id(account),
-        state: gremlet_core::model::PresenceState::SignedIn,
-    }
+fn state(harness: Harness, state: PresenceState) -> AccountReport {
+    AccountReport { harness, state }
 }
 
-async fn candidate_ids(
+/// The logins of a worker, as listed.
+async fn logins(test: &TestPlatform, principal: &Principal, worker: WorkerId) -> Vec<Value> {
+    ok(
+        test,
+        principal,
+        "worker_login.list",
+        json!({ "worker_id": worker }),
+    )
+    .await["items"]
+        .as_array()
+        .expect("items")
+        .clone()
+}
+
+/// The credential a run of `harness` would use on `worker`, as placement finds it: the
+/// worker's login, the organization's key, or none.
+async fn credential_on(
     test: &TestPlatform,
-    principal: &Principal,
+    org: &TestOrganization,
     harness: Harness,
     worker: WorkerId,
-) -> Vec<AccountId> {
+) -> Option<Credential> {
     let mut tenant = test
         .database()
-        .begin_tenant(org_of(principal).uuid())
+        .begin_tenant(org.id.uuid())
         .await
         .expect("tenant");
-    let found = candidates(&mut tenant, member_of(principal), harness)
+    let found = credentials(&mut tenant, harness, &[worker])
         .await
-        .expect("candidates");
+        .expect("credentials");
     tenant.commit().await.expect("commit");
-    found
-        .into_iter()
-        .filter(|candidate| candidate.usable_on(worker))
-        .map(|candidate| candidate.account_id)
-        .collect()
+    match found.logins.get(&worker) {
+        Some(login) => Some(Credential::Login(login.clone())),
+        None => found.key.map(Credential::OrganizationKey),
+    }
 }
 
 async fn count(test: &TestPlatform, sql: &str) -> i64 {
@@ -180,331 +201,361 @@ async fn count(test: &TestPlatform, sql: &str) -> i64 {
 }
 
 #[tokio::test]
-async fn a_member_adds_sees_and_removes_an_account_of_each_kind() {
+async fn a_shared_workers_login_is_acknowledged_signed_in_listed_and_signed_out() {
     let Some(test) = TestPlatform::new().await else {
         return;
     };
     let org = test.organization("acme", "ACM").await;
     let owner = &org.principal;
+    let plain = member(&test, &org, "plain", Role::Member).await;
+    let worker = shared_worker(&test, &org, "office-box").await;
+    assert!(logins(&test, &plain, worker).await.is_empty());
 
-    let subscription = ok(
+    let notice = ok(
         &test,
         owner,
-        "account.create",
-        json!({ "harness": "claude_code", "kind": "subscription", "label": "Work Claude" }),
+        "worker_login.notice",
+        json!({ "worker_id": worker, "harness": "claude_code" }),
     )
     .await;
-    assert_eq!(subscription["provider"], "anthropic");
-    assert_eq!(subscription["official_client"], true);
-    assert_eq!(subscription["blocked"], "needs_acknowledgement");
-    assert_eq!(subscription["notice"]["kind"], "terms");
-    assert_eq!(subscription["notice"]["version"], 1);
-    assert_eq!(subscription["presence"], json!([]));
-
-    let key = ok(
-        &test,
-        owner,
-        "account.create",
-        json!({ "harness": "codex", "kind": "api_key", "label": "Codex key", "api_key": API_KEY }),
-    )
-    .await;
-    assert_eq!(key["provider"], "openai");
-    assert_eq!(key["blocked"], Value::Null);
-    assert_eq!(key["notice"], Value::Null);
-    assert!(!key.to_string().contains(API_KEY));
-
-    let listed = ok(&test, owner, "account.list", json!({})).await;
-    assert!(!listed.to_string().contains(API_KEY));
-    let labels: Vec<&str> = listed["items"]
-        .as_array()
-        .expect("items")
-        .iter()
-        .map(|a| a["label"].as_str().expect("label"))
-        .collect();
-    assert_eq!(labels, ["Work Claude", "Codex key"]);
-
-    // The key is the member's secret, sealed; it is not one of the secrets runs receive by
-    // name, and no row anywhere holds it in plain text.
-    let mine = ok(
-        &test,
-        owner,
-        "secret.list",
-        json!({ "member_id": member_of(owner) }),
-    )
-    .await;
-    assert_eq!(mine["items"], json!([]));
-    assert_eq!(
-        count(&test, "SELECT count(*) FROM secret WHERE scope = 'member'").await,
-        1
+    assert_eq!(notice["kind"], "terms");
+    let text = notice["text"].as_str().expect("text");
+    assert!(
+        text.contains("every member whose runs it takes will use this login"),
+        "{text}"
     );
-    let tables: Vec<String> = sqlx::query_scalar(
-        "SELECT relname::text FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p')",
-    )
-    .fetch_all(test.database().pool())
-    .await
-    .expect("catalog");
-    for table in tables {
-        let sql = format!(
-            "SELECT count(*) FROM {table} t WHERE t::text LIKE '%{API_KEY}%' OR position(convert_to('{API_KEY}', 'UTF8') IN convert_to(t::text, 'UTF8')) > 0"
-        );
-        assert_eq!(
-            count(&test, &sql).await,
-            0,
-            "{table} holds the key in plain text"
-        );
-    }
-
-    assert_eq!(
-        refused(
-            &test,
-            owner,
-            "account.create",
-            json!({ "harness": "claude_code", "kind": "subscription", "label": "Work Claude" }),
-            ErrorCode::Conflict
-        )
-        .await,
-        "you already have an account with this label"
+    assert!(
+        text.contains("An API key is recommended for shared workers"),
+        "{text}"
     );
-    refused(&test, owner, "account.create",
-        json!({ "harness": "claude_code", "kind": "subscription", "label": "x", "provider": "openai" }),
-        ErrorCode::InvalidInput).await;
-    refused(
+
+    let login = acknowledged(&test, owner, worker, "claude_code", None).await;
+    assert_eq!(login["worker_id"], json!(worker));
+    assert_eq!(login["provider"], "anthropic");
+    assert_eq!(login["state"], "signed_out");
+    assert_eq!(login["blocked"], Value::Null);
+    assert_eq!(login["official_client"], true);
+    assert_eq!(login["acknowledged_version"], notice["version"]);
+    assert_eq!(login["acknowledged_by_member_id"], json!(member_of(owner)));
+    assert_eq!(login["notice"]["text"], notice["text"]);
+    let again = acknowledged(&test, owner, worker, "claude_code", None).await;
+    assert_eq!(
+        again["id"], login["id"],
+        "a worker has one login per harness"
+    );
+    assert_eq!(
+        credential_on(&test, &org, Harness::ClaudeCode, worker).await,
+        None
+    );
+
+    report(
         &test,
-        owner,
-        "account.create",
-        json!({ "harness": "oh_my_pi", "kind": "subscription", "label": "x" }),
-        ErrorCode::InvalidInput,
+        worker,
+        vec![state(Harness::ClaudeCode, PresenceState::SignedIn)],
     )
     .await;
-    refused(
+    let listed = logins(&test, &plain, worker).await;
+    assert_eq!(listed.len(), 1, "every member sees the worker's logins");
+    assert_eq!(listed[0]["state"], "signed_in");
+    assert!(matches!(
+        credential_on(&test, &org, Harness::ClaudeCode, worker).await,
+        Some(Credential::Login(found)) if found.account_id == account_id(&login)
+    ));
+
+    let terminal = ok(
         &test,
         owner,
-        "account.create",
-        json!({ "harness": "codex", "kind": "api_key", "label": "x" }),
-        ErrorCode::InvalidInput,
+        "worker_login.sign_in",
+        json!({ "worker_id": worker, "harness": "claude_code" }),
     )
     .await;
-    refused(
-        &test,
-        owner,
-        "account.create",
-        json!({ "harness": "codex", "kind": "subscription", "label": "x", "api_key": API_KEY }),
-        ErrorCode::InvalidInput,
-    )
-    .await;
-    refused(
-        &test,
-        owner,
-        "account.sign_in",
-        json!({ "account_id": key["id"], "worker_id": WORKER }),
-        ErrorCode::InvalidInput,
-    )
-    .await;
+    assert!(terminal["ticket"].as_str().is_some());
 
     let removed = ok(
         &test,
         owner,
-        "account.delete",
-        json!({ "account_id": key["id"] }),
+        "worker_login.sign_out",
+        json!({ "worker_id": worker, "harness": "claude_code" }),
     )
     .await;
-    assert_eq!(removed["id"], key["id"]);
-    assert_eq!(
-        count(&test, "SELECT count(*) FROM secret").await,
-        0,
-        "the key went with it"
+    assert_eq!(removed["login"]["id"], login["id"]);
+    let left = removed["left_on_worker"].as_str().expect("left_on_worker");
+    assert!(
+        left.contains("it stays on the machine and usable outside Gremlet"),
+        "{left}"
     );
-    ok(
-        &test,
-        owner,
-        "account.delete",
-        json!({ "account_id": subscription["id"] }),
-    )
-    .await;
+    let still_there = logins(&test, owner, worker).await;
+    assert_eq!(still_there.len(), 1, "the login stays on the machine");
+    assert_eq!(still_there[0]["id"], login["id"]);
+    assert_eq!(still_there[0]["acknowledged"], false);
+    assert_eq!(still_there[0]["state"], "signed_in");
+    assert_eq!(still_there[0]["blocked"], "needs_acknowledgement");
     assert_eq!(
-        ok(&test, owner, "account.list", json!({})).await["items"],
-        json!([])
+        credential_on(&test, &org, Harness::ClaudeCode, worker).await,
+        None,
+        "Gremlet no longer uses it"
     );
     refused(
         &test,
         owner,
-        "account.delete",
-        json!({ "account_id": subscription["id"] }),
+        "worker_login.sign_out",
+        json!({ "worker_id": worker, "harness": "claude_code" }),
         ErrorCode::NotFound,
     )
     .await;
     test.drop().await;
 }
 
+/// US-07.6: a team acts for a member but can neither sign a worker in or out nor set the
+/// organization's keys, not even a team whose responsible member is the owner.
 #[tokio::test]
-async fn another_member_of_the_organization_can_neither_see_nor_use_an_account() {
+async fn us_07_6_a_team_can_neither_manage_a_workers_logins_nor_set_the_organizations_keys() {
     let Some(test) = TestPlatform::new().await else {
         return;
     };
     let org = test.organization("acme", "ACM").await;
-    test.account_fixtures(&org).await;
-    let owner = &org.principal;
-    let other = member(&test, &org, "other", Role::Member).await;
-    let admin = member(&test, &org, "admin", Role::Admin).await;
-    let account = acknowledged(&test, owner, "claude_code", None, "Owner Claude").await;
-    let worker: WorkerId = WORKER.parse().expect("worker id");
-    report(&test, worker, vec![signed_in(&account)]).await;
-
-    for principal in [&other, &admin] {
-        let listed = ok(&test, principal, "account.list", json!({})).await;
-        assert_eq!(
-            listed["items"],
-            json!([]),
-            "only the owner lists their accounts"
-        );
-        for (name, input) in [
-            (
-                "account.acknowledge",
-                json!({ "account_id": account["id"], "notice_version": 1 }),
-            ),
-            (
-                "account.sign_in",
-                json!({ "account_id": account["id"], "worker_id": WORKER }),
-            ),
-            ("account.delete", json!({ "account_id": account["id"] })),
-        ] {
-            assert_eq!(
-                refused(&test, principal, name, input, ErrorCode::NotFound).await,
-                "there is no such account",
-                "{name} by another member"
-            );
-        }
+    let shared = shared_worker(&test, &org, "office-box").await;
+    let team = Principal::Team(Box::new(TeamCaller {
+        org_id: org.principal.org_id(),
+        team_id: TeamId::new(),
+        agent_id: AgentId::new(),
+        agent: "lead".to_owned(),
+        lead: true,
+        extra_tools: Vec::new(),
+        run_id: RunId::new(),
+        attempt: 1,
+        issue_id: IssueId::new(),
+        member_id: member_of(&org.principal),
+        role: Role::Owner,
+    }));
+    let login = json!({ "worker_id": shared, "harness": "codex" });
+    for (name, input) in [
+        (
+            "worker_login.acknowledge",
+            json!({ "worker_id": shared, "harness": "codex", "notice_version": 1 }),
+        ),
+        ("worker_login.sign_in", login.clone()),
+        ("worker_login.sign_out", login),
+        (
+            "organization_key.set",
+            json!({ "harness": "codex", "api_key": "sk-test-not-a-real-key" }),
+        ),
+        ("organization_key.delete", json!({ "harness": "codex" })),
+    ] {
+        let error = call(&test, &team, name, input).await.expect_err(name);
         assert!(
-            candidate_ids(&test, principal, Harness::ClaudeCode, worker)
-                .await
-                .is_empty(),
-            "another member's run never uses this account"
+            matches!(error.code, ErrorCode::Forbidden | ErrorCode::NotFound),
+            "{name}: {error}"
         );
     }
     assert_eq!(
-        candidate_ids(&test, owner, Harness::ClaudeCode, worker).await,
-        [account_id(&account)]
+        count(&test, "SELECT count(*) FROM harness_account").await
+            + count(&test, "SELECT count(*) FROM organization_harness_key").await,
+        0
     );
     test.drop().await;
 }
 
-/// US-07.2, the platform's half: a subscription cannot be signed in or used until its owner
-/// acknowledges the current notice; for oh-my-pi the notice is a risk warning the member
-/// confirms by typing the provider's name. The dialog that shows it is WP-40's.
+/// D67 point 5: a personal worker's logins are its owner's to manage, a shared worker's are
+/// an owner's or admin's; everyone else is refused with the reason.
 #[tokio::test]
-async fn us_07_2_a_subscription_is_unusable_until_its_notice_is_acknowledged() {
+async fn only_its_owner_manages_a_personal_workers_logins_and_owners_or_admins_a_shared_ones() {
     let Some(test) = TestPlatform::new().await else {
         return;
     };
     let org = test.organization("acme", "ACM").await;
-    test.account_fixtures(&org).await;
-    let owner = &org.principal;
-    let worker: WorkerId = WORKER.parse().expect("worker id");
-    let account = ok(
-        &test,
-        owner,
-        "account.create",
-        json!({ "harness": "claude_code", "kind": "subscription", "label": "Work Claude" }),
-    )
-    .await;
-    report(&test, worker, vec![signed_in(&account)]).await;
-    assert!(
-        candidate_ids(&test, owner, Harness::ClaudeCode, worker)
-            .await
-            .is_empty(),
-        "an unacknowledged subscription is not a candidate, even where it is signed in"
-    );
+    let admin = member(&test, &org, "admin", Role::Admin).await;
+    let plain = member(&test, &org, "plain", Role::Member).await;
+    let shared = shared_worker(&test, &org, "office-box").await;
+    let laptop = personal_worker(&test, &plain, "PERS2345").await;
+    let claude = |worker: WorkerId| json!({ "worker_id": worker, "harness": "claude_code", "notice_version": 1 });
+
     let reason = refused(
         &test,
-        owner,
-        "account.sign_in",
-        json!({ "account_id": account["id"], "worker_id": WORKER }),
+        &plain,
+        "worker_login.acknowledge",
+        claude(shared),
         ErrorCode::Forbidden,
     )
     .await;
-    assert!(reason.contains("account.acknowledge"), "{reason}");
+    assert!(reason.contains("only owners and admins"), "{reason}");
+    acknowledged(&test, &admin, shared, "claude_code", None).await;
+    let reason = refused(
+        &test,
+        &plain,
+        "worker_login.sign_in",
+        json!({ "worker_id": shared, "harness": "claude_code" }),
+        ErrorCode::Forbidden,
+    )
+    .await;
+    assert!(reason.contains("only owners and admins"), "{reason}");
+    refused(
+        &test,
+        &plain,
+        "worker_login.sign_out",
+        json!({ "worker_id": shared, "harness": "claude_code" }),
+        ErrorCode::Forbidden,
+    )
+    .await;
+
+    for outsider in [&admin, &org.principal] {
+        let reason = refused(
+            &test,
+            outsider,
+            "worker_login.acknowledge",
+            claude(laptop),
+            ErrorCode::Forbidden,
+        )
+        .await;
+        assert!(
+            reason.contains("another member's personal worker"),
+            "{reason}"
+        );
+    }
+    let login = acknowledged(&test, &plain, laptop, "claude_code", None).await;
+    assert!(
+        !login["notice"]["text"]
+            .as_str()
+            .expect("text")
+            .contains("shared worker"),
+        "a personal worker's notice says nothing about sharing"
+    );
+    ok(
+        &test,
+        &plain,
+        "worker_login.sign_in",
+        json!({ "worker_id": laptop, "harness": "claude_code" }),
+    )
+    .await;
+    refused(
+        &test,
+        &admin,
+        "worker_login.sign_out",
+        json!({ "worker_id": laptop, "harness": "claude_code" }),
+        ErrorCode::Forbidden,
+    )
+    .await;
+    refused(
+        &test,
+        &admin,
+        "worker_login.acknowledge",
+        claude(WorkerId::new()),
+        ErrorCode::NotFound,
+    )
+    .await;
+    test.drop().await;
+}
+
+/// US-07.2, the platform's half: a login cannot be signed in until the one signing in
+/// acknowledged its current notice; for oh-my-pi the notice is a risk warning confirmed by
+/// typing the provider's name.
+#[tokio::test]
+async fn us_07_2_a_login_is_signed_in_only_after_its_notice_is_acknowledged() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let owner = &org.principal;
+    let admin = member(&test, &org, "admin", Role::Admin).await;
+    let worker = shared_worker(&test, &org, "office-box").await;
+
     refused(
         &test,
         owner,
-        "account.acknowledge",
-        json!({ "account_id": account["id"], "notice_version": 2 }),
+        "worker_login.sign_in",
+        json!({ "worker_id": worker, "harness": "oh_my_pi" }),
+        ErrorCode::NotFound,
+    )
+    .await;
+    refused(
+        &test,
+        owner,
+        "worker_login.notice",
+        json!({ "worker_id": worker, "harness": "oh_my_pi" }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    let notice = ok(
+        &test,
+        owner,
+        "worker_login.notice",
+        json!({ "worker_id": worker, "harness": "oh_my_pi", "provider": "anthropic" }),
+    )
+    .await;
+    assert_eq!(notice["kind"], "risk");
+    assert_eq!(notice["confirmation"], "anthropic");
+    assert!(
+        notice["text"]
+            .as_str()
+            .expect("text")
+            .contains("may restrict or ban the account")
+    );
+    let ask = json!({ "worker_id": worker, "harness": "oh_my_pi", "provider": "anthropic",
+        "notice_version": notice["version"] });
+    let reason = refused(
+        &test,
+        owner,
+        "worker_login.acknowledge",
+        ask.clone(),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    assert!(reason.contains("type \"anthropic\""), "{reason}");
+    let mut stale = ask.clone();
+    stale["notice_version"] = json!(99);
+    stale["confirmation"] = json!("anthropic");
+    refused(
+        &test,
+        owner,
+        "worker_login.acknowledge",
+        stale,
         ErrorCode::Conflict,
     )
     .await;
-
-    let acked = ok(
-        &test,
-        owner,
-        "account.acknowledge",
-        json!({ "account_id": account["id"], "notice_version": 1 }),
-    )
-    .await;
-    assert_eq!(acked["blocked"], Value::Null);
-    assert_eq!(acked["acknowledged_version"], 1);
-    assert_eq!(
-        candidate_ids(&test, owner, Harness::ClaudeCode, worker).await,
-        [account_id(&account)]
-    );
-    let text = account["notice"]["text"].as_str().expect("text");
-    let hash: String = Sha256::digest(text.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    let stored: Vec<u8> = sqlx::query_scalar("SELECT text_hash FROM account_acknowledgement")
+    let mut confirmed = ask.clone();
+    confirmed["confirmation"] = json!("Anthropic");
+    let login = ok(&test, owner, "worker_login.acknowledge", confirmed).await;
+    assert_eq!(login["blocked"], Value::Null);
+    assert_eq!(login["official_client"], false);
+    let hash: Vec<u8> = sqlx::query_scalar("SELECT text_hash FROM account_acknowledgement")
         .fetch_one(test.database().pool())
         .await
-        .expect("acknowledgement");
-    assert_eq!(stored, Sha256::digest(text.as_bytes()).to_vec());
-    let audited: String = sqlx::query_scalar(
-        "SELECT summary FROM audit_event WHERE operation = 'account.acknowledge'",
-    )
-    .fetch_one(test.database().pool())
-    .await
-    .expect("audit row");
-    assert!(
-        audited
-            .contains("account.notice_acknowledged claude_code anthropic terms notice version 1")
-    );
-    assert!(
-        audited.contains(&hash),
-        "the audit log names the exact text shown"
+        .expect("hash");
+    use sha2::Digest as _;
+    assert_eq!(
+        hash,
+        sha2::Sha256::digest(notice["text"].as_str().expect("text").as_bytes()).to_vec()
     );
 
-    let risky = ok(&test, owner, "account.create",
-        json!({ "harness": "oh_my_pi", "provider": "anthropic", "kind": "subscription", "label": "Pi Claude" })).await;
-    assert_eq!(risky["official_client"], false);
-    assert_eq!(risky["notice"]["kind"], "risk");
-    assert_eq!(risky["notice"]["confirmation"], "anthropic");
+    let reason = refused(
+        &test,
+        &admin,
+        "worker_login.sign_in",
+        json!({ "worker_id": worker, "harness": "oh_my_pi" }),
+        ErrorCode::Forbidden,
+    )
+    .await;
     assert!(
-        risky["notice"]["text"]
-            .as_str()
-            .expect("text")
-            .contains("Anthropic may restrict or ban the account")
+        reason.contains("worker_login.acknowledge first"),
+        "{reason}"
     );
-    refused(
+    ok(
         &test,
         owner,
-        "account.acknowledge",
-        json!({ "account_id": risky["id"], "notice_version": 1 }),
-        ErrorCode::InvalidInput,
+        "worker_login.sign_in",
+        json!({ "worker_id": worker, "harness": "oh_my_pi" }),
     )
     .await;
-    refused(
+    let reason = refused(
         &test,
         owner,
-        "account.acknowledge",
-        json!({ "account_id": risky["id"], "notice_version": 1, "confirmation": "yes" }),
-        ErrorCode::InvalidInput,
+        "worker_login.acknowledge",
+        json!({ "worker_id": worker, "harness": "oh_my_pi", "provider": "google",
+            "notice_version": 1, "confirmation": "google" }),
+        ErrorCode::Conflict,
     )
     .await;
-    let accepted = ok(
-        &test,
-        owner,
-        "account.acknowledge",
-        json!({ "account_id": risky["id"], "notice_version": 1, "confirmation": "Anthropic" }),
-    )
-    .await;
-    assert_eq!(accepted["blocked"], Value::Null);
+    assert!(reason.contains("sign it out"), "{reason}");
     test.drop().await;
 }
 
@@ -515,16 +566,11 @@ async fn a_sign_in_ticket_opens_its_terminal_once_and_only_in_its_organization()
     };
     let org = test.organization("acme", "ACM").await;
     let bravo = test.organization("bravo", "BRV").await;
-    test.account_fixtures(&org).await;
     let owner = &org.principal;
-    let account = acknowledged(&test, owner, "codex", None, "Work Codex").await;
-    let terminal = ok(
-        &test,
-        owner,
-        "account.sign_in",
-        json!({ "account_id": account["id"], "worker_id": WORKER }),
-    )
-    .await;
+    let worker = shared_worker(&test, &org, "office-box").await;
+    let login = acknowledged(&test, owner, worker, "codex", None).await;
+    let sign_in = json!({ "worker_id": worker, "harness": "codex" });
+    let terminal = ok(&test, owner, "worker_login.sign_in", sign_in.clone()).await;
     let ticket = terminal["ticket"].as_str().expect("ticket");
     let terminal_id: TerminalId = terminal["terminal_id"]
         .as_str()
@@ -569,8 +615,8 @@ async fn a_sign_in_ticket_opens_its_terminal_once_and_only_in_its_organization()
         .await
         .expect("store")
         .expect("the ticket opens its terminal");
-    assert_eq!(opened.account_id, account_id(&account));
-    assert_eq!(opened.worker_id.to_string(), WORKER);
+    assert_eq!(opened.account_id, account_id(&login));
+    assert_eq!(opened.worker_id, worker);
     assert_eq!(opened.member_id, member_of(owner));
     assert_eq!(
         (opened.harness.as_str(), opened.provider.as_str()),
@@ -584,13 +630,7 @@ async fn a_sign_in_ticket_opens_its_terminal_once_and_only_in_its_organization()
         "a ticket opens its terminal once"
     );
 
-    let later = ok(
-        &test,
-        owner,
-        "account.sign_in",
-        json!({ "account_id": account["id"], "worker_id": WORKER }),
-    )
-    .await;
+    let later = ok(&test, owner, "worker_login.sign_in", sign_in).await;
     let (_, later_hash) =
         parse_sign_in_ticket(later["ticket"].as_str().expect("ticket")).expect("ticket");
     let later_id: TerminalId = later["terminal_id"]
@@ -609,173 +649,254 @@ async fn a_sign_in_ticket_opens_its_terminal_once_and_only_in_its_organization()
     test.drop().await;
 }
 
+/// D70: a worker reports its operating-system user's login to each harness, and a login
+/// already there shows as signed in as soon as its notice is acknowledged, with no sign-in. A
+/// login that was signed in and now reports signed out has expired.
 #[tokio::test]
-async fn a_member_signs_in_only_on_the_organizations_workers_or_their_own() {
+async fn a_workers_report_sets_its_logins_state_and_a_login_signed_out_after_signing_in_has_expired()
+ {
+    use PresenceState::{SignedIn, SignedOut, Unknown};
     let Some(test) = TestPlatform::new().await else {
         return;
     };
     let org = test.organization("acme", "ACM").await;
-    let other = member(&test, &org, "other", Role::Member).await;
-    test.open_worker_pairing("PERS2345", "others-laptop").await;
-    let laptop = ok(
+    let owner = &org.principal;
+    let worker = shared_worker(&test, &org, "office-box").await;
+    let other = shared_worker(&test, &org, "other-box").await;
+    report(&test, worker, vec![state(Harness::Codex, SignedIn)]).await;
+    let codex = acknowledged(&test, owner, worker, "codex", None).await;
+    assert_eq!(
+        codex["state"], "signed_in",
+        "a login already on the worker needs no sign-in"
+    );
+    assert_ne!(codex["verified_at"], Value::Null);
+    assert!(matches!(
+        credential_on(&test, &org, Harness::Codex, worker).await,
+        Some(Credential::Login(login)) if login.account_id == account_id(&codex)
+    ));
+
+    acknowledged(&test, owner, worker, "claude_code", None).await;
+    let elsewhere = acknowledged(&test, owner, other, "claude_code", None).await;
+    let claude_state = |listed: Vec<Value>| {
+        listed
+            .into_iter()
+            .find(|l| l["harness"] == "claude_code")
+            .expect("the claude_code login")["state"]
+            .clone()
+    };
+    assert_eq!(
+        claude_state(logins(&test, owner, worker).await),
+        "signed_out"
+    );
+    report(
         &test,
-        &other,
-        "worker_pairing.confirm",
-        json!({ "code": "PERS-2345", "owner": "me" }),
+        worker,
+        vec![
+            state(Harness::ClaudeCode, SignedOut),
+            state(Harness::ClaudeCode, SignedIn),
+        ],
     )
     .await;
-    let account = acknowledged(&test, &org.principal, "claude_code", None, "Work Claude").await;
+    assert_eq!(
+        claude_state(logins(&test, owner, worker).await),
+        "signed_in",
+        "the best report for a harness wins"
+    );
+    assert_eq!(elsewhere["state"], "signed_out");
+    assert_eq!(
+        claude_state(logins(&test, owner, other).await),
+        "signed_out",
+        "one worker's report is its own"
+    );
+    assert_eq!(
+        credential_on(&test, &org, Harness::Codex, worker).await,
+        None,
+        "a harness the worker no longer reports is signed out"
+    );
+
+    report(&test, worker, vec![state(Harness::ClaudeCode, Unknown)]).await;
+    assert_eq!(claude_state(logins(&test, owner, worker).await), "unknown");
+    report(&test, worker, vec![state(Harness::ClaudeCode, SignedIn)]).await;
+    report(&test, worker, vec![state(Harness::ClaudeCode, SignedOut)]).await;
+    assert_eq!(claude_state(logins(&test, owner, worker).await), "expired");
+    assert_eq!(
+        credential_on(&test, &org, Harness::ClaudeCode, worker).await,
+        None
+    );
+    report(&test, worker, vec![state(Harness::ClaudeCode, SignedOut)]).await;
+    assert_eq!(claude_state(logins(&test, owner, worker).await), "expired");
+
+    ok(
+        &test,
+        owner,
+        "worker_login.sign_out",
+        json!({ "worker_id": worker, "harness": "claude_code" }),
+    )
+    .await;
+    report(&test, worker, vec![state(Harness::ClaudeCode, SignedIn)]).await;
+    let again = acknowledged(&test, owner, worker, "claude_code", None).await;
+    assert_eq!(
+        again["state"], "signed_in",
+        "stopping use left the login on the machine"
+    );
+    test.drop().await;
+}
+
+/// D67 point 2: owners and admins set one key per harness for the whole organization; every
+/// member sees which harnesses have one, and nobody reads a key back.
+#[tokio::test]
+async fn owners_and_admins_set_the_organizations_key_per_harness_and_nobody_reads_it() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let owner = &org.principal;
+    let admin = member(&test, &org, "admin", Role::Admin).await;
+    let plain = member(&test, &org, "plain", Role::Member).await;
+    let worker = shared_worker(&test, &org, "office-box").await;
+    let set = |key: &str| json!({ "harness": "codex", "api_key": key });
+
     let reason = refused(
         &test,
-        &org.principal,
-        "account.sign_in",
-        json!({ "account_id": account["id"], "worker_id": laptop["id"] }),
+        &plain,
+        "organization_key.set",
+        set("sk-test-plain"),
         ErrorCode::Forbidden,
     )
     .await;
-    assert!(reason.contains("another member's own"), "{reason}");
+    assert!(reason.contains("only owners and admins"), "{reason}");
+    assert_eq!(
+        credential_on(&test, &org, Harness::Codex, worker).await,
+        None
+    );
+    let first = ok(&test, &admin, "organization_key.set", set("sk-test-first")).await;
+    assert_eq!(first["provider"], "openai");
+    assert_eq!(first["created_by_member_id"], json!(member_of(&admin)));
+    let second = ok(&test, owner, "organization_key.set", set("sk-test-second")).await;
+    assert_ne!(second["id"], first["id"]);
+    let listed = ok(&test, &plain, "organization_key.list", json!({})).await;
+    assert_eq!(
+        listed["items"].as_array().expect("items").len(),
+        1,
+        "one key per harness"
+    );
+    assert_eq!(listed["items"][0]["id"], second["id"]);
+    assert!(matches!(
+        credential_on(&test, &org, Harness::Codex, worker).await,
+        Some(Credential::OrganizationKey(key)) if json!(key.key_id) == second["id"]
+    ));
+    let secrets = ok(&test, owner, "secret.list", json!({})).await.to_string();
+    assert!(
+        !secrets.contains("GREMLET_ORGANIZATION_KEY"),
+        "the key is no secret of the list: {secrets}"
+    );
+    assert_eq!(
+        count(
+            &test,
+            "SELECT count(*) FROM change_event c WHERE c::text LIKE '%sk-test-%'"
+        )
+        .await
+            + count(
+                &test,
+                "SELECT count(*) FROM audit_event a WHERE a::text LIKE '%sk-test-%'"
+            )
+            .await,
+        0,
+        "no key is in a change or audit event"
+    );
+    assert_eq!(
+        count(&test, "SELECT count(*) FROM secret").await,
+        1,
+        "replacing a key deletes the one before"
+    );
+
     refused(
         &test,
-        &org.principal,
-        "account.sign_in",
-        json!({ "account_id": account["id"], "worker_id": WorkerId::new() }),
+        owner,
+        "organization_key.set",
+        json!({ "harness": "oh_my_pi", "api_key": "sk-test-pi" }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    let pi = ok(
+        &test,
+        owner,
+        "organization_key.set",
+        json!({ "harness": "oh_my_pi", "provider": "google", "api_key": "sk-test-pi" }),
+    )
+    .await;
+    assert_eq!(pi["provider"], "google");
+
+    refused(
+        &test,
+        &plain,
+        "organization_key.delete",
+        json!({ "harness": "codex" }),
+        ErrorCode::Forbidden,
+    )
+    .await;
+    let deleted = ok(
+        &test,
+        owner,
+        "organization_key.delete",
+        json!({ "harness": "codex" }),
+    )
+    .await;
+    assert_eq!(deleted["id"], second["id"]);
+    assert_eq!(
+        credential_on(&test, &org, Harness::Codex, worker).await,
+        None
+    );
+    refused(
+        &test,
+        owner,
+        "organization_key.delete",
+        json!({ "harness": "codex" }),
         ErrorCode::NotFound,
     )
     .await;
-    test.drop().await;
-}
-
-#[tokio::test]
-async fn workers_report_presence_and_a_home_signed_out_after_signing_in_has_expired() {
-    let Some(test) = TestPlatform::new().await else {
-        return;
-    };
-    let org = test.organization("acme", "ACM").await;
-    let bravo = test.organization("bravo", "BRV").await;
-    test.account_fixtures(&org).await;
-    let owner = &org.principal;
-    let worker: WorkerId = WORKER.parse().expect("worker id");
-    let account = acknowledged(&test, owner, "claude_code", None, "Work Claude").await;
-    let foreign = acknowledged(&test, &bravo.principal, "claude_code", None, "Bravo Claude").await;
-    let state = |s| AccountReport {
-        account_id: account_id(&account),
-        state: s,
-    };
-    use gremlet_core::model::PresenceState::{SignedIn, SignedOut, Unknown};
-
-    report(&test, worker, vec![state(SignedOut), signed_in(&foreign)]).await;
-    let presence_of = |listed: &Value, wanted: &Value| {
-        listed["items"]
-            .as_array()
-            .expect("items")
-            .iter()
-            .find(|a| a["id"] == wanted["id"])
-            .expect("the account is listed")["presence"]
-            .clone()
-    };
-    let presence = |listed: &Value| presence_of(listed, &account);
-    let listed = ok(&test, owner, "account.list", json!({})).await;
-    assert_eq!(presence(&listed)[0]["worker_id"], WORKER);
-    assert_eq!(presence(&listed)[0]["state"], "signed_out");
-    let theirs = ok(&test, &bravo.principal, "account.list", json!({})).await;
     assert_eq!(
-        presence_of(&theirs, &foreign),
-        json!([]),
-        "another organization's account is not recorded"
-    );
-
-    report(&test, worker, vec![state(SignedIn)]).await;
-    assert_eq!(
-        presence(&ok(&test, owner, "account.list", json!({})).await)[0]["state"],
-        "signed_in"
-    );
-    report(&test, worker, vec![state(Unknown)]).await;
-    assert_eq!(
-        presence(&ok(&test, owner, "account.list", json!({})).await)[0]["state"],
-        "unknown"
-    );
-    report(&test, worker, vec![state(SignedIn)]).await;
-    report(&test, worker, vec![state(SignedOut)]).await;
-    assert_eq!(
-        presence(&ok(&test, owner, "account.list", json!({})).await)[0]["state"],
-        "expired"
-    );
-    assert!(
-        candidate_ids(&test, owner, Harness::ClaudeCode, worker)
-            .await
-            .is_empty()
-    );
-    report(&test, worker, vec![state(SignedOut)]).await;
-    assert_eq!(
-        presence(&ok(&test, owner, "account.list", json!({})).await)[0]["state"],
-        "expired"
-    );
-    report(&test, worker, Vec::new()).await;
-    assert_eq!(
-        presence(&ok(&test, owner, "account.list", json!({})).await),
-        json!([])
+        count(&test, "SELECT count(*) FROM secret").await,
+        1,
+        "only oh-my-pi's key is left"
     );
     test.drop().await;
 }
 
-/// US-07.3, the platform's half: with member B's account present and member A's absent on a
-/// worker, none of A's accounts is usable there, and B's never is for A. That A's issue then
-/// does not start there and says why is the scheduler's (WP-06).
+/// US-07.4, the platform's half: when an admin forbids unofficial clients, oh-my-pi logins
+/// cannot be acknowledged or signed in and a run does not use one; the organization's key and
+/// official clients are unaffected.
 #[tokio::test]
-async fn us_07_3_a_run_may_use_only_its_responsible_members_accounts() {
+async fn us_07_4_forbidding_unofficial_clients_blocks_oh_my_pi_logins() {
     let Some(test) = TestPlatform::new().await else {
         return;
     };
     let org = test.organization("acme", "ACM").await;
-    test.account_fixtures(&org).await;
-    let a = member(&test, &org, "alice", Role::Member).await;
-    let b = member(&test, &org, "bob", Role::Member).await;
-    let worker: WorkerId = WORKER.parse().expect("worker id");
-    acknowledged(&test, &a, "claude_code", None, "Alice Claude").await;
-    let bobs = acknowledged(&test, &b, "claude_code", None, "Bob Claude").await;
-    report(&test, worker, vec![signed_in(&bobs)]).await;
-    assert!(
-        candidate_ids(&test, &a, Harness::ClaudeCode, worker)
-            .await
-            .is_empty()
-    );
-    assert_eq!(
-        candidate_ids(&test, &b, Harness::ClaudeCode, worker).await,
-        [account_id(&bobs)]
-    );
-
-    let key = ok(&test, &a, "account.create",
-        json!({ "harness": "claude_code", "kind": "api_key", "label": "Alice key", "api_key": "sk-alice" })).await;
-    assert_eq!(
-        candidate_ids(&test, &a, Harness::ClaudeCode, worker).await,
-        [account_id(&key)],
-        "an API key works on a worker nobody signed in to"
-    );
-    test.drop().await;
-}
-
-/// US-07.4, the platform's half: when an admin forbids unofficial clients, oh-my-pi
-/// subscription accounts cannot be added or signed in and are not candidates for new runs;
-/// API keys and official clients are unaffected. Placement by it is WP-06's.
-#[tokio::test]
-async fn us_07_4_forbidding_unofficial_clients_blocks_oh_my_pi_subscriptions() {
-    let Some(test) = TestPlatform::new().await else {
-        return;
-    };
-    let org = test.organization("acme", "ACM").await;
-    test.account_fixtures(&org).await;
     let owner = &org.principal;
     let plain = member(&test, &org, "plain", Role::Member).await;
-    let worker: WorkerId = WORKER.parse().expect("worker id");
-    let pi = acknowledged(&test, owner, "oh_my_pi", Some("anthropic"), "Pi Claude").await;
-    let key = ok(&test, owner, "account.create",
-        json!({ "harness": "oh_my_pi", "provider": "anthropic", "kind": "api_key", "label": "Pi key",
-            "api_key": "sk-pi" })).await;
-    report(&test, worker, vec![signed_in(&pi)]).await;
-    assert_eq!(
-        candidate_ids(&test, owner, Harness::OhMyPi, worker).await,
-        [account_id(&pi), account_id(&key)]
-    );
+    let worker = shared_worker(&test, &org, "office-box").await;
+    let pi = acknowledged(&test, owner, worker, "oh_my_pi", Some("anthropic")).await;
+    acknowledged(&test, owner, worker, "claude_code", None).await;
+    report(
+        &test,
+        worker,
+        vec![
+            state(Harness::OhMyPi, PresenceState::SignedIn),
+            state(Harness::ClaudeCode, PresenceState::SignedIn),
+        ],
+    )
+    .await;
+    let key = ok(
+        &test,
+        owner,
+        "organization_key.set",
+        json!({ "harness": "oh_my_pi", "provider": "anthropic", "api_key": "sk-test-pi" }),
+    )
+    .await;
+    assert!(matches!(
+        credential_on(&test, &org, Harness::OhMyPi, worker).await,
+        Some(Credential::Login(login)) if login.account_id == account_id(&pi)
+    ));
     assert_eq!(
         ok(&test, owner, "organization.get", json!({})).await["unofficial_client_logins"],
         "allowed"
@@ -798,38 +919,44 @@ async fn us_07_4_forbidding_unofficial_clients_blocks_oh_my_pi_subscriptions() {
     .await;
     assert_eq!(updated["unofficial_client_logins"], "forbidden");
 
-    let reason = refused(&test, owner, "account.create",
-        json!({ "harness": "oh_my_pi", "provider": "google", "kind": "subscription", "label": "Pi Gemini" }),
-        ErrorCode::Forbidden).await;
+    let other = shared_worker(&test, &org, "other-box").await;
+    let reason = refused(
+        &test,
+        owner,
+        "worker_login.acknowledge",
+        json!({ "worker_id": other, "harness": "oh_my_pi", "provider": "google",
+            "notice_version": 1, "confirmation": "google" }),
+        ErrorCode::Forbidden,
+    )
+    .await;
     assert!(reason.contains("forbids"), "{reason}");
     refused(
         &test,
         owner,
-        "account.sign_in",
-        json!({ "account_id": pi["id"], "worker_id": WORKER }),
+        "worker_login.sign_in",
+        json!({ "worker_id": worker, "harness": "oh_my_pi" }),
         ErrorCode::Forbidden,
     )
     .await;
-    let gemini_key = ok(&test, owner, "account.create",
-        json!({ "harness": "oh_my_pi", "provider": "google", "kind": "api_key", "label": "Pi Gemini key", "api_key": "sk-g" })).await;
-    acknowledged(&test, owner, "claude_code", None, "Work Claude").await;
-    let listed = ok(&test, owner, "account.list", json!({})).await;
-    let blocked: Vec<(&str, &Value)> = listed["items"]
-        .as_array()
-        .expect("items")
+    let listed = logins(&test, owner, worker).await;
+    let blocked: Vec<(&str, &Value)> = listed
         .iter()
-        .filter(|a| a["label"] != "Fixture Claude" && a["label"] != "Spare Claude")
-        .map(|a| (a["label"].as_str().expect("label"), &a["blocked"]))
+        .map(|l| (l["harness"].as_str().expect("harness"), &l["blocked"]))
         .collect();
-    assert_eq!(
-        blocked[0],
-        ("Pi Claude", &json!("unofficial_client_forbidden"))
+    assert!(
+        blocked.contains(&("oh_my_pi", &json!("unofficial_client_forbidden"))),
+        "{blocked:?}"
     );
-    assert!(blocked[1..].iter().all(|(_, b)| b.is_null()), "{blocked:?}");
-    assert_eq!(
-        candidate_ids(&test, owner, Harness::OhMyPi, worker).await,
-        [account_id(&key), account_id(&gemini_key)],
-        "only oh-my-pi's API keys remain candidates"
+    assert!(
+        blocked.contains(&("claude_code", &Value::Null)),
+        "{blocked:?}"
+    );
+    assert!(
+        matches!(
+            credential_on(&test, &org, Harness::OhMyPi, worker).await,
+            Some(Credential::OrganizationKey(found)) if json!(found.key_id) == key["id"]
+        ),
+        "a run uses the organization's key instead"
     );
 
     ok(
@@ -839,11 +966,10 @@ async fn us_07_4_forbidding_unofficial_clients_blocks_oh_my_pi_subscriptions() {
         json!({ "unofficial_client_logins": "allowed" }),
     )
     .await;
-    assert!(
-        candidate_ids(&test, owner, Harness::OhMyPi, worker)
-            .await
-            .contains(&account_id(&pi))
-    );
+    assert!(matches!(
+        credential_on(&test, &org, Harness::OhMyPi, worker).await,
+        Some(Credential::Login(_))
+    ));
     let audited: Vec<String> = sqlx::query_scalar(
         "SELECT decision FROM audit_event WHERE operation = 'organization_settings.update' ORDER BY seq",
     )
@@ -854,20 +980,21 @@ async fn us_07_4_forbidding_unofficial_clients_blocks_oh_my_pi_subscriptions() {
     test.drop().await;
 }
 
-/// A member's own secrets and accounts are theirs to see: their change events carry the
-/// member's own audience, and the organization's feed, which every member reads, never
-/// carries them. The feed releases a transaction only once every older transaction on the
-/// database server has ended (architecture section 11.3), so the test reads it until it has
-/// passed the last write rather than once.
+/// A member's own secrets and sign-in terminals are theirs to see: their change events carry
+/// the member's own audience, and the organization's feed, which every member reads, never
+/// carries them, nor any key. Logins and keys are the organization's and are in its feed. The
+/// feed releases a transaction only once every older transaction on the database server has
+/// ended (architecture section 11.3), so the test reads it until it has passed the last write
+/// rather than once.
 #[tokio::test]
-async fn another_members_feed_never_carries_a_members_secrets_or_accounts() {
+async fn another_members_feed_never_carries_a_members_secrets_terminals_or_any_key() {
     let Some(test) = TestPlatform::new().await else {
         return;
     };
     let org = test.organization("acme", "ACM").await;
-    test.account_fixtures(&org).await;
     let owner = &org.principal;
     let other = member(&test, &org, "other", Role::Member).await;
+    let worker = shared_worker(&test, &org, "office-box").await;
     ok(
         &test,
         owner,
@@ -882,24 +1009,24 @@ async fn another_members_feed_never_carries_a_members_secrets_or_accounts() {
         json!({ "name": "ORG_SHARED_TOKEN", "value": "v" }),
     )
     .await;
-    let account = acknowledged(&test, owner, "claude_code", None, "Owner Private Claude").await;
+    acknowledged(&test, owner, worker, "claude_code", None).await;
     ok(
         &test,
         owner,
-        "account.sign_in",
-        json!({ "account_id": account["id"], "worker_id": WORKER }),
+        "worker_login.sign_in",
+        json!({ "worker_id": worker, "harness": "claude_code" }),
     )
     .await;
     ok(
         &test,
         owner,
-        "account.delete",
-        json!({ "account_id": account["id"] }),
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": "sk-test-feed" }),
     )
     .await;
 
     let private: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM change_event WHERE entity_type IN ('harness_account', 'account_acknowledgement', 'sign_in_terminal') OR data->>'name' = 'OWNER_PRIVATE_TOKEN'",
+        "SELECT count(*) FROM change_event WHERE entity_type = 'sign_in_terminal' OR data->>'name' = 'OWNER_PRIVATE_TOKEN'",
     )
     .fetch_one(test.database().pool())
     .await
@@ -931,21 +1058,21 @@ async fn another_members_feed_never_carries_a_members_secrets_or_accounts() {
         position = batch.position;
     }
     let text = Value::Array(seen.clone()).to_string();
-    assert!(text.contains("ORG_SHARED_TOKEN"), "the feed works: {text}");
-    for private in [
-        "OWNER_PRIVATE_TOKEN",
-        "Owner Private Claude",
+    for shared in [
+        "ORG_SHARED_TOKEN",
         "harness_account",
-        "account_acknowledgement",
-        "sign_in_terminal",
+        "organization_harness_key",
     ] {
+        assert!(text.contains(shared), "the feed carries {shared}: {text}");
+    }
+    for private in ["OWNER_PRIVATE_TOKEN", "sign_in_terminal", "sk-test-feed"] {
         assert!(
             !text.contains(private),
             "the organization's feed carries {private}: {text}"
         );
     }
     let audiences: Vec<String> = sqlx::query_scalar(
-        "SELECT DISTINCT audience FROM change_event WHERE entity_type IN ('harness_account', 'account_acknowledgement', 'sign_in_terminal') OR data->>'name' = 'OWNER_PRIVATE_TOKEN'",
+        "SELECT DISTINCT audience FROM change_event WHERE entity_type = 'sign_in_terminal' OR data->>'name' = 'OWNER_PRIVATE_TOKEN'",
     )
     .fetch_all(test.database().pool())
     .await

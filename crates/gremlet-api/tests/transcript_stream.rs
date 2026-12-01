@@ -12,10 +12,8 @@ use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use std::time::SystemTime;
 
-use std::str::FromStr;
-
-use gremlet_core::id::{AccountId, IssueId, MemberId, UserId, WorkerId};
-use gremlet_core::model::{PresenceState, Role, Via, WorkerAvailability};
+use gremlet_core::id::{IssueId, MemberId, UserId, WorkerId};
+use gremlet_core::model::{Harness, PresenceState, Role, Via, WorkerAvailability};
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::{AccountReport, Connection, WorkerCredential};
 use gremlet_ops::AnyOnlineWorker;
@@ -136,7 +134,6 @@ struct Running {
     run_id: String,
     credential: WorkerCredential,
     connection_id: Uuid,
-    account_id: String,
 }
 
 async fn running(test: &TestPlatform, alpha: &TestOrganization) -> Running {
@@ -194,12 +191,11 @@ async fn running(test: &TestPlatform, alpha: &TestOrganization) -> Running {
         )
         .await
         .unwrap();
-    let account = call(
+    call(
         test,
         alpha,
-        "account.create",
-        json!({ "harness": team["harness"], "kind": "api_key", "label": "Runs",
-            "api_key": "sk-test-not-a-real-key" }),
+        "organization_key.set",
+        json!({ "harness": team["harness"], "api_key": "sk-test-not-a-real-key" }),
     )
     .await;
     call(
@@ -226,7 +222,6 @@ async fn running(test: &TestPlatform, alpha: &TestOrganization) -> Running {
         run_id,
         credential,
         connection_id,
-        account_id: account["id"].as_str().unwrap().to_owned(),
     }
 }
 
@@ -521,11 +516,36 @@ async fn an_attempt_s_phase_and_its_worker_going_offline_reach_the_issue_s_follo
     test.drop().await;
 }
 
-/// A change only one member may see, here where their account is signed in, reaches that
-/// member's stream when a worker reports it, again when they reconnect from an earlier
-/// cursor, and never another member's.
+/// A colleague of alpha's owner: a plain member of alpha.
+async fn colleague(test: &TestPlatform, alpha: &TestOrganization) -> Principal {
+    let system = test.database().system();
+    let user_id = UserId::new();
+    let member_id = MemberId::new();
+    system
+        .create_user(user_id.uuid(), "colleague@alpha.example", "Colleague", None)
+        .await
+        .unwrap();
+    system
+        .add_member(
+            member_id.uuid(),
+            alpha.id.uuid(),
+            user_id.uuid(),
+            Role::Member.as_str(),
+        )
+        .await
+        .unwrap();
+    Principal::Member {
+        org_id: alpha.id,
+        member_id,
+        user_id,
+        role: Role::Member,
+    }
+}
+
+/// A worker's login changes when the worker reports it signed in, reach every member's
+/// stream, and replay when a member reconnects from an earlier cursor (D67, D70).
 #[tokio::test]
-async fn a_member_s_own_changes_reach_only_them_and_replay_on_reconnect() {
+async fn a_worker_s_login_changes_reach_every_member_and_replay_on_reconnect() {
     let Some(test) = TestPlatform::new().await else {
         return;
     };
@@ -534,73 +554,106 @@ async fn a_member_s_own_changes_reach_only_them_and_replay_on_reconnect() {
     let Running {
         credential,
         connection_id,
-        account_id,
         ..
     } = running(&test, &alpha).await;
-    let colleague = {
-        let system = test.database().system();
-        let user_id = UserId::new();
-        let member_id = MemberId::new();
-        system
-            .create_user(user_id.uuid(), "colleague@alpha.example", "Colleague", None)
-            .await
-            .unwrap();
-        system
-            .add_member(
-                member_id.uuid(),
-                alpha.id.uuid(),
-                user_id.uuid(),
-                Role::Member.as_str(),
-            )
-            .await
-            .unwrap();
-        Principal::Member {
-            org_id: alpha.id,
-            member_id,
-            user_id,
-            role: Role::Member,
-        }
-    };
+    let colleague = colleague(&test, &alpha).await;
+    let worker_id = credential.worker_id.to_string();
+    call(
+        &test,
+        &alpha,
+        "worker_login.acknowledge",
+        json!({ "worker_id": worker_id, "harness": "codex", "notice_version": 1 }),
+    )
+    .await;
     let start = test
         .platform
         .feed_start(&alpha.principal, None)
         .await
         .unwrap();
     let mut stream = org_stream(&app, &alpha, None).await;
-    let signed_in_here = |data: &Value| {
-        data["id"] == account_id.as_str() && data["presence"][0]["state"] == "signed_in"
+    let login_in = |state: &'static str| {
+        let worker_id = worker_id.clone();
+        move |data: &Value| {
+            data["worker_id"] == worker_id.as_str()
+                && data["harness"] == "codex"
+                && data["state"] == state
+        }
     };
-    let not_here =
-        |data: &Value| data["id"] == account_id.as_str() && data["presence"] == json!([]);
 
-    let account = AccountId::from_str(&account_id).unwrap();
     test.platform
         .report_accounts(
             &credential,
             connection_id,
             vec![AccountReport {
-                account_id: account,
+                harness: Harness::Codex,
                 state: PresenceState::SignedIn,
             }],
             SystemTime::now(),
         )
         .await
         .unwrap();
-    let (_, signed_in) = change_of(&mut stream, "harness_account", signed_in_here).await;
-    assert_eq!(
-        signed_in["presence"][0]["worker_id"],
-        credential.worker_id.to_string()
-    );
+    change_of(&mut stream, "harness_account", login_in("signed_in")).await;
 
     test.platform
         .report_accounts(&credential, connection_id, Vec::new(), SystemTime::now())
         .await
         .unwrap();
-    change_of(&mut stream, "harness_account", not_here).await;
+    change_of(&mut stream, "harness_account", login_in("expired")).await;
     drop(stream);
 
     let mut replay = org_stream(&app, &alpha, Some(&format_cursor(start.position))).await;
-    change_of(&mut replay, "harness_account", signed_in_here).await;
+    change_of(&mut replay, "harness_account", login_in("signed_in")).await;
+    drop(replay);
+
+    let theirs = test
+        .platform
+        .feed(&colleague, start.position)
+        .await
+        .unwrap();
+    let signed_in = login_in("signed_in");
+    assert!(
+        theirs
+            .changes
+            .iter()
+            .any(|change| change.change.entity_type == "harness_account"
+                && signed_in(&change.change.data)),
+        "every member sees a worker's logins"
+    );
+    test.drop().await;
+}
+
+/// A change only one member may see, here their own secret, reaches that member's stream,
+/// again when they reconnect from an earlier cursor, and never another member's.
+#[tokio::test]
+async fn a_member_s_own_changes_reach_only_them_and_replay_on_reconnect() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let app = gremlet_api::router(test.platform.clone());
+    let alpha = test.organization("alpha", "ALP").await;
+    let colleague = colleague(&test, &alpha).await;
+    let start = test
+        .platform
+        .feed_start(&alpha.principal, None)
+        .await
+        .unwrap();
+    let mut stream = org_stream(&app, &alpha, None).await;
+
+    let secret = call(
+        &test,
+        &alpha,
+        "secret.set",
+        json!({ "name": "OWN_TOKEN", "value": "example-value",
+            "member_id": alpha.principal.member_id().to_string() }),
+    )
+    .await;
+    let secret_id = secret["id"].as_str().unwrap().to_owned();
+    let is_it = |data: &Value| data["id"] == secret_id.as_str();
+    change_of(&mut stream, "secret", is_it).await;
+    drop(stream);
+
+    let mut replay = org_stream(&app, &alpha, Some(&format_cursor(start.position))).await;
+    change_of(&mut replay, "secret", is_it).await;
     drop(replay);
 
     let theirs = test
@@ -612,8 +665,8 @@ async fn a_member_s_own_changes_reach_only_them_and_replay_on_reconnect() {
         theirs
             .changes
             .iter()
-            .all(|change| change.change.entity_type != "harness_account"),
-        "another member's account is not in a colleague's feed"
+            .all(|change| change.change.entity_type != "secret"),
+        "another member's secret is not in a colleague's feed"
     );
     let owners = test
         .platform
@@ -624,8 +677,7 @@ async fn a_member_s_own_changes_reach_only_them_and_replay_on_reconnect() {
         owners
             .changes
             .iter()
-            .any(|change| change.change.entity_type == "harness_account"
-                && signed_in_here(&change.change.data)),
+            .any(|change| change.change.entity_type == "secret" && is_it(&change.change.data)),
         "the owner's feed has it"
     );
     test.drop().await;

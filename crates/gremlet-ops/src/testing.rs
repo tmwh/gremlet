@@ -602,57 +602,89 @@ impl TestPlatform {
         assert!(matches!(enrolled, Enrollment::Enrolled(_)));
     }
 
-    /// The worker and accounts named in the account operations' examples: the organization's
-    /// worker wkr_..6d30, enrolled and never connected, and two Claude Code subscription
-    /// accounts of its owner, acct_..6d30 with its notice acknowledged and acct_..6d31.
+    /// The worker, logins, and key named in the login and key operations' examples: the
+    /// organization's shared worker wkr_..6d30, enrolled and never connected, with a Claude Code
+    /// and a Codex login whose notices its owner acknowledged, and the organization's Claude
+    /// Code key.
     pub async fn account_fixtures(&self, org: &TestOrganization) {
         let db = self.platform.db();
         let member_id = org.principal.member_id();
-        self.worker_fixture(
-            org,
-            "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
-            0xa5,
-            "accounts-host",
-        )
-        .await;
+        let worker_id: WorkerId = "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            .parse()
+            .expect("a worker id");
+        self.worker_fixture(org, &worker_id.to_string(), 0xa5, "accounts-host")
+            .await;
         let mut tenant = db
             .begin_tenant(org.id.uuid())
             .await
             .expect("a tenant transaction");
-        for (id, label) in [
-            ("acct_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "Fixture Claude"),
-            ("acct_019ad6a0c3e47b2a9f1d5e8c4b7a6d31", "Spare Claude"),
+        for harness in [
+            gremlet_core::model::Harness::ClaudeCode,
+            gremlet_core::model::Harness::Codex,
         ] {
-            let id: gremlet_core::id::AccountId = id.parse().expect("an account id");
-            tenant
-                .insert_account(&gremlet_db::NewAccount {
-                    id: id.uuid(),
-                    member_id: member_id.uuid(),
-                    harness: "claude_code",
-                    provider: "anthropic",
-                    kind: "subscription",
-                    label,
-                    secret_id: None,
+            let provider = crate::accounts::provider_for(harness, None).expect("a provider");
+            let login = tenant
+                .insert_login(&gremlet_db::NewLogin {
+                    id: uuid_v7(),
+                    worker_id: worker_id.uuid(),
+                    harness: harness.as_str(),
+                    provider: &provider,
+                    created_by_member_id: member_id.uuid(),
                 })
                 .await
-                .expect("an account is stored");
+                .expect("a login is stored");
+            let notice = crate::accounts::notice(harness, &provider, true);
+            tenant
+                .insert_acknowledgement(&gremlet_db::NewAcknowledgement {
+                    account_id: login.id,
+                    member_id: member_id.uuid(),
+                    harness: harness.as_str(),
+                    provider: &provider,
+                    notice_kind: notice.kind.as_str(),
+                    notice_version: notice.version,
+                    text_hash: &notice.text_hash(),
+                })
+                .await
+                .expect("an acknowledgement is stored");
         }
-        let notice = crate::accounts::notice(gremlet_core::model::Harness::ClaudeCode, "anthropic");
+        let keys = self
+            .platform
+            .keys()
+            .keys(&mut tenant)
+            .await
+            .expect("a data key");
+        let secret_id = uuid_v7();
+        let name = "GREMLET_ORGANIZATION_KEY_FIXTURE";
+        let sealed = crate::secrets::seal(
+            &keys,
+            secret_id,
+            gremlet_db::SecretScope::Organization,
+            name,
+            &crate::secrets::SecretValue::new("sk-fixture".to_owned()).expect("a value"),
+        )
+        .expect("a sealed key");
         tenant
-            .insert_acknowledgement(&gremlet_db::NewAcknowledgement {
-                account_id: "acct_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
-                    .parse::<gremlet_core::id::AccountId>()
-                    .expect("an account id")
-                    .uuid(),
-                member_id: member_id.uuid(),
-                harness: "claude_code",
-                provider: "anthropic",
-                notice_kind: notice.kind.as_str(),
-                notice_version: notice.version,
-                text_hash: &notice.text_hash(),
+            .insert_secret(&gremlet_db::NewSecret {
+                id: secret_id,
+                scope: gremlet_db::SecretScope::Organization,
+                name,
+                ciphertext: &sealed.ciphertext,
+                nonce: &sealed.nonce,
+                key_version: sealed.key_version,
+                created_by_member_id: Some(member_id.uuid()),
             })
             .await
-            .expect("an acknowledgement is stored");
+            .expect("a key secret is stored");
+        tenant
+            .insert_harness_key(&gremlet_db::NewHarnessKey {
+                id: uuid_v7(),
+                harness: "claude_code",
+                provider: "anthropic",
+                secret_id,
+                created_by_member_id: member_id.uuid(),
+            })
+            .await
+            .expect("an organization key is stored");
         tenant.commit().await.expect("commit");
     }
 

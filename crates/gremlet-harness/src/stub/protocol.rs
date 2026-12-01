@@ -127,6 +127,9 @@ pub enum Frame {
     },
     TurnEnd {
         status: String,
+        /// With status `limit`: when the limit window resets, if the provider said.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resets_at: Option<String>,
     },
     Error {
         code: String,
@@ -167,6 +170,13 @@ pub enum Step {
         /// Ask for permission first.
         #[serde(default)]
         ask: bool,
+    },
+    /// A subscription's limit: the turn ends with reason `limit`, once per account home, as a
+    /// limit window that then resets. An API key has no limit windows, so on one it does
+    /// nothing.
+    Limit {
+        #[serde(default)]
+        resets_at: Option<String>,
     },
     Subagent {
         handle: String,

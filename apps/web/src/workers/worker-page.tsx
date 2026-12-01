@@ -4,7 +4,6 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, TriangleAlert } from "lucide-react";
 import { useWorkers } from "../company/workspace/queries";
-import { WorkerAccounts } from "./worker-accounts";
 import { WORKER_ENROLLMENT_LABEL } from "./worker-labels";
 import { WorkerIcon, WorkerOwnership, WorkerStatus } from "./worker-presentation";
 import { WorkerRepositories } from "./worker-repositories";
@@ -105,7 +104,6 @@ export function WorkerPage({ workerId }: { workerId: string }) {
             </p>
           </section>
 
-          <WorkerAccounts worker={worker} />
           <WorkerRepositories workerId={worker.id} />
 
           <section className="space-y-3">

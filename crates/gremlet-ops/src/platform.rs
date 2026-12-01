@@ -503,7 +503,7 @@ impl Platform {
         &self.db
     }
 
-    #[cfg(all(test, feature = "testing"))]
+    #[cfg(feature = "testing")]
     pub(crate) fn keys(&self) -> &Keyring {
         &self.keys
     }

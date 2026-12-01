@@ -11,7 +11,7 @@ use async_trait::async_trait;
 use uuid::Uuid;
 
 use crate::id::{AccountId, MemberId, OrganizationId, TerminalId, WorkerId};
-use crate::model::{PresenceState, WorkerAvailability};
+use crate::model::{Harness, PresenceState, WorkerAvailability};
 
 /// A storage failure.
 #[derive(Debug, thiserror::Error)]
@@ -175,13 +175,13 @@ pub struct RepositoryHolding {
     pub checkout_path: Option<String>,
 }
 
-/// What a worker reports about one account home it has (WRK-5, section 10.4). Never
+/// What a worker reports about its login to one harness (WRK-5, section 10.4, D70). Never
 /// credential material.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccountReport {
-    pub account_id: AccountId,
+    pub harness: Harness,
     /// Signed in, signed out, or unknown as the worker read it; the store turns a signed-out
-    /// home that was signed in into expired.
+    /// login that was signed in into expired.
     pub state: PresenceState,
 }
 

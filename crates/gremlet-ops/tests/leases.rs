@@ -73,8 +73,8 @@ async fn world() -> Option<World> {
         org,
     };
     w.call(
-        "account.create",
-        json!({ "harness": "codex", "kind": "api_key", "label": "Key", "api_key": FAKE_KEY }),
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": FAKE_KEY }),
     )
     .await;
     Some(w)

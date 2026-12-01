@@ -4,28 +4,28 @@
 //! A worker qualifies when it is connected and taking runs, is the team's worker or in the pool
 //! the team or else the project names, is shared or belongs to the run's responsible member,
 //! offers the team's harness at a version the team accepts, allows the workspace mode the
-//! policy resolves for it and announces that mode, has an account of the responsible member that
-//! is usable there, and has a free attempt. An `existing` checkout serves only on the member's
+//! policy resolves for it and announces that mode, has a credential the run may use there (see
+//! [`credential`]), and has a free attempt. An `existing` checkout serves only on the member's
 //! own worker that reports it, and until workspace checkpoints are uploaded an issue in `shared`
 //! mode comes back only on the worker that holds its parked work. Among those it prefers a
 //! worker whose checkout lease is free or already the issue's, then the worker of the issue's
 //! last attempt, then one that holds the project's repositories, using a cold one only when
 //! none that does is free within the policy's `max_cold_wait`; then the least loaded. It never
-//! takes or skips the lease: placement takes it after the scheduler answers. The accounts come
-//! from [`accounts::candidates`] alone, so a run is never placed through another member's
-//! account.
+//! takes or skips the lease: placement takes it after the scheduler answers. A personal worker
+//! takes only its owner's runs, so a member's login on their own worker serves only their own
+//! work (D67).
 
 use std::collections::BTreeMap;
 
 use async_trait::async_trait;
 use gremlet_core::Result;
-use gremlet_core::id::{MemberId, ProjectId, TeamId, WorkerId};
+use gremlet_core::id::{ProjectId, TeamId, WorkerId};
 use gremlet_core::model::{Harness, RunBlockedReason};
 use gremlet_core::worker::DEFAULT_MAX_ATTEMPTS;
 use gremlet_db::{PlacementRunRow, PlacementWorkerRow};
 use time::{Duration, OffsetDateTime};
 
-use crate::accounts::{self, AccountCandidate};
+use crate::accounts::{self, Credential, Credentials};
 use crate::ops::placement_policies;
 use crate::orchestration::{Placement, PlacementRequest, WorkerChooser};
 use crate::platform::internal;
@@ -50,13 +50,8 @@ impl WorkerChooser for Scheduler {
             .placement_workers(run.project_id, &run.harness)
             .await
             .map_err(internal)?;
-        let accounts = accounts::candidates(
-            &mut tenant,
-            MemberId::from_uuid(run.responsible_member_id),
-            harness,
-        )
-        .await?;
         let ids: Vec<WorkerId> = workers.iter().map(|w| WorkerId::from_uuid(w.id)).collect();
+        let credentials = accounts::credentials(&mut tenant, harness, &ids).await?;
         let policies = placement_policies(
             &mut tenant,
             ProjectId::from_uuid(run.project_id),
@@ -69,7 +64,7 @@ impl WorkerChooser for Scheduler {
         Ok(place(&PlacementInput {
             run,
             workers,
-            accounts,
+            credentials,
             policies,
             now: OffsetDateTime::now_utc(),
         }))
@@ -81,8 +76,8 @@ impl WorkerChooser for Scheduler {
 pub struct PlacementInput {
     pub run: PlacementRunRow,
     pub workers: Vec<PlacementWorkerRow>,
-    /// The responsible member's usable accounts for the team's harness.
-    pub accounts: Vec<AccountCandidate>,
+    /// The workers' usable logins and the organization's key for the team's harness.
+    pub credentials: Credentials,
     pub policies: BTreeMap<WorkerId, ResolvedWorkspacePolicy>,
     pub now: OffsetDateTime,
 }
@@ -103,6 +98,28 @@ pub fn accepts(pin: Option<&str>, version: &str) -> bool {
                 .strip_prefix(pin)
                 .is_some_and(|rest| rest.starts_with('.'))
     })
+}
+
+/// The credential a run uses on a worker (D67, section 10.4): the worker's login for the
+/// team's harness when it is usable and not limited; else the organization's key for the
+/// harness when the worker has no usable login; else none, with the cause. The key never takes
+/// over from a limited login on the same worker. A run that reaches a login's limit ends and
+/// its issue waits for the reset (D31, section 10.4): while the limit lasts there is no run of
+/// the issue to move to another login or to the key.
+pub fn credential(
+    credentials: &Credentials,
+    worker: WorkerId,
+    now: OffsetDateTime,
+) -> std::result::Result<Credential, RunBlockedReason> {
+    match credentials.logins.get(&worker) {
+        Some(login) if login.limited_at(now) => Err(RunBlockedReason::AccountLimited),
+        Some(login) => Ok(Credential::Login(login.clone())),
+        None => credentials
+            .key
+            .clone()
+            .map(Credential::OrganizationKey)
+            .ok_or(RunBlockedReason::AccountMissing),
+    }
 }
 
 /// Decide. Each filter that leaves no worker names the cause.
@@ -170,17 +187,23 @@ pub fn place(input: &PlacementInput) -> Placement {
             RunBlockedReason::NoWorker
         });
     }
+    let mut account_reason = RunBlockedReason::AccountMissing;
     let usable: Vec<_> = fitting
         .into_iter()
-        .filter(|w| {
-            input
-                .accounts
-                .iter()
-                .any(|a| a.usable_on(WorkerId::from_uuid(w.id)))
-        })
+        .filter(
+            |w| match credential(&input.credentials, WorkerId::from_uuid(w.id), input.now) {
+                Ok(_) => true,
+                Err(reason) => {
+                    if reason == RunBlockedReason::AccountLimited {
+                        account_reason = reason;
+                    }
+                    false
+                }
+            },
+        )
         .collect();
     if usable.is_empty() {
-        return Placement::Blocked(RunBlockedReason::AccountMissing);
+        return Placement::Blocked(account_reason);
     }
     let load = |w: &PlacementWorkerRow| {
         (
@@ -224,4 +247,78 @@ pub fn place(input: &PlacementInput) -> Placement {
         .map_or(Placement::Blocked(RunBlockedReason::Capacity), |w| {
             Placement::Worker(WorkerId::from_uuid(w.id))
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use gremlet_core::id::{AccountId, OrganizationKeyId};
+
+    use super::*;
+    use crate::accounts::{KeyCandidate, LoginCandidate};
+
+    fn login(provider: &str, limited_until: Option<OffsetDateTime>) -> LoginCandidate {
+        LoginCandidate {
+            account_id: AccountId::new(),
+            provider: provider.to_owned(),
+            limited_until,
+        }
+    }
+
+    fn key() -> KeyCandidate {
+        KeyCandidate {
+            key_id: OrganizationKeyId::new(),
+            provider: "anthropic".to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_run_uses_the_workers_login_else_the_organizations_key_else_waits() {
+        let (signed_in, bare) = (WorkerId::new(), WorkerId::new());
+        let now = OffsetDateTime::now_utc();
+        let own = login("anthropic", None);
+        let mut credentials = Credentials {
+            logins: BTreeMap::from([(signed_in, own.clone())]),
+            key: None,
+        };
+        assert_eq!(
+            credential(&credentials, signed_in, now),
+            Ok(Credential::Login(own.clone()))
+        );
+        assert_eq!(
+            credential(&credentials, bare, now),
+            Err(RunBlockedReason::AccountMissing)
+        );
+        credentials.key = Some(key());
+        assert_eq!(
+            credential(&credentials, bare, now),
+            Ok(Credential::OrganizationKey(key_of(&credentials))),
+        );
+        assert_eq!(
+            credential(&credentials, signed_in, now),
+            Ok(Credential::Login(own)),
+            "a worker's own login comes before the organization's key"
+        );
+    }
+
+    fn key_of(credentials: &Credentials) -> KeyCandidate {
+        credentials.key.clone().expect("a key")
+    }
+
+    #[test]
+    fn us_23_2_a_limited_login_is_not_replaced_by_the_key_on_its_worker_and_lifts_by_itself() {
+        let worker = WorkerId::new();
+        let now = OffsetDateTime::now_utc();
+        let credentials = Credentials {
+            logins: BTreeMap::from([(worker, login("anthropic", Some(now + Duration::hours(1))))]),
+            key: Some(key()),
+        };
+        assert_eq!(
+            credential(&credentials, worker, now),
+            Err(RunBlockedReason::AccountLimited)
+        );
+        assert!(matches!(
+            credential(&credentials, worker, now + Duration::hours(2)),
+            Ok(Credential::Login(_))
+        ));
+    }
 }

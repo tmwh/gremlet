@@ -1,0 +1,106 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO account_limit\n                (org_id, account_id, \"window\", used_fraction, resets_at, limited_until, source)\n            VALUES ($1, $2, $3, $4, $5, $6, $7)\n            ON CONFLICT (account_id, \"window\") DO UPDATE SET\n                used_fraction = EXCLUDED.used_fraction,\n                resets_at = EXCLUDED.resets_at,\n                limited_until = EXCLUDED.limited_until,\n                observed_at = now(),\n                source = EXCLUDED.source\n            RETURNING account_id, \"window\", used_fraction, resets_at, limited_until, observed_at, source\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "account_limit",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "window",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account_limit",
+            "name": "window"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "used_fraction",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "account_limit",
+            "name": "used_fraction"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "resets_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "account_limit",
+            "name": "resets_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "limited_until",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "account_limit",
+            "name": "limited_until"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "observed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "account_limit",
+            "name": "observed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "source",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account_limit",
+            "name": "source"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Float4",
+        "Timestamptz",
+        "Timestamptz",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "de39e12bf46745757f38d63388742c7d8072671730e4f059cd541b00027a5f86"
+}
