@@ -265,14 +265,17 @@ fn main() -> ExitCode {
     if client::handles(&matches) {
         let code = runtime.block_on(async {
             let stop = CancellationToken::new();
-            let signal = tokio::spawn({
-                let stop = stop.clone();
-                async move {
-                    if tokio::signal::ctrl_c().await.is_ok() {
-                        stop.cancel();
-                    }
-                }
-            });
+            let signal = matches
+                .subcommand_matches("issue")
+                .and_then(|issue| issue.subcommand_matches("follow"))
+                .map(|_| {
+                    let stop = stop.clone();
+                    tokio::spawn(async move {
+                        if tokio::signal::ctrl_c().await.is_ok() {
+                            stop.cancel();
+                        }
+                    })
+                });
             let result = client::run(
                 &matches,
                 &client::NoCredentials,
@@ -281,7 +284,9 @@ fn main() -> ExitCode {
                 &stop,
             )
             .await;
-            signal.abort();
+            if let Some(signal) = signal {
+                signal.abort();
+            }
             result
         });
         return ExitCode::from(code.expect("selected a member client command"));
