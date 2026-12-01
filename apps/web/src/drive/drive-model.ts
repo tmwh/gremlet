@@ -1,4 +1,5 @@
 import type { components } from "@gremlet/api-client";
+import { blobType } from "../issue-view/attachment-type";
 
 type Schemas = components["schemas"];
 export type DriveFile = Schemas["DriveFile"];
@@ -55,4 +56,13 @@ export function isMarkdownFile(file: Pick<DriveFile, "path" | "media_type">) {
 export function crumbs(path: string) {
   const names = path.split("/").filter(Boolean);
   return names.map((name, index) => ({ name, prefix: `${names.slice(0, index + 1).join("/")}/` }));
+}
+
+/** The bytes of a file as a blob for download, typed only as a type that is safe in a blob: a page or a script never is. */
+export function downloadBlob(content: DriveFileContent) {
+  const bytes =
+    content.text !== null && content.text !== undefined
+      ? new TextEncoder().encode(content.text)
+      : Uint8Array.from(atob(content.content_base64 ?? ""), (char) => char.charCodeAt(0));
+  return new Blob([bytes], { type: blobType(content.file.media_type) });
 }

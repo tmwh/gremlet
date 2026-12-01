@@ -13,6 +13,7 @@ import { LinkButton } from "./drive-link";
 import {
   type DriveFile,
   type DriveFileContent,
+  downloadBlob,
   fileName,
   formatSize,
   isMarkdownFile,
@@ -23,16 +24,11 @@ import { useDriveDelete, useDriveFile, useDriveHistory, useDriveRestore } from "
 import { WriteDialog } from "./drive-write";
 
 function download(content: DriveFileContent) {
-  const bytes =
-    content.text !== null && content.text !== undefined
-      ? new TextEncoder().encode(content.text)
-      : Uint8Array.from(atob(content.content_base64 ?? ""), (char) => char.charCodeAt(0));
-  const url = URL.createObjectURL(new Blob([bytes], { type: content.file.media_type }));
   const link = document.createElement("a");
-  link.href = url;
+  link.href = URL.createObjectURL(downloadBlob(content));
   link.download = fileName(content.file.path);
   link.click();
-  URL.revokeObjectURL(url);
+  URL.revokeObjectURL(link.href);
 }
 
 function Body({ content }: { content: DriveFileContent }) {

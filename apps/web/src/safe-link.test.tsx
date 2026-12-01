@@ -74,7 +74,7 @@ const allowed: { file: string; line: RegExp; why: string }[] = [
   },
   {
     file: "drive/drive-file.tsx",
-    line: /link\.href = url;/,
+    line: /link\.href = URL\.createObjectURL\(/,
     why: "a download of a Drive file's own bytes, as an object URL made here",
   },
   {

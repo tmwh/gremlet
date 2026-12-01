@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { addressOf, parseAddress } from "./drive-address";
-import { crumbs, type DriveFile, entriesOf, formatSize } from "./drive-model";
+import { crumbs, type DriveFile, downloadBlob, entriesOf, formatSize } from "./drive-model";
 
 const file = (path: string): DriveFile =>
   ({ path, size: 1, version: 1, media_type: "text/plain" }) as DriveFile;
@@ -73,4 +73,14 @@ test("a breadcrumb names each folder with its prefix", () => {
     { name: "2025", prefix: "reports/2025/" },
   ]);
   expect(crumbs("")).toEqual([]);
+});
+
+test("a download is never typed as a page or a script", async () => {
+  const content = (media_type: string) =>
+    ({ text: "<svg/>", file: { media_type } }) as Parameters<typeof downloadBlob>[0];
+  expect(downloadBlob(content("text/html")).type).toBe("application/octet-stream");
+  expect(downloadBlob(content("image/svg+xml")).type).toBe("application/octet-stream");
+  expect(downloadBlob(content("text/plain,text/html")).type).toBe("application/octet-stream");
+  expect(downloadBlob(content("image/png")).type).toBe("image/png");
+  expect(await downloadBlob(content("text/plain")).text()).toBe("<svg/>");
 });
