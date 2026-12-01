@@ -201,14 +201,16 @@ fn supervisor(
     sessions: Option<Arc<dyn SessionRemote>>,
 ) -> Result<Supervisor, String> {
     let shim = std::env::current_exe().map_err(|e| format!("cannot find this program: {e}"))?;
-    let base_env: BTreeMap<String, String> = ["PATH", "HOME", "LANG", "LC_ALL", "TMPDIR"]
-        .into_iter()
-        .filter_map(|name| {
-            std::env::var(name)
-                .ok()
-                .map(|value| (name.to_owned(), value))
-        })
-        .collect();
+    let base_env: BTreeMap<String, String> = [
+        "PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TMPDIR",
+    ]
+    .into_iter()
+    .filter_map(|name| {
+        std::env::var(name)
+            .ok()
+            .map(|value| (name.to_owned(), value))
+    })
+    .collect();
     let mut config = SupervisorConfig::host(dir, shim, base_env);
     match stub {
         Some((program, script)) => {

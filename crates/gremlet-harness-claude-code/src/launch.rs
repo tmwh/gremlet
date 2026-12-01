@@ -33,8 +33,7 @@ pub(crate) fn home_env(cx_home: &Path, credential: &Credential) -> BTreeMap<Stri
             "1".to_string(),
         ),
     ]);
-    let default = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".claude"));
-    if default.as_deref() != Some(cx_home) {
+    if !is_default_root(cx_home) {
         env.insert(CONFIG_DIR_ENV.into(), cx_home.display().to_string());
     }
     if let Credential::ApiKey { key, .. } = credential {
@@ -43,10 +42,52 @@ pub(crate) fn home_env(cx_home: &Path, credential: &Credential) -> BTreeMap<Stri
     env
 }
 
-/// The project directory Claude Code keeps the session in, named by Gremlet's session key
-/// instead of the working directory, so that a moved workspace keeps its sessions.
+/// Whether `dir` is the default config root, `~/.claude`.
+fn is_default_root(dir: &Path) -> bool {
+    std::env::var_os("HOME").is_some_and(|home| PathBuf::from(home).join(".claude") == dir)
+}
+
+/// The project directory Claude Code keeps the session in. In a root passed by
+/// `CLAUDE_CONFIG_DIR` it is named by Gremlet's session key (`CLAUDE_CODE_PROJECT_DIR_NAME`), so
+/// that a moved workspace keeps its sessions. Claude Code ignores that name without
+/// `CLAUDE_CONFIG_DIR`, so in the default root it is the working directory with every character
+/// but a letter or a digit replaced by `-`, as Claude Code names it.
 pub(crate) fn project_dir(cx: &SessionCx) -> PathBuf {
-    cx.account_home.dir.join("projects").join(&cx.session_key)
+    let projects = cx.account_home.dir.join("projects");
+    if !is_default_root(&cx.account_home.dir) {
+        return projects.join(&cx.session_key);
+    }
+    projects.join(
+        cx.workspace_root
+            .display()
+            .to_string()
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+            .collect::<String>(),
+    )
+}
+
+/// Every instruction file Claude Code would read from above the workspace root, and the config
+/// root's own: none of them is the project's, so none reaches a session.
+fn outside_instructions(cx: &RunCx) -> Vec<String> {
+    let mut patterns: Vec<String> = cx
+        .session
+        .workspace_root
+        .ancestors()
+        .skip(1)
+        .flat_map(|dir| {
+            [
+                "CLAUDE.md",
+                "CLAUDE.local.md",
+                ".claude/CLAUDE.md",
+                ".claude/rules/**",
+            ]
+            .map(|file| dir.join(file).display().to_string())
+        })
+        .collect();
+    let root = &cx.session.account_home.dir;
+    patterns.extend(["CLAUDE.md", "rules/**"].map(|file| root.join(file).display().to_string()));
+    patterns
 }
 
 pub(crate) struct Launch {
@@ -95,9 +136,11 @@ pub(crate) fn agents(cx: &RunCx) -> Value {
 /// Claude Code's own sandbox off when the run is confined from outside (section 7.7).
 pub(crate) fn settings(cx: &RunCx) -> Value {
     let mut settings = Map::new();
-    if cx.context.native_files == NativeFiles::Hide {
-        settings.insert("claudeMdExcludes".into(), json!(["**"]));
-    }
+    let excludes = match cx.context.native_files {
+        NativeFiles::Hide => vec!["**".to_string()],
+        NativeFiles::Admit => outside_instructions(cx),
+    };
+    settings.insert("claudeMdExcludes".into(), json!(excludes));
     if cx.confinement.is_some() {
         settings.insert("sandbox".into(), json!({"enabled": false}));
     }
@@ -203,10 +246,12 @@ pub(crate) fn launch(
         }
     };
     let mut env = home_env(&session.account_home.dir, &session.account_home.credential);
-    env.insert(
-        "CLAUDE_CODE_PROJECT_DIR_NAME".into(),
-        session.session_key.clone(),
-    );
+    if env.contains_key(CONFIG_DIR_ENV) {
+        env.insert(
+            "CLAUDE_CODE_PROJECT_DIR_NAME".into(),
+            session.session_key.clone(),
+        );
+    }
     let spec = confine(
         ProcessSpec {
             program: program.to_path_buf(),
@@ -420,6 +465,47 @@ mod tests {
         )
         .unwrap();
         assert_eq!(settings["sandbox"]["enabled"], false);
+    }
+
+    #[test]
+    fn instruction_files_above_the_workspace_and_in_the_config_root_are_left_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let cx = cx(dir.path(), None, ContextSpec::default());
+        let excludes = settings(&cx)["claudeMdExcludes"].clone();
+        let excludes: Vec<String> = serde_json::from_value(excludes).unwrap();
+        let path = |rel: &str| dir.path().join(rel).display().to_string();
+        for excluded in [
+            path("ws/CLAUDE.md"),
+            path("ws/.claude/rules/**"),
+            path("CLAUDE.local.md"),
+            path("home/CLAUDE.md"),
+            path("home/rules/**"),
+            "/CLAUDE.md".to_string(),
+        ] {
+            assert!(excludes.contains(&excluded), "{excluded}: {excludes:?}");
+        }
+        assert!(
+            excludes.iter().all(|p| !p.starts_with(&path("ws/w"))),
+            "the checkout's own files stay: {excludes:?}"
+        );
+    }
+
+    #[test]
+    fn in_the_default_root_the_session_is_under_the_working_directory_s_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut cx = cx(dir.path(), None, ContextSpec::default()).session;
+        assert_eq!(
+            project_dir(&cx),
+            dir.path().join("home/projects/issue-7"),
+            "a root of its own is named by the session key"
+        );
+        let default = PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".claude");
+        cx.account_home.dir = default.clone();
+        cx.workspace_root = PathBuf::from("/Users/me/.gremlet/worker/ws/iss_01a2");
+        assert_eq!(
+            project_dir(&cx),
+            default.join("projects/-Users-me--gremlet-worker-ws-iss-01a2")
+        );
     }
 
     #[test]
