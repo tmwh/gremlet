@@ -97,6 +97,66 @@ vocabulary!(
     }
 );
 
+impl IssueStatus {
+    /// Whether work on an issue in this status is over.
+    pub fn status_type(self) -> StatusType {
+        match self {
+            Self::Done | Self::Canceled => StatusType::Closed,
+            _ => StatusType::Open,
+        }
+    }
+}
+
+vocabulary!(
+    /// Every status carries a type, so views across teams with different workflows still work (ISS-8).
+    StatusType, "status type" {
+        /// Work on the issue is not over.
+        Open => "open",
+        /// The issue is finished or dropped.
+        Closed => "closed",
+    }
+);
+
+vocabulary!(
+    /// How a comment reaches a working team (RUN-5).
+    CommentDelivery, "comment delivery" {
+        /// Wakes the assigned team when it is idle; read at the next run otherwise.
+        Trigger => "trigger",
+        /// Delivered after the current step of a working run.
+        Steer => "steer",
+        /// Stops the current step of a working run and is delivered at once.
+        Interrupt => "interrupt",
+        /// Delivered after the run.
+        Queue => "queue",
+    }
+);
+
+vocabulary!(
+    /// Where a comment is on its way to the team.
+    DeliveryState, "delivery state" {
+        /// Not taken yet: it can still be edited or canceled.
+        Pending => "pending",
+        /// Handed to a run.
+        Delivered => "delivered",
+        /// Acknowledged by the run.
+        Accepted => "accepted",
+        /// Filed as a new issue instead.
+        Converted => "converted",
+        /// Withdrawn before it was taken.
+        Canceled => "canceled",
+    }
+);
+
+vocabulary!(
+    /// How two issues relate.
+    RelationKind, "relation kind" {
+        /// The first issue blocks the second.
+        Blocks => "blocks",
+        /// The issues are related, in no direction.
+        Relates => "relates",
+    }
+);
+
 vocabulary!(
     /// How urgent an issue is. A team's queue is ordered by it (TEAM-7).
     IssuePriority, "issue priority" {

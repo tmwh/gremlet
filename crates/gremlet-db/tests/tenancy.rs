@@ -9,8 +9,8 @@ use std::time::SystemTime;
 use gremlet_core::blob::BlobHash;
 use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::{
-    Db, NewAgent, NewAuditEvent, NewChangeEvent, NewEnrollmentToken, NewIssue, NewProject,
-    NewProjectRepository, NewTeam, PairingConfirmation, WorkerPlacement,
+    Db, NewAgent, NewAuditEvent, NewChangeEvent, NewComment, NewEnrollmentToken, NewIssue,
+    NewProject, NewProjectRepository, NewTeam, PairingConfirmation, WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{Duration, OffsetDateTime};
@@ -152,7 +152,7 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
     tenant
         .insert_project(&NewProject {
             id: project,
-            key: prefix,
+            key: &format!("{prefix}X"),
             name: "Seed",
             instructions: "",
             default_pool: None,
@@ -222,18 +222,54 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         .insert_team_revision(team, 1, &serde_json::json!({}), Some(org.member_id))
         .await
         .expect("team revision");
+    let new_issue = |id: Uuid, title: &'static str| NewIssue {
+        id,
+        project_id: project,
+        title,
+        description: "",
+        status: "todo",
+        closed: false,
+        priority: "none",
+        assignee_team_id: None,
+        assignee_member_id: None,
+        parent_issue_id: None,
+        due_date: None,
+        responsible_member_id: org.member_id,
+        created_by_member_id: Some(org.member_id),
+    };
     let issue = tenant
-        .insert_issue(&NewIssue {
-            id: Uuid::now_v7(),
-            title: "Seed",
-            description: "",
-            status: "todo",
-            priority: "none",
-            responsible_member_id: org.member_id,
-            created_by_member_id: Some(org.member_id),
-        })
+        .insert_issue(&new_issue(Uuid::now_v7(), "Seed"))
         .await
         .expect("issue");
+    let other = tenant
+        .insert_issue(&new_issue(Uuid::now_v7(), "Other"))
+        .await
+        .expect("issue");
+    tenant
+        .set_issue_labels(issue.id, &["seed".to_owned()])
+        .await
+        .expect("label");
+    tenant
+        .insert_issue_relation(issue.id, other.id, "blocks")
+        .await
+        .expect("relation");
+    let comment = tenant
+        .insert_comment(&NewComment {
+            id: Uuid::now_v7(),
+            issue_id: issue.id,
+            author_member_id: Some(org.member_id),
+            body: "Seed",
+            delivery: "trigger",
+            client_key: None,
+            mentions: &[org.member_id],
+        })
+        .await
+        .expect("comment");
+    assert_eq!(comment.mentions, [org.member_id]);
+    tenant
+        .mark_issue_read(issue.id, org.member_id)
+        .await
+        .expect("read state");
     tenant
         .append_audit_event(&NewAuditEvent {
             id: Uuid::now_v7(),

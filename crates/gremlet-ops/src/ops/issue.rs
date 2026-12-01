@@ -1,14 +1,22 @@
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use gremlet_core::id::{IssueId, MemberId};
-use gremlet_core::model::{IssuePriority, IssueStatus};
+use std::collections::BTreeMap;
+
+use gremlet_core::id::{AgentId, CommentId, IssueId, MemberId, ProjectId, TeamId};
+use gremlet_core::model::{
+    CommentDelivery, DeliveryState, IssuePriority, IssueStatus, RelationKind, Role, StatusType,
+};
 use gremlet_core::principal::Principal;
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
-use gremlet_db::{IssueRow, NewIssue};
+use gremlet_db::{
+    CommentRow, IssueChanges, IssueFilter, IssueRow, NewComment, NewIssue, issue_tree_violation,
+    unique_violation,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use time::{Date, Month};
 
+use super::structure::{decode_cursor, encode_cursor, optional, patch, required, sees_private};
+use super::worker::limit;
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
@@ -16,52 +24,303 @@ use crate::operation::{
 use crate::platform::internal;
 
 const TITLE_MAX_CHARS: usize = 500;
-const LIST_DEFAULT_LIMIT: u32 = 50;
-const LIST_MAX_LIMIT: u32 = 200;
+const DESCRIPTION_MAX_CHARS: usize = 100_000;
+const COMMENT_MAX_CHARS: usize = 100_000;
+const MAX_LABELS: usize = 20;
+const MAX_MENTIONS: usize = 50;
+
+/// Which way a relation points, as seen from the issue that lists it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RelationDirection {
+    /// This issue blocks the other.
+    Blocks,
+    /// The other issue blocks this one.
+    BlockedBy,
+    /// The issues are related.
+    Relates,
+}
+
+/// A relation between this issue and another.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct IssueRelation {
+    /// How the other issue relates to this one.
+    pub kind: RelationDirection,
+    /// The other issue.
+    pub issue_id: IssueId,
+    /// The other issue's key.
+    pub key: String,
+}
 
 /// An issue: the unit of work and its record.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct Issue {
     /// The issue's identifier.
     pub id: IssueId,
-    /// The human key: the organization's prefix and the issue's number, as in `GRM-12`.
+    /// The human key: the project's prefix and the issue's number, as in `GRM-12`. A key the issue
+    /// had before it moved or before its project's prefix changed still finds it.
     pub key: String,
-    /// The issue's number, unique in the organization.
+    /// The issue's number, unique in its project.
     pub number: i64,
+    /// The project the issue belongs to. An issue assigned to a team belongs to the team's project.
+    pub project_id: ProjectId,
     /// The title.
     pub title: String,
     /// The description, in Markdown. Empty when there is none.
     pub description: String,
     /// Where the issue is in its life.
     pub status: IssueStatus,
+    /// Whether the status is an open or a closed one.
+    pub status_type: StatusType,
     /// How urgent the issue is.
     pub priority: IssuePriority,
+    /// The team the issue is assigned to. At most one of the team and the member is set.
+    pub assignee_team_id: Option<TeamId>,
+    /// The member the issue is assigned to.
+    pub assignee_member_id: Option<MemberId>,
+    /// The issue this one is a sub-issue of.
+    pub parent_issue_id: Option<IssueId>,
+    /// The due date, as YYYY-MM-DD.
+    pub due_date: Option<String>,
+    /// The labels, by name.
+    pub labels: Vec<String>,
+    /// Relations to other issues the caller can see.
+    pub relations: Vec<IssueRelation>,
     /// The member whose accounts pay for work on the issue and whose permissions bound it.
     pub responsible_member_id: MemberId,
     /// The member who created the issue. Null when a team or the platform created it.
     pub created_by_member_id: Option<MemberId>,
+    /// Comments by others since the caller last read the issue.
+    pub unread_comments: i64,
+    /// Of those, the ones that mention the caller.
+    pub unread_mentions: i64,
     /// When the issue was created.
     pub created_at: Timestamp,
     /// When the issue last changed.
     pub updated_at: Timestamp,
+    /// When the issue was closed. Null while it is open.
+    pub closed_at: Option<Timestamp>,
+    /// When the issue was archived. Null while it is not.
+    pub archived_at: Option<Timestamp>,
+}
+
+fn format_date(date: Date) -> String {
+    format!(
+        "{:04}-{:02}-{:02}",
+        date.year(),
+        u8::from(date.month()),
+        date.day()
+    )
+}
+
+fn parse_date(text: &str) -> Result<Date> {
+    let invalid = || Error::invalid_input("due_date must be a date such as 2026-12-31");
+    let mut parts = text.trim().split('-');
+    let (Some(year), Some(month), Some(day), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return Err(invalid());
+    };
+    let month =
+        Month::try_from(month.parse::<u8>().map_err(|_| invalid())?).map_err(|_| invalid())?;
+    Date::from_calendar_date(
+        year.parse().map_err(|_| invalid())?,
+        month,
+        day.parse().map_err(|_| invalid())?,
+    )
+    .map_err(|_| invalid())
+}
+
+fn viewer(cx: &Cx) -> MemberId {
+    let Principal::Member { member_id, .. } = *cx.principal();
+    member_id
 }
 
 impl Issue {
-    fn from_row(row: IssueRow) -> Result<Self> {
+    fn from_row(row: IssueRow, relations: Vec<IssueRelation>) -> Result<Self> {
+        let status: IssueStatus = row.status.parse().map_err(internal)?;
         Ok(Self {
             id: IssueId::from_uuid(row.id),
-            key: format!("{}-{}", row.issue_prefix, row.number),
+            key: format!("{}-{}", row.project_key, row.number),
             number: row.number,
+            project_id: ProjectId::from_uuid(row.project_id),
             title: row.title,
             description: row.description,
-            status: row.status.parse().map_err(internal)?,
+            status,
+            status_type: status.status_type(),
             priority: row.priority.parse().map_err(internal)?,
+            assignee_team_id: row.assignee_team_id.map(TeamId::from_uuid),
+            assignee_member_id: row.assignee_member_id.map(MemberId::from_uuid),
+            parent_issue_id: row.parent_issue_id.map(IssueId::from_uuid),
+            due_date: row.due_date.map(format_date),
+            labels: row.labels,
+            relations,
             responsible_member_id: MemberId::from_uuid(row.responsible_member_id),
             created_by_member_id: row.created_by_member_id.map(MemberId::from_uuid),
+            unread_comments: row.unread_comments,
+            unread_mentions: row.unread_mentions,
             created_at: row.created_at.into(),
             updated_at: row.updated_at.into(),
+            closed_at: row.closed_at.map(Into::into),
+            archived_at: row.archived_at.map(Into::into),
         })
     }
+
+    fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
+        cx.changed(Change::new(
+            "issue",
+            self.id.uuid(),
+            kind,
+            format!("{} {}", self.key, self.title),
+            self,
+        )?);
+        Ok(())
+    }
+}
+
+async fn hydrate(cx: &mut Cx, rows: Vec<IssueRow>) -> Result<Vec<Issue>> {
+    let ids: Vec<_> = rows.iter().map(|row| row.id).collect();
+    let relations = cx.tenant().issue_relations(&ids).await.map_err(internal)?;
+    let others: Vec<_> = relations
+        .iter()
+        .flat_map(|relation| [relation.issue_id, relation.related_issue_id])
+        .collect();
+    let see_private = sees_private(cx);
+    let keys: BTreeMap<_, _> = cx
+        .tenant()
+        .issue_keys(&others, see_private)
+        .await
+        .map_err(internal)?
+        .into_iter()
+        .collect();
+    rows.into_iter()
+        .map(|row| {
+            let mut listed = Vec::new();
+            for relation in &relations {
+                let (kind, other) = if relation.issue_id == row.id {
+                    let kind = if relation.kind == "blocks" {
+                        RelationDirection::Blocks
+                    } else {
+                        RelationDirection::Relates
+                    };
+                    (kind, relation.related_issue_id)
+                } else if relation.related_issue_id == row.id {
+                    let kind = if relation.kind == "blocks" {
+                        RelationDirection::BlockedBy
+                    } else {
+                        RelationDirection::Relates
+                    };
+                    (kind, relation.issue_id)
+                } else {
+                    continue;
+                };
+                if let Some(key) = keys.get(&other) {
+                    listed.push(IssueRelation {
+                        kind,
+                        issue_id: IssueId::from_uuid(other),
+                        key: key.clone(),
+                    });
+                }
+            }
+            Issue::from_row(row, listed)
+        })
+        .collect()
+}
+
+/// An issue the caller may see, by identifier or by any key it has had.
+async fn find_row(cx: &mut Cx, reference: &str) -> Result<IssueRow> {
+    let reference = reference.trim();
+    let not_found = || Error::not_found("no issue has this id or key");
+    let id = if reference.starts_with("iss_") {
+        reference
+            .parse::<IssueId>()
+            .map_err(|_| {
+                Error::invalid_input("issue must be an issue id (iss_…) or a key such as GRM-12")
+            })?
+            .uuid()
+    } else {
+        let (key, number) = reference
+            .rsplit_once('-')
+            .and_then(|(key, number)| Some((key, number.parse::<i64>().ok()?)))
+            .ok_or_else(|| {
+                Error::invalid_input("issue must be an issue id (iss_…) or a key such as GRM-12")
+            })?;
+        cx.tenant()
+            .issue_id_by_key(&key.to_ascii_uppercase(), number)
+            .await
+            .map_err(internal)?
+            .ok_or_else(not_found)?
+    };
+    let (member, see_private) = (viewer(cx), sees_private(cx));
+    cx.tenant()
+        .get_issue(id, member.uuid(), see_private)
+        .await
+        .map_err(internal)?
+        .ok_or_else(not_found)
+}
+
+async fn load_issue(cx: &mut Cx, reference: &str) -> Result<Issue> {
+    let row = find_row(cx, reference).await?;
+    Ok(hydrate(cx, vec![row]).await?.remove(0))
+}
+
+/// Reloads an issue after a change, reports it, and returns it.
+async fn changed(cx: &mut Cx, id: IssueId, kind: ChangeKind) -> Result<Issue> {
+    let issue = load_issue(cx, &id.to_string()).await?;
+    issue.changed(cx, kind)?;
+    Ok(issue)
+}
+
+fn labels(values: Vec<String>) -> Result<Vec<String>> {
+    let mut checked: Vec<String> = Vec::new();
+    for value in values {
+        let value = required("label", &value, 50)?.to_owned();
+        if !checked.iter().any(|seen| seen.eq_ignore_ascii_case(&value)) {
+            checked.push(value);
+        }
+    }
+    if checked.len() > MAX_LABELS {
+        return Err(Error::invalid_input(format!(
+            "labels: at most {MAX_LABELS}"
+        )));
+    }
+    Ok(checked)
+}
+
+async fn require_member(cx: &mut Cx, field: &str, id: MemberId) -> Result<()> {
+    if cx
+        .tenant()
+        .member_exists(id.uuid())
+        .await
+        .map_err(internal)?
+    {
+        return Ok(());
+    }
+    Err(Error::not_found(format!(
+        "{field} is not a member of the organization"
+    )))
+}
+
+fn tree_error(error: gremlet_db::Error) -> Error {
+    match issue_tree_violation(&error) {
+        Some(message) => Error::conflict(message),
+        None => internal(error),
+    }
+}
+
+/// A team an issue can be assigned to: one the caller can see, not archived.
+async fn assignable_team(cx: &mut Cx, id: TeamId) -> Result<gremlet_db::TeamRow> {
+    let see_private = sees_private(cx);
+    let team = cx
+        .tenant()
+        .get_team(id.uuid(), see_private)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| Error::not_found("no team has this id"))?;
+    if team.archived_at.is_some() {
+        return Err(Error::conflict("the team is archived"));
+    }
+    Ok(team)
 }
 
 /// A new issue.
@@ -70,12 +329,25 @@ impl Issue {
 pub struct IssueCreateInput {
     /// The title: one line, 1 to 500 characters.
     pub title: String,
+    /// The project. Defaults to the project of the assigned team, or to the organization's only
+    /// project. An assigned team's project is the issue's project.
+    pub project_id: Option<ProjectId>,
     /// The description, in Markdown.
     pub description: Option<String>,
     /// The initial status. Defaults to `todo`.
     pub status: Option<IssueStatus>,
     /// The priority. Defaults to `none`.
     pub priority: Option<IssuePriority>,
+    /// Assigns the issue to a team. Not with assignee_member_id.
+    pub assignee_team_id: Option<TeamId>,
+    /// Assigns the issue to a member. Not with assignee_team_id.
+    pub assignee_member_id: Option<MemberId>,
+    /// The issue this one is a sub-issue of: an id or a key.
+    pub parent_issue: Option<String>,
+    /// The due date, as YYYY-MM-DD.
+    pub due_date: Option<String>,
+    /// Labels, by name. A name no issue has used is created.
+    pub labels: Option<Vec<String>>,
 }
 
 pub struct IssueCreate;
@@ -87,13 +359,16 @@ impl Operation for IssueCreate {
     const DEF: OperationDef = OperationDef {
         name: "issue.create",
         summary: "Create an issue",
-        description: "Creates an issue in the current organization and returns it with its key. \
-            The caller becomes the issue's responsible member.",
+        description: "Creates an issue and returns it with its key. The key is the project's prefix \
+            and the project's next number. The issue belongs to project_id, or to the assigned \
+            team's project, or to the organization's only project; with several projects and none \
+            named it is refused. The caller becomes the issue's responsible member. Assigning \
+            it to a team or a member is optional; a sub-issue names its parent.",
         http: HttpBinding::post("/v1/issues").created(),
         capability: Capability::Issues,
         effect: Effect::Write,
         exposure: Exposure::ALL,
-        example: r#"{"title": "Add a retry to webhook delivery", "priority": "high"}"#,
+        example: r#"{"title": "Add a retry to webhook delivery", "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "priority": "high", "labels": ["backend"], "due_date": "2027-01-15"}"#,
     };
 
     async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
@@ -101,36 +376,126 @@ impl Operation for IssueCreate {
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
-        let title = input.title.trim();
-        if title.is_empty() || title.chars().count() > TITLE_MAX_CHARS {
-            return Err(Error::invalid_input(format!(
-                "title must be 1 to {TITLE_MAX_CHARS} characters"
-            )));
+        let title = required("title", &input.title, TITLE_MAX_CHARS)?;
+        let description = optional(
+            "description",
+            input.description.as_deref(),
+            DESCRIPTION_MAX_CHARS,
+        )?;
+        let labels = labels(input.labels.unwrap_or_default())?;
+        let due_date = input.due_date.as_deref().map(parse_date).transpose()?;
+        if input.assignee_team_id.is_some() && input.assignee_member_id.is_some() {
+            return Err(Error::invalid_input(
+                "an issue is assigned to a team or to a member, not both",
+            ));
         }
-        let Principal::Member { member_id, .. } = *cx.principal();
-        let row = cx
+        let see_private = sees_private(cx);
+        let team = match input.assignee_team_id {
+            Some(team) => Some(assignable_team(cx, team).await?),
+            None => None,
+        };
+        if let Some(member) = input.assignee_member_id {
+            require_member(cx, "assignee_member_id", member).await?;
+        }
+        let project_id = match (&team, input.project_id) {
+            (Some(team), Some(project)) if team.project_id != project.uuid() => {
+                return Err(Error::invalid_input(
+                    "an issue assigned to a team belongs to the team's project",
+                ));
+            }
+            (Some(team), _) => team.project_id,
+            (None, Some(project)) => project.uuid(),
+            (None, None) => {
+                let projects = cx
+                    .tenant()
+                    .list_projects(see_private, false, None, 2)
+                    .await
+                    .map_err(internal)?;
+                match projects.as_slice() {
+                    [only] => only.id,
+                    _ => {
+                        return Err(Error::invalid_input(
+                            "project_id is required: the organization has no single project",
+                        ));
+                    }
+                }
+            }
+        };
+        let project = cx
             .tenant()
+            .get_project(project_id, see_private)
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| Error::not_found("no project has this id"))?;
+        if project.archived_at.is_some() {
+            return Err(Error::conflict("the project is archived"));
+        }
+        let parent = match input.parent_issue.as_deref() {
+            Some(reference) => Some(find_row(cx, reference).await?.id),
+            None => None,
+        };
+        let status = input.status.unwrap_or(IssueStatus::Todo);
+        let member = viewer(cx);
+        let id = IssueId::new();
+        cx.tenant()
             .insert_issue(&NewIssue {
-                id: IssueId::new().uuid(),
+                id: id.uuid(),
+                project_id,
                 title,
-                description: input.description.as_deref().unwrap_or_default(),
-                status: input.status.unwrap_or(IssueStatus::Todo).as_str(),
+                description,
+                status: status.as_str(),
+                closed: status.status_type() == StatusType::Closed,
                 priority: input.priority.unwrap_or(IssuePriority::None).as_str(),
-                responsible_member_id: member_id.uuid(),
-                created_by_member_id: Some(member_id.uuid()),
+                assignee_team_id: team.as_ref().map(|team| team.id),
+                assignee_member_id: input.assignee_member_id.map(MemberId::uuid),
+                parent_issue_id: parent,
+                due_date,
+                responsible_member_id: member.uuid(),
+                created_by_member_id: Some(member.uuid()),
             })
             .await
+            .map_err(tree_error)?;
+        cx.tenant()
+            .set_issue_labels(id.uuid(), &labels)
+            .await
             .map_err(internal)?;
-        let issue = Issue::from_row(row)?;
-        let label = format!("{} {}", issue.key, issue.title);
-        cx.changed(Change::new(
-            "issue",
-            issue.id.uuid(),
-            ChangeKind::Created,
-            label,
-            &issue,
-        )?);
-        Ok(issue)
+        changed(cx, id, ChangeKind::Created).await
+    }
+}
+
+/// The issue to read.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct IssueGetInput {
+    /// The issue's identifier (iss_…) or a key it has had, such as GRM-12.
+    pub issue: String,
+}
+
+pub struct IssueGet;
+
+impl Operation for IssueGet {
+    type Input = IssueGetInput;
+    type Output = Issue;
+
+    const DEF: OperationDef = OperationDef {
+        name: "issue.get",
+        summary: "Get an issue",
+        description: "Returns one issue by its identifier or by any key it has had: a key from before \
+            the issue moved to another project, or from before its project's prefix changed, finds \
+            the issue, which comes back with its current key. The unread counts are the caller's.",
+        http: HttpBinding::get("/v1/issues/{issue}"),
+        capability: Capability::Issues,
+        effect: Effect::Read,
+        exposure: Exposure::ALL,
+        example: r#"{"issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        load_issue(cx, &input.issue).await
     }
 }
 
@@ -138,8 +503,28 @@ impl Operation for IssueCreate {
 #[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct IssueListInput {
+    /// Only issues of this project.
+    pub project_id: Option<ProjectId>,
+    /// Only issues assigned to this team.
+    pub assignee_team_id: Option<TeamId>,
+    /// Only issues assigned to this member.
+    pub assignee_member_id: Option<MemberId>,
+    /// Only issues this member is responsible for.
+    pub responsible_member_id: Option<MemberId>,
+    /// Only sub-issues of this issue: an id or a key.
+    pub parent_issue: Option<String>,
     /// Only issues with this status.
     pub status: Option<IssueStatus>,
+    /// Only open or only closed issues.
+    pub status_type: Option<StatusType>,
+    /// Only issues with this priority.
+    pub priority: Option<IssuePriority>,
+    /// Only issues with this label.
+    pub label: Option<String>,
+    /// Only issues with comments by others that the caller has not read.
+    pub unread: Option<bool>,
+    /// Include archived issues. Defaults to false.
+    pub include_archived: Option<bool>,
     /// How many issues to return, 1 to 200. Defaults to 50.
     #[schemars(range(min = 1, max = 200))]
     pub limit: Option<u32>,
@@ -165,13 +550,14 @@ impl Operation for IssueList {
     const DEF: OperationDef = OperationDef {
         name: "issue.list",
         summary: "List issues",
-        description: "Lists the issues of the current organization that are not archived, newest first, \
-            optionally only those with one status. Pages with next_cursor.",
+        description: "Lists the issues of the current organization that the caller can see and that \
+            are not archived, newest first, filtered by project, team, member, status or status \
+            type, priority, label, parent, or unread state. Pages with next_cursor.",
         http: HttpBinding::get("/v1/issues"),
         capability: Capability::Issues,
         effect: Effect::Read,
         exposure: Exposure::ALL,
-        example: r#"{"status": "todo", "limit": 20}"#,
+        example: r#"{"status_type": "open", "limit": 20}"#,
     };
 
     async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
@@ -179,20 +565,44 @@ impl Operation for IssueList {
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
-        let limit = input.limit.unwrap_or(LIST_DEFAULT_LIMIT);
-        if !(1..=LIST_MAX_LIMIT).contains(&limit) {
-            return Err(Error::invalid_input(format!(
-                "limit must be 1 to {LIST_MAX_LIMIT}"
-            )));
-        }
-        let before = input.cursor.as_deref().map(decode_cursor).transpose()?;
+        let limit = limit(input.limit)?;
+        let before = input
+            .cursor
+            .as_deref()
+            .map(decode_cursor::<IssueId>)
+            .transpose()?;
+        let parent = match input.parent_issue.as_deref() {
+            Some(reference) => Some(find_row(cx, reference).await?.id),
+            None => None,
+        };
+        let statuses: Option<Vec<String>> = match (input.status, input.status_type) {
+            (Some(status), _) => Some(vec![status.as_str().to_owned()]),
+            (None, Some(status_type)) => Some(
+                IssueStatus::ALL
+                    .iter()
+                    .filter(|status| status.status_type() == status_type)
+                    .map(|status| status.as_str().to_owned())
+                    .collect(),
+            ),
+            (None, None) => None,
+        };
+        let filter = IssueFilter {
+            viewer: viewer(cx).uuid(),
+            see_private: sees_private(cx),
+            project_id: input.project_id.map(ProjectId::uuid),
+            assignee_team_id: input.assignee_team_id.map(TeamId::uuid),
+            assignee_member_id: input.assignee_member_id.map(MemberId::uuid),
+            responsible_member_id: input.responsible_member_id.map(MemberId::uuid),
+            parent_issue_id: parent,
+            statuses: statuses.as_deref(),
+            priority: input.priority.map(IssuePriority::as_str),
+            label: input.label.as_deref(),
+            unread: input.unread.unwrap_or(false),
+            include_archived: input.include_archived.unwrap_or(false),
+        };
         let mut rows = cx
             .tenant()
-            .list_issues(
-                input.status.map(IssueStatus::as_str),
-                before,
-                i64::from(limit) + 1,
-            )
+            .list_issues(&filter, before.map(IssueId::uuid), i64::from(limit) + 1)
             .await
             .map_err(internal)?;
         let more = rows.len() > limit as usize;
@@ -200,26 +610,887 @@ impl Operation for IssueList {
         let next_cursor = rows
             .last()
             .filter(|_| more)
-            .map(|row| encode_cursor(row.number));
+            .map(|row| encode_cursor(IssueId::from_uuid(row.id)));
         Ok(IssuePage {
+            items: hydrate(cx, rows).await?,
+            next_cursor,
+        })
+    }
+}
+
+/// Changes to an issue. Fields left out stay as they are.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct IssueUpdateInput {
+    /// The issue's identifier (iss_…) or a key it has had.
+    pub issue: String,
+    /// The title, 1 to 500 characters.
+    pub title: Option<String>,
+    /// The description, in Markdown.
+    pub description: Option<String>,
+    /// The status. A closed status closes the issue; an open one reopens it.
+    pub status: Option<IssueStatus>,
+    /// The priority.
+    pub priority: Option<IssuePriority>,
+    /// The parent issue: an id or a key. Null makes the issue a top-level one.
+    #[serde(
+        default,
+        deserialize_with = "patch",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(with = "Option<String>")]
+    pub parent_issue: Option<Option<String>>,
+    /// The due date, as YYYY-MM-DD. Null clears it.
+    #[serde(
+        default,
+        deserialize_with = "patch",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(with = "Option<String>")]
+    pub due_date: Option<Option<String>>,
+    /// The labels, by name. Replaces the list.
+    pub labels: Option<Vec<String>>,
+}
+
+pub struct IssueUpdate;
+
+impl Operation for IssueUpdate {
+    type Input = IssueUpdateInput;
+    type Output = Issue;
+
+    const DEF: OperationDef = OperationDef {
+        name: "issue.update",
+        summary: "Edit an issue",
+        description: "Changes an issue's title, description, status, priority, parent, due date, or \
+            labels and returns it. Fields left out stay as they are; a null parent_issue or \
+            due_date clears it. Moving the issue to a closed status closes it, and to an open one \
+            reopens it. Use issue.assign to change the assignee and issue.move to change the project.",
+        http: HttpBinding::post("/v1/issues/{issue}/update"),
+        capability: Capability::Issues,
+        effect: Effect::Write,
+        exposure: Exposure::ALL,
+        example: r#"{"issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "status": "in_progress", "due_date": null, "labels": ["backend", "bug"]}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let row = find_row(cx, &input.issue).await?;
+        let id = IssueId::from_uuid(row.id);
+        let title = input
+            .title
+            .as_deref()
+            .map(|title| required("title", title, TITLE_MAX_CHARS))
+            .transpose()?;
+        let description = input
+            .description
+            .as_deref()
+            .map(|text| optional("description", Some(text), DESCRIPTION_MAX_CHARS))
+            .transpose()?;
+        let parent = match &input.parent_issue {
+            Some(Some(reference)) => Some(Some(find_row(cx, reference).await?.id)),
+            Some(None) => Some(None),
+            None => None,
+        };
+        let due_date = match &input.due_date {
+            Some(Some(text)) => Some(Some(parse_date(text)?)),
+            Some(None) => Some(None),
+            None => None,
+        };
+        let labels = input.labels.map(labels).transpose()?;
+        cx.tenant()
+            .update_issue(
+                row.id,
+                &IssueChanges {
+                    title,
+                    description,
+                    status: input.status.map(|status| {
+                        (status.as_str(), status.status_type() == StatusType::Closed)
+                    }),
+                    priority: input.priority.map(IssuePriority::as_str),
+                    assignee: None,
+                    parent_issue_id: parent,
+                    due_date,
+                },
+            )
+            .await
+            .map_err(tree_error)?;
+        if let Some(labels) = labels {
+            cx.tenant()
+                .set_issue_labels(row.id, &labels)
+                .await
+                .map_err(internal)?;
+        }
+        changed(cx, id, ChangeKind::Updated).await
+    }
+}
+
+/// The issue to assign, and to whom.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct IssueAssignInput {
+    /// The issue's identifier (iss_…) or a key it has had.
+    pub issue: String,
+    /// The team to assign the issue to: one of the issue's project.
+    pub team_id: Option<TeamId>,
+    /// The member to assign the issue to.
+    pub member_id: Option<MemberId>,
+}
+
+pub struct IssueAssign;
+
+impl Operation for IssueAssign {
+    type Input = IssueAssignInput;
+    type Output = Issue;
+
+    const DEF: OperationDef = OperationDef {
+        name: "issue.assign",
+        summary: "Assign an issue to a team or a member",
+        description: "Assigns an issue to exactly one team of its project, or to one member, and \
+            returns it; a team in another project is refused, since the issue would belong to that \
+            project: move it first with issue.move. With neither team_id nor member_id the issue \
+            becomes unassigned. An issue has one assignee at a time.",
+        http: HttpBinding::post("/v1/issues/{issue}/assign"),
+        capability: Capability::Issues,
+        effect: Effect::Write,
+        exposure: Exposure::ALL,
+        example: r#"{"issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        if input.team_id.is_some() && input.member_id.is_some() {
+            return Err(Error::invalid_input(
+                "an issue is assigned to a team or to a member, not both",
+            ));
+        }
+        let row = find_row(cx, &input.issue).await?;
+        if let Some(team) = input.team_id {
+            let team = assignable_team(cx, team).await?;
+            if team.project_id != row.project_id {
+                return Err(Error::conflict(
+                    "the team works in another project; move the issue to its project first",
+                ));
+            }
+        }
+        if let Some(member) = input.member_id {
+            require_member(cx, "member_id", member).await?;
+        }
+        cx.tenant()
+            .update_issue(
+                row.id,
+                &IssueChanges {
+                    assignee: Some((
+                        input.team_id.map(TeamId::uuid),
+                        input.member_id.map(MemberId::uuid),
+                    )),
+                    ..IssueChanges::default()
+                },
+            )
+            .await
+            .map_err(internal)?;
+        changed(cx, IssueId::from_uuid(row.id), ChangeKind::Updated).await
+    }
+}
+
+/// The issue to move, and where.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct IssueMoveInput {
+    /// The issue's identifier (iss_…) or a key it has had.
+    pub issue: String,
+    /// The project to move it to.
+    pub project_id: ProjectId,
+}
+
+pub struct IssueMove;
+
+impl Operation for IssueMove {
+    type Input = IssueMoveInput;
+    type Output = Issue;
+
+    const DEF: OperationDef = OperationDef {
+        name: "issue.move",
+        summary: "Move an issue to another project",
+        description: "Moves an issue to another project, where it gets the next number of that \
+            project and so a new key; its old keys keep finding it. The issue is unassigned from its \
+            team, since a team works in its own project. Only an owner, an admin, or the issue's \
+            responsible member can move an issue.",
+        http: HttpBinding::post("/v1/issues/{issue}/move"),
+        capability: Capability::Issues,
+        effect: Effect::Write,
+        exposure: Exposure {
+            api: true,
+            mcp_remote: false,
+            mcp_injected: false,
+            cli: true,
+        },
+        example: r#"{"issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d32", "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"}"#,
+    };
+
+    async fn authorize(cx: &mut Cx, input: &Self::Input) -> Result<Decision> {
+        let Principal::Member {
+            role, member_id, ..
+        } = *cx.principal();
+        if matches!(role, Role::Owner | Role::Admin) {
+            return Ok(Decision::Allow);
+        }
+        let responsible = find_row(cx, &input.issue)
+            .await
+            .map(|row| row.responsible_member_id == member_id.uuid())
+            .unwrap_or(true);
+        Ok(if responsible {
+            Decision::Allow
+        } else {
+            Decision::Deny(
+                "only owners, admins, and the responsible member move an issue".to_owned(),
+            )
+        })
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let row = find_row(cx, &input.issue).await?;
+        if row.project_id == input.project_id.uuid() {
+            return Err(Error::invalid_input("the issue is already in this project"));
+        }
+        let see_private = sees_private(cx);
+        let project = cx
+            .tenant()
+            .get_project(input.project_id.uuid(), see_private)
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| Error::not_found("no project has this id"))?;
+        if project.archived_at.is_some() {
+            return Err(Error::conflict("the project is archived"));
+        }
+        cx.tenant()
+            .move_issue(row.id, input.project_id.uuid())
+            .await
+            .map_err(internal)?;
+        changed(cx, IssueId::from_uuid(row.id), ChangeKind::Updated).await
+    }
+}
+
+/// The issue to mark read.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct IssueMarkReadInput {
+    /// The issue's identifier (iss_…) or a key it has had.
+    pub issue: String,
+}
+
+/// What a member has read of an issue.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct IssueReadState {
+    /// The issue.
+    pub issue_id: IssueId,
+    /// The member who read it.
+    pub member_id: MemberId,
+    /// The issue as that member now sees it: nothing unread.
+    pub unread_comments: i64,
+}
+
+pub struct IssueMarkRead;
+
+impl Operation for IssueMarkRead {
+    type Input = IssueMarkReadInput;
+    type Output = IssueReadState;
+
+    const DEF: OperationDef = OperationDef {
+        name: "issue.mark_read",
+        summary: "Mark an issue read",
+        description: "Marks everything on an issue read for the caller. Read state lives on the \
+            server per member, so every client of that member shows the same unread counts.",
+        http: HttpBinding::post("/v1/issues/{issue}/read"),
+        capability: Capability::Issues,
+        effect: Effect::Write,
+        exposure: Exposure {
+            api: true,
+            mcp_remote: false,
+            mcp_injected: false,
+            cli: true,
+        },
+        example: r#"{"issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let row = find_row(cx, &input.issue).await?;
+        let member = viewer(cx);
+        cx.tenant()
+            .mark_issue_read(row.id, member.uuid())
+            .await
+            .map_err(internal)?;
+        let state = IssueReadState {
+            issue_id: IssueId::from_uuid(row.id),
+            member_id: member,
+            unread_comments: 0,
+        };
+        cx.changed(Change::new(
+            "issue_read_state",
+            row.id,
+            ChangeKind::Updated,
+            format!("{}-{}", row.project_key, row.number),
+            &state,
+        )?);
+        Ok(state)
+    }
+}
+
+/// A relation to add or remove.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct IssueRelationInput {
+    /// The issue the relation starts from: an id or a key. For blocks, this is the blocking issue.
+    pub issue: String,
+    /// The other issue: an id or a key.
+    pub related_issue: String,
+    /// blocks: the first issue blocks the second. relates: the issues are related.
+    pub kind: RelationKind,
+}
+
+async fn relation_endpoints(
+    cx: &mut Cx,
+    input: &IssueRelationInput,
+) -> Result<(IssueRow, IssueRow)> {
+    let first = find_row(cx, &input.issue).await?;
+    let second = find_row(cx, &input.related_issue).await?;
+    if first.id == second.id {
+        return Err(Error::invalid_input("an issue cannot relate to itself"));
+    }
+    if input.kind == RelationKind::Relates && first.id > second.id {
+        return Ok((second, first));
+    }
+    Ok((first, second))
+}
+
+pub struct IssueRelationAdd;
+
+impl Operation for IssueRelationAdd {
+    type Input = IssueRelationInput;
+    type Output = Issue;
+
+    const DEF: OperationDef = OperationDef {
+        name: "issue_relation.add",
+        summary: "Relate two issues",
+        description: "Records that one issue blocks another, or that two issues are related, and \
+            returns the first issue with its relations. Adding a relation that exists changes nothing.",
+        http: HttpBinding::post("/v1/issues/{issue}/relations"),
+        capability: Capability::Issues,
+        effect: Effect::Write,
+        exposure: Exposure::ALL,
+        example: r#"{"issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "related_issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d31", "kind": "blocks"}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let (first, second) = relation_endpoints(cx, &input).await?;
+        cx.tenant()
+            .insert_issue_relation(first.id, second.id, input.kind.as_str())
+            .await
+            .map_err(internal)?;
+        changed(cx, IssueId::from_uuid(second.id), ChangeKind::Updated).await?;
+        changed(cx, IssueId::from_uuid(first.id), ChangeKind::Updated).await
+    }
+}
+
+pub struct IssueRelationRemove;
+
+impl Operation for IssueRelationRemove {
+    type Input = IssueRelationInput;
+    type Output = Issue;
+
+    const DEF: OperationDef = OperationDef {
+        name: "issue_relation.remove",
+        summary: "Remove a relation between two issues",
+        description: "Removes a blocks or relates relation and returns the first issue with its \
+            remaining relations. A relation that does not exist is not found.",
+        http: HttpBinding::post("/v1/issues/{issue}/relations/remove"),
+        capability: Capability::Issues,
+        effect: Effect::Write,
+        exposure: Exposure::ALL,
+        example: r#"{"issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "related_issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d31", "kind": "blocks"}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let (first, second) = relation_endpoints(cx, &input).await?;
+        let removed = cx
+            .tenant()
+            .delete_issue_relation(first.id, second.id, input.kind.as_str())
+            .await
+            .map_err(internal)?;
+        if !removed {
+            return Err(Error::not_found("these issues have no such relation"));
+        }
+        changed(cx, IssueId::from_uuid(second.id), ChangeKind::Updated).await?;
+        changed(cx, IssueId::from_uuid(first.id), ChangeKind::Updated).await
+    }
+}
+
+/// The labels in use.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct LabelPage {
+    /// Every label name, alphabetically.
+    pub items: Vec<String>,
+}
+
+/// No input: the labels of the current organization.
+#[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LabelListInput {}
+
+pub struct LabelList;
+
+impl Operation for LabelList {
+    type Input = LabelListInput;
+    type Output = LabelPage;
+
+    const DEF: OperationDef = OperationDef {
+        name: "label.list",
+        summary: "List labels",
+        description: "Lists every label an issue of the current organization has had, by name. \
+            Labels are created by naming them on an issue.",
+        http: HttpBinding::get("/v1/labels"),
+        capability: Capability::Issues,
+        effect: Effect::Read,
+        exposure: Exposure::ALL,
+        example: "{}",
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, _: Self::Input) -> Result<Self::Output> {
+        Ok(LabelPage {
+            items: cx.tenant().list_labels().await.map_err(internal)?,
+        })
+    }
+}
+
+/// A comment on an issue: a message of the conversation and of the team's chat.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct Comment {
+    /// The comment's identifier.
+    pub id: CommentId,
+    /// The issue it is on.
+    pub issue_id: IssueId,
+    /// The member who wrote it. Null for an agent's comment.
+    pub author_member_id: Option<MemberId>,
+    /// The agent who wrote it. Null for a member's comment.
+    pub author_agent_id: Option<AgentId>,
+    /// The text, in Markdown.
+    pub body: String,
+    /// How it reaches a working team.
+    pub delivery: CommentDelivery,
+    /// Where it is on its way: pending until a run takes it.
+    pub delivery_state: DeliveryState,
+    /// The members it mentions.
+    pub mentions: Vec<MemberId>,
+    /// When it was written.
+    pub created_at: Timestamp,
+    /// When its text was last edited. Null if it never was.
+    pub edited_at: Option<Timestamp>,
+}
+
+impl Comment {
+    fn from_row(row: CommentRow) -> Result<Self> {
+        Ok(Self {
+            id: CommentId::from_uuid(row.id),
+            issue_id: IssueId::from_uuid(row.issue_id),
+            author_member_id: row.author_member_id.map(MemberId::from_uuid),
+            author_agent_id: row.author_agent_id.map(AgentId::from_uuid),
+            body: row.body,
+            delivery: row.delivery.parse().map_err(internal)?,
+            delivery_state: row.delivery_state.parse().map_err(internal)?,
+            mentions: row.mentions.into_iter().map(MemberId::from_uuid).collect(),
+            created_at: row.created_at.into(),
+            edited_at: row.edited_at.map(Into::into),
+        })
+    }
+
+    fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
+        cx.changed(Change::new(
+            "comment",
+            self.id.uuid(),
+            kind,
+            self.id.to_string(),
+            self,
+        )?);
+        Ok(())
+    }
+}
+
+/// A new comment.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CommentAddInput {
+    /// The issue's identifier (iss_…) or a key it has had.
+    pub issue: String,
+    /// The text, in Markdown, 1 to 100000 characters.
+    pub body: String,
+    /// How it reaches a working team. Defaults to trigger.
+    pub delivery: Option<CommentDelivery>,
+    /// A key the client makes up for this message, up to 100 characters. Sending the same key again
+    /// returns the first comment, marked as a duplicate, instead of adding another.
+    pub client_key: Option<String>,
+    /// The members the comment mentions, at most 50.
+    pub mentions: Option<Vec<MemberId>>,
+}
+
+/// A comment just added.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct CommentAdded {
+    /// The comment: the first one, when the client key was used before.
+    pub comment: Comment,
+    /// True when the client key had been used before and nothing was added.
+    pub duplicate: bool,
+}
+
+pub struct CommentAdd;
+
+impl Operation for CommentAdd {
+    type Input = CommentAddInput;
+    type Output = CommentAdded;
+
+    const DEF: OperationDef = OperationDef {
+        name: "comment.add",
+        summary: "Comment on an issue",
+        description: "Adds a comment to an issue as the caller and returns it as the receipt. \
+            delivery says how it reaches the assigned team: trigger (wakes it when idle), steer \
+            (after the current step), interrupt (stops the step), or queue (after the run); it is \
+            pending until a run takes it. mentions lists members to notify. A person's comment on \
+            a closed issue reopens it. Sending the same client_key again returns the first \
+            comment with duplicate set.",
+        http: HttpBinding::post("/v1/issues/{issue}/comments").created(),
+        capability: Capability::Issues,
+        effect: Effect::Write,
+        exposure: Exposure::ALL,
+        example: r#"{"issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "body": "Please also cover the retry limit.", "delivery": "steer", "client_key": "cmp_example_0001"}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let body = required("body", &input.body, COMMENT_MAX_CHARS)?;
+        let client_key = input
+            .client_key
+            .as_deref()
+            .map(|key| required("client_key", key, 100))
+            .transpose()?;
+        let row = find_row(cx, &input.issue).await?;
+        let author = viewer(cx);
+        if let Some(key) = client_key
+            && let Some(first) = cx
+                .tenant()
+                .comment_by_client_key(key)
+                .await
+                .map_err(internal)?
+        {
+            if first.issue_id != row.id || first.author_member_id != Some(author.uuid()) {
+                return Err(Error::conflict(
+                    "this client_key was used for another comment",
+                ));
+            }
+            let comment = Comment::from_row(first)?;
+            comment.changed(cx, ChangeKind::Updated)?;
+            return Ok(CommentAdded {
+                comment,
+                duplicate: true,
+            });
+        }
+        let mut mentions: Vec<MemberId> = input.mentions.unwrap_or_default();
+        mentions.sort();
+        mentions.dedup();
+        if mentions.len() > MAX_MENTIONS {
+            return Err(Error::invalid_input(format!(
+                "mentions: at most {MAX_MENTIONS}"
+            )));
+        }
+        for member in &mentions {
+            require_member(cx, "a mentioned member", *member).await?;
+        }
+        let mention_ids: Vec<_> = mentions.iter().map(|member| member.uuid()).collect();
+        let delivery = input.delivery.unwrap_or(CommentDelivery::Trigger);
+        let inserted = cx
+            .tenant()
+            .insert_comment(&NewComment {
+                id: CommentId::new().uuid(),
+                issue_id: row.id,
+                author_member_id: Some(author.uuid()),
+                body,
+                delivery: delivery.as_str(),
+                client_key,
+                mentions: &mention_ids,
+            })
+            .await
+            .map_err(|error| match unique_violation(&error) {
+                Some("comment_org_id_client_key_key") => {
+                    Error::conflict("this client_key was used for another comment")
+                }
+                _ => internal(error),
+            })?;
+        if row
+            .status
+            .parse::<IssueStatus>()
+            .map_err(internal)?
+            .status_type()
+            == StatusType::Closed
+        {
+            cx.tenant()
+                .update_issue(
+                    row.id,
+                    &IssueChanges {
+                        status: Some((IssueStatus::Todo.as_str(), false)),
+                        ..IssueChanges::default()
+                    },
+                )
+                .await
+                .map_err(internal)?;
+            changed(cx, IssueId::from_uuid(row.id), ChangeKind::Updated).await?;
+        }
+        let comment = Comment::from_row(inserted)?;
+        comment.changed(cx, ChangeKind::Created)?;
+        Ok(CommentAdded {
+            comment,
+            duplicate: false,
+        })
+    }
+}
+
+/// Which comments to list.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CommentListInput {
+    /// The issue's identifier (iss_…) or a key it has had.
+    pub issue: String,
+    /// How many comments to return, 1 to 200. Defaults to 50.
+    #[schemars(range(min = 1, max = 200))]
+    pub limit: Option<u32>,
+    /// The `next_cursor` of the previous page.
+    pub cursor: Option<String>,
+}
+
+/// One page of comments, oldest first.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct CommentPage {
+    /// The comments on this page, canceled ones included with their state.
+    pub items: Vec<Comment>,
+    /// Pass as `cursor` to get the next page. Null on the last page.
+    pub next_cursor: Option<String>,
+}
+
+pub struct CommentList;
+
+impl Operation for CommentList {
+    type Input = CommentListInput;
+    type Output = CommentPage;
+
+    const DEF: OperationDef = OperationDef {
+        name: "comment.list",
+        summary: "List an issue's comments",
+        description: "Lists an issue's comments, oldest first, each with its author, delivery, \
+            delivery state, and mentions. Pages with next_cursor.",
+        http: HttpBinding::get("/v1/issues/{issue}/comments"),
+        capability: Capability::Issues,
+        effect: Effect::Read,
+        exposure: Exposure::ALL,
+        example: r#"{"issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "limit": 20}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let limit = limit(input.limit)?;
+        let after = input
+            .cursor
+            .as_deref()
+            .map(decode_cursor::<CommentId>)
+            .transpose()?;
+        let row = find_row(cx, &input.issue).await?;
+        let mut rows = cx
+            .tenant()
+            .list_comments(row.id, after.map(CommentId::uuid), i64::from(limit) + 1)
+            .await
+            .map_err(internal)?;
+        let more = rows.len() > limit as usize;
+        rows.truncate(limit as usize);
+        let next_cursor = rows
+            .last()
+            .filter(|_| more)
+            .map(|row| encode_cursor(CommentId::from_uuid(row.id)));
+        Ok(CommentPage {
             items: rows
                 .into_iter()
-                .map(Issue::from_row)
+                .map(Comment::from_row)
                 .collect::<Result<_>>()?,
             next_cursor,
         })
     }
 }
 
-fn encode_cursor(number: i64) -> String {
-    URL_SAFE_NO_PAD.encode(format!("issue:{number}"))
+/// A pending comment of the caller's, for the strip above the composer.
+async fn own_pending_comment(cx: &mut Cx, id: CommentId) -> Result<CommentRow> {
+    let comment = cx
+        .tenant()
+        .get_comment(id.uuid())
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| Error::not_found("no comment has this id"))?;
+    let (member, see_private) = (viewer(cx), sees_private(cx));
+    cx.tenant()
+        .get_issue(comment.issue_id, member.uuid(), see_private)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| Error::not_found("no comment has this id"))?;
+    if comment.author_member_id != Some(member.uuid()) {
+        return Err(Error::forbidden("only the author changes a comment"));
+    }
+    if comment.delivery_state != DeliveryState::Pending.as_str() {
+        return Err(Error::conflict(
+            "too late: a run has already taken this comment",
+        ));
+    }
+    Ok(comment)
 }
 
-fn decode_cursor(cursor: &str) -> Result<i64> {
-    URL_SAFE_NO_PAD
-        .decode(cursor)
-        .ok()
-        .and_then(|bytes| String::from_utf8(bytes).ok())
-        .and_then(|text| text.strip_prefix("issue:")?.parse().ok())
-        .ok_or_else(|| Error::invalid_input("cursor is not one this API returned"))
+/// Changes to a comment that no run has taken yet.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CommentUpdateInput {
+    /// The comment's identifier.
+    pub comment_id: CommentId,
+    /// The new text.
+    pub body: Option<String>,
+    /// The new way it reaches the team: send now by changing queue to steer, for example.
+    pub delivery: Option<CommentDelivery>,
+}
+
+pub struct CommentUpdate;
+
+impl Operation for CommentUpdate {
+    type Input = CommentUpdateInput;
+    type Output = Comment;
+
+    const DEF: OperationDef = OperationDef {
+        name: "comment.update",
+        summary: "Edit a pending comment",
+        description: "Edits the text or the delivery of the caller's own comment while it is \
+            still pending, which is what the strip of undelivered messages above the composer \
+            offers. Once a run has taken the comment the answer is a conflict saying it is too late.",
+        http: HttpBinding::post("/v1/comments/{comment_id}/update"),
+        capability: Capability::Issues,
+        effect: Effect::Write,
+        exposure: Exposure::ALL,
+        example: r#"{"comment_id": "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "body": "Please also cover the timeout.", "delivery": "steer"}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let body = input
+            .body
+            .as_deref()
+            .map(|body| required("body", body, COMMENT_MAX_CHARS))
+            .transpose()?;
+        own_pending_comment(cx, input.comment_id).await?;
+        let still_pending = cx
+            .tenant()
+            .update_pending_comment(
+                input.comment_id.uuid(),
+                body,
+                input.delivery.map(CommentDelivery::as_str),
+            )
+            .await
+            .map_err(internal)?;
+        if !still_pending {
+            return Err(Error::conflict(
+                "too late: a run has already taken this comment",
+            ));
+        }
+        let row = cx
+            .tenant()
+            .get_comment(input.comment_id.uuid())
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| Error::not_found("no comment has this id"))?;
+        let comment = Comment::from_row(row)?;
+        comment.changed(cx, ChangeKind::Updated)?;
+        Ok(comment)
+    }
+}
+
+/// The comment to withdraw.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CommentCancelInput {
+    /// The comment's identifier.
+    pub comment_id: CommentId,
+}
+
+pub struct CommentCancel;
+
+impl Operation for CommentCancel {
+    type Input = CommentCancelInput;
+    type Output = Comment;
+
+    const DEF: OperationDef = OperationDef {
+        name: "comment.cancel",
+        summary: "Withdraw a pending comment",
+        description: "Withdraws the caller's own comment while it is still pending: no run will \
+            take it. Once a run has taken the comment the answer is a conflict saying it is too late.",
+        http: HttpBinding::post("/v1/comments/{comment_id}/cancel"),
+        capability: Capability::Issues,
+        effect: Effect::Write,
+        exposure: Exposure::ALL,
+        example: r#"{"comment_id": "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        own_pending_comment(cx, input.comment_id).await?;
+        let canceled = cx
+            .tenant()
+            .cancel_pending_comment(input.comment_id.uuid())
+            .await
+            .map_err(internal)?;
+        if !canceled {
+            return Err(Error::conflict(
+                "too late: a run has already taken this comment",
+            ));
+        }
+        let row = cx
+            .tenant()
+            .get_comment(input.comment_id.uuid())
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| Error::not_found("no comment has this id"))?;
+        let comment = Comment::from_row(row)?;
+        comment.changed(cx, ChangeKind::Updated)?;
+        Ok(comment)
+    }
 }

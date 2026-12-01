@@ -112,6 +112,7 @@ impl System<'_> {
         )
         .execute(&mut *tx)
         .await?;
+        insert_default_project(&mut tx, first.org_id, first.org_name, first.issue_prefix).await?;
         sqlx::query!(
             "INSERT INTO member (id, org_id, user_id, role) VALUES ($1, $2, $3, 'owner')",
             first.member_id,
@@ -197,6 +198,7 @@ impl System<'_> {
         )
         .execute(&mut *tx)
         .await?;
+        insert_default_project(&mut tx, id, name, issue_prefix).await?;
         tx.commit().await
     }
 
@@ -231,4 +233,34 @@ impl System<'_> {
             .await?;
         Ok(tx)
     }
+}
+
+/// The project every organization starts with: its issue prefix is the key, so a new
+/// organization can file issues at once.
+async fn insert_default_project(
+    conn: &mut sqlx::PgConnection,
+    org_id: Uuid,
+    name: &str,
+    key: &str,
+) -> Result<(), Error> {
+    let id = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO project (id, org_id, key, name) VALUES ($1, $2, $3, $4)",
+        id,
+        org_id,
+        key,
+        name,
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO project_key (id, org_id, project_id, key) VALUES ($1, $2, $3, $4)",
+        Uuid::now_v7(),
+        org_id,
+        id,
+        key,
+    )
+    .execute(conn)
+    .await
+    .map(drop)
 }

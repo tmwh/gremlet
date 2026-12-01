@@ -140,7 +140,9 @@ impl TestPlatform {
     /// The projects, teams, and agents named in the examples of the structure operations,
     /// in the organization: projects prj_..6d30 (with the repository rep_..6d30) and
     /// prj_..6d31, teams team_..6d30 to team_..6d32 (all in the first project, reporting to the
-    /// organization's owner), the lead agt_..6d30 of the first team, and its subagent agt_..6d31.
+    /// organization's owner), the lead agt_..6d30 of the first team, and its subagent agt_..6d31;
+    /// issues iss_..6d30 to iss_..6d32 in the first project, the first blocking the second, and
+    /// two pending comments cmt_..6d30 and cmt_..6d31 on the first.
     pub async fn structure_fixtures(&self, org: &TestOrganization) {
         use gremlet_core::id::{AgentId, ProjectId, ProjectRepositoryId, TeamId};
         use gremlet_db::{NewAgent, NewProject, NewProjectRepository, NewTeam};
@@ -229,6 +231,53 @@ impl TestPlatform {
                 })
                 .await
                 .expect("an agent is stored");
+        }
+        let issue_project: ProjectId = format!("prj_{}", id("30")).parse().expect("a project id");
+        for suffix in ["30", "31", "32"] {
+            let issue: gremlet_core::id::IssueId =
+                format!("iss_{}", id(suffix)).parse().expect("an issue id");
+            tenant
+                .insert_issue(&gremlet_db::NewIssue {
+                    id: issue.uuid(),
+                    project_id: issue_project.uuid(),
+                    title: "Fixture",
+                    description: "",
+                    status: "todo",
+                    closed: false,
+                    priority: "none",
+                    assignee_team_id: None,
+                    assignee_member_id: None,
+                    parent_issue_id: None,
+                    due_date: None,
+                    responsible_member_id: member_id.uuid(),
+                    created_by_member_id: Some(member_id.uuid()),
+                })
+                .await
+                .expect("an issue is stored");
+        }
+        let first_issue: gremlet_core::id::IssueId =
+            format!("iss_{}", id("30")).parse().expect("an issue id");
+        let second_issue: gremlet_core::id::IssueId =
+            format!("iss_{}", id("31")).parse().expect("an issue id");
+        tenant
+            .insert_issue_relation(first_issue.uuid(), second_issue.uuid(), "blocks")
+            .await
+            .expect("a relation is stored");
+        for suffix in ["30", "31"] {
+            let comment: gremlet_core::id::CommentId =
+                format!("cmt_{}", id(suffix)).parse().expect("a comment id");
+            tenant
+                .insert_comment(&gremlet_db::NewComment {
+                    id: comment.uuid(),
+                    issue_id: first_issue.uuid(),
+                    author_member_id: Some(member_id.uuid()),
+                    body: "Fixture",
+                    delivery: "queue",
+                    client_key: None,
+                    mentions: &[],
+                })
+                .await
+                .expect("a comment is stored");
         }
         tenant.commit().await.expect("commit");
     }

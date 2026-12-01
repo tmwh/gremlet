@@ -696,7 +696,7 @@ async fn members_read_and_only_admins_manage_and_see_private_ones() {
         .iter()
         .map(|p| p["key"].as_str().expect("key"))
         .collect();
-    assert_eq!(keys, ["OPEN"]);
+    assert_eq!(keys, ["OPEN", "ACM"]);
     for (name, input) in [
         ("project.get", json!({ "project_id": private["id"] })),
         ("team.get", json!({ "team_id": team["id"] })),

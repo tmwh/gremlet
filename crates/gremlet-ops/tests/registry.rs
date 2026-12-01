@@ -196,7 +196,7 @@ impl Operation for ForgetsItsChange {
     }
 
     async fn execute(cx: &mut Cx, _: Self::Input) -> Result<Self::Output> {
-        sqlx::query("UPDATE organization SET next_issue_number = 100")
+        sqlx::query("UPDATE project SET next_issue_number = 100")
             .execute(cx.tenant().connection())
             .await
             .map_err(|e| gremlet_core::Error::internal(e.to_string()))?;
@@ -251,7 +251,7 @@ async fn a_denied_call_is_audited_and_a_silent_write_is_rolled_back() {
         denied,
         [("test.denied".into(), "denied".into(), "mcp_remote".into())]
     );
-    let next: i64 = sqlx::query_scalar("SELECT next_issue_number FROM organization")
+    let next: i64 = sqlx::query_scalar("SELECT next_issue_number FROM project")
         .fetch_one(tenant.connection())
         .await
         .expect("organization");

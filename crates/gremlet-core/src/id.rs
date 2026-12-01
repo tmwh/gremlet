@@ -137,6 +137,12 @@ id_type!(
     "An issue's identifier."
 );
 id_type!(
+    /// A comment on an issue.
+    CommentId,
+    "cmt",
+    "A comment's identifier."
+);
+id_type!(
     /// A project: the unit that holds repositories, teams, and issues (section 8.4).
     ProjectId,
     "prj",

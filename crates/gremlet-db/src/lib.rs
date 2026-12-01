@@ -28,7 +28,10 @@ use uuid::Uuid;
 pub use blob::BlobRow;
 pub use enrollment::{EnrollmentTokenRow, NewEnrollmentToken};
 pub use identity::{Credentials, MembershipRow, NewSession, SessionRow, UserRow};
-pub use issue::{IssueRow, NewIssue};
+pub use issue::{
+    CommentRow, IssueChanges, IssueFilter, IssueRelationRow, IssueRow, NewComment, NewIssue,
+    issue_tree_violation,
+};
 pub use organization::{MemberRow, OrganizationRow};
 pub use registry::{AuditLink, ChangeRow, NewAuditEvent, NewChangeEvent, audit_hash};
 pub use sqlx::Error;

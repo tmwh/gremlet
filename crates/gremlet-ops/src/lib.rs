@@ -25,7 +25,7 @@ pub use operation::{
     Operation, OperationDef,
 };
 pub use ops::{
-    Agent, Issue, IssueCreate, IssueList, Organization, OrganizationGet, Project,
+    Agent, Comment, Issue, IssueCreate, IssueList, Organization, OrganizationGet, Project,
     ProjectRepository, Team, TeamGrant, Worker, WorkerList, WorkerOwner, WorkerPairingConfirm,
 };
 pub use platform::{Platform, StartupError};

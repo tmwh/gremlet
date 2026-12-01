@@ -11,7 +11,11 @@ mod worker;
 
 pub use agent::{Agent, AgentAdd, AgentArchive, AgentGet, AgentList, AgentUpdate};
 pub use enrollment::{EnrollmentTokenCreate, EnrollmentTokenList, EnrollmentTokenRevoke};
-pub use issue::{Issue, IssueCreate, IssueList};
+pub use issue::{
+    Comment, CommentAdd, CommentCancel, CommentList, CommentUpdate, Issue, IssueAssign,
+    IssueCreate, IssueGet, IssueList, IssueMarkRead, IssueMove, IssueRelationAdd,
+    IssueRelationRemove, IssueUpdate, LabelList,
+};
 pub use organization::{Organization, OrganizationGet};
 pub use project::{
     Project, ProjectArchive, ProjectCreate, ProjectGet, ProjectList, ProjectRepository,
