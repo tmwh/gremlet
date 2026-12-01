@@ -3,7 +3,7 @@ import { setupI18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { awaitingReview, DeliverablesView, safeUrl } from "./deliverables-view";
+import { awaitingReview, DeliverablesView } from "./deliverables-view";
 import type { Deliverable } from "./queries";
 
 afterEach(cleanup);
@@ -120,16 +120,6 @@ test("a refusal from the platform is shown and keeps the comment", async () => {
 });
 
 test("only http and https addresses are followed", () => {
-  expect(safeUrl("https://example.com/a")).toBe("https://example.com/a");
-  expect(safeUrl("HTTP://example.com")).toBe("HTTP://example.com");
-  for (const bad of [
-    "javascript:alert(1)",
-    "data:text/html,x",
-    "blob:http://a/b",
-    "//evil.example",
-    "",
-  ])
-    expect(safeUrl(bad), bad).toBeUndefined();
   show([item({ kind: "link", url: "javascript:alert(1)" })]);
   expect(document.querySelector("a")).toBeNull();
   expect(screen.getByText("javascript:alert(1)")).toBeTruthy();
@@ -143,4 +133,34 @@ test("the count of deliverables waiting for review ignores the rest", () => {
       item({ id: "c", state: "withdrawn" }),
     ]),
   ).toHaveLength(1);
+});
+
+test("a card says a later one of the same file was submitted, and a waiting one can be withdrawn", async () => {
+  const withdraw = vi.fn(async () => undefined);
+  render(
+    <I18nProvider i18n={i18n}>
+      <DeliverablesView
+        items={[
+          item({
+            id: "dlv_new",
+            kind: "document",
+            path: "a.md",
+            created_at: "2026-12-01T12:00:00Z",
+          }),
+          item({ id: "dlv_old", kind: "document", path: "a.md" }),
+        ]}
+        review={async () => undefined}
+        withdraw={withdraw}
+      />
+    </I18nProvider>,
+  );
+  const old = document.querySelector('[data-deliverable="dlv_old"]') as HTMLElement;
+  expect(old.querySelector("[data-later]")).not.toBeNull();
+  expect(
+    (document.querySelector('[data-deliverable="dlv_new"]') as HTMLElement).querySelector(
+      "[data-later]",
+    ),
+  ).toBeNull();
+  fireEvent.click(old.querySelector("[data-withdraw]") as HTMLElement);
+  expect(withdraw).toHaveBeenCalledWith("dlv_old");
 });

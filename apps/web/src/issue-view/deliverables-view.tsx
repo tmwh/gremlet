@@ -1,6 +1,7 @@
 import { Button } from "@gremlet/ui/components/button";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useState } from "react";
+import { SafeLink } from "../safe-link";
 import { Time } from "./conversation";
 import type { Deliverable } from "./queries";
 
@@ -8,22 +9,16 @@ import type { Deliverable } from "./queries";
 export const awaitingReview = (items: Deliverable[]) =>
   items.filter((item) => item.state === "submitted");
 
-/** A link the platform gave is followed only when it is plain http or https. */
-export const safeUrl = (value: string | null | undefined) =>
-  value && /^https?:\/\//i.test(value) ? value : undefined;
-
 function Address({ url }: { url: string | null | undefined }) {
-  const href = safeUrl(url);
-  if (!href) return url ? <span className="wrap-anywhere">{url}</span> : null;
+  if (!url) return null;
   return (
-    <a
-      href={href}
+    <SafeLink
+      href={url}
       target="_blank"
-      rel="noreferrer noopener"
       className="text-link underline-offset-4 wrap-anywhere hover:underline"
     >
-      {href}
-    </a>
+      {url}
+    </SafeLink>
   );
 }
 
@@ -85,6 +80,53 @@ export function Review({
   );
 }
 
+/** The same file, branch or pull request submitted again afterwards. */
+const laterOne = (items: Deliverable[], item: Deliverable) =>
+  items.find(
+    (other) =>
+      other.id !== item.id &&
+      other.kind === item.kind &&
+      other.created_at > item.created_at &&
+      ((item.path && other.path === item.path && other.repository_id === item.repository_id) ||
+        (item.branch &&
+          other.branch === item.branch &&
+          other.repository_id === item.repository_id) ||
+        (item.pull_request && other.pull_request?.number === item.pull_request.number)),
+  );
+
+function Withdraw({
+  id,
+  withdraw,
+}: {
+  id: string;
+  withdraw: (id: string) => Promise<string | undefined>;
+}) {
+  const { t } = useLingui();
+  const [problem, setProblem] = useState<string>();
+  return (
+    <div className="mt-2">
+      <Button
+        size="sm"
+        variant="ghost"
+        data-withdraw={id}
+        onClick={async () => {
+          const refused = await withdraw(id);
+          setProblem(
+            refused === undefined ? undefined : refused || t`That did not go through. Try again.`,
+          );
+        }}
+      >
+        <Trans>Withdraw</Trans>
+      </Button>
+      {problem && (
+        <p role="alert" className="text-sm text-status-failed">
+          {problem}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** What an issue's work produced and where each piece is in its review. */
 export function DeliverablesView({
   items,
@@ -92,8 +134,10 @@ export function DeliverablesView({
   memberName = () => "",
   agentName = () => "",
   onRead,
+  withdraw,
 }: {
   onRead?: (id: string) => void;
+  withdraw?: (id: string) => Promise<string | undefined>;
   memberName?: (id: string) => string;
   agentName?: (id: string) => string;
   items: Deliverable[];
@@ -144,6 +188,7 @@ export function DeliverablesView({
       {items.map((item) => (
         <li
           key={item.id}
+          id={`deliverable-${item.id}`}
           data-deliverable={item.id}
           data-deliverable-state={item.state}
           className="px-3 py-4 sm:px-5"
@@ -213,6 +258,23 @@ export function DeliverablesView({
               )}
             </div>
           )}
+          {laterOne(items, item) && (
+            <p className="mt-1 text-xs text-muted-foreground" data-later>
+              <Trans>A later one was submitted at</Trans>{" "}
+              <Time at={(laterOne(items, item) as Deliverable).created_at} />{" "}
+              <button
+                type="button"
+                className="text-link underline-offset-4 hover:underline"
+                onClick={() =>
+                  window.document
+                    .getElementById(`deliverable-${(laterOne(items, item) as Deliverable).id}`)
+                    ?.scrollIntoView({ block: "center" })
+                }
+              >
+                <Trans>Show it</Trans>
+              </button>
+            </p>
+          )}
           {item.kind === "document" && item.content === "ready" && onRead && (
             <Button
               size="sm"
@@ -232,6 +294,7 @@ export function DeliverablesView({
             ) : (
               <Review item={item} review={review} />
             ))}
+          {item.state === "submitted" && withdraw && <Withdraw id={item.id} withdraw={withdraw} />}
         </li>
       ))}
     </ul>

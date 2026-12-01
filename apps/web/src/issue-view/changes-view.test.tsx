@@ -230,6 +230,7 @@ test("the pull requests an issue owns head the changes, linked to GitHub, and al
       url: "https://github.com/acme/app/pull/12",
     },
   } as const;
+  const opened = vi.fn();
   const render_ = (value: ChangesReport) =>
     render(
       <I18nProvider i18n={i18n}>
@@ -238,6 +239,7 @@ test("the pull requests an issue owns head the changes, linked to GitHub, and al
             report={value}
             load={async ({ path }) => stored(path)}
             pullRequests={[pull]}
+            onOpenDeliverable={opened}
           />
         </QueryClientProvider>
       </I18nProvider>,
@@ -248,6 +250,8 @@ test("the pull requests an issue owns head the changes, linked to GitHub, and al
   expect(row?.textContent).toContain("Merged. The change is in the base branch.");
   expect(row?.textContent).toContain("abcdef1");
   expect(row?.querySelector("a")?.getAttribute("href")).toBe("https://github.com/acme/app/pull/12");
+  fireEvent.click(screen.getByRole("button", { name: "Waiting for review" }));
+  expect(opened).toHaveBeenCalledWith("dlv_pr");
   first.unmount();
   render_(report({ run_id: null, reports: [], repositories: [] }));
   expect(document.querySelector('[data-pull-request="12"]')).toBeTruthy();

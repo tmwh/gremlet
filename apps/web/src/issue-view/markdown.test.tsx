@@ -93,7 +93,7 @@ test("shows raw markup and unsafe links as their own text", () => {
 test("follows an http link in a new tab without a referrer", () => {
   const link = show("[plan](https://example.com/plan)").querySelector("a");
   expect(link?.getAttribute("href")).toBe("https://example.com/plan");
-  expect(link?.getAttribute("rel")).toBe("noreferrer noopener");
+  expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
   expect(link?.getAttribute("target")).toBe("_blank");
 });
 

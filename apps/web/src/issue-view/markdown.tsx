@@ -1,6 +1,6 @@
 import { Trans } from "@lingui/react/macro";
 import type { ReactNode } from "react";
-import { safeUrl } from "./deliverables-view";
+import { SafeLink, safeHref } from "../safe-link";
 import { type Block, type DiffBlock, type Inline, type Op, parseInline } from "./markdown-model";
 
 function Inlines({ nodes }: { nodes: Inline[] }): ReactNode {
@@ -35,18 +35,16 @@ function Inlines({ nodes }: { nodes: Inline[] }): ReactNode {
           <Trans>Image: {node.name}, not shown</Trans>
         </span>
       );
-    const href = safeUrl(node.href);
-    if (!href) return node.raw;
+    if (!/^https?:\/\//i.test(node.href) || !safeHref(node.href)) return node.raw;
     return (
-      <a
+      <SafeLink
         key={key}
-        href={href}
+        href={node.href}
         target="_blank"
-        rel="noreferrer noopener"
         className="text-link underline-offset-4 hover:underline"
       >
         <Inlines nodes={node.children} />
-      </a>
+      </SafeLink>
     );
   });
 }

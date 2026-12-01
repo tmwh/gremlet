@@ -275,6 +275,27 @@ export function useReviewDeliverable(issueId: string) {
   };
 }
 
+/** Takes back a deliverable that waits for review; returns the platform's reason when it refuses. */
+export function useWithdrawDeliverable(issueId: string) {
+  const company = useCompany();
+  const cache = useQueryClient();
+  return async (id: string): Promise<string | undefined> => {
+    try {
+      const { client, header } = company.request();
+      const { response, error } = await client.POST("/v1/deliverables/{id}/withdraw", {
+        params: { header, path: { id } },
+        body: {},
+      });
+      if (response.ok) return undefined;
+      return (error as Schemas["Problem"] | undefined)?.detail || "";
+    } catch {
+      return "";
+    } finally {
+      void cache.invalidateQueries({ queryKey: viewKey(company, issueId) });
+    }
+  };
+}
+
 export function useChangeDiff(issueId: string) {
   const company = useCompany();
   return async ({

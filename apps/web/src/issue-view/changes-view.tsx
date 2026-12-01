@@ -1,6 +1,7 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { SafeLink, safeHref } from "../safe-link";
 import {
   type ChangeDiff,
   type ChangedFile,
@@ -13,7 +14,6 @@ import {
   repositoryName,
   sumLines,
 } from "./changes-model";
-import { safeUrl } from "./deliverables-view";
 import { FileDiff } from "./diff-view";
 import { type FileChange, unifiedHunks } from "./file-changes";
 import type { Deliverable } from "./queries";
@@ -311,9 +311,11 @@ function Repository({
 function PullRequests({
   items,
   repositories,
+  onOpenDeliverable,
 }: {
   items: Deliverable[];
   repositories: RepositoryChanges[];
+  onOpenDeliverable?: (id: string) => void;
 }) {
   const { t } = useLingui();
   const pulls = items.filter((item) => item.pull_request);
@@ -323,9 +325,15 @@ function PullRequests({
     merged: t`Merged. The change is in the base branch.`,
     closed: t`Closed without merging.`,
   } as Record<string, string>;
+  const reviews = {
+    submitted: t`Waiting for review`,
+    approved: t`Approved`,
+    changes_requested: t`Changes requested`,
+    withdrawn: t`Withdrawn`,
+  };
   return (
     <ul className="divide-y divide-border border-b border-border" data-pull-requests>
-      {pulls.map(({ id, pull_request, repository_id }) => {
+      {pulls.map(({ id, pull_request, repository_id, state }) => {
         if (!pull_request) return null;
         const repository =
           repositories.find((entry) => repository_id && entry.repository_id === repository_id) ??
@@ -351,15 +359,24 @@ function PullRequests({
             <code className="font-mono text-xs text-muted-foreground">
               {pull_request.head_sha.slice(0, 7)}
             </code>
-            {safeUrl(pull_request.url) && (
-              <a
-                href={safeUrl(pull_request.url)}
+            {safeHref(pull_request.url) && (
+              <SafeLink
+                href={pull_request.url}
                 target="_blank"
-                rel="noreferrer noopener"
                 className="text-xs text-link underline-offset-4 hover:underline"
               >
                 <Trans>Open on GitHub</Trans>
-              </a>
+              </SafeLink>
+            )}
+            {onOpenDeliverable && (
+              <button
+                type="button"
+                className="text-xs font-medium underline-offset-4 hover:underline"
+                data-pull-request-review={state}
+                onClick={() => onOpenDeliverable(id)}
+              >
+                {reviews[state]}
+              </button>
             )}
             {differs && (
               <p className="basis-full text-xs text-muted-foreground" data-pull-request-differs>
@@ -382,7 +399,9 @@ export function ChangesView({
   workerOffline = false,
   onRun,
   pullRequests = [],
+  onOpenDeliverable,
 }: {
+  onOpenDeliverable?: (id: string) => void;
   pullRequests?: Deliverable[];
   report: ChangesReport;
   load: LoadDiff;
@@ -395,7 +414,11 @@ export function ChangesView({
   if (!report.run_id || !report.reported_at)
     return (
       <>
-        <PullRequests items={pullRequests} repositories={[]} />
+        <PullRequests
+          items={pullRequests}
+          repositories={[]}
+          onOpenDeliverable={onOpenDeliverable}
+        />
         <p
           role="status"
           className="px-5 py-10 text-center text-sm text-muted-foreground"
@@ -417,7 +440,11 @@ export function ChangesView({
           : undefined;
   return (
     <div data-changes-state="report" className="flex flex-col divide-y divide-border">
-      <PullRequests items={pullRequests} repositories={report.repositories} />
+      <PullRequests
+        items={pullRequests}
+        repositories={report.repositories}
+        onOpenDeliverable={onOpenDeliverable}
+      />
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-3 text-xs text-muted-foreground sm:px-5">
         <span>
           <Trans>As of the report at {when(report.reported_at ?? "")}</Trans>

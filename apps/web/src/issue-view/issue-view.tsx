@@ -32,6 +32,7 @@ import {
   useMembers,
   useReviewDeliverable,
   useTranscript,
+  useWithdrawDeliverable,
   useWorkers,
 } from "./queries";
 import { Requests, requestElementId } from "./request-cards";
@@ -86,6 +87,7 @@ export function IssueView({
   const [reading, setReading] = useState<string>();
   const readDocument = useDeliverable(issue.id, reading);
   const reviewDeliverable = useReviewDeliverable(issue.id);
+  const withdrawDeliverable = useWithdrawDeliverable(issue.id);
   const waitingForReview = awaitingReview(deliverables.data ?? []).length;
   const [changesRun, setChangesRun] = useState<string>();
   const changes = useIssueChanges(issue.id, changesRun);
@@ -367,6 +369,7 @@ export function IssueView({
         ) : deliverables.data ? (
           <DeliverablesView
             onRead={setReading}
+            withdraw={withdrawDeliverable}
             items={deliverables.data}
             review={reviewDeliverable}
             memberName={names.member}
@@ -393,6 +396,15 @@ export function IssueView({
             }
             onRun={setChangesRun}
             pullRequests={deliverables.data ?? []}
+            onOpenDeliverable={(id) => {
+              setReading(undefined);
+              setTab("deliverables");
+              requestAnimationFrame(() =>
+                window.document
+                  .getElementById(`deliverable-${id}`)
+                  ?.scrollIntoView({ block: "center" }),
+              );
+            }}
           />
         ) : (
           <p role="status" className="px-5 py-10 text-center text-sm text-muted-foreground">
