@@ -117,6 +117,9 @@ async fn no_operation_reads_or_changes_another_organization() {
         .expect("bravo pairs a worker");
     // The code in worker_pairing.confirm's example, for alpha to confirm.
     test.open_worker_pairing("K7Q4MXAB", "alpha-host").await;
+    // The code in worker_pairing.lookup's example, for alpha to look at.
+    test.open_worker_pairing("P4RX7KQM", "alpha-lookup-host")
+        .await;
     let bravo_enrollment = platform
         .call(
             bravo.principal.clone(),

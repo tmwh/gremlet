@@ -57,9 +57,10 @@ pub use team::{Team, TeamArchive, TeamCreate, TeamGet, TeamGrant, TeamList, Team
 pub use toolset::{ReportRun, WaitCancel, WaitCommand, WaitTimer};
 pub(crate) use transcript::session_run_change;
 pub use transcript::{IssueSessionGet, TranscriptEvent, TranscriptList, TranscriptPage};
+pub(crate) use worker::PairingLookups;
 pub use worker::{
-    Worker, WorkerList, WorkerOwner, WorkerPairingConfirm, WorkerPool, WorkerPoolList,
-    WorkerPoolSet, WorkerRemove,
+    Worker, WorkerList, WorkerOwner, WorkerPairingConfirm, WorkerPairingLookup, WorkerPool,
+    WorkerPoolList, WorkerPoolSet, WorkerRemove,
 };
 pub(crate) use worker_login::login_changes;
 pub use worker_login::{

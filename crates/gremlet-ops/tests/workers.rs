@@ -74,6 +74,134 @@ async fn remove(
     .await
 }
 
+async fn lookup(
+    test: &TestPlatform,
+    principal: &Principal,
+    code: &str,
+) -> gremlet_core::Result<Value> {
+    call(
+        test,
+        principal,
+        "worker_pairing.lookup",
+        json!({ "code": code }),
+    )
+    .await
+}
+
+/// TMW-104: a member looks at a pairing code before confirming it and sees only the machine's
+/// host name, platform, key fingerprint, and the code's expiry. The lookup changes nothing, so the
+/// code still confirms, and the fingerprint is the one the confirmed worker has.
+#[tokio::test]
+async fn a_member_looks_at_a_pairing_code_before_confirming_it() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("alpha", "ALP").await;
+    let alice = member(&test, &org, "alice", Role::Member).await;
+    test.open_worker_pairing("LKUP2345", "alices-laptop").await;
+
+    let seen = lookup(&test, &alice, "lkup-2345")
+        .await
+        .expect("a member looks at an open pairing");
+    let mut keys: Vec<&str> = seen
+        .as_object()
+        .expect("an object")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        ["arch", "expires_at", "hostname", "key_fingerprint", "os"],
+        "{seen}"
+    );
+    assert_eq!(seen["hostname"], "alices-laptop");
+    assert_eq!(seen["os"], "linux");
+    assert_eq!(seen["arch"], "x86_64");
+    assert!(
+        seen["key_fingerprint"]
+            .as_str()
+            .is_some_and(|f| f.starts_with("SHA256:")),
+        "{seen}"
+    );
+
+    let worker = call(
+        &test,
+        &alice,
+        "worker_pairing.confirm",
+        json!({ "code": "LKUP2345" }),
+    )
+    .await
+    .expect("the code still confirms after a lookup");
+    assert_eq!(worker["key_fingerprint"], seen["key_fingerprint"]);
+    let error = lookup(&test, &alice, "LKUP2345")
+        .await
+        .expect_err("a confirmed pairing is no longer open");
+    assert_eq!(error.code, ErrorCode::NotFound, "{error}");
+}
+
+/// TMW-104, cross-tenant: a pairing another organization confirmed, an expired code, and an
+/// unknown code all read as not found and say nothing of the machine.
+#[tokio::test]
+async fn a_confirmed_expired_or_unknown_pairing_code_shows_nothing() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let alpha = test.organization("alpha", "ALP").await;
+    let bravo = test.organization("bravo-tenant", "BRAVOVAULT").await;
+    paired(&test, &bravo.principal, "BRVX2345", "organization").await;
+    test.open_worker_pairing("XPRD2345", "expired-host").await;
+    sqlx::query(
+        "UPDATE worker_pairing SET expires_at = now() - interval '1 second' WHERE code = $1",
+    )
+    .bind("XPRD2345")
+    .execute(test.database().pool())
+    .await
+    .expect("the pairing expires");
+
+    for code in ["BRVX2345", "XPRD2345", "NNNE2345"] {
+        let error = lookup(&test, &alpha.principal, code)
+            .await
+            .expect_err("no open pairing has this code");
+        assert_eq!(error.code, ErrorCode::NotFound, "{code}: {error}");
+        let message = error.to_string();
+        for leaked in ["bravo", "brvx", "expired-host"] {
+            assert!(!message.to_lowercase().contains(leaked), "{message}");
+        }
+    }
+}
+
+/// TMW-104: lookups of codes that match no open pairing are limited per member; another member
+/// is not affected, and a code of the wrong length is refused before it counts.
+#[tokio::test]
+async fn failed_pairing_lookups_are_limited_per_member() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("alpha", "ALP").await;
+    let alice = member(&test, &org, "alice", Role::Member).await;
+    let bob = member(&test, &org, "bob", Role::Member).await;
+    test.open_worker_pairing("REAL2345", "real-host").await;
+
+    let short = lookup(&test, &alice, "ABC")
+        .await
+        .expect_err("a code has eight characters");
+    assert_eq!(short.code, ErrorCode::InvalidInput, "{short}");
+    for attempt in 0..10 {
+        let error = lookup(&test, &alice, &format!("GSS{attempt}2345"))
+            .await
+            .expect_err("an unknown code");
+        assert_eq!(error.code, ErrorCode::NotFound, "{error}");
+    }
+    let limited = lookup(&test, &alice, "REAL2345")
+        .await
+        .expect_err("the eleventh lookup in the window is refused");
+    assert_eq!(limited.code, ErrorCode::RateLimited, "{limited}");
+    lookup(&test, &bob, "REAL2345")
+        .await
+        .expect("another member looks the code up");
+}
+
 /// US-05.3: owners and admins remove any worker; a member removes only their own personal
 /// worker. A removed worker stays listed as revoked, and removing it again keeps the time of the
 /// first removal.

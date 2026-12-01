@@ -64,6 +64,18 @@ pub struct WorkerPlacement<'a> {
     pub created_by_member_id: Option<Uuid>,
 }
 
+/// An unconfirmed pairing, as the machine showing its code reported itself.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PendingPairingRow {
+    pub hostname: String,
+    pub os: String,
+    pub arch: String,
+    pub public_key: Vec<u8>,
+    pub expires_at: OffsetDateTime,
+    /// Whether it has not expired yet.
+    pub open: bool,
+}
+
 /// The outcome of confirming a pairing code.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PairingConfirmation {
@@ -75,6 +87,25 @@ pub enum PairingConfirmation {
 }
 
 impl Tenant {
+    /// The unconfirmed pairing with `code` (eight characters, no separator), which no
+    /// organization owns yet.
+    pub async fn pending_worker_pairing(
+        &mut self,
+        code: &str,
+    ) -> Result<Option<PendingPairingRow>, Error> {
+        sqlx::query_as!(
+            PendingPairingRow,
+            r#"
+            SELECT hostname, os, arch, public_key, expires_at, expires_at > now() AS "open!"
+            FROM worker_pairing
+            WHERE code = $1 AND worker_id IS NULL
+            "#,
+            code,
+        )
+        .fetch_optional(self.conn())
+        .await
+    }
+
     /// Confirm the unconfirmed pairing with `code` (eight characters, no
     /// separator) and create the worker in this organization.
     pub async fn confirm_worker_pairing(

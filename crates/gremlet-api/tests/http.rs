@@ -107,6 +107,8 @@ async fn the_generated_routes_serve_the_operations() {
 
     // The machine whose code worker_pairing.confirm's example confirms.
     test.open_worker_pairing("K7Q4MXAB", "example-host").await;
+    // The machine whose code worker_pairing.lookup's example looks at.
+    test.open_worker_pairing("P4RX7KQM", "lookup-host").await;
     // The token whose id enrollment_token.revoke's example revokes.
     test.enrollment_token_fixture(alpha.id, "enr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30")
         .await;

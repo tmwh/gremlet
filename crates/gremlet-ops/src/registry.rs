@@ -128,6 +128,7 @@ pub(crate) struct Services<'a> {
     pub blobs: Option<&'a BlobService>,
     pub limits: &'a WriteLimits,
     pub terminals: TerminalSettings,
+    pub pairing_lookups: &'a std::sync::Arc<crate::ops::PairingLookups>,
 }
 
 /// The only way to run an operation. A call validates its input, opens a
@@ -164,6 +165,7 @@ impl Registry {
             .with::<crate::ops::IssueSessionGet>()
             .with::<crate::ops::AttachmentRead>()
             .with::<crate::ops::WorkerPairingConfirm>()
+            .with::<crate::ops::WorkerPairingLookup>()
             .with::<crate::ops::WorkerList>()
             .with::<crate::ops::WorkerRemove>()
             .with::<crate::ops::WorkerPoolSet>()
@@ -359,6 +361,7 @@ impl Registry {
             changes: Vec::new(),
             blobs: services.blobs.cloned(),
             terminals: services.terminals,
+            pairing_lookups: services.pairing_lookups.clone(),
         };
         let outcome = match cx.principal.team().cloned() {
             Some(caller) if def.effect == Effect::Write => {
@@ -664,6 +667,7 @@ impl Registry {
             changes: Vec::new(),
             blobs: services.blobs.cloned(),
             terminals: services.terminals,
+            pairing_lookups: services.pairing_lookups.clone(),
         };
         Ok(match entry.run(&mut cx, row.arguments.clone()).await {
             Ok(Outcome::Done(output)) => Attempt::Ran {

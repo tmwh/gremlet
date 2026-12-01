@@ -1568,6 +1568,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/worker-pairings/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look at a worker pairing code before confirming it
+         * @description Returns the host name, platform, and key fingerprint the machine showing this pairing code reported, and when the code expires, so that you can check it is the machine in front of you before `worker_pairing.confirm`. Changes nothing. Codes that match no open pairing are limited per member.
+         */
+        post: operations["worker_pairing_lookup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/worker-pools": {
         parameters: {
             query?: never;
@@ -3283,6 +3303,25 @@ export interface components {
         };
         /** @description Who owns a rule: it decides who may edit it and its place in the precedence (CTX-2, CTX-6). */
         OwnerType: "organization" | "project" | "team" | "member";
+        /** @description The machine showing a pairing code, as it reported itself. Nothing else of the pairing. */
+        PendingWorkerPairing: {
+            /** @description The machine's processor architecture, such as `aarch64`. */
+            arch: string;
+            /**
+             * Format: date-time
+             * @description When the code stops working.
+             */
+            expires_at: string;
+            /** @description The machine's host name. */
+            hostname: string;
+            /**
+             * @description The SHA-256 fingerprint of the machine's public key, which the machine prints beside the
+             *     code: they must match.
+             */
+            key_fingerprint: string;
+            /** @description The machine's operating system, such as `macos` or `linux`. */
+            os: string;
+        };
         /**
          * @description The settings of one policy row. A null field is not set here and comes from a less specific
          *     scope or the default.
@@ -5098,6 +5137,11 @@ export interface components {
             owner?: components["schemas"]["WorkerOwner"] | null;
             /** @description The pool to put the worker in. */
             pool?: string | null;
+        };
+        /** @description A pairing code to look at before confirming it. */
+        WorkerPairingLookupInput: {
+            /** @description The code the machine printed, such as `K7Q4-MXAB`. Case and separators do not matter. */
+            code: string;
         };
         /** @description The settings of a pool of workers (section 7.5). A pool without settings is not replaceable. */
         WorkerPool: {
@@ -8786,6 +8830,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Worker"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    worker_pairing_lookup: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "code": "P4RX-7KQM"
+                 *     }
+                 */
+                "application/json": components["schemas"]["WorkerPairingLookupInput"];
+            };
+        };
+        responses: {
+            /** @description Look at a worker pairing code before confirming it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingWorkerPairing"];
                 };
             };
             default: components["responses"]["Problem"];

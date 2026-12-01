@@ -4263,6 +4263,40 @@
           }
         ]
       },
+      "PendingWorkerPairing": {
+        "description": "The machine showing a pairing code, as it reported itself. Nothing else of the pairing.",
+        "properties": {
+          "arch": {
+            "description": "The machine's processor architecture, such as `aarch64`.",
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "When the code stops working.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "hostname": {
+            "description": "The machine's host name.",
+            "type": "string"
+          },
+          "key_fingerprint": {
+            "description": "The SHA-256 fingerprint of the machine's public key, which the machine prints beside the\ncode: they must match.",
+            "type": "string"
+          },
+          "os": {
+            "description": "The machine's operating system, such as `macos` or `linux`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hostname",
+          "os",
+          "arch",
+          "key_fingerprint",
+          "expires_at"
+        ],
+        "type": "object"
+      },
       "PolicyFields": {
         "description": "The settings of one policy row. A null field is not set here and comes from a less specific\nscope or the default.",
         "properties": {
@@ -9248,6 +9282,20 @@
               "string",
               "null"
             ]
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "WorkerPairingLookupInput": {
+        "additionalProperties": false,
+        "description": "A pairing code to look at before confirming it.",
+        "properties": {
+          "code": {
+            "description": "The code the machine printed, such as `K7Q4-MXAB`. Case and separators do not matter.",
+            "type": "string"
           }
         },
         "required": [
@@ -17009,6 +17057,59 @@
         ],
         "x-gremlet-capability": "workers",
         "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/worker-pairings/lookup": {
+      "post": {
+        "description": "Returns the host name, platform, and key fingerprint the machine showing this pairing code reported, and when the code expires, so that you can check it is the machine in front of you before `worker_pairing.confirm`. Changes nothing. Codes that match no open pairing are limited per member.",
+        "operationId": "worker_pairing_lookup",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "code": "P4RX-7KQM"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/WorkerPairingLookupInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingWorkerPairing"
+                }
+              }
+            },
+            "description": "Look at a worker pairing code before confirming it"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Look at a worker pairing code before confirming it",
+        "tags": [
+          "worker_pairing"
+        ],
+        "x-gremlet-capability": "workers",
+        "x-gremlet-effect": "read"
       }
     },
     "/v1/worker-pools": {

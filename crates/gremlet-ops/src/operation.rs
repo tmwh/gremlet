@@ -261,6 +261,7 @@ pub struct Cx {
     pub(crate) changes: Vec<Change>,
     pub(crate) blobs: Option<BlobService>,
     pub(crate) terminals: TerminalSettings,
+    pub(crate) pairing_lookups: std::sync::Arc<crate::ops::PairingLookups>,
 }
 
 impl Cx {

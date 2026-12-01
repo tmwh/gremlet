@@ -59,6 +59,7 @@ pub struct Platform {
     limits: WriteLimits,
     pub(crate) terminals: TerminalSettings,
     sign_in_failures: RateLimiter,
+    pairing_lookups: std::sync::Arc<crate::ops::PairingLookups>,
     changes: watch::Sender<u64>,
 }
 
@@ -81,6 +82,7 @@ impl Platform {
             limits: WriteLimits::default(),
             terminals: TerminalSettings::default(),
             sign_in_failures: RateLimiter::default(),
+            pairing_lookups: std::sync::Arc::default(),
             changes,
         }
     }
@@ -506,6 +508,7 @@ impl Platform {
             blobs: self.blobs.as_ref(),
             limits: &self.limits,
             terminals: self.terminals,
+            pairing_lookups: &self.pairing_lookups,
         }
     }
 

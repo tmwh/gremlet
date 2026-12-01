@@ -1,4 +1,6 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE_NO_PAD};
@@ -222,17 +224,7 @@ impl Operation for WorkerPairingConfirm {
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
-        let code: String = input
-            .code
-            .chars()
-            .filter(char::is_ascii_alphanumeric)
-            .map(|c| c.to_ascii_uppercase())
-            .collect();
-        if code.len() != 8 {
-            return Err(Error::invalid_input(
-                "code must be the eight characters the worker printed",
-            ));
-        }
+        let code = pairing_code(&input.code)?;
         let pool = pool(input.pool.as_deref())?;
         let labels = labels(input.labels)?;
         let member_id = cx.principal().member_id();
@@ -275,6 +267,146 @@ impl Operation for WorkerPairingConfirm {
             &worker,
         )?);
         Ok(worker)
+    }
+}
+
+/// A pairing code as the machine printed it, without case or separators.
+fn pairing_code(code: &str) -> Result<String> {
+    let code: String = code
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_uppercase())
+        .collect();
+    if code.len() != 8 {
+        return Err(Error::invalid_input(
+            "code must be the eight characters the worker printed",
+        ));
+    }
+    Ok(code)
+}
+
+/// How many lookups of a code that is unknown or expired a member may make in [`LOOKUP_WINDOW`].
+const LOOKUP_FAILURES: usize = 10;
+const LOOKUP_WINDOW: Duration = Duration::from_secs(10 * 60);
+
+/// Failed pairing lookups per member. In memory, as sign-in failures are: each replica counts its
+/// own, which bounds guessing by the number of replicas.
+#[derive(Default)]
+pub(crate) struct PairingLookups {
+    failures: Mutex<HashMap<MemberId, Vec<Instant>>>,
+}
+
+impl PairingLookups {
+    fn check(&self, member: MemberId) -> Result<()> {
+        let now = Instant::now();
+        let mut failures = self
+            .failures
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        failures.retain(|_, times| {
+            times.retain(|time| now.duration_since(*time) < LOOKUP_WINDOW);
+            !times.is_empty()
+        });
+        let Some(times) = failures
+            .get(&member)
+            .filter(|times| times.len() >= LOOKUP_FAILURES)
+        else {
+            return Ok(());
+        };
+        let oldest = times.iter().min().copied().unwrap_or(now);
+        Err(Error::rate_limited(
+            "too many pairing codes that match no pairing; try again later",
+            LOOKUP_WINDOW
+                .saturating_sub(now.duration_since(oldest))
+                .as_secs()
+                .max(1),
+        ))
+    }
+
+    fn failed(&self, member: MemberId) {
+        self.failures
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .entry(member)
+            .or_default()
+            .push(Instant::now());
+    }
+}
+
+/// A pairing code to look at before confirming it.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPairingLookupInput {
+    /// The code the machine printed, such as `K7Q4-MXAB`. Case and separators do not matter.
+    pub code: String,
+}
+
+/// The machine showing a pairing code, as it reported itself. Nothing else of the pairing.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct PendingWorkerPairing {
+    /// The machine's host name.
+    pub hostname: String,
+    /// The machine's operating system, such as `macos` or `linux`.
+    pub os: String,
+    /// The machine's processor architecture, such as `aarch64`.
+    pub arch: String,
+    /// The SHA-256 fingerprint of the machine's public key, which the machine prints beside the
+    /// code: they must match.
+    pub key_fingerprint: String,
+    /// When the code stops working.
+    pub expires_at: Timestamp,
+}
+
+pub struct WorkerPairingLookup;
+
+impl Operation for WorkerPairingLookup {
+    type Input = WorkerPairingLookupInput;
+    type Output = PendingWorkerPairing;
+
+    const DEF: OperationDef = OperationDef {
+        name: "worker_pairing.lookup",
+        summary: "Look at a worker pairing code before confirming it",
+        description: "Returns the host name, platform, and key fingerprint the machine showing this \
+            pairing code reported, and when the code expires, so that you can check it is the \
+            machine in front of you before `worker_pairing.confirm`. Changes nothing. Codes that \
+            match no open pairing are limited per member.",
+        http: HttpBinding::post("/v1/worker-pairings/lookup"),
+        capability: Capability::Workers,
+        effect: Effect::Read,
+        exposure: MEMBERS_ONLY,
+        example: r#"{"code": "P4RX-7KQM"}"#,
+    };
+
+    async fn authorize(_cx: &mut Cx, _input: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let code = pairing_code(&input.code)?;
+        let member = cx.principal().member_id();
+        let lookups = cx.pairing_lookups.clone();
+        lookups.check(member)?;
+        let pending = cx
+            .tenant()
+            .pending_worker_pairing(&code)
+            .await
+            .map_err(internal)?;
+        let Some(row) = pending.filter(|row| row.open) else {
+            lookups.failed(member);
+            return Err(Error::not_found(
+                "no open pairing has this code; start the pairing again on the machine",
+            ));
+        };
+        Ok(PendingWorkerPairing {
+            hostname: row.hostname,
+            os: row.os,
+            arch: row.arch,
+            key_fingerprint: format!(
+                "SHA256:{}",
+                STANDARD_NO_PAD.encode(Sha256::digest(&row.public_key))
+            ),
+            expires_at: row.expires_at.into(),
+        })
     }
 }
 
