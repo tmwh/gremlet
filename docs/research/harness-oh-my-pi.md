@@ -207,7 +207,7 @@ The session settled within 10 ms of the abort landing.
 2. `PI_CODING_AGENT_DIR=<scratch>/agentB omp session unpack out/sessA.tar --cwd <scratch>/projB`. A fresh agent dir stands in for "another machine"; unpack needs no credentials.
 3. From `projB`: `omp --mode rpc --session-dir <agentB bucket> --resume 01a22df8`, then the prompt.
 
-The model answered `OK /Users/…/oh-my-pi-scratch/projB`. It recalled the first-turn word and used the new cwd; same session id, `messageCount` 5 → 7. In c2, a raw `cp` of the jsonl (header cwd edited to a nonexistent `/Users/nobody/projX`), resumed by absolute path from `projC`, loaded all 4 messages without a prompt (RPC never asks). Its header `cwd` stays stale.
+The model answered `OK $HOME/…/oh-my-pi-scratch/projB`. It recalled the first-turn word and used the new cwd; same session id, `messageCount` 5 → 7. In c2, a raw `cp` of the jsonl (header cwd edited to a nonexistent `/Users/nobody/projX`), resumed by absolute path from `projC`, loaded all 4 messages without a prompt (RPC never asks). Its header `cwd` stays stale.
 
 **What breaks or needs care when moving**:
 - cwd-keyed lookup: avoided by always passing `--session-dir` (or `open_session`). [verified]
