@@ -8,6 +8,7 @@ use gremlet_proto::{PROTOCOL_VERSION, negotiate};
 
 use crate::api::{Api, ApiError};
 use crate::connection::authenticate;
+use crate::container::{ContainerConfig, DockerError};
 use crate::control::{ControlClient, ControlError};
 use crate::state::{KeyStore, StateDir, WorkerState, fingerprint};
 
@@ -82,6 +83,146 @@ impl Check {
 
 const REGISTER: &str = "register this machine with `gremlet worker pair --server <address>` or `gremlet worker enroll --server <address>`";
 const REREGISTER: &str = "run `gremlet worker forget`, then register this machine again with `gremlet worker pair` or `gremlet worker enroll`";
+
+/// The address every cloud's instance metadata service answers on.
+const METADATA: std::net::SocketAddr = std::net::SocketAddr::new(
+    std::net::IpAddr::V4(std::net::Ipv4Addr::new(169, 254, 169, 254)),
+    80,
+);
+
+/// Check where attempts run (sections 7.2 and 7.3): `container` is the worker's container
+/// configuration when it runs attempts in containers, `None` when it runs them on the host. A
+/// worker the platform said is shared fails on the host, since it would refuse every run there.
+/// In containers, Docker must answer with the image and network, and a warning names each
+/// internal address a workspace container can reach: the instance metadata service, and the
+/// platform's own address when it is a private one.
+pub async fn runtime(dir: &StateDir, container: Option<&ContainerConfig>) -> Vec<Check> {
+    let shared = dir.path().join(crate::run::SHARED_FILE).exists();
+    let Some(config) = container else {
+        return vec![if shared {
+            Check::fail(
+                "runtime",
+                "this worker is shared, so it refuses every run on the host (host_runtime_shared)",
+                "start it with `gremlet worker run --runtime container` on a Linux machine with Docker",
+            )
+        } else {
+            Check::pass("runtime", "attempts run on the host (a personal worker)")
+        }];
+    };
+    if !cfg!(target_os = "linux") {
+        return vec![
+            Check::fail(
+                "runtime",
+                "the container runtime runs on Linux only: it starts the host's harness binaries in Linux containers",
+                "run this worker with --runtime host (a personal worker), or move it to a Linux machine with Docker",
+            ),
+            Check::skip(
+                "network",
+                "there are no workspace containers on this machine",
+            ),
+        ];
+    }
+    if let Err(error) = crate::container::probe(config).await {
+        let fix = match &error {
+            DockerError::Missing { .. } => {
+                "install Docker Engine and put `docker` on PATH".to_owned()
+            }
+            DockerError::DaemonDown(_) => {
+                "start the Docker daemon and let this user reach it".to_owned()
+            }
+            DockerError::ImageMissing(image) => {
+                format!(
+                    "build the workspace image: `docker build -t {image} deploy/docker/workspace`"
+                )
+            }
+            DockerError::Failed(_) => {
+                "run the failing docker command by hand to see why".to_owned()
+            }
+        };
+        return vec![
+            Check::fail("runtime", error.to_string(), fix),
+            Check::skip("network", "Docker cannot start workspace containers"),
+        ];
+    }
+    let runtime = Check::pass(
+        "runtime",
+        format!(
+            "attempts run in containers from {} on the network {}{}",
+            config.image,
+            config.network,
+            if shared { " (a shared worker)" } else { "" }
+        ),
+    );
+    let mut targets = vec![METADATA];
+    if let Ok(Some(state)) = dir.load() {
+        targets.extend(private_addresses(&state.server_url).await);
+    }
+    let network = match crate::container::reachable(config, &targets).await {
+        Ok(open) if open.is_empty() => Check::pass(
+            "network",
+            format!(
+                "a workspace container reaches none of {}",
+                targets
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        ),
+        Ok(open) => Check::warn(
+            "network",
+            format!(
+                "a workspace container can reach {}",
+                open.iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            format!(
+                "drop traffic from the {} network to internal addresses with the DOCKER-USER rule in docs/architecture.md section 7.3",
+                config.network
+            ),
+        ),
+        Err(error) => Check::warn(
+            "network",
+            format!("could not test the network from a container: {error}"),
+            "run `gremlet worker doctor` again once Docker can start containers",
+        ),
+    };
+    vec![runtime, network]
+}
+
+/// The private addresses (RFC 1918, unique local, shared, link-local) the platform's URL
+/// resolves to.
+async fn private_addresses(server_url: &str) -> Vec<std::net::SocketAddr> {
+    let Ok(url) = reqwest::Url::parse(server_url) else {
+        return Vec::new();
+    };
+    let (Some(host), Some(port)) = (url.host_str(), url.port_or_known_default()) else {
+        return Vec::new();
+    };
+    let host = host
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .to_owned();
+    tokio::net::lookup_host((host.as_str(), port))
+        .await
+        .map(|addresses| {
+            addresses
+                .filter(|address| match address.ip() {
+                    std::net::IpAddr::V4(ip) => {
+                        ip.is_private()
+                            || ip.is_link_local()
+                            || (ip.octets()[0] == 100 && ip.octets()[1] & 0xc0 == 64)
+                    }
+                    std::net::IpAddr::V6(ip) => {
+                        ip.segments()[0] & 0xfe00 == 0xfc00 || ip.segments()[0] & 0xffc0 == 0xfe80
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
 
 /// Check the state directory, the registration, the key, the lock, the server,
 /// the instance, the clock, protocol compatibility, and that the platform

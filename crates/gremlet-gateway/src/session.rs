@@ -33,6 +33,7 @@ const FEATURES: &[&str] = &[
     gremlet_proto::features::AVAILABILITY,
     gremlet_proto::features::WORKSPACE_SHARED,
     gremlet_proto::features::WORKSPACE_EXISTING,
+    gremlet_proto::features::RUNTIME_CONTAINER,
 ];
 
 fn availability(state: AvailabilityState) -> WorkerAvailability {
@@ -175,6 +176,7 @@ pub(crate) async fn run(
             protocol,
             connection_id,
             reconciled,
+            credential.shared,
         )),
     )
     .await
@@ -221,6 +223,7 @@ fn welcome(
     protocol: gremlet_proto::v1::ProtocolVersion,
     connection_id: Uuid,
     reconciled: Option<(Vec<RunReconcile>, Vec<String>)>,
+    shared: bool,
 ) -> Welcome {
     let config = gateway.config();
     // Without the run service no run reaches a worker, so every attempt a
@@ -254,6 +257,7 @@ fn welcome(
         lost_runs,
         connection_id: connection_id.to_string(),
         server_time: Some(SystemTime::now().into()),
+        shared,
     }
 }
 

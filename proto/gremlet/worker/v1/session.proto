@@ -48,6 +48,9 @@ message Welcome {
   string connection_id = 8;
   // The platform's clock, for diagnosing skew.
   google.protobuf.Timestamp server_time = 9;
+  // The worker belongs to the organization rather than to one member. A shared
+  // worker runs attempts only in containers (architecture section 7.2).
+  bool shared = 10;
 }
 
 message Limits {

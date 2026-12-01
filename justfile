@@ -19,9 +19,15 @@ clippy:
 
 # The binaries the tests launch are built once first and passed by path, so that parallel test
 # processes do not each rebuild them and replace the file another one is starting.
+# On Linux with Docker the container runtime's tests run against the workspace image and must
+# not skip (GREMLET_DOCKER_TESTS=required); elsewhere they report themselves skipped.
 test:
     cargo build --locked --all-features -p gremlet-harness --bin gremlet-stub-harness -p gremlet-cli --bin gremlet
-    bin="${CARGO_TARGET_DIR:-$PWD/target}/debug"; GREMLET_STUB_HARNESS_BIN="$bin/gremlet-stub-harness" GREMLET_BIN="$bin/gremlet" cargo nextest run --workspace --exclude gremlet-desktop --all-features --locked
+    if [[ "$(uname -s)" == Linux ]] && docker info >/dev/null 2>&1; then just workspace-image; export GREMLET_DOCKER_TESTS=required; else echo "The Docker tests will report SKIPPED: they need Linux with a running Docker daemon."; fi; bin="${CARGO_TARGET_DIR:-$PWD/target}/debug"; GREMLET_STUB_HARNESS_BIN="$bin/gremlet-stub-harness" GREMLET_BIN="$bin/gremlet" cargo nextest run --workspace --exclude gremlet-desktop --all-features --locked
+
+# The workspace base image of the container runtime (architecture section 7.3), built locally.
+workspace-image:
+    docker build -q -t gremlet-workspace:local deploy/docker/workspace
 
 deny:
     cargo deny --locked check
@@ -79,6 +85,7 @@ e2e browser_flags="": install web-build
     pnpm exec playwright install chromium --only-shell {{browser_flags}}
     cargo build --locked --bin gremlet-server --bin gremlet --bin gremlet-stub-harness
     cargo test --locked -p gremlet-harness --test contract
+    if [[ "$(uname -s)" == Linux ]]; then just workspace-image; fi
     pnpm exec playwright test --config e2e/playwright.config.mjs
 
 e2e-real:

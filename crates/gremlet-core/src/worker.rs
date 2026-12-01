@@ -85,6 +85,9 @@ pub struct WorkerCredential {
     pub public_key: [u8; 32],
     /// Set when it was revoked; a revoked worker is never accepted again.
     pub revoked_at: Option<SystemTime>,
+    /// It belongs to the organization rather than to one member, so it runs attempts only in
+    /// containers (section 7.2).
+    pub shared: bool,
 }
 
 /// A new connection of a worker.

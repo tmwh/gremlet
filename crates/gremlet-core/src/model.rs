@@ -367,6 +367,11 @@ vocabulary!(
         CheckoutUnfinished => "checkout_unfinished",
         /// No worker the run may use offers the team's harness at a version it accepts.
         HarnessMissing => "harness_missing",
+        /// The worker refused it: it is shared and would have to run the attempt on the host.
+        HostRuntimeShared => "host_runtime_shared",
+        /// No shared worker the run may use runs attempts in containers, and a shared worker never
+        /// runs one on the host.
+        ContainerRuntimeMissing => "container_runtime_missing",
     }
 );
 

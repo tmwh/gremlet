@@ -202,6 +202,7 @@ async fn availability_is_recorded_for_the_current_connection_only() {
         organization_id: enrolled.organization_id,
         public_key: [9; 32],
         revoked_at: None,
+        shared: true,
     };
     let connection = Uuid::now_v7();
     db.connected(

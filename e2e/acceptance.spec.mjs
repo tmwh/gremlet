@@ -22,18 +22,41 @@ function acceptance(id, title, run) {
   test(`${id} ${title}`, run);
 }
 
-// A shared worker enrolled into `pool` and running with the stub harness; returns its id once
-// it is online.
-async function stubWorker(platform, api, name, pool, stub, script = stub.script) {
-  const { token } = await api("/v1/enrollment-tokens", {
-    method: "POST",
-    status: 201,
-    data: { pool },
-  });
+// A worker in `pool` running with the stub harness; returns its id once it is online. A shared
+// worker is enrolled with a token and runs attempts in containers, as a shared worker must
+// (architecture section 7.2); any other is the owner's personal worker, paired, running them on
+// the host.
+async function stubWorker(
+  platform,
+  api,
+  name,
+  pool,
+  stub,
+  { script = stub.script, shared = false } = {},
+) {
   const worker = platform.worker(name);
-  await worker.enroll(token);
-  worker.run("--stub-harness", stub.program, "--stub-script", script);
-  const id = (await worker.cli("status")).match(/Worker:\s+(\S+)/)[1];
+  let id;
+  if (shared) {
+    const { token } = await api("/v1/enrollment-tokens", {
+      method: "POST",
+      status: 201,
+      data: { pool },
+    });
+    await worker.enroll(token);
+    worker.run("--runtime", "container", "--stub-harness", stub.program, "--stub-script", script);
+    id = (await worker.cli("status")).match(/Worker:\s+(\S+)/)[1];
+  } else {
+    const pairing = worker.pair();
+    await expect.poll(() => pairing.stdout.includes("Pairing code:")).toBe(true);
+    const code = pairing.stdout.match(/Pairing code: (\S+)/)[1];
+    ({ id } = await api("/v1/worker-pairings/confirm", {
+      method: "POST",
+      status: 201,
+      data: { code, pool },
+    }));
+    await expect.poll(() => pairing.status).toBe(0);
+    worker.run("--stub-harness", stub.program, "--stub-script", script);
+  }
   await expect
     .poll(async () => (await api("/v1/workers")).items.find((w) => w.id === id)?.status)
     .toBe("online");
@@ -190,6 +213,11 @@ acceptance(
     const worker = platform.worker("enrolled");
     await worker.enroll(token);
     expect(await worker.cli("doctor")).toMatch(/^ok\s+authentication\s+/m);
+    if (process.platform === "linux") {
+      expect(await worker.cli("doctor", "--runtime", "container")).toMatch(
+        /^ok\s+runtime\s+attempts run in containers/m,
+      );
+    }
     const { items } = await api("/v1/workers");
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ pool: "acceptance-pool", owner_member_id: null });
@@ -613,8 +641,12 @@ acceptance(
   "sends a project's issues to the workers of its default pool",
   async ({ platform, stub }) => {
     const api = await platform.setup();
-    const elsewhere = await stubWorker(platform, api, "elsewhere", "mac", stub);
-    const pooled = await stubWorker(platform, api, "pooled", "linux", stub);
+    test.skip(
+      process.platform !== "linux",
+      "a shared worker runs attempts in containers, which need Linux with Docker",
+    );
+    const elsewhere = await stubWorker(platform, api, "elsewhere", "mac", stub, { shared: true });
+    const pooled = await stubWorker(platform, api, "pooled", "linux", stub, { shared: true });
     const issue = await stubRun(api, { pool: "linux", title: "Build it" });
     const workers = async () =>
       (await api(`/v1/issues/${issue.id}/session`)).runs.flatMap((run) =>
@@ -863,7 +895,7 @@ test("smoke/US-26.2 keeps a run and its events through a platform restart mid-ru
       subagents: [],
     }),
   );
-  await stubWorker(platform, api, "steady", "linux", stub, script);
+  await stubWorker(platform, api, "steady", "linux", stub, { script });
   const issue = await stubRun(api, { pool: "linux", title: "slow and steady" });
   const transcript = async () => (await api(`/v1/issues/${issue.id}/transcript?limit=200`)).items;
   const said = async () =>

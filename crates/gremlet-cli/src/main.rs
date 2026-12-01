@@ -21,9 +21,10 @@ use gremlet_harness_claude_code::ClaudeCode;
 use gremlet_harness_codex::Codex;
 use gremlet_harness_omp::Omp;
 use gremlet_worker::{
-    Accounts, Api, ApiRemote, ControlClient, ControlError, KeyStore, Outcome, RunError, RunOptions,
-    SessionRemote, Snapshot, StateDir, Status, Supervisor, SupervisorConfig, Worker, doctor,
-    enroll, mcp_shim, pair, register_checkout, registered_checkouts, unregister_checkout,
+    Accounts, Api, ApiRemote, CodexSandbox, ContainerConfig, ContainerLimits, ControlClient,
+    ControlError, KeyStore, Outcome, RunError, RunOptions, SessionRemote, Snapshot, StateDir,
+    Status, Supervisor, SupervisorConfig, Worker, doctor, doctor_runtime, enroll, mcp_shim, pair,
+    probe_docker, register_checkout, registered_checkouts, unregister_checkout,
 };
 
 #[derive(Parser)]
@@ -108,6 +109,8 @@ enum WorkerCommand {
         /// The script the stub harness plays instead of a model.
         #[arg(long, env = "GREMLET_WORKER_STUB_SCRIPT", hide = true)]
         stub_script: Option<PathBuf>,
+        #[command(flatten)]
+        runtime: RuntimeArgs,
     },
     /// Show this machine's registration and the running worker's state.
     Status,
@@ -120,7 +123,10 @@ enum WorkerCommand {
     /// Stop the running worker now.
     Stop,
     /// Check that this machine can run its worker, with a fix for each problem.
-    Doctor,
+    Doctor {
+        #[command(flatten)]
+        runtime: RuntimeArgs,
+    },
     /// Delete this machine's key and registration.
     Forget,
     /// Checkouts you already have that this worker may use as they are, for projects whose
@@ -147,6 +153,61 @@ enum CheckoutCommand {
         /// The top of the checkout.
         path: PathBuf,
     },
+}
+
+/// Where the worker runs attempts (architecture section 7.2).
+#[derive(Args, Clone)]
+struct RuntimeArgs {
+    /// `host` runs attempts in directories on this machine, for a personal worker; `container`
+    /// runs every process in a Docker container, which a shared worker needs.
+    #[arg(long, env = "GREMLET_WORKER_RUNTIME", value_enum, default_value_t = RuntimeKind::Host)]
+    runtime: RuntimeKind,
+    /// The workspace image containers start from.
+    #[arg(long, env = "GREMLET_WORKER_IMAGE", default_value = gremlet_worker::IMAGE)]
+    image: String,
+    /// The bridge network workspace containers are attached to; made when missing.
+    #[arg(long, env = "GREMLET_WORKER_NETWORK", default_value = gremlet_worker::NETWORK)]
+    network: String,
+    /// The CPUs one container may use.
+    #[arg(long, env = "GREMLET_WORKER_CPUS", default_value_t = 2.0)]
+    cpus: f64,
+    /// The memory one container may use, in MiB.
+    #[arg(long, env = "GREMLET_WORKER_MEMORY_MB", default_value_t = 4096)]
+    memory_mb: u64,
+    /// The processes and threads one container may run.
+    #[arg(long, env = "GREMLET_WORKER_PIDS", default_value_t = 1024)]
+    pids: u32,
+    /// `namespaces` keeps Codex's own sandbox on in its containers; `container` turns it off
+    /// and leaves the container as the only boundary.
+    #[arg(
+        long,
+        env = "GREMLET_WORKER_CODEX_SANDBOX",
+        default_value = "namespaces"
+    )]
+    codex_sandbox: CodexSandbox,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum RuntimeKind {
+    Host,
+    Container,
+}
+
+impl RuntimeArgs {
+    /// The container configuration, or `None` on the host.
+    fn container(&self) -> Option<ContainerConfig> {
+        (self.runtime == RuntimeKind::Container).then(|| ContainerConfig {
+            image: self.image.clone(),
+            network: self.network.clone(),
+            limits: ContainerLimits {
+                cpus: Some(self.cpus),
+                memory_bytes: Some(self.memory_mb * 1024 * 1024),
+                pids: Some(self.pids),
+            },
+            codex_sandbox: self.codex_sandbox,
+            ..ContainerConfig::default()
+        })
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -199,6 +260,7 @@ fn supervisor(
     dir: &Path,
     stub: Option<(PathBuf, PathBuf)>,
     sessions: Option<Arc<dyn SessionRemote>>,
+    container: Option<ContainerConfig>,
 ) -> Result<Supervisor, String> {
     let shim = std::env::current_exe().map_err(|e| format!("cannot find this program: {e}"))?;
     let base_env: BTreeMap<String, String> = [
@@ -211,7 +273,10 @@ fn supervisor(
             .map(|value| (name.to_owned(), value))
     })
     .collect();
-    let mut config = SupervisorConfig::host(dir, shim, base_env);
+    let mut config = match container {
+        Some(container) => SupervisorConfig::container(dir, shim, container),
+        None => SupervisorConfig::host(dir, shim, base_env),
+    };
     match stub {
         Some((program, script)) => {
             let stub: Arc<dyn HarnessAdapter> = Arc::new(StubAdapter::new(program, script));
@@ -368,7 +433,17 @@ async fn worker(args: WorkerArgs) -> ExitCode {
             max_attempts,
             stub_harness,
             stub_script,
+            runtime,
         } => {
+            let container = runtime.container();
+            if container.is_some() && !cfg!(target_os = "linux") {
+                return fail("the container runtime runs on Linux only; use --runtime host here");
+            }
+            if let Some(config) = &container
+                && let Err(error) = probe_docker(config).await
+            {
+                return fail(&error.to_string());
+            }
             let options = RunOptions {
                 reconnect_min: Duration::from_millis(reconnect_min_ms),
                 reconnect_max: Duration::from_millis(reconnect_max_ms),
@@ -376,7 +451,7 @@ async fn worker(args: WorkerArgs) -> ExitCode {
             let stub = stub_harness.zip(stub_script);
             let accounts = accounts(dir.path(), stub.clone());
             let sessions = session_remote(&dir);
-            let supervisor = match supervisor(dir.path(), stub, sessions) {
+            let supervisor = match supervisor(dir.path(), stub, sessions, container) {
                 Ok(supervisor) => supervisor,
                 Err(error) => return fail(&error),
             };
@@ -446,8 +521,9 @@ async fn worker(args: WorkerArgs) -> ExitCode {
             )
             .await
         }
-        WorkerCommand::Doctor => {
-            let checks = doctor(&dir).await;
+        WorkerCommand::Doctor { runtime } => {
+            let mut checks = doctor(&dir).await;
+            checks.extend(doctor_runtime(&dir, runtime.container().as_ref()).await);
             for check in &checks {
                 let mark = match check.outcome {
                     Outcome::Pass => "ok  ",

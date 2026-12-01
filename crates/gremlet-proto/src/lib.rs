@@ -56,6 +56,8 @@ pub mod features {
     /// The worker makes workspaces in the `existing` mode: a checkout its owner registered,
     /// used as it is (section 7.7).
     pub const WORKSPACE_EXISTING: &str = "workspace.existing.v1";
+    /// The worker runs attempts in containers (section 7.3): a shared worker needs it.
+    pub const RUNTIME_CONTAINER: &str = "runtime.container.v1";
 }
 
 /// Domain separation for the authentication signature (section 4.2).

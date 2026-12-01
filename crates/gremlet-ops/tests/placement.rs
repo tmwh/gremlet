@@ -621,7 +621,7 @@ async fn a_shared_checkout_run_prefers_a_worker_whose_lease_is_free() {
         let worker = w.worker(name, None).await;
         w.offer(&worker, &["0.9.0"], Some(4)).await;
         w.sql(
-            "UPDATE worker SET features = '{workspace.shared.v1}' WHERE id = $1",
+            "UPDATE worker SET features = '{workspace.shared.v1,runtime.container.v1}' WHERE id = $1",
             worker.id.uuid(),
         )
         .await;
@@ -680,4 +680,58 @@ async fn worker_list_shows_each_workers_harness_versions_and_attempt_limit() {
     let silent = find(silent.id);
     assert_eq!(silent["harnesses"], json!([]));
     assert_eq!(silent["max_attempts"], Value::Null);
+}
+
+#[tokio::test]
+async fn a_shared_worker_takes_runs_only_when_it_runs_attempts_in_containers() {
+    let Some(w) = world(None, false).await else {
+        return;
+    };
+    let team = w.team(json!({})).await;
+    w.api_key(&w.admin()).await;
+    let server = w.worker("server", None).await;
+    w.offer(&server, &["0.9.0"], Some(4)).await;
+    w.sql(
+        "UPDATE worker SET features = '{}' WHERE id = $1",
+        server.id.uuid(),
+    )
+    .await;
+    let issue = w.issue(&w.admin(), &team).await;
+    assert_eq!(
+        w.blocked(&issue).await.as_deref(),
+        Some("container_runtime_missing"),
+        "a shared worker never runs an attempt on the host"
+    );
+    w.sql(
+        "UPDATE worker SET features = '{runtime.container.v1}' WHERE id = $1",
+        server.id.uuid(),
+    )
+    .await;
+    w.pass().await;
+    assert_eq!(w.placed_on(&issue), Some(server.id));
+
+    let laptop = w.worker("laptop", None).await;
+    w.offer(&laptop, &["0.9.0"], Some(4)).await;
+    w.sql(
+        &format!(
+            "UPDATE worker SET owner_member_id = '{}', features = '{{}}' WHERE id = $1",
+            member_uuid(&w.admin())
+        ),
+        laptop.id.uuid(),
+    )
+    .await;
+    w.sql(
+        "UPDATE worker SET status = 'offline' WHERE id = $1",
+        server.id.uuid(),
+    )
+    .await;
+    let other_team = w.team(json!({ "name": "Laptop team" })).await;
+    let second = w.issue(&w.admin(), &other_team).await;
+    w.pass().await;
+    assert_eq!(
+        w.placed_on(&second),
+        Some(laptop.id),
+        "a personal worker runs its owner's attempts on the host"
+    );
+    w.test.drop().await;
 }

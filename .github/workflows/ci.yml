@@ -37,6 +37,7 @@ jobs:
     env:
       DATABASE_URL: postgres://gremlet:gremlet@localhost:5432/gremlet
       NEXTEST_PROFILE: ci
+      GREMLET_DOCKER_TESTS: required
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2

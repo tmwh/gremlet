@@ -277,6 +277,7 @@ fn status_report(status: v1::RunStatus) -> Option<StatusReport> {
         v1::BlockedReason::CheckoutBusy => Some("checkout_busy".to_owned()),
         v1::BlockedReason::CheckoutDirty => Some("checkout_dirty".to_owned()),
         v1::BlockedReason::CheckoutUnfinished => Some("checkout_unfinished".to_owned()),
+        v1::BlockedReason::HostRuntimeShared => Some("host_runtime_shared".to_owned()),
     };
     let disk = if status.disk.is_empty() {
         Value::Null

@@ -31,11 +31,12 @@ use std::time::{Duration, Instant, SystemTime};
 
 use base64::Engine as _;
 use futures_util::StreamExt as _;
+use gremlet_harness::confine::Confinement;
 use gremlet_harness::{
     AccountHome, AdapterOutput, ContextSpec, Credential, DeliverMode, Delivery, EmittedIndex,
-    EndReason, EndReport, EventKind, HarnessAdapter, HarnessSession, Input, InputSource, McpServer,
-    Message, PermissionDecision, PermissionId, RunCx, Secret, SessionCx, WorkspaceHandle,
-    WorkspaceRuntime, host::HostRuntime,
+    EndReason, EndReport, EventKind, HarnessAdapter, HarnessSession, Input, InputSource,
+    IsolationLevel, McpServer, Message, PermissionDecision, PermissionId, RunCx, Secret, SessionCx,
+    WorkspaceHandle, WorkspaceRuntime, host::HostRuntime,
 };
 use gremlet_proto::v1::{self, platform_frame, worker_frame};
 use prost::Message as _;
@@ -45,11 +46,13 @@ use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 pub use toolset::mcp_shim;
+pub(crate) use toolset::socket_path as toolset_socket;
 pub use workspace::{
     PlainWorktrees, PrepareError, RegisteredCheckout, WorkspacePreparer, WorkspaceReport,
     register_checkout, registered_checkouts, unregister_checkout,
 };
 
+use crate::container::{CodexSandbox, ContainerConfig, ContainerConfinement, ContainerRuntime};
 use checkpoint::{AutoCheckpoint, Checkpointer};
 use commands::Commands;
 use spool::Spool;
@@ -72,6 +75,8 @@ const APPLIED_KEPT: usize = 10_000;
 const LINK_CAPACITY: usize = 256;
 /// The free disk a host worker keeps: below it, new workspaces are refused (section 7.4).
 const MIN_FREE_BYTES: u64 = 1 << 30;
+/// Present in the worker's root while the platform last said the worker is shared.
+pub(crate) const SHARED_FILE: &str = "shared";
 /// Automatic checkpoints during a run are at most this frequent (section 6.5).
 const CHECKPOINT_INTERVAL: Duration = Duration::from_secs(30);
 
@@ -95,6 +100,9 @@ pub struct SupervisorConfig {
     pub sessions: Option<Arc<dyn SessionRemote>>,
     /// The shortest wait between automatic workspace checkpoints during a run (section 6.5).
     pub checkpoint_interval: Duration,
+    /// The confinement from outside a harness's runs get, by harness name: in a container with
+    /// Codex's own sandbox off, the container confines Codex (section 3.8).
+    pub confinements: BTreeMap<String, Arc<dyn Confinement>>,
 }
 
 impl SupervisorConfig {
@@ -113,7 +121,29 @@ impl SupervisorConfig {
             shim_program: shim_program.into(),
             sessions: None,
             checkpoint_interval: CHECKPOINT_INTERVAL,
+            confinements: BTreeMap::new(),
             root,
+        }
+    }
+
+    /// Workspaces under `root/ws` as with [`SupervisorConfig::host`], every process in a
+    /// container of its own (section 7.3). With [`CodexSandbox::Container`], Codex runs with
+    /// its own sandbox off and the container confines it.
+    pub fn container(
+        root: impl Into<PathBuf>,
+        shim_program: impl Into<PathBuf>,
+        container: ContainerConfig,
+    ) -> Self {
+        let root = root.into();
+        let shim_program = shim_program.into();
+        let mut confinements: BTreeMap<String, Arc<dyn Confinement>> = BTreeMap::new();
+        if container.codex_sandbox == CodexSandbox::Container {
+            confinements.insert("codex".to_owned(), Arc::new(ContainerConfinement));
+        }
+        Self {
+            runtime: Arc::new(ContainerRuntime::new(&root, &shim_program, container)),
+            confinements,
+            ..Self::host(root, shim_program, BTreeMap::new())
         }
     }
 
@@ -188,6 +218,9 @@ struct State {
     signals: Vec<v1::Signal>,
     epoch: u64,
     accepting: bool,
+    /// The last Welcome said this worker is shared, remembered across restarts in
+    /// [`SHARED_FILE`] (section 7.2). Until a Welcome says so, the worker is personal.
+    shared: bool,
 }
 
 /// Where an attempt is, persisted next to its spool.
@@ -275,6 +308,18 @@ struct Attempt {
 
 /// The key of the MCP server the worker creates for a run's injected toolset, reserved for it.
 pub(crate) const TOOLSET_SERVER: &str = "gremlet";
+
+/// Remember across restarts whether the platform said the worker is shared.
+fn remember_shared(root: &std::path::Path, shared: bool) -> std::io::Result<()> {
+    let path = root.join(SHARED_FILE);
+    if shared {
+        return std::fs::write(path, b"");
+    }
+    match std::fs::remove_file(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        other => other,
+    }
+}
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
@@ -491,6 +536,7 @@ impl Supervisor {
                 signals,
                 epoch: 0,
                 accepting: true,
+                shared: root.join(SHARED_FILE).exists(),
             }),
             link: watch::Sender::new(None),
             commands,
@@ -520,6 +566,16 @@ impl Supervisor {
             .collect();
         runs.sort_by(|a, b| (&a.run_id, a.attempt).cmp(&(&b.run_id, b.attempt)));
         runs
+    }
+
+    /// Whether processes run in containers rather than on the host (section 7.3).
+    pub fn runs_in_containers(&self) -> bool {
+        self.inner.config.runtime.isolation() == IsolationLevel::Container
+    }
+
+    /// Whether the last Welcome, on this connection or an earlier one, said the worker is shared.
+    pub fn shared(&self) -> bool {
+        lock(&self.inner.state).shared
     }
 
     /// Attempts whose harness has not ended yet.
@@ -571,6 +627,12 @@ impl Supervisor {
         let (epoch, attempts, signals) = {
             let mut state = lock(&self.inner.state);
             state.epoch += 1;
+            if state.shared != welcome.shared {
+                state.shared = welcome.shared;
+                if let Err(error) = remember_shared(&self.inner.config.root, welcome.shared) {
+                    tracing::warn!(%error, "could not remember whether this worker is shared");
+                }
+            }
             (
                 state.epoch,
                 state.attempts.values().cloned().collect::<Vec<_>>(),
@@ -816,6 +878,17 @@ impl Inner {
         };
         if let Some(reason) = refusal {
             self.reject(&assign, &reason).await;
+            return;
+        }
+        let on_host = self.config.runtime.isolation() != IsolationLevel::Container;
+        if on_host && lock(&self.state).shared {
+            self.refuse(
+                &assign,
+                "host_runtime_shared: this worker is shared, so it runs attempts only in containers; start it with --runtime container",
+                v1::BlockedReason::HostRuntimeShared,
+                Vec::new(),
+            )
+            .await;
             return;
         }
         let context = match assign.context.as_ref().map(convert::context).transpose() {
@@ -1642,7 +1715,7 @@ async fn run(
             ],
         }],
         context: ContextSpec::default(),
-        confinement: None,
+        confinement: inner.config.confinements.get(&team.harness).cloned(),
     };
     if let Err(reason) = permissions::check_server_keys(&cx.mcp_servers, TOOLSET_SERVER) {
         return convert::worker_error("mcp_servers", &reason, false);

@@ -356,7 +356,17 @@ impl Worker {
             worker_id: self.state.worker_id.clone(),
             protocol: Some(PROTOCOL_VERSION),
             worker_version: crate::VERSION.to_owned(),
-            features: FEATURES.iter().map(|&feature| feature.to_owned()).collect(),
+            features: FEATURES
+                .iter()
+                .copied()
+                .chain(
+                    self.supervisor
+                        .as_ref()
+                        .filter(|s| s.runs_in_containers())
+                        .map(|_| features::RUNTIME_CONTAINER),
+                )
+                .map(str::to_owned)
+                .collect(),
             inventory: Some(self.inventory().await),
             runs: self
                 .supervisor

@@ -44,6 +44,7 @@ A new decision gets the next number. A decision that replaces an earlier one say
 | [0036](0036-run-guards-and-recovery.md) | Guards on wakes and retries, stuck causes shown up the chain, and ending a run without the worker |
 | [0037](0037-permission-trace-and-call-bound-approvals.md) | One permission decision with a trace, and approvals bound to the exact call |
 | [0038](0038-key-versions-master-key-binding-and-secret-scopes.md) | Data key versions, the master key bound to the database, and who manages secrets in each scope |
+| [0039](0039-container-per-process.md) | A container per process through the Docker command line, and the personal or shared rule on both sides |
 | [0040](0040-database-local-change-feed-horizon.md) | A change feed horizon local to the database, so another database's long transaction does not stall the feed |
 
 ## Template

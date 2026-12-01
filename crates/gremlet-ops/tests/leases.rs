@@ -444,7 +444,7 @@ async fn a_shared_checkout_issue_waits_for_the_worker_that_holds_its_work() {
     let team = w.team("Builders", json!({})).await;
     let first = w.worker("first").await;
     w.sql(
-        "UPDATE worker SET features = '{workspace.shared.v1}' WHERE id = $1",
+        "UPDATE worker SET features = '{workspace.shared.v1,runtime.container.v1}' WHERE id = $1",
         first.id.uuid(),
     )
     .await;
@@ -458,7 +458,7 @@ async fn a_shared_checkout_issue_waits_for_the_worker_that_holds_its_work() {
 
     let second = w.worker("second").await;
     w.sql(
-        "UPDATE worker SET features = '{workspace.shared.v1}' WHERE id = $1",
+        "UPDATE worker SET features = '{workspace.shared.v1,runtime.container.v1}' WHERE id = $1",
         second.id.uuid(),
     )
     .await;

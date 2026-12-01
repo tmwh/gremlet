@@ -109,6 +109,7 @@ impl MemoryStore {
             organization_id,
             public_key: pairing.pairing.registration.public_key,
             revoked_at: None,
+            shared: false,
         };
         pairing.confirmed = Some(ConfirmedPairing {
             worker_id: credential.worker_id,
@@ -273,6 +274,7 @@ impl WorkerStore for MemoryStore {
                 organization_id,
                 public_key: registration.public_key,
                 revoked_at: None,
+                shared: true,
             },
         );
         state.liveness.insert(worker_id, Liveness::default());

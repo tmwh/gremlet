@@ -228,6 +228,9 @@ enum BlockedReason {
   // In the existing mode: the member's checkout is in the middle of a merge,
   // rebase, cherry-pick, revert, bisect, or patch series.
   BLOCKED_REASON_CHECKOUT_UNFINISHED = 5;
+  // The worker is shared and would have to run the attempt on the host, which
+  // only a personal worker may (architecture section 7.2).
+  BLOCKED_REASON_HOST_RUNTIME_SHARED = 6;
 }
 
 enum RunPhase {

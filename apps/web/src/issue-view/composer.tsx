@@ -54,6 +54,8 @@ const blockedSentences = {
   checkout_dirty: msg`The checkout has uncommitted changes.`,
   checkout_unfinished: msg`The checkout has an unfinished git operation.`,
   harness_missing: msg`No worker offers the team’s harness. The run starts when one does.`,
+  host_runtime_shared: msg`The worker is shared and runs attempts only in containers. The run starts when it does.`,
+  container_runtime_missing: msg`No shared worker runs attempts in containers. The run starts when one does.`,
 } satisfies Record<Schemas["RunBlockedReason"], ReturnType<typeof msg>>;
 
 const holdWords = {

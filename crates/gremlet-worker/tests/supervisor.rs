@@ -1502,3 +1502,78 @@ async fn a_resumed_session_backfills_only_what_its_stream_missed() {
         "the second run repeated the first run's items: {repeated:?}"
     );
 }
+
+/// Section 7.2, worker side: once a Welcome says the worker is shared, a worker that runs
+/// attempts on the host refuses them with `host_runtime_shared`, and remembers it across a
+/// restart; a later Welcome that says personal clears what it remembered.
+#[test]
+fn a_shared_worker_refuses_host_runs_until_a_welcome_says_personal() {
+    let first = tokio::runtime::Runtime::new().unwrap();
+    let fixture = first.block_on(async {
+        let fixture = Fixture::new().await;
+        let mut platform = Platform::new(fixture.supervisor());
+        assert!(
+            !platform.supervisor.shared(),
+            "personal until a Welcome says shared"
+        );
+        assert!(!platform.supervisor.runs_in_containers());
+        platform.rx = Some(platform.supervisor.connected(&v1::Welcome {
+            connection_id: "shared".into(),
+            shared: true,
+            ..Default::default()
+        }));
+        assert!(platform.supervisor.shared());
+        platform
+            .send(
+                "cmd-1",
+                platform_frame::Frame::Assign(assign("run-1", "ws-1", "hello")),
+            )
+            .await;
+        let refused = platform
+            .until(|f| match f {
+                worker_frame::Frame::RunStatus(s)
+                    if s.run_id == "run-1" && s.phase() == v1::RunPhase::Rejected =>
+                {
+                    Some(s.clone())
+                }
+                _ => None,
+            })
+            .await;
+        assert_eq!(
+            refused.blocked_reason(),
+            v1::BlockedReason::HostRuntimeShared,
+            "{refused:?}"
+        );
+        assert!(
+            !fixture.root.join("ws").join("ws-1").exists(),
+            "nothing was prepared on the host"
+        );
+        fixture
+    });
+    first.shutdown_timeout(Duration::from_secs(2));
+
+    let second = tokio::runtime::Runtime::new().unwrap();
+    second.block_on(async {
+        let supervisor = fixture.supervisor();
+        assert!(supervisor.shared(), "remembered across a restart");
+        let mut platform = Platform::new(supervisor);
+        assert!(
+            !platform.supervisor.shared(),
+            "a Welcome that says personal clears it"
+        );
+        platform
+            .send(
+                "cmd-2",
+                platform_frame::Frame::Assign(assign("run-2", "ws-2", "hello")),
+            )
+            .await;
+        assert_eq!(platform.ended("run-2").await.reason, "completed");
+    });
+    let third = tokio::runtime::Runtime::new().unwrap();
+    third.block_on(async {
+        assert!(
+            !fixture.supervisor().shared(),
+            "and the cleared value is remembered"
+        );
+    });
+}

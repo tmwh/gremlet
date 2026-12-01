@@ -40,6 +40,13 @@ pub(super) struct Workspace {
     stop: CancellationToken,
 }
 
+/// Where the toolset socket of workspace `id` is under the worker's root.
+pub(crate) fn socket_path(root: &Path, id: &str) -> PathBuf {
+    let digest = Sha256::digest(id.as_bytes());
+    let name: String = digest[..8].iter().map(|b| format!("{b:02x}")).collect();
+    root.join("t").join(format!("{name}.sock"))
+}
+
 impl Workspace {
     /// Open the workspace's socket and serve it until [`Workspace::close`].
     pub(super) fn serve(
@@ -47,9 +54,7 @@ impl Workspace {
         id: &str,
         handle: WorkspaceHandle,
     ) -> std::io::Result<Arc<Self>> {
-        let digest = Sha256::digest(id.as_bytes());
-        let name: String = digest[..8].iter().map(|b| format!("{b:02x}")).collect();
-        let socket = inner.config.root.join("t").join(format!("{name}.sock"));
+        let socket = socket_path(&inner.config.root, id);
         let workspace = Arc::new(Self {
             id: id.to_owned(),
             handle,

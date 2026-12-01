@@ -459,15 +459,26 @@ impl WorkerStore for Db {
         .await
         .map_err(backend)?;
         tx.commit().await.map_err(backend)?;
-        row.map(|row| {
-            Ok(WorkerCredential {
-                worker_id,
-                organization_id: OrganizationId::from_uuid(row.org_id),
-                public_key: key(&row.public_key)?,
-                revoked_at: row.revoked_at.map(SystemTime::from),
-            })
-        })
-        .transpose()
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let mut tenant = self.begin_tenant(row.org_id).await.map_err(backend)?;
+        let shared = sqlx::query_scalar!(
+            r#"SELECT owner_member_id IS NULL AS "shared!" FROM worker WHERE id = $1"#,
+            worker_id.uuid(),
+        )
+        .fetch_optional(tenant.conn())
+        .await
+        .map_err(backend)?
+        .unwrap_or(false);
+        tenant.commit().await.map_err(backend)?;
+        Ok(Some(WorkerCredential {
+            worker_id,
+            organization_id: OrganizationId::from_uuid(row.org_id),
+            public_key: key(&row.public_key)?,
+            revoked_at: row.revoked_at.map(SystemTime::from),
+            shared,
+        }))
     }
 
     async fn create_challenge(

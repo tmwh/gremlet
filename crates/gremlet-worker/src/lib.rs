@@ -15,6 +15,7 @@ mod accounts;
 mod api;
 mod backoff;
 mod connection;
+mod container;
 mod control;
 mod doctor;
 mod enroll;
@@ -28,8 +29,12 @@ pub use api::CopyAnswer;
 pub use api::{Api, ApiError};
 pub use backoff::Backoff;
 pub use connection::{DEFAULT_MAX_ATTEMPTS, RunError, RunOptions, Status, Worker};
+pub use container::{
+    CodexSandbox, ContainerConfig, ContainerLimits, ContainerRuntime, DockerError, HOME_PATH,
+    IMAGE, NETWORK, WORKSPACE_PATH, probe as probe_docker, reachable as reachable_from_workspace,
+};
 pub use control::{ControlClient, ControlError, Snapshot, WorkerControl};
-pub use doctor::{Check, Outcome, doctor};
+pub use doctor::{Check, Outcome, doctor, runtime as doctor_runtime};
 pub use enroll::{EnrollError, enroll};
 pub use gremlet_core::model::WorkerAvailability;
 pub use pairing::{PairError, PairingCode, pair};

@@ -43,7 +43,8 @@ use gremlet_proto::v1::{
 };
 use gremlet_proto::{PROTOCOL_VERSION, auth_message, paths};
 use gremlet_worker::{
-    Api, KeyStore, RunOptions, StateDir, Supervisor, SupervisorConfig, Worker, enroll,
+    Api, ContainerConfig, KeyStore, RunOptions, StateDir, Supervisor, SupervisorConfig, Worker,
+    enroll, pair,
 };
 
 /// How long any condition may take. Generous: CI runners are small and busy.
@@ -81,6 +82,10 @@ const SCRIPT: &str = r#"{
       {"do": "say", "text": "{{instructions}}"},
       {"do": "tool", "name": "rule_read", "server": "gremlet", "input": {"key": "deploy"}},
       {"do": "say", "text": "{{canaries}}"}
+    ]},
+    {"when": "where am i", "steps": [
+      {"do": "tool", "name": "shell", "input": {"command": "echo home=$HOME; echo pwd=$(pwd); test -e /var/run/docker.sock && echo docker-socket || echo no-docker-socket"}},
+      {"do": "say", "text": "contained"}
     ]}
   ],
   "subagents": []
@@ -167,6 +172,7 @@ async fn serve(platform: &Arc<Platform>, addr: SocketAddr) -> Served {
     let mut config = GatewayConfig::new(instance, Some(format!("http://{addr}")));
     config.heartbeat_interval = Duration::from_millis(200);
     config.command_poll_interval = Duration::from_millis(200);
+    config.pairing_poll_interval = Duration::from_millis(20);
     let gateway = Gateway::new(config, platform.worker_store()).with_runs(platform.clone());
     let listener = eventually("the address to be free", || async {
         tokio::net::TcpListener::bind(addr).await.ok()
@@ -264,14 +270,63 @@ impl Drop for RealWorker {
     }
 }
 
+/// A personal worker of the organization's owner, paired and confirmed, running attempts on the
+/// host.
 async fn real_worker(platform: &Platform, org: &TestOrganization, origin: &str) -> RealWorker {
-    real_worker_enrolled_with(&enrollment_token(platform, org).await, origin).await
-}
-
-async fn real_worker_enrolled_with(token: &str, origin: &str) -> RealWorker {
     let dir = tempfile::tempdir().unwrap();
     let state = StateDir::new(dir.path().join("state"));
-    let registration = enroll(origin, &state, KeyStore::File, token).await.unwrap();
+    let (code_tx, code_rx) = tokio::sync::oneshot::channel();
+    let pairing = tokio::spawn({
+        let (origin, state) = (origin.to_owned(), state.clone());
+        async move {
+            pair(&origin, &state, KeyStore::File, |code| {
+                let _ = code_tx.send(code.code.clone());
+            })
+            .await
+        }
+    });
+    let code = code_rx.await.unwrap();
+    let confirmed = call(
+        platform,
+        org,
+        "worker_pairing.confirm",
+        json!({ "code": code }),
+    )
+    .await;
+    assert!(confirmed["owner_member_id"].is_string(), "{confirmed}");
+    let registration = pairing.await.unwrap().unwrap();
+    start_worker(dir, state, registration.worker_id.parse().unwrap(), None).await
+}
+
+/// A shared worker of the organization, enrolled with a token, running every process in a
+/// container (section 7.3).
+async fn container_worker(
+    platform: &Platform,
+    org: &TestOrganization,
+    origin: &str,
+    container: ContainerConfig,
+) -> RealWorker {
+    let dir = tempfile::tempdir().unwrap();
+    let state = StateDir::new(dir.path().join("state"));
+    let token = enrollment_token(platform, org).await;
+    let registration = enroll(origin, &state, KeyStore::File, &token)
+        .await
+        .unwrap();
+    start_worker(
+        dir,
+        state,
+        registration.worker_id.parse().unwrap(),
+        Some(container),
+    )
+    .await
+}
+
+async fn start_worker(
+    dir: tempfile::TempDir,
+    state: StateDir,
+    id: WorkerId,
+    container: Option<ContainerConfig>,
+) -> RealWorker {
     let root = dir.path().join("runs");
     let script = dir.path().join("script.json");
     let account = root.join("homes").join("stub");
@@ -294,11 +349,14 @@ async fn real_worker_enrolled_with(token: &str, origin: &str) -> RealWorker {
         .unwrap();
     assert!(login.wait().await.unwrap().success());
     let path = std::env::var("PATH").unwrap_or_default();
-    let config = SupervisorConfig::host(
-        &root,
-        gremlet_bin(),
-        BTreeMap::from([("PATH".to_owned(), path)]),
-    )
+    let config = match container {
+        Some(container) => SupervisorConfig::container(&root, gremlet_bin(), container),
+        None => SupervisorConfig::host(
+            &root,
+            gremlet_bin(),
+            BTreeMap::from([("PATH".to_owned(), path)]),
+        ),
+    }
     .with_adapter("codex", Arc::new(StubAdapter::new(stub_bin(), &script)));
     let supervisor = Supervisor::new(config).unwrap();
     let options = RunOptions {
@@ -310,11 +368,7 @@ async fn real_worker_enrolled_with(token: &str, origin: &str) -> RealWorker {
         .with_supervisor(supervisor);
     let stop = CancellationToken::new();
     tokio::spawn(worker.run(stop.clone()));
-    RealWorker {
-        dir,
-        id: registration.worker_id.parse().unwrap(),
-        stop,
-    }
+    RealWorker { dir, id, stop }
 }
 
 /// Assigns the issue to the team and runs one orchestration pass: the dispatcher starts a run on
@@ -1992,4 +2046,95 @@ async fn us_17_4_an_external_action_waits_for_approval_and_is_then_allowed_once(
     drop(tenant);
     let _ = socket.close(None).await;
     served.stop().await;
+}
+
+/// Whether this machine can start workspace containers: Linux with Docker and the workspace
+/// image. Without them the test says it was skipped, and fails where `GREMLET_DOCKER_TESTS` is
+/// `required` (`just test` sets it on Linux with Docker).
+async fn docker(test: &str) -> bool {
+    let why = if cfg!(target_os = "linux") {
+        match gremlet_worker::probe_docker(&ContainerConfig::default()).await {
+            Ok(()) => return true,
+            Err(error) => error.to_string(),
+        }
+    } else {
+        "the container runtime runs on Linux only".to_owned()
+    };
+    assert!(
+        std::env::var("GREMLET_DOCKER_TESTS").as_deref() != Ok("required"),
+        "{test} needs Docker: {why}"
+    );
+    eprintln!("SKIPPED {test}: {why}");
+    false
+}
+
+/// US-06.3 and section 7.3: a run on a shared worker goes through the real orchestrator, gateway,
+/// and worker with the stub harness in a container, and ends finished. The worker announces
+/// `runtime.container.v1`, the platform tells it it is shared, and the harness's shell sees the
+/// workspace at `/workspace`, its own home, and no Docker socket.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_06_3_a_run_on_a_shared_worker_runs_in_a_container_and_finishes() {
+    if !docker("us_06_3_a_run_on_a_shared_worker_runs_in_a_container_and_finishes").await {
+        return;
+    }
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test, "contained", "CON", "where am i").await;
+    let platform = test.platform.clone();
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let _served = serve(&platform, addr).await;
+    let worker = container_worker(
+        &platform,
+        &company.org,
+        &format!("http://{addr}"),
+        ContainerConfig::default(),
+    )
+    .await;
+    connected(&test, &company, worker.id).await;
+    let mut tenant = test
+        .database()
+        .begin_tenant(company.org.id.uuid())
+        .await
+        .unwrap();
+    let (owner, features): (Option<uuid::Uuid>, Vec<String>) =
+        sqlx::query_as("SELECT owner_member_id, features FROM worker WHERE id = $1")
+            .bind(worker.id.uuid())
+            .fetch_one(tenant.connection())
+            .await
+            .unwrap();
+    drop(tenant);
+    assert_eq!(owner, None, "an enrolled worker is shared");
+    assert!(
+        features.iter().any(|f| f == "runtime.container.v1"),
+        "{features:?}"
+    );
+
+    start(&platform, &company, &AnyOnlineWorker).await;
+    let run = ended(&platform, &company).await;
+    assert_eq!(run["outcome"], "finished", "{run}");
+    let events = transcript(&platform, &company).await;
+    assert_complete(&events);
+    assert_eq!(said(&events), ["contained"]);
+    let output = events
+        .iter()
+        .find(|e| e["kind"] == "tool.result")
+        .map(|e| {
+            e["payload"]["output"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        })
+        .unwrap();
+    assert!(output.contains("home=/home/gremlet"), "{output}");
+    assert!(output.contains("pwd=/workspace"), "{output}");
+    assert!(output.contains("no-docker-socket"), "{output}");
+    assert!(
+        worker.dir.path().join("runs").join("shared").exists(),
+        "the worker remembers it is shared"
+    );
 }

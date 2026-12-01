@@ -3,9 +3,10 @@
 //!
 //! A worker qualifies when it is connected and taking runs, is the team's worker or in the pool
 //! the team or else the project names, is shared or belongs to the run's responsible member,
-//! offers the team's harness at a version the team accepts, allows the workspace mode the
-//! policy resolves for it and announces that mode, has a credential the run may use there (see
-//! [`credential`]), and has a free attempt. An `existing` checkout serves only on the member's
+//! runs attempts in containers when it is shared, offers the team's harness at a version the
+//! team accepts, allows the workspace mode the policy resolves for it and announces that mode,
+//! has a credential the run may use there (see [`credential`]), and has a free attempt. An
+//! `existing` checkout serves only on the member's
 //! own worker that reports it, and until workspace checkpoints are uploaded an issue in `shared`
 //! mode comes back only on the worker that holds its parked work. Among those it prefers a
 //! worker whose checkout lease is free or already the issue's, then the worker of the issue's
@@ -30,6 +31,10 @@ use crate::ops::placement_policies;
 use crate::orchestration::{Placement, PlacementRequest, WorkerChooser};
 use crate::platform::internal;
 use crate::{Platform, ResolvedWorkspacePolicy, WorkspaceMode};
+
+/// The feature a worker announces when it runs attempts in containers (section 7.3). A shared
+/// worker qualifies only with it, because it never runs an attempt on the host (section 7.2).
+pub const RUNTIME_CONTAINER: &str = "runtime.container.v1";
 
 /// The scheduler: the [`WorkerChooser`] the orchestrator uses.
 pub struct Scheduler;
@@ -150,7 +155,16 @@ pub fn place(input: &PlacementInput) -> Placement {
     if allowed.is_empty() {
         return Placement::Blocked(RunBlockedReason::NoWorker);
     }
-    let offering: Vec<_> = allowed
+    let contained: Vec<_> = allowed
+        .into_iter()
+        .filter(|w| {
+            w.owner_member_id.is_some() || w.features.iter().any(|f| f == RUNTIME_CONTAINER)
+        })
+        .collect();
+    if contained.is_empty() {
+        return Placement::Blocked(RunBlockedReason::ContainerRuntimeMissing);
+    }
+    let offering: Vec<_> = contained
         .into_iter()
         .filter(|w| {
             w.versions

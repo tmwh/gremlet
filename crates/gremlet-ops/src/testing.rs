@@ -767,7 +767,8 @@ impl TestPlatform {
     }
 
     /// A worker enrolled into `pool` and connected; returns it and its connection, on which
-    /// tests record what it reports.
+    /// tests record what it reports. It is shared, so it announces that it runs attempts in
+    /// containers, as a shared worker must to take any (section 7.2).
     pub async fn enrolled_worker(
         &self,
         org: OrganizationId,
@@ -829,7 +830,7 @@ impl TestPlatform {
                 at: std::time::SystemTime::now(),
                 worker_version: "0.0.0".to_owned(),
                 availability: gremlet_core::model::WorkerAvailability::Accepting,
-                features: Vec::new(),
+                features: vec![crate::scheduler::RUNTIME_CONTAINER.to_owned()],
             },
         )
         .await

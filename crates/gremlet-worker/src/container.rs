@@ -1,0 +1,817 @@
+//! The container runtime (architecture section 7.3, ADR-0039): every harness process and every
+//! background command runs in a container of its own, started with `docker run` over the
+//! workspace's directory and removed when the process exits.
+//!
+//! A container sees exactly:
+//!
+//! - the workspace at `/workspace`, read-write;
+//! - the workspace's own home at `/home/gremlet` (`<root>/meta/<workspace>/home`), read-write, so
+//!   what an agent installs in user space stays for the issue's next runs and its background
+//!   commands;
+//! - the workspace's run directory (`<root>/meta/<workspace>`) and its toolset socket, at the
+//!   paths the worker uses for them;
+//! - the account home a process names in its environment or arguments, read-write, which only
+//!   the harness launch of an attempt does; a background command names none;
+//! - the program, and the files the launch names outside the host's home directory, read-only,
+//!   at the same paths.
+//!
+//! Nothing else of the host: not its home directory, not the Docker socket, not the worker's
+//! state, not another workspace. Processes run as the worker's own user ID with every capability
+//! dropped and `no-new-privileges`, under the CPU, memory, and process limits of the worker's
+//! configuration, on a bridge network of their own with traffic between containers off.
+//! Codex CLI's sandbox needs user namespaces: with [`CodexSandbox::Namespaces`] a Codex launch
+//! gets Docker's seccomp profile and masked paths relaxed; with [`CodexSandbox::Container`] Codex runs
+//! with its sandbox off and the container is the only boundary (section 3.8).
+//!
+//! The Docker command line is driven with machine formats only (`--format json` and exit
+//! codes), and a missing `docker` command, a daemon that does not answer, and a missing image are
+//! told apart ([`DockerError`]).
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use async_trait::async_trait;
+use gremlet_harness::confine::Confinement;
+use gremlet_harness::{
+    ChildProcess, Error, ExitStatus, IsolationLevel, ProcessSpec, Result, Signal, WorkspaceHandle,
+    WorkspacePaths, WorkspaceRuntime, WorkspaceSpec,
+};
+use serde_json::Value;
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::sync::OnceCell;
+
+/// The workspace base image built from `deploy/docker/workspace`.
+pub const IMAGE: &str = "gremlet-workspace:local";
+/// The bridge network workspace containers are attached to.
+pub const NETWORK: &str = "gremlet-workspaces";
+/// The default network's Linux interface, which the operator's firewall rule names.
+const BRIDGE_OPTION: &str = "com.docker.network.bridge.name=gremlet-ws0";
+/// The workspace as every process sees it, on every worker (section 6.7).
+pub const WORKSPACE_PATH: &str = "/workspace";
+/// The workspace's own home inside its containers.
+pub const HOME_PATH: &str = "/home/gremlet";
+const CONTAINER_PATH: &str =
+    "/home/gremlet/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+/// Programs under these paths come from the image, not from the host.
+const IMAGE_DIRS: &[&str] = &["/bin", "/sbin", "/usr", "/lib", "/lib64", "/etc"];
+/// Never mounted, whatever a launch names.
+const DOCKER_SOCKETS: &[&str] = &["/var/run/docker.sock", "/run/docker.sock"];
+/// What the `docker` command itself needs of the worker's environment.
+const CLIENT_ENV: &[&str] = &[
+    "PATH",
+    "HOME",
+    "DOCKER_HOST",
+    "DOCKER_CONTEXT",
+    "DOCKER_CONFIG",
+    "DOCKER_CERT_PATH",
+    "DOCKER_TLS_VERIFY",
+    "XDG_RUNTIME_DIR",
+];
+/// Variables passed on the command line; every other value reaches the container through the
+/// `docker` command's own environment, so that it never shows in a process list.
+const PLAIN_ENV: &[&str] = &["PATH", "HOME", "LANG", "TINI_KILL_PROCESS_GROUP"];
+/// The variable the Codex adapter sets to the account home.
+const CODEX_HOME: &str = "CODEX_HOME";
+
+/// How Codex CLI's own sandbox runs in a container (section 3.8). A worker setting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CodexSandbox {
+    /// Codex's sandbox on: its containers get user namespaces (Docker's seccomp profile and
+    /// masked paths relaxed for Codex launches only). The default.
+    #[default]
+    Namespaces,
+    /// Codex's sandbox off (`danger-full-access`): the container is the only boundary.
+    Container,
+}
+
+impl std::str::FromStr for CodexSandbox {
+    type Err = String;
+
+    fn from_str(value: &str) -> std::result::Result<Self, Self::Err> {
+        match value {
+            "namespaces" => Ok(Self::Namespaces),
+            "container" => Ok(Self::Container),
+            other => Err(format!(
+                "codex sandbox {other:?}: expected namespaces or container"
+            )),
+        }
+    }
+}
+
+/// The compute one container may use (WRK-7). `None` leaves Docker's default.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct ContainerLimits {
+    /// CPUs, such as 1.5.
+    pub cpus: Option<f64>,
+    /// Memory in bytes; swap is not added on top.
+    pub memory_bytes: Option<u64>,
+    /// Processes and threads.
+    pub pids: Option<u32>,
+}
+
+/// The container runtime's part of the worker's configuration.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ContainerConfig {
+    /// The `docker` command.
+    pub docker: PathBuf,
+    /// The image processes start in.
+    pub image: String,
+    /// The bridge network containers are attached to; made when missing.
+    pub network: String,
+    pub limits: ContainerLimits,
+    pub codex_sandbox: CodexSandbox,
+}
+
+impl Default for ContainerConfig {
+    fn default() -> Self {
+        Self {
+            docker: PathBuf::from("docker"),
+            image: IMAGE.to_owned(),
+            network: NETWORK.to_owned(),
+            limits: ContainerLimits {
+                cpus: Some(2.0),
+                memory_bytes: Some(4 * 1024 * 1024 * 1024),
+                pids: Some(1024),
+            },
+            codex_sandbox: CodexSandbox::default(),
+        }
+    }
+}
+
+/// Why the container runtime cannot start a process.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum DockerError {
+    #[error("docker_missing: the docker command {command} could not be started: {detail}")]
+    Missing { command: String, detail: String },
+    #[error("docker_daemon_down: the Docker daemon does not answer: {0}")]
+    DaemonDown(String),
+    #[error(
+        "docker_image_missing: the image {0} is not on this machine; build it with `docker build -t {0} deploy/docker/workspace`"
+    )]
+    ImageMissing(String),
+    #[error("docker: {0}")]
+    Failed(String),
+}
+
+impl DockerError {
+    /// The error's name, as the doctor and the logs show it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Missing { .. } => "docker_missing",
+            Self::DaemonDown(_) => "docker_daemon_down",
+            Self::ImageMissing(_) => "docker_image_missing",
+            Self::Failed(_) => "docker_failed",
+        }
+    }
+}
+
+/// The `docker` command with only the environment it needs.
+fn docker(
+    config: &ContainerConfig,
+    client_env: &BTreeMap<String, String>,
+) -> tokio::process::Command {
+    let mut command = tokio::process::Command::new(&config.docker);
+    command
+        .env_clear()
+        .envs(client_env)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    command
+}
+
+fn client_env() -> BTreeMap<String, String> {
+    CLIENT_ENV
+        .iter()
+        .filter_map(|name| {
+            std::env::var(name)
+                .ok()
+                .map(|value| ((*name).to_owned(), value))
+        })
+        .collect()
+}
+
+fn first_line(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes)
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or("no output")
+        .trim()
+        .to_owned()
+}
+
+async fn output(
+    config: &ContainerConfig,
+    client_env: &BTreeMap<String, String>,
+    args: &[&str],
+) -> std::result::Result<std::process::Output, DockerError> {
+    docker(config, client_env)
+        .args(args)
+        .output()
+        .await
+        .map_err(|error| DockerError::Missing {
+            command: config.docker.display().to_string(),
+            detail: error.to_string(),
+        })
+}
+
+/// Check that Docker can start this configuration's containers: the command runs, the daemon
+/// answers, and the image is here. Makes the network when it is missing.
+pub async fn probe(config: &ContainerConfig) -> std::result::Result<(), DockerError> {
+    probe_with(config, &client_env()).await
+}
+
+async fn probe_with(
+    config: &ContainerConfig,
+    client_env: &BTreeMap<String, String>,
+) -> std::result::Result<(), DockerError> {
+    let version = output(config, client_env, &["version", "--format", "json"]).await?;
+    let parsed: Value = serde_json::from_slice(&version.stdout).unwrap_or(Value::Null);
+    if !version.status.success() || parsed["Server"].is_null() {
+        return Err(DockerError::DaemonDown(first_line(&version.stderr)));
+    }
+    let image = output(
+        config,
+        client_env,
+        &["image", "inspect", "--format", "json", &config.image],
+    )
+    .await?;
+    if !image.status.success() {
+        return Err(DockerError::ImageMissing(config.image.clone()));
+    }
+    let network = [
+        "network",
+        "inspect",
+        "--format",
+        "json",
+        config.network.as_str(),
+    ];
+    if output(config, client_env, &network).await?.status.success() {
+        return Ok(());
+    }
+    let mut create = vec![
+        "network",
+        "create",
+        "--driver",
+        "bridge",
+        "--opt",
+        "com.docker.network.bridge.enable_icc=false",
+        "--label",
+        "gremlet.network=workspaces",
+    ];
+    if config.network == NETWORK {
+        create.extend(["--opt", BRIDGE_OPTION]);
+    }
+    create.push(&config.network);
+    let created = output(config, client_env, &create).await?;
+    if created.status.success() || output(config, client_env, &network).await?.status.success() {
+        return Ok(());
+    }
+    Err(DockerError::Failed(format!(
+        "create the network {}: {}",
+        config.network,
+        first_line(&created.stderr)
+    )))
+}
+
+/// Which of `targets` a process in a workspace container can open a TCP connection to, each
+/// tried for two seconds: what the doctor warns about (section 7.3).
+pub async fn reachable(
+    config: &ContainerConfig,
+    targets: &[std::net::SocketAddr],
+) -> std::result::Result<Vec<std::net::SocketAddr>, DockerError> {
+    let client_env = client_env();
+    probe_with(config, &client_env).await?;
+    let script = r#"for target in "$@"; do host="${target%:*}"; host="${host#[}"; host="${host%]}"; if nc -z -w 2 "$host" "${target##*:}" 2>/dev/null; then echo "$target"; fi; done"#;
+    let mut args: Vec<String> = [
+        "run",
+        "--rm",
+        "--pull",
+        "never",
+        "--log-driver",
+        "none",
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges=true",
+        "--network",
+        &config.network,
+        &config.image,
+        "sh",
+        "-c",
+        script,
+        "sh",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    args.extend(targets.iter().map(ToString::to_string));
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let ran = output(config, &client_env, &args).await?;
+    if !ran.status.success() {
+        return Err(DockerError::Failed(first_line(&ran.stderr)));
+    }
+    Ok(String::from_utf8_lossy(&ran.stdout)
+        .lines()
+        .filter_map(|line| line.trim().parse().ok())
+        .collect())
+}
+
+/// The confinement of a harness whose own sandbox is off in a container: the container is the
+/// boundary, so the launch is unchanged and temporary files stay in the container's `/tmp`.
+#[derive(Debug)]
+pub struct ContainerConfinement;
+
+impl Confinement for ContainerConfinement {
+    fn read_only(&self) -> &[PathBuf] {
+        &[]
+    }
+
+    fn scratch(&self) -> &Path {
+        Path::new("/tmp")
+    }
+
+    fn wrap(&self, spec: ProcessSpec) -> Result<ProcessSpec> {
+        Ok(spec)
+    }
+}
+
+/// Workspaces are `<root>/ws/<key>` on the host, as with [`HostRuntime`](gremlet_harness::host::HostRuntime),
+/// and every process runs in a container of its own.
+#[derive(Debug)]
+pub struct ContainerRuntime {
+    root: PathBuf,
+    shim: PathBuf,
+    config: ContainerConfig,
+    client_env: BTreeMap<String, String>,
+    /// Labels every container of this worker, so that suspending a workspace finds its own.
+    label: String,
+    ready: OnceCell<()>,
+}
+
+impl ContainerRuntime {
+    /// Workspaces under `root`; `shim` is the toolset shim every harness process may start.
+    pub fn new(
+        root: impl Into<PathBuf>,
+        shim: impl Into<PathBuf>,
+        config: ContainerConfig,
+    ) -> Self {
+        let root = root.into();
+        let label = {
+            use sha2::{Digest as _, Sha256};
+            let digest = Sha256::digest(root.display().to_string().as_bytes());
+            digest[..6].iter().map(|b| format!("{b:02x}")).collect()
+        };
+        Self {
+            root,
+            shim: shim.into(),
+            config,
+            client_env: client_env(),
+            label,
+            ready: OnceCell::new(),
+        }
+    }
+
+    pub fn config(&self) -> &ContainerConfig {
+        &self.config
+    }
+
+    fn dir(&self, key: &str) -> PathBuf {
+        self.root.join("ws").join(key)
+    }
+
+    fn meta(&self, key: &str) -> PathBuf {
+        self.root.join("meta").join(key)
+    }
+
+    async fn ready(&self) -> Result<()> {
+        self.ready
+            .get_or_try_init(|| async { probe_with(&self.config, &self.client_env).await })
+            .await
+            .map(|_| ())
+            .map_err(|error| Error::Invalid(error.to_string()))
+    }
+
+    /// The worker's user and group, as the owner of its root.
+    fn user(&self) -> String {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt as _;
+            if let Ok(metadata) = std::fs::metadata(&self.root) {
+                return format!("{}:{}", metadata.uid(), metadata.gid());
+            }
+        }
+        "1000:1000".to_owned()
+    }
+
+    /// The containers of a workspace that are still running.
+    async fn running(&self, key: &str) -> Vec<String> {
+        let Ok(listed) = output(
+            &self.config,
+            &self.client_env,
+            &[
+                "ps",
+                "--no-trunc",
+                "--format",
+                "json",
+                "--filter",
+                &format!("label=gremlet.worker={}", self.label),
+                "--filter",
+                &format!("label=gremlet.workspace={key}"),
+            ],
+        )
+        .await
+        else {
+            return Vec::new();
+        };
+        String::from_utf8_lossy(&listed.stdout)
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .filter_map(|row| row["ID"].as_str().map(str::to_owned))
+            .collect()
+    }
+}
+
+/// The bind mounts of one container, by target.
+#[derive(Default)]
+struct Mounts(BTreeMap<PathBuf, (PathBuf, bool)>);
+
+impl Mounts {
+    fn bind(&mut self, source: &Path, target: &Path, read_only: bool) {
+        self.0
+            .insert(target.to_path_buf(), (source.to_path_buf(), read_only));
+    }
+
+    fn args(&self) -> Result<Vec<String>> {
+        let mut args = Vec::new();
+        for (target, (source, read_only)) in &self.0 {
+            for path in [source, target] {
+                if path
+                    .to_str()
+                    .is_none_or(|p| p.contains('"') || p.contains('\n'))
+                {
+                    return Err(Error::Invalid(format!(
+                        "{} cannot be mounted into a container",
+                        path.display()
+                    )));
+                }
+            }
+            let mut mount = format!(
+                "type=bind,\"source={}\",\"target={}\"",
+                source.display(),
+                target.display()
+            );
+            if *read_only {
+                mount.push_str(",readonly");
+            }
+            args.extend(["--mount".to_owned(), mount]);
+        }
+        Ok(args)
+    }
+}
+
+impl ContainerRuntime {
+    /// What a path a launch names becomes in the container: a path in the workspace moves under
+    /// [`WORKSPACE_PATH`]; an account home, or a file outside the worker's root and the host's
+    /// home, is mounted at the same path; anything else is passed as it is and not mounted.
+    fn named(&self, value: &str, workspace: &Path, key: &str, mounts: &mut Mounts) -> String {
+        let path = Path::new(value);
+        if !path.is_absolute() {
+            return value.to_owned();
+        }
+        if let Ok(rest) = path.strip_prefix(workspace) {
+            return Path::new(WORKSPACE_PATH).join(rest).display().to_string();
+        }
+        if DOCKER_SOCKETS.iter().any(|socket| path.starts_with(socket)) || !path.exists() {
+            return value.to_owned();
+        }
+        let accounts = self.root.join("accounts");
+        if let Ok(rest) = path.strip_prefix(&accounts) {
+            if let Some(account) = rest.components().next() {
+                let home = accounts.join(account);
+                mounts.bind(&home, &home, false);
+            }
+            return value.to_owned();
+        }
+        if path.starts_with(self.meta(key)) || path.starts_with(&self.root) {
+            return value.to_owned();
+        }
+        let host_home = std::env::var_os("HOME").map(PathBuf::from);
+        let in_image = IMAGE_DIRS.iter().any(|dir| path.starts_with(dir));
+        if path.is_file() && !in_image && host_home.is_none_or(|home| !path.starts_with(home)) {
+            mounts.bind(path, path, true);
+        }
+        value.to_owned()
+    }
+}
+
+#[async_trait]
+impl WorkspaceRuntime for ContainerRuntime {
+    async fn ensure(&self, spec: &WorkspaceSpec) -> Result<WorkspaceHandle> {
+        if spec.key.is_empty() || spec.key.contains(['/', '\\']) || spec.key.starts_with('.') {
+            return Err(Error::Invalid(format!("workspace key {:?}", spec.key)));
+        }
+        self.ready().await?;
+        for dir in [self.dir(&spec.key), self.meta(&spec.key).join("home")] {
+            tokio::fs::create_dir_all(&dir)
+                .await
+                .map_err(|source| Error::Io {
+                    context: format!("create {}", dir.display()),
+                    source,
+                })?;
+        }
+        Ok(WorkspaceHandle {
+            key: spec.key.clone(),
+        })
+    }
+
+    async fn spawn(&self, ws: &WorkspaceHandle, cmd: ProcessSpec) -> Result<Box<dyn ChildProcess>> {
+        self.ready().await?;
+        let workspace = self.dir(&ws.key);
+        let meta = self.meta(&ws.key);
+        let home = meta.join("home");
+        tokio::fs::create_dir_all(&home)
+            .await
+            .map_err(|source| Error::Io {
+                context: format!("create {}", home.display()),
+                source,
+            })?;
+        let mut mounts = Mounts::default();
+        mounts.bind(&workspace, Path::new(WORKSPACE_PATH), false);
+        mounts.bind(&home, Path::new(HOME_PATH), false);
+        mounts.bind(&meta, &meta, false);
+        let socket = crate::run::toolset_socket(&self.root, &ws.key);
+        if socket.exists() {
+            mounts.bind(&socket, &socket, false);
+        }
+        if self.shim.is_file() {
+            mounts.bind(&self.shim, &self.shim, true);
+        }
+        let program = cmd.program.display().to_string();
+        let in_image = IMAGE_DIRS.iter().any(|dir| cmd.program.starts_with(dir));
+        if cmd.program.is_absolute() && cmd.program.is_file() && !in_image {
+            mounts.bind(&cmd.program, &cmd.program, true);
+        }
+        let args: Vec<String> = cmd
+            .args
+            .iter()
+            .map(|arg| self.named(arg, &workspace, &ws.key, &mut mounts))
+            .collect();
+        let cwd = cmd.cwd.as_ref().map_or_else(
+            || WORKSPACE_PATH.to_owned(),
+            |cwd| self.named(&cwd.display().to_string(), &workspace, &ws.key, &mut mounts),
+        );
+        let mut env: BTreeMap<String, String> = BTreeMap::from([
+            ("PATH".to_owned(), CONTAINER_PATH.to_owned()),
+            ("HOME".to_owned(), HOME_PATH.to_owned()),
+            ("LANG".to_owned(), "C.UTF-8".to_owned()),
+            ("TINI_KILL_PROCESS_GROUP".to_owned(), "1".to_owned()),
+        ]);
+        for (name, value) in &cmd.env {
+            if name != "PATH" && name != "HOME" {
+                env.insert(
+                    name.clone(),
+                    self.named(value, &workspace, &ws.key, &mut mounts),
+                );
+            }
+        }
+        let codex = cmd.env.contains_key(CODEX_HOME);
+        let name = format!("gremlet-{}-{}", self.label, uuid::Uuid::now_v7().simple());
+        let mut command = docker(&self.config, &self.client_env);
+        command.stdin(Stdio::piped());
+        command.args([
+            "run",
+            "--rm",
+            "--interactive",
+            "--init",
+            "--pull",
+            "never",
+            "--log-driver",
+            "none",
+            "--name",
+            &name,
+            "--label",
+            &format!("gremlet.worker={}", self.label),
+            "--label",
+            &format!("gremlet.workspace={}", ws.key),
+            "--user",
+            &self.user(),
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges=true",
+            "--network",
+            &self.config.network,
+            "--workdir",
+            &cwd,
+        ]);
+        if codex && self.config.codex_sandbox == CodexSandbox::Namespaces {
+            command.args([
+                "--security-opt",
+                "seccomp=unconfined",
+                "--security-opt",
+                "systempaths=unconfined",
+            ]);
+        }
+        let limits = self.config.limits;
+        if let Some(cpus) = limits.cpus {
+            command.args(["--cpus", &cpus.to_string()]);
+        }
+        if let Some(memory) = limits.memory_bytes {
+            command.args([
+                "--memory",
+                &memory.to_string(),
+                "--memory-swap",
+                &memory.to_string(),
+            ]);
+        }
+        if let Some(pids) = limits.pids {
+            command.args(["--pids-limit", &pids.to_string()]);
+        }
+        command.args(mounts.args()?);
+        for (name, value) in &env {
+            if PLAIN_ENV.contains(&name.as_str()) || CLIENT_ENV.contains(&name.as_str()) {
+                command.args(["--env", &format!("{name}={value}")]);
+            } else {
+                command.args(["--env", name]).env(name, value);
+            }
+        }
+        command.arg(&self.config.image).arg(&program).args(&args);
+        let child = command.spawn().map_err(|error| {
+            Error::Invalid(
+                DockerError::Missing {
+                    command: self.config.docker.display().to_string(),
+                    detail: error.to_string(),
+                }
+                .to_string(),
+            )
+        })?;
+        Ok(Box::new(ContainerChild {
+            child,
+            name,
+            docker: self.config.docker.clone(),
+            client_env: self.client_env.clone(),
+            signalled: AtomicBool::new(false),
+            exited: false,
+        }))
+    }
+
+    fn paths(&self, ws: &WorkspaceHandle) -> WorkspacePaths {
+        WorkspacePaths {
+            inside: PathBuf::from(WORKSPACE_PATH),
+            outside: self.dir(&ws.key),
+        }
+    }
+
+    async fn suspend(&self, ws: &WorkspaceHandle) -> Result<()> {
+        let running = self.running(&ws.key).await;
+        if running.is_empty() {
+            return Ok(());
+        }
+        let mut args = vec!["kill".to_owned()];
+        args.extend(running);
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        output(&self.config, &self.client_env, &args)
+            .await
+            .map(drop)
+            .map_err(|error| Error::Invalid(error.to_string()))
+    }
+
+    async fn destroy(&self, ws: &WorkspaceHandle) -> Result<()> {
+        self.suspend(ws).await?;
+        for dir in [self.dir(&ws.key), self.meta(&ws.key).join("home")] {
+            match tokio::fs::remove_dir_all(&dir).await {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                other => other.map_err(|source| Error::Io {
+                    context: format!("remove {}", dir.display()),
+                    source,
+                })?,
+            }
+        }
+        Ok(())
+    }
+
+    fn isolation(&self) -> IsolationLevel {
+        IsolationLevel::Container
+    }
+}
+
+/// A process in a container: the `docker run` client's standard streams are the process's.
+struct ContainerChild {
+    child: tokio::process::Child,
+    name: String,
+    docker: PathBuf,
+    client_env: BTreeMap<String, String>,
+    signalled: AtomicBool,
+    exited: bool,
+}
+
+impl ContainerChild {
+    /// Run a `docker` command about this container without waiting for it.
+    fn detached(&self, args: &[&str]) -> Result<()> {
+        let mut child = std::process::Command::new(&self.docker)
+            .env_clear()
+            .envs(&self.client_env)
+            .args(args)
+            .arg(&self.name)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|source| Error::Io {
+                context: format!("start {}", self.docker.display()),
+                source,
+            })?;
+        std::thread::spawn(move || child.wait());
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl ChildProcess for ContainerChild {
+    fn take_stdin(&mut self) -> Option<Box<dyn AsyncWrite + Send + Unpin>> {
+        self.child
+            .stdin
+            .take()
+            .map(|s| Box::new(s) as Box<dyn AsyncWrite + Send + Unpin>)
+    }
+
+    fn take_stdout(&mut self) -> Option<Box<dyn AsyncRead + Send + Unpin>> {
+        self.child
+            .stdout
+            .take()
+            .map(|s| Box::new(s) as Box<dyn AsyncRead + Send + Unpin>)
+    }
+
+    fn take_stderr(&mut self) -> Option<Box<dyn AsyncRead + Send + Unpin>> {
+        self.child
+            .stderr
+            .take()
+            .map(|s| Box::new(s) as Box<dyn AsyncRead + Send + Unpin>)
+    }
+
+    /// The container's init passes the signal to the process's whole group.
+    fn signal(&self, signal: Signal) -> Result<()> {
+        self.signalled.store(true, Ordering::SeqCst);
+        let name = match signal {
+            Signal::Terminate => "TERM",
+            Signal::Kill => "KILL",
+        };
+        self.detached(&["kill", "--signal", name])
+    }
+
+    async fn wait(&mut self) -> Result<ExitStatus> {
+        let status = self.child.wait().await.map_err(|source| Error::Io {
+            context: format!("wait for container {}", self.name),
+            source,
+        })?;
+        self.exited = true;
+        let code = status.code();
+        let signalled = self.signalled.load(Ordering::SeqCst);
+        Ok(ExitStatus {
+            code: code.filter(|code| !(signalled && *code > 128)),
+        })
+    }
+}
+
+impl Drop for ContainerChild {
+    fn drop(&mut self) {
+        if !self.exited {
+            let _ = self.detached(&["rm", "--force"]);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    #[test]
+    fn mounts_are_quoted_and_marked_read_only() {
+        let mut mounts = Mounts::default();
+        mounts.bind(Path::new("/w/a,b"), Path::new("/workspace"), false);
+        mounts.bind(Path::new("/bin/tool"), Path::new("/bin/tool"), true);
+        assert_eq!(
+            mounts.args().unwrap(),
+            [
+                "--mount",
+                "type=bind,\"source=/bin/tool\",\"target=/bin/tool\",readonly",
+                "--mount",
+                "type=bind,\"source=/w/a,b\",\"target=/workspace\"",
+            ]
+        );
+        mounts.bind(Path::new("/x\"y"), Path::new("/x"), true);
+        assert!(mounts.args().is_err());
+    }
+
+    #[test]
+    fn the_codex_sandbox_setting_parses() {
+        assert_eq!("namespaces".parse(), Ok(CodexSandbox::Namespaces));
+        assert_eq!("container".parse(), Ok(CodexSandbox::Container));
+        assert!("off".parse::<CodexSandbox>().is_err());
+    }
+}

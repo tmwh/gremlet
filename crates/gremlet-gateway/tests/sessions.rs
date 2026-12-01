@@ -389,6 +389,7 @@ impl World {
             organization_id: org.id,
             public_key: key.verifying_key().to_bytes(),
             revoked_at: None,
+            shared: false,
         };
         self.platform
             .worker_store()

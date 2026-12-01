@@ -73,6 +73,8 @@ const blockingLabels = {
   checkout_dirty: msg`Checkout has uncommitted changes`,
   checkout_unfinished: msg`Checkout has an unfinished git operation`,
   harness_missing: msg`No worker offers the team's harness`,
+  host_runtime_shared: msg`Shared worker cannot run on the host`,
+  container_runtime_missing: msg`No shared worker runs containers`,
 };
 
 export function IssueRunControls({ issue }: { issue: Issue }) {
