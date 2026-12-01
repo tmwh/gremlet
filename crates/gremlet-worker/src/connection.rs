@@ -41,6 +41,7 @@ const FEATURES: &[&str] = &[
     features::AVAILABILITY,
     features::WORKSPACE_SHARED,
     features::WORKSPACE_EXISTING,
+    features::WORKSPACE_PREFETCH,
 ];
 
 /// Used until Welcome says otherwise.

@@ -190,6 +190,33 @@ impl Tenant {
         .await
     }
 
+    /// When the latest prefetch of a project's repositories was asked of a worker, and when the
+    /// worker acknowledged it: once they were fetched (section 7.7). `project_id` is the
+    /// project's id as the command names it.
+    pub async fn latest_prefetch(
+        &mut self,
+        worker_id: Uuid,
+        project_id: &str,
+    ) -> Result<Option<(OffsetDateTime, Option<OffsetDateTime>)>, Error> {
+        let row = sqlx::query!(
+            r#"
+            SELECT created_at, acked_at
+            FROM worker_command
+            WHERE worker_id = $1
+              AND kind = 'workspace_command'
+              AND payload->>'kind' = 'prefetch'
+              AND payload->>'project_id' = $2
+            ORDER BY created_at DESC, id DESC
+            LIMIT 1
+            "#,
+            worker_id,
+            project_id,
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        Ok(row.map(|row| (row.created_at, row.acked_at)))
+    }
+
     /// The workers that hold a project's repositories, optionally one worker only: what
     /// placement reads to prefer a worker that already has them.
     pub async fn list_worker_repositories(

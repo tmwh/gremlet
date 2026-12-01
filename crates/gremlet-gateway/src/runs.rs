@@ -14,8 +14,8 @@ use uuid::Uuid;
 use gremlet_core::worker::WorkerCredential;
 use gremlet_ops::runs::{
     BatchOutcome, CancelReason, Command, DeliverMode, EndReport, HeldAttempt, IncomingDelta,
-    IncomingEvent, PermissionReport, ReconcileAction, Reconciliation, ReportedPhase, RunService,
-    SignalReport, StatusReport, TOOLSET_VERSION, ToolCallReport,
+    IncomingEvent, PermissionReport, ReconcileAction, Reconciliation, ReportedPhase,
+    RepositorySpec, RunService, SignalReport, StatusReport, TOOLSET_VERSION, ToolCallReport,
 };
 use gremlet_ops::{AfterIssue, FetchShape, IgnoredFiles, Platform, WorkspaceMode};
 use gremlet_proto::v1::{
@@ -375,16 +375,7 @@ fn encode(
                     repositories: workspace
                         .repositories
                         .into_iter()
-                        .map(|repository| v1::RepositorySpec {
-                            url: repository.url,
-                            base_ref: repository.base_ref,
-                            branch: String::new(),
-                            path: repository.path,
-                            repository_id: repository.repository_id,
-                            fetch: fetch_shape(repository.fetch).into(),
-                            depth: repository.depth.unwrap_or_default(),
-                            sparse_paths: repository.sparse_paths,
-                        })
+                        .map(repository_spec)
                         .collect(),
                     checkpoint_id: workspace.checkpoint_id,
                     project_id: workspace.project_id,
@@ -513,6 +504,22 @@ fn encode(
                 checkpoint_id: String::new(),
             })
         }
+        Command::Prefetch(prefetch) => {
+            platform_frame::Frame::WorkspaceCommand(v1::WorkspaceCommand {
+                workspace_id: String::new(),
+                action: v1::WorkspaceAction::Prefetch.into(),
+                spec: Some(v1::WorkspaceSpec {
+                    project_id: prefetch.project_id,
+                    repositories: prefetch
+                        .repositories
+                        .into_iter()
+                        .map(repository_spec)
+                        .collect(),
+                    ..v1::WorkspaceSpec::default()
+                }),
+                checkpoint_id: String::new(),
+            })
+        }
         Command::ToolResult(result) => platform_frame::Frame::ToolResult(v1::ToolResult {
             run_id: result.run_id,
             attempt: result.attempt,
@@ -521,6 +528,19 @@ fn encode(
             content_json: serde_json::to_vec(&result.content).unwrap_or_default(),
             retryable: result.retryable,
         }),
+    }
+}
+
+fn repository_spec(repository: RepositorySpec) -> v1::RepositorySpec {
+    v1::RepositorySpec {
+        url: repository.url,
+        base_ref: repository.base_ref,
+        branch: String::new(),
+        path: repository.path,
+        repository_id: repository.repository_id,
+        fetch: fetch_shape(repository.fetch).into(),
+        depth: repository.depth.unwrap_or_default(),
+        sparse_paths: repository.sparse_paths,
     }
 }
 

@@ -227,6 +227,8 @@ struct State {
     /// The OS sandbox of each workspace whose runs share a reader copy: background commands
     /// started in it run under it too.
     confined: HashMap<String, Arc<dyn Confinement>>,
+    /// The prefetch commands being fetched now, by command id.
+    prefetching: HashSet<String>,
 }
 
 /// Where an attempt is, persisted next to its spool.
@@ -552,6 +554,7 @@ impl Supervisor {
                 accepting: true,
                 shared: root.join(SHARED_FILE).exists(),
                 confined: HashMap::new(),
+                prefetching: HashSet::new(),
             }),
             link: watch::Sender::new(None),
             commands,
@@ -765,6 +768,12 @@ impl Supervisor {
             platform_frame::Frame::ToolResult(result) => {
                 self.inner.tool_result(result);
                 true
+            }
+            platform_frame::Frame::WorkspaceCommand(command)
+                if command.action() == v1::WorkspaceAction::Prefetch =>
+            {
+                self.inner.clone().prefetch(command_id, command);
+                false
             }
             platform_frame::Frame::WorkspaceCommand(command) => {
                 self.inner.workspace_command(command).await
@@ -1258,6 +1267,37 @@ impl Inner {
                 false
             }
         }
+    }
+
+    /// `WorkspaceCommand` prefetch: fetch a project's repositories ahead of a move (section 7.7),
+    /// in the background so that runs and other commands go on meanwhile. The command is
+    /// acknowledged once they are fetched; one that fails is not, so the platform sends it again.
+    /// A command already being fetched is not started twice.
+    fn prefetch(self: Arc<Self>, command_id: &str, command: v1::WorkspaceCommand) {
+        let Some(spec) = command.spec else {
+            tracing::warn!("a prefetch without repositories");
+            return;
+        };
+        let command_id = command_id.to_owned();
+        if !lock(&self.state).prefetching.insert(command_id.clone()) {
+            return;
+        }
+        tokio::spawn(async move {
+            let fetched = self.config.preparer.prefetch(&spec).await;
+            lock(&self.state).prefetching.remove(&command_id);
+            match fetched {
+                Ok(()) => {
+                    tracing::info!(project_id = %spec.project_id, "fetched the project's repositories ahead of a move");
+                    if !command_id.is_empty() {
+                        lock(&self.state).applied.insert(&command_id);
+                        self.ack_command(&command_id).await;
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(%error, project_id = %spec.project_id, "could not fetch the project's repositories ahead of a move");
+                }
+            }
+        });
     }
 
     /// `WorkspaceCommand` checkpoint: store the workspace's uncommitted work now (section 6.5).

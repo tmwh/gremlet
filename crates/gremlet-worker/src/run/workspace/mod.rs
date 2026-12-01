@@ -202,6 +202,16 @@ pub trait WorkspacePreparer: Send + Sync {
         ))
     }
 
+    /// Fetch the spec's repositories into this worker's mirrors without making a workspace, so
+    /// that an issue moved here later finds them (section 7.7). A repository this worker lacks
+    /// is cloned without holding up the workspaces of other repositories.
+    async fn prefetch(&self, spec: &v1::WorkspaceSpec) -> Result<(), PrepareError> {
+        let _ = spec;
+        Err(PrepareError::Invalid(
+            "this worker cannot fetch repositories ahead of a move".to_owned(),
+        ))
+    }
+
     /// The issue closed: delete the workspace, or keep it warm when its policy says so.
     async fn release(
         &self,
@@ -469,33 +479,7 @@ impl PlainWorktrees {
         let dir = self.mirror_dir(url);
         let started = Instant::now();
         if !dir.join("HEAD").exists() {
-            tokio::fs::create_dir_all(self.repos())
-                .await
-                .map_err(|e| PrepareError::Invalid(format!("create {}: {e}", dir.display())))?;
-            let target = dir.display().to_string();
-            git(&self.repos(), &["init", "--quiet", "--bare", &target]).await?;
-            git(&dir, &["remote", "add", "origin", url]).await?;
-            if shape == Shape::Blobless {
-                git(&dir, &["config", "remote.origin.promisor", "true"]).await?;
-                git(
-                    &dir,
-                    &["config", "remote.origin.partialclonefilter", "blob:none"],
-                )
-                .await?;
-            }
-            let depth_arg = format!("--depth={}", depth.max(1));
-            let mut args = vec!["fetch", "--quiet", "--prune"];
-            match shape {
-                Shape::Blobless => args.push("--filter=blob:none"),
-                Shape::Shallow => args.push(&depth_arg),
-                Shape::Full => {}
-            }
-            args.push("origin");
-            if let Err(error) = git(&dir, &args).await {
-                let _ = tokio::fs::remove_dir_all(&dir).await;
-                return Err(error);
-            }
-            let _ = git(&dir, &["remote", "set-head", "origin", "--auto"]).await;
+            clone_mirror(&dir, url, shape, depth).await?;
             state.mirrors.insert(
                 url.to_owned(),
                 Mirror {
@@ -1349,6 +1333,65 @@ impl WorkspacePreparer for PlainWorktrees {
         Ok(())
     }
 
+    async fn prefetch(&self, spec: &v1::WorkspaceSpec) -> Result<(), PrepareError> {
+        for repository in &spec.repositories {
+            let url = repository.url.as_str();
+            if url.is_empty() {
+                return Err(PrepareError::Invalid(
+                    "a repository to fetch has no URL".to_owned(),
+                ));
+            }
+            let shape = Shape::of(repository);
+            let dir = self.mirror_dir(url);
+            if !dir.join("HEAD").exists() {
+                let name = dir.file_name().map(PathBuf::from).unwrap_or_default();
+                let staging =
+                    self.root
+                        .join("prefetch")
+                        .join(format!("{}.{}", name.display(), now_ms()));
+                let started = Instant::now();
+                let cloned = clone_mirror(&staging, url, shape, repository.depth).await;
+                let mut state = self.state().await;
+                if cloned.is_ok() && !dir.join("HEAD").exists() {
+                    let moved = tokio::fs::create_dir_all(self.repos()).await;
+                    let moved = match moved {
+                        Ok(()) => tokio::fs::rename(&staging, &dir).await,
+                        Err(error) => Err(error),
+                    };
+                    if let Err(error) = moved {
+                        let _ = tokio::fs::remove_dir_all(&staging).await;
+                        return Err(PrepareError::Invalid(format!(
+                            "move the mirror of {url} into place: {error}"
+                        )));
+                    }
+                    state.mirrors.insert(
+                        url.to_owned(),
+                        Mirror {
+                            shape,
+                            depth: repository.depth,
+                            bytes: dir_size(dir).await,
+                            fetched_ms: now_ms(),
+                            clone_millis: u64::try_from(started.elapsed().as_millis()).unwrap_or(0),
+                        },
+                    );
+                    self.save(&state).await;
+                    continue;
+                }
+                let _ = tokio::fs::remove_dir_all(&staging).await;
+                cloned?;
+            }
+            let mut state = self.state().await;
+            self.sync_mirror(&mut state, url, shape, repository.depth)
+                .await?;
+            let size = dir_size(dir).await;
+            if let Some(mirror) = state.mirrors.get_mut(url) {
+                mirror.bytes = size;
+            }
+            self.save(&state).await;
+        }
+        Ok(())
+    }
+
     async fn report(&self, in_use: &BTreeSet<String>) -> WorkspaceReport {
         let state = self.state().await;
         let mut repositories: Vec<v1::RepositoryHolding> = state
@@ -1498,6 +1541,46 @@ async fn restore(dir: &Path, commit: &str, index: &Path) -> Result<(), PrepareEr
     .await;
     let _ = tokio::fs::remove_file(index).await;
     result
+}
+
+/// Make a bare mirror of `url` at `dir` in `shape` and fetch it, with the remote's branches as
+/// remote-tracking refs. Nothing is left at `dir` when the fetch fails.
+async fn clone_mirror(dir: &Path, url: &str, shape: Shape, depth: u32) -> Result<(), PrepareError> {
+    let parent = dir
+        .parent()
+        .ok_or_else(|| PrepareError::Invalid(format!("no parent for {}", dir.display())))?;
+    tokio::fs::create_dir_all(parent)
+        .await
+        .map_err(|e| PrepareError::Invalid(format!("create {}: {e}", parent.display())))?;
+    let target = dir.display().to_string();
+    git(parent, &["init", "--quiet", "--bare", &target]).await?;
+    let fetched = async {
+        git(dir, &["remote", "add", "origin", url]).await?;
+        if shape == Shape::Blobless {
+            git(dir, &["config", "remote.origin.promisor", "true"]).await?;
+            git(
+                dir,
+                &["config", "remote.origin.partialclonefilter", "blob:none"],
+            )
+            .await?;
+        }
+        let depth_arg = format!("--depth={}", depth.max(1));
+        let mut args = vec!["fetch", "--quiet", "--prune"];
+        match shape {
+            Shape::Blobless => args.push("--filter=blob:none"),
+            Shape::Shallow => args.push(&depth_arg),
+            Shape::Full => {}
+        }
+        args.push("origin");
+        git(dir, &args).await
+    }
+    .await;
+    if let Err(error) = fetched {
+        let _ = tokio::fs::remove_dir_all(dir).await;
+        return Err(error);
+    }
+    let _ = git(dir, &["remote", "set-head", "origin", "--auto"]).await;
+    Ok(())
 }
 
 async fn ref_exists(mirror: &Path, name: &str) -> bool {

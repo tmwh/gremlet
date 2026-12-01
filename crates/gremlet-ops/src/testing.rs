@@ -814,7 +814,8 @@ impl TestPlatform {
     }
 
     /// The workspace terminal the workspace terminal operations' examples name: the login
-    /// fixtures' shared worker wkr_..6d30, connected and opening terminals, holds the workspace of
+    /// fixtures' shared worker wkr_..6d30, connected, opening terminals and fetching repositories
+    /// ahead of a move (the example of `worker_repository.prefetch`), holds the workspace of
     /// the structure fixtures' issue iss_..6d30, and term_..6d30 is a terminal of the
     /// organization's member in it.
     pub async fn terminal_fixtures(&self, org: &TestOrganization) {
@@ -835,7 +836,10 @@ impl TestPlatform {
                 at: std::time::SystemTime::now(),
                 worker_version: "0.0.0".to_owned(),
                 availability: WorkerAvailability::Accepting,
-                features: vec![crate::ops::TERMINAL_FEATURE.to_owned()],
+                features: vec![
+                    crate::ops::TERMINAL_FEATURE.to_owned(),
+                    crate::ops::PREFETCH_FEATURE.to_owned(),
+                ],
             },
         )
         .await

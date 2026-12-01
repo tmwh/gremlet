@@ -1088,6 +1088,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects/{project_id}/worker-repositories/prefetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fetch a project's repositories onto a worker ahead of a move
+         * @description Asks a worker to fetch the project's repositories into its copies, without making a workspace, so that an issue moved there does not wait for a clone. Issues keep running where they are meanwhile. Answers what the worker holds: a repository is current once the worker holds it in the shape the team's workspaces need and has acknowledged the prefetch, and the move cuts over when every repository is current. Calling it again while the worker fetches asks nothing new; once a prefetch is more than 15 minutes old, the next call asks for a fresh one. The worker must announce the feature workspace.prefetch.v1. Owners and admins only.
+         */
+        post: operations["worker_repository_prefetch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/projects/{project_id}/workspace-policy": {
         parameters: {
             query?: never;
@@ -3635,6 +3655,49 @@ export interface components {
         PolicyScope: "project" | "worker" | "team";
         /** @description Where a resolved value comes from. */
         PolicySource: "default" | "project" | "worker" | "team";
+        /** @description What the target worker holds of a project's repositories, measured against a prefetch. */
+        Prefetch: {
+            /** @description Every repository is current: a move can cut over to the worker now. */
+            current: boolean;
+            /**
+             * Format: date-time
+             * @description When the worker acknowledged it, once every repository was fetched; null while it
+             *     fetches, or while it is offline.
+             */
+            fetched_at?: string | null;
+            /** @description The project. */
+            project_id: components["schemas"]["ProjectId"];
+            /** @description Each of the project's repositories, in the order they were attached. */
+            repositories: components["schemas"]["PrefetchedRepository"][];
+            /**
+             * Format: date-time
+             * @description When the prefetch was asked of the worker: by this call, or by one shortly before.
+             */
+            requested_at: string;
+            /** @description The worker. */
+            worker_id: components["schemas"]["WorkerId"];
+        };
+        /** @description One repository of the project on the target worker. */
+        PrefetchedRepository: {
+            /** @description The worker holds it in that shape or a more complete one, and acknowledged the prefetch. */
+            current: boolean;
+            /** @description How much of it the team's workspaces need. */
+            fetch: components["schemas"]["FetchShape"];
+            /**
+             * Format: date-time
+             * @description When the worker last fetched it, by the worker's clock; null when it does not hold it.
+             */
+            last_fetch_at?: string | null;
+            /** @description Its remote's URL. */
+            remote_url: string;
+            /** @description The repository. */
+            repository_id: components["schemas"]["ProjectRepositoryId"];
+            /**
+             * Format: uint64
+             * @description The size of the worker's copy in bytes; 0 when it does not hold it.
+             */
+            size_bytes: number;
+        };
         /** @description What a worker last reported about an account home (WRK-5, section 10.4). */
         PresenceState: "signed_in" | "signed_out" | "expired" | "unknown";
         /** @description An RFC 9457 problem document with a stable error code. */
@@ -5598,6 +5661,18 @@ export interface components {
         WorkerRepositoryPage: {
             /** @description One row per worker and repository, in the order the repositories were attached. */
             items: components["schemas"]["WorkerRepository"][];
+        };
+        /** @description The project, the worker that is the target of a move, and the team that moves. */
+        WorkerRepositoryPrefetchInput: {
+            /** @description The project whose repositories are fetched. */
+            project_id: components["schemas"]["ProjectId"];
+            /**
+             * @description The team that moves: its workspace policy on the worker says how much of each repository
+             *     is fetched. Without it, the project's policy on the worker.
+             */
+            team_id?: components["schemas"]["TeamId"] | null;
+            /** @description The worker that fetches them. */
+            worker_id: components["schemas"]["WorkerId"];
         };
         /** @description Whether a worker can take work (architecture section 4.6). */
         WorkerStatus: "online" | "offline" | "revoked";
@@ -8108,6 +8183,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkerRepositoryPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    worker_repository_prefetch: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The project whose repositories are fetched. */
+                project_id: components["schemas"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "worker_id": "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": {
+                    /**
+                     * @description The team that moves: its workspace policy on the worker says how much of each repository
+                     *     is fetched. Without it, the project's policy on the worker.
+                     */
+                    team_id?: components["schemas"]["TeamId"] | null;
+                    /** @description The worker that fetches them. */
+                    worker_id: components["schemas"]["WorkerId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Fetch a project's repositories onto a worker ahead of a move */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Prefetch"];
                 };
             };
             default: components["responses"]["Problem"];

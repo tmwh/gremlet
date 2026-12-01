@@ -193,6 +193,7 @@ impl Registry {
             .with::<crate::ops::WorkspacePolicyClear>()
             .with::<crate::ops::WorkspacePolicyResolve>()
             .with::<crate::ops::WorkerRepositoryList>()
+            .with::<crate::ops::WorkerRepositoryPrefetch>()
             .with::<crate::ops::AgentAdd>()
             .with::<crate::ops::AgentGet>()
             .with::<crate::ops::AgentList>()

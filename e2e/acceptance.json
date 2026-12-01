@@ -300,7 +300,7 @@
     "waitsFor": ["WP-35", "WP-37", "WP-38", "WP-39", "WP-41"]
   },
   { "id": "US-22.1", "tag": "stub", "waitsFor": ["WP-14", "WP-37"] },
-  { "id": "US-22.2", "tag": "stub", "waitsFor": ["WP-14", "W6"] },
+  { "id": "US-22.2", "tag": "stub", "waitsFor": ["WP-14"] },
   { "id": "US-22.3", "tag": "real", "waitsFor": ["WP-14", "WP-37"] },
   {
     "id": "US-22.4",

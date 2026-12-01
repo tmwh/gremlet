@@ -142,6 +142,8 @@ enum DiskPartKind {
 message WorkspaceCommand {
   string workspace_id = 1;
   WorkspaceAction action = 2;
+  // With WORKSPACE_ACTION_PREFETCH: the project and its repositories only, and
+  // workspace_id is empty.
   WorkspaceSpec spec = 3;
   // With WORKSPACE_ACTION_RESTORE.
   string checkpoint_id = 4;
@@ -154,6 +156,11 @@ enum WorkspaceAction {
   WORKSPACE_ACTION_RESTORE = 3;
   WORKSPACE_ACTION_MIGRATE_OUT = 4;
   WORKSPACE_ACTION_DESTROY = 5;
+  // Fetch the spec's repositories into the worker's mirrors without making a
+  // workspace, ahead of a move (section 7.7), with the feature
+  // "workspace.prefetch.v1". The worker acknowledges the command once they are
+  // fetched, and the next heartbeat reports them.
+  WORKSPACE_ACTION_PREFETCH = 6;
 }
 
 // Worker to platform: the session's files after their chunks were uploaded

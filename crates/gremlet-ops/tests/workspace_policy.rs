@@ -450,3 +450,147 @@ async fn worker_repositories_list_what_workers_hold_of_a_project() {
     assert_eq!(none["items"], json!([]));
     test.drop().await;
 }
+
+/// Architecture section 7.7 (W6): before a move, the target worker is asked to fetch the
+/// project's repositories in the shape the moving team needs. Asking again while it fetches asks
+/// nothing new; the repositories are current once the worker acknowledged the prefetch and holds
+/// each in that shape; an old prefetch is asked again. Workers that cannot prefetch, and members,
+/// are refused.
+#[tokio::test]
+async fn a_prefetch_is_asked_once_and_the_target_is_current_once_the_worker_fetched() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let c = company(&test, &org).await;
+    let worker_id: gremlet_core::id::WorkerId = c.worker["id"].as_str().unwrap().parse().unwrap();
+    let input = json!({ "project_id": c.project["id"], "worker_id": c.worker["id"],
+        "team_id": c.team["id"] });
+    let sql = |statement: &'static str| {
+        let test = &test;
+        let org_id = org.id.uuid();
+        async move {
+            let mut tenant = test.database().begin_tenant(org_id).await.unwrap();
+            sqlx::query(statement)
+                .bind(worker_id.uuid())
+                .execute(tenant.connection())
+                .await
+                .unwrap();
+            tenant.commit().await.unwrap();
+        }
+    };
+    let commands = || async {
+        let mut tenant = test.database().begin_tenant(org.id.uuid()).await.unwrap();
+        let rows: Vec<Value> = sqlx::query_scalar(
+            "SELECT payload FROM worker_command WHERE worker_id = $1 AND kind = 'workspace_command' ORDER BY created_at",
+        )
+        .bind(worker_id.uuid())
+        .fetch_all(tenant.connection())
+        .await
+        .unwrap();
+        tenant.commit().await.unwrap();
+        rows
+    };
+
+    let message = refused(
+        &test,
+        &org,
+        "worker_repository.prefetch",
+        input.clone(),
+        ErrorCode::Conflict,
+    )
+    .await;
+    assert!(message.contains("workspace.prefetch.v1"), "{message}");
+    assert!(commands().await.is_empty());
+
+    sql("UPDATE worker SET features = '{workspace.prefetch.v1}' WHERE id = $1").await;
+    ok(
+        &test,
+        &org,
+        "workspace_policy.set",
+        json!({ "project_id": c.project["id"], "team_id": c.team["id"], "fetch": "full" }),
+    )
+    .await;
+    let first = ok(&test, &org, "worker_repository.prefetch", input.clone()).await;
+    assert_eq!(first["current"], false, "{first}");
+    assert!(first["fetched_at"].is_null());
+    assert_eq!(
+        first["repositories"][0]["repository_id"],
+        c.repository["id"]
+    );
+    assert_eq!(first["repositories"][0]["fetch"], "full");
+    assert_eq!(first["repositories"][0]["current"], false);
+    let queued = commands().await;
+    assert_eq!(queued.len(), 1);
+    assert_eq!(queued[0]["kind"], "prefetch");
+    assert_eq!(queued[0]["project_id"], c.project["id"]);
+    assert_eq!(
+        queued[0]["repositories"][0]["url"],
+        "https://git.example.com/acme/gremlet.git"
+    );
+    assert_eq!(queued[0]["repositories"][0]["fetch"], "full");
+
+    let again = ok(&test, &org, "worker_repository.prefetch", input.clone()).await;
+    assert_eq!(again["requested_at"], first["requested_at"]);
+    assert_eq!(
+        commands().await.len(),
+        1,
+        "a prefetch in flight is not asked again"
+    );
+
+    sql("UPDATE worker_command SET delivered_at = now(), acked_at = now() WHERE worker_id = $1")
+        .await;
+    sql("INSERT INTO worker_repository (org_id, worker_id, remote_url, fetch_shape, size_bytes, last_fetch_at) SELECT org_id, id, 'https://git.example.com/acme/gremlet.git', 'blobless', 1000, now() FROM worker WHERE id = $1").await;
+    let blobless = ok(&test, &org, "worker_repository.prefetch", input.clone()).await;
+    assert_eq!(
+        blobless["current"], false,
+        "a blobless copy does not serve a team that needs the full history: {blobless}"
+    );
+    assert!(blobless["fetched_at"].is_string());
+    assert_eq!(blobless["repositories"][0]["size_bytes"], 1000);
+    sql("UPDATE worker_repository SET fetch_shape = 'full' WHERE worker_id = $1").await;
+    let current = ok(&test, &org, "worker_repository.prefetch", input.clone()).await;
+    assert_eq!(current["current"], true, "{current}");
+    assert_eq!(current["repositories"][0]["current"], true);
+    assert!(current["repositories"][0]["last_fetch_at"].is_string());
+    assert_eq!(commands().await.len(), 1);
+
+    sql(
+        "UPDATE worker_command SET created_at = now() - interval '20 minutes' WHERE worker_id = $1",
+    )
+    .await;
+    let stale = ok(&test, &org, "worker_repository.prefetch", input.clone()).await;
+    assert_eq!(stale["current"], false, "{stale}");
+    assert_ne!(stale["requested_at"], first["requested_at"]);
+    assert_eq!(commands().await.len(), 2, "an old prefetch is asked again");
+
+    let Principal::Member {
+        org_id,
+        member_id,
+        user_id,
+        ..
+    } = org.principal
+    else {
+        panic!("a test organization's principal is its owner");
+    };
+    let member = Principal::Member {
+        org_id,
+        member_id,
+        user_id,
+        role: Role::Member,
+    };
+    let denied = call(&test, &member, "worker_repository.prefetch", input)
+        .await
+        .expect_err("a member cannot prefetch");
+    assert_eq!(denied.code, ErrorCode::Forbidden);
+    let message = refused(
+        &test,
+        &org,
+        "worker_repository.prefetch",
+        json!({ "project_id": c.project["id"], "worker_id": "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d99" }),
+        ErrorCode::NotFound,
+    )
+    .await;
+    assert!(message.contains("worker"), "{message}");
+    test.drop().await;
+}

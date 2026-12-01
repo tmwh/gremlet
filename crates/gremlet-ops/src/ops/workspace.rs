@@ -1060,3 +1060,202 @@ impl Operation for WorkerRepositoryList {
         Ok(WorkerRepositoryPage { items })
     }
 }
+
+/// The feature a worker announces when it fetches repositories ahead of a move.
+pub const PREFETCH_FEATURE: &str = "workspace.prefetch.v1";
+
+/// How long an acknowledged prefetch counts. One older than this is asked again, so that a move
+/// cuts over onto mirrors fetched minutes before rather than days.
+const PREFETCH_FRESH: time::Duration = time::Duration::minutes(15);
+
+impl FetchShape {
+    /// A mirror fetched in this shape serves a workspace that needs `needed`.
+    fn covers(self, needed: Self) -> bool {
+        let rank = |shape: Self| match shape {
+            Self::Shallow => 0,
+            Self::Blobless => 1,
+            Self::Full => 2,
+        };
+        rank(self) >= rank(needed)
+    }
+}
+
+/// The project, the worker that is the target of a move, and the team that moves.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerRepositoryPrefetchInput {
+    /// The project whose repositories are fetched.
+    pub project_id: ProjectId,
+    /// The worker that fetches them.
+    pub worker_id: WorkerId,
+    /// The team that moves: its workspace policy on the worker says how much of each repository
+    /// is fetched. Without it, the project's policy on the worker.
+    pub team_id: Option<TeamId>,
+}
+
+/// One repository of the project on the target worker.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct PrefetchedRepository {
+    /// The repository.
+    pub repository_id: ProjectRepositoryId,
+    /// Its remote's URL.
+    pub remote_url: String,
+    /// How much of it the team's workspaces need.
+    pub fetch: FetchShape,
+    /// The worker holds it in that shape or a more complete one, and acknowledged the prefetch.
+    pub current: bool,
+    /// When the worker last fetched it, by the worker's clock; null when it does not hold it.
+    pub last_fetch_at: Option<Timestamp>,
+    /// The size of the worker's copy in bytes; 0 when it does not hold it.
+    pub size_bytes: u64,
+}
+
+/// What the target worker holds of a project's repositories, measured against a prefetch.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct Prefetch {
+    /// The project.
+    pub project_id: ProjectId,
+    /// The worker.
+    pub worker_id: WorkerId,
+    /// When the prefetch was asked of the worker: by this call, or by one shortly before.
+    pub requested_at: Timestamp,
+    /// When the worker acknowledged it, once every repository was fetched; null while it
+    /// fetches, or while it is offline.
+    pub fetched_at: Option<Timestamp>,
+    /// Every repository is current: a move can cut over to the worker now.
+    pub current: bool,
+    /// Each of the project's repositories, in the order they were attached.
+    pub repositories: Vec<PrefetchedRepository>,
+}
+
+pub struct WorkerRepositoryPrefetch;
+
+impl Operation for WorkerRepositoryPrefetch {
+    type Input = WorkerRepositoryPrefetchInput;
+    type Output = Prefetch;
+
+    const DEF: OperationDef = OperationDef {
+        name: "worker_repository.prefetch",
+        summary: "Fetch a project's repositories onto a worker ahead of a move",
+        description: "Asks a worker to fetch the project's repositories into its copies, without \
+            making a workspace, so that an issue moved there does not wait for a clone. Issues \
+            keep running where they are meanwhile. Answers what the worker holds: a repository \
+            is current once the worker holds it in the shape the team's workspaces need and has \
+            acknowledged the prefetch, and the move cuts over when every repository is current. \
+            Calling it again while the worker fetches asks nothing new; once a prefetch is more \
+            than 15 minutes old, the next call asks for a fresh one. The worker must announce \
+            the feature workspace.prefetch.v1. Owners and admins only.",
+        http: HttpBinding::post("/v1/projects/{project_id}/worker-repositories/prefetch"),
+        capability: Capability::Workers,
+        effect: Effect::Write,
+        exposure: Exposure::ALL,
+        example: r#"{"project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "worker_id": "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"}"#,
+    };
+
+    async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(managers_only(cx, "fetch repositories onto a worker"))
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let project = load_project(cx, input.project_id).await?;
+        if project.archived_at.is_some() {
+            return Err(Error::conflict("the project is archived"));
+        }
+        check_scope(cx, &project, input.team_id, Some(input.worker_id), false).await?;
+        let worker = cx
+            .tenant()
+            .worker(input.worker_id.uuid())
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| Error::not_found("no worker has this id"))?;
+        if worker.revoked_at.is_some() {
+            return Err(Error::conflict("the worker was removed"));
+        }
+        if !worker.features.iter().any(|f| f == PREFETCH_FEATURE) {
+            return Err(Error::conflict(
+                "the worker cannot fetch repositories ahead of a move: update it to a version \
+                 that announces workspace.prefetch.v1",
+            ));
+        }
+        if project.repositories.is_empty() {
+            return Err(Error::conflict("the project has no repositories"));
+        }
+        let rows = policies_of(cx, project.id).await?;
+        let policy = resolve(&project, &rows, input.team_id, Some(input.worker_id));
+        let wanted = crate::runs::repository_specs(&project, &policy);
+        let project_key = project.id.to_string();
+        let latest = cx
+            .tenant()
+            .latest_prefetch(worker.id, &project_key)
+            .await
+            .map_err(internal)?;
+        let now = time::OffsetDateTime::now_utc();
+        let (requested_at, fetched_at) = match latest {
+            Some((created, acked)) if acked.is_none_or(|_| now - created < PREFETCH_FRESH) => {
+                (created, acked)
+            }
+            _ => {
+                crate::runs::queue(
+                    cx.tenant(),
+                    worker.id,
+                    None,
+                    None,
+                    &crate::runs::Command::Prefetch(crate::runs::PrefetchCommand {
+                        project_id: project_key.clone(),
+                        repositories: wanted,
+                    }),
+                )
+                .await?;
+                let queued = cx
+                    .tenant()
+                    .latest_prefetch(worker.id, &project_key)
+                    .await
+                    .map_err(internal)?
+                    .ok_or_else(|| Error::internal("the prefetch just asked is not stored"))?;
+                (queued.0, None)
+            }
+        };
+        let held = cx
+            .tenant()
+            .list_worker_repositories(project.id.uuid(), Some(worker.id))
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .map(WorkerRepository::from_row)
+            .collect::<Result<Vec<_>>>()?;
+        let repositories: Vec<PrefetchedRepository> = policy
+            .repositories
+            .iter()
+            .map(|resolved| {
+                let holding = held
+                    .iter()
+                    .find(|h| h.repository_id == resolved.repository_id);
+                PrefetchedRepository {
+                    repository_id: resolved.repository_id,
+                    remote_url: resolved.remote_url.clone(),
+                    fetch: resolved.fetch.value,
+                    current: fetched_at.is_some()
+                        && holding.is_some_and(|h| h.fetch.covers(resolved.fetch.value)),
+                    last_fetch_at: holding.and_then(|h| h.last_fetch_at),
+                    size_bytes: holding.map_or(0, |h| h.size_bytes),
+                }
+            })
+            .collect();
+        let prefetch = Prefetch {
+            project_id: project.id,
+            worker_id: input.worker_id,
+            requested_at: requested_at.into(),
+            fetched_at: fetched_at.map(Into::into),
+            current: repositories.iter().all(|r| r.current),
+            repositories,
+        };
+        cx.changed(Change::new(
+            "worker",
+            worker.id,
+            ChangeKind::Updated,
+            format!("{} {} {}", input.worker_id, worker.hostname, project.key),
+            &prefetch,
+        )?);
+        Ok(prefetch)
+    }
+}

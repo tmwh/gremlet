@@ -22,7 +22,7 @@ use gremlet_harness::{
     WorkspaceRuntime, WorkspaceSpec,
 };
 use gremlet_proto::v1::{self, platform_frame, worker_frame};
-use gremlet_worker::{Supervisor, SupervisorConfig};
+use gremlet_worker::{PlainWorktrees, Supervisor, SupervisorConfig, WorkspacePreparer as _};
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt as _;
 use tokio::sync::mpsc;
@@ -977,6 +977,109 @@ fn git(dir: &Path, args: &[&str]) -> String {
         String::from_utf8_lossy(&output.stderr)
     );
     String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+/// Architecture section 7.7 (W6): a prefetch fetches a project's repositories into the worker's
+/// mirrors without making a workspace, and is acknowledged once they are fetched. One that fails
+/// is not acknowledged, so the platform sends it again. A later prefetch brings the mirror up to
+/// the remote's new commits, and the heartbeat reports when it was fetched.
+#[tokio::test]
+async fn a_prefetch_fills_the_mirror_and_is_acknowledged_once_fetched() {
+    let fixture = Fixture::new().await;
+    let parent = fixture.root.parent().unwrap().to_path_buf();
+    let seed = parent.join("seed");
+    std::fs::create_dir_all(&seed).unwrap();
+    git(&seed, &["init", "--quiet", "--initial-branch=main"]);
+    std::fs::write(seed.join("README.md"), "hello\n").unwrap();
+    git(&seed, &["add", "README.md"]);
+    git(&seed, &["commit", "--quiet", "-m", "Seed"]);
+    git(
+        &parent,
+        &["clone", "--quiet", "--bare", "seed", "origin.git"],
+    );
+    let origin = parent.join("origin.git").display().to_string();
+    let prefetch = |url: &str| {
+        platform_frame::Frame::WorkspaceCommand(v1::WorkspaceCommand {
+            workspace_id: String::new(),
+            action: v1::WorkspaceAction::Prefetch.into(),
+            spec: Some(v1::WorkspaceSpec {
+                project_id: "prj-1".into(),
+                repositories: vec![v1::RepositorySpec {
+                    url: url.into(),
+                    base_ref: "main".into(),
+                    fetch: v1::FetchShape::Blobless.into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            checkpoint_id: String::new(),
+        })
+    };
+    let mut platform = Platform::new(fixture.supervisor());
+    let missing = parent.join("missing.git").display().to_string();
+    platform.send("cmd-1", prefetch(&missing)).await;
+    platform.send("cmd-2", prefetch(&origin)).await;
+    platform.acked("cmd-2").await;
+
+    let mirrors: Vec<PathBuf> = std::fs::read_dir(fixture.root.join("repos"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(mirrors.len(), 1, "one mirror, none for the missing remote");
+    let mirror = &mirrors[0];
+    let seeded = git(&seed, &["rev-parse", "HEAD"]);
+    assert_eq!(
+        git(mirror, &["rev-parse", "refs/remotes/origin/main"]),
+        seeded
+    );
+    assert_eq!(
+        git(mirror, &["config", "remote.origin.partialclonefilter"]),
+        "blob:none"
+    );
+    assert!(
+        !fixture.root.join("ws").exists(),
+        "no workspace is made by a prefetch"
+    );
+    let report = PlainWorktrees::new(&fixture.root)
+        .report(&BTreeSet::new())
+        .await;
+    let holding = report
+        .repositories
+        .iter()
+        .find(|r| r.url == origin)
+        .expect("the heartbeat reports the mirror");
+    assert_eq!(holding.fetch(), v1::FetchShape::Blobless);
+    let first_fetch = holding.last_fetch_at.unwrap();
+    assert!(holding.size_bytes > 0);
+
+    std::fs::write(seed.join("README.md"), "hello again\n").unwrap();
+    git(&seed, &["commit", "--quiet", "-am", "Second"]);
+    git(&seed, &["push", "--quiet", "../origin.git", "main"]);
+    platform.send("cmd-3", prefetch(&origin)).await;
+    platform.acked("cmd-3").await;
+    assert_eq!(
+        git(mirror, &["rev-parse", "refs/remotes/origin/main"]),
+        git(&seed, &["rev-parse", "HEAD"])
+    );
+    let report = PlainWorktrees::new(&fixture.root)
+        .report(&BTreeSet::new())
+        .await;
+    let fetched = report.repositories[0].last_fetch_at.unwrap();
+    assert!(
+        (fetched.seconds, fetched.nanos) >= (first_fetch.seconds, first_fetch.nanos),
+        "the second fetch is reported"
+    );
+    assert!(
+        !platform.acked_commands().iter().any(|c| c == "cmd-1"),
+        "a prefetch that failed is not acknowledged"
+    );
+    assert_eq!(
+        std::fs::read_dir(fixture.root.join("prefetch"))
+            .unwrap()
+            .count(),
+        0,
+        "nothing is left where the clones were made"
+    );
 }
 
 /// US-15.4: every run of the team on the issue resumes the same session in the same workspace, a

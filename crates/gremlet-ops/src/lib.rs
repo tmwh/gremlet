@@ -45,9 +45,10 @@ pub use ops::{
     WorkerLogin,
 };
 pub use ops::{
-    AfterIssue, FetchShape, IgnoredFiles, PolicyFields, PolicyScope, PolicySource,
-    RepositoryPolicy, ResolvedRepository, ResolvedWorkspacePolicy, Sourced, SourcedPath,
-    WorkerRepository, WorkspaceMode, WorkspacePolicies, WorkspacePolicy, resolve,
+    AfterIssue, FetchShape, IgnoredFiles, PREFETCH_FEATURE, PolicyFields, PolicyScope,
+    PolicySource, Prefetch, PrefetchedRepository, RepositoryPolicy, ResolvedRepository,
+    ResolvedWorkspacePolicy, Sourced, SourcedPath, WorkerRepository, WorkspaceMode,
+    WorkspacePolicies, WorkspacePolicy, resolve,
 };
 pub use ops::{
     Agent, Comment, Issue, IssueCreate, IssueList, Organization, OrganizationGet, Project,

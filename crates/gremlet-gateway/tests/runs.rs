@@ -2334,3 +2334,86 @@ async fn us_11_3_a_team_outside_the_native_files_addressee_runs_without_a_checko
     served.stop().await;
     test.drop().await;
 }
+
+/// Architecture section 7.7 (W6) through the gateway: before a move, the target worker is asked
+/// to fetch the project's repository. The real worker fetches it into its mirror in the shape the
+/// policy names, without making a workspace, and acknowledges the command; its heartbeat reports
+/// the copy, and the prefetch reads as current, so a move can cut over to it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_target_worker_fetches_the_projects_repository_before_a_move() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let platform = test.platform.clone();
+    let org = test.organization("golf", "GLF").await;
+    let scratch = tempfile::tempdir().unwrap();
+    let source = scratch.path().join("app");
+    std::fs::create_dir_all(&source).unwrap();
+    git(&source, &["init", "--quiet", "-b", "main"]);
+    std::fs::write(source.join("README.md"), "readme\n").unwrap();
+    git(&source, &["add", "--all"]);
+    git(&source, &["commit", "--quiet", "-m", "first"]);
+    let url = format!("file://{}", source.display());
+    let project = call(
+        &platform,
+        &org,
+        "project.create",
+        json!({ "name": "Moves", "key": "MOV", "repository": {
+            "provider": "git", "remote_url": url, "default_branch": "main" } }),
+    )
+    .await;
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let worker = real_worker(&platform, &org, &format!("http://{addr}")).await;
+    call(
+        &platform,
+        &org,
+        "workspace_policy.set",
+        json!({ "project_id": project["id"], "worker_id": worker.id, "fetch": "full" }),
+    )
+    .await;
+    let input = json!({ "project_id": project["id"], "worker_id": worker.id });
+    let current = eventually("the target worker to hold the repository", || {
+        let (platform, org, input) = (platform.clone(), &org, input.clone());
+        async move {
+            let prefetch = platform
+                .call(
+                    org.principal.clone(),
+                    Via::Api,
+                    "worker_repository.prefetch",
+                    input,
+                )
+                .await
+                .ok()?;
+            (prefetch["current"] == true).then_some(prefetch)
+        }
+    })
+    .await;
+    assert_eq!(current["repositories"][0]["fetch"], "full", "{current}");
+    assert!(current["fetched_at"].is_string(), "{current}");
+    assert!(current["repositories"][0]["size_bytes"].as_u64().unwrap() > 0);
+
+    let root = worker.dir.path().join("runs");
+    let mirrors: Vec<PathBuf> = std::fs::read_dir(root.join("repos"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(mirrors.len(), 1);
+    assert_eq!(
+        git(&mirrors[0], &["rev-parse", "refs/remotes/origin/main"]),
+        git(&source, &["rev-parse", "HEAD"])
+    );
+    assert!(
+        git(&mirrors[0], &["config", "--get-all", "remote.origin.fetch"])
+            .contains("refs/remotes/origin"),
+        "the mirror keeps the remote's branches as remote-tracking refs"
+    );
+    assert!(!root.join("ws").exists(), "a prefetch makes no workspace");
+    drop(worker);
+    served.stop().await;
+    test.drop().await;
+}

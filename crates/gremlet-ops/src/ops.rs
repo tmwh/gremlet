@@ -76,9 +76,10 @@ pub use worker_login::{
 pub(crate) use workspace::placement_policies;
 pub(crate) use workspace::policy_for_run;
 pub use workspace::{
-    AfterIssue, FetchShape, IgnoredFiles, PolicyFields, PolicyScope, PolicySource,
-    RepositoryPolicy, ResolvedRepository, ResolvedWorkspacePolicy, Sourced, SourcedPath,
-    WorkerRepository, WorkerRepositoryList, WorkspaceMode, WorkspacePolicies, WorkspacePolicy,
+    AfterIssue, FetchShape, IgnoredFiles, PREFETCH_FEATURE, PolicyFields, PolicyScope,
+    PolicySource, Prefetch, PrefetchedRepository, RepositoryPolicy, ResolvedRepository,
+    ResolvedWorkspacePolicy, Sourced, SourcedPath, WorkerRepository, WorkerRepositoryList,
+    WorkerRepositoryPrefetch, WorkspaceMode, WorkspacePolicies, WorkspacePolicy,
     WorkspacePolicyClear, WorkspacePolicyGet, WorkspacePolicyResolve, WorkspacePolicySet, resolve,
 };
 pub use workspace_terminal::{

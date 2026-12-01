@@ -32,8 +32,8 @@ use crate::context;
 use crate::keys::Keyring;
 use crate::operation::Change;
 use crate::ops::{
-    AfterIssue, Comment, FetchShape, IgnoredFiles, WorkspaceMode, policy_for_run,
-    session_run_change,
+    AfterIssue, Comment, FetchShape, IgnoredFiles, Project, ResolvedWorkspacePolicy, WorkspaceMode,
+    policy_for_run, session_run_change,
 };
 use crate::orchestration::{
     ChannelError, RunAssignment, RunCancel, RunChannel, RunReport, RunTrigger, WaitSpec, publish,
@@ -76,6 +76,7 @@ pub enum Command {
     PermissionDecision(PermissionDecisionCommand),
     ToolResult(ToolResultCommand),
     DestroyWorkspace(DestroyWorkspaceCommand),
+    Prefetch(PrefetchCommand),
 }
 
 impl Command {
@@ -86,7 +87,7 @@ impl Command {
             Self::Cancel(_) => "cancel",
             Self::PermissionDecision(_) => "permission_decision",
             Self::ToolResult(_) => "tool_result",
-            Self::DestroyWorkspace(_) => "workspace_command",
+            Self::DestroyWorkspace(_) | Self::Prefetch(_) => "workspace_command",
         }
     }
 }
@@ -247,6 +248,14 @@ pub struct CancelCommand {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DestroyWorkspaceCommand {
     pub workspace_id: String,
+}
+
+/// Fetches a project's repositories into the worker's mirrors ahead of a move (section 7.7). The
+/// worker acknowledges it once they are fetched.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PrefetchCommand {
+    pub project_id: String,
+    pub repositories: Vec<RepositorySpec>,
 }
 
 /// Why an attempt is stopped.
@@ -960,29 +969,11 @@ impl RunService {
             after_issue: policy.after_issue.value,
             keep_warm: policy.keep_warm.value,
             ignored_files: policy.ignored_files.value,
-            repositories: policy
-                .repositories
-                .iter()
-                .filter(|_| compiled.without_checkout.is_none())
-                .map(|resolved| RepositorySpec {
-                    repository_id: resolved.repository_id.to_string(),
-                    url: resolved.remote_url.clone(),
-                    base_ref: project
-                        .repositories
-                        .iter()
-                        .find(|repository| repository.id == resolved.repository_id)
-                        .map(|repository| repository.default_branch.clone())
-                        .unwrap_or_default(),
-                    path: String::new(),
-                    fetch: resolved.fetch.value,
-                    depth: resolved.fetch_depth,
-                    sparse_paths: resolved
-                        .sparse_paths
-                        .iter()
-                        .map(|p| p.path.clone())
-                        .collect(),
-                })
-                .collect(),
+            repositories: if compiled.without_checkout.is_none() {
+                repository_specs(&project, &policy)
+            } else {
+                Vec::new()
+            },
         };
         let input = input_items(&mut tenant, &run, &assignment.triggers).await?;
         let lead_agent = tenant
@@ -2298,7 +2289,36 @@ pub(crate) async fn release_workspace(tenant: &mut Tenant, issue_id: Uuid) -> Re
         .map_err(internal)
 }
 
-async fn queue(
+/// The project's repositories as a workspace on the worker the policy was resolved for gets them.
+pub(crate) fn repository_specs(
+    project: &Project,
+    policy: &ResolvedWorkspacePolicy,
+) -> Vec<RepositorySpec> {
+    policy
+        .repositories
+        .iter()
+        .map(|resolved| RepositorySpec {
+            repository_id: resolved.repository_id.to_string(),
+            url: resolved.remote_url.clone(),
+            base_ref: project
+                .repositories
+                .iter()
+                .find(|repository| repository.id == resolved.repository_id)
+                .map(|repository| repository.default_branch.clone())
+                .unwrap_or_default(),
+            path: String::new(),
+            fetch: resolved.fetch.value,
+            depth: resolved.fetch_depth,
+            sparse_paths: resolved
+                .sparse_paths
+                .iter()
+                .map(|p| p.path.clone())
+                .collect(),
+        })
+        .collect()
+}
+
+pub(crate) async fn queue(
     tenant: &mut Tenant,
     worker_id: Uuid,
     run: Option<(Uuid, i32)>,

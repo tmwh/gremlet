@@ -21806,6 +21806,178 @@
     },
     {
       "_meta": {
+        "gremlet/capability": "workers",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "worker_repository.prefetch"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Asks a worker to fetch the project's repositories into its copies, without making a workspace, so that an issue moved there does not wait for a clone. Issues keep running where they are meanwhile. Answers what the worker holds: a repository is current once the worker holds it in the shape the team's workspaces need and has acknowledged the prefetch, and the move cuts over when every repository is current. Calling it again while the worker fetches asks nothing new; once a prefetch is more than 15 minutes old, the next call asks for a fresh one. The worker must announce the feature workspace.prefetch.v1. Owners and admins only.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The project, the worker that is the target of a move, and the team that moves.",
+        "properties": {
+          "project_id": {
+            "description": "The project whose repositories are fetched.",
+            "examples": [
+              "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^prj_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "team_id": {
+            "description": "The team that moves: its workspace policy on the worker says how much of each repository\nis fetched. Without it, the project's policy on the worker.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "worker_id": {
+            "description": "The worker that fetches them.",
+            "examples": [
+              "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^wkr_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "worker_id"
+        ],
+        "type": "object"
+      },
+      "name": "worker_repository_prefetch",
+      "outputSchema": {
+        "description": "What the target worker holds of a project's repositories, measured against a prefetch.",
+        "properties": {
+          "current": {
+            "description": "Every repository is current: a move can cut over to the worker now.",
+            "type": "boolean"
+          },
+          "fetched_at": {
+            "description": "When the worker acknowledged it, once every repository was fetched; null while it\nfetches, or while it is offline.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "description": "The project.",
+            "examples": [
+              "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^prj_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "repositories": {
+            "description": "Each of the project's repositories, in the order they were attached.",
+            "items": {
+              "description": "One repository of the project on the target worker.",
+              "properties": {
+                "current": {
+                  "description": "The worker holds it in that shape or a more complete one, and acknowledged the prefetch.",
+                  "type": "boolean"
+                },
+                "fetch": {
+                  "description": "How much of it the team's workspaces need.",
+                  "oneOf": [
+                    {
+                      "const": "full",
+                      "description": "Every commit and every file's contents.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "blobless",
+                      "description": "Every commit, and file contents only when something asks for them. The default.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "shallow",
+                      "description": "Only recent history, with `fetch_depth` commits. Never a default.",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "last_fetch_at": {
+                  "description": "When the worker last fetched it, by the worker's clock; null when it does not hold it.",
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "remote_url": {
+                  "description": "Its remote's URL.",
+                  "type": "string"
+                },
+                "repository_id": {
+                  "description": "The repository.",
+                  "examples": [
+                    "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^rep_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "size_bytes": {
+                  "description": "The size of the worker's copy in bytes; 0 when it does not hold it.",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "repository_id",
+                "remote_url",
+                "fetch",
+                "current",
+                "size_bytes"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "requested_at": {
+            "description": "When the prefetch was asked of the worker: by this call, or by one shortly before.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "worker_id": {
+            "description": "The worker.",
+            "examples": [
+              "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^wkr_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "worker_id",
+          "requested_at",
+          "current",
+          "repositories"
+        ],
+        "type": "object"
+      },
+      "title": "Fetch a project's repositories onto a worker ahead of a move"
+    },
+    {
+      "_meta": {
         "gremlet/capability": "projects.manage",
         "gremlet/exposure": [
           "api",
