@@ -119,6 +119,12 @@ id_type!(
     "A worker's identifier."
 );
 id_type!(
+    /// The settings of a named pool of workers (section 7.5).
+    WorkerPoolId,
+    "wpl",
+    "A worker pool's identifier."
+);
+id_type!(
     /// A signed-in client session.
     SessionId,
     "ses",

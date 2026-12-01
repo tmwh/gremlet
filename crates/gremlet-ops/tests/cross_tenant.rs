@@ -157,6 +157,16 @@ async fn no_operation_reads_or_changes_another_organization() {
         )
         .await
         .expect("bravo adds an account");
+    // The pool that worker_pool.set's example names, so alpha's call meets bravo's row.
+    let bravo_pool = platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "worker_pool.set",
+            json!({ "name": "linux", "replaceable": true, "grace_seconds": 4321 }),
+        )
+        .await
+        .expect("bravo sets a pool");
     let mut bravo_secrets = Vec::new();
     for scope in [json!({}), json!({ "project_id": bravo_project["id"] })] {
         let mut input = json!({ "name": "BRAVO_VAULT_KEY", "value": "bravo-secret-value-marker" });
@@ -176,6 +186,7 @@ async fn no_operation_reads_or_changes_another_organization() {
     markers.extend([
         "BRAVO_VAULT_KEY".to_owned(),
         bravo_account["id"].as_str().expect("id").to_owned(),
+        bravo_pool["id"].as_str().expect("id").to_owned(),
         "Bravo Codex Key".to_owned(),
         "bravo-api-key-marker".to_owned(),
         "bravo-secret-value-marker".to_owned(),

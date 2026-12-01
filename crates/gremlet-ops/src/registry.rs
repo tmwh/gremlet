@@ -148,6 +148,8 @@ impl Registry {
             .with::<crate::ops::AttachmentRead>()
             .with::<crate::ops::WorkerPairingConfirm>()
             .with::<crate::ops::WorkerList>()
+            .with::<crate::ops::WorkerPoolSet>()
+            .with::<crate::ops::WorkerPoolList>()
             .with::<crate::ops::EnrollmentTokenCreate>()
             .with::<crate::ops::EnrollmentTokenList>()
             .with::<crate::ops::EnrollmentTokenRevoke>()

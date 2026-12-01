@@ -35,6 +35,7 @@ ALTER TABLE run_attempt ADD COLUMN account_id uuid REFERENCES harness_account (i
 
 -- A pool's settings. A pool without a row is not replaceable: its runs wait for their worker.
 CREATE TABLE worker_pool (
+    id uuid PRIMARY KEY,
     org_id uuid NOT NULL REFERENCES organization (id),
     name text NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
     -- Whether a run whose worker has been away longer than grace_seconds starts again on
@@ -42,7 +43,7 @@ CREATE TABLE worker_pool (
     replaceable boolean NOT NULL DEFAULT false,
     grace_seconds integer NOT NULL DEFAULT 600 CHECK (grace_seconds BETWEEN 0 AND 604800),
     updated_at timestamptz NOT NULL DEFAULT now(),
-    PRIMARY KEY (org_id, name)
+    UNIQUE (org_id, name)
 );
 
 ALTER TABLE worker_pool ENABLE ROW LEVEL SECURITY;

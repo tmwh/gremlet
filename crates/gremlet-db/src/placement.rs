@@ -276,8 +276,10 @@ impl Tenant {
         .await?)
     }
 
+    /// Creates or changes the settings of the pool named `name`; a new row takes `id`.
     pub async fn set_worker_pool(
         &mut self,
+        id: Uuid,
         name: &str,
         replaceable: bool,
         grace_seconds: i32,
@@ -286,12 +288,13 @@ impl Tenant {
         sqlx::query_as!(
             WorkerPoolRow,
             r#"
-            INSERT INTO worker_pool (org_id, name, replaceable, grace_seconds)
-            VALUES ($1, $2, $3, $4)
+            INSERT INTO worker_pool (id, org_id, name, replaceable, grace_seconds)
+            VALUES ($1, $2, $3, $4, $5)
             ON CONFLICT (org_id, name) DO UPDATE SET replaceable = excluded.replaceable,
                 grace_seconds = excluded.grace_seconds, updated_at = now()
-            RETURNING name, replaceable, grace_seconds, updated_at
+            RETURNING id, name, replaceable, grace_seconds, updated_at
             "#,
+            id,
             org,
             name,
             replaceable,
@@ -304,7 +307,7 @@ impl Tenant {
     pub async fn list_worker_pools(&mut self) -> Result<Vec<WorkerPoolRow>, Error> {
         sqlx::query_as!(
             WorkerPoolRow,
-            "SELECT name, replaceable, grace_seconds, updated_at FROM worker_pool ORDER BY name",
+            "SELECT id, name, replaceable, grace_seconds, updated_at FROM worker_pool ORDER BY name",
         )
         .fetch_all(self.conn())
         .await
@@ -323,6 +326,7 @@ pub struct LostAttemptRow {
 /// A pool's settings (section 7.5).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkerPoolRow {
+    pub id: Uuid,
     pub name: String,
     pub replaceable: bool,
     pub grace_seconds: i32,

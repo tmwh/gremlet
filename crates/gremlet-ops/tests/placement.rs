@@ -206,6 +206,28 @@ impl World {
         .await
     }
 
+    async fn holds(&self, worker: &Worker, checkout_path: Option<&str>) {
+        let credential = self.test.database().credential(worker.id).await.unwrap().unwrap();
+        self.test
+            .database()
+            .set_repositories(
+                &credential,
+                worker.connection,
+                vec![RepositoryHolding {
+                    remote_url: REPO.to_owned(),
+                    fetch: "blobless".to_owned(),
+                    size_bytes: 1,
+                    last_fetch_at: None,
+                    clone_millis: 1,
+                    warm_checkout: false,
+                    checkout_path: checkout_path.map(str::to_owned),
+                }],
+                SystemTime::now(),
+            )
+            .await
+            .unwrap();
+    }
+
     async fn sql(&self, sql: &str, id: Uuid) {
         sqlx::query(sqlx::AssertSqlSafe(sql.to_owned()))
             .bind(id)
@@ -373,25 +395,7 @@ async fn a_worker_that_holds_the_repository_is_preferred_and_a_cold_one_waits_it
     let cold = w.worker("cold", None).await;
     w.offer(&warm, &["0.9.0"], Some(0)).await;
     w.offer(&cold, &["0.9.0"], Some(4)).await;
-    let credential = w.test.database().credential(warm.id).await.unwrap().unwrap();
-    w.test
-        .database()
-        .set_repositories(
-            &credential,
-            warm.connection,
-            vec![RepositoryHolding {
-                remote_url: REPO.to_owned(),
-                fetch: "blobless".to_owned(),
-                size_bytes: 1,
-                last_fetch_at: None,
-                clone_millis: 1,
-                warm_checkout: false,
-                checkout_path: None,
-            }],
-            SystemTime::now(),
-        )
-        .await
-        .unwrap();
+    w.holds(&warm, None).await;
 
     let issue = w.issue(&w.admin(), &team).await;
     assert_eq!(
@@ -423,7 +427,7 @@ async fn a_worker_that_holds_the_repository_is_preferred_and_a_cold_one_waits_it
 
 #[tokio::test]
 async fn the_existing_checkout_mode_runs_only_on_the_responsible_members_own_worker() {
-    let Some(w) = world(None, false).await else {
+    let Some(w) = world(None, true).await else {
         return;
     };
     w.call(
@@ -446,8 +450,73 @@ async fn the_existing_checkout_mode_runs_only_on_the_responsible_members_own_wor
     )
     .await;
     w.offer(&laptop, &["0.9.0"], Some(4)).await;
+    assert_eq!(
+        w.blocked(&issue).await.as_deref(),
+        Some("no_worker"),
+        "a worker that does not announce existing checkouts never takes one"
+    );
+    w.sql(
+        "UPDATE worker SET features = '{workspace.existing.v1}' WHERE id = $1",
+        laptop.id.uuid(),
+    )
+    .await;
+    assert_eq!(
+        w.blocked(&issue).await.as_deref(),
+        Some("no_worker"),
+        "the member's worker serves an existing checkout only once it reports one"
+    );
+    w.holds(&laptop, Some("/Users/owner/src/core")).await;
     w.pass().await;
     assert_eq!(w.placed_on(&issue), Some(laptop.id));
+    w.test.drop().await;
+}
+
+/// Architecture section 7.7: in the shared mode the checkout is one slot per project and
+/// worker, so the scheduler prefers a worker whose checkout no other issue holds; placement, not
+/// the scheduler, takes the lease.
+#[tokio::test]
+async fn a_shared_checkout_run_prefers_a_worker_whose_lease_is_free() {
+    let Some(w) = world(None, true).await else {
+        return;
+    };
+    w.call(
+        &w.admin(),
+        "workspace_policy.set",
+        json!({ "project_id": w.project, "mode": "shared" }),
+    )
+    .await;
+    let first_team = w.team(json!({ "name": "First", "repo_access": "write" })).await;
+    let second_team = w.team(json!({ "name": "Second", "repo_access": "write" })).await;
+    w.api_key(&w.admin()).await;
+    let plain = w.worker("plain", None).await;
+    w.offer(&plain, &["0.9.0"], Some(4)).await;
+    let first_issue = w.issue(&w.admin(), &first_team).await;
+    assert_eq!(
+        w.blocked(&first_issue).await.as_deref(),
+        Some("no_worker"),
+        "a worker that does not announce the shared mode never takes a shared checkout"
+    );
+    let mut shared = Vec::new();
+    for name in ["one", "two"] {
+        let worker = w.worker(name, None).await;
+        w.offer(&worker, &["0.9.0"], Some(4)).await;
+        w.sql(
+            "UPDATE worker SET features = '{workspace.shared.v1}' WHERE id = $1",
+            worker.id.uuid(),
+        )
+        .await;
+        shared.push(worker.id);
+    }
+    w.pass().await;
+    let first = w.placed_on(&first_issue).unwrap();
+    assert!(shared.contains(&first));
+
+    let second_issue = w.issue(&w.admin(), &second_team).await;
+    w.pass().await;
+    let second = w.placed_on(&second_issue).unwrap();
+    assert!(shared.contains(&second));
+    assert_ne!(first, second, "the second issue goes where the checkout is free");
+    assert_eq!(w.run(&second_issue).await["state"], "starting");
     w.test.drop().await;
 }
 

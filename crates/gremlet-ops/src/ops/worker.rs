@@ -2,12 +2,12 @@ use std::collections::BTreeMap;
 
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE_NO_PAD};
-use gremlet_core::id::{MemberId, WorkerId};
+use gremlet_core::id::{MemberId, WorkerId, WorkerPoolId};
 use gremlet_core::model::{Role, WorkerAvailability, WorkerStatus};
 use gremlet_core::principal::Principal;
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
-use gremlet_db::{PairingConfirmation, WorkerPlacement, WorkerRow};
+use gremlet_db::{PairingConfirmation, WorkerPlacement, WorkerPoolRow, WorkerRow};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -22,6 +22,8 @@ use crate::platform::internal;
 const LIST_DEFAULT_LIMIT: u32 = 50;
 const LIST_MAX_LIMIT: u32 = 200;
 const MAX_LABELS: usize = 20;
+const DEFAULT_GRACE_SECONDS: u32 = 600;
+const MAX_GRACE_SECONDS: u32 = 604_800;
 
 /// Members confirm pairings through the API and the CLI. Teams never pair
 /// machines, so the operation is not in the MCP toolsets.
@@ -296,6 +298,157 @@ impl Operation for WorkerList {
                 .map(Worker::from_row)
                 .collect::<Result<_>>()?,
             next_cursor,
+        })
+    }
+}
+
+/// The settings of a pool of workers (section 7.5). A pool without settings is not replaceable.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct WorkerPool {
+    /// The settings' identifier.
+    pub id: WorkerPoolId,
+    /// The pool's name, as workers, teams and projects name it.
+    pub name: String,
+    /// Whether a run whose worker has been away longer than `grace_seconds` starts again on
+    /// another worker of the pool. Runs on a member's personal worker, or on a worker the team
+    /// targets, always wait for it.
+    pub replaceable: bool,
+    /// How long a worker may be away before its runs move, in seconds.
+    pub grace_seconds: u32,
+    /// When the settings last changed.
+    pub updated_at: Timestamp,
+}
+
+impl WorkerPool {
+    fn from_row(row: WorkerPoolRow) -> Result<Self> {
+        Ok(Self {
+            id: WorkerPoolId::from_uuid(row.id),
+            name: row.name,
+            replaceable: row.replaceable,
+            grace_seconds: u32::try_from(row.grace_seconds).map_err(internal)?,
+            updated_at: row.updated_at.into(),
+        })
+    }
+}
+
+/// A pool's new settings.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPoolSetInput {
+    /// The pool's name, 1 to 100 characters.
+    pub name: String,
+    /// Whether a run whose worker is lost starts again on another worker of the pool.
+    pub replaceable: bool,
+    /// How long a worker may be away before its runs move, 0 to 604800 seconds. Defaults to
+    /// 600.
+    #[schemars(range(min = 0, max = 604_800))]
+    pub grace_seconds: Option<u32>,
+}
+
+pub struct WorkerPoolSet;
+
+impl Operation for WorkerPoolSet {
+    type Input = WorkerPoolSetInput;
+    type Output = WorkerPool;
+
+    const DEF: OperationDef = OperationDef {
+        name: "worker_pool.set",
+        summary: "Set a worker pool's settings",
+        description: "Sets whether a pool of the current organization is replaceable and its grace \
+            period. When a worker of a replaceable pool has been away longer than the grace period, \
+            its runs start again on another worker of the pool; in any other pool, and on a \
+            member's personal worker or a worker a team targets, they wait for it. Owners and \
+            admins only.",
+        http: HttpBinding::post("/v1/worker-pools"),
+        capability: Capability::Workers,
+        effect: Effect::Write,
+        exposure: MEMBERS_ONLY,
+        example: r#"{"name": "linux", "replaceable": true, "grace_seconds": 600}"#,
+    };
+
+    async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        let Principal::Member { role, .. } = cx.principal();
+        Ok(if matches!(role, Role::Owner | Role::Admin) {
+            Decision::Allow
+        } else {
+            Decision::Deny("only owners and admins set pool settings".to_owned())
+        })
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let name = pool(Some(&input.name))?.unwrap_or_default();
+        let grace_seconds = input.grace_seconds.unwrap_or(DEFAULT_GRACE_SECONDS);
+        if grace_seconds > MAX_GRACE_SECONDS {
+            return Err(Error::invalid_input(format!(
+                "grace_seconds must be 0 to {MAX_GRACE_SECONDS}"
+            )));
+        }
+        let row = cx
+            .tenant()
+            .set_worker_pool(
+                WorkerPoolId::new().uuid(),
+                name,
+                input.replaceable,
+                i32::try_from(grace_seconds).map_err(internal)?,
+            )
+            .await
+            .map_err(internal)?;
+        let pool = WorkerPool::from_row(row)?;
+        cx.changed(Change::new(
+            "worker_pool",
+            pool.id.uuid(),
+            ChangeKind::Updated,
+            pool.name.clone(),
+            &pool,
+        )?);
+        Ok(pool)
+    }
+}
+
+/// No input.
+#[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPoolListInput {}
+
+/// The pools that have settings, by name.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct WorkerPoolPage {
+    /// The pools with settings.
+    pub items: Vec<WorkerPool>,
+}
+
+pub struct WorkerPoolList;
+
+impl Operation for WorkerPoolList {
+    type Input = WorkerPoolListInput;
+    type Output = WorkerPoolPage;
+
+    const DEF: OperationDef = OperationDef {
+        name: "worker_pool.list",
+        summary: "List worker pool settings",
+        description: "Lists the pools of the current organization that have settings, by name: \
+            whether each is replaceable and its grace period. A pool not listed is not replaceable.",
+        http: HttpBinding::get("/v1/worker-pools"),
+        capability: Capability::Workers,
+        effect: Effect::Read,
+        exposure: Exposure::ALL,
+        example: "{}",
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, _: Self::Input) -> Result<Self::Output> {
+        Ok(WorkerPoolPage {
+            items: cx
+                .tenant()
+                .list_worker_pools()
+                .await
+                .map_err(internal)?
+                .into_iter()
+                .map(WorkerPool::from_row)
+                .collect::<Result<_>>()?,
         })
     }
 }

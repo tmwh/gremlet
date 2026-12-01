@@ -41,7 +41,9 @@ pub use project::{
 pub use secret::{Secret, SecretDelete, SecretList, SecretSet};
 pub use team::{Team, TeamArchive, TeamCreate, TeamGet, TeamGrant, TeamList, TeamMove, TeamUpdate};
 pub use transcript::{IssueSessionGet, TranscriptEvent, TranscriptList, TranscriptPage};
-pub use worker::{Worker, WorkerList, WorkerOwner, WorkerPairingConfirm};
+pub use worker::{
+    Worker, WorkerList, WorkerOwner, WorkerPairingConfirm, WorkerPool, WorkerPoolList, WorkerPoolSet,
+};
 pub(crate) use workspace::policy_for_run;
 pub use workspace::{
     AfterIssue, FetchShape, IgnoredFiles, PolicyFields, PolicyScope, PolicySource,

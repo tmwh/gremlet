@@ -43,7 +43,7 @@ pub use ops::{
 pub use ops::{
     Agent, Comment, Issue, IssueCreate, IssueList, Organization, OrganizationGet, Project,
     ProjectRepository, Secret, Team, TeamGrant, TranscriptEvent, TranscriptPage, Worker,
-    WorkerList, WorkerOwner, WorkerPairingConfirm,
+    WorkerList, WorkerOwner, WorkerPairingConfirm, WorkerPool,
 };
 pub use ops::{Hold, QueueEntry, QueueState, Run, RunStopped, TeamQueue, Wait};
 pub use orchestration::{
