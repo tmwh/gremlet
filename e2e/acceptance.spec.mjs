@@ -1475,7 +1475,7 @@ acceptance(
     await expect(card("permission").locator("[data-target]")).toHaveText("cachectl status");
     for (const kind of ["question", "secret", "manual_step", "approval", "permission"]) {
       await expect(card(kind).locator("[data-reason]")).toContainText(
-        /^Only .+ can (answer|decide): they are responsible for this issue\./,
+        /^Only Acceptance Member can (answer|decide): they are responsible for this issue\./,
       );
     }
     await expect(question.getByRole("button", { name: /Redis/ })).toBeDisabled();
