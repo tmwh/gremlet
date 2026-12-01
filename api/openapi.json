@@ -3444,7 +3444,7 @@
             "type": "string"
           },
           "position": {
-            "description": "The place in the queue, from 1.",
+            "description": "The place in the queue among the entries the caller may see, from 1.",
             "format": "uint32",
             "minimum": 0,
             "type": "integer"
@@ -5753,7 +5753,7 @@
             "description": "The run the team is on, when it has one."
           },
           "entries": {
-            "description": "The issues with pending triggers, in the order the team takes them: by priority, then by\nthe age of the oldest pending trigger. Held issues and issues another run holds are left\nout.",
+            "description": "The issues with pending triggers, in the order the team takes them: by priority, then by\nthe age of the oldest pending trigger. Held issues, issues another run holds, and issues\nthe caller may not see are left out.",
             "items": {
               "$ref": "#/components/schemas/QueueEntry"
             },
@@ -6298,6 +6298,10 @@
             "$ref": "#/components/schemas/IssueId",
             "description": "The issue that waits."
           },
+          "issue_key": {
+            "description": "That issue's key, in a listing; empty elsewhere.",
+            "type": "string"
+          },
           "kind": {
             "$ref": "#/components/schemas/WaitKind",
             "description": "What it waits for."
@@ -6344,12 +6348,13 @@
                 "type": "null"
               }
             ],
-            "description": "For an issue wait: the issue waited on."
+            "description": "For an issue wait: the issue waited on. In a listing, null when the caller may not see\nthat issue."
           }
         },
         "required": [
           "id",
           "issue_id",
+          "issue_key",
           "kind",
           "expires_at",
           "created_at"
@@ -6401,7 +6406,7 @@
       },
       "WaitListInput": {
         "additionalProperties": false,
-        "description": "The issue whose waits to list.",
+        "description": "The issue, or the team, whose waits to list: name exactly one.",
         "properties": {
           "include_resolved": {
             "description": "Also list resolved waits. Defaults to false.",
@@ -6412,16 +6417,27 @@
           },
           "issue": {
             "description": "The issue: an id or a key.",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team: the waits of every issue assigned to it that the caller may see."
           }
         },
-        "required": [
-          "issue"
-        ],
         "type": "object"
       },
       "WaitListing": {
-        "description": "An issue's waits, open ones first.",
+        "description": "Waits, open ones first.",
         "properties": {
           "items": {
             "description": "The waits.",
@@ -9732,70 +9748,6 @@
         "x-gremlet-effect": "write"
       }
     },
-    "/v1/issues/{issue}/waits": {
-      "get": {
-        "description": "Lists an issue's waits: timers, other issues, answers, approvals, reviews, and background commands. When one resolves, or reaches its maximum age, the issue gets a trigger and rejoins its team's queue.",
-        "operationId": "wait_list",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/Organization"
-          },
-          {
-            "description": "The issue: an id or a key.",
-            "in": "path",
-            "name": "issue",
-            "required": true,
-            "schema": {
-              "description": "The issue: an id or a key.",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Also list resolved waits. Defaults to false.",
-            "example": true,
-            "in": "query",
-            "name": "include_resolved",
-            "required": false,
-            "schema": {
-              "description": "Also list resolved waits. Defaults to false.",
-              "type": [
-                "boolean",
-                "null"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WaitListing"
-                }
-              }
-            },
-            "description": "List what an issue waits for"
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "cookie": []
-          }
-        ],
-        "summary": "List what an issue waits for",
-        "tags": [
-          "wait"
-        ],
-        "x-gremlet-capability": "issues",
-        "x-gremlet-effect": "read"
-      }
-    },
     "/v1/labels": {
       "get": {
         "description": "Lists every label an issue of the current organization has had, by name. Labels are created by naming them on an issue.",
@@ -12576,6 +12528,91 @@
         ],
         "x-gremlet-capability": "teams.manage",
         "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/waits": {
+      "get": {
+        "description": "Lists the waits of one issue, or of every issue assigned to a team that the caller may see: timers, other issues, answers, approvals, reviews, and background commands. When one resolves, or reaches its maximum age, the issue gets a trigger and rejoins its team's queue. Name exactly one of issue or team_id.",
+        "operationId": "wait_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "Also list resolved waits. Defaults to false.",
+            "example": true,
+            "in": "query",
+            "name": "include_resolved",
+            "required": false,
+            "schema": {
+              "description": "Also list resolved waits. Defaults to false.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "The issue: an id or a key.",
+            "example": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+            "in": "query",
+            "name": "issue",
+            "required": false,
+            "schema": {
+              "description": "The issue: an id or a key.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "The team: the waits of every issue assigned to it that the caller may see.",
+            "in": "query",
+            "name": "team_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TeamId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The team: the waits of every issue assigned to it that the caller may see."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitListing"
+                }
+              }
+            },
+            "description": "List what an issue or a team waits for"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List what an issue or a team waits for",
+        "tags": [
+          "wait"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
       }
     },
     "/v1/worker-pairings/confirm": {

@@ -843,3 +843,135 @@ async fn reports_from_another_attempt_change_nothing_and_a_refusal_requeues_the_
     assert_eq!(w.run(&issue).await["blocked_reason"], Value::Null);
     w.test.drop().await;
 }
+
+/// Listings show a member only what they may see (section 5.3): no run, hold, or wait reveals
+/// the id or key of an issue, team, or project in a private project, and a team's waits come in
+/// one call.
+#[tokio::test]
+async fn listings_show_a_member_only_what_they_may_see() {
+    let Some(mut w) = world().await else {
+        return;
+    };
+    let team = w.team("Core").await;
+    let open = w.issue("Shared work", Some(&team), "medium").await;
+    let private = w
+        .ok(
+            "project.create",
+            json!({ "name": "Secret", "key": "SEC", "visibility": "private" }),
+        )
+        .await;
+    let hidden_team = w
+        .ok(
+            "team.create",
+            json!({ "project_id": private["id"], "name": "Hidden", "harness": "codex",
+                "lead": { "name": "Hidden lead" } }),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let hidden = w
+        .ok(
+            "issue.create",
+            json!({ "title": "Hidden work", "assignee_team_id": hidden_team,
+                "project_id": private["id"] }),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    w.pass().await;
+    let hidden_run = w.run(&hidden).await;
+    w.wait(&open, WaitKind::Issue, |spec| {
+        spec.waited_issue_id = Some(hidden.parse().unwrap());
+    })
+    .await;
+    w.wait(&open, WaitKind::Timer, |spec| {
+        spec.due_at = Some(OffsetDateTime::now_utc() + time::Duration::hours(1));
+    })
+    .await;
+    for scope in [
+        json!({ "issue": hidden }),
+        json!({ "team_id": hidden_team }),
+        json!({ "project_id": private["id"] }),
+    ] {
+        w.ok("hold.place", scope).await;
+    }
+
+    let m = member(&w).await;
+    let not_found = |result: gremlet_core::Result<Value>| {
+        assert_eq!(result.unwrap_err().code, ErrorCode::NotFound);
+    };
+    not_found(
+        w.call_as(&m, "team.queue", json!({ "team_id": hidden_team }))
+            .await,
+    );
+    not_found(
+        w.call_as(&m, "run.get", json!({ "run_id": hidden_run["id"] }))
+            .await,
+    );
+    not_found(
+        w.call_as(&m, "wait.list", json!({ "team_id": hidden_team }))
+            .await,
+    );
+    not_found(w.call_as(&m, "wait.list", json!({ "issue": hidden })).await);
+    not_found(
+        w.call_as(&m, "hold.list", json!({ "project_id": private["id"] }))
+            .await,
+    );
+
+    let runs = w.call_as(&m, "run.list", json!({})).await.unwrap();
+    let run_issues: Vec<&Value> = runs["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| &r["issue_id"])
+        .collect();
+    assert!(
+        run_issues.iter().all(|issue| *issue != hidden.as_str()),
+        "{runs}"
+    );
+    assert_eq!(
+        w.ok("run.list", json!({})).await["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+
+    let holds = w.call_as(&m, "hold.list", json!({})).await.unwrap();
+    assert_eq!(holds["items"], json!([]), "{holds}");
+    assert_eq!(
+        w.ok("hold.list", json!({})).await["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+
+    let waits = w
+        .call_as(&m, "wait.list", json!({ "team_id": team }))
+        .await
+        .unwrap();
+    let items = waits["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2, "{waits}");
+    assert!(items.iter().all(|wait| wait["issue_id"] == open.as_str()));
+    assert!(items.iter().all(|wait| wait["issue_key"] == "CORE-1"));
+    let on_issue = items.iter().find(|wait| wait["kind"] == "issue").unwrap();
+    assert_eq!(on_issue["waited_issue_id"], Value::Null, "{waits}");
+    let as_admin = w.ok("wait.list", json!({ "team_id": team })).await;
+    let on_issue = as_admin["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|wait| wait["kind"] == "issue")
+        .unwrap();
+    assert_eq!(on_issue["waited_issue_id"], hidden.as_str());
+
+    let both = w
+        .call_as(&m, "wait.list", json!({ "issue": open, "team_id": team }))
+        .await
+        .unwrap_err();
+    assert_eq!(both.code, ErrorCode::InvalidInput);
+    w.test.drop().await;
+}

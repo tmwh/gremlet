@@ -687,6 +687,29 @@ impl Tenant {
         .await
     }
 
+    /// The waits of every issue assigned to a team, open ones first.
+    pub async fn list_team_waits(
+        &mut self,
+        team_id: Uuid,
+        include_resolved: bool,
+    ) -> Result<Vec<WaitRow>, Error> {
+        sqlx::query_as!(
+            WaitRow,
+            r#"
+            SELECT w.id, w.issue_id, w.created_by_run_id, w.kind, w.waited_issue_id, w.reference,
+                w.note, w.due_at, w.expires_at, w.resolved_at, w.resolution, w.created_at
+            FROM wait w JOIN issue i ON i.id = w.issue_id
+            WHERE i.assignee_team_id = $1 AND ($2 OR w.resolved_at IS NULL)
+            ORDER BY w.resolved_at IS NOT NULL, w.created_at DESC, w.id DESC
+            LIMIT 200
+            "#,
+            team_id,
+            include_resolved,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
     /// Open waits that are due or past their maximum age, locked so that only one sweep
     /// resolves each (section 5.8).
     pub async fn lock_due_waits(&mut self, limit: i64) -> Result<Vec<WaitRow>, Error> {

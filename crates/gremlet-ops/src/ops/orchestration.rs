@@ -144,9 +144,12 @@ pub struct Wait {
     pub id: WaitId,
     /// The issue that waits.
     pub issue_id: IssueId,
+    /// That issue's key, in a listing; empty elsewhere.
+    pub issue_key: String,
     /// What it waits for.
     pub kind: WaitKind,
-    /// For an issue wait: the issue waited on.
+    /// For an issue wait: the issue waited on. In a listing, null when the caller may not see
+    /// that issue.
     pub waited_issue_id: Option<IssueId>,
     /// For an ask, approval, deliverable, or command wait: what resolves it.
     pub reference: Option<String>,
@@ -171,6 +174,7 @@ impl Wait {
         Ok(Self {
             id: WaitId::from_uuid(row.id),
             issue_id: IssueId::from_uuid(row.issue_id),
+            issue_key: String::new(),
             kind: row.kind.parse().map_err(internal)?,
             waited_issue_id: row.waited_issue_id.map(IssueId::from_uuid),
             reference: row.reference,
@@ -268,6 +272,31 @@ fn may_hold(cx: &Cx, scope: HoldScope) -> Decision {
     Decision::Allow
 }
 
+/// Whether a member who sees only shared projects and teams may see a hold: one on an issue,
+/// a team, or a project follows that scope's visibility.
+async fn hold_visible(cx: &mut Cx, hold: &HoldRow) -> Result<bool> {
+    let scope: HoldScope = hold.scope_type.parse().map_err(internal)?;
+    let tenant = cx.tenant();
+    Ok(match scope {
+        HoldScope::Issue => !tenant
+            .issue_keys(&[hold.scope_id], false)
+            .await
+            .map_err(internal)?
+            .is_empty(),
+        HoldScope::Team => tenant
+            .get_team(hold.scope_id, false)
+            .await
+            .map_err(internal)?
+            .is_some(),
+        HoldScope::Project => tenant
+            .get_project(hold.scope_id, false)
+            .await
+            .map_err(internal)?
+            .is_some(),
+        HoldScope::Organization | HoldScope::Budget => true,
+    })
+}
+
 async fn visible_team(cx: &mut Cx, id: TeamId) -> Result<gremlet_db::TeamRow> {
     let see_private = sees_private(cx);
     cx.tenant()
@@ -306,7 +335,7 @@ pub enum QueueState {
 /// An issue in a team's queue.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct QueueEntry {
-    /// The place in the queue, from 1.
+    /// The place in the queue among the entries the caller may see, from 1.
     pub position: u32,
     /// The issue.
     pub issue_id: IssueId,
@@ -332,8 +361,8 @@ pub struct TeamQueue {
     /// The holds that stop the team: on it, its project, or the organization.
     pub holds: Vec<Hold>,
     /// The issues with pending triggers, in the order the team takes them: by priority, then by
-    /// the age of the oldest pending trigger. Held issues and issues another run holds are left
-    /// out.
+    /// the age of the oldest pending trigger. Held issues, issues another run holds, and issues
+    /// the caller may not see are left out.
     pub entries: Vec<QueueEntry>,
 }
 
@@ -398,17 +427,20 @@ impl Operation for TeamQueueGet {
             .map_err(internal)?;
         let ids: Vec<Uuid> = rows.iter().map(|row| row.issue_id).collect();
         let keys: BTreeMap<Uuid, String> = tenant
-            .issue_keys(&ids, true)
+            .issue_keys(&ids, see_private)
             .await
             .map_err(internal)?
             .into_iter()
             .collect();
         let mut entries = Vec::with_capacity(rows.len());
-        for (index, row) in rows.into_iter().enumerate() {
+        for row in rows {
+            let Some(issue_key) = keys.get(&row.issue_id).cloned() else {
+                continue;
+            };
             entries.push(QueueEntry {
-                position: u32::try_from(index + 1).map_err(internal)?,
+                position: u32::try_from(entries.len() + 1).map_err(internal)?,
                 issue_id: IssueId::from_uuid(row.issue_id),
-                issue_key: keys.get(&row.issue_id).cloned().unwrap_or_default(),
+                issue_key,
                 priority: row.priority.parse().map_err(internal)?,
                 waiting_since: row.oldest_trigger_at.into(),
                 triggers: row
@@ -909,14 +941,20 @@ impl Operation for HoldList {
                 "name at most one of issue, team_id, or project_id",
             ));
         }
+        let see_private = sees_private(cx);
         let scope = if let Some(reference) = input.issue.as_deref() {
             Some((HoldScope::Issue, find_row(cx, reference).await?.id))
         } else if let Some(team) = input.team_id {
             Some((HoldScope::Team, visible_team(cx, team).await?.id))
+        } else if let Some(project) = input.project_id {
+            cx.tenant()
+                .get_project(project.uuid(), see_private)
+                .await
+                .map_err(internal)?
+                .ok_or_else(|| Error::not_found("no project has this id"))?;
+            Some((HoldScope::Project, project.uuid()))
         } else {
-            input
-                .project_id
-                .map(|project| (HoldScope::Project, project.uuid()))
+            None
         };
         let rows = cx
             .tenant()
@@ -927,26 +965,29 @@ impl Operation for HoldList {
             )
             .await
             .map_err(internal)?;
-        Ok(HoldListing {
-            items: rows
-                .into_iter()
-                .map(Hold::from_row)
-                .collect::<Result<_>>()?,
-        })
+        let mut items = Vec::with_capacity(rows.len());
+        for row in rows {
+            if see_private || hold_visible(cx, &row).await? {
+                items.push(Hold::from_row(row)?);
+            }
+        }
+        Ok(HoldListing { items })
     }
 }
 
-/// The issue whose waits to list.
+/// The issue, or the team, whose waits to list: name exactly one.
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WaitListInput {
     /// The issue: an id or a key.
-    pub issue: String,
+    pub issue: Option<String>,
+    /// The team: the waits of every issue assigned to it that the caller may see.
+    pub team_id: Option<TeamId>,
     /// Also list resolved waits. Defaults to false.
     pub include_resolved: Option<bool>,
 }
 
-/// An issue's waits, open ones first.
+/// Waits, open ones first.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct WaitListing {
     /// The waits.
@@ -961,11 +1002,12 @@ impl Operation for WaitList {
 
     const DEF: OperationDef = OperationDef {
         name: "wait.list",
-        summary: "List what an issue waits for",
-        description: "Lists an issue's waits: timers, other issues, answers, approvals, reviews, \
-            and background commands. When one resolves, or reaches its maximum age, the issue \
-            gets a trigger and rejoins its team's queue.",
-        http: HttpBinding::get("/v1/issues/{issue}/waits"),
+        summary: "List what an issue or a team waits for",
+        description: "Lists the waits of one issue, or of every issue assigned to a team that \
+            the caller may see: timers, other issues, answers, approvals, reviews, and \
+            background commands. When one resolves, or reaches its maximum age, the issue gets a \
+            trigger and rejoins its team's queue. Name exactly one of issue or team_id.",
+        http: HttpBinding::get("/v1/waits"),
         capability: Capability::Issues,
         effect: Effect::Read,
         exposure: Exposure::ALL,
@@ -977,17 +1019,49 @@ impl Operation for WaitList {
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
-        let issue = find_row(cx, &input.issue).await?;
-        let rows = cx
+        let include_resolved = input.include_resolved.unwrap_or(false);
+        let rows = match (input.issue.as_deref(), input.team_id) {
+            (Some(reference), None) => {
+                let issue = find_row(cx, reference).await?;
+                cx.tenant()
+                    .list_waits(issue.id, include_resolved)
+                    .await
+                    .map_err(internal)?
+            }
+            (None, Some(team)) => {
+                let team = visible_team(cx, team).await?;
+                cx.tenant()
+                    .list_team_waits(team.id, include_resolved)
+                    .await
+                    .map_err(internal)?
+            }
+            _ => return Err(Error::invalid_input("name exactly one of issue or team_id")),
+        };
+        let see_private = sees_private(cx);
+        let ids: Vec<Uuid> = rows
+            .iter()
+            .flat_map(|row| [Some(row.issue_id), row.waited_issue_id])
+            .flatten()
+            .collect();
+        let keys: BTreeMap<Uuid, String> = cx
             .tenant()
-            .list_waits(issue.id, input.include_resolved.unwrap_or(false))
+            .issue_keys(&ids, see_private)
             .await
-            .map_err(internal)?;
-        Ok(WaitListing {
-            items: rows
-                .into_iter()
-                .map(Wait::from_row)
-                .collect::<Result<_>>()?,
-        })
+            .map_err(internal)?
+            .into_iter()
+            .collect();
+        let mut items = Vec::with_capacity(rows.len());
+        for row in rows {
+            let Some(issue_key) = keys.get(&row.issue_id).cloned() else {
+                continue;
+            };
+            let mut wait = Wait::from_row(row)?;
+            wait.issue_key = issue_key;
+            wait.waited_issue_id = wait
+                .waited_issue_id
+                .filter(|waited| keys.contains_key(&waited.uuid()));
+            items.push(wait);
+        }
+        Ok(WaitListing { items })
     }
 }

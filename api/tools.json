@@ -11872,7 +11872,7 @@
             ]
           },
           "entries": {
-            "description": "The issues with pending triggers, in the order the team takes them: by priority, then by\nthe age of the oldest pending trigger. Held issues and issues another run holds are left\nout.",
+            "description": "The issues with pending triggers, in the order the team takes them: by priority, then by\nthe age of the oldest pending trigger. Held issues, issues another run holds, and issues\nthe caller may not see are left out.",
             "items": {
               "description": "An issue in a team's queue.",
               "properties": {
@@ -11889,7 +11889,7 @@
                   "type": "string"
                 },
                 "position": {
-                  "description": "The place in the queue, from 1.",
+                  "description": "The place in the queue among the entries the caller may see, from 1.",
                   "format": "uint32",
                   "minimum": 0,
                   "type": "integer"
@@ -12798,10 +12798,10 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Lists an issue's waits: timers, other issues, answers, approvals, reviews, and background commands. When one resolves, or reaches its maximum age, the issue gets a trigger and rejoins its team's queue.",
+      "description": "Lists the waits of one issue, or of every issue assigned to a team that the caller may see: timers, other issues, answers, approvals, reviews, and background commands. When one resolves, or reaches its maximum age, the issue gets a trigger and rejoins its team's queue. Name exactly one of issue or team_id.",
       "inputSchema": {
         "additionalProperties": false,
-        "description": "The issue whose waits to list.",
+        "description": "The issue, or the team, whose waits to list: name exactly one.",
         "properties": {
           "include_resolved": {
             "description": "Also list resolved waits. Defaults to false.",
@@ -12812,17 +12812,28 @@
           },
           "issue": {
             "description": "The issue: an id or a key.",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "team_id": {
+            "description": "The team: the waits of every issue assigned to it that the caller may see.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
-        "required": [
-          "issue"
-        ],
         "type": "object"
       },
       "name": "wait_list",
       "outputSchema": {
-        "description": "An issue's waits, open ones first.",
+        "description": "Waits, open ones first.",
         "properties": {
           "items": {
             "description": "The waits.",
@@ -12872,6 +12883,10 @@
                     "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                   ],
                   "pattern": "^iss_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "issue_key": {
+                  "description": "That issue's key, in a listing; empty elsewhere.",
                   "type": "string"
                 },
                 "kind": {
@@ -12960,7 +12975,7 @@
                   ]
                 },
                 "waited_issue_id": {
-                  "description": "For an issue wait: the issue waited on.",
+                  "description": "For an issue wait: the issue waited on. In a listing, null when the caller may not see\nthat issue.",
                   "examples": [
                     "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                   ],
@@ -12974,6 +12989,7 @@
               "required": [
                 "id",
                 "issue_id",
+                "issue_key",
                 "kind",
                 "expires_at",
                 "created_at"
@@ -12988,7 +13004,7 @@
         ],
         "type": "object"
       },
-      "title": "List what an issue waits for"
+      "title": "List what an issue or a team waits for"
     },
     {
       "_meta": {
