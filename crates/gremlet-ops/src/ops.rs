@@ -1,11 +1,21 @@
 //! Every operation definition.
 
+mod agent;
 mod enrollment;
 mod issue;
 mod organization;
+mod project;
+mod structure;
+mod team;
 mod worker;
 
+pub use agent::{Agent, AgentAdd, AgentArchive, AgentGet, AgentList, AgentUpdate};
 pub use enrollment::{EnrollmentTokenCreate, EnrollmentTokenList, EnrollmentTokenRevoke};
 pub use issue::{Issue, IssueCreate, IssueList};
 pub use organization::{Organization, OrganizationGet};
+pub use project::{
+    Project, ProjectArchive, ProjectCreate, ProjectGet, ProjectList, ProjectRepository,
+    ProjectRepositoryAdd, ProjectRepositoryList, ProjectRepositoryRemove, ProjectUpdate,
+};
+pub use team::{Team, TeamArchive, TeamCreate, TeamGet, TeamGrant, TeamList, TeamMove, TeamUpdate};
 pub use worker::{Worker, WorkerList, WorkerOwner, WorkerPairingConfirm};

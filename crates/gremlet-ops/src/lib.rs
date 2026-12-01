@@ -24,8 +24,8 @@ pub use operation::{
     Operation, OperationDef,
 };
 pub use ops::{
-    Issue, IssueCreate, IssueList, Organization, OrganizationGet, Worker, WorkerList, WorkerOwner,
-    WorkerPairingConfirm,
+    Agent, Issue, IssueCreate, IssueList, Organization, OrganizationGet, Project,
+    ProjectRepository, Team, TeamGrant, Worker, WorkerList, WorkerOwner, WorkerPairingConfirm,
 };
 pub use platform::{Platform, StartupError};
 pub use registry::Registry;

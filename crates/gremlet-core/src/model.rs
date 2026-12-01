@@ -155,6 +155,70 @@ vocabulary!(
     }
 );
 
+vocabulary!(
+    /// The harness a team runs on: one per team (D17).
+    Harness, "harness" {
+        /// Claude Code.
+        ClaudeCode => "claude_code",
+        /// Codex CLI.
+        Codex => "codex",
+        /// oh-my-pi.
+        OhMyPi => "oh_my_pi",
+    }
+);
+
+vocabulary!(
+    /// Who can see a project or a team.
+    Visibility, "visibility" {
+        /// Every member of the organization.
+        Organization => "organization",
+        /// Owners, admins, and members granted access.
+        Private => "private",
+    }
+);
+
+vocabulary!(
+    /// What a team or an agent may do to the project's repositories (TEAM-20).
+    RepoAccess, "repository access" {
+        /// Read, branch, commit, and push.
+        Write => "write",
+        /// Read only: a reader copy of the repository.
+        Read => "read",
+        /// No checkout: a workspace that is not a repository.
+        None => "none",
+    }
+);
+
+vocabulary!(
+    /// Whether a team is a standing part of the company or hired on demand (D59).
+    TeamOrigin, "team origin" {
+        /// Part of the company until archived.
+        Standing => "standing",
+        /// Hired for a purpose and dismissed when idle.
+        OnDemand => "on_demand",
+    }
+);
+
+vocabulary!(
+    /// The role of an agent in its team.
+    AgentKind, "agent kind" {
+        /// The team's main agent. Every team has exactly one.
+        Lead => "lead",
+        /// A member of the roster the lead can call.
+        Subagent => "subagent",
+    }
+);
+
+vocabulary!(
+    /// How a repository is reached.
+    GitProvider, "git provider" {
+        /// A GitHub repository through the GitHub App.
+        Github => "github",
+        /// A plain git remote.
+        Git => "git",
+    }
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;

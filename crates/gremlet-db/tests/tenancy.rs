@@ -8,8 +8,8 @@ use std::time::SystemTime;
 
 use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::{
-    Db, NewAuditEvent, NewChangeEvent, NewEnrollmentToken, NewIssue, PairingConfirmation,
-    WorkerPlacement,
+    Db, NewAgent, NewAuditEvent, NewChangeEvent, NewEnrollmentToken, NewIssue, NewProject,
+    NewProjectRepository, NewTeam, PairingConfirmation, WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{Duration, OffsetDateTime};
@@ -140,6 +140,80 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("enrollment token");
+    let project = Uuid::now_v7();
+    tenant
+        .insert_project(&NewProject {
+            id: project,
+            key: prefix,
+            name: "Seed",
+            instructions: "",
+            default_pool: None,
+            visibility: "organization",
+            settings: &serde_json::json!({}),
+            created_by_member_id: Some(org.member_id),
+        })
+        .await
+        .expect("project");
+    tenant
+        .insert_project_repository(&NewProjectRepository {
+            id: Uuid::now_v7(),
+            project_id: project,
+            provider: "git",
+            remote_url: "https://git.example.com/seed.git",
+            github_repository_id: None,
+            default_branch: "main",
+        })
+        .await
+        .expect("project repository");
+    let team = Uuid::now_v7();
+    tenant
+        .insert_team(&NewTeam {
+            id: team,
+            project_id: project,
+            parent_team_id: None,
+            reports_to_member_id: Some(org.member_id),
+            name: "Seed",
+            slug: "seed",
+            purpose: "",
+            harness: "codex",
+            harness_version_pin: None,
+            disciplines: &[],
+            instructions: "",
+            repo_access: "none",
+            origin: "standing",
+            target_worker_id: None,
+            target_pool: None,
+            responsible_member_id: org.member_id,
+            visibility: "organization",
+            settings: &serde_json::json!({}),
+        })
+        .await
+        .expect("team");
+    tenant
+        .replace_team_grants(team, &[("staffing".to_owned(), String::new())])
+        .await
+        .expect("team grant");
+    tenant
+        .insert_agent(&NewAgent {
+            id: Uuid::now_v7(),
+            team_id: team,
+            kind: "lead",
+            name: "Seed",
+            handle: "lead",
+            avatar_seed: "seed",
+            role_description: "",
+            instructions: "",
+            model: None,
+            effort: None,
+            tools: None,
+            repo_access: None,
+        })
+        .await
+        .expect("agent");
+    tenant
+        .insert_team_revision(team, 1, &serde_json::json!({}), Some(org.member_id))
+        .await
+        .expect("team revision");
     let issue = tenant
         .insert_issue(&NewIssue {
             id: Uuid::now_v7(),

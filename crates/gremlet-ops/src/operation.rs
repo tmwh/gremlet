@@ -115,6 +115,10 @@ pub enum Capability {
     Issues,
     /// See and add the machines that run the organization's agents.
     Workers,
+    /// Create and edit projects and their repositories.
+    Projects,
+    /// Create and edit teams and their rosters.
+    Teams,
 }
 
 impl Capability {
@@ -122,6 +126,8 @@ impl Capability {
         match self {
             Self::Issues => "issues",
             Self::Workers => "workers",
+            Self::Projects => "projects.manage",
+            Self::Teams => "teams.manage",
         }
     }
 }
@@ -179,6 +185,7 @@ pub enum Decision {
 pub enum ChangeKind {
     Created,
     Updated,
+    Deleted,
 }
 
 impl ChangeKind {
@@ -186,6 +193,7 @@ impl ChangeKind {
         match self {
             Self::Created => "created",
             Self::Updated => "updated",
+            Self::Deleted => "deleted",
         }
     }
 }

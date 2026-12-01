@@ -11,6 +11,7 @@ mod identity;
 mod issue;
 mod organization;
 mod registry;
+mod structure;
 mod system;
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -30,6 +31,11 @@ pub use organization::{MemberRow, OrganizationRow};
 pub use registry::{AuditLink, ChangeRow, NewAuditEvent, NewChangeEvent, audit_hash};
 pub use sqlx::Error;
 pub use sqlx::migrate::MigrateError;
+pub use structure::{
+    AgentChanges, AgentRow, NewAgent, NewProject, NewProjectRepository, NewTeam, ProjectChanges,
+    ProjectRepositoryRow, ProjectRow, TeamChanges, TeamFilter, TeamGrantRow, TeamRow,
+    team_tree_violation, unique_violation,
+};
 pub use system::{FirstAdministrator, SetupOutcome, System};
 pub use worker::{PairingConfirmation, WorkerPlacement, WorkerRow};
 

@@ -119,6 +119,28 @@ async fn no_operation_reads_or_changes_another_organization() {
     // The token in enrollment_token.revoke's example, for alpha to revoke.
     test.enrollment_token_fixture(alpha.id, "enr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30")
         .await;
+    // The projects, teams, and agents in the structure operations' examples.
+    test.structure_fixtures(&alpha).await;
+    let bravo_project = platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "project.create",
+            json!({ "name": "Bravo Ledger", "key": "BLEDGER", "repository": {
+                "provider": "git", "remote_url": "https://git.example.com/bravo/ledger.git" } }),
+        )
+        .await
+        .expect("bravo creates a project");
+    let bravo_team = platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "team.create",
+            json!({ "project_id": bravo_project["id"], "name": "Bravo Vault", "harness": "codex",
+                "lead": { "name": "Bravo Warden" } }),
+        )
+        .await
+        .expect("bravo creates a team");
 
     let mut markers = identifiers(&bravo.principal);
     markers.extend([
@@ -139,6 +161,21 @@ async fn no_operation_reads_or_changes_another_organization() {
         "bravo's build servers".to_owned(),
         bravo_issue["id"].as_str().expect("id").to_owned(),
         "Bravo's secret".to_owned(),
+        bravo_project["id"].as_str().expect("id").to_owned(),
+        bravo_project["repositories"][0]["id"]
+            .as_str()
+            .expect("id")
+            .to_owned(),
+        "Bravo Ledger".to_owned(),
+        "BLEDGER".to_owned(),
+        "bravo/ledger.git".to_owned(),
+        bravo_team["id"].as_str().expect("id").to_owned(),
+        bravo_team["agents"][0]["id"]
+            .as_str()
+            .expect("id")
+            .to_owned(),
+        "Bravo Vault".to_owned(),
+        "Bravo Warden".to_owned(),
         "BRV".to_owned(),
         "bravo".to_owned(),
     ]);

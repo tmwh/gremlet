@@ -1,0 +1,867 @@
+use std::collections::BTreeMap;
+
+use gremlet_core::id::{MemberId, ProjectId, TeamId, WorkerId};
+use gremlet_core::model::{AgentKind, Harness, RepoAccess, TeamOrigin, Visibility};
+use gremlet_core::timestamp::Timestamp;
+use gremlet_core::{Error, Result};
+use gremlet_db::{
+    NewTeam, TeamChanges, TeamFilter, TeamRow, team_tree_violation, unique_violation,
+};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::agent::{Agent, AgentSpec, insert_agent, member_of};
+use super::project::load_project;
+use super::structure::{
+    check_slug, decode_cursor, encode_cursor, managers_only, optional, patch, required,
+    sees_private, settings, slugify,
+};
+use super::worker::{limit, pool};
+use crate::operation::{
+    Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
+    OperationDef,
+};
+use crate::platform::internal;
+
+const NAME_MAX_CHARS: usize = 200;
+const PURPOSE_MAX_CHARS: usize = 2000;
+const INSTRUCTIONS_MAX_CHARS: usize = 50_000;
+const MAX_DISCIPLINES: usize = 20;
+
+/// The capability groups a team can be granted beyond the defaults every team has (section 9.2).
+const GRANTABLE: &[&str] = &[
+    "pull_requests",
+    "projects.manage",
+    "teams.manage",
+    "staffing",
+    "budgets.manage",
+    "workers.read",
+    "usage.read",
+    "routines.manage",
+    "plugins.propose",
+];
+
+/// A capability group granted to a team.
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TeamGrant {
+    /// The capability group, such as `staffing` or `pull_requests`.
+    pub capability: String,
+    /// Narrows the grant, for example to a subtree. Empty for the whole of it.
+    #[serde(default)]
+    pub scope: String,
+}
+
+/// A team: a lead and a roster on one harness, in one project.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct Team {
+    /// The team's identifier.
+    pub id: TeamId,
+    /// The project the team lives in. It never changes.
+    pub project_id: ProjectId,
+    /// The team's name outside its project: the project's key, a slash, and the team's slug.
+    pub key: String,
+    /// The team it reports to, in any project. Null for a team at the top.
+    pub parent_team_id: Option<TeamId>,
+    /// The member a team at the top reports to. Null for a team that reports to a team.
+    pub reports_to_member_id: Option<MemberId>,
+    /// The display name.
+    pub name: String,
+    /// The team's handle, unique in its project.
+    pub slug: String,
+    /// What the team is for.
+    pub purpose: String,
+    /// The harness every agent of the team runs on.
+    pub harness: Harness,
+    /// Pins the harness version. Null: the version the worker has.
+    pub harness_version_pin: Option<String>,
+    /// The disciplines the team works in, such as `engineering`; rules are addressed to them.
+    pub disciplines: Vec<String>,
+    /// Instructions for the whole team. Markdown.
+    pub instructions: String,
+    /// What the team may do to the project's repositories.
+    pub repo_access: RepoAccess,
+    /// Whether the team is a standing part of the company or was hired on demand.
+    pub origin: TeamOrigin,
+    /// The worker the team runs on. Null: the pool decides.
+    pub target_worker_id: Option<WorkerId>,
+    /// The pool the team runs on. Null: the project's default pool.
+    pub target_pool: Option<String>,
+    /// The member whose accounts pay for the team's runs.
+    pub responsible_member_id: MemberId,
+    /// Who can see the team.
+    pub visibility: Visibility,
+    /// Settings, a JSON object.
+    pub settings: Value,
+    /// Rises with every change to the team, its roster, or its grants. A run records the one it used.
+    pub config_revision: i64,
+    /// The capability groups granted to the team.
+    pub grants: Vec<TeamGrant>,
+    /// The roster that is not archived: the lead first, then the subagents by position.
+    pub agents: Vec<Agent>,
+    /// When the team was created.
+    pub created_at: Timestamp,
+    /// When the team last changed.
+    pub updated_at: Timestamp,
+    /// When an on-demand team was dismissed.
+    pub dismissed_at: Option<Timestamp>,
+    /// When the team was archived. Null while it is active.
+    pub archived_at: Option<Timestamp>,
+}
+
+impl Team {
+    fn from_parts(row: TeamRow, grants: Vec<TeamGrant>, agents: Vec<Agent>) -> Result<Self> {
+        Ok(Self {
+            id: TeamId::from_uuid(row.id),
+            project_id: ProjectId::from_uuid(row.project_id),
+            key: format!("{}/{}", row.project_key, row.slug),
+            parent_team_id: row.parent_team_id.map(TeamId::from_uuid),
+            reports_to_member_id: row.reports_to_member_id.map(MemberId::from_uuid),
+            name: row.name,
+            slug: row.slug,
+            purpose: row.purpose,
+            harness: row.harness.parse().map_err(internal)?,
+            harness_version_pin: row.harness_version_pin,
+            disciplines: row.disciplines,
+            instructions: row.instructions,
+            repo_access: row.repo_access.parse().map_err(internal)?,
+            origin: row.origin.parse().map_err(internal)?,
+            target_worker_id: row.target_worker_id.map(WorkerId::from_uuid),
+            target_pool: row.target_pool,
+            responsible_member_id: MemberId::from_uuid(row.responsible_member_id),
+            visibility: row.visibility.parse().map_err(internal)?,
+            settings: row.settings,
+            config_revision: row.config_revision,
+            grants,
+            agents,
+            created_at: row.created_at.into(),
+            updated_at: row.updated_at.into(),
+            dismissed_at: row.dismissed_at.map(Into::into),
+            archived_at: row.archived_at.map(Into::into),
+        })
+    }
+
+    fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
+        cx.changed(Change::new(
+            "team",
+            self.id.uuid(),
+            kind,
+            format!("{} {}", self.key, self.name),
+            self,
+        )?);
+        Ok(())
+    }
+}
+
+async fn hydrate(cx: &mut Cx, rows: Vec<TeamRow>) -> Result<Vec<Team>> {
+    let ids: Vec<_> = rows.iter().map(|row| row.id).collect();
+    let mut grants: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    for grant in cx.tenant().team_grants(&ids).await.map_err(internal)? {
+        grants.entry(grant.team_id).or_default().push(TeamGrant {
+            capability: grant.capability,
+            scope: grant.scope,
+        });
+    }
+    let mut agents: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    for agent in cx
+        .tenant()
+        .list_agents(&ids, false)
+        .await
+        .map_err(internal)?
+    {
+        agents
+            .entry(agent.team_id)
+            .or_default()
+            .push(Agent::from_row(agent)?);
+    }
+    rows.into_iter()
+        .map(|row| {
+            let grants = grants.remove(&row.id).unwrap_or_default();
+            let agents = agents.remove(&row.id).unwrap_or_default();
+            Team::from_parts(row, grants, agents)
+        })
+        .collect()
+}
+
+/// Loads a team the caller may see, with its grants and roster.
+pub(super) async fn load_team(cx: &mut Cx, id: TeamId) -> Result<Team> {
+    let see_private = sees_private(cx);
+    let row = cx
+        .tenant()
+        .get_team(id.uuid(), see_private)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| Error::not_found("no team has this id"))?;
+    Ok(hydrate(cx, vec![row]).await?.remove(0))
+}
+
+/// Raises a team's configuration revision, stores the team as it now is, and reports the change.
+pub(super) async fn record_revision(cx: &mut Cx, id: TeamId) -> Result<Team> {
+    let revision = cx
+        .tenant()
+        .bump_team_revision(id.uuid())
+        .await
+        .map_err(internal)?;
+    let team = load_team(cx, id).await?;
+    store_revision(cx, &team, revision, ChangeKind::Updated).await?;
+    Ok(team)
+}
+
+async fn store_revision(cx: &mut Cx, team: &Team, revision: i64, kind: ChangeKind) -> Result<()> {
+    let snapshot = serde_json::to_value(team).map_err(internal)?;
+    let author = member_of(cx);
+    cx.tenant()
+        .insert_team_revision(team.id.uuid(), revision, &snapshot, Some(author.uuid()))
+        .await
+        .map_err(internal)?;
+    team.changed(cx, kind)
+}
+
+fn disciplines(values: Vec<String>) -> Result<Vec<String>> {
+    let mut checked: Vec<String> = Vec::new();
+    for value in values {
+        let value = check_slug("disciplines", &value)?.to_owned();
+        if !checked.contains(&value) {
+            checked.push(value);
+        }
+    }
+    if checked.len() > MAX_DISCIPLINES {
+        return Err(Error::invalid_input(format!(
+            "disciplines: at most {MAX_DISCIPLINES}"
+        )));
+    }
+    Ok(checked)
+}
+
+fn grants(values: Vec<TeamGrant>) -> Result<Vec<(String, String)>> {
+    let mut checked: Vec<(String, String)> = Vec::new();
+    for grant in values {
+        if !GRANTABLE.contains(&grant.capability.as_str()) {
+            return Err(Error::invalid_input(format!(
+                "grants: {} is not a capability group; the groups are {}",
+                grant.capability,
+                GRANTABLE.join(", ")
+            )));
+        }
+        let scope = optional("grant scope", Some(&grant.scope), 200)?.to_owned();
+        let entry = (grant.capability, scope);
+        if !checked.contains(&entry) {
+            checked.push(entry);
+        }
+    }
+    Ok(checked)
+}
+
+fn structure_conflict(error: gremlet_db::Error) -> Error {
+    if let Some(message) = team_tree_violation(&error) {
+        return Error::conflict(message);
+    }
+    match unique_violation(&error) {
+        Some("team_project_id_slug_key") => {
+            Error::conflict("a team of this project already has this slug")
+        }
+        _ => internal(error),
+    }
+}
+
+async fn require_member(cx: &mut Cx, field: &str, id: MemberId) -> Result<()> {
+    if cx
+        .tenant()
+        .member_exists(id.uuid())
+        .await
+        .map_err(internal)?
+    {
+        return Ok(());
+    }
+    Err(Error::not_found(format!(
+        "{field} is not a member of the organization"
+    )))
+}
+
+async fn require_worker(cx: &mut Cx, id: WorkerId) -> Result<()> {
+    if cx
+        .tenant()
+        .worker_exists(id.uuid())
+        .await
+        .map_err(internal)?
+    {
+        return Ok(());
+    }
+    Err(Error::not_found(
+        "target_worker_id is not a worker of the organization",
+    ))
+}
+
+async fn require_parent(cx: &mut Cx, id: TeamId) -> Result<()> {
+    let parent = load_team(cx, id).await.map_err(|error| match error.code {
+        gremlet_core::ErrorCode::NotFound => Error::not_found("parent_team_id is not a team"),
+        _ => error,
+    })?;
+    if parent.archived_at.is_some() {
+        return Err(Error::conflict("the parent team is archived"));
+    }
+    Ok(())
+}
+
+/// A new team.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TeamCreateInput {
+    /// The project the team lives in.
+    pub project_id: ProjectId,
+    /// The display name, 1 to 200 characters.
+    pub name: String,
+    /// The team's handle, unique in the project: lowercase letters, digits, and hyphens. Defaults to
+    /// one made from the name.
+    pub slug: Option<String>,
+    /// What the team is for.
+    pub purpose: Option<String>,
+    /// The harness every agent of the team runs on.
+    pub harness: Harness,
+    /// Pins the harness version.
+    pub harness_version_pin: Option<String>,
+    /// The disciplines the team works in, such as engineering. Rules are addressed to them.
+    pub disciplines: Option<Vec<String>>,
+    /// Instructions for the whole team. Markdown.
+    pub instructions: Option<String>,
+    /// What the team may do to the project's repositories. Defaults to none.
+    pub repo_access: Option<RepoAccess>,
+    /// Standing (the default) or on demand.
+    pub origin: Option<TeamOrigin>,
+    /// The team this one reports to, in any project. Without it the team reports to a member.
+    pub parent_team_id: Option<TeamId>,
+    /// The member a team at the top reports to. Defaults to the caller. Not with a parent team.
+    pub reports_to_member_id: Option<MemberId>,
+    /// Runs the team on one worker. Not with target_pool.
+    pub target_worker_id: Option<WorkerId>,
+    /// Runs the team on a pool. Not with target_worker_id. Without either, the project's default
+    /// pool decides.
+    pub target_pool: Option<String>,
+    /// The member whose accounts pay for the team's runs. Defaults to the caller.
+    pub responsible_member_id: Option<MemberId>,
+    /// Who can see the team. Defaults to organization.
+    pub visibility: Option<Visibility>,
+    /// Settings, a JSON object.
+    pub settings: Option<Value>,
+    /// The capability groups the team gets beyond the defaults.
+    pub grants: Option<Vec<TeamGrant>>,
+    /// The team's lead.
+    pub lead: AgentSpec,
+}
+
+pub struct TeamCreate;
+
+impl Operation for TeamCreate {
+    type Input = TeamCreateInput;
+    type Output = Team;
+
+    const DEF: OperationDef = OperationDef {
+        name: "team.create",
+        summary: "Create a team",
+        description: "Creates a team with its lead in a project and returns it with its roster. \
+            The team reports to another team, in any project, or to a member; the org chart is a \
+            tree at most 16 levels deep. A team runs on one harness and, until it names a worker or \
+            a pool, on the project's default pool. Owners and admins only.",
+        http: HttpBinding::post("/v1/teams").created(),
+        capability: Capability::Teams,
+        effect: Effect::Write,
+        exposure: Exposure::ALL,
+        example: r#"{"project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "name": "Development", "harness": "oh_my_pi", "disciplines": ["engineering"], "repo_access": "write", "lead": {"name": "Pip", "role_description": "Leads the development team.", "model": "claude-sonnet-5-5"}}"#,
+    };
+
+    async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(managers_only(cx, "create teams"))
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let name = required("name", &input.name, NAME_MAX_CHARS)?;
+        let slug = match input.slug.as_deref() {
+            Some(slug) => check_slug("slug", slug)?.to_owned(),
+            None => slugify(name),
+        };
+        check_slug("slug", &slug).map_err(|_| {
+            Error::invalid_input("name has no letters or digits to make a slug from; pass slug")
+        })?;
+        let purpose = optional("purpose", input.purpose.as_deref(), PURPOSE_MAX_CHARS)?;
+        let instructions = optional(
+            "instructions",
+            input.instructions.as_deref(),
+            INSTRUCTIONS_MAX_CHARS,
+        )?;
+        let pin = input
+            .harness_version_pin
+            .as_deref()
+            .map(|pin| required("harness_version_pin", pin, 100))
+            .transpose()?;
+        let disciplines = disciplines(input.disciplines.unwrap_or_default())?;
+        let grants = grants(input.grants.unwrap_or_default())?;
+        let settings = settings(input.settings)?.unwrap_or_else(|| serde_json::json!({}));
+        let target_pool = pool(input.target_pool.as_deref())?;
+        if input.target_worker_id.is_some() && target_pool.is_some() {
+            return Err(Error::invalid_input(
+                "a team runs on a worker or on a pool, not both",
+            ));
+        }
+        if input.parent_team_id.is_some() && input.reports_to_member_id.is_some() {
+            return Err(Error::invalid_input(
+                "a team reports to a team or to a member, not both",
+            ));
+        }
+        let project = load_project(cx, input.project_id).await?;
+        if project.archived_at.is_some() {
+            return Err(Error::conflict("the project is archived"));
+        }
+        let caller = member_of(cx);
+        let reports_to = match input.parent_team_id {
+            Some(parent) => {
+                require_parent(cx, parent).await?;
+                None
+            }
+            None => Some(input.reports_to_member_id.unwrap_or(caller)),
+        };
+        if let Some(member) = reports_to {
+            require_member(cx, "reports_to_member_id", member).await?;
+        }
+        let responsible = input.responsible_member_id.unwrap_or(caller);
+        require_member(cx, "responsible_member_id", responsible).await?;
+        if let Some(worker) = input.target_worker_id {
+            require_worker(cx, worker).await?;
+        }
+        let repo_access = input.repo_access.unwrap_or(RepoAccess::None);
+        let id = TeamId::new();
+        cx.tenant()
+            .lock_team_chain(id.uuid(), input.parent_team_id.map(TeamId::uuid))
+            .await
+            .map_err(internal)?;
+        let row = cx
+            .tenant()
+            .insert_team(&NewTeam {
+                id: id.uuid(),
+                project_id: input.project_id.uuid(),
+                parent_team_id: input.parent_team_id.map(TeamId::uuid),
+                reports_to_member_id: reports_to.map(MemberId::uuid),
+                name,
+                slug: &slug,
+                purpose,
+                harness: input.harness.as_str(),
+                harness_version_pin: pin,
+                disciplines: &disciplines,
+                instructions,
+                repo_access: repo_access.as_str(),
+                origin: input.origin.unwrap_or(TeamOrigin::Standing).as_str(),
+                target_worker_id: input.target_worker_id.map(WorkerId::uuid),
+                target_pool,
+                responsible_member_id: responsible.uuid(),
+                visibility: input
+                    .visibility
+                    .unwrap_or(Visibility::Organization)
+                    .as_str(),
+                settings: &settings,
+            })
+            .await
+            .map_err(structure_conflict)?;
+        let revision = row.config_revision;
+        cx.tenant()
+            .replace_team_grants(id.uuid(), &grants)
+            .await
+            .map_err(internal)?;
+        insert_agent(cx, id, repo_access, AgentKind::Lead, &input.lead).await?;
+        let team = load_team(cx, id).await?;
+        store_revision(cx, &team, revision, ChangeKind::Created).await?;
+        Ok(team)
+    }
+}
+
+/// The team to read.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TeamGetInput {
+    /// The team's identifier.
+    pub team_id: TeamId,
+}
+
+pub struct TeamGet;
+
+impl Operation for TeamGet {
+    type Input = TeamGetInput;
+    type Output = Team;
+
+    const DEF: OperationDef = OperationDef {
+        name: "team.get",
+        summary: "Get a team",
+        description: "Returns one team the caller can see, with its grants and its roster.",
+        http: HttpBinding::get("/v1/teams/{team_id}"),
+        capability: Capability::Issues,
+        effect: Effect::Read,
+        exposure: Exposure::ALL,
+        example: r#"{"team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        load_team(cx, input.team_id).await
+    }
+}
+
+/// Which teams to list.
+#[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TeamListInput {
+    /// Only teams of this project.
+    pub project_id: Option<ProjectId>,
+    /// Only teams that report to this team.
+    pub parent_team_id: Option<TeamId>,
+    /// Include archived teams. Defaults to false.
+    pub include_archived: Option<bool>,
+    /// How many teams to return, 1 to 200. Defaults to 50.
+    #[schemars(range(min = 1, max = 200))]
+    pub limit: Option<u32>,
+    /// The next_cursor of the previous page.
+    pub cursor: Option<String>,
+}
+
+/// One page of teams, newest first.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct TeamPage {
+    /// The teams on this page.
+    pub items: Vec<Team>,
+    /// Pass as cursor to get the next page. Null on the last page.
+    pub next_cursor: Option<String>,
+}
+
+pub struct TeamList;
+
+impl Operation for TeamList {
+    type Input = TeamListInput;
+    type Output = TeamPage;
+
+    const DEF: OperationDef = OperationDef {
+        name: "team.list",
+        summary: "List teams",
+        description: "Lists the teams of the current organization that the caller can see, newest \
+            first, optionally of one project or reporting to one team, without the archived ones \
+            unless asked. Each comes with its grants and roster. Pages with next_cursor.",
+        http: HttpBinding::get("/v1/teams"),
+        capability: Capability::Issues,
+        effect: Effect::Read,
+        exposure: Exposure::ALL,
+        example: r#"{"limit": 20}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let limit = limit(input.limit)?;
+        let before = input
+            .cursor
+            .as_deref()
+            .map(decode_cursor::<TeamId>)
+            .transpose()?;
+        let filter = TeamFilter {
+            project_id: input.project_id.map(ProjectId::uuid),
+            parent_team_id: input.parent_team_id.map(TeamId::uuid),
+            include_archived: input.include_archived.unwrap_or(false),
+            see_private: sees_private(cx),
+        };
+        let mut rows = cx
+            .tenant()
+            .list_teams(&filter, before.map(TeamId::uuid), i64::from(limit) + 1)
+            .await
+            .map_err(internal)?;
+        let more = rows.len() > limit as usize;
+        rows.truncate(limit as usize);
+        let next_cursor = rows
+            .last()
+            .filter(|_| more)
+            .map(|row| encode_cursor(TeamId::from_uuid(row.id)));
+        Ok(TeamPage {
+            items: hydrate(cx, rows).await?,
+            next_cursor,
+        })
+    }
+}
+
+/// Changes to a team. Fields left out stay as they are.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TeamUpdateInput {
+    /// The team's identifier.
+    pub team_id: TeamId,
+    /// The display name.
+    pub name: Option<String>,
+    /// What the team is for.
+    pub purpose: Option<String>,
+    /// The harness every agent of the team runs on.
+    pub harness: Option<Harness>,
+    /// Pins the harness version. Null removes the pin.
+    #[serde(
+        default,
+        deserialize_with = "patch",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(with = "Option<String>")]
+    pub harness_version_pin: Option<Option<String>>,
+    /// The disciplines the team works in. Replaces the list.
+    pub disciplines: Option<Vec<String>>,
+    /// Instructions for the whole team. Markdown.
+    pub instructions: Option<String>,
+    /// What the team may do to the project's repositories.
+    pub repo_access: Option<RepoAccess>,
+    /// Runs the team on one worker. Null clears it; naming a worker clears the pool.
+    #[serde(
+        default,
+        deserialize_with = "patch",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(with = "Option<WorkerId>")]
+    pub target_worker_id: Option<Option<WorkerId>>,
+    /// Runs the team on a pool. Null clears it; naming a pool clears the worker.
+    #[serde(
+        default,
+        deserialize_with = "patch",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(with = "Option<String>")]
+    pub target_pool: Option<Option<String>>,
+    /// The member whose accounts pay for the team's runs.
+    pub responsible_member_id: Option<MemberId>,
+    /// Who can see the team.
+    pub visibility: Option<Visibility>,
+    /// Settings, a JSON object. Replaces the settings as a whole.
+    pub settings: Option<Value>,
+    /// The capability groups granted to the team. Replaces the list.
+    pub grants: Option<Vec<TeamGrant>>,
+}
+
+pub struct TeamUpdate;
+
+impl Operation for TeamUpdate {
+    type Input = TeamUpdateInput;
+    type Output = Team;
+
+    const DEF: OperationDef = OperationDef {
+        name: "team.update",
+        summary: "Edit a team",
+        description: "Changes a team's name, purpose, harness, disciplines, instructions, repository \
+            access, target, responsible member, visibility, settings, or grants and returns it with \
+            its roster. Fields left out stay as they are. The team's configuration revision rises \
+            and the change takes effect at its next run. Use team.move to change whom it reports to. \
+            Owners and admins only.",
+        http: HttpBinding::post("/v1/teams/{team_id}/update"),
+        capability: Capability::Teams,
+        effect: Effect::Write,
+        exposure: Exposure::ALL,
+        example: r#"{"team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "purpose": "Builds and reviews the product.", "grants": [{"capability": "pull_requests"}]}"#,
+    };
+
+    async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(managers_only(cx, "edit teams"))
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let current = load_team(cx, input.team_id).await?;
+        let name = input
+            .name
+            .as_deref()
+            .map(|name| required("name", name, NAME_MAX_CHARS))
+            .transpose()?;
+        let purpose = input
+            .purpose
+            .as_deref()
+            .map(|text| optional("purpose", Some(text), PURPOSE_MAX_CHARS))
+            .transpose()?;
+        let instructions = input
+            .instructions
+            .as_deref()
+            .map(|text| optional("instructions", Some(text), INSTRUCTIONS_MAX_CHARS))
+            .transpose()?;
+        let pin = match &input.harness_version_pin {
+            Some(Some(pin)) => Some(Some(required("harness_version_pin", pin, 100)?)),
+            Some(None) => Some(None),
+            None => None,
+        };
+        let disciplines = input.disciplines.map(disciplines).transpose()?;
+        let grants = input.grants.map(grants).transpose()?;
+        let settings = settings(input.settings)?;
+        let pool_change = match &input.target_pool {
+            Some(Some(value)) => Some(pool(Some(value))?),
+            Some(None) => Some(None),
+            None => None,
+        };
+        let worker_change = input
+            .target_worker_id
+            .map(|worker| worker.map(WorkerId::uuid));
+        let target = match (worker_change, pool_change) {
+            (None, None) => None,
+            (Some(Some(_)), Some(Some(_))) => {
+                return Err(Error::invalid_input(
+                    "a team runs on a worker or on a pool, not both",
+                ));
+            }
+            (Some(Some(worker)), _) => Some((Some(worker), None)),
+            (_, Some(Some(pool))) => Some((None, Some(pool))),
+            (worker, pool) => Some((
+                worker.unwrap_or(current.target_worker_id.map(WorkerId::uuid)),
+                pool.unwrap_or(current.target_pool.as_deref()),
+            )),
+        };
+        if let Some((Some(worker), _)) = target {
+            require_worker(cx, WorkerId::from_uuid(worker)).await?;
+        }
+        if let Some(member) = input.responsible_member_id {
+            require_member(cx, "responsible_member_id", member).await?;
+        }
+        cx.tenant()
+            .update_team(
+                input.team_id.uuid(),
+                &TeamChanges {
+                    name,
+                    purpose,
+                    harness: input.harness.map(Harness::as_str),
+                    harness_version_pin: pin,
+                    disciplines: disciplines.as_deref(),
+                    instructions,
+                    repo_access: input.repo_access.map(RepoAccess::as_str),
+                    target,
+                    responsible_member_id: input.responsible_member_id.map(MemberId::uuid),
+                    visibility: input.visibility.map(Visibility::as_str),
+                    settings: settings.as_ref(),
+                },
+            )
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| Error::not_found("no team has this id"))?;
+        if let Some(grants) = grants {
+            cx.tenant()
+                .replace_team_grants(input.team_id.uuid(), &grants)
+                .await
+                .map_err(internal)?;
+        }
+        record_revision(cx, input.team_id).await
+    }
+}
+
+/// The team to move and where it reports from now on.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TeamMoveInput {
+    /// The team's identifier.
+    pub team_id: TeamId,
+    /// The team it reports to, in any project.
+    pub parent_team_id: Option<TeamId>,
+    /// The member it reports to, for a team at the top of the chart.
+    pub reports_to_member_id: Option<MemberId>,
+}
+
+pub struct TeamMove;
+
+impl Operation for TeamMove {
+    type Input = TeamMoveInput;
+    type Output = Team;
+
+    const DEF: OperationDef = OperationDef {
+        name: "team.move",
+        summary: "Change whom a team reports to",
+        description: "Moves a team, with everything under it, to report to another team in any \
+            project or to a member, and returns it. Give exactly one of parent_team_id and \
+            reports_to_member_id. A move that would make a team report to its own subordinate, or \
+            make the chart deeper than 16 levels, is refused with a conflict. Owners and admins only.",
+        http: HttpBinding::post("/v1/teams/{team_id}/move"),
+        capability: Capability::Teams,
+        effect: Effect::Write,
+        exposure: Exposure::ALL,
+        example: r#"{"team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "parent_team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d32"}"#,
+    };
+
+    async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(managers_only(cx, "move teams"))
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        if input.parent_team_id.is_some() == input.reports_to_member_id.is_some() {
+            return Err(Error::invalid_input(
+                "give exactly one of parent_team_id and reports_to_member_id",
+            ));
+        }
+        load_team(cx, input.team_id).await?;
+        if let Some(parent) = input.parent_team_id {
+            require_parent(cx, parent).await?;
+        }
+        if let Some(member) = input.reports_to_member_id {
+            require_member(cx, "reports_to_member_id", member).await?;
+        }
+        cx.tenant()
+            .lock_team_chain(input.team_id.uuid(), input.parent_team_id.map(TeamId::uuid))
+            .await
+            .map_err(internal)?;
+        cx.tenant()
+            .move_team(
+                input.team_id.uuid(),
+                input.parent_team_id.map(TeamId::uuid),
+                input.reports_to_member_id.map(MemberId::uuid),
+            )
+            .await
+            .map_err(structure_conflict)?
+            .ok_or_else(|| Error::not_found("no team has this id"))?;
+        record_revision(cx, input.team_id).await
+    }
+}
+
+/// The team to archive.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TeamArchiveInput {
+    /// The team's identifier.
+    pub team_id: TeamId,
+}
+
+pub struct TeamArchive;
+
+impl Operation for TeamArchive {
+    type Input = TeamArchiveInput;
+    type Output = Team;
+
+    const DEF: OperationDef = OperationDef {
+        name: "team.archive",
+        summary: "Archive a team",
+        description: "Archives a team and its agents: it leaves the lists and takes no new work, \
+            and its history stays. A team with teams reporting to it that are not archived cannot be \
+            archived; move or archive those first. Archiving an archived team changes nothing. \
+            Owners and admins only.",
+        http: HttpBinding::post("/v1/teams/{team_id}/archive"),
+        capability: Capability::Teams,
+        effect: Effect::Write,
+        exposure: Exposure::ALL,
+        example: r#"{"team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"}"#,
+    };
+
+    async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(managers_only(cx, "archive teams"))
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        load_team(cx, input.team_id).await?;
+        let reporting = cx
+            .tenant()
+            .count_active_subteams(input.team_id.uuid())
+            .await
+            .map_err(internal)?;
+        if reporting > 0 {
+            return Err(Error::conflict(format!(
+                "{reporting} teams that are not archived report to this team"
+            )));
+        }
+        cx.tenant()
+            .archive_team(input.team_id.uuid())
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| Error::not_found("no team has this id"))?;
+        record_revision(cx, input.team_id).await
+    }
+}

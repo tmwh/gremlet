@@ -136,6 +136,30 @@ id_type!(
     "iss",
     "An issue's identifier."
 );
+id_type!(
+    /// A project: the unit that holds repositories, teams, and issues (section 8.4).
+    ProjectId,
+    "prj",
+    "A project's identifier."
+);
+id_type!(
+    /// A repository attached to a project.
+    ProjectRepositoryId,
+    "rep",
+    "A project repository's identifier."
+);
+id_type!(
+    /// A team: a lead and a roster on one harness, in one project.
+    TeamId,
+    "team",
+    "A team's identifier."
+);
+id_type!(
+    /// A lead or a subagent of a team.
+    AgentId,
+    "agt",
+    "An agent's identifier."
+);
 
 #[cfg(test)]
 mod tests {

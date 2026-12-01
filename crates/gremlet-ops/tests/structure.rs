@@ -1,0 +1,812 @@
+//! The company structure through the operation registry: projects with a key prefix, the
+//! tree of teams, and rosters (stories US-08, US-09, and US-10; their end-to-end parts wait
+//! for the packages that start runs and instantiate templates).
+
+use gremlet_core::ErrorCode;
+use gremlet_core::model::{Role, Via};
+use gremlet_core::principal::Principal;
+use gremlet_ops::Registry;
+use gremlet_ops::testing::{TestOrganization, TestPlatform};
+use serde_json::{Value, json};
+use sqlx::Row;
+
+async fn call(
+    test: &TestPlatform,
+    principal: &Principal,
+    name: &str,
+    input: Value,
+) -> gremlet_core::Result<Value> {
+    test.platform
+        .call(principal.clone(), Via::Api, name, input)
+        .await
+}
+
+async fn ok(test: &TestPlatform, org: &TestOrganization, name: &str, input: Value) -> Value {
+    call(test, &org.principal, name, input)
+        .await
+        .unwrap_or_else(|error| panic!("{name}: {error}"))
+}
+
+async fn refused(
+    test: &TestPlatform,
+    org: &TestOrganization,
+    name: &str,
+    input: Value,
+    code: ErrorCode,
+) -> String {
+    let error = call(test, &org.principal, name, input)
+        .await
+        .expect_err(name);
+    assert_eq!(error.code, code, "{name}: {error}");
+    error.message
+}
+
+fn lead(name: &str) -> Value {
+    json!({ "name": name, "role_description": "Leads.", "model": "claude-sonnet-5-5", "effort": "medium" })
+}
+
+/// US-08 test 1: a project with a repository gets a key prefix and a default pool; a project
+/// without a repository is also possible.
+#[tokio::test]
+async fn us_08_1_a_project_has_a_key_a_default_pool_and_needs_no_repository() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+
+    let gremlet = ok(
+        &test,
+        &org,
+        "project.create",
+        json!({ "name": "Gremlet", "key": "GRM", "default_pool": "linux",
+            "repository": { "provider": "github", "remote_url": "https://github.com/acme/gremlet",
+                "github_repository_id": 42, "default_branch": "master" } }),
+    )
+    .await;
+    assert_eq!(gremlet["key"], "GRM");
+    assert_eq!(gremlet["default_pool"], "linux");
+    assert_eq!(gremlet["repositories"][0]["default_branch"], "master");
+    assert_eq!(gremlet["repositories"][0]["github_repository_id"], 42);
+
+    let notes = ok(
+        &test,
+        &org,
+        "project.create",
+        json!({ "name": "Field Notes" }),
+    )
+    .await;
+    assert_eq!(notes["key"], "FN", "the key is the initials of the name");
+    assert_eq!(notes["repositories"], json!([]));
+    assert_eq!(notes["default_pool"], Value::Null);
+    let second = ok(
+        &test,
+        &org,
+        "project.create",
+        json!({ "name": "Fresh News" }),
+    )
+    .await;
+    assert_eq!(second["key"], "FN2", "a taken key gets a digit");
+    let single = ok(&test, &org, "project.create", json!({ "name": "payments" })).await;
+    assert_eq!(single["key"], "PAY");
+
+    refused(
+        &test,
+        &org,
+        "project.create",
+        json!({ "name": "Other", "key": "GRM" }),
+        ErrorCode::Conflict,
+    )
+    .await;
+    for key in ["grm", "1GR", "TOOLONGKEY1", ""] {
+        refused(
+            &test,
+            &org,
+            "project.create",
+            json!({ "name": "Bad", "key": key }),
+            ErrorCode::InvalidInput,
+        )
+        .await;
+    }
+    refused(
+        &test,
+        &org,
+        "project.create",
+        json!({ "name": "  " }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    refused(
+        &test,
+        &org,
+        "project.create",
+        json!({ "name": "X", "settings": ["not", "an", "object"] }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+
+    let id = gremlet["id"].clone();
+    let fetched = ok(&test, &org, "project.get", json!({ "project_id": id })).await;
+    assert_eq!(fetched, gremlet);
+    let page = ok(&test, &org, "project.list", json!({ "limit": 3 })).await;
+    let keys: Vec<&str> = page["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .map(|p| p["key"].as_str().expect("key"))
+        .collect();
+    assert_eq!(keys, ["PAY", "FN2", "FN"]);
+    let rest = ok(
+        &test,
+        &org,
+        "project.list",
+        json!({ "limit": 3, "cursor": page["next_cursor"] }),
+    )
+    .await;
+    assert_eq!(rest["items"][0]["key"], "GRM");
+    assert_eq!(rest["next_cursor"], Value::Null);
+
+    let added = ok(
+        &test,
+        &org,
+        "project_repository.add",
+        json!({ "project_id": id, "provider": "git", "remote_url": "https://git.example.com/docs.git" }),
+    )
+    .await;
+    assert_eq!(added["default_branch"], "main");
+    refused(
+        &test,
+        &org,
+        "project_repository.add",
+        json!({ "project_id": id, "provider": "git", "remote_url": "https://git.example.com/docs.git" }),
+        ErrorCode::Conflict,
+    )
+    .await;
+    refused(
+        &test,
+        &org,
+        "project_repository.add",
+        json!({ "project_id": id, "provider": "git", "remote_url": "https://x/y.git", "github_repository_id": 1 }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    let listed = ok(
+        &test,
+        &org,
+        "project_repository.list",
+        json!({ "project_id": id }),
+    )
+    .await;
+    assert_eq!(listed["items"].as_array().map(Vec::len), Some(2));
+    ok(
+        &test,
+        &org,
+        "project_repository.remove",
+        json!({ "repository_id": added["id"] }),
+    )
+    .await;
+    refused(
+        &test,
+        &org,
+        "project_repository.remove",
+        json!({ "repository_id": added["id"] }),
+        ErrorCode::NotFound,
+    )
+    .await;
+
+    let renamed = ok(
+        &test,
+        &org,
+        "project.update",
+        json!({ "project_id": id, "key": "GREM", "default_pool": null, "instructions": "Small PRs." }),
+    )
+    .await;
+    assert_eq!(renamed["key"], "GREM");
+    assert_eq!(renamed["default_pool"], Value::Null);
+    assert_eq!(renamed["instructions"], "Small PRs.");
+    refused(
+        &test,
+        &org,
+        "project.create",
+        json!({ "name": "Again", "key": "GRM" }),
+        ErrorCode::Conflict,
+    )
+    .await;
+    refused(
+        &test,
+        &org,
+        "project.update",
+        json!({ "project_id": id, "key": "FN" }),
+        ErrorCode::Conflict,
+    )
+    .await;
+    let kept = ok(
+        &test,
+        &org,
+        "project.update",
+        json!({ "project_id": id, "name": "Gremlet 2" }),
+    )
+    .await;
+    assert_eq!(
+        kept["default_pool"],
+        Value::Null,
+        "an absent field stays as it is"
+    );
+    assert_eq!(kept["key"], "GREM");
+    test.drop().await;
+}
+
+/// TEAM-1, TEAM-6, D58: the org chart is a tree across projects, checked in the database.
+#[tokio::test]
+async fn teams_form_a_tree_and_a_move_cannot_make_a_cycle() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let first = ok(
+        &test,
+        &org,
+        "project.create",
+        json!({ "name": "First", "key": "ONE" }),
+    )
+    .await;
+    let second = ok(
+        &test,
+        &org,
+        "project.create",
+        json!({ "name": "Second", "key": "TWO" }),
+    )
+    .await;
+
+    let management = ok(
+        &test,
+        &org,
+        "team.create",
+        json!({ "project_id": first["id"], "name": "Management", "harness": "claude_code",
+            "grants": [{ "capability": "staffing" }], "lead": lead("Boss") }),
+    )
+    .await;
+    assert_eq!(management["key"], "ONE/management");
+    assert_eq!(management["agents"][0]["kind"], "lead");
+    assert_eq!(management["agents"][0]["handle"], "lead");
+    assert_eq!(
+        management["grants"],
+        json!([{ "capability": "staffing", "scope": "" }])
+    );
+    assert_eq!(management["config_revision"], 1);
+    let Principal::Member { member_id, .. } = org.principal;
+    assert_eq!(
+        management["reports_to_member_id"],
+        json!(member_id.to_string())
+    );
+    assert_eq!(management["repo_access"], "none");
+
+    let development = ok(
+        &test,
+        &org,
+        "team.create",
+        json!({ "project_id": second["id"], "name": "Development", "harness": "oh_my_pi",
+            "parent_team_id": management["id"], "disciplines": ["engineering", "engineering"],
+            "repo_access": "write", "target_pool": "linux", "lead": lead("Pip") }),
+    )
+    .await;
+    assert_eq!(
+        development["parent_team_id"], management["id"],
+        "a team reports across projects"
+    );
+    assert_eq!(development["disciplines"], json!(["engineering"]));
+    assert_eq!(development["target_pool"], "linux");
+    let child_filter = ok(
+        &test,
+        &org,
+        "team.list",
+        json!({ "parent_team_id": management["id"] }),
+    )
+    .await;
+    assert_eq!(child_filter["items"].as_array().map(Vec::len), Some(1));
+    let in_second = ok(
+        &test,
+        &org,
+        "team.list",
+        json!({ "project_id": second["id"] }),
+    )
+    .await;
+    assert_eq!(in_second["items"][0]["id"], development["id"]);
+
+    let message = refused(
+        &test,
+        &org,
+        "team.move",
+        json!({ "team_id": management["id"], "parent_team_id": development["id"] }),
+        ErrorCode::Conflict,
+    )
+    .await;
+    assert!(message.contains("subordinate"), "{message}");
+    refused(
+        &test,
+        &org,
+        "team.move",
+        json!({ "team_id": management["id"], "parent_team_id": management["id"] }),
+        ErrorCode::Conflict,
+    )
+    .await;
+    refused(
+        &test,
+        &org,
+        "team.move",
+        json!({ "team_id": management["id"] }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    refused(
+        &test,
+        &org,
+        "team.move",
+        json!({ "team_id": management["id"], "parent_team_id": development["id"],
+            "reports_to_member_id": member_id.to_string() }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    refused(
+        &test,
+        &org,
+        "team.create",
+        json!({ "project_id": first["id"], "name": "Management", "harness": "codex", "lead": lead("Dup") }),
+        ErrorCode::Conflict,
+    )
+    .await;
+    refused(
+        &test,
+        &org,
+        "team.create",
+        json!({ "project_id": first["id"], "name": "Lost", "harness": "codex",
+            "parent_team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d99", "lead": lead("Lost") }),
+        ErrorCode::NotFound,
+    )
+    .await;
+
+    let moved = ok(
+        &test,
+        &org,
+        "team.move",
+        json!({ "team_id": development["id"], "reports_to_member_id": member_id.to_string() }),
+    )
+    .await;
+    assert_eq!(moved["parent_team_id"], Value::Null);
+    assert_eq!(moved["config_revision"], 2);
+    ok(
+        &test,
+        &org,
+        "team.create",
+        json!({ "project_id": first["id"], "name": "Support", "harness": "codex",
+            "parent_team_id": management["id"], "lead": lead("Sam") }),
+    )
+    .await;
+    refused(
+        &test,
+        &org,
+        "team.archive",
+        json!({ "team_id": management["id"] }),
+        ErrorCode::Conflict,
+    )
+    .await;
+    ok(
+        &test,
+        &org,
+        "team.archive",
+        json!({ "team_id": development["id"] }),
+    )
+    .await;
+    let archived = ok(
+        &test,
+        &org,
+        "team.get",
+        json!({ "team_id": development["id"] }),
+    )
+    .await;
+    assert!(archived["archived_at"].is_string());
+    assert_eq!(
+        archived["agents"],
+        json!([]),
+        "an archived team has no active roster"
+    );
+    refused(
+        &test,
+        &org,
+        "project.archive",
+        json!({ "project_id": first["id"] }),
+        ErrorCode::Conflict,
+    )
+    .await;
+    ok(
+        &test,
+        &org,
+        "project.archive",
+        json!({ "project_id": second["id"] }),
+    )
+    .await;
+    let visible = ok(&test, &org, "team.list", json!({})).await;
+    assert_eq!(visible["items"].as_array().map(Vec::len), Some(2));
+    test.drop().await;
+}
+
+/// US-10 test 1 (the operations half): a subagent added with a name, a role, a model, and tools
+/// is in the roster and raises the team's revision; the snapshot of each revision is kept.
+#[tokio::test]
+async fn us_10_1_the_roster_is_edited_and_every_change_is_a_revision() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let project = ok(
+        &test,
+        &org,
+        "project.create",
+        json!({ "name": "Gremlet", "key": "GRM" }),
+    )
+    .await;
+    let team = ok(
+        &test,
+        &org,
+        "team.create",
+        json!({ "project_id": project["id"], "name": "Development", "harness": "oh_my_pi",
+            "repo_access": "read", "lead": lead("Pip") }),
+    )
+    .await;
+    let team_id = team["id"].clone();
+
+    let reviewer = ok(
+        &test,
+        &org,
+        "agent.add",
+        json!({ "team_id": team_id, "name": "Code Reviewer", "role_description": "Reviews diffs.",
+            "model": "claude-opus-5-5", "effort": "high", "tools": ["read", "grep"],
+            "repo_access": "read" }),
+    )
+    .await;
+    assert_eq!(reviewer["kind"], "subagent");
+    assert_eq!(reviewer["handle"], "code-reviewer");
+    assert_eq!(reviewer["position"], 1);
+    assert_eq!(reviewer["tools"], json!(["read", "grep"]));
+    assert!(
+        reviewer["avatar_seed"]
+            .as_str()
+            .is_some_and(|seed| !seed.is_empty())
+    );
+    let after_add = ok(&test, &org, "team.get", json!({ "team_id": team_id })).await;
+    assert_eq!(after_add["config_revision"], 2);
+    assert_eq!(after_add["agents"].as_array().map(Vec::len), Some(2));
+    assert_eq!(
+        after_add["agents"][0]["kind"], "lead",
+        "the lead comes first"
+    );
+    assert_eq!(after_add["agents"][1]["id"], reviewer["id"]);
+
+    refused(
+        &test,
+        &org,
+        "agent.add",
+        json!({ "team_id": team_id, "name": "Code Reviewer" }),
+        ErrorCode::Conflict,
+    )
+    .await;
+    refused(
+        &test,
+        &org,
+        "agent.add",
+        json!({ "team_id": team_id, "name": "Writer", "repo_access": "write" }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    refused(
+        &test,
+        &org,
+        "agent.add",
+        json!({ "team_id": team_id, "name": "!!!" }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+
+    let updated = ok(
+        &test,
+        &org,
+        "agent.update",
+        json!({ "agent_id": reviewer["id"], "model": "claude-sonnet-5-5", "effort": null,
+            "tools": null, "role_description": "Reviews diffs and tests." }),
+    )
+    .await;
+    assert_eq!(updated["model"], "claude-sonnet-5-5");
+    assert_eq!(
+        updated["effort"],
+        Value::Null,
+        "null clears to the harness default"
+    );
+    assert_eq!(updated["tools"], Value::Null);
+    assert_eq!(updated["repo_access"], "read", "a field left out stays");
+    assert_eq!(updated["handle"], "code-reviewer");
+    refused(
+        &test,
+        &org,
+        "agent.update",
+        json!({ "agent_id": reviewer["id"], "repo_access": "write" }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+
+    let lead_id = after_add["agents"][0]["id"].clone();
+    let message = refused(
+        &test,
+        &org,
+        "agent.archive",
+        json!({ "agent_id": lead_id }),
+        ErrorCode::Conflict,
+    )
+    .await;
+    assert!(message.contains("lead"), "{message}");
+    ok(
+        &test,
+        &org,
+        "agent.archive",
+        json!({ "agent_id": reviewer["id"] }),
+    )
+    .await;
+    let roster = ok(&test, &org, "agent.list", json!({ "team_id": team_id })).await;
+    assert_eq!(roster["items"].as_array().map(Vec::len), Some(1));
+    let everyone = ok(
+        &test,
+        &org,
+        "agent.list",
+        json!({ "team_id": team_id, "include_archived": true }),
+    )
+    .await;
+    assert_eq!(everyone["items"].as_array().map(Vec::len), Some(2));
+    refused(
+        &test,
+        &org,
+        "agent.update",
+        json!({ "agent_id": reviewer["id"], "name": "Zed" }),
+        ErrorCode::Conflict,
+    )
+    .await;
+
+    let edited = ok(
+        &test,
+        &org,
+        "team.update",
+        json!({ "team_id": team_id, "purpose": "Builds the product.", "repo_access": "write",
+            "target_pool": "linux", "grants": [{ "capability": "pull_requests" }] }),
+    )
+    .await;
+    assert_eq!(edited["config_revision"], 5);
+    assert_eq!(edited["target_pool"], "linux");
+    let to_worker = refused(
+        &test,
+        &org,
+        "team.update",
+        json!({ "team_id": team_id, "target_worker_id": "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d99" }),
+        ErrorCode::NotFound,
+    )
+    .await;
+    assert!(to_worker.contains("worker"), "{to_worker}");
+    refused(
+        &test,
+        &org,
+        "team.update",
+        json!({ "team_id": team_id, "grants": [{ "capability": "everything" }] }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    let cleared = ok(
+        &test,
+        &org,
+        "team.update",
+        json!({ "team_id": team_id, "target_pool": null }),
+    )
+    .await;
+    assert_eq!(cleared["target_pool"], Value::Null);
+    assert_eq!(cleared["purpose"], "Builds the product.");
+
+    let revisions = sqlx::query(
+        "SELECT revision, snapshot -> 'agents' AS agents FROM team_revision ORDER BY revision",
+    )
+    .fetch_all(test.database().pool())
+    .await
+    .expect("revisions");
+    assert_eq!(revisions.len(), 6, "creation and each of the five changes");
+    let revision = |index: usize| revisions[index].get::<i64, _>("revision");
+    assert_eq!((revision(0), revision(1), revision(5)), (1, 2, 6));
+    let roster_at = |index: usize| {
+        revisions[index]
+            .get::<Value, _>("agents")
+            .as_array()
+            .map_or(0, Vec::len)
+    };
+    assert_eq!(roster_at(0), 1, "revision 1 is the lead alone");
+    assert_eq!(roster_at(1), 2, "revision 2 added the reviewer");
+    assert_eq!(roster_at(4), 1, "the reviewer was archived by revision 4");
+    test.drop().await;
+}
+
+/// Owners and admins manage the structure; members read what they can see; a private project
+/// and its teams are hidden from members until access grants arrive (IAM-4).
+#[tokio::test]
+async fn members_read_and_only_admins_manage_and_see_private_ones() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let Principal::Member {
+        org_id,
+        member_id,
+        user_id,
+        ..
+    } = org.principal;
+    let member = Principal::Member {
+        org_id,
+        member_id,
+        user_id,
+        role: Role::Member,
+    };
+    let public = ok(
+        &test,
+        &org,
+        "project.create",
+        json!({ "name": "Open", "key": "OPEN" }),
+    )
+    .await;
+    let private = ok(
+        &test,
+        &org,
+        "project.create",
+        json!({ "name": "Closed", "key": "SHUT", "visibility": "private" }),
+    )
+    .await;
+    let team = ok(
+        &test,
+        &org,
+        "team.create",
+        json!({ "project_id": private["id"], "name": "Quiet", "harness": "codex", "lead": lead("Hush") }),
+    )
+    .await;
+
+    for (name, input) in [
+        ("project.create", json!({ "name": "Nope" })),
+        (
+            "project.update",
+            json!({ "project_id": public["id"], "name": "Nope" }),
+        ),
+        ("project.archive", json!({ "project_id": public["id"] })),
+        (
+            "team.create",
+            json!({ "project_id": public["id"], "name": "Nope", "harness": "codex", "lead": lead("N") }),
+        ),
+        (
+            "agent.add",
+            json!({ "team_id": team["id"], "name": "Nope" }),
+        ),
+    ] {
+        let error = call(&test, &member, name, input).await.expect_err(name);
+        assert_eq!(error.code, ErrorCode::Forbidden, "{name}");
+    }
+    let projects = call(&test, &member, "project.list", json!({}))
+        .await
+        .expect("list");
+    let keys: Vec<&str> = projects["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .map(|p| p["key"].as_str().expect("key"))
+        .collect();
+    assert_eq!(keys, ["OPEN"]);
+    for (name, input) in [
+        ("project.get", json!({ "project_id": private["id"] })),
+        ("team.get", json!({ "team_id": team["id"] })),
+        ("agent.list", json!({ "team_id": team["id"] })),
+        ("agent.get", json!({ "agent_id": team["agents"][0]["id"] })),
+    ] {
+        let error = call(&test, &member, name, input).await.expect_err(name);
+        assert_eq!(error.code, ErrorCode::NotFound, "{name}");
+    }
+    let teams = call(&test, &member, "team.list", json!({}))
+        .await
+        .expect("list");
+    assert_eq!(teams["items"], json!([]));
+    ok(&test, &org, "team.get", json!({ "team_id": team["id"] })).await;
+    test.drop().await;
+}
+
+/// Every write reports each entity it changed: the audit row names the operation, and the change
+/// feed carries the team, its lead, and the project.
+#[tokio::test]
+async fn structure_writes_are_audited_and_published_to_the_change_feed() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let project = ok(
+        &test,
+        &org,
+        "project.create",
+        json!({ "name": "Gremlet", "key": "GRM",
+            "repository": { "provider": "git", "remote_url": "https://git.example.com/g.git" } }),
+    )
+    .await;
+    let team = ok(
+        &test,
+        &org,
+        "team.create",
+        json!({ "project_id": project["id"], "name": "Dev", "harness": "codex", "lead": lead("Pip") }),
+    )
+    .await;
+    ok(
+        &test,
+        &org,
+        "agent.add",
+        json!({ "team_id": team["id"], "name": "Helper" }),
+    )
+    .await;
+
+    let changes: Vec<(String, String)> =
+        sqlx::query("SELECT entity_type, operation FROM change_event ORDER BY id")
+            .fetch_all(test.database().pool())
+            .await
+            .expect("change feed")
+            .iter()
+            .map(|row| (row.get("entity_type"), row.get("operation")))
+            .collect();
+    let expected: Vec<(String, String)> = [
+        ("project_repository", "created"),
+        ("project", "created"),
+        ("agent", "created"),
+        ("team", "created"),
+        ("agent", "created"),
+        ("team", "updated"),
+    ]
+    .into_iter()
+    .map(|(entity, operation)| (entity.to_owned(), operation.to_owned()))
+    .collect();
+    assert_eq!(changes, expected);
+
+    let audited: Vec<String> = sqlx::query_scalar("SELECT operation FROM audit_event ORDER BY seq")
+        .fetch_all(test.database().pool())
+        .await
+        .expect("audit");
+    assert_eq!(audited, ["project.create", "team.create", "agent.add"]);
+    test.drop().await;
+}
+
+/// Path parameters of the generated routes reach the operation's input.
+#[test]
+fn the_routes_of_the_structure_operations_carry_their_identifiers() {
+    let registry = Registry::standard();
+    let path = [(
+        "team_id".to_owned(),
+        "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30".to_owned(),
+    )];
+    let input = registry
+        .decode_http("agent.add", &path, "", br#"{"name": "Helper"}"#)
+        .expect("decoded");
+    assert_eq!(
+        input,
+        json!({ "name": "Helper", "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30" })
+    );
+    let input = registry
+        .decode_http("team.list", &[], "include_archived=true&limit=5", b"")
+        .expect("decoded");
+    assert_eq!(input["include_archived"], true);
+    assert_eq!(input["limit"], 5);
+    let input = registry
+        .decode_http(
+            "team.get",
+            &[(
+                "team_id".to_owned(),
+                "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30".to_owned(),
+            )],
+            "",
+            b"",
+        )
+        .expect("decoded");
+    assert_eq!(
+        input,
+        json!({ "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30" })
+    );
+}

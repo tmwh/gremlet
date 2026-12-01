@@ -137,6 +137,102 @@ impl TestPlatform {
         tenant.commit().await.expect("commit");
     }
 
+    /// The projects, teams, and agents named in the examples of the structure operations,
+    /// in the organization: projects prj_..6d30 (with the repository rep_..6d30) and
+    /// prj_..6d31, teams team_..6d30 to team_..6d32 (all in the first project, reporting to the
+    /// organization's owner), the lead agt_..6d30 of the first team, and its subagent agt_..6d31.
+    pub async fn structure_fixtures(&self, org: &TestOrganization) {
+        use gremlet_core::id::{AgentId, ProjectId, ProjectRepositoryId, TeamId};
+        use gremlet_db::{NewAgent, NewProject, NewProjectRepository, NewTeam};
+        let Principal::Member { member_id, .. } = org.principal;
+        let id = |suffix: &str| format!("019ad6a0c3e47b2a9f1d5e8c4b7a6d{suffix}");
+        let mut tenant = self
+            .platform
+            .db()
+            .begin_tenant(org.id.uuid())
+            .await
+            .expect("a tenant transaction");
+        for (suffix, key) in [("30", "FIX"), ("31", "FIXB")] {
+            let project: ProjectId = format!("prj_{}", id(suffix)).parse().expect("a project id");
+            tenant
+                .insert_project(&NewProject {
+                    id: project.uuid(),
+                    key,
+                    name: "Fixture",
+                    instructions: "",
+                    default_pool: None,
+                    visibility: "organization",
+                    settings: &serde_json::json!({}),
+                    created_by_member_id: Some(member_id.uuid()),
+                })
+                .await
+                .expect("a project is stored");
+        }
+        let project: ProjectId = format!("prj_{}", id("30")).parse().expect("a project id");
+        let repository: ProjectRepositoryId = format!("rep_{}", id("30"))
+            .parse()
+            .expect("a repository id");
+        tenant
+            .insert_project_repository(&NewProjectRepository {
+                id: repository.uuid(),
+                project_id: project.uuid(),
+                provider: "git",
+                remote_url: "https://git.example.com/fixture.git",
+                github_repository_id: None,
+                default_branch: "main",
+            })
+            .await
+            .expect("a repository is stored");
+        for suffix in ["30", "31", "32"] {
+            let team: TeamId = format!("team_{}", id(suffix)).parse().expect("a team id");
+            tenant
+                .insert_team(&NewTeam {
+                    id: team.uuid(),
+                    project_id: project.uuid(),
+                    parent_team_id: None,
+                    reports_to_member_id: Some(member_id.uuid()),
+                    name: "Fixture",
+                    slug: &format!("fixture-{suffix}"),
+                    purpose: "",
+                    harness: "codex",
+                    harness_version_pin: None,
+                    disciplines: &[],
+                    instructions: "",
+                    repo_access: "write",
+                    origin: "standing",
+                    target_worker_id: None,
+                    target_pool: None,
+                    responsible_member_id: member_id.uuid(),
+                    visibility: "organization",
+                    settings: &serde_json::json!({}),
+                })
+                .await
+                .expect("a team is stored");
+        }
+        let team: TeamId = format!("team_{}", id("30")).parse().expect("a team id");
+        for (suffix, kind, handle) in [("30", "lead", "lead"), ("31", "subagent", "helper")] {
+            let agent: AgentId = format!("agt_{}", id(suffix)).parse().expect("an agent id");
+            tenant
+                .insert_agent(&NewAgent {
+                    id: agent.uuid(),
+                    team_id: team.uuid(),
+                    kind,
+                    name: "Fixture",
+                    handle,
+                    avatar_seed: "fixture",
+                    role_description: "",
+                    instructions: "",
+                    model: None,
+                    effort: None,
+                    tools: None,
+                    repo_access: None,
+                })
+                .await
+                .expect("an agent is stored");
+        }
+        tenant.commit().await.expect("commit");
+    }
+
     pub fn database(&self) -> &gremlet_db::Db {
         &self.database.db
     }
