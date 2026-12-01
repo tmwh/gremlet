@@ -32,9 +32,10 @@ function issueStream() {
   var h = "";
   h += agentMsg("Sprocket", "Management · created this issue from GRM-120", "Mon 17:18",
     "<p>Pair a worker by a short-lived code. The worker prints a code and a link; a member confirms it in a client and picks the owner and the pool.</p><p>Done when a laptop and the server can both be paired on a fresh instance, with tests. The design is in <code>docs/architecture.md</code>, section 4.2.</p>");
-  h += runDiv(1, "assignment", "Mon 17:20", "6m 02s · 88k tokens", status("waiting", "Waiting on CI for gremlet#31"));
+  h += AssignedLine("Assigned to Core team by Management");
+  h += runDiv(1, "assignment", "Mon 17:20", "6m 02s · 88k tokens" + compactMeta(), status("waiting", "Waiting on CI for gremlet#31"));
   h += '<div class="work">' + workSum("run1", "Worked for 6m 02s · 31 steps", ["Fizz", "Snag"]) +
-    (state.open.run1 ? step("book", "read", "docs/architecture.md", "0.3s") + step("bolt", "Fizz", "Developer · 22 steps", "4m 48s") + step("bolt", "Snag", "QA · 6 steps", "58s") + step("pr", "deliverable_submit", "gremlet#31", "1.1s") + step("clock", "wait", "CI on gremlet#31", "") : "") + "</div>";
+    (state.open.run1 ? step("book", "read", "docs/architecture.md", "0.3s") + step("bolt", "Fizz", "Developer · 22 steps", "4m 48s") + CompactStep() + step("bolt", "Snag", "QA · 6 steps", "58s") + step("pr", "deliverable_submit", "gremlet#31", "1.1s") + step("clock", "wait", "CI on gremlet#31", "") : "") + "</div>";
   h += agentMsg("Rivet", "Core team lead", "Mon 17:26", "<p>Pairing works end to end: the worker asks for a code, a member confirms it, and the worker receives its identity. Draft pull request is up. Expiry and single use are not in yet. I am waiting on CI.</p>");
   h += prCard();
   h += runDiv(2, "a CI result", "Mon 17:41", "2m 10s · 31k tokens", status("done", "Finished"));
@@ -93,6 +94,8 @@ function AskCard(n) {
     }).join("") + "</div>";
   } else if (n.kind === "review") {
     foot = '<a class="btn btn-outline" href="' + href("issue/" + n.issue) + '">Open draft</a><span class="grow"></span><button class="btn btn-outline"' + act("answer", n.id + "|Changes requested") + '>Request changes</button><button class="btn btn-primary"' + act("answer", n.id + "|Approved") + ">Approve</button>";
+  } else if (n.kind === "signin") {
+    foot = '<span class="grow"></span>' + SigninActs();
   } else if (state.confirming === n.id) {
     foot = '<span class="muted grow" style="font-size:12.5px">This cannot be undone.</span><button class="btn btn-ghost"' + act("confirm-cancel") + '>Cancel</button><button class="btn btn-solid"' + act("answer", n.id + "|Approved") + ">" + esc(n.confirm) + "</button>";
   } else {
@@ -105,8 +108,8 @@ function AskCard(n) {
 var RUNSTATE = {
   "worker-offline": { st: "offline", label: "Worker offline", what: "mira-mbp has not answered since 14:03. The run continues if it comes back.", btn: ["Move issue", "move"],
     notice: "mira-mbp went offline at 14:03. Nothing is lost: the worker keeps its events and sends them when it reconnects. On a personal worker a run waits as long as it takes.", hint: "Sent now. Rivet reads it when the worker is back." },
-  limit: { st: "waiting", label: "Waiting on a limit", what: "Your Claude Max 5-hour window resets at 16:40 (seen 14:06).", btn: ["Use an API key", "limit"],
-    notice: "Run 3 ended at 14:06 because your Claude Max limit was reached. It resumes by itself at 16:40. Until then Core team starts nothing that would use this account.", hint: "Sent now. Rivet reads it when the run resumes at 16:40." },
+  limit: { st: "waiting", label: "Waiting on a limit", what: "mira-mbp's Claude Max 5-hour window resets at 16:40 (seen 14:06).", btn: null,
+    notice: "Run 3 ended at 14:06 because mira-mbp's Claude Max limit was reached. It resumes by itself at 16:40. Until then Core team starts nothing that needs this login, and nobody is asked.", hint: "Sent now. Rivet reads it when the run resumes at 16:40." },
   budget: { st: "paused", label: "Paused by budget", what: "Core team used 20 of 20 hours of run time this week.", btn: ["Raise the limit", "raise"],
     notice: "Run 3 was stopped at 14:06: Core team reached its weekly run-time budget (20 h). The session and the workspace are saved. Raising the limit resumes it.", hint: "Sent now. Rivet reads it when the budget allows a run." },
   reseeded: { st: "working", label: "Working", what: "Fizz is running cargo nextest", btn: null,
@@ -146,12 +149,12 @@ function PaneOverview() {
   var acct = team("core").account;
   return '<div class="sec"><dl class="props">' +
     "<dt>Status</dt><dd><button class=\"prop-btn\">" + (state.run === "needs" && !state.answered.n1 ? status("needs", "Needs you") : state.run === "stopped" ? status("paused", "Stopped") : rs3() && rs3().head ? status(rs3().head[0], rs3().head[1]) : status("working", "In progress")) + "</button></dd>" +
-    '<dt>Team</dt><dd><a class="prop-btn" href="' + href("team/core") + '">' + teamAv("core", 18) + '<span class="trunc">Core team</span></a></dd>' +
+    '<dt>Team</dt><dd><span class="col how-col"><a class="prop-btn" href="' + href("team/core") + '">' + teamAv("core", 18) + '<span class="trunc">Core team</span></a><span class="faint how">' + "Assigned by Management" + "</span></span></dd>" +
     '<dt>Priority</dt><dd><button class="prop-btn">' + icon("chart", "sm") + "High</button></dd>" +
     '<dt>Project</dt><dd><button class="prop-btn">' + icon("branch", "sm") + "Gremlet</button></dd>" +
     '<dt>Labels</dt><dd><span class="chip">feature</span><span class="chip">worker</span></dd>' +
     '<dt>Parent</dt><dd><a class="prop-btn" href="' + href("issue/GRM-120") + '"><span class="mono muted">GRM-120</span><span class="trunc">Pair laptops and a server</span></a></dd>' +
-    '<dt>Responsible</dt><dd><button class="prop-btn" title="Runs on this issue use this person\'s accounts">' + personAv("mira", 18) + '<span class="trunc">Mira Kovač</span></button></dd>' +
+    '<dt>Responsible</dt><dd><button class="prop-btn" title="Usage on this issue is counted against this person">' + personAv("mira", 18) + '<span class="trunc">Mira Kovač</span></button></dd>' +
     "</dl></div>" +
     '<div class="sec"><div class="sec-h">Deliverables<span class="count">1</span></div>' +
     '<div class="lrow" style="grid-template-columns:auto minmax(0,1fr) auto">' + icon("pr") + '<span class="col"><span class="trunc" style="font-weight:500">Pair workers by short-lived code</span><span class="t2 trunc"><span class="mono">gremlet#31</span> · Draft · <span style="color:var(--diff-add)">+412</span> <span style="color:var(--diff-del)">−38</span></span></span>' + icon("external", "sm") + "</div>" +
@@ -160,10 +163,10 @@ function PaneOverview() {
     '<div class="sec"><div class="sec-h">Runs<span class="count">3</span></div>' +
     '<a class="lrow" href="#run-3"' + act("scroll-run", "3") + ">" + statusIcon(state.run === "live" ? "working" : state.run === "needs" ? "needs" : "paused") + '<span class="col"><span>Run 3 <span class="muted">· your comment</span></span></span><span class="t2 num">' + (state.run === "live" ? "4m 12s · 41k" : typeof runUsage === "function" && runUsage() ? "4m 31s · " + runUsage() : "4m 31s · 44k") + "</span></a>" +
     '<a class="lrow" href="#run-2"' + act("scroll-run", "2") + ">" + statusIcon("done") + '<span class="col"><span>Run 2 <span class="muted">· CI result</span></span></span><span class="t2 num">2m 10s · 31k</span></a>' +
-    '<a class="lrow" href="#run-1"' + act("scroll-run", "1") + ">" + statusIcon("waiting") + '<span class="col"><span>Run 1 <span class="muted">· assignment</span></span></span><span class="t2 num">6m 02s · 88k</span></a></div>' +
+    '<a class="lrow" href="#run-1"' + act("scroll-run", "1") + ">" + statusIcon("waiting") + '<span class="col"><span>Run 1 <span class="muted">· assignment</span></span>' + (compactSeen() ? '<span class="t2">1 compaction</span>' : "") + '</span><span class="t2 num">6m 02s · 88k</span></a></div>' +
     '<div class="sec"><div class="sec-h">This run</div><dl class="props">' +
     '<dt>Worker</dt><dd><a class="prop-btn" href="' + href("worker/mira-mbp") + '">' + icon("laptop", "sm") + 'mira-mbp<span class="dot" style="color:var(--status-done)"></span></a></dd>' +
-    '<dt>Account</dt><dd><span class="trunc">Mira · ' + acct.label + '</span><span class="badge warn" title="oh-my-pi is not Anthropic\'s official client">At own risk</span></dd>' +
+    '<dt>Account</dt><dd class="wrap"><span>' + acct.worker + " · " + acct.label + '</span><span class="badge warn" title="oh-my-pi is not Anthropic\'s official client">At own risk</span></dd>' +
     '<dt>Limit</dt><dd><span class="col grow" style="gap:4px"><span class="meter"><i style="width:' + acct.used + '%"></i></span><span class="t2 faint" style="font-size:12px">' + acct.used + "% of the " + acct.window + " · resets " + acct.resets + "</span></span></dd>" +
     "</dl></div>";
 }
@@ -173,8 +176,8 @@ Screens.issue = {
   render: function (args) {
     var i = issueByKey(args[0]) || DATA.issues[0];
     if (typeof IssueOther === "function" && i.key !== "GRM-142") return IssueOther(i);
-    var paneTabs = [["overview", "Overview"], ["session", "Session"], ["changes", "Changes"], ["context", "Context"]];
-    var panes = { overview: PaneOverview, session: typeof PaneSession === "function" ? PaneSession : PaneOverview, changes: typeof PaneChanges === "function" ? PaneChanges : PaneOverview, context: typeof PaneContext === "function" ? PaneContext : PaneOverview };
+    var paneTabs = [["overview", "Overview"], ["session", "Session"], ["changes", "Changes"], ["terminal", "Terminal"], ["context", "Context"]];
+    var panes = { overview: PaneOverview, session: typeof PaneSession === "function" ? PaneSession : PaneOverview, changes: typeof PaneChanges === "function" ? PaneChanges : PaneOverview, context: typeof PaneContext === "function" ? PaneContext : PaneOverview, terminal: typeof PaneTerminal === "function" ? PaneTerminal : PaneOverview };
     var st = state.run === "needs" && !state.answered.n1 ? status("needs", "Needs you") : state.run === "stopped" ? status("paused", "Stopped") : rs3() && rs3().head ? status(rs3().head[0], rs3().head[1]) : status("working", "In progress");
     return (typeof ScenarioBanner === "function" ? ScenarioBanner() : "") +
       '<div class="issue" data-pane="' + (state.paneOpen ? "open" : "closed") + '" data-sheet="' + (state.sheet ? "open" : "closed") + '">' +
@@ -264,7 +267,7 @@ Actions.menu = function (which, el) {
       { act: "toast", arg: "Link copied", icon: "copy", label: "Copy link" },
       { act: "pane", arg: "context", icon: "book", label: "What this team was told", sub: "The context of this run" },
       { act: "dialog", arg: "move", icon: "move", label: "Move to another worker" },
-      { act: "toast", arg: "You now pay for runs on this issue", icon: "user", label: "Take over as responsible", sub: "Runs use your accounts" },
+      { act: "toast", arg: "You are now responsible for this issue", icon: "user", label: "Take over as responsible", sub: "Usage is counted against you" },
       "-",
       { act: "stop-run", icon: "pause", label: "Pause this issue", sub: "Stops the run and holds the issue" },
       { act: "dialog", arg: "end-run", icon: "x", label: "End the run now", sub: "Without waiting for its worker" },

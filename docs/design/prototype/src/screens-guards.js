@@ -10,7 +10,7 @@ function coreCause() {
   return {
     stopped: { k: "stopped", person: true, team: false, say: "You stopped the run on GRM-142 at 14:06. A stop holds until a person resumes it.", btn: ["Resume GRM-142", "resume-run"], who: "You, or an admin" },
     budget: { k: "budget", person: true, team: true, say: "Core team used its 20 hours of run time for this week.", btn: ["Raise the limit", "dialog", "raise"], who: "Mira, who is responsible for Core team, or an admin" },
-    limit: { k: "limit", person: false, team: true, say: "Mira’s Claude Max, the only account Core team can use for oh-my-pi, is limited until 16:40.", until: "16:40" },
+    limit: { k: "limit", person: false, team: true, say: "mira-mbp’s Claude Max, the only credential Core team can use for oh-my-pi, is limited until 16:40.", until: "16:40" },
     "worker-offline": { k: "worker", person: true, team: true, say: "mira-mbp, the only worker Core team runs on, has not answered since 14:03.", btn: ["Move Core team", "dialog", "move", "core"], who: "Mira can start mira-mbp. An admin can move the team" },
     checkout: { k: "checkout", person: false, team: false, say: "GRM-142 waits for the one checkout of gremlet/gremlet on atlas, which Core team 2 holds.", until: "Core team 2 lets go" },
     disk: { k: "disk", person: true, team: false, say: "atlas has no room for the workspace of GRM-142: Gremlet uses 119.2 of its 120 GB there.", btn: ["Free space", "dialog", "disk"], who: "Tomás, who set the disk budget, or an admin" },

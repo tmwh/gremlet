@@ -19,7 +19,7 @@ if (failures.length) {
 
 const css = [src("tokens.css"), themesCss(), src("base.css"), src("screens.css")].join("\n");
 const themes = "var THEMES = " + JSON.stringify(THEMES.map(({ id, name, note, tag }) => ({ id, name, note, tag }))) + ";";
-const scripts = ["gremlin.js", "icons.js", "data.js", "app.js", "screen-issue.js", "screen-inbox.js", "data-more.js", "screens-work.js", "screens-teams.js", "screens-projects.js", "screens-workers.js", "screens-context.js", "screens-admin.js", "screens-policy.js", "screens-guards.js", "dialogs.js", "demo.js"].map(optional).join("\n");
+const scripts = ["gremlin.js", "icons.js", "data.js", "app.js", "screen-issue.js", "screen-inbox.js", "data-more.js", "screens-work.js", "screens-teams.js", "screens-projects.js", "screens-workers.js", "screens-context.js", "screens-admin.js", "screens-policy.js", "screens-guards.js", "screens-logins.js", "screens-intake.js", "dialogs.js", "demo.js"].map(optional).join("\n");
 
 writeFileSync(
   join(here, "prototype/index.html"),

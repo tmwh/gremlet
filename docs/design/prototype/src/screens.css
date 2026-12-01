@@ -321,6 +321,37 @@ button.rule:hover { background: var(--muted); }
   .lim > :last-child { max-width: 46vw; }
 }
 
+/* ---- intake, how an issue was assigned, compaction ---- */
+.how { font-size: 12px; padding-left: 6px; }
+.how-col { gap: 0; min-width: 0; align-items: flex-start; }
+.compact { border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; display: grid; gap: 8px; font-size: 12.5px; margin: 8px 0; }
+.compact-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.compact-h .ic { width: 14px; height: 14px; }
+.rule-s { min-width: 0; }
+.rule-to { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; vertical-align: middle; }
+.demo-note { font-size: 12px; margin-left: 40px; }
+.term-b { display: grid; gap: 10px; justify-items: start; }
+.term-b > .term, .term-b > .callout, .term-b > .row { justify-self: stretch; }
+.props dd.wrap { flex-wrap: wrap; row-gap: 2px; padding: 4px 0; }
+.pane-tabs .tabs { -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fl, 0px), #000 calc(100% - var(--fr, 0px)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--fl, 0px), #000 calc(100% - var(--fr, 0px)), transparent); }
+.select.in-team { width: 280px; }
+@media (max-width: 760px) {
+  .setrow.rrow { grid-template-columns: 28px 20px minmax(0, 1fr) !important; }
+  .setrow.rrow > .row { grid-column: 3; justify-self: start; }
+  .demo-note { margin-left: 0; }
+  .setrow.login > :first-child { flex: 1 1 100% !important; }
+  .select.in-team { width: 100%; flex: 1 1 100%; }
+  .tbl.bud thead { display: none; }
+  .tbl.bud tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+  .tbl.bud tr:last-child { border-bottom: 0; }
+  .tbl.bud td { padding: 0; border: 0; min-width: 0; }
+  .tbl.bud td:first-child .row { flex-wrap: wrap; }
+  .tbl.bud td[data-l]::before { content: attr(data-l); color: var(--faint-foreground); font-size: 12px; margin-right: 6px; }
+  .setrow.login > .d { order: 2 !important; }
+  .setrow.login > .btn { order: 3; }
+  .setrow.login .status { white-space: normal; }
+}
+
 /* ---- phone: everything fits at 320 to 430 px, and sentences are not cut ---- */
 .vh-t { display: flex; align-items: center; gap: 10px; min-width: 0; }
 @media (max-width: 760px) {

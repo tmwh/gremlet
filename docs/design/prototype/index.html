@@ -858,6 +858,37 @@ button.rule:hover { background: var(--muted); }
   .lim > :last-child { max-width: 46vw; }
 }
 
+/* ---- intake, how an issue was assigned, compaction ---- */
+.how { font-size: 12px; padding-left: 6px; }
+.how-col { gap: 0; min-width: 0; align-items: flex-start; }
+.compact { border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; display: grid; gap: 8px; font-size: 12.5px; margin: 8px 0; }
+.compact-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.compact-h .ic { width: 14px; height: 14px; }
+.rule-s { min-width: 0; }
+.rule-to { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; vertical-align: middle; }
+.demo-note { font-size: 12px; margin-left: 40px; }
+.term-b { display: grid; gap: 10px; justify-items: start; }
+.term-b > .term, .term-b > .callout, .term-b > .row { justify-self: stretch; }
+.props dd.wrap { flex-wrap: wrap; row-gap: 2px; padding: 4px 0; }
+.pane-tabs .tabs { -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fl, 0px), #000 calc(100% - var(--fr, 0px)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--fl, 0px), #000 calc(100% - var(--fr, 0px)), transparent); }
+.select.in-team { width: 280px; }
+@media (max-width: 760px) {
+  .setrow.rrow { grid-template-columns: 28px 20px minmax(0, 1fr) !important; }
+  .setrow.rrow > .row { grid-column: 3; justify-self: start; }
+  .demo-note { margin-left: 0; }
+  .setrow.login > :first-child { flex: 1 1 100% !important; }
+  .select.in-team { width: 100%; flex: 1 1 100%; }
+  .tbl.bud thead { display: none; }
+  .tbl.bud tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+  .tbl.bud tr:last-child { border-bottom: 0; }
+  .tbl.bud td { padding: 0; border: 0; min-width: 0; }
+  .tbl.bud td:first-child .row { flex-wrap: wrap; }
+  .tbl.bud td[data-l]::before { content: attr(data-l); color: var(--faint-foreground); font-size: 12px; margin-right: 6px; }
+  .setrow.login > .d { order: 2 !important; }
+  .setrow.login > .btn { order: 3; }
+  .setrow.login .status { white-space: normal; }
+}
+
 /* ---- phone: everything fits at 320 to 430 px, and sentences are not cut ---- */
 .vh-t { display: flex; align-items: center; gap: 10px; min-width: 0; }
 @media (max-width: 760px) {
@@ -1214,7 +1245,7 @@ var DATA = {
         { handle: "coo", name: "Pip", role: "COO", model: "Sonnet 5.5", effort: "medium", tags: ["management", "operations"] },
       ],
       budget: { label: "Run time this week", used: 6.4, limit: 12, unit: "h" },
-      account: { owner: "mira", label: "Claude Max", kind: "subscription", window: "5-hour window", used: 38, resets: "16:40", seen: "14:02" },
+      account: { worker: "atlas", label: "Claude Max", kind: "subscription", window: "5-hour window", used: 38, resets: "16:40", seen: "14:02" },
     },
     core: {
       id: "core", project: "GRM", parent: "mgmt", template: "Development", name: "Core team", purpose: "Builds the platform and the worker in Rust.",
@@ -1227,7 +1258,7 @@ var DATA = {
         { handle: "qa", name: "Snag", role: "QA", model: "Sonnet 5.5", effort: "medium", tags: ["qa"] },
       ],
       budget: { label: "Run time this week", used: 16.1, limit: 20, unit: "h" },
-      account: { owner: "mira", label: "Claude Max", kind: "subscription", risk: true, window: "5-hour window", used: 62, resets: "16:40", seen: "14:05" },
+      account: { worker: "mira-mbp", label: "Claude Max", kind: "subscription", risk: true, window: "5-hour window", used: 62, resets: "16:40", seen: "14:05" },
     },
     web: {
       id: "web", project: "GRM", parent: "mgmt", template: "Development", name: "Web team", purpose: "Builds the web app, the PWA, and the desktop shell.",
@@ -1239,7 +1270,7 @@ var DATA = {
         { handle: "qa", name: "Mote", role: "QA", model: "GPT-6.1 Terra", effort: "medium", tags: ["qa"] },
       ],
       budget: { label: "Run time this week", used: 9.2, limit: 15, unit: "h" },
-      account: { owner: "tomas", label: "ChatGPT Pro", kind: "subscription", window: "5-hour window", used: 100, resets: "14:20", seen: "13:44" },
+      account: { worker: "tomas-mbp", label: "ChatGPT Pro", kind: "subscription", window: "5-hour window", used: 100, resets: "14:20", seen: "13:44" },
     },
     core2: {
       id: "core2", project: "GRM", parent: "mgmt", template: "Development", name: "Core team 2", purpose: "A second development team, hired by Management to work in parallel.",
@@ -1253,7 +1284,7 @@ var DATA = {
         { handle: "qa", name: "Ember", role: "QA", model: "Sonnet 5.5", effort: "medium", tags: ["qa"] },
       ],
       budget: { label: "Run time this week", used: 0.2, limit: 8, unit: "h" },
-      account: { owner: "mira", label: "Claude Max", kind: "subscription", window: "5-hour window", used: 38, resets: "16:40", seen: "14:02" },
+      account: { worker: "atlas", label: "Claude Max", kind: "subscription", window: "5-hour window", used: 38, resets: "16:40", seen: "14:02" },
     },
     launch: {
       id: "launch", project: "LCH", ownProject: true, parent: "mgmt", template: "Writing", name: "Launch team", purpose: "Writes the launch post, the pricing page, and the announcement.",
@@ -1265,26 +1296,30 @@ var DATA = {
         { handle: "editor", name: "Tack", role: "Editor", model: "Sonnet 5.5", effort: "medium", tags: ["writing", "qa"] },
       ],
       budget: { label: "Run time this week", used: 2.1, limit: 6, unit: "h" },
-      account: { owner: "mira", label: "Claude Max", kind: "subscription", window: "5-hour window", used: 38, resets: "16:40", seen: "14:02" },
+      account: { worker: "atlas", label: "Claude Max", kind: "subscription", window: "5-hour window", used: 38, resets: "16:40", seen: "14:02" },
     },
   },
   workers: {
     "mira-mbp": { name: "mira-mbp", kind: "Personal", owner: "mira", os: "macOS 26 · arm64", isolation: "Worktree", state: "online", pool: "laptops", workspaces: 2, cap: 3, cpu: 46, mem: 58, version: "0.3.1", desktop: true,
-      harnesses: [{ name: "oh-my-pi", version: "0.74.2", accounts: [{ owner: "mira", label: "Claude Max", state: "signed in", risk: true }] }, { name: "Claude Code", version: "2.1.332", accounts: [{ owner: "mira", label: "Claude Max", state: "signed in" }] }] },
+      // A worker has at most one login per harness (D67): the one at the harness's standard place for the worker's user (D70).
+      // "found" is a login already on the computer that Gremlet does not use until its notice is read.
+      harnesses: [{ name: "oh-my-pi", version: "0.74.2", login: { label: "Claude Max", state: "signed", used: 62, resets: "16:40", seen: "14:05" } }, { name: "Claude Code", version: "2.1.332", login: { label: "Claude Max", state: "found" } }] },
     "tomas-mbp": { name: "tomas-mbp", kind: "Personal", owner: "tomas", os: "macOS 26 · arm64", isolation: "Worktree", state: "online", pool: "laptops", workspaces: 1, cap: 2, cpu: 12, mem: 41, version: "0.3.1", desktop: true,
-      harnesses: [{ name: "Codex CLI", version: "0.98.0", accounts: [{ owner: "tomas", label: "ChatGPT Pro", state: "signed in" }] }] },
+      harnesses: [{ name: "Codex CLI", version: "0.98.0", login: { label: "ChatGPT Pro", state: "limited", used: 100, resets: "14:20", seen: "13:44" } }] },
     atlas: { name: "atlas", kind: "Server", owner: null, os: "Ubuntu 26.04 · x64", isolation: "Containers", state: "online", pool: "servers", workspaces: 3, cap: 8, cpu: 21, mem: 33, version: "0.3.1",
-      harnesses: [{ name: "Claude Code", version: "2.1.332", accounts: [{ owner: "mira", label: "Claude Max", state: "signed in" }, { owner: "tomas", label: "Anthropic API key", state: "API key" }] }, { name: "Codex CLI", version: "0.98.0", accounts: [{ owner: "tomas", label: "ChatGPT Pro", state: "needs sign-in" }] }, { name: "oh-my-pi", version: "0.74.2", accounts: [] }] },
+      harnesses: [{ name: "Claude Code", version: "2.1.332", login: { label: "Claude Max", state: "signed", used: 38, resets: "16:40", seen: "14:02" } }, { name: "Codex CLI", version: "0.98.0", login: null }, { name: "oh-my-pi", version: "0.74.2", login: null }] },
   },
   projects: {
-    GRM: { key: "GRM", name: "Gremlet", purpose: "The platform, the worker, and the clients.", repo: "gremlet/gremlet", pool: "laptops", open: 14, budget: "31.9 of 55 h", staffedBy: "mgmt",
+    GRM: { key: "GRM", name: "Gremlet", purpose: "The platform, the worker, and the clients.", repo: "gremlet/gremlet", pool: "laptops", open: 15, budget: "31.9 of 55 h", staffedBy: "mgmt",
+      // Intake (D68): issues nobody assigns go to the first rule that matches, or to the intake team.
+      intake: "mgmt", rules: [{ when: "Label <i>pwa</i> or <i>design</i>", to: "web" }, { when: "Label <i>worker</i>, or a label for <i>engineering</i>", to: "core" }],
       dismissed: [{ name: "Docs team", lead: "Inkwell", template: "Writing", hired: "Thursday", when: "Friday", did: "GRM-118 and GRM-126" }] },
     LCH: { key: "LCH", name: "Launch", purpose: "Everything written for the launch. No repository: its files live in the project Drive.", repo: null, pool: "servers", open: 5, budget: "2.1 of 6 h", staffedBy: "mgmt" },
   },
   issues: [
     { key: "GRM-142", title: "Worker pairing by short-lived code", status: "working", statusLabel: "In progress", team: "core", project: "GRM", priority: "High", labels: ["feature", "worker"], parent: "GRM-120", by: "Sprocket", updated: "now", run: "Run 3 live · Fizz is running tests" },
     { key: "GRM-120", title: "Pair laptops and a server", status: "waiting", statusLabel: "In progress", team: "mgmt", project: "GRM", priority: "High", labels: ["epic"], by: "mira", updated: "6m", run: "Waiting on GRM-142 and GRM-143" },
-    { key: "GRM-138", title: "Inbox list with one-tap answers on the phone", status: "waiting", statusLabel: "In progress", team: "web", project: "GRM", priority: "High", labels: ["feature", "pwa"], by: "Sprocket", updated: "22m", run: "Waiting on a limit · Tomás's ChatGPT Pro resets 14:20" },
+    { key: "GRM-138", title: "Inbox list with one-tap answers on the phone", status: "waiting", statusLabel: "In progress", team: "web", project: "GRM", priority: "High", labels: ["feature", "pwa"], by: "Sprocket", updated: "22m", run: "Waiting on a limit · tomas-mbp's ChatGPT Pro resets 14:20" },
     { key: "GRM-143", title: "Show the key fingerprint when a worker is confirmed", status: "queued", statusLabel: "Todo", team: "core", project: "GRM", priority: "Medium", labels: ["feature", "worker"], parent: "GRM-120", by: "Sprocket", updated: "31m", run: "Next in Core team's queue" },
     { key: "GRM-139", title: "Restore a Codex session after a move", status: "failed", statusLabel: "Blocked", team: "web", project: "GRM", priority: "Urgent", labels: ["bug"], by: "tomas", updated: "48m", run: "Run failed · harness exited with code 1" },
     { key: "GRM-141", title: "Budget bar on the team page", status: "review", statusLabel: "In review", team: "web", project: "GRM", priority: "Medium", labels: ["feature"], by: "Sprocket", updated: "1h", run: "Waiting on review of gremlet#30" },
@@ -1293,6 +1328,7 @@ var DATA = {
     { key: "GRM-137", title: "Change feed over server-sent events", status: "done", statusLabel: "Done", team: "core", project: "GRM", priority: "High", labels: ["feature"], by: "Sprocket", updated: "3h", run: "Finished · gremlet#28 merged" },
     { key: "LCH-9", title: "Pricing page copy for the hosted waitlist, three variants with a short and a long headline each", status: "backlog", statusLabel: "Backlog", team: null, project: "LCH", priority: "Low", labels: ["writing"], by: "wen", updated: "1d", run: "Not assigned" },
     { key: "GRM-131", title: "Team memory: list, read, write, delete", status: "done", statusLabel: "Done", team: "core", project: "GRM", priority: "Medium", labels: ["feature", "context"], by: "Sprocket", updated: "1d", run: "Finished · gremlet#24 merged" },
+    { key: "GRM-140", title: "Explain pairing codes on the worker setup page", status: "queued", statusLabel: "Todo", team: "web", project: "GRM", priority: "Low", labels: ["worker", "docs"], by: "wen", updated: "9m", run: "Queued for Web team · routed by Management" },
     { key: "GRM-145", title: "Move a team to another worker", status: "paused", statusLabel: "Todo", team: "web", project: "GRM", priority: "Medium", labels: ["feature"], by: "Sprocket", updated: "2d", run: "Paused by Tomás" },
   ],
   inbox: [
@@ -1302,13 +1338,13 @@ var DATA = {
       options: [["Servers", "atlas · containers · 4 of 8 slots free"], ["Laptops", "tomas-mbp · worktree · only while it is awake"], ["Ask me each time", "Every on-demand hire waits for your answer"]] },
     { id: "n3", kind: "review", team: "launch", verb: "submitted for review", title: "Launch post, second draft", issue: "LCH-12", ago: "1h",
       facts: [["Document", "launch/post.md · 1,240 words"], ["Changed", "Opening rewritten, pricing removed"]] },
-    { id: "n4", kind: "limit", team: "core", verb: "will wait at", title: "Your Claude Max limit is at 62% with 2h 34m to reset", issue: "GRM-142", ago: "now", fyi: true },
-    { id: "n5", kind: "signin", team: "web", verb: "cannot move until", title: "Sign in to Codex CLI on atlas", issue: "GRM-145", ago: "2d", who: "tomas",
-      facts: [["Why", "A subscription login exists only on the worker where you signed in"]] },
+    { id: "n4", kind: "limit", team: "core", verb: "will wait at", title: "mira-mbp's Claude Max is at 62% of its window, 2h 34m to reset", issue: "GRM-142", ago: "now", fyi: true },
+    { id: "n5", kind: "signin", team: "web", verb: "cannot move to atlas until", title: "atlas has a credential for Codex CLI", issue: "GRM-145", ago: "2d",
+      facts: [["Why", "atlas is not signed in to Codex CLI, and Gremlet HQ has no OpenAI key"], ["Either", "Sign atlas in, or set the organization's key"], ["Who", "Owners and admins: atlas is a shared worker"]] },
     { id: "n6", kind: "failed", team: "web", verb: "run failed on", title: "Restore a Codex session after a move", issue: "GRM-139", ago: "48m", who: "tomas",
       facts: [["Error", "Codex CLI exited with code 1 after 14s"], ["Tried", "2 of 2 attempts"]] },
     { id: "n7", kind: "hire", risk: "external", team: "mgmt", verb: "asks to hire past the limit", title: "Hire “Web team 2” into Gremlet as a 4th development team", issue: "GRM-120", ago: "3h",
-      facts: [["Why", "GRM-138 and GRM-139 wait on Web team; Core team and Core team 2 are busy"], ["Limit", "Management has 3 of 3 development teams. You set the range."], ["Team", "Development template: lead, engineering manager, developer, QA"], ["Runs on", "Claude Code on atlas, in containers · 4 of 8 slots free"], ["Pays", "Mira's Claude Max: she is responsible for GRM-120, where this work comes from"], ["Budget", "10 h a week, inside Gremlet's 55 h (31.9 used)"], ["Afterwards", "Dismissed after a day with no open issue. The range stays 3."]], confirm: "Hire as a 4th team" },
+      facts: [["Why", "GRM-138 and GRM-139 wait on Web team; Core team and Core team 2 are busy"], ["Limit", "Management has 3 of 3 development teams. You set the range."], ["Team", "Development template: lead, engineering manager, developer, QA"], ["Runs on", "Claude Code on atlas, in containers · 4 of 8 slots free"], ["Pays", "Mira: she is responsible for GRM-120, where this work comes from. Runs use atlas's Claude Max"], ["Budget", "10 h a week, inside Gremlet's 55 h (31.9 used)"], ["Afterwards", "Dismissed after a day with no open issue. The range stays 3."]], confirm: "Hire as a 4th team" },
   ],
   updates: [
     { id: "u0", team: "mgmt", text: "hired Core team 2 for GRM-144", sub: "On demand, from the Development template · 3 of 3 development teams under Management", ago: "12m" },
@@ -1367,6 +1403,8 @@ var state = {
   shut: {},
   loading: false,
   demoOpen: false,
+  logins: {},
+  keys: {},
 };
 var Screens = {};
 var Actions = {};
@@ -1432,6 +1470,8 @@ function parseHash() {
   if (q.run) state.run = q.run;
   if (q.scenario) state.scenario = q.scenario;
   if (q.dialog) state.dialog = { name: q.dialog, arg: q.arg };
+  if (q.agent) state.agentFilter = q.agent;
+  if (q.term) state.term = q.term;
 }
 var DEFAULT_ROUTE = ["issue", "GRM-142"];
 
@@ -1559,6 +1599,12 @@ function render() {
     else if (scroll[k] != null) el.scrollTop = scroll[k];
   });
   state.stick = false;
+  root.querySelectorAll(".pane-tabs .tabs").forEach(function (t) {
+    var sel = t.querySelector('[aria-selected="true"]');
+    if (sel) { var a = sel.getBoundingClientRect(), b = t.getBoundingClientRect(); if (a.right > b.right) t.scrollLeft += a.right - b.right + 8; else if (a.left < b.left) t.scrollLeft -= b.left - a.left + 8; }
+    var more = function () { t.style.setProperty("--fl", t.scrollLeft > 4 ? "24px" : "0px"); t.style.setProperty("--fr", t.scrollWidth - t.clientWidth - t.scrollLeft > 4 ? "28px" : "0px"); };
+    more(); t.addEventListener("scroll", more, { passive: true });
+  });
   if (focusId) { var f = document.getElementById(focusId); if (f) { f.focus(); try { f.setSelectionRange(selStart, selStart); } catch (e) {} } }
   if (state.dialog) { var d = root.querySelector(".dialog [autofocus]") || root.querySelector(".dialog input, .dialog textarea, .dialog button"); if (d && !root.querySelector(".dialog :focus")) d.focus(); }
   document.title = (typeof s.title === "function" ? s.title(state.route.args) : s.title) + " · Gremlet";
@@ -1658,9 +1704,10 @@ function issueStream() {
   var h = "";
   h += agentMsg("Sprocket", "Management · created this issue from GRM-120", "Mon 17:18",
     "<p>Pair a worker by a short-lived code. The worker prints a code and a link; a member confirms it in a client and picks the owner and the pool.</p><p>Done when a laptop and the server can both be paired on a fresh instance, with tests. The design is in <code>docs/architecture.md</code>, section 4.2.</p>");
-  h += runDiv(1, "assignment", "Mon 17:20", "6m 02s · 88k tokens", status("waiting", "Waiting on CI for gremlet#31"));
+  h += AssignedLine("Assigned to Core team by Management");
+  h += runDiv(1, "assignment", "Mon 17:20", "6m 02s · 88k tokens" + compactMeta(), status("waiting", "Waiting on CI for gremlet#31"));
   h += '<div class="work">' + workSum("run1", "Worked for 6m 02s · 31 steps", ["Fizz", "Snag"]) +
-    (state.open.run1 ? step("book", "read", "docs/architecture.md", "0.3s") + step("bolt", "Fizz", "Developer · 22 steps", "4m 48s") + step("bolt", "Snag", "QA · 6 steps", "58s") + step("pr", "deliverable_submit", "gremlet#31", "1.1s") + step("clock", "wait", "CI on gremlet#31", "") : "") + "</div>";
+    (state.open.run1 ? step("book", "read", "docs/architecture.md", "0.3s") + step("bolt", "Fizz", "Developer · 22 steps", "4m 48s") + CompactStep() + step("bolt", "Snag", "QA · 6 steps", "58s") + step("pr", "deliverable_submit", "gremlet#31", "1.1s") + step("clock", "wait", "CI on gremlet#31", "") : "") + "</div>";
   h += agentMsg("Rivet", "Core team lead", "Mon 17:26", "<p>Pairing works end to end: the worker asks for a code, a member confirms it, and the worker receives its identity. Draft pull request is up. Expiry and single use are not in yet. I am waiting on CI.</p>");
   h += prCard();
   h += runDiv(2, "a CI result", "Mon 17:41", "2m 10s · 31k tokens", status("done", "Finished"));
@@ -1719,6 +1766,8 @@ function AskCard(n) {
     }).join("") + "</div>";
   } else if (n.kind === "review") {
     foot = '<a class="btn btn-outline" href="' + href("issue/" + n.issue) + '">Open draft</a><span class="grow"></span><button class="btn btn-outline"' + act("answer", n.id + "|Changes requested") + '>Request changes</button><button class="btn btn-primary"' + act("answer", n.id + "|Approved") + ">Approve</button>";
+  } else if (n.kind === "signin") {
+    foot = '<span class="grow"></span>' + SigninActs();
   } else if (state.confirming === n.id) {
     foot = '<span class="muted grow" style="font-size:12.5px">This cannot be undone.</span><button class="btn btn-ghost"' + act("confirm-cancel") + '>Cancel</button><button class="btn btn-solid"' + act("answer", n.id + "|Approved") + ">" + esc(n.confirm) + "</button>";
   } else {
@@ -1731,8 +1780,8 @@ function AskCard(n) {
 var RUNSTATE = {
   "worker-offline": { st: "offline", label: "Worker offline", what: "mira-mbp has not answered since 14:03. The run continues if it comes back.", btn: ["Move issue", "move"],
     notice: "mira-mbp went offline at 14:03. Nothing is lost: the worker keeps its events and sends them when it reconnects. On a personal worker a run waits as long as it takes.", hint: "Sent now. Rivet reads it when the worker is back." },
-  limit: { st: "waiting", label: "Waiting on a limit", what: "Your Claude Max 5-hour window resets at 16:40 (seen 14:06).", btn: ["Use an API key", "limit"],
-    notice: "Run 3 ended at 14:06 because your Claude Max limit was reached. It resumes by itself at 16:40. Until then Core team starts nothing that would use this account.", hint: "Sent now. Rivet reads it when the run resumes at 16:40." },
+  limit: { st: "waiting", label: "Waiting on a limit", what: "mira-mbp's Claude Max 5-hour window resets at 16:40 (seen 14:06).", btn: null,
+    notice: "Run 3 ended at 14:06 because mira-mbp's Claude Max limit was reached. It resumes by itself at 16:40. Until then Core team starts nothing that needs this login, and nobody is asked.", hint: "Sent now. Rivet reads it when the run resumes at 16:40." },
   budget: { st: "paused", label: "Paused by budget", what: "Core team used 20 of 20 hours of run time this week.", btn: ["Raise the limit", "raise"],
     notice: "Run 3 was stopped at 14:06: Core team reached its weekly run-time budget (20 h). The session and the workspace are saved. Raising the limit resumes it.", hint: "Sent now. Rivet reads it when the budget allows a run." },
   reseeded: { st: "working", label: "Working", what: "Fizz is running cargo nextest", btn: null,
@@ -1772,12 +1821,12 @@ function PaneOverview() {
   var acct = team("core").account;
   return '<div class="sec"><dl class="props">' +
     "<dt>Status</dt><dd><button class=\"prop-btn\">" + (state.run === "needs" && !state.answered.n1 ? status("needs", "Needs you") : state.run === "stopped" ? status("paused", "Stopped") : rs3() && rs3().head ? status(rs3().head[0], rs3().head[1]) : status("working", "In progress")) + "</button></dd>" +
-    '<dt>Team</dt><dd><a class="prop-btn" href="' + href("team/core") + '">' + teamAv("core", 18) + '<span class="trunc">Core team</span></a></dd>' +
+    '<dt>Team</dt><dd><span class="col how-col"><a class="prop-btn" href="' + href("team/core") + '">' + teamAv("core", 18) + '<span class="trunc">Core team</span></a><span class="faint how">' + "Assigned by Management" + "</span></span></dd>" +
     '<dt>Priority</dt><dd><button class="prop-btn">' + icon("chart", "sm") + "High</button></dd>" +
     '<dt>Project</dt><dd><button class="prop-btn">' + icon("branch", "sm") + "Gremlet</button></dd>" +
     '<dt>Labels</dt><dd><span class="chip">feature</span><span class="chip">worker</span></dd>' +
     '<dt>Parent</dt><dd><a class="prop-btn" href="' + href("issue/GRM-120") + '"><span class="mono muted">GRM-120</span><span class="trunc">Pair laptops and a server</span></a></dd>' +
-    '<dt>Responsible</dt><dd><button class="prop-btn" title="Runs on this issue use this person\'s accounts">' + personAv("mira", 18) + '<span class="trunc">Mira Kovač</span></button></dd>' +
+    '<dt>Responsible</dt><dd><button class="prop-btn" title="Usage on this issue is counted against this person">' + personAv("mira", 18) + '<span class="trunc">Mira Kovač</span></button></dd>' +
     "</dl></div>" +
     '<div class="sec"><div class="sec-h">Deliverables<span class="count">1</span></div>' +
     '<div class="lrow" style="grid-template-columns:auto minmax(0,1fr) auto">' + icon("pr") + '<span class="col"><span class="trunc" style="font-weight:500">Pair workers by short-lived code</span><span class="t2 trunc"><span class="mono">gremlet#31</span> · Draft · <span style="color:var(--diff-add)">+412</span> <span style="color:var(--diff-del)">−38</span></span></span>' + icon("external", "sm") + "</div>" +
@@ -1786,10 +1835,10 @@ function PaneOverview() {
     '<div class="sec"><div class="sec-h">Runs<span class="count">3</span></div>' +
     '<a class="lrow" href="#run-3"' + act("scroll-run", "3") + ">" + statusIcon(state.run === "live" ? "working" : state.run === "needs" ? "needs" : "paused") + '<span class="col"><span>Run 3 <span class="muted">· your comment</span></span></span><span class="t2 num">' + (state.run === "live" ? "4m 12s · 41k" : typeof runUsage === "function" && runUsage() ? "4m 31s · " + runUsage() : "4m 31s · 44k") + "</span></a>" +
     '<a class="lrow" href="#run-2"' + act("scroll-run", "2") + ">" + statusIcon("done") + '<span class="col"><span>Run 2 <span class="muted">· CI result</span></span></span><span class="t2 num">2m 10s · 31k</span></a>' +
-    '<a class="lrow" href="#run-1"' + act("scroll-run", "1") + ">" + statusIcon("waiting") + '<span class="col"><span>Run 1 <span class="muted">· assignment</span></span></span><span class="t2 num">6m 02s · 88k</span></a></div>' +
+    '<a class="lrow" href="#run-1"' + act("scroll-run", "1") + ">" + statusIcon("waiting") + '<span class="col"><span>Run 1 <span class="muted">· assignment</span></span>' + (compactSeen() ? '<span class="t2">1 compaction</span>' : "") + '</span><span class="t2 num">6m 02s · 88k</span></a></div>' +
     '<div class="sec"><div class="sec-h">This run</div><dl class="props">' +
     '<dt>Worker</dt><dd><a class="prop-btn" href="' + href("worker/mira-mbp") + '">' + icon("laptop", "sm") + 'mira-mbp<span class="dot" style="color:var(--status-done)"></span></a></dd>' +
-    '<dt>Account</dt><dd><span class="trunc">Mira · ' + acct.label + '</span><span class="badge warn" title="oh-my-pi is not Anthropic\'s official client">At own risk</span></dd>' +
+    '<dt>Account</dt><dd class="wrap"><span>' + acct.worker + " · " + acct.label + '</span><span class="badge warn" title="oh-my-pi is not Anthropic\'s official client">At own risk</span></dd>' +
     '<dt>Limit</dt><dd><span class="col grow" style="gap:4px"><span class="meter"><i style="width:' + acct.used + '%"></i></span><span class="t2 faint" style="font-size:12px">' + acct.used + "% of the " + acct.window + " · resets " + acct.resets + "</span></span></dd>" +
     "</dl></div>";
 }
@@ -1799,8 +1848,8 @@ Screens.issue = {
   render: function (args) {
     var i = issueByKey(args[0]) || DATA.issues[0];
     if (typeof IssueOther === "function" && i.key !== "GRM-142") return IssueOther(i);
-    var paneTabs = [["overview", "Overview"], ["session", "Session"], ["changes", "Changes"], ["context", "Context"]];
-    var panes = { overview: PaneOverview, session: typeof PaneSession === "function" ? PaneSession : PaneOverview, changes: typeof PaneChanges === "function" ? PaneChanges : PaneOverview, context: typeof PaneContext === "function" ? PaneContext : PaneOverview };
+    var paneTabs = [["overview", "Overview"], ["session", "Session"], ["changes", "Changes"], ["terminal", "Terminal"], ["context", "Context"]];
+    var panes = { overview: PaneOverview, session: typeof PaneSession === "function" ? PaneSession : PaneOverview, changes: typeof PaneChanges === "function" ? PaneChanges : PaneOverview, context: typeof PaneContext === "function" ? PaneContext : PaneOverview, terminal: typeof PaneTerminal === "function" ? PaneTerminal : PaneOverview };
     var st = state.run === "needs" && !state.answered.n1 ? status("needs", "Needs you") : state.run === "stopped" ? status("paused", "Stopped") : rs3() && rs3().head ? status(rs3().head[0], rs3().head[1]) : status("working", "In progress");
     return (typeof ScenarioBanner === "function" ? ScenarioBanner() : "") +
       '<div class="issue" data-pane="' + (state.paneOpen ? "open" : "closed") + '" data-sheet="' + (state.sheet ? "open" : "closed") + '">' +
@@ -1890,7 +1939,7 @@ Actions.menu = function (which, el) {
       { act: "toast", arg: "Link copied", icon: "copy", label: "Copy link" },
       { act: "pane", arg: "context", icon: "book", label: "What this team was told", sub: "The context of this run" },
       { act: "dialog", arg: "move", icon: "move", label: "Move to another worker" },
-      { act: "toast", arg: "You now pay for runs on this issue", icon: "user", label: "Take over as responsible", sub: "Runs use your accounts" },
+      { act: "toast", arg: "You are now responsible for this issue", icon: "user", label: "Take over as responsible", sub: "Usage is counted against you" },
       "-",
       { act: "stop-run", icon: "pause", label: "Pause this issue", sub: "Stops the run and holds the issue" },
       { act: "dialog", arg: "end-run", icon: "x", label: "End the run now", sub: "Without waiting for its worker" },
@@ -1933,6 +1982,8 @@ function InboxRow(n, phone) {
   if (!done && !n.who) {
     if (n.kind === "question") {
       acts = n.options.slice(0, 3).map(function (o) { return '<button class="btn btn-outline"' + act("answer", n.id + "|" + o[0]) + ">" + esc(o[0]) + "</button>"; }).join("");
+    } else if (n.kind === "signin") {
+      acts = SigninActs();
     } else if (n.kind === "review") {
       acts = '<a class="btn btn-outline" href="' + href("issue/" + n.issue) + '">Open draft</a><button class="btn btn-primary"' + act("answer", n.id + "|Approved") + ">Approve</button>";
     } else if (state.confirming === n.id) {
@@ -2060,7 +2111,7 @@ DATA.hires = [
 ];
 function hire(id) { return DATA.hires.filter(function (h) { return h.id === id; })[0]; }
 DATA.inbox.forEach(function (n) { if (n.id === "n7") { n.hire = "H-7"; n.title = "Hire “Development 4” into Gremlet, a 4th development team"; n.confirm = "Hire Development 4";
-  n.facts = [["Why", "GRM-138 and GRM-139 wait on Web team; Core team and Core team 2 are busy"], ["Over the limit", "Management has 3 of 3 development teams. You set the range."], ["Team", "Development template: lead, engineering manager, developer, QA, on Claude Code"], ["Runs on", "atlas, in containers · 5 of 8 slots free"], ["Pays", "Mira's Claude Max: she is responsible for GRM-120"], ["Repository", "Write access to gremlet/gremlet"], ["Budget", "Carves 5 h a week from the 5.6 h Management has left"], ["Afterwards", "Dismissed after a day with no open issue. No limit moves."]]; } });
+  n.facts = [["Why", "GRM-138 and GRM-139 wait on Web team; Core team and Core team 2 are busy"], ["Over the limit", "Management has 3 of 3 development teams. You set the range."], ["Team", "Development template: lead, engineering manager, developer, QA, on Claude Code"], ["Runs on", "atlas, in containers · 5 of 8 slots free"], ["Pays", "Mira: she is responsible for GRM-120. Runs use atlas's Claude Max"], ["Repository", "Write access to gremlet/gremlet"], ["Budget", "Carves 5 h a week from the 5.6 h Management has left"], ["Afterwards", "Dismissed after a day with no open issue. No limit moves."]]; } });
 
 // The workspace policy of Gremlet, whose repository is too large for a checkout per issue on every machine.
 DATA.workspace = {
@@ -2155,8 +2206,10 @@ function IssueOther(i) {
   var lead = t ? t.lead : "Gremlet";
   var h = "", bar = "", ph = "Message " + (t ? t.name : "a team") + " about " + i.key, hint = "Starts a run on this issue.", send = "Send";
   var opener = i.by.length < 6 && person(i.by) ? personMsg(i.by, "Mon 11:02", "<p>" + esc(i.title) + ".</p>") : agentMsg("Sprocket", "Management · created this issue", "Mon 16:40", "<p>" + esc(i.title) + ". Details are in the parent issue.</p>");
-  h += opener;
-  if (i.status === "waiting" && i.team === "mgmt") {
+  h += opener + (i.team && i.key !== "GRM-140" ? AssignedLine(AssignedHow(i)[0]) : "");
+  if (i.key === "GRM-140") {
+    var story = IntakeStory(i); h += story[0]; bar = story[1]; hint = story[2];
+  } else if (i.status === "waiting" && i.team === "mgmt") {
     h += agentMsg(lead, t.name + " lead", "10:58", "<p>Two of Web team’s issues are stuck, and Core team and Core team 2 are busy. I am asking for a fourth development team. You said no to a laptop, so this revision puts it on atlas.</p>") + HireCard(hire("H-7"), DATA.inbox.filter(function (n) { return n.id === "n7"; })[0]);
     h += RefusedWrite();
     h += runDiv(4, "a finished sub-issue", "13:58", "1m 12s · 19k tokens", status("waiting", "Waiting on 2 issues"));
@@ -2166,12 +2219,12 @@ function IssueOther(i) {
   } else if (i.status === "waiting") {
     h += runDiv(2, "your comment", "13:40", "3m 50s · 52k tokens", status("waiting", "Waiting on a limit"));
     h += agentMsg(lead, t.name + " lead", "13:44", "<p>The list and the one-tap answers work at 390 px. The two-step confirm for merges is half done.</p>");
-    h += '<div class="notice">' + icon("st-waiting") + "<span>Run 2 ended at 13:44: Tomás's ChatGPT Pro reached its 5-hour limit. It resumes by itself at 14:20. Runs on this issue use Tomás's accounts, because he is responsible for it.</span></div>";
-    bar = '<div class="runbar">' + status("waiting", "Waiting on a limit") + '<span class="what grow trunc">Tomás\'s ChatGPT Pro resets at 14:20 (seen 13:44)</span><button class="btn btn-outline btn-sm"' + act("toast", "You now pay for runs on " + i.key) + ">Take over</button></div>";
+    h += '<div class="notice">' + icon("st-waiting") + "<span>Run 2 ended at 13:44: tomas-mbp's ChatGPT Pro reached its 5-hour limit. It resumes by itself at 14:20, and nobody is asked.</span></div>";
+    bar = '<div class="runbar">' + status("waiting", "Waiting on a limit") + '<span class="what grow trunc">tomas-mbp\'s ChatGPT Pro resets at 14:20 (seen 13:44)</span></div>';
     hint = "Sent now. Cog reads it when the run resumes at 14:20.";
   } else if (i.status === "failed") {
     h += runDiv(2, "a retry", "13:18", "14s", status("failed", "Failed"));
-    h += '<div class="ask" style="box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--status-failed) 55%,var(--border))"><div class="ask-h" style="color:var(--status-failed)">' + icon("st-failed", "sm") + 'Run failed<span class="muted" style="font-weight:400">2 of 2 attempts</span></div><div class="ask-b"><h3>Codex CLI exited with code 1 after 14 seconds</h3><div class="pre">error: thread 0198c2e4 not found in /workspace/.codex/sessions\nhint: the session was written under another account home</div>' +
+    h += '<div class="ask" style="box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--status-failed) 55%,var(--border))"><div class="ask-h" style="color:var(--status-failed)">' + icon("st-failed", "sm") + 'Run failed<span class="muted" style="font-weight:400">2 of 2 attempts</span></div><div class="ask-b"><h3>Codex CLI exited with code 1 after 14 seconds</h3><div class="pre">error: thread 0198c2e4 not found in /workspace/.codex/sessions\nhint: the session file is not in this workspace</div>' +
       '<p class="muted" style="font-size:12.5px">Nothing was changed in the workspace. The session on the platform is intact.</p><div class="ask-f"><a class="btn btn-outline" href="' + href("issue/" + i.key, { pane: "session" }) + '">Open the session</a><span class="grow"></span><button class="btn btn-outline"' + act("toast", "Continuing in a new session seeded from the transcript") + '>Continue in a new session</button><button class="btn btn-primary"' + act("toast", "Run 3 started") + ">Retry</button></div></div></div>";
     bar = '<div class="runbar">' + status("failed", "Blocked") + '<span class="what grow trunc">The last run failed. Tomás was told.</span></div>';
   } else if (i.status === "review") {
@@ -2205,7 +2258,9 @@ function IssueOther(i) {
     hint = "Sending reopens this issue and starts a run."; send = "Reopen and send";
   } else if (i.status === "paused") {
     h += '<div class="notice">' + icon("st-paused") + "<span>Tomás paused this issue on Sunday at 18:20. Nothing runs on it until someone resumes it.</span></div>";
-    h += CantRun({ person: true, say: "Web team is moving to atlas, and nobody is signed in to Codex CLI there for it.", who: "Tomás, whose ChatGPT Pro pays for this issue," }, i.key, false);
+    var member = state.q.as === "member";
+    h += CantRun({ person: true, say: "Web team is moving to atlas, which has neither a login for Codex CLI nor the organization's key for it.", who: "Tomás, who manages atlas's logins,", btn: ["Sign in", "dialog", "signin", "Codex CLI|atlas"] }, i.key, member ? false : undefined) +
+      (member ? '<p class="faint demo-note">For the demo: this is what a member who cannot clear it sees. An owner or admin gets a Sign in button here.</p>' : "");
     bar = '<div class="runbar">' + status("paused", "Paused by Tomás") + '<span class="what grow">Held until someone resumes it</span><button class="btn btn-outline btn-sm"' + act("toast", "Resumed. Web team has it in its queue.") + ">" + icon("play", "sm") + "Resume</button></div>";
     hint = "Sent now. Read when the issue is resumed.";
   } else {
@@ -2216,7 +2271,7 @@ function IssueOther(i) {
     (t ? '<a class="chip only-desk" href="' + href("team/" + i.team) + '">' + teamAv(i.team, 16) + esc(t.name) + "</a>" : "") + '<button class="btn btn-ghost btn-icon only-desk" aria-pressed="' + state.paneOpen + '"' + act("toggle-pane") + ">" + icon("pane") + '<span class="sr">Context pane</span></button><button class="btn btn-ghost btn-icon only-phone"' + act("sheet") + ">" + icon("pane") + '<span class="sr">Details</span></button></header>' +
     '<div class="stream" data-scroll="stream-' + i.key + '" data-stick><div class="stream-in">' + h + "</div></div>" +
     '<div class="dock"><div class="dock-in">' + bar + '<div class="composer"><label class="sr" for="composer2">Message</label><textarea id="composer2" rows="1" placeholder="' + esc(ph) + '"></textarea><div class="comp-f"><button class="btn btn-ghost btn-sm btn-icon" title="Attach a file">' + icon("attach") + '<span class="sr">Attach</span></button><div class="ctx">' + (t ? '<span class="chip line">' + teamAv(i.team, 16) + esc(t.name) + '</span><span class="chip line only-desk">' + esc(t.harness) + '</span><span class="chip line only-desk">' + esc(t.worker) + "</span>" : "") + '</div><button class="btn btn-primary btn-sm"' + act("toast", "Sent") + ">" + send + '</button></div></div><div class="hint only-desk">' + hint + "</div></div></div></section>" +
-    '<aside class="pane"><div class="pane-tabs"><div class="tabs"><button class="tab" aria-selected="true">Overview</button><button class="tab">Session</button><button class="tab">Changes</button><button class="tab">Context</button></div><button class="btn btn-ghost btn-icon only-phone"' + act("sheet") + ' aria-label="Close">' + icon("x") + '</button></div><div class="pane-body"><div class="sec"><dl class="props"><dt>Status</dt><dd>' + status(i.status, i.statusLabel) + "</dd><dt>Team</dt><dd>" + (t ? teamAv(i.team, 18) + esc(t.name) : '<span class="muted">Not assigned</span>') + "</dd><dt>Priority</dt><dd>" + i.priority + "</dd><dt>Project</dt><dd>" + DATA.projects[i.project].name + "</dd><dt>Labels</dt><dd>" + i.labels.map(function (l) { return '<span class="chip">' + l + "</span>"; }).join("") + "</dd>" + (t ? "<dt>Responsible</dt><dd>" + personAv(t.responsible, 18) + esc(person(t.responsible).name) + "</dd>" : "") + "</dl></div></div></aside></div>";
+    '<aside class="pane"><div class="pane-tabs"><div class="tabs"><button class="tab" aria-selected="true">Overview</button><button class="tab">Session</button><button class="tab">Changes</button>' + (mayOpenTerminal(t) ? '<button class="tab">Terminal</button>' : "") + '<button class="tab">Context</button></div><button class="btn btn-ghost btn-icon only-phone"' + act("sheet") + ' aria-label="Close">' + icon("x") + '</button></div><div class="pane-body"><div class="sec"><dl class="props"><dt>Status</dt><dd>' + status(i.status, i.statusLabel) + "</dd><dt>Team</dt><dd>" + (t ? '<span class="col how-col"><span class="row">' + teamAv(i.team, 18) + esc(t.name) + '</span><span class="faint how" style="padding-left:0">' + AssignedHow(i)[1] + "</span></span>" : '<span class="muted">Not assigned</span>') + "</dd><dt>Priority</dt><dd>" + i.priority + "</dd><dt>Project</dt><dd>" + DATA.projects[i.project].name + "</dd><dt>Labels</dt><dd>" + i.labels.map(function (l) { return '<span class="chip">' + l + "</span>"; }).join("") + "</dd>" + (t ? "<dt>Responsible</dt><dd>" + personAv(t.responsible, 18) + esc(person(t.responsible).name) + "</dd>" : "") + "</dl></div></div></aside></div>";
 }
 
 // ---- panes of GRM-142 ----
@@ -2229,14 +2284,15 @@ function PaneSession() {
     }).join("") + "</div>" +
     '<div class="sec"><div class="sec-h">Show</div>' +
     '<label class="check"><input type="checkbox" checked><span>Steps and tool calls</span></label><label class="check"><input type="checkbox"><span>Reasoning summaries</span></label><label class="check"><input type="checkbox"><span>Full tool output</span></label></div>' +
-    '<div class="sec"><div class="sec-h">Usage on this issue</div><dl class="props"><dt>Tokens</dt><dd class="num">160k <span class="faint">in 121k · out 39k</span></dd><dt>Run time</dt><dd class="num">12m 24s</dd><dt>Cost</dt><dd class="num">$3.10 <span class="badge" title="A subscription has no per-token price. This is what the same tokens would cost on the API.">Estimate</span></dd></dl>' +
+    '<div class="sec"><div class="sec-h">Usage on this issue</div><dl class="props"><dt>Tokens</dt><dd class="num">160k <span class="faint">in 121k · out 39k</span></dd><dt>Run time</dt><dd class="num">12m 24s</dd>' + CompactUsage() + '<dt>Cost</dt><dd class="num">$3.10 <span class="badge" title="A subscription has no per-token price. This is what the same tokens would cost on the API.">Estimate</span></dd></dl>' +
     '<p class="faint" style="font-size:12px;margin-top:6px">oh-my-pi reports one total per turn, so the split by agent counts run time exactly and tokens approximately.</p></div>' +
     '<div class="sec"><div class="sec-h">Session</div><dl class="props"><dt>Harness</dt><dd>oh-my-pi 0.74.2</dd><dt>Stored</dt><dd>On the platform · synced 14:06</dd><dt>Resumes</dt><dd>On any worker with oh-my-pi</dd></dl>' +
     '<div class="row" style="margin-top:8px"><button class="btn btn-outline btn-sm"' + act("toast", "Link to this moment copied") + ">" + icon("copy", "sm") + 'Copy link to this moment</button><button class="btn btn-ghost btn-sm" disabled title="Planned for v1.0">Export</button></div></div>';
 }
 function AgentSession(name) {
   var h = '<div class="banner info" style="border-radius:8px;border:0">' + gremlinAv(name, 20) + '<span class="grow">Only <b>' + name + "</b>'s session, across all runs.</span><button class=\"btn btn-outline btn-sm\"" + act("agent-filter", "") + ">Show everyone</button></div>";
-  if (name !== "Fizz") return h + '<div class="notice">' + icon("st-idle") + "<span>" + (name === "Snag" ? "Snag ran once, in run 1: 6 steps, 58 seconds." : "Rivet's own messages and steps, without the subagents' work.") + "</span></div>";
+  if (name === "Rivet") return h + '<div class="notice">' + icon("st-idle") + "<span>Rivet's own messages and steps, without the subagents' work. Run 1 is shown.</span></div>" + LeadSession();
+  if (name !== "Fizz") return h + '<div class="notice">' + icon("st-idle") + "<span>Snag ran once, in run 1: 6 steps, 58 seconds.</span></div>";
   h += runDiv(3, "Rivet", "14:02", "", "", state.run === "live");
   h += '<div class="work" style="margin-left:0"><div class="step">' + icon("arrow") + '<span><span class="what">brief from Rivet</span></span><span></span></div><div class="out" style="margin-left:24px;font-family:var(--font-prose);font-size:13px">Add a 10-minute expiry and single use to pairing codes in gremlet-server. Reject a used or expired code with a typed error. Tests for both. Do not change the shape of the confirm response.</div>' +
     step("book", "read", "crates/gremlet-server/src/pairing.rs", "0.4s") + step("bolt", "thought", "for 6s", "") +
@@ -2277,36 +2333,36 @@ function PaneContext() {
 Actions["ctx-agent"] = function (n) { state.ctxAgent = n; };
 
 // ---- new issue: one sentence, a project, and one of its teams ----
-var NEW_SAY = { core: ["Core team is working on GRM-142.", "This will be 2nd in its queue, after GRM-143."], web: ["Web team cannot start this yet.", "Tomás’s ChatGPT Pro, the only account it can use for Codex CLI, is limited until 14:20. It starts by itself then."], mgmt: ["Management is free.", "Sprocket starts on it right away."], core2: ["Core team 2 is working on GRM-144.", "This will be next in its queue."], launch: ["Launch team is waiting for your review of LCH-12.", "That does not hold it: Quill starts on this right away."] };
+var NEW_SAY = { core: ["Core team is working on GRM-142.", "This will be 2nd in its queue, after GRM-143."], web: ["Web team cannot start this yet.", "tomas-mbp’s ChatGPT Pro, the only credential it can use for Codex CLI, is limited until 14:20. It starts by itself then."], mgmt: ["Management is free.", "Sprocket starts on it right away."], core2: ["Core team 2 is working on GRM-144.", "This will be next in its queue."], launch: ["Launch team is waiting for your review of LCH-12.", "That does not hold it: Quill starts on this right away."] };
 function newIssuePick() {
   var pk = state.newProject || "GRM", ids = projectTeams(pk);
-  var pick = state.newTeam && ids.indexOf(state.newTeam) >= 0 ? state.newTeam : pk === "GRM" ? "core" : ids[0];
+  var pick = state.newTeam === "intake" && DATA.projects[pk].intake ? "intake" : state.newTeam && ids.indexOf(state.newTeam) >= 0 ? state.newTeam : pk === "GRM" ? "core" : ids[0];
   return [pk, pick, ids];
 }
 Dialogs["new-issue"] = function (arg) {
   if (arg && DATA.projects[arg]) { state.newProject = arg; state.dialog.arg = null; }
   var x = newIssuePick(), pk = x[0], pick = x[1], ids = x[2];
-  var t = team(pick), say = NEW_SAY[pick] || [t.name + " is free.", t.lead + " starts on it right away."];
+  var routed = pick === "intake", t = routed ? null : team(pick), say = routed ? IntakeSay(pk) : NEW_SAY[pick] || [t.name + " is free.", t.lead + " starts on it right away."];
   return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ni-h"><div class="dlg-h"><h2 id="ni-h">New issue</h2><span class="seg" role="group" aria-label="Project">' + Object.keys(DATA.projects).map(function (k) {
       return '<button aria-pressed="' + (k === pk) + '"' + act("new-project", k) + ">" + icon(DATA.projects[k].repo ? "branch" : "folder", "sm") + esc(DATA.projects[k].name) + "</button>";
     }).join("") + '</span><span class="grow"></span><button class="btn btn-ghost btn-icon"' + act("close-dialog", "force") + ' aria-label="Close">' + icon("x") + '</button></div><div class="dlg-b">' +
     '<label class="sr" for="ni-text">What needs doing</label><textarea id="ni-text" class="area" autofocus style="min-height:96px;font-size:14px" placeholder="What needs doing? One sentence is enough.">' + esc(state.newText || "") + "</textarea>" +
-    '<div class="row" style="flex-wrap:wrap">' + ids.map(function (id) {
+    '<div class="row" style="flex-wrap:wrap">' + (DATA.projects[pk].intake ? '<button class="chip' + (routed ? "" : " line") + '" aria-pressed="' + routed + '"' + act("new-team", "intake") + ">" + icon("inbox", "sm") + "Intake decides</button>" : "") + ids.map(function (id) {
       return '<button class="chip' + (pick === id ? "" : " line") + '" aria-pressed="' + (pick === id) + '"' + act("new-team", id) + ">" + teamAv(id, 16) + team(id).name + "</button>";
     }).join("") + '<span class="grow"></span><button class="chip line">' + icon("chart", "sm") + "Medium</button></div>" +
-    NewIssueSay(pk, pick, say) +
+    (routed ? '<div class="callout">' + icon("inbox") + "<span><b>" + say[0] + "</b> " + say[1] + "</span></div>" : NewIssueSay(pk, pick, say)) +
     (state.newErr ? '<div class="err" role="alert">' + icon("alert", "sm") + "Write what needs doing first.</div>" : "") +
-    '</div><div class="dlg-f"><span class="faint grow" style="font-size:12px">Becomes ' + pk + "-" + (pk === "GRM" ? 146 : 13) + '. The title comes from your first line.</span><button class="btn btn-primary"' + act("create-issue") + ">Give to " + esc(t.name) + ' <span class="only-desk" style="opacity:.6;font-weight:400">⌘⏎</span></button></div></div>';
+    '</div><div class="dlg-f"><span class="faint grow" style="font-size:12px">Becomes ' + pk + "-" + (pk === "GRM" ? 146 : 13) + '. The title comes from your first line.</span><button class="btn btn-primary"' + act("create-issue") + ">" + (routed ? "Create and route" : "Give to " + esc(t.name)) + ' <span class="only-desk" style="opacity:.6;font-weight:400">⌘⏎</span></button></div></div>';
 };
 Actions["new-team"] = function (id) { var ta = document.getElementById("ni-text"); if (ta) state.newText = ta.value; state.newTeam = id; };
 Actions["new-project"] = function (k) { var ta = document.getElementById("ni-text"); if (ta) state.newText = ta.value; state.newProject = k; state.newTeam = null; };
 Actions["create-issue"] = function () {
   var ta = document.getElementById("ni-text"); var text = ta ? ta.value.trim() : "";
   if (!text) { state.newErr = true; return; }
-  var x = newIssuePick(), pk = x[0], id = x[1], key = pk + "-" + (pk === "GRM" ? 146 : 13), now = id === "mgmt" || id === "launch";
-  DATA.issues.unshift({ key: key, title: text.split("\n")[0].slice(0, 80), status: now ? "working" : "queued", statusLabel: now ? "In progress" : "Todo", team: id, project: pk, priority: "Medium", labels: [], by: "mira", updated: "now", run: now ? "Run 1 starting" : "In " + team(id).name + "'s queue" });
+  var x = newIssuePick(), pk = x[0], routed = x[1] === "intake", id = routed ? DATA.projects[pk].intake : x[1], key = pk + "-" + (pk === "GRM" ? 146 : 13), now = id === "mgmt" || id === "launch";
+  DATA.issues.unshift({ key: key, title: text.split("\n")[0].slice(0, 80), status: now ? "working" : "queued", statusLabel: now ? "In progress" : "Todo", team: id, project: pk, priority: "Medium", labels: [], by: "mira", how: routed ? "intake" : null, updated: "now", run: now ? "Run 1 starting" : "In " + team(id).name + "'s queue" });
   state.dialog = null; state.newText = ""; state.newErr = false;
-  toast(key + " created for " + team(id).name);
+  toast(routed ? key + " created. No rule matched, so " + team(id).name + ", the intake team, has it." : key + " created for " + team(id).name);
   go("issue/" + key); return false;
 };
 
@@ -2466,9 +2522,10 @@ function TeamSettings(id) {
   var slug = t.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   return '<div class="page"><div class="page-in stack-v" style="max-width:720px">' + (t.staffing ? StaffingBlock(id) + StaffingMore(id) : "") +
     '<div class="block"><div class="block-h"><h3>Project</h3></div><div class="setrow"><span class="row">' + icon(pr.repo ? "branch" : "folder") + '<b style="font-weight:600">' + esc(pr.name) + '</b><span class="muted">· ' + (pr.repo ? esc(pr.repo) : "no repository") + '</span></span><a class="btn btn-outline btn-sm" href="' + href("project/" + pr.key) + '">Open project</a><span class="d">A team belongs to one project and takes only that project\'s issues. ' + (pr.repo ? "Its workspaces are checkouts of the project\'s repository." : "Its workspaces hold the project\'s Drive.") + " To have the same team in another project, hire it there from its template.</span></div></div>" + AccessBlock(id) +
-    '<div class="block"><div class="block-h"><h3>Where it runs</h3></div><div class="setrow"><span><b style="font-weight:600">' + esc(t.worker) + '</b> <span class="muted">· ' + w.kind + " · " + w.isolation + '</span></span><button class="btn btn-outline btn-sm"' + act("dialog", "move") + ' data-arg2="' + id + '">Move to another worker</button><span class="d">Sessions and workspaces follow the team. A subscription login does not: each person signs in on the new worker.</span></div>' +
+    '<div class="block"><div class="block-h"><h3>Where it runs</h3></div><div class="setrow"><span><b style="font-weight:600">' + esc(t.worker) + '</b> <span class="muted">· ' + w.kind + " · " + w.isolation + '</span></span><button class="btn btn-outline btn-sm"' + act("dialog", "move") + ' data-arg2="' + id + '">Move to another worker</button><span class="d">Sessions and workspaces follow the team. A login does not: the team runs on the login of the worker it moves to, or on the organization\'s key.</span></div>' +
+    '<div class="setrow"><span>Runs with</span><span class="muted">' + esc(t.account.worker) + "'s " + esc(t.account.label) + '</span><span class="d">The login of the worker it runs on. On a worker that is not signed in to ' + esc(t.harness) + ", the organization's key for it. Its limit: " + t.account.used + "% of the " + t.account.window + ", resets " + t.account.resets + " (seen " + t.account.seen + ").</span></div>" +
     '<div class="setrow"><span>Harness</span><span class="muted">' + esc(t.harness) + " " + t.harnessVersion + '</span><span class="d">Every agent of the team runs on it. Rules and memory do not depend on the harness; sessions do.</span></div></div>' +
-    '<div class="block"><div class="block-h"><h3>Who pays and who it answers to</h3></div><div class="setrow"><span>Responsible member</span><span class="row">' + personAv(t.responsible, 20) + esc(person(t.responsible).name) + '</span><span class="d">Runs use this person\'s accounts unless an issue has another responsible member.</span></div><div class="setrow"><span>Reports to</span><span class="muted">' + esc(t.reportsTo) + '</span><span class="d">Work comes down from there as issues, and what blocks this team goes back up. <a class="link" href="' + href("org") + '">See the organization</a></span></div></div>' +
+    '<div class="block"><div class="block-h"><h3>Who pays and who it answers to</h3></div><div class="setrow"><span>Responsible member</span><span class="row">' + personAv(t.responsible, 20) + esc(person(t.responsible).name) + '</span><span class="d">Usage is counted against this person unless an issue has another responsible member.</span></div><div class="setrow"><span>Reports to</span><span class="muted">' + esc(t.reportsTo) + '</span><span class="d">Work comes down from there as issues, and what blocks this team goes back up. <a class="link" href="' + href("org") + '">See the organization</a></span></div></div>' +
     '<div class="block"><div class="block-h"><h3 class="grow">Budget</h3><button class="btn btn-outline btn-sm"' + act("dialog", "raise") + '>Change</button></div><div class="block-b col" style="gap:6px"><span class="row"><b class="num" style="font-size:16px">' + b.used + " of " + b.limit + " " + b.unit + '</b><span class="muted">of run time this week</span></span><span class="meter' + (b.used / b.limit >= 0.8 ? " warn" : "") + '"><i style="width:' + Math.round((b.used / b.limit) * 100) + '%"></i></span><span class="faint" style="font-size:12px">You are told at 50% and 80%. At 100% the team is paused until someone raises the limit. A team cannot raise its own budget.</span></div></div>' +
     '<div class="block"><div class="block-h"><h3>What it may do without asking</h3></div><div class="setrow"><span>Inside its workspace</span><span class="chip">Free</span><span class="d">Files, commands, commits, branches, drafts.</span></div><div class="setrow"><span>Merge, publish, send, deploy, delete</span><span class="chip">Asks first</span><span class="d">Anything that leaves the workspace or cannot be undone.</span></div><div class="setrow"><span>Hire teams, change budgets or rules</span><span class="chip">Asks first</span><span class="d">' + (id === "mgmt" ? "Management holds the management tools." : "This team does not hold the management tools.") + "</span></div></div>" +
     '<div class="block"><div class="block-h"><h3>Template</h3></div><div class="setrow"><span>Hired from</span><span class="muted">' + esc(t.template) + ' template</span><span class="d">Hiring made a copy. Later changes to the template do not reach this team, and changes here do not reach the template.</span></div><div class="setrow"><span>Save this team as a template</span><button class="btn btn-outline btn-sm"' + act("toast", "Saved as the template “" + t.name + "”. Hire it into any project.") + '>Save as a template</button><span class="d">Lead, roster, the rules the team owns, and routines. Secrets and memory are left out. The template belongs to Gremlet HQ, so it can be hired into any project.</span></div><div class="setrow"><span>Export as a file</span><button class="btn btn-outline btn-sm"' + act("toast", slug + ".gremlet-team.json exported, secrets and memory left out") + '>Export</button><span class="d">The same package as a file, for another Gremlet.</span></div></div></div></div>';
@@ -2521,18 +2578,18 @@ Dialogs.hire = function (arg) {
     b = '<div class="form"><label for="h-name">Name</label><input id="h-name" class="input" value="' + name + '">' +
       '<label for="h-harness">Harness</label><div><select id="h-harness" class="select"><option>Codex CLI</option><option>oh-my-pi</option><option>Claude Code</option></select><p class="help">Every agent of the team runs on it.' + (tree ? " The teams under it start on the same harness; change it per team after hiring." : "") + "</p></div>" +
       '<label for="h-worker">Runs on</label><div><select id="h-worker" class="select"><option>atlas · server · 4 of 8 slots free</option><option>mira-mbp · your laptop</option><option>Pool: ' + pr.pool + " · " + esc(pr.name) + '\'s default</option></select></div>' + HireAccessRow(pr, T) +
-      '<label for="h-resp">Responsible</label><div><select id="h-resp" class="select"><option>Mira Kovač (you)</option><option>Tomás Herrera</option></select><p class="help">Runs use this person\'s accounts unless an issue has another responsible member.' + (tree ? " The teams " + template(T.root).name + " hires later get the same responsible member." : "") + "</p></div>" +
+      '<label for="h-resp">Responsible</label><div><select id="h-resp" class="select"><option>Mira Kovač (you)</option><option>Tomás Herrera</option></select><p class="help">Usage is counted against this person unless an issue has another responsible member.' + (tree ? " The teams " + template(T.root).name + " hires later get the same responsible member." : "") + "</p></div>" +
       '<label for="h-budget">Budget</label><div class="row"><input id="h-budget" class="input" style="width:90px" value="20"><span class="muted">hours of run time a week</span></div></div>' +
-      '<div class="callout warn">' + icon("st-needs") + '<span><b>You are not signed in to Codex CLI on atlas.</b> The team can be hired now, but it cannot run until you sign in there. <button class="link"' + act("dialog", "signin") + ">Sign in on atlas</button></span></div>";
+      '<div class="callout warn">' + icon("st-needs") + '<span><b>atlas has no credential for Codex CLI.</b> The team can be hired now, but it cannot run until this worker is signed in to Codex CLI or the organization has a key for it. <button class="link"' + act("dialog", "signin") + ' data-arg2="Codex CLI|atlas">Sign atlas in</button> · <a class="link" href="' + href("settings/api-keys") + '">Set the key</a></span></div>';
   } else {
-    b = '<dl class="facts"><dt>' + (tree ? "Teams" : "Team") + "</dt><dd>" + (tree ? name + " and " + first + " team under it now, from the " + T.name + " template" : name + ", from the " + T.name + " template") + "</dd><dt>Project</dt><dd>" + esc(pr.name) + " · " + (pr.repo ? "works in checkouts of " + esc(pr.repo) : "works in the project\'s Drive") + "</dd><dt>Reports to</dt><dd>" + (boss ? esc(team(boss).name) : "You") + '</dd><dt>Roster</dt><dd class="row" style="gap:6px;flex-wrap:wrap">' + crew.map(function (n) { return gremlinAv(n, 22); }).join("") + '<span class="muted">' + (tree ? "8 agents in 2 teams" : T.roles) + "</span></dd>" + (tree ? "<dt>On demand</dt><dd>" + template(T.root).name + " may hire up to " + T.children.map(function (c) { return c.max + " " + template(c.tpl).name.toLowerCase(); }).join(" and ") + " teams in all, without asking</dd>" : "") + "<dt>Harness</dt><dd>Codex CLI on atlas, in containers</dd><dt>Pays</dt><dd>Mira Kovač · ChatGPT Pro, once signed in on atlas</dd><dt>Budget</dt><dd>20 hours of run time a week, inside " + esc(pr.name) + "\'s " + pr.budget.split(" of ")[1] + "</dd><dt>Rules</dt><dd>4 rules come with the template. " + esc(pr.name) + "\'s rules apply on top" + (pr.repo && T.id !== "writing" ? "; the repository\'s AGENTS.md applies because the team is tagged engineering." : ".") + "</dd></dl>" +
+    b = '<dl class="facts"><dt>' + (tree ? "Teams" : "Team") + "</dt><dd>" + (tree ? name + " and " + first + " team under it now, from the " + T.name + " template" : name + ", from the " + T.name + " template") + "</dd><dt>Project</dt><dd>" + esc(pr.name) + " · " + (pr.repo ? "works in checkouts of " + esc(pr.repo) : "works in the project\'s Drive") + "</dd><dt>Reports to</dt><dd>" + (boss ? esc(team(boss).name) : "You") + '</dd><dt>Roster</dt><dd class="row" style="gap:6px;flex-wrap:wrap">' + crew.map(function (n) { return gremlinAv(n, 22); }).join("") + '<span class="muted">' + (tree ? "8 agents in 2 teams" : T.roles) + "</span></dd>" + (tree ? "<dt>On demand</dt><dd>" + template(T.root).name + " may hire up to " + T.children.map(function (c) { return c.max + " " + template(c.tpl).name.toLowerCase(); }).join(" and ") + " teams in all, without asking</dd>" : "") + "<dt>Harness</dt><dd>Codex CLI on atlas, in containers</dd><dt>Runs with</dt><dd>atlas's Codex CLI login once it is signed in, or the organization's key once it has one</dd><dt>Pays</dt><dd>Mira Kovač · she is responsible, and usage is counted against her</dd><dt>Budget</dt><dd>20 hours of run time a week, inside " + esc(pr.name) + "\'s " + pr.budget.split(" of ")[1] + "</dd><dt>Rules</dt><dd>4 rules come with the template. " + esc(pr.name) + "\'s rules apply on top" + (pr.repo && T.id !== "writing" ? "; the repository\'s AGENTS.md applies because the team is tagged engineering." : ".") + "</dd></dl>" +
       HirePreview(T, pk, boss) + '<p class="faint" style="font-size:12px">You can rename the gremlins and edit the roster after hiring. What is hired is a copy of the template: changing one later does not change the other.</p>';
   }
   return '<div class="dialog' + (s !== 2 ? " wide" : "") + '" role="dialog" aria-modal="true" aria-labelledby="h-h"><div class="dlg-h"><h2 id="h-h"' + (s === 3 ? ' tabindex="-1" autofocus style="outline:none"' : "") + '>Hire into ' + esc(pr.name) + '</h2><span class="grow"></span><span class="steps"><span class="' + (s === 1 ? "on" : "") + '">Template</span>' + icon("right", "sm") + '<span class="' + (s === 2 ? "on" : "") + '">Setup</span>' + icon("right", "sm") + '<span class="' + (s === 3 ? "on" : "") + '">Review</span></span></div><div class="dlg-b">' + b + '</div><div class="dlg-f">' + (s > 1 ? '<button class="btn btn-ghost"' + act("hire-step", s - 1) + ">Back</button>" : '<button class="btn btn-ghost"' + act("close-dialog", "force") + ">Cancel</button>") + '<span class="grow"></span>' + (s < 3 ? '<button class="btn btn-primary"' + act("hire-step", s + 1) + ">Continue</button>" : '<button class="btn btn-primary"' + act("hire-done", name + (tree ? " and its first team are" : " is") + " hired into " + pr.name) + ">Hire " + name + (tree ? " and " + first + " team" : "") + "</button>") + "</div></div>";
 };
 Actions["hire-tpl"] = function (t) { state.hireTpl = t; };
 Actions["hire-step"] = function (n) { state.hireStep = Number(n); };
-Actions["hire-done"] = function (text) { state.dialog = null; state.hireStep = 1; toast(text + ". A sign-in on atlas is needed before the first run."); };
+Actions["hire-done"] = function (text) { state.dialog = null; state.hireStep = 1; toast(text + ". atlas needs a credential for Codex CLI before the first run."); };
 document.addEventListener("change", function (ev) {
   if (ev.target.id === "h-project") { state.hireProject = ev.target.value; state.hireParent = null; render(); }
   if (ev.target.id === "h-parent") { state.hireParent = ev.target.value; render(); }
@@ -2541,24 +2598,23 @@ document.addEventListener("change", function (ev) {
 // ---- move a team: preflight first ----
 Dialogs.move = function (id) {
   id = id || "web"; var t = team(id), s = state.moveStep || 1;
-  var checks = id === "web" ? [["done", "atlas has Codex CLI 0.98.0, the version this team runs on"], ["done", "5 of 8 workspace slots are free"], ["needs", "Tomás is not signed in to Codex CLI on atlas", "signin"], ["waiting", "Codex CLI cannot resume a moved session", "note"]] :
-    [["done", "atlas has " + t.harness + " " + t.harnessVersion], ["done", "5 of 8 workspace slots are free"], [t.harness === "oh-my-pi" ? "needs" : "done", t.harness === "oh-my-pi" ? "Mira is not signed in to oh-my-pi on atlas" : "Mira is signed in to Claude Code on atlas", "signin"], ["done", t.harness + " resumes its sessions on another worker"]];
+  var checks = id === "web" ? [["done", "atlas has Codex CLI 0.98.0, the version this team runs on"], ["done", "5 of 8 workspace slots are free"], ["needs", "atlas has no credential for Codex CLI: it is not signed in, and the organization has no key for it", "signin"], ["waiting", "Codex CLI cannot resume a moved session", "note"]] :
+    [["done", "atlas has " + t.harness + " " + t.harnessVersion], ["done", "5 of 8 workspace slots are free"], ["done", t.harness === "oh-my-pi" ? "atlas is not signed in to oh-my-pi, so runs there use the organization's Anthropic API key" : "atlas is signed in to Claude Code · Claude Max"], ["done", t.harness + " resumes its sessions on another worker"]];
   var blocked = checks.some(function (c) { return c[0] === "needs"; }) && !state.moveSigned;
   var b;
   if (s === 1) {
     b = '<div class="form"><label for="m-to">Move to</label><select id="m-to" class="select"><option>atlas · server · containers</option><option>' + (id === "web" ? "mira-mbp" : "tomas-mbp") + ' · laptop · worktree</option><option>Pool: servers</option></select></div>' +
       '<div class="block">' + checks.map(function (c) {
         var ok = c[0] === "needs" && state.moveSigned;
-        return '<div class="setrow" style="grid-template-columns:16px minmax(0,1fr) auto">' + statusIcon(ok ? "done" : c[0]) + "<span>" + (ok ? c[1].replace("is not signed", "signed") + " just now" : c[1]) + "</span>" + (c[0] === "needs" && !ok ? (id === "web" ? '<button class="btn btn-outline btn-sm"' + act("move-ask") + ">Ask Tomás</button>" : '<button class="btn btn-outline btn-sm"' + act("dialog", "signin") + ">Sign in</button>") : "<span></span>") +
+        return '<div class="setrow' + (c[0] === "needs" && !ok ? " ws-row" : "") + '" style="grid-template-columns:16px minmax(0,1fr) auto">' + statusIcon(ok ? "done" : c[0]) + "<span>" + (ok ? "atlas has a credential for Codex CLI, as of just now" : c[1]) + "</span>" + (c[0] === "needs" && !ok ? '<span class="row"><a class="btn btn-ghost btn-sm" href="' + href("settings/api-keys") + '">Set the key</a><button class="btn btn-outline btn-sm"' + act("dialog", "signin") + ' data-arg2="Codex CLI|atlas">Sign in</button></span>' : "<span></span>") +
           (c[2] === "note" ? '<span class="d" style="grid-column:2 / -1">Its 3 open issues continue in new sessions that start from a summary of each conversation, not from the team\'s earlier memory. The issues will say so.</span>' : "") + "</div>";
       }).join("") + "</div>" +
-      '<dl class="facts"><dt>Travels</dt><dd>Sessions; commits, including unpushed ones; staged, unstaged and untracked files; the roster, rules, and memory</dd><dt>Stays behind</dt><dd>Subscription logins, ignored files, large untracked files, files outside the workspaces, running processes</dd><dt>While moving</dt><dd>' + esc(t.name) + " is held. " + (t.state === "working" ? "Its run stops at the next step and resumes on atlas." : "Nothing is running, so nothing is interrupted.") + "</dd></dl>";
+      '<dl class="facts"><dt>Travels</dt><dd>Sessions; commits, including unpushed ones; staged, unstaged and untracked files; the roster, rules, and memory</dd><dt>Stays behind</dt><dd>The worker\'s logins, ignored files, large untracked files, files outside the workspaces, running processes</dd><dt>While moving</dt><dd>' + esc(t.name) + " is held. " + (t.state === "working" ? "Its run stops at the next step and resumes on atlas." : "Nothing is running, so nothing is interrupted.") + "</dd></dl>";
   } else {
     b = '<div class="block">' + [["done", "Held " + t.name], ["done", "Saved 3 sessions and 3 workspaces from " + t.worker], ["working", "Restoring on atlas · 2 of 3"], ["queued", "Resume the queue"]].map(function (c) { return '<div class="setrow" style="grid-template-columns:16px minmax(0,1fr)">' + statusIcon(c[0]) + "<span>" + c[1] + "</span></div>"; }).join("") + "</div><p class=\"muted\" style=\"font-size:12.5px\">You can close this. The move continues, and the team page shows when it is done.</p>";
   }
   return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="mv-h"><div class="dlg-h"><h2 id="mv-h">Move ' + esc(t.name) + " from " + esc(t.worker) + '</h2><span class="grow"></span><button class="btn btn-ghost btn-icon"' + act("close-dialog", "force") + ' aria-label="Close">' + icon("x") + '</button></div><div class="dlg-b">' + b + '</div><div class="dlg-f">' + (s === 1 ? (blocked ? '<span class="muted grow" style="font-size:12.5px">One thing needs a person before the move can start.</span>' : '<span class="grow"></span>') + '<button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><button class="btn btn-primary"' + (blocked ? " disabled" : act("move-go")) + ">Move team and 3 open issues</button>" : '<button class="btn btn-outline"' + act("close-dialog", "force") + ">Close</button>") + "</div></div>";
 };
-Actions["move-ask"] = function () { state.moveSigned = true; toast("Tomás was asked to sign in on atlas. For the demo, he just did."); };
 Actions["move-go"] = function () { state.moveStep = 2; };
 
 // The organization (the chart of teams, and the same teams by project), the project page (teams, issues,
@@ -2675,6 +2731,7 @@ function ProjectSettings(k) {
     '<div class="block"><div class="block-h"><h3>Name and keys</h3></div><div class="setrow"><label for="ps-name">Name</label><input id="ps-name" class="input" style="width:220px" value="' + esc(p.name) + '"></div><div class="setrow"><label for="ps-key">Issue key prefix</label><input id="ps-key" class="input mono" style="width:90px" value="' + k + '"><span class="d">Issues here are ' + k + "-1, " + k + "-2 and so on. If you change the prefix, keys already written in commits and comments keep working.</span></div></div>" +
     '<div class="block"><div class="block-h"><h3 class="grow">Where the work lives</h3><button class="btn btn-outline btn-sm"' + act("toast", "Choose a repository the GitHub App can see") + ">" + (p.repo ? "Add a repository" : "Connect a repository") + "</button></div>" + (p.repo ? '<div class="setrow one-col"><span class="row">' + icon("branch") + '<b style="font-weight:600">' + esc(p.repo) + '</b><span class="chip line">Primary</span></span><span class="muted">GitHub App · master</span><span class="d">How it reaches each worker, and how much disk it may use, is on the <a class="link" href="' + href("project/" + k + "/workspace") + '">Workspace</a> tab.</span></div><div class="setrow"><span>Setup</span><span class="muted mono" style="font-size:12px">just setup · 48 s</span><span class="d">Runs when a workspace is created. A snapshot from today 09:12 makes a new workspace ready in about 6 seconds.</span></div><div class="setrow"><span>Started with each workspace</span><span class="muted mono" style="font-size:12px">postgres · platform :8080</span></div>' : '<div class="setrow"><span class="row">' + icon("folder") + '<b style="font-weight:600">Project Drive</b></span><span class="muted">14 files</span><span class="d">This project has no repository. Its files are versioned in the project\'s Drive and mounted into every workspace.</span></div>') + "</div>" +
     '<div class="block"><div class="block-h"><h3>Its teams</h3></div><div class="setrow"><span>Staffing</span>' + (p.staffedBy ? '<a class="btn btn-outline btn-sm" href="' + href("team/" + p.staffedBy + "/settings") + '">Staffing of ' + esc(team(p.staffedBy).name) + "</a>" : '<span class="muted">By people</span>') + '<span class="d">' + (p.staffedBy ? esc(team(p.staffedBy).name) + " gives this project\'s issues to its teams and may hire more of them, inside ranges set on that team." : "No managing team hires here.") + '</span></div><div class="setrow"><span>Default pool</span><span class="muted">' + p.pool + '</span><span class="d">Where a team runs unless it is given another worker when hired.</span></div><div class="setrow"><span>Budget</span><span class="muted num">' + p.budget + ' of run time this week</span><span class="d">Shared by its ' + ids.length + (ids.length === 1 ? " team" : " teams") + ". A team\'s own budget fits inside it.</span></div><div class=\"setrow\"><span>Approvals</span><span class=\"chip\">As in Gremlet HQ</span><span class=\"d\">A project can only be stricter than the organization, and a team only stricter than its project.</span></div></div>" +
+    IntakeBlock(k) +
     ProjectHiring(k) +
     '<div class="block"><div class="block-h"><h3>Who can see it</h3></div><div class="setrow"><span>Visibility</span><span class="muted">Everyone in Gremlet HQ</span><span class="d">A team is never visible more widely than its project.</span></div><div class="setrow"><span>Secrets</span><span class="muted">' + (p.repo ? "3 values" : "None") + '</span><span class="d">Given to this project\'s runs as environment variables. Names are shown, values never.</span></div></div>' +
     '<div class="block"><div class="block-h"><h3>Archive</h3></div><div class="setrow"><span>Archive ' + esc(p.name) + '</span><button class="btn btn-outline btn-sm" style="color:var(--destructive)"' + act("toast", "Archiving asks for the project\'s name first") + '>Archive</button><span class="d">Its ' + ids.length + (ids.length === 1 ? " team is" : " teams are") + " paused and its issues become read-only. Keys keep working. It can be restored.</span></div></div></div></div>";
@@ -2703,9 +2760,9 @@ Dialogs.project = function () {
       (tree ? '<div class="col" style="gap:6px;margin-top:4px"><span class="seg seg-stack" role="group" aria-label="Who hires more teams">' + [["off", "Only I hire"], ["propose", "It proposes"], ["auto", "It hires inside the ranges"]].map(function (m) { return '<button aria-pressed="' + (mode === m[0]) + '"' + act("proj-mode", m[0]) + ">" + m[1] + "</button>"; }).join("") + '</span><p class="muted" style="font-size:12.5px">' + { off: "Management gives work to the teams it has. Only people hire.", propose: "Management asks for each team it wants. You approve every hire.", auto: n + " teams now. Management hires the rest when the work needs them, up to the top of each range, without asking. Beyond that it asks you." }[mode] + "</p></div>" : '<p class="muted" style="font-size:12.5px">' + (T ? "One team now, and nobody hires more unless you do." : "A project does nothing until a team is hired into it.") + "</p>") + "</div></div>";
   } else {
     b = '<div class="form"><label for="pj-worker">Runs on</label><div><select id="pj-worker" class="select"><option>Pool: servers · atlas · 4 of 8 slots free</option><option>Pool: laptops</option><option>mira-mbp · your laptop</option></select><p class="help">The project\'s default. A team can be moved later.</p></div>' +
-      '<label for="pj-resp">Responsible</label><div><select id="pj-resp" class="select"><option>Mira Kovač (you)</option><option>Tomás Herrera</option></select><p class="help">Runs use this person\'s accounts unless an issue has another responsible member.' + (tree && mode !== "off" ? " The teams Management hires later get the same responsible member." : "") + "</p></div>" +
-      (tree ? '<label for="pj-h1">Management on</label><select id="pj-h1" class="select"><option>Claude Code · signed in on atlas</option><option>Codex CLI</option><option>oh-my-pi</option></select><label for="pj-h2">Development on</label><select id="pj-h2" class="select"><option>Claude Code · signed in on atlas</option><option>Codex CLI · not signed in on atlas</option><option>oh-my-pi · not signed in on atlas</option></select>' : T ? '<label for="pj-h1">Harness</label><select id="pj-h1" class="select"><option>Claude Code · signed in on atlas</option><option>Codex CLI</option><option>oh-my-pi</option></select>' : "") +
-      '<label for="pj-budget">Budget</label><div><div class="row"><input id="pj-budget" class="input" style="width:90px" value="40"><span class="muted">hours of run time a week, for the whole project</span></div><p class="help">Every team\'s budget, including teams hired on demand, comes from inside it.</p></div></div>';
+      '<label for="pj-resp">Responsible</label><div><select id="pj-resp" class="select"><option>Mira Kovač (you)</option><option>Tomás Herrera</option></select><p class="help">Usage is counted against this person unless an issue has another responsible member.' + (tree && mode !== "off" ? " The teams Management hires later get the same responsible member." : "") + "</p></div>" +
+      (tree ? '<label for="pj-h1">Management on</label><select id="pj-h1" class="select"><option>Claude Code · atlas is signed in</option><option>Codex CLI · no credential on atlas</option><option>oh-my-pi · the organization\'s key</option></select><label for="pj-h2">Development on</label><select id="pj-h2" class="select"><option>Claude Code · atlas is signed in</option><option>Codex CLI · no credential on atlas</option><option>oh-my-pi · the organization\'s key</option></select>' : T ? '<label for="pj-h1">Harness</label><select id="pj-h1" class="select"><option>Claude Code · atlas is signed in</option><option>Codex CLI · no credential on atlas</option><option>oh-my-pi · the organization\'s key</option></select>' : "") +
+      '<label for="pj-budget">Budget</label><div><div class="row"><input id="pj-budget" class="input" style="width:90px" value="40"><span class="muted">hours of run time a week, for the whole project</span></div><p class="help">Every team\'s budget, including teams hired on demand, comes from inside it.</p></div>' + (T ? '<label for="pj-intake">Intake team</label><div><select id="pj-intake" class="select">' + (tree ? "<option>Management</option><option>No intake team</option>" : "<option>No intake team</option><option>" + esc(T.name) + " team</option>") + '</select><p class="help">' + (tree ? "Issues nobody assigns go to Management first." : "Issues nobody assigns wait unassigned.") + "</p></div>" : "") + "</div>";
   }
   var steps = [[1, "Project"], [2, "Staffing"], [3, "Setup"]];
   return '<div class="dialog' + (step === 2 ? " wide" : "") + '" role="dialog" aria-modal="true" aria-labelledby="pj-h"><div class="dlg-h"><h2 id="pj-h">Add a project</h2><span class="grow"></span><span class="steps">' + steps.map(function (x, i) { return (i ? icon("right", "sm") : "") + '<span class="' + (step === x[0] ? "on" : "") + '">' + x[1] + "</span>"; }).join("") + '</span></div><div class="dlg-b">' + b + '</div><div class="dlg-f">' + (step > 1 ? '<button class="btn btn-ghost"' + act("proj-step", step - 1) + ">Back</button>" : '<button class="btn btn-ghost"' + act("close-dialog", "force") + ">Cancel</button>") + '<span class="grow"></span>' + (step < 3 ? '<button class="btn btn-primary"' + act("proj-step", step + 1) + ">Continue</button>" : '<button class="btn btn-primary"' + act("proj-done") + ">" + (n ? "Create Website with " + n + (n === 1 ? " team" : " teams") : "Create Website without a team") + "</button>") + "</div></div>";
@@ -2739,14 +2796,14 @@ Actions["proj-done"] = function () {
   go("project/WEB"); return false;
 };
 
-// Workers: the list, one worker, pairing by code, and the sign-in terminal.
+// Workers: the list, one worker, and pairing by code. A worker's logins and the sign-in dialog are in screens-logins.js.
 function workerState(w) { return w.state === "online" ? status("done", "Online") : status("offline", "Offline since 13:02"); }
 Screens.workers = {
   title: "Workers",
   render: function () {
     var rows = Object.keys(DATA.workers).map(function (k) {
       var w = DATA.workers[k];
-      var needs = w.harnesses.some(function (h) { return h.accounts.some(function (a) { return a.state === "needs sign-in"; }); });
+      var needs = workerNeedsSignIn(w);
       return '<tr><td class="full"><a class="row" href="' + href("worker/" + k) + '">' + icon(w.kind === "Server" ? "server" : "laptop") + '<span class="col"><b style="font-weight:600">' + esc(w.name) + '</b><span class="muted" style="font-size:12px">' + w.kind + (w.owner ? " · " + esc(person(w.owner).name) : " · organization") + " · " + w.isolation + "</span></span></a></td>" +
         "<td>" + workerState(w) + '</td><td class="full"><span class="col" style="gap:4px;min-width:120px"><span class="num">' + w.workspaces + " of " + w.cap + ' workspaces</span><span class="meter"><i style="width:' + Math.round((w.workspaces / w.cap) * 100) + '%"></i></span></span></td>' +
         '<td class="full"><span class="row" style="flex-wrap:wrap;gap:4px">' + w.harnesses.map(function (h) { return '<span class="chip line">' + esc(h.name) + "</span>"; }).join("") + (needs ? '<span class="badge warn">Sign-in needed</span>' : "") + '</span></td><td class="only-desk muted">' + w.pool + "</td></tr>";
@@ -2761,19 +2818,11 @@ Screens.worker = {
   render: function (a) {
     var w = DATA.workers[a[0]] || DATA.workers.atlas;
     var personal = w.kind === "Personal";
-    var accounts = w.harnesses.map(function (h) {
-      return '<div class="block-h" style="border-top:1px solid var(--border);border-bottom:0"><h3 class="grow">' + esc(h.name) + ' <span class="faint" style="font-weight:400">' + h.version + ' · pinned</span></h3><button class="btn btn-outline btn-sm"' + act("dialog", "signin") + ' data-arg2="' + esc(h.name) + '">Sign in an account</button></div>' +
-        (h.accounts.length ? h.accounts.map(function (ac) {
-          var need = ac.state === "needs sign-in";
-          return '<div class="setrow acct" style="grid-template-columns:24px minmax(0,1fr) auto">' + personAv(ac.owner, 22) + "<span>" + esc(person(ac.owner).name) + ' <span class="muted">· ' + esc(ac.label) + "</span> " + (ac.risk ? '<span class="badge warn" title="oh-my-pi is not this provider\'s official client">At own risk</span>' : "") + "</span>" +
-            (need ? '<span class="row">' + status("needs", "Needs sign-in") + (ac.owner === "mira" ? '<button class="btn btn-outline btn-sm"' + act("dialog", "signin") + ">Sign in</button>" : '<button class="btn btn-ghost btn-sm"' + act("toast", "Tomás was asked to sign in on " + w.name) + ">Ask Tomás</button>") + "</span>" : ac.state === "API key" ? status("done", "API key · works on any worker") : status("done", "Signed in here")) + "</div>";
-        }).join("") : '<div class="setrow"><span class="muted">Installed. Nobody is signed in here.</span><span></span></div>');
-    }).join("");
     return ScenarioBanner() + '<header class="vh"><a class="btn btn-ghost btn-icon" href="' + href("workers") + '" aria-label="Back to workers">' + icon("back") + "</a><h1>" + esc(w.name) + '</h1><span class="only-desk">' + workerState(w) + '</span><span class="grow"></span><button class="btn btn-outline only-desk"' + act("toast", w.name + " takes no new runs. The current ones finish.") + ">" + icon("pause", "sm") + "Drain</button></header>" +
       '<div class="page"><div class="page-in stack-v" style="max-width:820px">' +
       (personal ? '<div class="callout warn">' + icon("alert") + "<span><b>This is a personal computer.</b> Agents here run as " + esc(person(w.owner).name.split(" ")[0]) + "'s own user and are not confined to their workspaces. Only " + esc(person(w.owner).name.split(" ")[0]) + "'s runs are placed here.</span></div>" : "") +
       '<div class="grid4 keep2"><div class="tile"><span class="cap">Workspaces</span><span class="big">' + w.workspaces + ' <span class="faint" style="font-size:14px;font-weight:400">of ' + w.cap + '</span></span></div><div class="tile"><span class="cap">CPU</span><span class="big">' + w.cpu + '%</span><span class="meter"><i style="width:' + w.cpu + '%"></i></span></div><div class="tile"><span class="cap">Memory</span><span class="big">' + w.mem + '%</span><span class="meter"><i style="width:' + w.mem + '%"></i></span></div><div class="tile"><span class="cap">Worker version</span><span class="big" style="font-size:16px;padding-top:6px">' + w.version + (w.desktop ? ' <span class="faint" style="font-size:12px;font-weight:400">desktop app</span>' : ' <span class="faint" style="font-size:12px;font-weight:400">CLI</span>') + "</span></div></div>" +
-      '<div class="block"><div class="block-h" style="border-bottom:0"><h3 class="grow">Harnesses and accounts</h3><span class="faint only-desk" style="font-size:12px">A subscription login exists only on the worker where its owner signed in.</span></div>' + accounts + "</div>" +
+      HarnessLogins(w) +
       '<div class="block"><div class="block-h"><h3>Running here</h3></div>' + DATA.issues.filter(function (i) { return i.team && team(i.team).worker === w.name && ["working", "waiting", "review", "needs"].indexOf(i.status) >= 0; }).map(function (i) {
         return '<a class="setrow" style="grid-template-columns:16px minmax(0,1fr) auto" href="' + href("issue/" + i.key) + '">' + statusIcon(i.status) + '<span class="trunc"><span class="mono muted">' + i.key + "</span> " + esc(i.title) + '</span><span class="row">' + teamAv(i.team, 18) + "</span></a>";
       }).join("") + "</div>" +
@@ -2799,8 +2848,8 @@ Dialogs.pair = function () {
       '<label class="check"><input type="checkbox" id="pair-ok"' + (state.pairOk ? " checked" : "") + act("pair-ok") + "><span>This is the machine I am setting up right now" + (personal ? ", and I understand agents on it are not confined" : "") + ".</span></label>";
     f = '<button class="btn btn-ghost"' + act("pair-step", "1") + '>Back</button><button class="btn btn-primary"' + (state.pairOk ? act("pair-step", "3") : " disabled") + ">Pair this worker</button>";
   } else {
-    b = '<div class="empty" style="padding:16px 0">' + gremlinAv("Gremlet", 56) + "<h2>" + (state.pairKind === "this" ? "mira-mbp" : "atlas-2") + " is online</h2><p>It has no harness signed in yet. A team can run here once someone signs in to its harness.</p>" + (state.pairKind === "this" ? "" : '<p class="faint mono" style="font-size:12px">The worker\'s terminal now says: paired with Gremlet HQ as atlas-2</p>') + "</div>";
-    f = '<button class="btn btn-ghost"' + act("pair-done") + '>Later</button><button class="btn btn-primary"' + act("dialog", "signin") + ">Sign in a harness</button>";
+    b = '<div class="empty" style="padding:16px 0">' + gremlinAv("Gremlet", 56) + "<h2>" + (state.pairKind === "this" ? "mira-mbp" : "atlas-2") + " is online</h2><p>It is not signed in to a harness yet. A team can run here once it is, or on the organization's API key for that harness.</p>" + (state.pairKind === "this" ? "" : '<p class="faint mono" style="font-size:12px">The worker\'s terminal now says: paired with Gremlet HQ as atlas-2</p>') + "</div>";
+    f = '<button class="btn btn-ghost"' + act("pair-done") + '>Later</button><button class="btn btn-primary"' + act("dialog", "signin") + ' data-arg2="|' + (state.pairKind === "this" ? "mira-mbp" : "atlas-2") + '">Sign in a harness</button>';
   }
   return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pa-h"><div class="dlg-h"><h2 id="pa-h">Add a worker</h2><span class="grow"></span><span class="steps"><span class="' + (s === 1 ? "on" : "") + '">Code</span>' + icon("right", "sm") + '<span class="' + (s === 2 ? "on" : "") + '">Confirm</span>' + icon("right", "sm") + '<span class="' + (s === 3 ? "on" : "") + '">Done</span></span></div><div class="dlg-b">' + b + '</div><div class="dlg-f">' + f + "</div></div>";
 };
@@ -2813,41 +2862,6 @@ Actions["pair-check"] = function () {
 Actions["pair-step"] = function (v) { if (v === "this") { state.pairKind = "this"; state.pairStep = 2; } else state.pairStep = Number(v); };
 Actions["pair-ok"] = function (a, el) { state.pairOk = el.checked; };
 Actions["pair-done"] = function () { state.dialog = null; state.pairStep = 1; state.pairOk = false; toast("Worker paired"); };
-
-// ---- sign a harness in: the member's own login, in a terminal that runs one command ----
-Dialogs.signin = function (harness) {
-  var s = state.signStep || 1, risk = state.signHarness === "oh-my-pi";
-  var h = state.signHarness || harness || "Codex CLI";
-  var b, f;
-  if (s === 1) {
-    b = '<div class="form"><label for="s-h">Harness</label><select id="s-h" class="select"' + act("sign-harness") + ">" + ["Codex CLI", "Claude Code", "oh-my-pi"].map(function (x) { return "<option" + (x === h ? " selected" : "") + ">" + x + "</option>"; }).join("") + '</select><label for="s-w">On worker</label><select id="s-w" class="select"><option>atlas</option><option>mira-mbp</option></select><span class="lab">Pay with</span><div class="col" style="gap:6px"><button class="pick" style="grid-template-columns:minmax(0,1fr)" aria-pressed="true"><span><b style="font-weight:600">A subscription</b><small>You sign in yourself, in the harness. The login stays on this worker.</small></span></button><button class="pick" style="grid-template-columns:minmax(0,1fr)" aria-pressed="false"' + act("toast", "An API key is stored as your secret and works on every worker") + '><span><b style="font-weight:600">An API key</b><small>Works on every worker, including ones created on demand. Recommended for heavy unattended use.</small></span></button></div></div>';
-    f = '<button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><button class="btn btn-primary"' + act("sign-step", "2") + ">Continue</button>";
-  } else if (s === 2) {
-    b = h === "oh-my-pi" ?
-      '<div class="callout bad">' + icon("alert") + "<span><b>oh-my-pi is not Anthropic's official client.</b> With a Claude subscription it identifies itself to Anthropic as Claude Code, which Anthropic prohibits and has enforced against. <b>Anthropic may restrict or ban this account</b>, and that affects every use of it, not only Gremlet.</span></div><p>An Anthropic API key works on the same team and carries none of this.</p><label for=\"s-ack\" style=\"font-weight:600\">Type <span class=\"mono\">Anthropic</span> to accept this risk for your own account</label><input id=\"s-ack\" class=\"input\" autocomplete=\"off\" placeholder=\"Anthropic\">" + (state.signErr ? '<div class="err" role="alert">' + icon("alert", "sm") + "Type the provider's name exactly to continue.</div>" : "") + '<p class="help">Your acceptance is recorded in the audit log with this text. Nobody else can accept it for you.</p>' :
-      '<div class="callout">' + icon("shield") + "<span><b>" + (h === "Claude Code" ? "Anthropic's terms for Claude subscriptions" : "OpenAI's terms for ChatGPT plans") + ".</b> You sign in yourself, into the unmodified " + h + ". Plan limits assume ordinary, individual use. For heavy unattended use the provider recommends an API key.</span></div><p class=\"muted\" style=\"font-size:12.5px\">Gremlet never sees, stores, or moves this login. It lives in " + h + ' on this worker.</p><label class="check"><input type="checkbox" id="s-terms"' + (state.signOk ? " checked" : "") + act("sign-ok") + "><span>I have read the provider's terms and this is my own account.</span></label>";
-    f = '<button class="btn btn-ghost"' + act("sign-step", "1") + '>Back</button><button class="btn btn-primary"' + (h === "oh-my-pi" || state.signOk ? act("sign-ack") : " disabled") + ">Open the sign-in terminal</button>";
-  } else if (s === 3) {
-    b = '<div class="row" style="font-size:12.5px"><span class="status st-working">' + icon("st-working") + '</span><span class="muted">Connected to atlas. This terminal runs one command, <span class="mono">' + (h === "Claude Code" ? "claude /login" : h === "oh-my-pi" ? "omp login anthropic" : "codex login --device-auth") + "</span>, and closes when it exits.</span></div>" +
-      '<div class="term" role="log" aria-label="Sign-in terminal">' + '<span class="d">$ ' + (h === "Codex CLI" ? "codex login --device-auth" : "login") + '</span>\n\nTo sign in, open this page in your browser:\n\n  <a href="#" onclick="return false">https://auth.example.com/device</a>\n\nand enter the code  <span class="g">WDJB-MJHT</span>\n\n<span class="d">Waiting for you to finish in the browser…</span> <span class="cur"></span></div>' +
-      '<div class="row" style="flex-wrap:wrap"><button class="btn btn-outline btn-sm"' + act("toast", "Code copied") + ">" + icon("copy", "sm") + 'Copy the code</button><button class="btn btn-outline btn-sm"' + act("toast", "Opens the provider's page in your browser") + ">" + icon("external", "sm") + 'Open the page</button><span class="grow"></span><span class="faint" style="font-size:12px">Nothing typed here is recorded.</span></div>';
-    f = '<button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel sign-in</button><button class="btn btn-outline"' + act("sign-step", "4") + ">I finished in the browser</button>";
-  } else {
-    b = '<div class="empty" style="padding:16px 0">' + icon("st-done") + "<h2>Signed in to " + h + " on atlas</h2><p>mira@gremlet.example · " + (h === "Codex CLI" ? "ChatGPT Pro" : "Claude Max") + ". Teams you are responsible for can run on atlas now.</p></div>";
-    f = '<button class="btn btn-primary"' + act("sign-done") + ">Done</button>";
-  }
-  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="si-h"><div class="dlg-h"><h2 id="si-h">Sign in to a harness</h2><span class="grow"></span><span class="steps"><span class="' + (s === 1 ? "on" : "") + '">Account</span>' + icon("right", "sm") + '<span class="' + (s === 2 ? "on" : "") + '">' + (h === "oh-my-pi" ? "Risk" : "Terms") + "</span>" + icon("right", "sm") + '<span class="' + (s >= 3 ? "on" : "") + '">Sign in</span></span></div><div class="dlg-b">' + b + '</div><div class="dlg-f">' + f + "</div></div>";
-};
-Actions["sign-harness"] = function (a, el) { return false; };
-document.addEventListener("change", function (ev) { if (ev.target.id === "s-h") { state.signHarness = ev.target.value; render(); } });
-Actions["sign-step"] = function (n) { state.signStep = Number(n); state.signErr = false; };
-Actions["sign-ok"] = function (a, el) { state.signOk = el.checked; };
-Actions["sign-ack"] = function () {
-  var ack = document.getElementById("s-ack");
-  if (ack && ack.value.trim() !== "Anthropic") { state.signErr = true; return; }
-  state.signStep = 3;
-};
-Actions["sign-done"] = function () { state.dialog = null; state.signStep = 1; state.signOk = false; state.moveSigned = true; toast("Signed in on atlas"); };
 
 // Context: what an agent is told and why. Effective context, rules, team memory, the rule editor.
 var RULES = [
@@ -2979,22 +2993,15 @@ Screens.usage = {
         return '<div class="setrow" style="grid-template-columns:minmax(0,1fr) minmax(120px,200px) auto"><span class="col"><b style="font-weight:600">' + b[0] + '</b><span class="muted" style="font-size:12px">' + b[1] + " per " + b[2] + '</span></span><span class="col" style="gap:4px"><span class="meter ' + (hit ? "bad" : b[5] === "bad" ? "" : b[5]) + '"><i style="width:' + (b[5] === "bad" && raised ? 67 : b[4]) + '%"></i></span><span class="faint num" style="font-size:12px">' + (b[5] === "bad" && raised ? "40 of 60" : b[3]) + "</span></span>" +
           (hit ? '<span class="row">' + status("paused", "Paused 2 issues") + '<button class="btn btn-outline btn-sm"' + act("dialog", "raise") + ">Raise</button></span>" : b[5] === "warn" ? status("needs", "80% reached") : status("done", "Within budget")) + "</div>";
       }).join("") + "</div></section>" +
-      '<section><div class="sec-h">Your accounts<span class="grow"></span><a class="link" style="font-weight:500" href="' + href("settings/accounts") + '">Order and fallback</a></div><div class="block">' +
-      '<div class="setrow" style="grid-template-columns:minmax(0,1fr) minmax(120px,200px) auto"><span class="col"><b style="font-weight:600">Claude Max</b><span class="muted" style="font-size:12px">Claude Code and oh-my-pi · subscription</span></span><span class="col" style="gap:4px"><span class="meter"><i style="width:62%"></i></span><span class="faint num" style="font-size:12px">62% of the 5-hour window · resets 16:40</span></span><span class="faint" style="font-size:12px">seen 14:05</span></div>' +
-      '<div class="setrow" style="grid-template-columns:minmax(0,1fr) minmax(120px,200px) auto"><span class="col"><b style="font-weight:600">Anthropic API key</b><span class="muted" style="font-size:12px">Fallback when the subscription is limited · off</span></span><span class="faint" style="font-size:12px">Billed by the provider</span><a class="btn btn-ghost btn-sm" href="' + href("settings/accounts") + '">Change</a></div></div>' +
-      '<p class="faint" style="font-size:12px;margin-top:8px">Limits are what the harness last reported. An account used outside Gremlet moves without Gremlet seeing it.</p></section></div></div>';
+      UsageCredentials() + "</div></div>";
   },
 };
 Dialogs.raise = function () {
   return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ra-h"><div class="dlg-h"><h2 id="ra-h">Raise the budget of Web team</h2></div><div class="dlg-b"><dl class="facts"><dt>Budget</dt><dd>Runs per day</dd><dt>Used</dt><dd class="num">40 of 40 today</dd><dt>Paused</dt><dd>GRM-138 and GRM-141, since 13:58</dd></dl><div class="form"><label for="ra-n">New limit</label><div class="row"><input id="ra-n" class="input" style="width:90px" value="60"><span class="muted">runs per day</span></div><span class="lab">Applies</span><div class="col"><label class="check"><input type="radio" name="ra" checked><span>From now on</span></label><label class="check"><input type="radio" name="ra"><span>Today only, then back to 40</span></label></div></div><p class="muted" style="font-size:12.5px">Raising the limit resumes the 2 paused issues. Web team cannot raise its own budget; this needs you or another admin.</p></div><div class="dlg-f"><button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><button class="btn btn-primary"' + act("do-raise") + ">Raise to 60 and resume</button></div></div>";
 };
 Actions["do-raise"] = function () { state.raised = true; state.dialog = null; if (state.run === "budget") state.run = "live"; toast("Limit raised. 2 issues resumed."); };
-Dialogs.limit = function () {
-  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="li-h"><div class="dlg-h"><h2 id="li-h">Continue on an API key?</h2></div><div class="dlg-b"><p>Your Claude Max limit resets at 16:40. Until then Core team can continue on your Anthropic API key.</p><dl class="facts"><dt>Costs</dt><dd>Billed by Anthropic per token. Run 3 so far would be about $0.90.</dd><dt>Session</dt><dd>Continues where it stopped.</dd><dt>Afterwards</dt><dd>Back to Claude Max when the window resets.</dd></dl><label class="check"><input type="checkbox"><span>Always fall back to this key when Claude Max is limited</span></label></div><div class="dlg-f"><button class="btn btn-ghost"' + act("close-dialog", "force") + '>Wait until 16:40</button><button class="btn btn-primary"' + act("do-limit") + ">Continue on the API key</button></div></div>";
-};
-Actions["do-limit"] = function () { state.run = "live"; state.dialog = null; toast("Run 3 resumed on your Anthropic API key"); };
 
-var SETNAV = [["You", [["appearance", "Appearance"], ["notifications", "Notifications"], ["accounts", "Accounts and limits"]]], ["Gremlet HQ", [["members", "Members"], ["templates", "Team templates"], ["hiring", "Hiring policy"], ["approvals", "Approvals"], ["guards", "Run guards"], ["rules", "Rules"], ["connections", "Git and connections"], ["security", "Security"]]]];
+var SETNAV = [["You", [["appearance", "Appearance"], ["notifications", "Notifications"]]], ["Gremlet HQ", [["members", "Members"], ["templates", "Team templates"], ["hiring", "Hiring policy"], ["approvals", "Approvals"], ["guards", "Run guards"], ["rules", "Rules"], ["connections", "Git and connections"], ["api-keys", "API keys"], ["security", "Security"]]]];
 // One theme in the gallery. The preview carries data-theme, so it is drawn with that theme's own tokens in the current mode.
 function ThemeCard(t) {
   var on = state.theme === t.id;
@@ -3017,14 +3024,8 @@ Screens.settings = {
       body = '<h2 class="h2">Notifications</h2><p class="lead">You are interrupted only for decisions. Every notification says what you need to do.</p><div class="block"><table class="tbl matrix"><thead><tr><th>When</th><th>Inbox</th><th>Push</th><th>Email</th></tr></thead><tbody>' + ev.map(function (e) {
         return "<tr><td>" + e[0] + "</td><td>" + sw(e[1], e[0] + ", inbox") + "</td><td>" + sw(e[2], e[0] + ", push") + '</td><td><span class="faint" style="font-size:12px">Later</span></td></tr>';
       }).join("") + '</tbody></table></div><div class="block"><div class="setrow"><span><b style="font-weight:600">Push on this device</b></span><button class="btn btn-outline btn-sm"' + act("toast", "The browser asks for permission next") + '>Turn on</button><span class="d">On an iPhone, add Gremlet to the Home Screen first; then push works from your own instance with no other service.</span></div><div class="setrow"><span>Quiet hours</span><span class="row"><input class="input" style="width:76px" value="22:00" aria-label="From"><span class="muted">to</span><input class="input" style="width:76px" value="08:00" aria-label="To"></span><span class="d">Nothing is pushed in these hours. It still waits in the inbox.</span></div></div>';
-    } else if (sec === "accounts") {
-      body = '<h2 class="h2">Accounts and limits</h2><p class="lead">Your own subscriptions and keys. Runs you are responsible for use them, in this order. Nobody else\'s work ever does.</p>' +
-        '<div class="block"><div class="block-h"><h3 class="grow">Anthropic</h3><span class="faint" style="font-size:12px">Claude Code, oh-my-pi</span></div>' +
-        '<div class="setrow" style="grid-template-columns:20px minmax(0,1fr) auto"><span class="pos">1</span><span class="col"><b style="font-weight:600">Claude Max</b><span class="muted" style="font-size:12px">Subscription · signed in on mira-mbp and atlas · 62% of the 5-hour window</span></span><span class="badge warn" title="Used through oh-my-pi on Core team">At own risk on oh-my-pi</span></div>' +
-        '<div class="setrow" style="grid-template-columns:20px minmax(0,1fr) auto"><span class="pos">2</span><span class="col"><b style="font-weight:600">Claude Max (second)</b><span class="muted" style="font-size:12px">Subscription · signed in on mira-mbp</span></span><span class="faint" style="font-size:12px">Not used: see below</span></div>' +
-        '<div class="setrow"><span><b style="font-weight:600">Route between my Anthropic subscriptions</b></span>' + sw(false, "Route between Anthropic subscriptions") + '<span class="d">Off: only the first one is used. Using several subscriptions of one provider to get past a limit may break that provider\'s terms. Turning this on shows the notice again and is recorded.</span></div>' +
-        '<div class="setrow"><span><b style="font-weight:600">Fall back to my Anthropic API key</b></span>' + sw(false, "Fall back to API key") + '<span class="d">Off: when the subscription is limited, work waits for the reset. On: it continues on the key, which costs money.</span></div></div>' +
-        '<div class="block"><div class="block-h"><h3 class="grow">OpenAI</h3><span class="faint" style="font-size:12px">Codex CLI</span></div><div class="setrow"><span class="muted">No account yet. Core team 2 needs one on atlas.</span><button class="btn btn-outline btn-sm"' + act("dialog", "signin") + ">Sign in</button></div></div>";
+    } else if (sec === "api-keys") {
+      body = ApiKeysSettings();
     } else if (sec === "approvals") {
       var gates = [["Merge a pull request", "Asks first"], ["Publish or deploy", "Asks first"], ["Send a message outside Gremlet", "Asks first"], ["Delete something that cannot be restored", "Asks first"], ["Hire a team", "Asks first"], ["Spend above a budget", "Never"], ["Change a rule or a skill", "Asks first", true], ["Write team memory", "Allowed", true]];
       body = '<h2 class="h2">Approvals</h2><p class="lead">Inside its workspace a team works freely. These are the actions that leave it. A team or a project can be stricter.</p><div class="block">' + gates.map(function (g) {
@@ -3035,7 +3036,7 @@ Screens.settings = {
     } else if (sec === "guards") {
       body = RunGuardsSettings();
     } else if (sec === "security") {
-      body = '<h2 class="h2">Security</h2><div class="block"><div class="setrow"><span><b style="font-weight:600">Subscription logins through unofficial clients</b></span><select class="select" style="width:130px" aria-label="Unofficial client logins"><option>Allowed</option><option>Forbidden</option></select><span class="d">oh-my-pi is not any provider\'s official client. Allowed: each member decides for their own account, after a warning. Forbidden: such accounts cannot be added, and existing ones are not used for new runs.</span></div><div class="setrow"><span><b style="font-weight:600">Pause all teams</b></span><button class="btn btn-danger btn-sm"' + act("dialog", "stop-all") + '>Pause all</button><span class="d">Stops every run in Gremlet HQ and holds every queue until an admin resumes.</span></div></div>' +
+      body = '<h2 class="h2">Security</h2><div class="block"><div class="setrow"><span><b style="font-weight:600">Subscription logins through unofficial clients</b></span><select class="select" style="width:130px" aria-label="Unofficial client logins"><option>Allowed</option><option>Forbidden</option></select><span class="d">oh-my-pi is not any provider\'s official client. Allowed: whoever manages a worker\'s logins decides for it, after a warning that is recorded. Forbidden: such a login cannot be added, and existing ones are not used for new runs.</span></div><div class="setrow"><span><b style="font-weight:600">Pause all teams</b></span><button class="btn btn-danger btn-sm"' + act("dialog", "stop-all") + '>Pause all</button><span class="d">Stops every run in Gremlet HQ and holds every queue until an admin resumes.</span></div></div>' +
         '<div class="block"><div class="block-h"><h3>Use Gremlet from another client</h3></div><div class="setrow"><span>The Gremlet toolset (MCP)</span><div class="cmd" style="padding:4px 4px 4px 10px"><code>https://gremlet.example.org/mcp</code><button class="btn btn-ghost btn-sm"' + act("toast", "Address copied") + ">" + icon("copy", "sm") + '</button></div><span class="d">Sign in with your account. Everything you can do here is a tool there, with your permissions.</span></div></div>';
     } else if (sec === "templates") {
       var selT = template(state.tplSel || "org");
@@ -3081,7 +3082,7 @@ Screens.welcome = {
     var steps = [
       ["Create your organization", "Gremlet HQ, with you as its owner.", null],
       ["Add a worker", "A machine your gremlins live in. This computer, a server, or both.", ["Add a worker", "pair"]],
-      ["Sign in a harness", "Claude Code, Codex CLI, or oh-my-pi, with your own subscription or an API key.", ["Sign in", "signin"]],
+      ["Sign in a harness", "Sign the worker in to Claude Code, Codex CLI, or oh-my-pi with a subscription, or set the organization's API key for it in Settings.", ["Sign in", "signin"]],
       ["Add a project and pick its staffing", "What the work is about: a repository, or just a folder for documents. Then who works on it: one team, or a managing team with teams under it, from a template.", ["Add a project", "project"]],
       ["Give it its first issue", "One sentence is enough. A managing team gives it to a free team, or hires one.", ["Write it", "new-issue"]],
     ];
@@ -3100,7 +3101,7 @@ Screens.more = {
   render: function () {
     var row = function (path, ic, label, sub) { return '<a class="setrow" style="grid-template-columns:20px minmax(0,1fr) 16px" href="' + href(path) + '">' + icon(ic) + '<span class="col"><b style="font-weight:600">' + label + "</b>" + (sub ? '<span class="muted" style="font-size:13px">' + sub + "</span>" : "") + "</span>" + icon("right", "sm") + "</a>"; };
     return '<header class="vh"><h1>More</h1></header><div class="page"><div class="page-in stack-v" style="gap:16px"><div class="row" style="gap:12px">' + personAv("mira", 44) + '<div class="col"><b style="font-weight:600;font-size:16px">Mira Kovač</b><span class="muted">Owner · Gremlet HQ</span></div></div>' +
-      '<div class="block">' + row("usage", "gauge", "Usage and budgets", "Core team is at 80% of its week") + row("settings/notifications", "bell", "Notifications", "Push is on for this phone") + row("settings/accounts", "key", "Accounts and limits", "Claude Max · 62% of the window") + row("settings", "gear", "Settings") + "</div>" +
+      '<div class="block">' + row("usage", "gauge", "Usage and budgets", "Core team is at 80% of its week") + row("settings/notifications", "bell", "Notifications", "Push is on for this phone") + row("settings", "gear", "Settings") + "</div>" +
       '<div class="block"><button class="setrow" style="grid-template-columns:20px minmax(0,1fr);width:100%;color:var(--destructive)"' + act("dialog", "stop-all") + ">" + icon("pause") + '<span class="col"><b style="font-weight:600">Pause all teams</b><span class="muted" style="font-size:13px">Stops every run in Gremlet HQ</span></span></button></div></div></div>';
   },
 };
@@ -3232,13 +3233,13 @@ function BudgetTree(id) {
   var seg = function (v, col, o) { return '<i style="width:' + (v / total) * 100 + "%;background:var(--" + col + ")" + (o ? ";opacity:" + o : "") + '"></i>'; };
   var row = function (k) {
     var c = team(k), b = c.budget, pct = Math.round((b.used / b.limit) * 100), cross = c.project !== t.project;
-    return "<tr><td><a class=row href='" + href("team/" + k) + "'>" + teamAv(k, 20) + '<span class="trunc">' + esc(c.name) + "</span>" + (c.onDemand ? '<span class="chip line">' + icon("bolt", "sm") + "On demand</span>" : "") + '</a></td><td class="r">' + b.limit + ' h</td><td><span class="col" style="gap:3px;min-width:84px"><span class="meter' + (pct >= 80 ? " warn" : "") + '"><i style="width:' + pct + '%"></i></span><span class="faint num" style="font-size:12px">' + hrs(b.used) + " h used</span></span></td><td class='muted optc' style='font-size:12.5px'>" + (cross ? "From " + esc(DATA.projects[c.project].name) + "’s budget, its own project" : c.onDemand ? "Returns to " + esc(t.name) + " when it is dismissed" : "") + '</td><td class="r"><button class="btn btn-ghost btn-sm"' + act("toast", "Change what " + c.name + " holds, inside what " + t.name + " has left") + ">Change</button></td></tr>";
+    return "<tr><td><a class=row href='" + href("team/" + k) + "'>" + teamAv(k, 20) + '<span class="trunc">' + esc(c.name) + "</span>" + (c.onDemand ? '<span class="chip line">' + icon("bolt", "sm") + "On demand</span>" : "") + '</a></td><td class="r" data-l="Carved">' + b.limit + ' h</td><td><span class="col" style="gap:3px;min-width:84px"><span class="meter' + (pct >= 80 ? " warn" : "") + '"><i style="width:' + pct + '%"></i></span><span class="faint num" style="font-size:12px">' + hrs(b.used) + " h used</span></span></td><td class='muted optc' style='font-size:12.5px'>" + (cross ? "From " + esc(DATA.projects[c.project].name) + "’s budget, its own project" : c.onDemand ? "Returns to " + esc(t.name) + " when it is dismissed" : "") + '</td><td class="r"><button class="btn btn-ghost btn-sm"' + act("toast", "Change what " + c.name + " holds, inside what " + t.name + " has left") + ">Change</button></td></tr>";
   };
   return '<div class="block"><div class="block-h" style="flex-wrap:wrap"><h3 class="grow">Budget under ' + esc(t.name) + '</h3><span class="seg" role="group" aria-label="Ceiling"><button aria-pressed="' + !ceiling + '"' + act("bud-ceil", "project") + ">The project’s budget</button><button aria-pressed=" + '"' + ceiling + '"' + act("bud-ceil", "own") + ">Its own ceiling</button></span></div>" +
     '<div class="block-b col" style="gap:8px"><span>' + (ceiling ? esc(t.name) + " and every team under it share a ceiling of their own, " + '<input class="input num" style="width:64px;display:inline-block" value="48" aria-label="Ceiling in hours"> h a week, inside ' + esc(p.name) + "’s " + total + " h." : esc(t.name) + " staffs inside " + esc(p.name) + "’s budget of <b>" + total + " h</b> of run time a week. Each hire carves a part of it for the new team.") + "</span>" +
     '<span class="sbar" role="img" aria-label="' + carved + " hours carved, " + hrs(t.budget.used) + " used by " + esc(t.name) + ", " + hrs(left) + ' left">' + seg(usedBelow, "chart-1") + seg(carved - usedBelow, "chart-1", 0.35) + seg(t.budget.used, "chart-2") + "</span>" +
     '<span class="leg"><span><i style="background:var(--chart-1)"></i>' + hrs(usedBelow) + ' h used by its teams</span><span><i style="background:var(--chart-1);opacity:.35"></i>' + carved + " h carved to " + own.length + ' teams</span><span><i style="background:var(--chart-2)"></i>' + hrs(t.budget.used) + " h used by " + esc(t.name) + '</span><span><i style="background:var(--secondary)"></i><b style="font-weight:600;color:var(--foreground)">' + hrs(left) + " h left to carve</b></span></span></div>" +
-    '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Team</th><th class="r">Carved</th><th>Used this week</th><th class="optc"></th><th></th></tr></thead><tbody>' + own.concat(other).map(row).join("") + "</tbody></table></div>" +
+    '<div style="overflow-x:auto"><table class="tbl bud"><thead><tr><th>Team</th><th class="r">Carved</th><th>Used this week</th><th class="optc"></th><th></th></tr></thead><tbody>' + own.concat(other).map(row).join("") + "</tbody></table></div>" +
     '<div class="setrow"><span class="d" style="grid-column:1 / -1">What a team’s children hold never adds up to more than the team holds. ' + esc(t.name) + " can carve and take back budgets below it; it cannot raise its own.</span></div></div>";
 }
 Actions["bud-ceil"] = function (v) { state.budCeil = v; };
@@ -3258,7 +3259,7 @@ function HireCard(h, n) {
     ["Agents", agents],
     ["Runs on", esc(h.worker) + " · " + w.kind.toLowerCase() + " · " + w.isolation.toLowerCase() + " · " + (w.cap - w.workspaces) + " of " + w.cap + " slots free. " + esc(h.harness) + " is installed there" + (h.state === "ready" ? " and answered at 13:54." : ".")],
     ["Responsible", esc(person(m.responsible).name) + ", as for " + esc(m.name)],
-    ["Pays", esc(payer.name.split(" ")[0]) + "’s " + (payer === person("tomas") ? "ChatGPT Pro" : "Claude Max") + ": " + (payer === person("tomas") ? "he" : "she") + " is responsible for " + h.issue + ", where this work comes from"],
+    ["Pays", esc(payer.name.split(" ")[0]) + ": " + (payer === person("tomas") ? "he" : "she") + " is responsible for " + h.issue + ", where this work comes from. Runs use " + esc(h.worker) + "’s " + (h.harness === "Codex CLI" ? "ChatGPT Pro" : "Claude Max")],
     ["May do", "At most what " + esc(m.name) + " may: free inside its workspace; asks before it merges, publishes, sends, deploys or deletes. It cannot hire: its template lists no teams under it."],
   ];
   if (pr.repo) facts.push(["Repository", ACCESS[T.access][0] + " access to " + esc(pr.repo) + ". On " + esc(h.worker) + " it " + (h.worker === "atlas" ? "takes turns with Core team 2 on the one shared checkout." : "gets a worktree per issue.")]);
@@ -3317,7 +3318,7 @@ function HirePreview(T, pk, boss) {
   ids.forEach(function (id) { CREW[id].forEach(function (a) { agents.push([template(id).name, a[0], "Codex CLI", a[1] + " · " + a[2]]); }); });
   return '<details class="pv-d" open><summary>Everything this creates</summary>' + CreationPreview({
     agents: agents,
-    runs: [["atlas, a server, in containers", "5 of 8 slots free"], ["Mira Kovač is responsible", "Her accounts pay, unless an issue has another responsible member"], ["Codex CLI on atlas", "Nobody is signed in there yet", true]],
+    runs: [["atlas, a server, in containers", "5 of 8 slots free"], ["Mira Kovač is responsible", "Usage is counted against her, unless an issue has another responsible member"], ["Codex CLI on atlas", "atlas has no credential for it yet: no login and no organization key", true]],
     grants: ids.map(function (id) { return [template(id).name + (pr.repo ? " · " + ACCESS[template(id).access][0].toLowerCase() + " access to " + esc(pr.repo) : " · works in the project’s Drive"), id === T.root ? "May hire inside the ranges" : "Asks before anything leaves its workspace"]; }),
     limits: [["Budget", "20 h a week" + (boss ? ", carved from " + esc(team(boss).name) : ", inside " + esc(pr.name) + "’s " + pr.budget.split(" of ")[1])]].concat(T.children ? T.children.map(function (c) { return [template(c.tpl).name + " teams", c.min + " at the start, up to " + c.max]; }) : []).concat([["One issue at a time for each team", "From the template"]]),
     secrets: pr.repo && T.id !== "writing" ? [["CARGO_REGISTRY_TOKEN", "Already set in " + esc(pr.name)]] : [],
@@ -3434,7 +3435,7 @@ function coreCause() {
   return {
     stopped: { k: "stopped", person: true, team: false, say: "You stopped the run on GRM-142 at 14:06. A stop holds until a person resumes it.", btn: ["Resume GRM-142", "resume-run"], who: "You, or an admin" },
     budget: { k: "budget", person: true, team: true, say: "Core team used its 20 hours of run time for this week.", btn: ["Raise the limit", "dialog", "raise"], who: "Mira, who is responsible for Core team, or an admin" },
-    limit: { k: "limit", person: false, team: true, say: "Mira’s Claude Max, the only account Core team can use for oh-my-pi, is limited until 16:40.", until: "16:40" },
+    limit: { k: "limit", person: false, team: true, say: "mira-mbp’s Claude Max, the only credential Core team can use for oh-my-pi, is limited until 16:40.", until: "16:40" },
     "worker-offline": { k: "worker", person: true, team: true, say: "mira-mbp, the only worker Core team runs on, has not answered since 14:03.", btn: ["Move Core team", "dialog", "move", "core"], who: "Mira can start mira-mbp. An admin can move the team" },
     checkout: { k: "checkout", person: false, team: false, say: "GRM-142 waits for the one checkout of gremlet/gremlet on atlas, which Core team 2 holds.", until: "Core team 2 lets go" },
     disk: { k: "disk", person: true, team: false, say: "atlas has no room for the workspace of GRM-142: Gremlet uses 119.2 of its 120 GB there.", btn: ["Free space", "dialog", "disk"], who: "Tomás, who set the disk budget, or an admin" },
@@ -3557,9 +3558,281 @@ function RunGuardsSettings() {
     '<div class="setrow"><span><b style="font-weight:600">Late usage never blocks</b></span><span></span><span class="d">A usage report that is missing or late holds no budget, start or resume. The run shows its usage as unknown, and the report is counted when it arrives.</span></div></div>';
 }
 
+// Logins belong to workers and API keys to the organization (D67, D70): the logins of a worker's page, the
+// sign-in dialog, "Stop using", the organization's API keys, and the credentials block of Usage.
+DATA.orgKeys = [
+  { harness: "Claude Code", provider: "Anthropic", tail: "sk-ant-…4f2a", added: "Mira on 24 Nov", limit: "No limit seen" },
+  { harness: "Codex CLI", provider: "OpenAI", tail: null },
+  { harness: "oh-my-pi", provider: "Anthropic", tail: "sk-ant-…4f2a", added: "Mira on 24 Nov", limit: "Rate limited at 11:52, cleared at 11:53" },
+  { harness: "oh-my-pi", provider: "OpenAI", tail: null },
+];
+function keySet(k) { var s = state.keys[k.harness + "/" + k.provider]; return s == null ? !!k.tail : s; }
+function orgKey(harness) { return DATA.orgKeys.filter(function (k) { return k.harness === harness && keySet(k); })[0] || null; }
+// Who manages a worker's logins: its owner for a personal worker, an owner or admin for a shared one.
+function managesLogins(w) { return w.owner ? w.owner === DATA.me : person(DATA.me).role !== "Member"; }
+function loginState(w, h) {
+  var s = state.logins[w.name + "/" + h.name];
+  if (s) return s;
+  if (!h.login) return "none";
+  if (w.name === "mira-mbp" && h.name === "oh-my-pi" && state.run === "limit") return "limited";
+  return h.login.state;
+}
+function loginLabel(w, h) { return h.login ? h.login.label : h.name === "Codex CLI" ? "ChatGPT Pro" : "Claude Max"; }
+function workerNeedsSignIn(w) { return w.harnesses.some(function (h) { var st = loginState(w, h); return (st === "none" || st === "found") && !orgKey(h.name); }); }
+function HarnessLogins(w) {
+  var mine = managesLogins(w), shared = !w.owner, first = w.owner ? esc(person(w.owner).name.split(" ")[0]) : "";
+  var who = shared ? "An owner or admin manages the logins of this worker." : first + " manages the logins of this worker.";
+  var rows = w.harnesses.map(function (h) {
+    var l = h.login || {}, st = loginState(w, h), key = orgKey(h.name), arg = esc(h.name + "|" + w.name);
+    var label = ' <span class="muted">· ' + esc(loginLabel(w, h)) + "</span>";
+    var risk = h.name === "oh-my-pi" && st !== "none" ? ' <span class="badge warn" title="oh-my-pi is not this provider\'s official client">At own risk</span>' : "";
+    var head, btn = "", d = "";
+    if (st === "signed") {
+      head = status("done", "Signed in") + label + risk;
+      btn = '<button class="btn btn-outline btn-sm"' + act("dialog", "stop-login") + ' data-arg2="' + arg + '">Stop using</button>';
+      d = l.used != null ? l.used + "% of the 5-hour window · resets " + l.resets + " (seen " + l.seen + ")." : "Signed in just now. No limit seen yet.";
+      if (h.name === "oh-my-pi" && !shared) d += " oh-my-pi keeps its settings with its login, so this user's own oh-my-pi settings also apply to team sessions here.";
+    } else if (st === "limited") {
+      head = status("waiting", "Limited until " + l.resets) + label + risk;
+      btn = '<button class="btn btn-outline btn-sm"' + act("dialog", "stop-login") + ' data-arg2="' + arg + '">Stop using</button>';
+      d = "Runs that need this login wait and start again by themselves at " + l.resets + " (seen " + l.seen + "). The organization's key is never used in its place.";
+    } else if (st === "found") {
+      head = status("done", "Signed in on this computer") + label + risk;
+      btn = '<button class="btn btn-outline btn-sm"' + act("dialog", "signin") + ' data-arg2="' + arg + '|use">Use this login</button>';
+      d = esc(h.name) + " is already signed in for the user this worker runs as. Gremlet uses the login once the notice is read." + (key ? " Until then runs use the organization's " + key.provider + " API key." : " Until then nothing can run " + esc(h.name) + " here.");
+    } else {
+      head = key ? status("idle", "Not signed in") + ' <span class="muted">· runs use the organization\'s ' + key.provider + " API key</span>" : status("needs", "Not signed in") + ' <span class="muted">· nothing can run</span>';
+      btn = '<button class="btn btn-outline btn-sm"' + act("dialog", "signin") + ' data-arg2="' + arg + '">Sign in</button>';
+      d = key ? "" : 'Sign this worker in, or <a class="link" href="' + href("settings/api-keys") + '">set the organization\'s key for ' + esc(h.name) + "</a>.";
+    }
+    if (!mine) { btn = ""; if (st === "none" && !key) d = "Nothing can run " + esc(h.name) + " here until this worker is signed in or the organization has a key for it."; }
+    return '<div class="block-h" style="border-top:1px solid var(--border);border-bottom:0"><h3 class="grow">' + esc(h.name) + ' <span class="faint" style="font-weight:400">' + h.version + " · pinned</span></h3></div>" +
+      '<div class="setrow login"><span class="row" style="flex-wrap:wrap;gap:4px 6px">' + head + "</span>" + (btn || "<span></span>") + (d ? '<span class="d">' + d + "</span>" : "") + "</div>";
+  }).join("");
+  return '<div class="block"><div class="block-h" style="border-bottom:0"><h3 class="grow">Harnesses and their logins</h3></div>' +
+    '<p class="block-b muted" style="padding-top:0;font-size:12.5px">' + (shared ? "Every team that runs here uses this login." : "Only " + first + "'s runs are placed here, and they use these logins.") + (mine ? "" : " " + who) + "</p>" + rows + "</div>";
+}
+
+// ---- sign a worker in to a harness: the notice, then a terminal that runs one command ----
+Dialogs.signin = function (arg) {
+  var p = String(arg || "").split("|"), picked = !!p[0];
+  var h = picked ? p[0] : state.signHarness || "Codex CLI", wn = p[1] || "atlas", use = p[2] === "use";
+  var w = DATA.workers[wn] || DATA.workers.atlas, shared = !w.owner, s = use ? 1 : state.signStep || 1;
+  var provider = h === "Codex CLI" ? "OpenAI" : "Anthropic", plan = h === "Codex CLI" ? "ChatGPT Pro" : "Claude Max";
+  var key = esc(h + "|" + wn), b, f;
+  if (s === 1) {
+    b = (picked ? '<dl class="facts"><dt>Harness</dt><dd>' + esc(h) + "</dd><dt>Worker</dt><dd>" + esc(wn) + (shared ? " · shared by the organization" : " · " + esc(person(w.owner).name.split(" ")[0]) + "'s computer") + "</dd></dl>" :
+      '<div class="form"><label for="s-h">Harness</label><select id="s-h" class="select">' + ["Codex CLI", "Claude Code", "oh-my-pi"].map(function (x) { return "<option" + (x === h ? " selected" : "") + ">" + x + "</option>"; }).join("") + '</select><span class="lab">Worker</span><span style="padding-top:6px">' + esc(wn) + (shared ? " · shared by the organization" : "") + "</span></div>") +
+      (h === "oh-my-pi" ?
+        '<div class="callout bad">' + icon("alert") + "<span><b>oh-my-pi is not Anthropic's official client.</b> With a Claude subscription it identifies itself to Anthropic as Claude Code, which Anthropic prohibits and has enforced against. <b>Anthropic may restrict or ban this account</b>, and that affects every use of it, not only Gremlet. An Anthropic API key carries none of this.</span></div>" :
+        '<div class="callout">' + icon("shield") + "<span><b>" + (h === "Claude Code" ? "Anthropic's terms for Claude subscriptions" : "OpenAI's terms for ChatGPT plans") + ".</b> " + (use ? "This is the login already on this computer, in the unmodified " + esc(h) + "." : "You sign in yourself, into the unmodified " + esc(h) + ".") + " Plan limits assume ordinary, individual use. For heavy unattended use the provider recommends an API key.</span></div>") +
+      (shared ? '<div class="callout warn">' + icon("alert") + "<span><b>Every member's teams that run on " + esc(wn) + " will use this login.</b> The provider treats a subscription as one person's. An API key is recommended for shared workers. <a class=\"link\" href=\"" + href("settings/api-keys") + '">Set the organization\'s key instead</a></span></div>' : "") +
+      '<p class="muted" style="font-size:12.5px">Gremlet never sees, stores, or moves this login. It lives where ' + esc(h) + " always keeps it on this computer, and it also works outside Gremlet.</p>" +
+      (h === "oh-my-pi" ?
+        '<label for="s-ack" style="font-weight:600">Type <span class="mono">Anthropic</span> to accept this risk for the account that is signed in</label><input id="s-ack" class="input" autocomplete="off" placeholder="Anthropic">' + (state.signErr ? '<div class="err" role="alert">' + icon("alert", "sm") + "Type the provider's name exactly to continue.</div>" : "") + '<p class="help">Your acceptance is recorded in the audit log with this text.</p>' :
+        '<label class="check"><input type="checkbox" id="s-terms"' + (state.signOk ? " checked" : "") + act("sign-ok") + "><span>I have read the provider's terms.</span></label>");
+    f = '<button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><button class="btn btn-primary"' + (h === "oh-my-pi" || state.signOk ? act("sign-ack", (use ? "use|" : "go|") + h + "|" + wn) : " disabled") + ">" + (use ? "Use this login" : "Open the sign-in terminal") + "</button>";
+  } else if (s === 2) {
+    b = '<div class="row" style="font-size:12.5px;align-items:flex-start"><span class="status st-working">' + icon("st-working") + '</span><span class="muted">Connected to ' + esc(wn) + '. This terminal runs one command, <span class="mono">' + (h === "Claude Code" ? "claude /login" : h === "oh-my-pi" ? "omp login anthropic" : "codex login --device-auth") + "</span>, and closes when it exits.</span></div>" +
+      '<div class="term" role="log" aria-label="Sign-in terminal">' + '<span class="d">$ ' + (h === "Claude Code" ? "claude /login" : h === "oh-my-pi" ? "omp login anthropic" : "codex login --device-auth") + '</span>\n\nTo sign in, open this page in your browser:\n\n  <a href="#" onclick="return false">https://auth.example.com/device</a>\n\nand enter the code  <span class="g">WDJB-MJHT</span>\n\n<span class="d">Waiting for you to finish in the browser…</span> <span class="cur"></span></div>' +
+      '<div class="row" style="flex-wrap:wrap"><button class="btn btn-outline btn-sm"' + act("toast", "Code copied") + ">" + icon("copy", "sm") + 'Copy the code</button><button class="btn btn-outline btn-sm"' + act("toast", "Opens the provider's page in your browser") + ">" + icon("external", "sm") + 'Open the page</button><span class="grow"></span><span class="faint" style="font-size:12px">Nothing typed here is recorded.</span></div>';
+    f = '<button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel sign-in</button><button class="btn btn-outline"' + act("sign-step", "3") + ">I finished in the browser</button>";
+  } else {
+    b = '<div class="empty" style="padding:16px 0">' + icon("st-done") + "<h2>" + esc(wn) + " is signed in to " + esc(h) + "</h2><p>" + plan + ". " + (shared ? "Every team that runs on " + esc(wn) + " uses this login for " + esc(h) + " from its next run." : "Runs placed on " + esc(wn) + " use it from their next start.") + " It also works on that computer outside Gremlet.</p></div>";
+    f = '<button class="btn btn-primary"' + act("sign-done", h + "|" + wn) + ">Done</button>";
+  }
+  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="si-h"><div class="dlg-h"><h2 id="si-h">' + (use ? "Use the " + esc(h) + " login on " + esc(wn) : picked ? "Sign " + esc(wn) + " in to " + esc(h) : "Sign a worker in to a harness") + "</h2>" +
+    (use ? "" : '<span class="grow"></span><span class="steps"><span class="' + (s === 1 ? "on" : "") + '">' + (h === "oh-my-pi" ? "Risk" : "Terms") + "</span>" + icon("right", "sm") + '<span class="' + (s >= 2 ? "on" : "") + '">Sign in</span></span>') + '</div><div class="dlg-b">' + b + '</div><div class="dlg-f">' + f + "</div></div>";
+};
+document.addEventListener("change", function (ev) { if (ev.target.id === "s-h") { state.signHarness = ev.target.value; state.signOk = false; render(); } });
+Actions["sign-step"] = function (n) { state.signStep = Number(n); state.signErr = false; };
+Actions["sign-ok"] = function (a, el) { state.signOk = el.checked; };
+Actions["sign-ack"] = function (arg) {
+  var p = arg.split("|"), ack = document.getElementById("s-ack");
+  if (ack && ack.value.trim() !== "Anthropic") { state.signErr = true; return; }
+  state.signErr = false;
+  if (p[0] !== "use") { state.signStep = 2; return; }
+  state.logins[p[2] + "/" + p[1]] = "signed"; state.dialog = null; state.signOk = false;
+  toast("Gremlet now uses the " + p[1] + " login on " + p[2]);
+};
+Actions["sign-done"] = function (arg) {
+  var p = arg.split("|");
+  state.logins[p[1] + "/" + p[0]] = "signed"; state.dialog = null; state.signStep = 1; state.signOk = false; state.signHarness = null; state.moveSigned = true;
+  toast(p[1] + " is signed in to " + p[0]);
+};
+
+// ---- stop using a login: it stays on the computer ----
+Dialogs["stop-login"] = function (arg) {
+  var p = String(arg || "Claude Code|atlas").split("|"), h = p[0], wn = p[1], key = orgKey(h);
+  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="sl-h"><div class="dlg-h"><h2 id="sl-h">Stop using this login?</h2></div><div class="dlg-b">' +
+    "<p>Gremlet stops using the " + esc(h) + " login on " + esc(wn) + ". It stays signed in on that computer outside Gremlet.</p>" +
+    '<dl class="facts"><dt>From then on</dt><dd>' + (key ? "Runs of " + esc(h) + " on " + esc(wn) + " use the organization's " + key.provider + " API key, which the provider bills per token." : "Nothing can run " + esc(h) + " on " + esc(wn) + " until it is signed in again or the organization has a key for it.") + "</dd>" +
+    "<dt>To undo</dt><dd>Use this login again. No new sign-in is needed while it stays on the computer.</dd></dl></div>" +
+    '<div class="dlg-f"><button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><button class="btn btn-solid"' + act("stop-login-do", h + "|" + wn) + ">Stop using</button></div></div>";
+};
+Actions["stop-login-do"] = function (arg) { var p = arg.split("|"); state.logins[p[1] + "/" + p[0]] = "found"; state.dialog = null; toast("Gremlet no longer uses the " + p[0] + " login on " + p[1]); };
+
+// ---- the organization's API keys: one per harness, per provider where a harness has several ----
+function ApiKeysSettings() {
+  var by = {}, order = [];
+  DATA.orgKeys.forEach(function (k) { if (!by[k.harness]) { by[k.harness] = []; order.push(k.harness); } by[k.harness].push(k); });
+  return '<h2 class="h2">API keys</h2><p class="lead">A worker that is not signed in to a harness uses the organization\'s key for it. Workers created on demand use only these.</p>' +
+    order.map(function (h) {
+      var unsigned = Object.keys(DATA.workers).filter(function (n) { var w = DATA.workers[n]; return w.harnesses.some(function (x) { var st = loginState(w, x); return x.name === h && (st === "none" || st === "found"); }); });
+      return '<div class="block"><div class="block-h"><h3 class="grow">' + esc(h) + "</h3></div>" + by[h].map(function (k) {
+        var on = keySet(k), id = esc(k.harness + "/" + k.provider), fresh = state.keys[k.harness + "/" + k.provider] === true && !k.tail;
+        return '<div class="setrow"><span class="col"><b style="font-weight:600">' + k.provider + "</b>" + (on ? '<span class="muted mono" style="font-size:12px">' + (fresh ? "sk-…7c1e" : k.tail) + "</span>" : '<span class="muted" style="font-size:12px">No key</span>') + "</span>" +
+          '<span class="row">' + (on ? '<button class="btn btn-outline btn-sm"' + act("dialog", "api-key") + ' data-arg2="' + id + '">Replace</button><button class="btn btn-ghost btn-sm"' + act("api-key-remove", k.harness + "/" + k.provider) + ">Remove</button>" : '<button class="btn btn-outline btn-sm"' + act("dialog", "api-key") + ' data-arg2="' + id + '">Add a key</button>') + "</span>" +
+          '<span class="d">' + (on ? (fresh ? "Added by you just now. No limit seen yet." : "Added by " + k.added + ". " + k.limit + ".") + (unsigned.length ? " " + unsigned.join(" and ") + (unsigned.length === 1 ? " runs " : " run ") + esc(h) + " on this key." : " Every worker with " + esc(h) + " is signed in, so only workers created on demand use it.") :
+            (by[h].length > 1 ? "Needed only for teams that run " + esc(h) + " on " + k.provider + " models." : unsigned.length ? "Without it nothing can run " + esc(h) + " on a worker that is not signed in to it: " + unsigned.join(" and ") + (unsigned.length === 1 ? " is one." : " are.") : "Every worker with " + esc(h) + " is signed in, so nothing waits for it.")) + "</span></div>";
+      }).join("") + "</div>";
+    }).join("") +
+    '<p class="faint" style="font-size:12px">A key is stored encrypted and is not shown again; to change it, replace it. Limits are what the provider last reported. A limited login never falls back to a key by itself. Only owners and admins see this page.</p>';
+}
+Dialogs["api-key"] = function (arg) {
+  var p = String(arg || "Codex CLI/OpenAI").split("/"), k = DATA.orgKeys.filter(function (x) { return x.harness === p[0] && x.provider === p[1]; })[0], on = k && keySet(k);
+  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ak-h"><div class="dlg-h"><h2 id="ak-h">' + (on ? "Replace" : "Add") + " the " + esc(p[1]) + " key for " + esc(p[0]) + '</h2></div><div class="dlg-b">' +
+    '<label for="ak-v" style="font-weight:600">API key</label><input id="ak-v" class="input mono" type="password" autocomplete="off" placeholder="sk-…"><p class="help">Stored encrypted on this instance and not shown again.</p>' +
+    '<p class="muted" style="font-size:12.5px">Workers that are not signed in to ' + esc(p[0]) + " use it from their next run, and the provider bills it per token. A worker that is signed in keeps using its login.</p></div>" +
+    '<div class="dlg-f"><button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><button class="btn btn-primary"' + act("api-key-save", p[0] + "/" + p[1]) + ">Save the key</button></div></div>";
+};
+Actions["api-key-save"] = function (id) { state.keys[id] = true; state.dialog = null; state.moveSigned = true; toast("Key saved for " + id.split("/")[0]); };
+Actions["api-key-remove"] = function (id) { var was = state.keys[id]; state.keys[id] = false; toast("Key removed. Workers that are not signed in to " + id.split("/")[0] + " cannot run it.", function () { state.keys[id] = was; }); };
+
+// ---- Usage: the credentials that paid ----
+function UsageCredentials() {
+  var row = function (name, sub, mid, right) { return '<div class="setrow" style="grid-template-columns:minmax(0,1fr) minmax(120px,200px) auto"><span class="col"><b style="font-weight:600">' + name + '</b><span class="muted" style="font-size:12px">' + sub + "</span></span>" + mid + '<span class="faint" style="font-size:12px">' + right + "</span></div>"; };
+  var rows = "";
+  Object.keys(DATA.workers).forEach(function (n) {
+    var w = DATA.workers[n];
+    w.harnesses.forEach(function (h) {
+      var st = loginState(w, h), l = h.login || {};
+      if (st !== "signed" && st !== "limited") return;
+      var used = st === "limited" ? 100 : l.used;
+      rows += row(esc(n) + " · " + esc(loginLabel(w, h)), esc(h.name) + " · this worker's login", '<span class="col" style="gap:4px"><span class="meter' + (used >= 100 ? " bad" : "") + '"><i style="width:' + (used == null ? 0 : used) + '%"></i></span><span class="faint num" style="font-size:12px">' + (used == null ? "No limit seen yet" : st === "limited" ? "Limited until " + l.resets : used + "% of the 5-hour window · resets " + l.resets) + "</span></span>", l.seen ? "seen " + l.seen : "");
+    });
+  });
+  var seen = {};
+  DATA.orgKeys.filter(keySet).forEach(function (k) {
+    if (seen[k.provider]) return; seen[k.provider] = true;
+    var hs = DATA.orgKeys.filter(function (x) { return x.provider === k.provider && keySet(x); }).map(function (x) { return x.harness; });
+    rows += row("Organization · " + k.provider + " API key", esc(hs.join(" and ")) + " · billed by the provider", '<span class="faint" style="font-size:12px">' + (k.limit || "No limit seen yet") + "</span>", '<a class="link" href="' + href("settings/api-keys") + '">API keys</a>');
+  });
+  return '<section><div class="sec-h">Credentials</div><div class="block">' + rows + "</div>" +
+    '<p class="faint" style="font-size:12px;margin-top:8px">Limits are what the harness last reported. An account used outside Gremlet moves without Gremlet seeing it.</p></section>';
+}
+// The one ask that names a missing credential: either fix clears it, for whoever manages the worker's logins.
+function SigninActs() { return '<a class="btn btn-outline" href="' + href("settings/api-keys") + '">Set the key</a><button class="btn btn-primary"' + act("dialog", "signin") + ' data-arg2="Codex CLI|atlas">Sign in</button>'; }
+
+// Intake and routing (D68), the terminal into an issue's workspace (D71), and compaction as an event (D69).
+
+// ---- how an issue was assigned: one system line in the conversation, and the same origin under the team's name ----
+function AssignedLine(html) { return '<div class="notice assigned">' + icon("arrow") + "<span>" + html + "</span></div>"; }
+function AssignedHow(i) {
+  var t = esc(team(i.team).name);
+  if (i.how === "intake" || i.key === "GRM-120") return ["Assigned to " + t + ", the intake team: no rule matched", "The intake team: no rule matched"];
+  if (i.key === "GRM-140") return ["Assigned to Web team by Management", "By Management, after Core team sent it back"];
+  var by = i.by.length < 6 && person(i.by) ? esc(person(i.by).name.split(" ")[0]) : "Management";
+  return ["Assigned to " + t + " by " + by, "Assigned by " + by];
+}
+function IntakeSay(pk) {
+  var p = DATA.projects[pk];
+  return ["Nobody is picked.", "The first routing rule of " + esc(p.name) + " that matches its labels sends it to a team. If none does, " + esc(team(p.intake).name) + ", the intake team, passes it on."];
+}
+// GRM-140: routed by a rule, sent back by the team that got it, and routed again by the intake team's lead.
+function IntakeStory(i) {
+  var h = '<div class="notice">' + icon("clock") + "<span>Wen moved this issue out of the backlog at 13:41. It had no team, so it was routed at once.</span></div>" +
+    AssignedLine("Assigned to Core team by the rule <i>label worker, or a label for engineering → Core team</i>") +
+    runDiv(1, "the issue being assigned", "13:42", "38s · 6k tokens", status("done", "Sent back")) +
+    agentMsg("Rivet", "Core team lead", "13:42", "<p>This is a text change on the worker setup page of the web client, not worker code. It is not ours, so I am sending it back to intake.</p>") +
+    AssignedLine("Sent back to intake by Core team: “A text change on the setup page of the web client, not worker code.”") +
+    runDiv(2, "the issue coming back to intake", "13:44", "51s · 8k tokens", status("done", "Routed")) +
+    agentMsg("Sprocket", "Management lead · intake", "13:44", "<p>The label <i>worker</i> sent this to Core team, but the page lives in <code>apps/web</code>. Web team has it now.</p>") +
+    AssignedLine("Assigned to Web team by Management") +
+    CantRun({ person: false, say: "tomas-mbp’s ChatGPT Pro, the only credential Web team can use for Codex CLI, is limited until 14:20.", until: "14:20" }, i.key);
+  var bar = '<div class="runbar">' + status("waiting", "Waiting") + '<span class="what grow trunc">tomas-mbp’s ChatGPT Pro is limited until 14:20 · 3rd in Web team’s queue</span><a class="btn btn-ghost btn-sm" href="' + href("team/web/issues") + '">See the queue</a></div>';
+  return [h, bar, "Cog reads this when Web team gets to this issue."];
+}
+// ---- a project's intake: the intake team and the ordered routing rules ----
+function projectRules(k) { state.rules = state.rules || {}; return state.rules[k] || (state.rules[k] = (DATA.projects[k].rules || []).slice()); }
+function IntakeBlock(k) {
+  var p = DATA.projects[k], ids = projectTeams(k), rules = projectRules(k);
+  var none = !p.intake && !rules.length;
+  return '<div class="block"><div class="block-h"><h3 class="grow">Intake</h3><button class="btn btn-outline btn-sm"' + act("dialog", "route-rule") + ' data-arg2="' + k + '">' + icon("plus", "sm") + "Add a rule</button></div>" +
+    '<div class="setrow"><label for="in-team">Intake team</label><select id="in-team" class="select in-team">' + ids.map(function (id) { return "<option" + (p.intake === id ? " selected" : "") + ">" + esc(team(id).name) + (team(id).staffing ? " · the managing team" : "") + "</option>"; }).join("") + "<option" + (p.intake ? "" : " selected") + ">No intake team</option></select>" +
+    '<span class="d">Issues that are ready and have no assignee go here, unless a rule below sends them to a team. Its lead passes each one on.</span></div>' +
+    rules.map(function (r, n) {
+      return '<div class="setrow rrow" style="grid-template-columns:28px 20px minmax(0,1fr) auto"><button class="btn btn-ghost btn-sm btn-icon grip" title="Drag to reorder"' + act("rule-up", k + "|" + n) + ">" + icon("menu", "sm") + '<span class="sr">Drag to reorder. Activating it moves the rule up.</span></button><span class="pos">' + (n + 1) + "</span>" +
+        '<span class="rule-s">' + r.when + ' <span class="faint">→</span> <span class="rule-to">' + teamAv(r.to, 16) + "<b>" + esc(team(r.to).name) + "</b></span></span>" +
+        '<span class="row"><button class="btn btn-ghost btn-sm"' + act("dialog", "route-rule") + ' data-arg2="' + k + "|" + n + '">Edit</button><button class="btn btn-ghost btn-sm"' + act("rule-remove", k + "|" + n) + ">Remove</button></span></div>";
+    }).join("") +
+    '<div class="setrow"><span class="d" style="grid-column:1 / -1">' + (none ? "Issues nobody assigns wait unassigned." : (rules.length ? "The first rule that matches wins" + (p.intake ? ", and what no rule matches goes to " + esc(team(p.intake).name) + "." : ". What no rule matches waits unassigned.") : "No rules: everything nobody assigns goes to " + esc(team(p.intake).name) + ".") + " An issue in the backlog is routed when it leaves it. An issue created with a team is not touched.") + "</span></div></div>";
+}
+Actions["rule-up"] = function (arg) { var p = arg.split("|"), r = projectRules(p[0]), n = Number(p[1]); if (n > 0) { r.splice(n - 1, 0, r.splice(n, 1)[0]); toast("Rule " + (n + 1) + " is now rule " + n); } else return false; };
+Actions["rule-remove"] = function (arg) { var p = arg.split("|"), r = projectRules(p[0]), n = Number(p[1]), was = r[n]; r.splice(n, 1); toast("Rule removed", function () { r.splice(n, 0, was); }); };
+Dialogs["route-rule"] = function (arg) {
+  var p = String(arg || "GRM").split("|"), k = p[0], ids = projectTeams(k), r = p[1] != null ? projectRules(k)[Number(p[1])] : null;
+  var labels = r ? (r.when.match(/<i>[^<]+<\/i>/g) || []).slice(0, r.when.indexOf("a label for") >= 0 ? -1 : 9).map(function (x) { return x.replace(/<\/?i>/g, ""); }).join(", ") : "";
+  var disc = r && r.when.indexOf("a label for") >= 0 ? r.when.replace(/^.*a label for <i>([^<]+)<\/i>.*$/, "$1") : "";
+  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rr-h"><div class="dlg-h"><h2 id="rr-h">' + (r ? "Edit rule " + (Number(p[1]) + 1) : "Add a routing rule") + '</h2></div><div class="dlg-b">' +
+    '<div class="form"><label for="rr-l">Has a label</label><div><input id="rr-l" class="input" value="' + esc(labels) + '" placeholder="bug, crash"><p class="help">Any one of them is enough.</p></div>' +
+    '<label for="rr-d">Or a label for</label><div><select id="rr-d" class="select">' + ["No discipline", "engineering", "design", "qa", "writing", "operations"].map(function (x) { return "<option" + (x === disc ? " selected" : "") + ">" + x + "</option>"; }).join("") + '</select><p class="help">A discipline covers every label that stands for it.</p></div>' +
+    '<label for="rr-t">Goes to</label><select id="rr-t" class="select">' + ids.map(function (id) { return "<option" + (r && r.to === id ? " selected" : "") + ">" + esc(team(id).name) + "</option>"; }).join("") + "</select></div>" +
+    '<p class="muted" style="font-size:12.5px">Only teams of ' + esc(DATA.projects[k].name) + " can be picked. The rule applies to issues that are ready and have no assignee.</p></div>" +
+    '<div class="dlg-f"><button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><button class="btn btn-primary"' + act("rule-save", r ? "Rule saved" : "Rule added as the last one") + ">" + (r ? "Save the rule" : "Add the rule") + "</button></div></div>";
+};
+Actions["rule-save"] = function (text) { state.dialog = null; toast(text); };
+
+// ---- the Terminal tab of the context pane: a shell in the issue's workspace ----
+function PaneTerminal() {
+  var t = state.term || "closed", w = "mira-mbp";
+  var lead = '<p class="muted" style="font-size:12.5px">A shell in this issue\'s workspace on ' + w + ". The team keeps working and does not see what you do here. Nothing typed here is recorded.</p>";
+  var body;
+  if (t === "open") {
+    body = '<div class="row" style="font-size:12px;flex-wrap:wrap">' + status("working", "Open") + '<span class="muted mono trunc grow" style="font-size:11.5px">mira@' + w + ' · GRM-142</span><button class="btn btn-ghost btn-sm"' + act("term", "closed") + ">Close</button></div>" +
+      '<div class="term" role="log" aria-label="Terminal in the workspace of GRM-142" tabindex="0"><span class="d">GRM-142 %</span> git status --short\n M crates/gremlet-server/src/pairing.rs\n?? crates/gremlet-server/tests/pairing.rs\n<span class="d">GRM-142 %</span> cargo nextest run -p gremlet-server pairing 2&gt;&amp;1 | tail -1\n<span class="g">     Summary</span> [   1.204s] 14 tests run: 14 passed\n<span class="d">GRM-142 %</span> <span class="cur"></span></div>' +
+      '<p class="faint" style="font-size:12px">It ends when you close it, or by itself after 15 minutes without input. The audit log records who opened and closed it, where and when.</p>';
+  } else if (t === "ended") {
+    body = '<div class="callout">' + icon("clock") + "<span><b>This terminal ended by itself at 14:21.</b> Nothing was typed for 15 minutes. The workspace is as you left it.</span></div>" +
+      '<div class="row"><button class="btn btn-primary btn-sm"' + act("term", "open") + ">" + icon("terminal", "sm") + "Open again</button></div>";
+  } else {
+    body = '<div class="row"><button class="btn btn-primary btn-sm"' + act("term", "open") + ">" + icon("terminal", "sm") + "Open a terminal</button></div>" +
+      '<p class="faint" style="font-size:12px">It opens in the workspace\'s directory, as your own user on ' + w + ". It works during a run and between runs.</p>";
+  }
+  return '<div class="sec"><div class="sec-h">Terminal</div><div class="term-b">' + lead + body + "</div></div>" +
+    '<div class="sec"><p class="faint" style="font-size:12px">You see this tab because ' + w + " is your computer. On a shared worker, the issue's responsible member and the organization's owners and admins see it. Nobody else does.</p></div>";
+}
+Actions.term = function (v) { state.term = v; };
+// Who may open one (D71): the worker's owner on a personal worker; on a shared one the issue's responsible member and the
+// organization's owners and admins. Everyone else does not get the tab.
+function mayOpenTerminal(t) { var w = t && DATA.workers[t.worker]; return !!w && (w.owner ? w.owner === DATA.me : person(DATA.me).role !== "Member" || t.responsible === DATA.me); }
+
+// ---- compaction: an event in the session, a count on the run ----
+// Whether a harness reports its compactions differs by harness; ?compact=unseen shows what is said when it does not.
+function compactSeen() { return state.q.compact !== "unseen"; }
+function compactMeta() { return compactSeen() ? " · 1 compaction" : ""; }
+function CompactStep() { return compactSeen() ? step("history", "compaction", "182k → 41k tokens · standing context delivered again", "") : ""; }
+function CompactEvent() {
+  if (!compactSeen()) return '<div class="notice">' + icon("eye") + "<span>oh-my-pi does not report when it compacts a session, so none is shown here. Gremlet cannot tell whether one happened in this run, or check the standing context after it.</span></div>";
+  var open = !!state.open.compsum;
+  return '<div class="compact" id="compaction-1"><div class="compact-h">' + icon("history") + '<b>Context compacted</b><span class="faint num">Mon 17:23 · step 24 of run 1</span></div>' +
+    '<dl class="facts"><dt>Before</dt><dd class="num">182k tokens</dd><dt>After</dt><dd class="num">41k tokens</dd>' +
+    "<dt>Summary</dt><dd>" + (open ? "“Pairing by code: request, confirm and identity are implemented and tested. Open: expiry and single use. Fizz owns the server change, Snag the tests. The pull request is gremlet#31.” " : "oh-my-pi wrote one in place of the earlier turns. ") + '<button class="link"' + act("toggle", "compsum") + ">" + (open ? "Hide it" : "Show it") + "</button></dd>" +
+    '<dt>Standing context</dt><dd>Checked by the hash of its bundle, <span class="mono">7be0…d315</span>: no longer in force after the compaction. Delivered again at 17:23, with a pointer to the plan of this issue and to Core team\'s memory.</dd></dl></div>';
+}
+function LeadSession() {
+  return runDiv(1, "assignment", "Mon 17:20", "6m 02s · 88k tokens" + compactMeta(), status("waiting", "Waiting on CI for gremlet#31")) +
+    '<div class="work" style="margin-left:0">' + step("book", "read", "docs/architecture.md", "0.3s") + step("bolt", "thought", "for 11s", "") + step("arrow", "brief", "to Fizz · Developer", "") + step("clock", "wait", "Fizz · 22 steps", "4m 48s") + "</div>" +
+    CompactEvent() +
+    '<div class="work" style="margin-left:0">' + step("arrow", "brief", "to Snag · QA", "") + step("clock", "wait", "Snag · 6 steps", "58s") + step("pr", "deliverable_submit", "gremlet#31", "1.1s") + "</div>";
+}
+function CompactUsage() {
+  return "<dt>Compactions</dt><dd>" + (compactSeen() ? '<a class="link num" href="#compaction-1"' + act("agent-filter", "Rivet") + ">1</a> <span class=\"faint\">in run 1</span>" : '<span class="muted">Not reported by oh-my-pi</span>') + "</dd>";
+}
+
 
 // The demo bar: jump to a screen, and put the screen in a state.
-var JUMP = [["issue/GRM-142", "Issue with a live run"], ["inbox", "Inbox"], ["issues", "Issues"], ["team/core", "Team: chat"], ["team/core/issues", "Team: queue"], ["team/core/roster", "Team: roster"], ["team/core/context", "Team: context"], ["team/mgmt", "Team: free, chat-first"], ["org", "Organization: chart"], ["projects", "Organization: by project"], ["project/GRM", "Project: teams"], ["project/GRM/issues", "Project: issues"], ["project/GRM/context", "Project: context"], ["project/GRM/workspace", "Project: workspace"], ["project/GRM/settings", "Project: settings"], ["issue/GRM-120", "Issue: hire request, refused write"], ["settings/hiring", "Hiring policy"], ["settings/guards", "Run guards"], ["team/launch", "Team: needs you"], ["team/mgmt/settings", "Team: staffing"], ["team/core2", "Team: hired on demand"], ["settings/templates", "Team templates"], ["workers", "Workers"], ["worker/atlas", "Worker"], ["usage", "Usage and budgets"], ["settings/notifications", "Settings"], ["welcome", "Empty instance"], ["desktop", "Desktop tray"]];
+var JUMP = [["issue/GRM-142", "Issue with a live run"], ["inbox", "Inbox"], ["issues", "Issues"], ["team/core", "Team: chat"], ["team/core/issues", "Team: queue"], ["team/core/roster", "Team: roster"], ["team/core/context", "Team: context"], ["team/mgmt", "Team: free, chat-first"], ["org", "Organization: chart"], ["projects", "Organization: by project"], ["project/GRM", "Project: teams"], ["project/GRM/issues", "Project: issues"], ["project/GRM/context", "Project: context"], ["project/GRM/workspace", "Project: workspace"], ["project/GRM/settings", "Project: settings"], ["issue/GRM-120", "Issue: hire request, refused write"], ["issue/GRM-140", "Issue: routed, sent back, routed again"], ["settings/hiring", "Hiring policy"], ["settings/guards", "Run guards"], ["team/launch", "Team: needs you"], ["team/mgmt/settings", "Team: staffing"], ["team/core2", "Team: hired on demand"], ["settings/templates", "Team templates"], ["workers", "Workers"], ["worker/atlas", "Worker: shared"], ["worker/mira-mbp", "Worker: personal"], ["settings/api-keys", "API keys"], ["usage", "Usage and budgets"], ["settings/notifications", "Settings"], ["welcome", "Empty instance"], ["desktop", "Desktop tray"]];
 var RUNS = [["live", "Live run"], ["needs", "Needs you"], ["stopped", "Stopped"], ["worker-offline", "Worker offline"], ["limit", "Waiting on a limit"], ["budget", "Paused by budget"], ["reseeded", "Session re-seeded"], ["checkout", "Waiting for the checkout"], ["disk", "Held: disk full"], ["capped", "Holding triggers"], ["noprogress", "Held: no progress"], ["recovery", "Needs recovery"], ["ended", "Ended without its worker"]];
 var SCEN = [["normal", "Loaded"], ["loading", "Loading"], ["empty", "Empty"], ["error", "Error"], ["offline", "You are offline"]];
 function demoControls() {

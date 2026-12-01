@@ -54,7 +54,7 @@ DATA.hires = [
 ];
 function hire(id) { return DATA.hires.filter(function (h) { return h.id === id; })[0]; }
 DATA.inbox.forEach(function (n) { if (n.id === "n7") { n.hire = "H-7"; n.title = "Hire “Development 4” into Gremlet, a 4th development team"; n.confirm = "Hire Development 4";
-  n.facts = [["Why", "GRM-138 and GRM-139 wait on Web team; Core team and Core team 2 are busy"], ["Over the limit", "Management has 3 of 3 development teams. You set the range."], ["Team", "Development template: lead, engineering manager, developer, QA, on Claude Code"], ["Runs on", "atlas, in containers · 5 of 8 slots free"], ["Pays", "Mira's Claude Max: she is responsible for GRM-120"], ["Repository", "Write access to gremlet/gremlet"], ["Budget", "Carves 5 h a week from the 5.6 h Management has left"], ["Afterwards", "Dismissed after a day with no open issue. No limit moves."]]; } });
+  n.facts = [["Why", "GRM-138 and GRM-139 wait on Web team; Core team and Core team 2 are busy"], ["Over the limit", "Management has 3 of 3 development teams. You set the range."], ["Team", "Development template: lead, engineering manager, developer, QA, on Claude Code"], ["Runs on", "atlas, in containers · 5 of 8 slots free"], ["Pays", "Mira: she is responsible for GRM-120. Runs use atlas's Claude Max"], ["Repository", "Write access to gremlet/gremlet"], ["Budget", "Carves 5 h a week from the 5.6 h Management has left"], ["Afterwards", "Dismissed after a day with no open issue. No limit moves."]]; } });
 
 // The workspace policy of Gremlet, whose repository is too large for a checkout per issue on every machine.
 DATA.workspace = {

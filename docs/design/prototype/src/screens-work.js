@@ -58,8 +58,10 @@ function IssueOther(i) {
   var lead = t ? t.lead : "Gremlet";
   var h = "", bar = "", ph = "Message " + (t ? t.name : "a team") + " about " + i.key, hint = "Starts a run on this issue.", send = "Send";
   var opener = i.by.length < 6 && person(i.by) ? personMsg(i.by, "Mon 11:02", "<p>" + esc(i.title) + ".</p>") : agentMsg("Sprocket", "Management · created this issue", "Mon 16:40", "<p>" + esc(i.title) + ". Details are in the parent issue.</p>");
-  h += opener;
-  if (i.status === "waiting" && i.team === "mgmt") {
+  h += opener + (i.team && i.key !== "GRM-140" ? AssignedLine(AssignedHow(i)[0]) : "");
+  if (i.key === "GRM-140") {
+    var story = IntakeStory(i); h += story[0]; bar = story[1]; hint = story[2];
+  } else if (i.status === "waiting" && i.team === "mgmt") {
     h += agentMsg(lead, t.name + " lead", "10:58", "<p>Two of Web team’s issues are stuck, and Core team and Core team 2 are busy. I am asking for a fourth development team. You said no to a laptop, so this revision puts it on atlas.</p>") + HireCard(hire("H-7"), DATA.inbox.filter(function (n) { return n.id === "n7"; })[0]);
     h += RefusedWrite();
     h += runDiv(4, "a finished sub-issue", "13:58", "1m 12s · 19k tokens", status("waiting", "Waiting on 2 issues"));
@@ -69,12 +71,12 @@ function IssueOther(i) {
   } else if (i.status === "waiting") {
     h += runDiv(2, "your comment", "13:40", "3m 50s · 52k tokens", status("waiting", "Waiting on a limit"));
     h += agentMsg(lead, t.name + " lead", "13:44", "<p>The list and the one-tap answers work at 390 px. The two-step confirm for merges is half done.</p>");
-    h += '<div class="notice">' + icon("st-waiting") + "<span>Run 2 ended at 13:44: Tomás's ChatGPT Pro reached its 5-hour limit. It resumes by itself at 14:20. Runs on this issue use Tomás's accounts, because he is responsible for it.</span></div>";
-    bar = '<div class="runbar">' + status("waiting", "Waiting on a limit") + '<span class="what grow trunc">Tomás\'s ChatGPT Pro resets at 14:20 (seen 13:44)</span><button class="btn btn-outline btn-sm"' + act("toast", "You now pay for runs on " + i.key) + ">Take over</button></div>";
+    h += '<div class="notice">' + icon("st-waiting") + "<span>Run 2 ended at 13:44: tomas-mbp's ChatGPT Pro reached its 5-hour limit. It resumes by itself at 14:20, and nobody is asked.</span></div>";
+    bar = '<div class="runbar">' + status("waiting", "Waiting on a limit") + '<span class="what grow trunc">tomas-mbp\'s ChatGPT Pro resets at 14:20 (seen 13:44)</span></div>';
     hint = "Sent now. Cog reads it when the run resumes at 14:20.";
   } else if (i.status === "failed") {
     h += runDiv(2, "a retry", "13:18", "14s", status("failed", "Failed"));
-    h += '<div class="ask" style="box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--status-failed) 55%,var(--border))"><div class="ask-h" style="color:var(--status-failed)">' + icon("st-failed", "sm") + 'Run failed<span class="muted" style="font-weight:400">2 of 2 attempts</span></div><div class="ask-b"><h3>Codex CLI exited with code 1 after 14 seconds</h3><div class="pre">error: thread 0198c2e4 not found in /workspace/.codex/sessions\nhint: the session was written under another account home</div>' +
+    h += '<div class="ask" style="box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--status-failed) 55%,var(--border))"><div class="ask-h" style="color:var(--status-failed)">' + icon("st-failed", "sm") + 'Run failed<span class="muted" style="font-weight:400">2 of 2 attempts</span></div><div class="ask-b"><h3>Codex CLI exited with code 1 after 14 seconds</h3><div class="pre">error: thread 0198c2e4 not found in /workspace/.codex/sessions\nhint: the session file is not in this workspace</div>' +
       '<p class="muted" style="font-size:12.5px">Nothing was changed in the workspace. The session on the platform is intact.</p><div class="ask-f"><a class="btn btn-outline" href="' + href("issue/" + i.key, { pane: "session" }) + '">Open the session</a><span class="grow"></span><button class="btn btn-outline"' + act("toast", "Continuing in a new session seeded from the transcript") + '>Continue in a new session</button><button class="btn btn-primary"' + act("toast", "Run 3 started") + ">Retry</button></div></div></div>";
     bar = '<div class="runbar">' + status("failed", "Blocked") + '<span class="what grow trunc">The last run failed. Tomás was told.</span></div>';
   } else if (i.status === "review") {
@@ -108,7 +110,9 @@ function IssueOther(i) {
     hint = "Sending reopens this issue and starts a run."; send = "Reopen and send";
   } else if (i.status === "paused") {
     h += '<div class="notice">' + icon("st-paused") + "<span>Tomás paused this issue on Sunday at 18:20. Nothing runs on it until someone resumes it.</span></div>";
-    h += CantRun({ person: true, say: "Web team is moving to atlas, and nobody is signed in to Codex CLI there for it.", who: "Tomás, whose ChatGPT Pro pays for this issue," }, i.key, false);
+    var member = state.q.as === "member";
+    h += CantRun({ person: true, say: "Web team is moving to atlas, which has neither a login for Codex CLI nor the organization's key for it.", who: "Tomás, who manages atlas's logins,", btn: ["Sign in", "dialog", "signin", "Codex CLI|atlas"] }, i.key, member ? false : undefined) +
+      (member ? '<p class="faint demo-note">For the demo: this is what a member who cannot clear it sees. An owner or admin gets a Sign in button here.</p>' : "");
     bar = '<div class="runbar">' + status("paused", "Paused by Tomás") + '<span class="what grow">Held until someone resumes it</span><button class="btn btn-outline btn-sm"' + act("toast", "Resumed. Web team has it in its queue.") + ">" + icon("play", "sm") + "Resume</button></div>";
     hint = "Sent now. Read when the issue is resumed.";
   } else {
@@ -119,7 +123,7 @@ function IssueOther(i) {
     (t ? '<a class="chip only-desk" href="' + href("team/" + i.team) + '">' + teamAv(i.team, 16) + esc(t.name) + "</a>" : "") + '<button class="btn btn-ghost btn-icon only-desk" aria-pressed="' + state.paneOpen + '"' + act("toggle-pane") + ">" + icon("pane") + '<span class="sr">Context pane</span></button><button class="btn btn-ghost btn-icon only-phone"' + act("sheet") + ">" + icon("pane") + '<span class="sr">Details</span></button></header>' +
     '<div class="stream" data-scroll="stream-' + i.key + '" data-stick><div class="stream-in">' + h + "</div></div>" +
     '<div class="dock"><div class="dock-in">' + bar + '<div class="composer"><label class="sr" for="composer2">Message</label><textarea id="composer2" rows="1" placeholder="' + esc(ph) + '"></textarea><div class="comp-f"><button class="btn btn-ghost btn-sm btn-icon" title="Attach a file">' + icon("attach") + '<span class="sr">Attach</span></button><div class="ctx">' + (t ? '<span class="chip line">' + teamAv(i.team, 16) + esc(t.name) + '</span><span class="chip line only-desk">' + esc(t.harness) + '</span><span class="chip line only-desk">' + esc(t.worker) + "</span>" : "") + '</div><button class="btn btn-primary btn-sm"' + act("toast", "Sent") + ">" + send + '</button></div></div><div class="hint only-desk">' + hint + "</div></div></div></section>" +
-    '<aside class="pane"><div class="pane-tabs"><div class="tabs"><button class="tab" aria-selected="true">Overview</button><button class="tab">Session</button><button class="tab">Changes</button><button class="tab">Context</button></div><button class="btn btn-ghost btn-icon only-phone"' + act("sheet") + ' aria-label="Close">' + icon("x") + '</button></div><div class="pane-body"><div class="sec"><dl class="props"><dt>Status</dt><dd>' + status(i.status, i.statusLabel) + "</dd><dt>Team</dt><dd>" + (t ? teamAv(i.team, 18) + esc(t.name) : '<span class="muted">Not assigned</span>') + "</dd><dt>Priority</dt><dd>" + i.priority + "</dd><dt>Project</dt><dd>" + DATA.projects[i.project].name + "</dd><dt>Labels</dt><dd>" + i.labels.map(function (l) { return '<span class="chip">' + l + "</span>"; }).join("") + "</dd>" + (t ? "<dt>Responsible</dt><dd>" + personAv(t.responsible, 18) + esc(person(t.responsible).name) + "</dd>" : "") + "</dl></div></div></aside></div>";
+    '<aside class="pane"><div class="pane-tabs"><div class="tabs"><button class="tab" aria-selected="true">Overview</button><button class="tab">Session</button><button class="tab">Changes</button>' + (mayOpenTerminal(t) ? '<button class="tab">Terminal</button>' : "") + '<button class="tab">Context</button></div><button class="btn btn-ghost btn-icon only-phone"' + act("sheet") + ' aria-label="Close">' + icon("x") + '</button></div><div class="pane-body"><div class="sec"><dl class="props"><dt>Status</dt><dd>' + status(i.status, i.statusLabel) + "</dd><dt>Team</dt><dd>" + (t ? '<span class="col how-col"><span class="row">' + teamAv(i.team, 18) + esc(t.name) + '</span><span class="faint how" style="padding-left:0">' + AssignedHow(i)[1] + "</span></span>" : '<span class="muted">Not assigned</span>') + "</dd><dt>Priority</dt><dd>" + i.priority + "</dd><dt>Project</dt><dd>" + DATA.projects[i.project].name + "</dd><dt>Labels</dt><dd>" + i.labels.map(function (l) { return '<span class="chip">' + l + "</span>"; }).join("") + "</dd>" + (t ? "<dt>Responsible</dt><dd>" + personAv(t.responsible, 18) + esc(person(t.responsible).name) + "</dd>" : "") + "</dl></div></div></aside></div>";
 }
 
 // ---- panes of GRM-142 ----
@@ -132,14 +136,15 @@ function PaneSession() {
     }).join("") + "</div>" +
     '<div class="sec"><div class="sec-h">Show</div>' +
     '<label class="check"><input type="checkbox" checked><span>Steps and tool calls</span></label><label class="check"><input type="checkbox"><span>Reasoning summaries</span></label><label class="check"><input type="checkbox"><span>Full tool output</span></label></div>' +
-    '<div class="sec"><div class="sec-h">Usage on this issue</div><dl class="props"><dt>Tokens</dt><dd class="num">160k <span class="faint">in 121k · out 39k</span></dd><dt>Run time</dt><dd class="num">12m 24s</dd><dt>Cost</dt><dd class="num">$3.10 <span class="badge" title="A subscription has no per-token price. This is what the same tokens would cost on the API.">Estimate</span></dd></dl>' +
+    '<div class="sec"><div class="sec-h">Usage on this issue</div><dl class="props"><dt>Tokens</dt><dd class="num">160k <span class="faint">in 121k · out 39k</span></dd><dt>Run time</dt><dd class="num">12m 24s</dd>' + CompactUsage() + '<dt>Cost</dt><dd class="num">$3.10 <span class="badge" title="A subscription has no per-token price. This is what the same tokens would cost on the API.">Estimate</span></dd></dl>' +
     '<p class="faint" style="font-size:12px;margin-top:6px">oh-my-pi reports one total per turn, so the split by agent counts run time exactly and tokens approximately.</p></div>' +
     '<div class="sec"><div class="sec-h">Session</div><dl class="props"><dt>Harness</dt><dd>oh-my-pi 0.74.2</dd><dt>Stored</dt><dd>On the platform · synced 14:06</dd><dt>Resumes</dt><dd>On any worker with oh-my-pi</dd></dl>' +
     '<div class="row" style="margin-top:8px"><button class="btn btn-outline btn-sm"' + act("toast", "Link to this moment copied") + ">" + icon("copy", "sm") + 'Copy link to this moment</button><button class="btn btn-ghost btn-sm" disabled title="Planned for v1.0">Export</button></div></div>';
 }
 function AgentSession(name) {
   var h = '<div class="banner info" style="border-radius:8px;border:0">' + gremlinAv(name, 20) + '<span class="grow">Only <b>' + name + "</b>'s session, across all runs.</span><button class=\"btn btn-outline btn-sm\"" + act("agent-filter", "") + ">Show everyone</button></div>";
-  if (name !== "Fizz") return h + '<div class="notice">' + icon("st-idle") + "<span>" + (name === "Snag" ? "Snag ran once, in run 1: 6 steps, 58 seconds." : "Rivet's own messages and steps, without the subagents' work.") + "</span></div>";
+  if (name === "Rivet") return h + '<div class="notice">' + icon("st-idle") + "<span>Rivet's own messages and steps, without the subagents' work. Run 1 is shown.</span></div>" + LeadSession();
+  if (name !== "Fizz") return h + '<div class="notice">' + icon("st-idle") + "<span>Snag ran once, in run 1: 6 steps, 58 seconds.</span></div>";
   h += runDiv(3, "Rivet", "14:02", "", "", state.run === "live");
   h += '<div class="work" style="margin-left:0"><div class="step">' + icon("arrow") + '<span><span class="what">brief from Rivet</span></span><span></span></div><div class="out" style="margin-left:24px;font-family:var(--font-prose);font-size:13px">Add a 10-minute expiry and single use to pairing codes in gremlet-server. Reject a used or expired code with a typed error. Tests for both. Do not change the shape of the confirm response.</div>' +
     step("book", "read", "crates/gremlet-server/src/pairing.rs", "0.4s") + step("bolt", "thought", "for 6s", "") +
@@ -180,36 +185,36 @@ function PaneContext() {
 Actions["ctx-agent"] = function (n) { state.ctxAgent = n; };
 
 // ---- new issue: one sentence, a project, and one of its teams ----
-var NEW_SAY = { core: ["Core team is working on GRM-142.", "This will be 2nd in its queue, after GRM-143."], web: ["Web team cannot start this yet.", "Tomás’s ChatGPT Pro, the only account it can use for Codex CLI, is limited until 14:20. It starts by itself then."], mgmt: ["Management is free.", "Sprocket starts on it right away."], core2: ["Core team 2 is working on GRM-144.", "This will be next in its queue."], launch: ["Launch team is waiting for your review of LCH-12.", "That does not hold it: Quill starts on this right away."] };
+var NEW_SAY = { core: ["Core team is working on GRM-142.", "This will be 2nd in its queue, after GRM-143."], web: ["Web team cannot start this yet.", "tomas-mbp’s ChatGPT Pro, the only credential it can use for Codex CLI, is limited until 14:20. It starts by itself then."], mgmt: ["Management is free.", "Sprocket starts on it right away."], core2: ["Core team 2 is working on GRM-144.", "This will be next in its queue."], launch: ["Launch team is waiting for your review of LCH-12.", "That does not hold it: Quill starts on this right away."] };
 function newIssuePick() {
   var pk = state.newProject || "GRM", ids = projectTeams(pk);
-  var pick = state.newTeam && ids.indexOf(state.newTeam) >= 0 ? state.newTeam : pk === "GRM" ? "core" : ids[0];
+  var pick = state.newTeam === "intake" && DATA.projects[pk].intake ? "intake" : state.newTeam && ids.indexOf(state.newTeam) >= 0 ? state.newTeam : pk === "GRM" ? "core" : ids[0];
   return [pk, pick, ids];
 }
 Dialogs["new-issue"] = function (arg) {
   if (arg && DATA.projects[arg]) { state.newProject = arg; state.dialog.arg = null; }
   var x = newIssuePick(), pk = x[0], pick = x[1], ids = x[2];
-  var t = team(pick), say = NEW_SAY[pick] || [t.name + " is free.", t.lead + " starts on it right away."];
+  var routed = pick === "intake", t = routed ? null : team(pick), say = routed ? IntakeSay(pk) : NEW_SAY[pick] || [t.name + " is free.", t.lead + " starts on it right away."];
   return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ni-h"><div class="dlg-h"><h2 id="ni-h">New issue</h2><span class="seg" role="group" aria-label="Project">' + Object.keys(DATA.projects).map(function (k) {
       return '<button aria-pressed="' + (k === pk) + '"' + act("new-project", k) + ">" + icon(DATA.projects[k].repo ? "branch" : "folder", "sm") + esc(DATA.projects[k].name) + "</button>";
     }).join("") + '</span><span class="grow"></span><button class="btn btn-ghost btn-icon"' + act("close-dialog", "force") + ' aria-label="Close">' + icon("x") + '</button></div><div class="dlg-b">' +
     '<label class="sr" for="ni-text">What needs doing</label><textarea id="ni-text" class="area" autofocus style="min-height:96px;font-size:14px" placeholder="What needs doing? One sentence is enough.">' + esc(state.newText || "") + "</textarea>" +
-    '<div class="row" style="flex-wrap:wrap">' + ids.map(function (id) {
+    '<div class="row" style="flex-wrap:wrap">' + (DATA.projects[pk].intake ? '<button class="chip' + (routed ? "" : " line") + '" aria-pressed="' + routed + '"' + act("new-team", "intake") + ">" + icon("inbox", "sm") + "Intake decides</button>" : "") + ids.map(function (id) {
       return '<button class="chip' + (pick === id ? "" : " line") + '" aria-pressed="' + (pick === id) + '"' + act("new-team", id) + ">" + teamAv(id, 16) + team(id).name + "</button>";
     }).join("") + '<span class="grow"></span><button class="chip line">' + icon("chart", "sm") + "Medium</button></div>" +
-    NewIssueSay(pk, pick, say) +
+    (routed ? '<div class="callout">' + icon("inbox") + "<span><b>" + say[0] + "</b> " + say[1] + "</span></div>" : NewIssueSay(pk, pick, say)) +
     (state.newErr ? '<div class="err" role="alert">' + icon("alert", "sm") + "Write what needs doing first.</div>" : "") +
-    '</div><div class="dlg-f"><span class="faint grow" style="font-size:12px">Becomes ' + pk + "-" + (pk === "GRM" ? 146 : 13) + '. The title comes from your first line.</span><button class="btn btn-primary"' + act("create-issue") + ">Give to " + esc(t.name) + ' <span class="only-desk" style="opacity:.6;font-weight:400">⌘⏎</span></button></div></div>';
+    '</div><div class="dlg-f"><span class="faint grow" style="font-size:12px">Becomes ' + pk + "-" + (pk === "GRM" ? 146 : 13) + '. The title comes from your first line.</span><button class="btn btn-primary"' + act("create-issue") + ">" + (routed ? "Create and route" : "Give to " + esc(t.name)) + ' <span class="only-desk" style="opacity:.6;font-weight:400">⌘⏎</span></button></div></div>';
 };
 Actions["new-team"] = function (id) { var ta = document.getElementById("ni-text"); if (ta) state.newText = ta.value; state.newTeam = id; };
 Actions["new-project"] = function (k) { var ta = document.getElementById("ni-text"); if (ta) state.newText = ta.value; state.newProject = k; state.newTeam = null; };
 Actions["create-issue"] = function () {
   var ta = document.getElementById("ni-text"); var text = ta ? ta.value.trim() : "";
   if (!text) { state.newErr = true; return; }
-  var x = newIssuePick(), pk = x[0], id = x[1], key = pk + "-" + (pk === "GRM" ? 146 : 13), now = id === "mgmt" || id === "launch";
-  DATA.issues.unshift({ key: key, title: text.split("\n")[0].slice(0, 80), status: now ? "working" : "queued", statusLabel: now ? "In progress" : "Todo", team: id, project: pk, priority: "Medium", labels: [], by: "mira", updated: "now", run: now ? "Run 1 starting" : "In " + team(id).name + "'s queue" });
+  var x = newIssuePick(), pk = x[0], routed = x[1] === "intake", id = routed ? DATA.projects[pk].intake : x[1], key = pk + "-" + (pk === "GRM" ? 146 : 13), now = id === "mgmt" || id === "launch";
+  DATA.issues.unshift({ key: key, title: text.split("\n")[0].slice(0, 80), status: now ? "working" : "queued", statusLabel: now ? "In progress" : "Todo", team: id, project: pk, priority: "Medium", labels: [], by: "mira", how: routed ? "intake" : null, updated: "now", run: now ? "Run 1 starting" : "In " + team(id).name + "'s queue" });
   state.dialog = null; state.newText = ""; state.newErr = false;
-  toast(key + " created for " + team(id).name);
+  toast(routed ? key + " created. No rule matched, so " + team(id).name + ", the intake team, has it." : key + " created for " + team(id).name);
   go("issue/" + key); return false;
 };
 

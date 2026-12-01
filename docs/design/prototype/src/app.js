@@ -24,6 +24,8 @@ var state = {
   shut: {},
   loading: false,
   demoOpen: false,
+  logins: {},
+  keys: {},
 };
 var Screens = {};
 var Actions = {};
@@ -89,6 +91,8 @@ function parseHash() {
   if (q.run) state.run = q.run;
   if (q.scenario) state.scenario = q.scenario;
   if (q.dialog) state.dialog = { name: q.dialog, arg: q.arg };
+  if (q.agent) state.agentFilter = q.agent;
+  if (q.term) state.term = q.term;
 }
 var DEFAULT_ROUTE = ["issue", "GRM-142"];
 
@@ -216,6 +220,12 @@ function render() {
     else if (scroll[k] != null) el.scrollTop = scroll[k];
   });
   state.stick = false;
+  root.querySelectorAll(".pane-tabs .tabs").forEach(function (t) {
+    var sel = t.querySelector('[aria-selected="true"]');
+    if (sel) { var a = sel.getBoundingClientRect(), b = t.getBoundingClientRect(); if (a.right > b.right) t.scrollLeft += a.right - b.right + 8; else if (a.left < b.left) t.scrollLeft -= b.left - a.left + 8; }
+    var more = function () { t.style.setProperty("--fl", t.scrollLeft > 4 ? "24px" : "0px"); t.style.setProperty("--fr", t.scrollWidth - t.clientWidth - t.scrollLeft > 4 ? "28px" : "0px"); };
+    more(); t.addEventListener("scroll", more, { passive: true });
+  });
   if (focusId) { var f = document.getElementById(focusId); if (f) { f.focus(); try { f.setSelectionRange(selStart, selStart); } catch (e) {} } }
   if (state.dialog) { var d = root.querySelector(".dialog [autofocus]") || root.querySelector(".dialog input, .dialog textarea, .dialog button"); if (d && !root.querySelector(".dialog :focus")) d.focus(); }
   document.title = (typeof s.title === "function" ? s.title(state.route.args) : s.title) + " · Gremlet";

@@ -12,6 +12,8 @@ function InboxRow(n, phone) {
   if (!done && !n.who) {
     if (n.kind === "question") {
       acts = n.options.slice(0, 3).map(function (o) { return '<button class="btn btn-outline"' + act("answer", n.id + "|" + o[0]) + ">" + esc(o[0]) + "</button>"; }).join("");
+    } else if (n.kind === "signin") {
+      acts = SigninActs();
     } else if (n.kind === "review") {
       acts = '<a class="btn btn-outline" href="' + href("issue/" + n.issue) + '">Open draft</a><button class="btn btn-primary"' + act("answer", n.id + "|Approved") + ">Approve</button>";
     } else if (state.confirming === n.id) {
