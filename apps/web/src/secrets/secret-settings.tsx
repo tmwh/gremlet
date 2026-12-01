@@ -127,9 +127,9 @@ function SecretPanel({
     if (field) field.value = "";
 
     if (!removing) {
-      if (!/^[a-z_][a-z0-9_]{0,127}$/i.test(name) || /^(PATH$|HOME$|GREMLET_)/i.test(name)) {
+      if (!/^[a-z_][a-z0-9_]{0,127}$/i.test(name)) {
         setFormError(
-          t`Use an environment variable name other than PATH, HOME, or a name starting with GREMLET_.`,
+          t`Use an environment variable name: a letter or underscore, then letters, digits, and underscores.`,
         );
         nameInput.current?.focus();
         return;
@@ -152,6 +152,11 @@ function SecretPanel({
             body: { ...params, name, value },
             cache: "no-store",
           });
+      if (!removing && response.response.status === 400 && response.error?.detail) {
+        setFormError(response.error.detail);
+        nameInput.current?.focus();
+        return;
+      }
       if (!response.response.ok) throw new Error();
     } catch {
       setFormError(

@@ -952,8 +952,8 @@ msgstr "Add an entry"
 msgid "Add key"
 msgstr "Add key"
 
-#: src/secrets/secret-settings.tsx:192
-#: src/secrets/secret-settings.tsx:276
+#: src/secrets/secret-settings.tsx:197
+#: src/secrets/secret-settings.tsx:281
 msgid "Add secret"
 msgstr "Add secret"
 
@@ -1638,7 +1638,7 @@ msgstr "Cached input (optional)"
 #: src/company/workspace/policy-editor.tsx:571
 #: src/design-reference.tsx:240
 #: src/issue-view/request-cards.tsx:590
-#: src/secrets/secret-settings.tsx:330
+#: src/secrets/secret-settings.tsx:335
 #: src/usage/budgets-block.tsx:87
 #: src/workers/organization-keys.tsx:271
 #: src/workers/organization-keys.tsx:379
@@ -2182,7 +2182,7 @@ msgstr "Could not create the issue. Try again."
 msgid "Could not create the project. Check the details and try again."
 msgstr "Could not create the project. Check the details and try again."
 
-#: src/secrets/secret-settings.tsx:159
+#: src/secrets/secret-settings.tsx:164
 msgid "Could not delete the secret."
 msgstr "Could not delete the secret."
 
@@ -2238,7 +2238,7 @@ msgstr "Could not load projects for this worker."
 msgid "Could not load projects."
 msgstr "Could not load projects."
 
-#: src/secrets/secret-settings.tsx:204
+#: src/secrets/secret-settings.tsx:209
 msgid "Could not load secret names."
 msgstr "Could not load secret names."
 
@@ -2456,7 +2456,7 @@ msgstr "Could not save the intake. Try again."
 msgid "Could not save the key. Enter it again to retry."
 msgstr "Could not save the key. Enter it again to retry."
 
-#: src/secrets/secret-settings.tsx:160
+#: src/secrets/secret-settings.tsx:165
 msgid "Could not save the secret. Enter the value again to retry."
 msgstr "Could not save the secret. Enter the value again to retry."
 
@@ -2650,16 +2650,16 @@ msgid "Default worker pool"
 msgstr "Default worker pool"
 
 #: src/company/teams/context-editors.tsx:564
-#: src/secrets/secret-settings.tsx:249
+#: src/secrets/secret-settings.tsx:254
 msgid "Delete"
 msgstr "Delete"
 
-#: src/secrets/secret-settings.tsx:246
+#: src/secrets/secret-settings.tsx:251
 msgid "Delete {name}"
 msgstr "Delete {name}"
 
-#: src/secrets/secret-settings.tsx:279
-#: src/secrets/secret-settings.tsx:337
+#: src/secrets/secret-settings.tsx:284
+#: src/secrets/secret-settings.tsx:342
 msgid "Delete secret"
 msgstr "Delete secret"
 
@@ -2963,7 +2963,7 @@ msgstr "Enter up to 20 disciplines using lowercase letters, digits, and single h
 msgid "Enter up to 200 directories inside the repository, one per line."
 msgstr "Enter up to 200 directories inside the repository, one per line."
 
-#: src/secrets/secret-settings.tsx:290
+#: src/secrets/secret-settings.tsx:295
 msgid "Environment variable name"
 msgstr "Environment variable name"
 
@@ -3886,7 +3886,7 @@ msgid "Last seen"
 msgstr "Last seen"
 
 #. placeholder {0}: i18n.date(new Date(last_used_at))
-#: src/secrets/secret-settings.tsx:228
+#: src/secrets/secret-settings.tsx:233
 msgid "Last used {0}"
 msgstr "Last used {0}"
 
@@ -4036,7 +4036,7 @@ msgstr "Loading repository reports…"
 msgid "Loading search results…"
 msgstr "Loading search results…"
 
-#: src/secrets/secret-settings.tsx:212
+#: src/secrets/secret-settings.tsx:217
 msgid "Loading secret names…"
 msgstr "Loading secret names…"
 
@@ -4344,7 +4344,7 @@ msgstr "Navigation"
 msgid "Needs you"
 msgstr "Needs you"
 
-#: src/secrets/secret-settings.tsx:229
+#: src/secrets/secret-settings.tsx:234
 msgid "Never used"
 msgstr "Never used"
 
@@ -4405,7 +4405,7 @@ msgid "New runs are on hold."
 msgstr "New runs are on hold."
 
 #. placeholder {0}: action.name
-#: src/secrets/secret-settings.tsx:283
+#: src/secrets/secret-settings.tsx:288
 msgid "New runs will no longer receive {0} from this scope. A broader secret with the same name may apply instead."
 msgstr "New runs will no longer receive {0} from this scope. A broader secret with the same name may apply instead."
 
@@ -4567,7 +4567,7 @@ msgstr "No run has finished yet, so there is nothing to show. Changes appear aft
 msgid "No run has started."
 msgstr "No run has started."
 
-#: src/secrets/secret-settings.tsx:216
+#: src/secrets/secret-settings.tsx:221
 msgid "No secrets in this scope."
 msgstr "No secrets in this scope."
 
@@ -5012,7 +5012,7 @@ msgstr "Only its lead."
 msgid "Only owners and admins can change the organization's keys."
 msgstr "Only owners and admins can change the organization's keys."
 
-#: src/secrets/secret-settings.tsx:198
+#: src/secrets/secret-settings.tsx:203
 msgid "Only owners and admins can change these secrets."
 msgstr "Only owners and admins can change these secrets."
 
@@ -5722,11 +5722,11 @@ msgstr "renamed"
 msgid "Renamed"
 msgstr "Renamed"
 
-#: src/secrets/secret-settings.tsx:241
+#: src/secrets/secret-settings.tsx:246
 msgid "Replace"
 msgstr "Replace"
 
-#: src/secrets/secret-settings.tsx:238
+#: src/secrets/secret-settings.tsx:243
 msgid "Replace {name}"
 msgstr "Replace {name}"
 
@@ -5738,7 +5738,7 @@ msgstr "Replace for this team"
 msgid "Replace key"
 msgstr "Replace key"
 
-#: src/secrets/secret-settings.tsx:278
+#: src/secrets/secret-settings.tsx:283
 msgid "Replace secret"
 msgstr "Replace secret"
 
@@ -6130,7 +6130,7 @@ msgstr "Save key"
 msgid "Save rule"
 msgstr "Save rule"
 
-#: src/secrets/secret-settings.tsx:337
+#: src/secrets/secret-settings.tsx:342
 msgid "Save secret"
 msgstr "Save secret"
 
@@ -6211,7 +6211,7 @@ msgid "Secret"
 msgstr "Secret"
 
 #: src/issue-view/request-cards.tsx:384
-#: src/secrets/secret-settings.tsx:304
+#: src/secrets/secret-settings.tsx:309
 msgid "Secret value"
 msgstr "Secret value"
 
@@ -7295,7 +7295,7 @@ msgstr "The token expired."
 msgid "The token was revoked."
 msgstr "The token was revoked."
 
-#: src/secrets/secret-settings.tsx:317
+#: src/secrets/secret-settings.tsx:322
 msgid "The value is never shown again. Use a scoped, revocable credential."
 msgstr "The value is never shown again. Use a scoped, revocable credential."
 
@@ -7681,7 +7681,7 @@ msgstr "Trigger"
 #: src/company/workspace/worker-repositories.tsx:47
 #: src/issue-list-page.tsx:276
 #: src/issue-view/terminal-panel.tsx:402
-#: src/secrets/secret-settings.tsx:207
+#: src/secrets/secret-settings.tsx:212
 #: src/workers/organization-keys.tsx:133
 #: src/workers/organization-keys.tsx:433
 #: src/workers/sign-in-terminal.tsx:195
@@ -7763,7 +7763,7 @@ msgid "Up to"
 msgstr "Up to"
 
 #. placeholder {0}: i18n.date(new Date(updated_at))
-#: src/secrets/secret-settings.tsx:225
+#: src/secrets/secret-settings.tsx:230
 msgid "Updated {0}"
 msgstr "Updated {0}"
 
@@ -7803,8 +7803,8 @@ msgid "Use a plain git remote without credentials, or leave blank for no reposit
 msgstr "Use a plain git remote without credentials, or leave blank for no repository."
 
 #: src/secrets/secret-settings.tsx:132
-msgid "Use an environment variable name other than PATH, HOME, or a name starting with GREMLET_."
-msgstr "Use an environment variable name other than PATH, HOME, or a name starting with GREMLET_."
+msgid "Use an environment variable name: a letter or underscore, then letters, digits, and underscores."
+msgstr "Use an environment variable name: a letter or underscore, then letters, digits, and underscores."
 
 #: src/workers/add-worker-dialog.tsx:646
 msgid "Use another code"
@@ -7846,7 +7846,7 @@ msgstr "Use your browser’s menu: Install app, or Add to Home Screen."
 msgid "v{0} · written by {1}"
 msgstr "v{0} · written by {1}"
 
-#: src/secrets/secret-settings.tsx:180
+#: src/secrets/secret-settings.tsx:185
 msgid "Values are never shown again. A value a program prints can enter the transcript. Use scoped, revocable credentials."
 msgstr "Values are never shown again. A value a program prints can enter the transcript. Use scoped, revocable credentials."
 

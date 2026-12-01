@@ -297,7 +297,18 @@ async fn us_04_2_a_run_clones_and_pushes_through_the_brokered_token() {
     let Some(test) = TestPlatform::with_fake_github().await else {
         return;
     };
-    clones_and_pushes(test, None, "write").await;
+    clones_and_pushes(test, None, "write", false).await;
+}
+
+/// TMW-147 (threat model H3): a run that prints the credential the worker brokered for it, as
+/// `git credential fill` does, puts `[secret git-credential]` in the transcript and never the
+/// token. Only the harness's own session file holds it, as section 7.6 says.
+#[tokio::test(flavor = "multi_thread")]
+async fn tmw_147_a_brokered_credential_the_run_prints_is_scrubbed_from_the_transcript() {
+    let Some(test) = TestPlatform::with_fake_github().await else {
+        return;
+    };
+    clones_and_pushes(test, None, "write", true).await;
 }
 
 /// The same run on a shared worker, whose every process runs in a container (section 7.3): git
@@ -327,7 +338,7 @@ async fn us_04_2_a_contained_run_clones_and_pushes_through_the_brokered_token() 
     let Some(test) = TestPlatform::with_fake_github_on(gateway).await else {
         return;
     };
-    clones_and_pushes(test, Some(config), "write").await;
+    clones_and_pushes(test, Some(config), "write", false).await;
 }
 
 /// US-15.3 on the worker: a reading team's run, in its reader copy, gets only a read token, so
@@ -337,10 +348,15 @@ async fn us_15_3_a_reading_team_s_run_gets_only_a_read_token_and_cannot_push() {
     let Some(test) = TestPlatform::with_fake_github().await else {
         return;
     };
-    clones_and_pushes(test, None, "read").await;
+    clones_and_pushes(test, None, "read", false).await;
 }
 
-async fn clones_and_pushes(test: TestPlatform, container: Option<ContainerConfig>, access: &str) {
+async fn clones_and_pushes(
+    test: TestPlatform,
+    container: Option<ContainerConfig>,
+    access: &str,
+    print_credential: bool,
+) {
     let org = test.organization("alpha", "ALP").await;
     test.github_fixtures(&org, None).await;
     let fake = test.fake_github();
@@ -383,11 +399,14 @@ async fn clones_and_pushes(test: TestPlatform, container: Option<ContainerConfig
     } else {
         "git push -q origin HEAD:refs/heads/from-the-reader 2>/dev/null && echo pushed-ok || echo push-refused"
     };
+    let mut steps = vec![json!({ "do": "tool", "name": "shell", "input": { "command": command } })];
+    if print_credential {
+        steps.push(json!({ "do": "tool", "name": "shell", "input": { "command":
+            "printf 'url=%s\\n\\n' \"$(git remote get-url origin)\" | git credential fill | grep '^password='" } }));
+    }
+    steps.push(json!({ "do": "say", "text": "done" }));
     let script = json!({
-        "lead": [{ "when": "Say hello", "steps": [
-            { "do": "tool", "name": "shell", "input": { "command": command } },
-            { "do": "say", "text": "done" },
-        ]}],
+        "lead": [{ "when": "Say hello", "steps": steps }],
         "subagents": [],
     })
     .to_string();
@@ -507,10 +526,22 @@ async fn clones_and_pushes(test: TestPlatform, container: Option<ContainerConfig
         "the transcript holds the token"
     );
     let held = files_holding(worker.dir.path(), token.as_bytes());
-    assert!(
-        held.is_empty(),
-        "the worker's files hold the token: {held:?}"
-    );
+    if print_credential {
+        assert!(
+            transcript.contains("password=[secret git-credential]"),
+            "the credential the run printed is scrubbed: {transcript}"
+        );
+        let sessions = worker.dir.path().join("runs/homes/stub/sessions");
+        assert!(
+            !held.is_empty() && held.iter().all(|path| path.starts_with(&sessions)),
+            "only the harness's own session holds the printed token: {held:?}"
+        );
+    } else {
+        assert!(
+            held.is_empty(),
+            "the worker's files hold the token: {held:?}"
+        );
+    }
     let pool = test.database().pool();
     let tables: Vec<String> =
         sqlx::query_scalar("SELECT tablename::text FROM pg_tables WHERE schemaname = 'public'")

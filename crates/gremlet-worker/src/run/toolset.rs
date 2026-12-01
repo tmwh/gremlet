@@ -407,6 +407,7 @@ impl Inner {
             Ok(Ok(credential))
                 if credential.refused.is_empty() && !credential.password.is_empty() =>
             {
+                attempt.keep_secret("git-credential", &credential.password);
                 json!({
                     "username": credential.username,
                     "password": credential.password,

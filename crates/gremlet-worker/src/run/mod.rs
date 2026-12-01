@@ -324,9 +324,41 @@ struct Attempt {
     delivered: Mutex<VecDeque<(String, String, DeliverMode)>>,
     /// The compiled context the assignment carried, which `rule_read` answers from.
     context: Option<Arc<gremlet_core::context::Bundle>>,
-    /// The environment that gives git the attempt's credential helper and commit identity, for
-    /// background commands as well as the harness (sections 14.2 and 14.3).
-    git_env: Mutex<BTreeMap<String, String>>,
+    /// The environment the attempt's processes get beside the harness's own, for background
+    /// commands as well as the harness: git's credential helper and commit identity (sections
+    /// 14.2 and 14.3) and the assignment's secrets (section 7.6).
+    process_env: Mutex<BTreeMap<String, String>>,
+    /// Secret values the attempt's events must not carry, each with the text that replaces it
+    /// (section 10.5 rule 5).
+    secrets: Mutex<Vec<(String, String)>>,
+}
+
+/// The shortest secret value scrubbed from events.
+const SCRUB_MIN_BYTES: usize = 8;
+
+/// Replace every occurrence of each secret value in every string of `value`, keys included.
+fn scrub(value: &mut Value, secrets: &[(String, String)]) {
+    let clean = |text: &str| {
+        secrets
+            .iter()
+            .fold(text.to_owned(), |text, (secret, label)| {
+                text.replace(secret.as_str(), label)
+            })
+    };
+    match value {
+        Value::String(text) => *text = clean(text),
+        Value::Array(items) => items.iter_mut().for_each(|item| scrub(item, secrets)),
+        Value::Object(map) => {
+            *map = std::mem::take(map)
+                .into_iter()
+                .map(|(key, mut item)| {
+                    scrub(&mut item, secrets);
+                    (clean(&key), item)
+                })
+                .collect();
+        }
+        _ => {}
+    }
 }
 
 /// The key of the MCP server the worker creates for a run's injected toolset, reserved for it.
@@ -384,6 +416,21 @@ impl Attempt {
         self.wake.notify_one();
     }
 
+    /// Keep a secret value out of the attempt's events from now on: each occurrence becomes
+    /// `[secret NAME]`. A value shorter than [`SCRUB_MIN_BYTES`] would rewrite ordinary text, so
+    /// it is not scrubbed.
+    fn keep_secret(&self, name: &str, value: &str) {
+        if value.len() < SCRUB_MIN_BYTES {
+            return;
+        }
+        let mut secrets = lock(&self.secrets);
+        if secrets.iter().any(|(known, _)| known == value) {
+            return;
+        }
+        secrets.push((value.to_owned(), format!("[secret {name}]")));
+        secrets.sort_by_key(|(value, _)| std::cmp::Reverse(value.len()));
+    }
+
     /// Number and spool one event. Waits while the spool is at its cap, which stops the reading of
     /// the harness's output and so, through the pipe, the harness (section 4.5).
     async fn push(
@@ -404,6 +451,17 @@ impl Attempt {
                 () = self.gone.cancelled() => {}
             }
         }
+        let payload_json = {
+            let secrets = lock(&self.secrets);
+            if secrets.is_empty() {
+                serde_json::to_vec(payload)
+            } else {
+                let mut payload = payload.clone();
+                scrub(&mut payload, &secrets);
+                serde_json::to_vec(&payload)
+            }
+        }
+        .unwrap_or_default();
         let event = {
             let mut spool = lock(&self.spool);
             let event = v1::Event {
@@ -412,7 +470,7 @@ impl Attempt {
                 kind: kind.to_owned(),
                 item_id: item_id.to_owned(),
                 occurred_at: Some(SystemTime::now().into()),
-                payload_json: serde_json::to_vec(payload).unwrap_or_default(),
+                payload_json,
                 backfilled,
             };
             if let Err(error) = spool.append(std::slice::from_ref(&event)) {
@@ -540,7 +598,8 @@ impl Supervisor {
                 permissions: Mutex::new(HashMap::new()),
                 delivered: Mutex::new(VecDeque::new()),
                 context: None,
-                git_env: Mutex::new(BTreeMap::new()),
+                process_env: Mutex::new(BTreeMap::new()),
+                secrets: Mutex::new(Vec::new()),
             });
             attempt.set_phase(
                 v1::RunPhase::Ended,
@@ -1074,8 +1133,15 @@ impl Inner {
             permissions: Mutex::new(HashMap::new()),
             delivered: Mutex::new(VecDeque::new()),
             context,
-            git_env: Mutex::new(BTreeMap::new()),
+            process_env: Mutex::new(BTreeMap::new()),
+            secrets: Mutex::new(Vec::new()),
         });
+        for (name, value) in &assign.environment {
+            attempt.keep_secret(name, value);
+        }
+        for account in &assign.accounts {
+            attempt.keep_secret("api-key", &account.api_key);
+        }
         attempt.save_record();
         {
             let mut state = lock(&self.state);
@@ -1883,17 +1949,28 @@ async fn run(
             );
         }
     };
-    (*lock(&attempt.git_env)).clone_from(&git_env);
+    let mut process_env = git_env;
+    for (name, value) in &assign.environment {
+        if gremlet_core::secret_name::reserved(name).is_some() {
+            tracing::warn!(
+                name,
+                "a secret with a name the worker sets was not given to the run"
+            );
+            continue;
+        }
+        process_env.insert(name.clone(), value.clone());
+    }
+    (*lock(&attempt.process_env)).clone_from(&process_env);
     let harness_runtime = runtime
         .clone()
         .for_attempt(&account_home, adapter.login_files())
         .unwrap_or_else(|| runtime.clone());
-    let harness_runtime: Arc<dyn WorkspaceRuntime> = if git_env.is_empty() {
+    let harness_runtime: Arc<dyn WorkspaceRuntime> = if process_env.is_empty() {
         harness_runtime
     } else {
         Arc::new(git::WithEnv {
             inner: harness_runtime,
-            env: git_env,
+            env: process_env,
         })
     };
     let mut session = SessionCx {
@@ -2402,5 +2479,39 @@ async fn apply(attempt: &Attempt, harness: &mut dyn HarnessSession, command: Con
                 tracing::warn!(%error, "could not stop the harness");
             }
         }
+    }
+}
+#[cfg(test)]
+mod scrub_tests {
+    use super::{SCRUB_MIN_BYTES, scrub};
+    use serde_json::json;
+
+    #[test]
+    fn tmw_147_every_occurrence_of_a_secret_in_an_event_is_replaced_by_its_name() {
+        let secrets = vec![
+            (
+                "issue-value-0000000002".to_owned(),
+                "[secret DEPLOY_TOKEN]".to_owned(),
+            ),
+            (
+                "ghs_brokered1234".to_owned(),
+                "[secret git-credential]".to_owned(),
+            ),
+        ];
+        let mut event = json!({
+            "output": "token=issue-value-0000000002\npassword=ghs_brokered1234\n",
+            "input": {"command": "curl -H 'x: issue-value-0000000002'", "issue-value-0000000002": 1},
+            "lines": ["a ghs_brokered1234 b", 7, null],
+        });
+        scrub(&mut event, &secrets);
+        assert_eq!(
+            event,
+            json!({
+                "output": "token=[secret DEPLOY_TOKEN]\npassword=[secret git-credential]\n",
+                "input": {"command": "curl -H 'x: [secret DEPLOY_TOKEN]'", "[secret DEPLOY_TOKEN]": 1},
+                "lines": ["a [secret git-credential] b", 7, null],
+            })
+        );
+        assert_eq!(SCRUB_MIN_BYTES, 8);
     }
 }

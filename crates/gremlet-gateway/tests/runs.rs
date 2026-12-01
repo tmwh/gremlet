@@ -94,6 +94,10 @@ const SCRIPT: &str = r#"{
       {"do": "tool", "name": "shell", "input": {"command": "sleep 1"}},
       {"do": "say", "text": "{{steers}}"}
     ]},
+    {"when": "show the secret", "steps": [
+      {"do": "tool", "name": "shell", "input": {"command": "echo token=$DEPLOY_TOKEN length=${#DEPLOY_TOKEN}; echo key=$STUB_API_KEY; env"}},
+      {"do": "say", "text": "shown"}
+    ]},
     {"when": "where am i", "steps": [
       {"do": "tool", "name": "shell", "input": {"command": "echo home=$HOME; echo pwd=$(pwd); test -e /var/run/docker.sock && echo docker-socket || echo no-docker-socket"}},
       {"do": "say", "text": "contained"}
@@ -2490,6 +2494,99 @@ async fn a_target_worker_fetches_the_projects_repository_before_a_move() {
         "the mirror keeps the remote's branches as remote-tracking refs"
     );
     assert!(!root.join("ws").exists(), "a prefetch makes no workspace");
+    drop(worker);
+    served.stop().await;
+    test.drop().await;
+}
+
+/// US-08.5 and TMW-147 (threat model H3, H4, M3): a project secret reaches the workspace as an
+/// environment variable and an issue secret of the same name overrides it. Neither value, nor the
+/// organization's key, comes back to a client: the run's shell prints all three, and the
+/// transcript carries `[secret NAME]` in their place. A name the worker or a harness relies on is
+/// refused when the secret is set.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_08_5_a_project_secret_reaches_the_workspace_and_never_comes_back_in_plain_text() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test, "secrets", "SEC", "show the secret").await;
+    let platform = test.platform.clone();
+    let issue = call(
+        &platform,
+        &company.org,
+        "issue.get",
+        json!({ "issue": company.issue.to_string() }),
+    )
+    .await;
+    let project = issue["project_id"].clone();
+    let (project_value, issue_value) = ("project-value-0001", "issue-value-0000000002");
+    call(
+        &platform,
+        &company.org,
+        "secret.set",
+        json!({ "name": "DEPLOY_TOKEN", "value": project_value, "project_id": project }),
+    )
+    .await;
+    call(
+        &platform,
+        &company.org,
+        "secret.set",
+        json!({ "name": "DEPLOY_TOKEN", "value": issue_value, "issue_id": company.issue.to_string() }),
+    )
+    .await;
+    for name in [
+        "OPENAI_BASE_URL",
+        "GIT_CONFIG_COUNT",
+        "LD_PRELOAD",
+        "CODEX_HOME",
+    ] {
+        let refused = platform
+            .call(
+                company.org.principal.clone(),
+                Via::Api,
+                "secret.set",
+                json!({ "name": name, "value": "redirected-value", "project_id": project }),
+            )
+            .await;
+        assert!(
+            refused
+                .as_ref()
+                .is_err_and(|error| error.to_string().contains(name)),
+            "{name}: {refused:?}"
+        );
+    }
+
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let worker = real_worker(&platform, &company.org, &format!("http://{addr}")).await;
+    connected(&test, &company, worker.id).await;
+    start(&platform, &company, &AnyOnlineWorker).await;
+    let run = ended(&platform, &company).await;
+    assert_eq!(run["outcome"], "finished", "{run}");
+    let events = transcript(&platform, &company).await;
+    assert_eq!(said(&events), ["shown"]);
+    let output = events
+        .iter()
+        .find(|e| e["kind"] == "tool.result")
+        .and_then(|e| e["payload"]["output"].as_str())
+        .unwrap_or_default()
+        .to_owned();
+    assert!(
+        output.contains(&format!(
+            "token=[secret DEPLOY_TOKEN] length={}",
+            issue_value.len()
+        )),
+        "the issue's value reached the shell and was scrubbed: {output}"
+    );
+    assert!(output.contains("key=[secret api-key]"), "{output}");
+    let everything = serde_json::to_string(&events).unwrap();
+    for value in [project_value, issue_value, "sk-test-not-a-real-key"] {
+        assert!(!everything.contains(value), "{value} is in the transcript");
+    }
     drop(worker);
     served.stop().await;
     test.drop().await;

@@ -256,7 +256,7 @@ impl Commands {
             args: vec!["-c".into(), command.to_owned()],
             env: inner
                 .attempt(&starter.0, starter.1)
-                .map(|attempt| lock(&attempt.git_env).clone())
+                .map(|attempt| lock(&attempt.process_env).clone())
                 .unwrap_or_default(),
             cwd,
         };

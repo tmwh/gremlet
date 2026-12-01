@@ -106,7 +106,14 @@
       "gremlet-worker::supervisor us_08_4_a_project_at_its_limit_refuses_with_a_named_cause"
     ]
   },
-  { "id": "US-08.5", "tag": "stub", "waitsFor": ["WP-44"] },
+  {
+    "id": "US-08.5",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-gateway::runs us_08_5_a_project_secret_reaches_the_workspace_and_never_comes_back_in_plain_text"
+    ]
+  },
   { "id": "US-08.6", "tag": "stub", "waitsFor": ["WP-21"] },
   { "id": "US-09.1", "tag": "stub", "waitsFor": ["WP-39"] },
   { "id": "US-09.2", "tag": "stub", "waitsFor": ["WP-19"] },
