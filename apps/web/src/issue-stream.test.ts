@@ -7,11 +7,13 @@ import {
 import { InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
 import { afterEach, expect, test, vi } from "vitest";
 import type { ApiSession } from "./api-session";
+import { companyKey } from "./company/scope";
 import { runIssueStream } from "./issue-stream";
 import { issueListKey } from "./use-issue-list";
 
 const instance = new URL("https://gremlet.example");
 const session: ApiSession = {
+  origin: instance.origin,
   organizationId: "org_00000000000000000000000000000001",
   memberId: "mem_00000000000000000000000000000001",
   credential: { kind: "cookie" },
@@ -150,6 +152,45 @@ test("reset clears the scoped cursor and refreshes before the next connection re
   await running;
   expect(open).toHaveBeenCalledTimes(2);
   expect(open.mock.calls[1]?.[0].lastEventId).toBe("org:11");
+});
+
+test("company changes refresh only company queries in the stream session", async () => {
+  const options = setup();
+  const scope = companyKey(instance, session);
+  const projects = [...scope, "projects"];
+  const roster = [...scope, "roster", "team-1"];
+  const otherScopes = [
+    companyKey(new URL("https://other.example"), session),
+    companyKey(instance, { ...session, organizationId: "org_other" }),
+    companyKey(instance, { ...session, memberId: "mem_other" }),
+  ].map((scope) => [...scope, "projects"]);
+  for (const queryKey of [key, projects, roster, ...otherScopes]) {
+    options.queryClient.setQueryData(queryKey, []);
+  }
+  const open: EventSourceFactory = async (_request, { onEvent }) => {
+    for (const entity_type of ["project", "project_repository", "team", "agent"]) {
+      options.queryClient.setQueryData(projects, []);
+      options.queryClient.setQueryData(roster, []);
+      await onEvent({
+        type: "change",
+        data: JSON.stringify({
+          topic: "org",
+          entity_type,
+          entity_id: "entity-1",
+          operation: "updated",
+        }),
+      });
+      await vi.waitFor(() => {
+        expect(options.queryClient.getQueryState(projects)?.isInvalidated).toBe(true);
+        expect(options.queryClient.getQueryState(roster)?.isInvalidated).toBe(true);
+      });
+    }
+    return "stopped";
+  };
+  await runIssueStream({ ...options, open });
+  for (const queryKey of [key, ...otherScopes]) {
+    expect(options.queryClient.getQueryState(queryKey)?.isInvalidated).toBe(false);
+  }
 });
 
 test("repeated failures back off to a bounded interval and cancellation stops retrying", async () => {

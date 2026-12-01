@@ -10,6 +10,7 @@ import { IssueListPage } from "./issue-list-page";
 import { messages } from "./locales/en/messages.po";
 
 const session: ApiSession = {
+  origin: window.location.origin,
   organizationId: "org_00000000000000000000000000000001",
   memberId: "mem_00000000000000000000000000000001",
   credential: { kind: "cookie" },

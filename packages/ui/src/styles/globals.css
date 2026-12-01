@@ -39,14 +39,27 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
-  --color-status-open: var(--status-open);
-  --color-status-active: var(--status-active);
+  --color-faint-foreground: var(--faint-foreground);
+  --color-link: var(--link);
+  --color-primary-border: var(--primary-border);
+  --color-inset: var(--inset);
+  --color-status-working: var(--status-working);
+  --color-status-needs-you: var(--status-needs-you);
   --color-status-waiting: var(--status-waiting);
+  --color-status-review: var(--status-review);
   --color-status-done: var(--status-done);
-  --color-agent-avatar: var(--agent-avatar);
+  --color-status-failed: var(--status-failed);
+  --color-status-idle: var(--status-idle);
+  --color-diff-add: var(--diff-add);
+  --color-diff-del: var(--diff-del);
+  --color-gremlin-ink: var(--gremlin-ink);
+  --color-gremlin-eye: var(--gremlin-eye);
+  --color-agent-avatar: var(--secondary);
   --font-sans: var(--type-sans);
   --font-display: var(--type-display);
+  --font-prose: var(--type-prose);
   --font-mono: var(--type-mono);
+  --shadow-popover: var(--shadow-pop);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -54,6 +67,11 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@utility section-label {
+  text-transform: var(--label-case);
+  letter-spacing: var(--label-tracking);
 }
 
 @layer base {

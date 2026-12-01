@@ -201,7 +201,10 @@ export function ThisComputer() {
               variant="outline"
               onClick={async () => {
                 const origin = getInstanceUrl()?.origin;
-                if (origin) await signOutNative(origin);
+                if (origin) {
+                  await signOutNative(origin);
+                  queryClient.removeQueries({ queryKey: ["company", origin] });
+                }
                 await queryClient.invalidateQueries({ queryKey: desktopSessionKey(origin) });
                 window.location.hash = "#/desktop/sign-in";
               }}

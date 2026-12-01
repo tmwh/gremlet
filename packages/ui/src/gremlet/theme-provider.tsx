@@ -1,5 +1,11 @@
-import { type ResolvedTheme, themeTokens } from "@gremlet/tokens";
-import { darkPreferenceQuery, themeStorageKey } from "@gremlet/ui/lib/theme";
+import {
+  defaultTheme,
+  isThemeId,
+  type ResolvedTheme,
+  type ThemeId,
+  themeTokens,
+} from "@gremlet/tokens";
+import { darkPreferenceQuery, themeIdStorageKey, themeStorageKey } from "@gremlet/ui/lib/theme";
 import {
   createContext,
   type ReactNode,
@@ -15,21 +21,37 @@ type ThemeContextValue = {
   preference: ThemePreference;
   resolvedTheme: ResolvedTheme;
   setPreference: (preference: ThemePreference) => void;
+  themeId: ThemeId;
+  setThemeId: (theme: ThemeId) => void;
 };
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
-function getPreference(): ThemePreference {
+function readPreference(key: string) {
   try {
-    const value = localStorage.getItem(themeStorageKey);
-    return value === "light" || value === "dark" ? value : "system";
+    return localStorage.getItem(key);
   } catch {
-    return "system";
+    return null;
+  }
+}
+
+function savePreference(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    return;
   }
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [preference, setPreference] = useState(getPreference);
+  const [preference, setPreference] = useState<ThemePreference>(() => {
+    const value = readPreference(themeStorageKey);
+    return value === "light" || value === "dark" ? value : "system";
+  });
+  const [themeId, setThemeId] = useState<ThemeId>(() => {
+    const value = readPreference(themeIdStorageKey);
+    return isThemeId(value) ? value : defaultTheme;
+  });
   const [systemDark, setSystemDark] = useState(() => matchMedia(darkPreferenceQuery).matches);
   const resolvedTheme = preference === "system" ? (systemDark ? "dark" : "light") : preference;
 
@@ -42,24 +64,36 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useLayoutEffect(() => {
-    document.documentElement.classList.toggle("dark", resolvedTheme === "dark");
-    document.documentElement.classList.toggle("light", resolvedTheme === "light");
+    const root = document.documentElement;
+    root.dataset.theme = themeId;
+    root.classList.toggle("dark", resolvedTheme === "dark");
+    root.classList.toggle("light", resolvedTheme === "light");
+    root.style.removeProperty("background-color");
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", themeTokens(resolvedTheme).background);
-  }, [resolvedTheme]);
+      ?.setAttribute("content", themeTokens(resolvedTheme, themeId).background);
+  }, [resolvedTheme, themeId]);
 
-  function chooseTheme(next: ThemePreference) {
+  function chooseMode(next: ThemePreference) {
     setPreference(next);
-    try {
-      localStorage.setItem(themeStorageKey, next);
-    } catch {
-      return;
-    }
+    savePreference(themeStorageKey, next);
+  }
+
+  function chooseTheme(next: ThemeId) {
+    setThemeId(next);
+    savePreference(themeIdStorageKey, next);
   }
 
   return (
-    <ThemeContext.Provider value={{ preference, resolvedTheme, setPreference: chooseTheme }}>
+    <ThemeContext.Provider
+      value={{
+        preference,
+        resolvedTheme,
+        setPreference: chooseMode,
+        themeId,
+        setThemeId: chooseTheme,
+      }}
+    >
       {children}
     </ThemeContext.Provider>
   );

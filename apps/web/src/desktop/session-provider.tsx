@@ -5,7 +5,7 @@ import { hostBridge } from "../host-bridge";
 import { getInstanceUrl } from "../instance-config";
 import { useIssueStream } from "../issue-stream";
 import { desktop } from "./api";
-import { desktopCredential, loadSession } from "./session";
+import { loadSession } from "./session";
 
 export const desktopSessionKey = (origin: string | undefined) => ["desktop", "session", origin];
 
@@ -25,26 +25,36 @@ function DesktopStream({ instance, session }: { instance: URL; session: ApiSessi
   useIssueStream(instance, session, () => {
     void desktop.clearApiToken();
     queryClient.setQueryData(desktopSessionKey(instance.origin), null);
+    queryClient.removeQueries({ queryKey: ["company", instance.origin] });
   });
   return null;
 }
 
 export function DesktopSessionProvider({ children }: { children: ReactNode }) {
+  const instance = getInstanceUrl();
+  const origin = instance?.origin;
   const { data } = useDesktopSession();
   const organization = data?.organizations[0];
-  const value = useMemo(
+  const value = useMemo<ApiSession | null>(
     () =>
-      organization
+      organization && origin
         ? {
+            origin,
             organizationId: organization.id,
             memberId: organization.member_id,
-            credential: desktopCredential,
+            credential: {
+              kind: "bearer",
+              async getToken() {
+                if (getInstanceUrl()?.origin !== origin) return null;
+                const token = await desktop.apiToken();
+                return getInstanceUrl()?.origin === origin ? token : null;
+              },
+            },
           }
         : null,
-    [organization],
+    [organization, origin],
   );
   if (!hostBridge.isDesktop()) return <>{children}</>;
-  const instance = getInstanceUrl();
   return (
     <ApiSessionContext.Provider value={value}>
       {instance && value ? <DesktopStream instance={instance} session={value} /> : null}

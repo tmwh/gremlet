@@ -4,6 +4,7 @@ import { createContext } from "react";
 type Schemas = components["schemas"];
 
 export type ApiSession = {
+  origin: string;
   organizationId: Schemas["OrganizationId"];
   memberId: Schemas["MemberId"];
   credential: ApiCredentials;

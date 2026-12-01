@@ -18,8 +18,20 @@ import {
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { Component, Laptop, LogIn, LogOut } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Component,
+  Folder,
+  GitBranch,
+  Laptop,
+  LogIn,
+  LogOut,
+  Users,
+} from "lucide-react";
 import { useState } from "react";
+import { type Team, useProjects, useTeams } from "./company/queries";
+import { reportingOrder } from "./company/tree";
 import { hostBridge } from "./host-bridge";
 import { surfaces } from "./surfaces";
 import { ThemeMenu } from "./theme-menu";
@@ -64,7 +76,7 @@ function WorkspaceNavigation() {
       </SidebarHeader>
       <SidebarContent className="gap-5">
         <nav aria-label={t`Workspace navigation`}>
-          {groups.map(({ label, items }) => (
+          {groups.map(({ label, items }, index) => (
             <SidebarGroup key={label.id} className="px-4 not-first:mt-3">
               <SidebarGroupLabel className="h-7 px-2 font-mono text-[0.6875rem] tracking-[0.13em] text-muted-foreground uppercase">
                 {i18n._(label)}
@@ -85,6 +97,7 @@ function WorkspaceNavigation() {
                   ))}
                 </SidebarMenu>
               </SidebarGroupContent>
+              {index === 0 && <ProjectNavigation pathname={pathname} closeMobile={closeMobile} />}
             </SidebarGroup>
           ))}
         </nav>
@@ -121,6 +134,102 @@ function WorkspaceNavigation() {
         </SidebarMenu>
       </SidebarFooter>
     </Sidebar>
+  );
+}
+
+function ProjectNavigation({
+  pathname,
+  closeMobile,
+}: {
+  pathname: string;
+  closeMobile: () => void;
+}) {
+  const projects = useProjects();
+  const teams = useTeams();
+  const { t } = useLingui();
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const projectTeams = new Map<string, Team[]>();
+  for (const team of teams.data ?? []) {
+    const rows = projectTeams.get(team.project_id) ?? [];
+    rows.push(team);
+    projectTeams.set(team.project_id, rows);
+  }
+  if (!projects.data?.length) return null;
+  return (
+    <SidebarGroupContent className="mt-2 border-t border-sidebar-border pt-2">
+      <SidebarMenu>
+        {projects.data.map((project) => {
+          const rows = reportingOrder(projectTeams.get(project.id) ?? []);
+          const open = !collapsed.has(project.id);
+          const Chevron = open ? ChevronDown : ChevronRight;
+          const Icon = project.repositories.length ? GitBranch : Folder;
+          const branchId = `sidebar-${project.id}`;
+          const name = project.name;
+          return (
+            <SidebarMenuItem key={project.id}>
+              <div className="flex items-center gap-1">
+                <SidebarMenuButton
+                  isActive={pathname === `/projects/${project.id}`}
+                  render={
+                    <Link
+                      to="/projects/$projectId"
+                      params={{ projectId: project.id }}
+                      onClick={closeMobile}
+                    />
+                  }
+                >
+                  <Icon aria-hidden />
+                  <span>{name}</span>
+                </SidebarMenuButton>
+                {rows.length > 0 && (
+                  <button
+                    type="button"
+                    className="grid size-7 shrink-0 place-items-center rounded-md text-sidebar-foreground hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-sidebar-ring"
+                    aria-label={open ? t`Collapse teams in ${name}` : t`Expand teams in ${name}`}
+                    aria-expanded={open}
+                    aria-controls={branchId}
+                    onClick={() =>
+                      setCollapsed((previous) => {
+                        const next = new Set(previous);
+                        if (next.has(project.id)) next.delete(project.id);
+                        else next.add(project.id);
+                        return next;
+                      })
+                    }
+                  >
+                    <Chevron className="size-3.5" aria-hidden />
+                  </button>
+                )}
+              </div>
+              {rows.length > 0 && (
+                <SidebarMenu id={branchId} hidden={!open} className="pl-2">
+                  {rows.map(({ team, depth }) => (
+                    <SidebarMenuItem
+                      key={team.id}
+                      style={{ paddingInlineStart: `${Math.min(depth, 8) * 0.65}rem` }}
+                    >
+                      <SidebarMenuButton
+                        isActive={pathname === `/teams/${team.id}`}
+                        render={
+                          <Link
+                            to="/teams/$teamId"
+                            params={{ teamId: team.id }}
+                            onClick={closeMobile}
+                          />
+                        }
+                      >
+                        <Users aria-hidden />
+                        <span>{team.name}</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+              )}
+            </SidebarMenuItem>
+          );
+        })}
+      </SidebarMenu>
+    </SidebarGroupContent>
   );
 }
 

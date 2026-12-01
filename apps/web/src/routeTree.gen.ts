@@ -26,6 +26,10 @@ import { Route as WorkspaceUsageRouteImport } from "./routes/_workspace.usage";
 import { Route as WorkspaceWorkersRouteImport } from "./routes/_workspace.workers";
 import { Route as DesktopInstanceRouteImport } from "./routes/desktop.instance";
 import { Route as DesktopSignInRouteImport } from "./routes/desktop.sign-in";
+import { Route as WorkspaceProjectsIndexRouteImport } from "./routes/_workspace.projects.index";
+import { Route as WorkspaceProjectsProjectIdRouteImport } from "./routes/_workspace.projects.$projectId";
+import { Route as WorkspaceTeamsIndexRouteImport } from "./routes/_workspace.teams.index";
+import { Route as WorkspaceTeamsTeamIdRouteImport } from "./routes/_workspace.teams.$teamId";
 
 const IndexRoute = IndexRouteImport.update({
   id: "/",
@@ -101,6 +105,27 @@ const DesktopSignInRoute = DesktopSignInRouteImport.update({
   path: "/desktop/sign-in",
   getParentRoute: () => rootRouteImport,
 } as any);
+const WorkspaceProjectsIndexRoute = WorkspaceProjectsIndexRouteImport.update({
+  id: "/",
+  path: "/",
+  getParentRoute: () => WorkspaceProjectsRoute,
+} as any);
+const WorkspaceProjectsProjectIdRoute =
+  WorkspaceProjectsProjectIdRouteImport.update({
+    id: "/$projectId",
+    path: "/$projectId",
+    getParentRoute: () => WorkspaceProjectsRoute,
+  } as any);
+const WorkspaceTeamsIndexRoute = WorkspaceTeamsIndexRouteImport.update({
+  id: "/",
+  path: "/",
+  getParentRoute: () => WorkspaceTeamsRoute,
+} as any);
+const WorkspaceTeamsTeamIdRoute = WorkspaceTeamsTeamIdRouteImport.update({
+  id: "/$teamId",
+  path: "/$teamId",
+  getParentRoute: () => WorkspaceTeamsRoute,
+} as any);
 
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute;
@@ -109,14 +134,18 @@ export interface FileRoutesByFullPath {
   "/design": typeof WorkspaceDesignRoute;
   "/inbox": typeof WorkspaceInboxRoute;
   "/issues": typeof WorkspaceIssuesRoute;
-  "/projects": typeof WorkspaceProjectsRoute;
+  "/projects": typeof WorkspaceProjectsRouteWithChildren;
   "/settings": typeof WorkspaceSettingsRoute;
-  "/teams": typeof WorkspaceTeamsRoute;
+  "/teams": typeof WorkspaceTeamsRouteWithChildren;
   "/this-computer": typeof WorkspaceThisComputerRoute;
   "/usage": typeof WorkspaceUsageRoute;
   "/workers": typeof WorkspaceWorkersRoute;
   "/desktop/instance": typeof DesktopInstanceRoute;
   "/desktop/sign-in": typeof DesktopSignInRoute;
+  "/projects/$projectId": typeof WorkspaceProjectsProjectIdRoute;
+  "/teams/$teamId": typeof WorkspaceTeamsTeamIdRoute;
+  "/projects/": typeof WorkspaceProjectsIndexRoute;
+  "/teams/": typeof WorkspaceTeamsIndexRoute;
 }
 export interface FileRoutesByTo {
   "/": typeof IndexRoute;
@@ -125,14 +154,16 @@ export interface FileRoutesByTo {
   "/design": typeof WorkspaceDesignRoute;
   "/inbox": typeof WorkspaceInboxRoute;
   "/issues": typeof WorkspaceIssuesRoute;
-  "/projects": typeof WorkspaceProjectsRoute;
   "/settings": typeof WorkspaceSettingsRoute;
-  "/teams": typeof WorkspaceTeamsRoute;
   "/this-computer": typeof WorkspaceThisComputerRoute;
   "/usage": typeof WorkspaceUsageRoute;
   "/workers": typeof WorkspaceWorkersRoute;
   "/desktop/instance": typeof DesktopInstanceRoute;
   "/desktop/sign-in": typeof DesktopSignInRoute;
+  "/projects/$projectId": typeof WorkspaceProjectsProjectIdRoute;
+  "/teams/$teamId": typeof WorkspaceTeamsTeamIdRoute;
+  "/projects": typeof WorkspaceProjectsIndexRoute;
+  "/teams": typeof WorkspaceTeamsIndexRoute;
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
@@ -143,14 +174,18 @@ export interface FileRoutesById {
   "/_workspace/design": typeof WorkspaceDesignRoute;
   "/_workspace/inbox": typeof WorkspaceInboxRoute;
   "/_workspace/issues": typeof WorkspaceIssuesRoute;
-  "/_workspace/projects": typeof WorkspaceProjectsRoute;
+  "/_workspace/projects": typeof WorkspaceProjectsRouteWithChildren;
   "/_workspace/settings": typeof WorkspaceSettingsRoute;
-  "/_workspace/teams": typeof WorkspaceTeamsRoute;
+  "/_workspace/teams": typeof WorkspaceTeamsRouteWithChildren;
   "/_workspace/this-computer": typeof WorkspaceThisComputerRoute;
   "/_workspace/usage": typeof WorkspaceUsageRoute;
   "/_workspace/workers": typeof WorkspaceWorkersRoute;
   "/desktop/instance": typeof DesktopInstanceRoute;
   "/desktop/sign-in": typeof DesktopSignInRoute;
+  "/_workspace/projects/$projectId": typeof WorkspaceProjectsProjectIdRoute;
+  "/_workspace/teams/$teamId": typeof WorkspaceTeamsTeamIdRoute;
+  "/_workspace/projects/": typeof WorkspaceProjectsIndexRoute;
+  "/_workspace/teams/": typeof WorkspaceTeamsIndexRoute;
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
@@ -168,7 +203,11 @@ export interface FileRouteTypes {
     | "/usage"
     | "/workers"
     | "/desktop/instance"
-    | "/desktop/sign-in";
+    | "/desktop/sign-in"
+    | "/projects/$projectId"
+    | "/teams/$teamId"
+    | "/projects/"
+    | "/teams/";
   fileRoutesByTo: FileRoutesByTo;
   to:
     | "/"
@@ -177,14 +216,16 @@ export interface FileRouteTypes {
     | "/design"
     | "/inbox"
     | "/issues"
-    | "/projects"
     | "/settings"
-    | "/teams"
     | "/this-computer"
     | "/usage"
     | "/workers"
     | "/desktop/instance"
-    | "/desktop/sign-in";
+    | "/desktop/sign-in"
+    | "/projects/$projectId"
+    | "/teams/$teamId"
+    | "/projects"
+    | "/teams";
   id:
     | "__root__"
     | "/"
@@ -201,7 +242,11 @@ export interface FileRouteTypes {
     | "/_workspace/usage"
     | "/_workspace/workers"
     | "/desktop/instance"
-    | "/desktop/sign-in";
+    | "/desktop/sign-in"
+    | "/_workspace/projects/$projectId"
+    | "/_workspace/teams/$teamId"
+    | "/_workspace/projects/"
+    | "/_workspace/teams/";
   fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
@@ -320,16 +365,71 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof DesktopSignInRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/_workspace/projects/": {
+      id: "/_workspace/projects/";
+      path: "/";
+      fullPath: "/projects/";
+      preLoaderRoute: typeof WorkspaceProjectsIndexRouteImport;
+      parentRoute: typeof WorkspaceProjectsRoute;
+    };
+    "/_workspace/projects/$projectId": {
+      id: "/_workspace/projects/$projectId";
+      path: "/$projectId";
+      fullPath: "/projects/$projectId";
+      preLoaderRoute: typeof WorkspaceProjectsProjectIdRouteImport;
+      parentRoute: typeof WorkspaceProjectsRoute;
+    };
+    "/_workspace/teams/": {
+      id: "/_workspace/teams/";
+      path: "/";
+      fullPath: "/teams/";
+      preLoaderRoute: typeof WorkspaceTeamsIndexRouteImport;
+      parentRoute: typeof WorkspaceTeamsRoute;
+    };
+    "/_workspace/teams/$teamId": {
+      id: "/_workspace/teams/$teamId";
+      path: "/$teamId";
+      fullPath: "/teams/$teamId";
+      preLoaderRoute: typeof WorkspaceTeamsTeamIdRouteImport;
+      parentRoute: typeof WorkspaceTeamsRoute;
+    };
   }
 }
+
+interface WorkspaceProjectsRouteChildren {
+  WorkspaceProjectsProjectIdRoute: typeof WorkspaceProjectsProjectIdRoute;
+  WorkspaceProjectsIndexRoute: typeof WorkspaceProjectsIndexRoute;
+}
+
+const WorkspaceProjectsRouteChildren: WorkspaceProjectsRouteChildren = {
+  WorkspaceProjectsProjectIdRoute: WorkspaceProjectsProjectIdRoute,
+  WorkspaceProjectsIndexRoute: WorkspaceProjectsIndexRoute,
+};
+
+const WorkspaceProjectsRouteWithChildren =
+  WorkspaceProjectsRoute._addFileChildren(WorkspaceProjectsRouteChildren);
+
+interface WorkspaceTeamsRouteChildren {
+  WorkspaceTeamsTeamIdRoute: typeof WorkspaceTeamsTeamIdRoute;
+  WorkspaceTeamsIndexRoute: typeof WorkspaceTeamsIndexRoute;
+}
+
+const WorkspaceTeamsRouteChildren: WorkspaceTeamsRouteChildren = {
+  WorkspaceTeamsTeamIdRoute: WorkspaceTeamsTeamIdRoute,
+  WorkspaceTeamsIndexRoute: WorkspaceTeamsIndexRoute,
+};
+
+const WorkspaceTeamsRouteWithChildren = WorkspaceTeamsRoute._addFileChildren(
+  WorkspaceTeamsRouteChildren,
+);
 
 interface WorkspaceRouteChildren {
   WorkspaceDesignRoute: typeof WorkspaceDesignRoute;
   WorkspaceInboxRoute: typeof WorkspaceInboxRoute;
   WorkspaceIssuesRoute: typeof WorkspaceIssuesRoute;
-  WorkspaceProjectsRoute: typeof WorkspaceProjectsRoute;
+  WorkspaceProjectsRoute: typeof WorkspaceProjectsRouteWithChildren;
   WorkspaceSettingsRoute: typeof WorkspaceSettingsRoute;
-  WorkspaceTeamsRoute: typeof WorkspaceTeamsRoute;
+  WorkspaceTeamsRoute: typeof WorkspaceTeamsRouteWithChildren;
   WorkspaceThisComputerRoute: typeof WorkspaceThisComputerRoute;
   WorkspaceUsageRoute: typeof WorkspaceUsageRoute;
   WorkspaceWorkersRoute: typeof WorkspaceWorkersRoute;
@@ -339,9 +439,9 @@ const WorkspaceRouteChildren: WorkspaceRouteChildren = {
   WorkspaceDesignRoute: WorkspaceDesignRoute,
   WorkspaceInboxRoute: WorkspaceInboxRoute,
   WorkspaceIssuesRoute: WorkspaceIssuesRoute,
-  WorkspaceProjectsRoute: WorkspaceProjectsRoute,
+  WorkspaceProjectsRoute: WorkspaceProjectsRouteWithChildren,
   WorkspaceSettingsRoute: WorkspaceSettingsRoute,
-  WorkspaceTeamsRoute: WorkspaceTeamsRoute,
+  WorkspaceTeamsRoute: WorkspaceTeamsRouteWithChildren,
   WorkspaceThisComputerRoute: WorkspaceThisComputerRoute,
   WorkspaceUsageRoute: WorkspaceUsageRoute,
   WorkspaceWorkersRoute: WorkspaceWorkersRoute,

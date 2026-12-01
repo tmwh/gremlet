@@ -51,18 +51,20 @@ function BrowserSession({ instance, children }: { instance: URL; children: React
     () =>
       membership
         ? {
+            origin: instance.origin,
             organizationId: membership.id,
             memberId: membership.member_id,
             credential: webCredential,
           }
         : null,
-    [membership],
+    [instance.origin, membership],
   );
 
   const clearSession = useCallback(() => {
     queryClient.setQueryData<WebAuthState>(key, { kind: "signed-out" });
     void queryClient.cancelQueries({ queryKey: ["issues", instance.origin] });
     queryClient.removeQueries({ queryKey: ["issues", instance.origin] });
+    queryClient.removeQueries({ queryKey: ["company", instance.origin] });
   }, [instance, key, queryClient]);
 
   useIssueStream(instance, apiSession, clearSession);

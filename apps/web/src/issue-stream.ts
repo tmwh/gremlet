@@ -7,6 +7,7 @@ import {
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent } from "react";
 import type { ApiSession } from "./api-session";
+import { companyKey } from "./company/scope";
 import { issueListKey } from "./use-issue-list";
 
 type CursorStore = {
@@ -110,14 +111,12 @@ export async function runIssueStream({
   open?: EventSourceFactory;
   cursors?: CursorStore;
 }): Promise<void> {
-  const queryKey = issueListKey(instance, session);
-  const filter = { queryKey, exact: true };
+  const invalidateIssues = refresh({ queryKey: issueListKey(instance, session), exact: true });
+  const invalidateCompany = refresh({ queryKey: companyKey(instance, session) });
   const storageKey = JSON.stringify([instance.origin, session.organizationId, session.memberId]);
   const url = new URL("/v1/stream?topics=org", instance.origin);
   let cursor = await cursors.read(storageKey).catch(() => undefined);
   let backoff = 500;
-  let refreshing = false;
-  let pending = false;
   let stopped = false;
 
   function saveCursor(next: string | undefined) {
@@ -126,20 +125,24 @@ export async function runIssueStream({
     void cursors.write(storageKey, next).catch(() => {});
   }
 
-  async function invalidateIssues() {
-    pending = true;
-    if (refreshing || signal.aborted || stopped) return;
-    refreshing = true;
-    try {
-      while (pending && !signal.aborted && !stopped) {
-        await queryClient.cancelQueries({ ...filter, type: "active" });
-        if (signal.aborted || stopped) return;
-        pending = false;
-        await queryClient.invalidateQueries(filter);
+  function refresh(filter: Parameters<QueryClient["invalidateQueries"]>[0]) {
+    let refreshing = false;
+    let pending = false;
+    return async () => {
+      pending = true;
+      if (refreshing || signal.aborted || stopped) return;
+      refreshing = true;
+      try {
+        while (pending && !signal.aborted && !stopped) {
+          await queryClient.cancelQueries({ ...filter, type: "active" });
+          if (signal.aborted || stopped) return;
+          pending = false;
+          await queryClient.invalidateQueries(filter);
+        }
+      } finally {
+        refreshing = false;
       }
-    } finally {
-      refreshing = false;
-    }
+    };
   }
 
   while (!signal.aborted) {
@@ -164,6 +167,7 @@ export async function runIssueStream({
               backoff = 500;
             } else if (type === "ready") {
               void invalidateIssues();
+              void invalidateCompany();
             } else if (type === "reset" || type === "change") {
               let payload: Schemas["StreamReset"] | Schemas["StreamChange"] | null;
               try {
@@ -175,13 +179,18 @@ export async function runIssueStream({
               if (type === "reset") {
                 saveCursor(undefined);
                 void invalidateIssues();
+                void invalidateCompany();
               } else if (
                 "entity_type" in payload &&
-                payload.entity_type === "issue" &&
                 typeof payload.entity_id === "string" &&
                 ["created", "updated", "deleted"].includes(payload.operation)
               ) {
-                void invalidateIssues();
+                if (payload.entity_type === "issue") void invalidateIssues();
+                else if (
+                  ["project", "project_repository", "team", "agent"].includes(payload.entity_type)
+                ) {
+                  void invalidateCompany();
+                }
               }
             }
           },

@@ -1,0 +1,400 @@
+import type { components } from "@gremlet/api-client";
+import { Button } from "@gremlet/ui/components/button";
+import { Card, CardContent } from "@gremlet/ui/components/card";
+import { Input } from "@gremlet/ui/components/input";
+import { Trans, useLingui } from "@lingui/react/macro";
+import { Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { type Team, useTeam, useUpdateTeam } from "../queries";
+import {
+  accessLabels,
+  accessOptions,
+  controlClass,
+  Field,
+  harnessLabels,
+  listItems,
+} from "./fields";
+
+type SettingsInput = Omit<components["schemas"]["TeamUpdateInput"], "team_id">;
+const harnesses = ["claude_code", "codex", "oh_my_pi"] as const;
+
+function settingsFields(team: Team) {
+  return {
+    name: team.name,
+    purpose: team.purpose,
+    harness: team.harness,
+    pin: team.harness_version_pin ?? "",
+    disciplines: team.disciplines.join(", "),
+    instructions: team.instructions,
+    repoAccess: team.repo_access,
+    target: team.target_worker_id ? "worker" : team.target_pool ? "pool" : "default",
+    worker: team.target_worker_id ?? "",
+    pool: team.target_pool ?? "",
+    responsible: team.responsible_member_id,
+    visibility: team.visibility,
+    settings: JSON.stringify(team.settings ?? {}, null, 2),
+    grants: team.grants
+      .map(({ capability, scope }) => (scope ? `${capability}: ${scope}` : capability))
+      .join("\n"),
+  };
+}
+
+export function TeamSettings({
+  team,
+  projectVisibility,
+}: {
+  team: Team;
+  projectVisibility?: Team["visibility"];
+}) {
+  const { t, i18n } = useLingui();
+  const update = useUpdateTeam(team.id);
+  const current = settingsFields(team);
+  const [draft, setDraft] = useState<Partial<typeof current>>({});
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const dirty = Object.keys(draft).length > 0;
+  const form = { ...current, ...draft };
+  const readOnly = Boolean(team.archived_at || team.dismissed_at);
+
+  function change<K extends keyof typeof current>(key: K, value: (typeof current)[K]) {
+    const next = { ...draft, [key]: value };
+    if (value === current[key]) delete next[key];
+    setDraft(next);
+    setError("");
+    setSaved(false);
+  }
+
+  async function save() {
+    setError("");
+    const input: SettingsInput = {};
+    if (draft.name !== undefined) input.name = form.name.trim();
+    if (draft.purpose !== undefined) input.purpose = form.purpose.trim();
+    if (draft.harness !== undefined) input.harness = form.harness;
+    if (draft.pin !== undefined) input.harness_version_pin = form.pin.trim() || null;
+    if (draft.instructions !== undefined) input.instructions = form.instructions.trim();
+    if (draft.repoAccess !== undefined) input.repo_access = form.repoAccess;
+    if (draft.visibility !== undefined) input.visibility = form.visibility;
+    if (draft.responsible !== undefined) input.responsible_member_id = form.responsible.trim();
+    if (draft.target !== undefined || draft.worker !== undefined || draft.pool !== undefined) {
+      input.target_worker_id = form.target === "worker" ? form.worker.trim() : null;
+      input.target_pool = form.target === "pool" ? form.pool.trim() : null;
+    }
+    if (draft.disciplines !== undefined) {
+      const disciplines = listItems(form.disciplines);
+      if (
+        disciplines.length > 20 ||
+        !disciplines.every((tag) => tag.length <= 60 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(tag))
+      ) {
+        setError(
+          t`Enter up to 20 disciplines using lowercase letters, digits, and single hyphens.`,
+        );
+        return;
+      }
+      input.disciplines = disciplines;
+    }
+    if (draft.grants !== undefined) {
+      input.grants = form.grants
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => {
+          const [capability = "", ...scope] = line.split(":");
+          return { capability: capability.trim(), scope: scope.join(":").trim() };
+        });
+    }
+    if (draft.settings !== undefined) {
+      try {
+        const value: unknown = JSON.parse(form.settings);
+        if (
+          value === null ||
+          typeof value !== "object" ||
+          Array.isArray(value) ||
+          new TextEncoder().encode(JSON.stringify(value)).length > 16 * 1024
+        ) {
+          throw new Error();
+        }
+        input.settings = value;
+      } catch {
+        setError(t`Enter a JSON object of at most 16 KiB for additional settings.`);
+        return;
+      }
+    }
+    try {
+      await update.mutateAsync(input);
+      setDraft({});
+      setSaved(true);
+    } catch {
+      setError(t`Couldn’t save these settings. Check the fields and try again.`);
+    }
+  }
+
+  return (
+    <Card className="py-4">
+      <CardContent>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+          }}
+        >
+          <h2 className="mb-4 text-base font-semibold">
+            <Trans>Team settings</Trans>
+          </h2>
+          <fieldset className="grid gap-4" disabled={readOnly || update.isPending}>
+            <Field id="team-name" label={<Trans>Team name</Trans>}>
+              <Input
+                id="team-name"
+                value={form.name}
+                maxLength={200}
+                required
+                onChange={(event) => change("name", event.target.value)}
+              />
+            </Field>
+            <Field id="team-purpose" label={<Trans>Purpose</Trans>}>
+              <textarea
+                id="team-purpose"
+                rows={2}
+                maxLength={2000}
+                className={controlClass}
+                value={form.purpose}
+                onChange={(event) => change("purpose", event.target.value)}
+              />
+            </Field>
+            <Field
+              id="team-disciplines"
+              label={<Trans>Disciplines</Trans>}
+              hint={
+                <Trans>
+                  Separate tags with commas. Rules can be addressed to these disciplines across the
+                  whole team.
+                </Trans>
+              }
+            >
+              <Input
+                id="team-disciplines"
+                aria-describedby="team-disciplines-hint"
+                value={form.disciplines}
+                onChange={(event) => change("disciplines", event.target.value)}
+              />
+            </Field>
+            <Field id="team-instructions" label={<Trans>Team instructions</Trans>}>
+              <textarea
+                id="team-instructions"
+                rows={4}
+                maxLength={50000}
+                className={controlClass}
+                value={form.instructions}
+                onChange={(event) => change("instructions", event.target.value)}
+              />
+            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field id="team-harness" label={<Trans>Harness</Trans>}>
+                <select
+                  id="team-harness"
+                  className={controlClass}
+                  value={form.harness}
+                  onChange={(event) => change("harness", event.target.value as Team["harness"])}
+                >
+                  {harnesses.map((value) => (
+                    <option key={value} value={value}>
+                      {i18n._(harnessLabels[value])}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field id="team-pin" label={<Trans>Harness version pin</Trans>}>
+                <Input
+                  id="team-pin"
+                  value={form.pin}
+                  maxLength={100}
+                  placeholder={t`Worker’s installed version`}
+                  onChange={(event) => change("pin", event.target.value)}
+                />
+              </Field>
+              <Field id="team-access" label={<Trans>Repository access</Trans>}>
+                <select
+                  id="team-access"
+                  className={controlClass}
+                  value={form.repoAccess}
+                  onChange={(event) =>
+                    change("repoAccess", event.target.value as Team["repo_access"])
+                  }
+                >
+                  {accessOptions.map((value) => (
+                    <option key={value} value={value}>
+                      {i18n._(accessLabels[value])}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field id="team-visibility" label={<Trans>Visibility</Trans>}>
+                <select
+                  id="team-visibility"
+                  className={controlClass}
+                  value={form.visibility}
+                  onChange={(event) =>
+                    change("visibility", event.target.value as Team["visibility"])
+                  }
+                >
+                  <option
+                    value="organization"
+                    disabled={projectVisibility === "private"}
+                  >{t`Organization`}</option>
+                  <option value="private">{t`Private`}</option>
+                </select>
+              </Field>
+              <Field id="team-target" label={<Trans>Run target</Trans>}>
+                <select
+                  id="team-target"
+                  className={controlClass}
+                  value={form.target}
+                  onChange={(event) => change("target", event.target.value)}
+                >
+                  <option value="default">{t`Project default pool`}</option>
+                  <option value="pool">{t`Worker pool`}</option>
+                  <option value="worker">{t`Specific worker`}</option>
+                </select>
+              </Field>
+              {form.target === "worker" && (
+                <Field id="team-worker" label={<Trans>Worker ID</Trans>}>
+                  <Input
+                    id="team-worker"
+                    required
+                    pattern="wkr_[0-9a-f]{32}"
+                    value={form.worker}
+                    onChange={(event) => change("worker", event.target.value)}
+                  />
+                </Field>
+              )}
+              {form.target === "pool" && (
+                <Field id="team-pool" label={<Trans>Pool name</Trans>}>
+                  <Input
+                    id="team-pool"
+                    required
+                    maxLength={100}
+                    value={form.pool}
+                    onChange={(event) => change("pool", event.target.value)}
+                  />
+                </Field>
+              )}
+            </div>
+            <Field
+              id="team-responsible"
+              label={<Trans>Responsible member ID</Trans>}
+              hint={<Trans>This member’s accounts pay for the team’s runs.</Trans>}
+            >
+              <Input
+                id="team-responsible"
+                required
+                pattern="mem_[0-9a-f]{32}"
+                aria-describedby="team-responsible-hint"
+                value={form.responsible}
+                onChange={(event) => change("responsible", event.target.value)}
+              />
+            </Field>
+            <div className="grid gap-1">
+              <p className="font-medium">
+                <Trans>Reports to</Trans>
+              </p>
+              {team.parent_team_id ? (
+                <ParentTeamLink id={team.parent_team_id} />
+              ) : (
+                <p className="break-all text-muted-foreground">
+                  {team.reports_to_member_id ?? t`No parent team`}
+                </p>
+              )}
+            </div>
+            <details className="rounded-lg border">
+              <summary className="cursor-pointer rounded-lg px-3 py-2 font-medium">
+                <Trans>Advanced settings</Trans>
+              </summary>
+              <div className="grid gap-4 border-t p-3">
+                <Field
+                  id="team-grants"
+                  label={<Trans>Capability grants</Trans>}
+                  hint={
+                    <Trans>
+                      One capability per line. To limit its scope, use a colon followed by the
+                      scope.
+                    </Trans>
+                  }
+                >
+                  <textarea
+                    id="team-grants"
+                    aria-describedby="team-grants-hint"
+                    rows={3}
+                    className={`${controlClass} font-mono`}
+                    value={form.grants}
+                    onChange={(event) => change("grants", event.target.value)}
+                  />
+                </Field>
+                <Field
+                  id="team-settings-json"
+                  label={<Trans>Additional settings</Trans>}
+                  hint={<Trans>A JSON object. Saving replaces all additional settings.</Trans>}
+                >
+                  <textarea
+                    id="team-settings-json"
+                    aria-describedby="team-settings-json-hint"
+                    rows={4}
+                    className={`${controlClass} font-mono`}
+                    value={form.settings}
+                    onChange={(event) => change("settings", event.target.value)}
+                  />
+                </Field>
+              </div>
+            </details>
+          </fieldset>
+          {!readOnly && (
+            <div className="mt-5 grid gap-3 border-t pt-4">
+              <p className="text-xs text-muted-foreground">
+                <Trans>Changes apply from the team’s next run.</Trans>
+              </p>
+              {error && (
+                <p role="alert" className="text-destructive">
+                  {error}
+                </p>
+              )}
+              {saved && (
+                <p role="status">
+                  <Trans>Settings saved.</Trans>
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="submit" disabled={!dirty || !form.name.trim() || update.isPending}>
+                  <Trans>Save settings</Trans>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!dirty || update.isPending}
+                  onClick={() => {
+                    setDraft({});
+                    setError("");
+                    setSaved(false);
+                  }}
+                >
+                  <Trans>Discard</Trans>
+                </Button>
+              </div>
+            </div>
+          )}
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+function ParentTeamLink({ id }: { id: string }) {
+  const parent = useTeam(id);
+  const { t } = useLingui();
+  return (
+    <Link
+      to="/teams/$teamId"
+      params={{ teamId: id }}
+      className="w-fit text-primary underline underline-offset-4"
+    >
+      {parent.data?.name || t`Parent team`}
+    </Link>
+  );
+}

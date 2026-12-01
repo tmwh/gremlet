@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { productName } from "@gremlet/domain";
-import { themeTokens } from "@gremlet/tokens";
-import { darkPreferenceQuery, themeStorageKey } from "@gremlet/ui/lib/theme";
+import { defaultTheme, themes, themeTokens } from "@gremlet/tokens";
+import { darkPreferenceQuery, themeIdStorageKey, themeStorageKey } from "@gremlet/ui/lib/theme";
 import { lingui } from "@lingui/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
@@ -10,7 +10,12 @@ import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
 const light = themeTokens("light").background;
-const dark = themeTokens("dark").background;
+const themeBackgrounds = Object.fromEntries(
+  themes.map(({ id }) => [
+    id,
+    [themeTokens("light", id).background, themeTokens("dark", id).background],
+  ]),
+);
 
 export default defineConfig({
   plugins: [
@@ -22,14 +27,23 @@ export default defineConfig({
             tag: "script",
             injectTo: "head-prepend",
             children: `(() => {
-              let preference;
-              try { preference = localStorage.getItem(${JSON.stringify(themeStorageKey)}); } catch {}
+              let preference, theme;
+              try {
+                preference = localStorage.getItem(${JSON.stringify(themeStorageKey)});
+                theme = localStorage.getItem(${JSON.stringify(themeIdStorageKey)});
+              } catch {}
+              const backgrounds = ${JSON.stringify(themeBackgrounds)};
+              if (!Object.hasOwn(backgrounds, theme)) theme = ${JSON.stringify(defaultTheme)};
               const dark = preference === "dark" ||
                 (preference !== "light" && matchMedia(${JSON.stringify(darkPreferenceQuery)}).matches);
-              document.documentElement.classList.add(dark ? "dark" : "light");
+              const background = backgrounds[theme][dark ? 1 : 0];
+              const root = document.documentElement;
+              root.dataset.theme = theme;
+              root.classList.add(dark ? "dark" : "light");
+              root.style.backgroundColor = background;
               const meta = document.createElement("meta");
               meta.name = "theme-color";
-              meta.content = dark ? ${JSON.stringify(dark)} : ${JSON.stringify(light)};
+              meta.content = background;
               document.head.append(meta);
             })();`,
           },
