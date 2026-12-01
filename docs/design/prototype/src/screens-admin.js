@@ -70,10 +70,7 @@ Screens.settings = {
     } else if (sec === "templates") {
       body = TemplatesPage();
     } else if (sec === "members") {
-      body = '<h2 class="h2">Members</h2><div class="block"><table class="tbl cards"><thead><tr><th>Person</th><th>Role</th><th>Responsible for</th><th></th></tr></thead><tbody>' + Object.keys(DATA.people).map(function (id) {
-        var p = person(id);
-        return '<tr><td class="full"><span class="row">' + personAv(id, 24) + '<b style="font-weight:600">' + esc(p.name) + '</b><span class="grow only-phone"></span><button class="btn btn-ghost btn-sm btn-icon only-phone" aria-label="More">' + icon("more") + "</button></span></td><td>" + p.role + '</td><td class="muted">' + (id === "wen" ? "No teams" : id === "mira" ? "Management, Core team, Core team 2, Launch team" : "Web team") + '</td><td class="r only-desk"><button class="btn btn-ghost btn-sm btn-icon" aria-label="More">' + icon("more") + "</button></td></tr>";
-      }).join("") + '</tbody></table></div><button class="btn btn-outline" style="align-self:flex-start"' + act("toast", "Invitation link copied. It works once and lasts 7 days.") + ">" + icon("plus", "sm") + "Invite a person</button>";
+      body = MembersSettings();
     } else if (sec === "appearance") {
       body = '<h2 class="h2">Appearance</h2><p class="lead">How Gremlet looks to you. Nobody else sees your choice.</p>' +
         '<div class="block"><div class="setrow"><span>Mode</span><span class="seg" role="group" aria-label="Mode">' + [["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(function (m) { return '<button aria-pressed="' + ((state.mode || "system") === m[0]) + '"' + act("set-mode", m[0]) + ">" + m[1] + "</button>"; }).join("") + '</span><span class="d">System follows your device. Every theme has a light and a dark mode.</span></div></div>' +
@@ -123,7 +120,8 @@ Screens.more = {
     var row = function (path, ic, label, sub) { return '<a class="setrow" style="grid-template-columns:20px minmax(0,1fr) 16px" href="' + href(path) + '">' + icon(ic) + '<span class="col"><b style="font-weight:600">' + label + "</b>" + (sub ? '<span class="muted" style="font-size:13px">' + sub + "</span>" : "") + "</span>" + icon("right", "sm") + "</a>"; };
     return '<header class="vh"><h1>More</h1></header><div class="page"><div class="page-in stack-v" style="gap:16px"><div class="row" style="gap:12px">' + personAv("mira", 44) + '<div class="col"><b style="font-weight:600;font-size:16px">Mira Kovač</b><span class="muted">Owner · Gremlet HQ</span></div></div>' +
       '<div class="block">' + row("drive", "drive", "Drive", "Files of Gremlet HQ, its projects, its teams, and yours") + row("usage", "gauge", "Usage and budgets", "Core team is at 80% of its week") + row("settings/notifications", "bell", "Notifications", "Push is on for this phone") + row("settings", "gear", "Settings") + "</div>" +
-      '<div class="block"><button class="setrow" style="grid-template-columns:20px minmax(0,1fr);width:100%;color:var(--destructive)"' + act("dialog", "stop-all") + ">" + icon("pause") + '<span class="col"><b style="font-weight:600">Pause all teams</b><span class="muted" style="font-size:13px">Stops every run in Gremlet HQ</span></span></button></div></div></div>';
+      '<div class="block"><button class="setrow" style="grid-template-columns:20px minmax(0,1fr);width:100%;color:var(--destructive)"' + act("dialog", "stop-all") + ">" + icon("pause") + '<span class="col"><b style="font-weight:600">Pause all teams</b><span class="muted" style="font-size:13px">Stops every run in Gremlet HQ</span></span></button></div>' +
+      '<div class="block"><a class="setrow" style="grid-template-columns:20px minmax(0,1fr)" href="' + href("sign-in") + '">' + icon("arrow") + '<span class="col"><b style="font-weight:600">Sign out</b><span class="muted" style="font-size:13px">On this device only</span></span></a></div></div></div>';
   },
 };
 

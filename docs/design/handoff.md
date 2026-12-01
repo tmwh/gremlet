@@ -280,6 +280,23 @@ ux.md 6.12 specifies these screens, inventory rows 61 to 64 list their states an
 | `DeleteFile` | `Actions["drv-delete"]`, `Dialogs["drive-delete"]` | `drive.delete`; Undo is `drive.restore` with the version that was current | Ask first only while the session knows the Drive is full, and only until a restore stops counting against the quota (ux.md 17.7). |
 | `DriveFullCard` | `DrvFull()` | The last `drive_full` refusal of this session | Show the client's sentence and, under it, the platform's as sent. There is nothing to poll. |
 
+### 2.10 People and access as the platform and the web client have them
+
+ux.md 6.13 specifies these screens, inventory rows 65 to 70 list their states and routes, and 17.8 lists what is assumed. The first four components exist in the web client; the table says what the drawing adds to each. The rest is not built.
+
+| Component | Drawn in | Reads and calls | Notes |
+| - | - | - | - |
+| `AuthPage`, `AuthForm` | `AuthPage()`, `authField()` in `screens-people.js` | The session | Built. One card; fields at 16 px on a phone; the error above the button with `role="alert"`. |
+| `SignIn`, `Setup`, `Invite` | `Screens["sign-in"]`, `Screens.setup`, `Screens.invite` | Sign in; first-run setup; the invitation's preview and its acceptance | Built. Added: until when the link works (`expires_at`), the slug and key prefix filled from the name. |
+| `MemberSettings` | `MembersSettings()` | `member.list`, `member.update {role}`, `invitation.create {role, email}`, `invitation.list`, `invitation.revoke` | Built. Added: the avatar and **You**; "Responsible for", from the teams' `responsible_member_id`; on a pending invitation `invited_by`, `expires_at` and "anyone with the link"; "Shown only now" under the link; a toast after a role change; the reason on a role that cannot be changed. |
+| `VisibilityBlock` | `SeenByBlock()` | `project.update {visibility}` or `team.update {visibility}`; `access_grant.list {project_id or team_id}`; `member.list` | Not built. Owners and admins come from `member.list` by role; the granted members from the list, with `granted_by_member_id` and `created_at`. Controls only for owners and admins. |
+| `MakePrivateDialog` | `Dialogs["make-private"]` | `member.list`, `access_grant.list`; then `access_grant.add` per ticked member and the update | Not built. Who loses it: members who are not owners or admins and have no access, and for a team only those who see its project. Add the access first, then change the visibility, so nobody loses sight in between. |
+| `GiveAccessDialog` | `Dialogs["give-access"]` | `access_grant.add {member_id}` per ticked member | Not built. Giving twice changes nothing, so a repeat is safe. |
+| `RemoveAccess` | `Actions["acc-remove"]` | `access_grant.remove` | Not built. Works from the member's next request. |
+| `PrivateMark` | `PrivateMark()` | `visibility` of the project or team | Not built. The word "Private" wherever there is room; an icon with a screen-reader word elsewhere. |
+| `NothingHere` | `Screens.nothing` | A not-found answer for a project, a team or an issue | Not built. One page for missing and private. |
+| `SignOut` | The organization's menu; More | The session | Built on More and in the desktop app. |
+
 ## 3. Build order for M1
 
 Ordered so that each step ends in something a person can use, and so that the path "empty instance to a team that works" is whole as early as possible. The prototype route for each screen is in ux.md section 5.
@@ -330,5 +347,6 @@ Each screen has the same checklist; the prototype's demo bar switches through it
 - Compaction: each trigger; sizes missing; the standing context in force, delivered again by each route, not checked yet; a failed compaction; the team's size empty, set, out of range and not available.
 - Inbox and notifications: each kind of card as a row, read and unread; a row from the notification alone; a card settled while it is on the screen; a new card with the list scrolled; a second page; Updates with unread only, all read and none; mark one read and unread, mark all read with a card arriving meanwhile. Push: each state of this device, a device whose pushes fail, a device removed, rules changed and back to the defaults; a push tapped while signed out. At 320 px.
 - The Drive: each kind of Drive, as someone who writes it and as a member who only reads the organization's; a folder with deleted files shown; an empty Drive; more than 1,000 files; each row of the file table in ux.md 6.12; an edit saved, refused because someone wrote meanwhile, refused because the file was deleted, refused because the Drive is full; a new file on a kept name, on a path that exists, on the path of a deleted file; history past 50 versions; a restore, and one refused; a delete with its undo, and a delete while the Drive is full; a file changing while it is open and while it is being edited; a phone, with the editor and the history as their own screens.
+- People and access: sign in with each refusal; setup with a field refused, the code refused and an instance already set up; an invitation for anyone, for one address, for an email that has an account, for another address, used or expired, for a member already, and opened in the desktop app. Members as an owner, an admin and a member; a link made and copied; an invitation revoked; a role changed, refused; one's own row and an owner's row for an admin. Who can see it on a project and on a team: open, private, as a member; a team in a private project; access to a team without its project; making it private with nobody, with some and with a responsible member ticked; giving and removing access; opening it again. A link to something private as a member without access.
 - Asks: each kind; answerable and not; reversible (undo) and irreversible (second press).
 - Themes: every built-in theme in light and dark. The generator's test covers the values; look at the issue view with a live run, the inbox, the organization chart and Usage in each. Reduced motion.

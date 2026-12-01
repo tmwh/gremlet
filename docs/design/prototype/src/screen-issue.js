@@ -340,6 +340,8 @@ Actions.menu = function (which, el) {
       { act: "go", arg: "settings/members", icon: "user", label: "Members" },
       "-",
       { act: "dialog", arg: "stop-all", icon: "pause", label: "Pause all teams", sub: "Stops every run in Gremlet HQ" },
+      "-",
+      { act: "go", arg: "sign-in", icon: "arrow", label: "Sign out", sub: "Mira Kovač" },
     ],
   }[which];
   if (typeof moreMenus === "function" && !items) items = moreMenus(which, el);

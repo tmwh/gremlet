@@ -746,3 +746,60 @@ a.drv-row:hover { background: var(--muted); }
   .drv-vh > h1.only-phone { flex: 1 1 auto; }
   .drv-area { min-height: 52vh; }
 }
+
+/* ---- people and access: the pages outside the shell, members, who sees a private project or team ---- */
+.auth { flex: 1; min-height: 100%; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 40px 16px; overflow-y: auto; }
+.auth-brand { margin-top: auto; }
+.auth-foot { margin-bottom: auto; }
+.auth-brand { display: flex; align-items: center; gap: 8px; font-size: 17px; }
+.auth-card { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 14px; padding: 24px; border-radius: calc(var(--radius) + 4px); background: var(--card); box-shadow: inset 0 0 0 1px var(--border); }
+.auth-card h1 { font-size: 20px; margin: 0; }
+.auth-card fieldset { border: 0; padding: 0; margin: 4px 0 0; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.auth-card legend { padding: 0; margin-bottom: 8px; font-size: 12px; font-weight: 600; color: var(--muted-foreground); }
+.auth-f { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.auth-f label { font-size: 13px; font-weight: 600; }
+.auth-f .input, .auth-f .select { height: 36px; }
+.auth-f .input[readonly] { background: var(--inset); color: var(--muted-foreground); }
+.auth-f .input[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--status-failed); }
+.auth-f small { font-size: 12.5px; color: var(--muted-foreground); }
+.auth-f small.bad { color: var(--status-failed); }
+.auth-err, .inv-err { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; align-items: start; padding: 9px 11px; border-radius: var(--radius); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--status-failed) 55%, var(--border)); background: color-mix(in oklab, var(--status-failed) 6%, var(--card)); }
+.auth-err .ic, .inv-err .ic { margin-top: 2px; }
+.inv-err { margin: 0 14px 12px; }
+.auth-go { height: 38px; justify-content: center; }
+.auth-foot { font-size: 12px; }
+.nowrap { white-space: nowrap; }
+.mrow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.mrow:last-child { border-bottom: 0; }
+.mrow.warn { background: color-mix(in oklab, var(--status-needs-you) 7%, var(--card)); }
+.mrow .col { min-width: 0; }
+.mrow .muted .ic { vertical-align: -2px; }
+.person.ghost { background: var(--inset); color: var(--muted-foreground); display: inline-grid; place-items: center; }
+.inv-form { display: grid; grid-template-columns: 130px minmax(0, 1fr) auto; gap: 12px; align-items: end; padding: 12px 14px 0; }
+.inv-form .btn { height: 36px; }
+.inv-note { padding: 10px 14px 12px; font-size: 12.5px; max-width: 640px; }
+.inv-link { display: flex; flex-direction: column; gap: 6px; padding: 0 14px 14px; }
+.inv-link .cmd { padding: 4px 4px 4px 10px; }
+.inv-link code { white-space: normal; overflow-wrap: anywhere; }
+.acc-choice { display: flex; flex-direction: column; gap: 6px; padding: 0 14px 12px; }
+.acc-opt { grid-template-columns: 18px minmax(0, 1fr) auto !important; text-align: left; }
+.acc-opt:disabled { opacity: 1; cursor: default; }
+.acc-opt:disabled:hover { background: none; }
+.radio { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--input); display: inline-block; }
+[aria-checked="true"] > .radio { box-shadow: inset 0 0 0 5px var(--primary); }
+.tick { width: 18px; height: 18px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--input); display: inline-grid; place-items: center; }
+[aria-checked="true"] > .tick { background: var(--primary); color: var(--primary-foreground); box-shadow: none; }
+.acc-foot { padding: 10px 14px 12px; font-size: 12.5px; }
+.lockm { display: inline-flex; color: var(--muted-foreground); flex: none; }
+.hero h1 .chip { vertical-align: 3px; margin-left: 8px; font-weight: 500; }
+@media (max-width: 760px) {
+  .auth { padding: 28px 16px 40px; }
+  .auth-brand { margin-top: 0; }
+  .auth-card { padding: 0; background: none; box-shadow: none; }
+  .auth-f .input, .auth-f .select, .auth-go { height: 44px; }
+  .inv-form { grid-template-columns: minmax(0, 1fr); }
+  .inv-form .btn { height: 44px; justify-content: center; }
+  .mrow { grid-template-columns: auto minmax(0, 1fr); }
+  .mrow > :nth-child(3) { grid-column: 2; justify-self: start; }
+  .mrow > .select:nth-child(3) { width: 100% !important; }
+}

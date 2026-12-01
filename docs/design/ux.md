@@ -303,8 +303,14 @@ Every P0 surface, its layout, what it holds, its states, and its route in the pr
 | 62 | **Drive: a file** | The file in the folder's place; on a phone its own screen with a bar of actions | Name, version, size, who wrote it; Edit, History, Download, Replace with a file, Delete; the text rendered or as written (6.12) | Markdown as a document and as source; other text; not text; too large to show; an earlier version; changed while open; a version that replaced a newer one; deleted; loading; failed; no such file; as a member who cannot write; Delete while the Drive is full | DRV-1 | `/drive/project/GRM?f=reports/plan.md` with `&dview=source`, `&v=2`, `&drv=newer`, `replaced`, `loading`, `error`; `?f=reports/costs.csv`, `research/session-dump.log`, `reports/old-plan.md`, `reports/plam.md`; `/drive/organization?f=brand/logo.png`; `&drv=full&dialog=drive-delete` |
 | 63 | **Drive: history** | A column beside the file; on a phone its own screen | Every version, who wrote it, when, its size, what it came from; View and Restore (6.12) | versions with a restore among them; a version that replaced a newer one; more than 50; a restore refused because the Drive is full; a deleted file; as a member who cannot write; an earlier version open beside it | DRV-1 | `/drive/project/GRM?f=reports/plan.md&hist=1` with `&drv=replaced`, `older` or `nofit`, `&v=2`; `?f=reports/old-plan.md&hist=1`; `/drive/organization?f=handbook/how-we-work.md&hist=1&as=member` |
 | 64 | **Drive: writing** | The field in the file's place; on a phone the whole screen with Save in its header | Edit, New file with its path, Upload and Replace with a file (6.12) | editing; saving; someone wrote meanwhile; deleted meanwhile; the Drive is full; no longer allowed; a new file; a path that is not allowed; a kept name; a path that exists; empty; a file chosen; a file too large; replacing; leaving with unsaved text | DRV-1 | `?f=reports/plan.md&ed=edit` with `&drv=saving`, `conflict`, `gone`, `nofit` or `readonly`, `&dialog=drive-leave`; `?dir=reports/&ed=new` with `&drv=badpath`, `reserved`, `exists` or `zero`; `?dir=reports/&ed=upload` with `&drv=big`; `?f=reports/costs.csv&ed=upload` |
+| 65 | **Sign in** | One card outside the shell | Email, password (6.13) | checking the session; wrong email or password; too many attempts; the instance does not answer; inside the desktop app | IAM-1 | `/sign-in` with `?st=wrong`, `many`, `checking`, `offline` or `desk` |
+| 66 | **First-run setup** | One card outside the shell, in three groups | The setup code; the organization's name, slug and key prefix; the administrator (6.13) | a field refused; the code refused; already set up | INS-2 | `/setup` with `?st=ok`, `fields`, `code` or `done` |
+| 67 | **Accept an invitation** | One card outside the shell | Who invited, the role, until when; email, name, password (6.13) | a link for anyone; for one address; the email has an account; another address; a link that no longer works; already a member; inside the desktop app | IAM-2 | `/invite` with `?st=bound`, `existing`, `other`, `gone`, `member` or `desk` |
+| 68 | **Members and invitations** | Three blocks in Settings | The people with their roles; Invite by link; pending invitations (6.13) | as an owner, an admin and a member; a link just made; an invitation refused; a role change refused; no pending invitation | IAM-2 | `/settings/members` with `?as=admin` or `member`, `&inv=made` or `fail`, `&role=fail`, `&pend=0` |
+| 69 | **Who can see a project or a team** | A block in the project's and the team's Settings; two dialogs; a mark on headers, the sidebar and Organization | Everyone or only people given access; who has access and who gave it; give and remove (6.13) | open; private; as a member; a team in a private project; access to a team without its project; making it private, with a responsible member; giving access | IAM-4 | `/project/GRM/settings?vis=private`, `/team/web/settings?tvis=private` with `&vis=private`, `&as=member`; `?dialog=make-private&arg=project:GRM` with `&resp=1`, `&arg=team:web`; `?dialog=give-access&arg=project:GRM` |
+| 70 | **Nothing here that you can see** | An empty state in the shell | One sentence for a thing that is missing or private (6.13) | | IAM-4 | `/nothing` |
 
-Specified here but not drawn in the prototype: the sign-in page of the instance (exists in the app shell already), the member invitation page, the effective-permissions view (GOV-13, P1; 6.8), and the one rule for what is a member's (NTF-4, P1; 6.3), which changes what the inbox lists and no layout. Of the first release's screens (rows 44 to 50), the lists cut at 200 commits and 1,000 files and a checkout with no branch are specified in 6.1 and not drawn.
+Specified here but not drawn in the prototype: the effective-permissions view (GOV-13, P1; 6.8), and the one rule for what is a member's (NTF-4, P1; 6.3), which changes what the inbox lists and no layout. Of the first release's screens (rows 44 to 50), the lists cut at 200 commits and 1,000 files and a checkout with no branch are specified in 6.1 and not drawn.
 
 ## 6. Flows
 
@@ -855,7 +861,7 @@ A theme changes colour, type and the shape of corners. The layout, the component
 
 | Section | Holds |
 | - | - |
-| Members | People, roles, what each is responsible for; invite by link ("works once and lasts 7 days"). |
+| Members | People, their roles and what each is responsible for; invite by link ("works once and lasts 7 days"); pending invitations with Revoke (6.13). |
 | Team templates | A browser of the organization's templates, single teams and trees: what each hires, where it is hired, Hire, Export, Import (6.4). |
 | Hiring policy | What managing teams may hire by themselves: the organization's limits, and the projects and managing teams that narrow them (6.4). |
 | Approvals | The gated actions (merge, publish or deploy, send a message outside, delete what cannot be restored, hire a team, spend above a budget), each set to Allowed, Asks first or Never; a team or a project can only be stricter. Two rows are locked with the reason: changing a rule or a skill always asks, "an agent never widens its own powers without a person". |
@@ -1051,6 +1057,47 @@ A restore stores nothing new, so it is meant to work on a full Drive, and the pl
 **Sizes** are counted in units of 1024 and written B, KB and MB. Where the platform's own sentence is quoted, it says MiB.
 
 **Live.** What others write arrives while the screen is open. A row in a folder changes in place. An open file and an open field never change under the person: they get the bars above.
+
+### 6.13 People and access
+
+How a person gets in, who the members are, and who sees a private project or team (IAM-1, IAM-2, IAM-4, INS-2). Sign in, first-run setup, the invitation page and Members are drawn from the web client as it is built, word for word; 17.8 lists what the drawing adds. Access to a private project or team is drawn ahead of the web client, on operations the platform has.
+
+**The rules.** There are three roles: owner, admin, member. Owners and admins invite people and change roles; only an owner makes an owner or changes an owner's role; nobody changes their own; the organization's last owner keeps the role. An invitation is a link with a role. It works once and lasts seven days, and nothing is sent: the person who made it gives it to the person it is for. A project or a team is seen by everyone in the organization, or it is private. Owners and admins see every private one by their role; another member sees it only when given access. A team is never seen more widely than its project, and an issue is seen by whoever sees its project and, when it is given to a private team, that team.
+
+**Outside the shell.** Sign in, first-run setup and the invitation share one layout: one card in the middle of the page, at most 400 px wide, the gremlin and the name above it and the instance's address below. On a phone the card is the page. An error is one sentence above the button, and the fields keep what was typed.
+
+| Page | Holds | States |
+| - | - | - |
+| **Sign in** | Email, Password, **Sign in** | "Checking your session"; "The email or password is incorrect."; "Too many attempts. Wait before trying again."; "Could not reach the instance" with **Try again**; in the desktop app, "Browser sign-in is not available inside the desktop app." |
+| **Set up Gremlet** | "Use the one-time code from the server log to create the first administrator and organization." Setup code. *Organization*: name, slug, issue key prefix. *Administrator*: full name, email, password. **Create workspace** | a field refused, marked with its rule in red and "Check the fields and try again."; the code refused, "The request was rejected. For first-run setup, check the current setup code in the server log."; "This instance has already been set up." with a link to sign in |
+| **Join {organization}** | "{Inviter} invited you to join as a member." and until when the link works. Email, Name ("For a new account. An existing account keeps its name."), Password ("At least 10 characters. If this email already has an account here, its password."), **Join** | a link for anyone (the email is typed); a link for one address (the email is filled and cannot be changed); "This email already has an account here. Enter that account's password to join with it."; "This invitation is for another email address."; "This invitation link no longer works" with "A link works once and lasts seven days. Ask whoever invited you for a new one."; "You are already a member of this organization. Sign in instead."; in the desktop app, "Open the invitation link in a browser to accept it." |
+
+The slug and the key prefix of setup fill themselves from the organization's name until the person edits them. Joining lands in the inbox; setup lands on the checklist (6.9).
+
+**Members** (Settings → Members) is one page of three blocks.
+
+1. *The people.* A row per person: the avatar, the name with **You** on one's own row, the teams the person is responsible for, and the role. The role is a select where the reader may change it and plain text where they may not, with the reason as its title: "Nobody changes their own role", "Only an owner changes an owner's role". A change applies at once and a toast says it ("Tomás is an admin now."); the way back is the same select. A member sees the list and nothing else.
+2. *Invite by link* (owners and admins). Role (Member, Admin, and for an owner Owner), Email (optional), **Make a link**. "The link works once and lasts 7 days. With an email, only that address can accept it. Nothing is sent: give the person the link." The link appears under the form with **Copy** and "Shown only now. If it is lost, revoke the invitation and make another.", because the platform keeps only a hash of it.
+3. *Pending invitations* (owners and admins; absent when there are none). Per invitation: the role and the email, or "anyone with the link"; who made it and until when it works; **Revoke**.
+
+A member is not removed and a password is not reset from here: the platform has no operation for either (17.8).
+
+**Who can see it** is a block in a project's Settings and in a team's Settings, the same in both.
+
+- Two radio rows. On a project: **Everyone in {organization}** ("Every member, and anyone who joins later.") and **Only people given access** ("Owners and admins, and the members listed here."). On a team the first is **Everyone who sees {project}**.
+- When it is private, **Who has access**: the owners and admins first, each with "sees every private project and team" and no control; then the members given access, each with who gave it and when and **Remove access**; then **Give access**, a dialog that lists the members without it, to tick.
+- Under the list, what follows from it. On a project: "Its teams and issues are seen by the same people, and a private team in it by fewer." On a team: "An issue given to this team is seen only by people who see the team."
+- A member reads the block with no control, under "Owners and admins choose who sees this."
+
+*A team in a private project* says so above its choice: "Gremlet is private, so only the 4 people who see it can see this team." A member given a team but not its project has a marked row, "Has access to this team, but not to Gremlet, so does not see it yet.", with **Give access to Gremlet**: the platform keeps such access and counts it for nothing.
+
+*Making one private asks first*, because people lose sight of work in the middle of it. "Make Gremlet private? 3 members stop seeing it, its teams and its issues from their next request: Wen Liu, Ilse Brandt and Kofi Mensah. Owners and admins keep seeing it." Under it the same people as a list to tick, **Give access to**, so that the choice and the first access are one step; the button counts them ("Make private and give access to 1"). A member who is responsible for a team in it is ticked from the start, with the reason: without access they stop seeing the team they answer for. Opening it again asks nothing and says so in a toast; the list is kept, and the block says "2 people keep their access for when it is private again."
+
+*Marks.* **Private** with a lock, as a word: on the project's and the team's header and in the block. A lock with the word for screen readers: on the project's row in the sidebar and on its heading in Organization. The Add a project dialog has "Who can see it" in its first step, set to everyone (the owner's decision of 2026-12-01).
+
+*Something the reader cannot see.* A link to a private project, team or issue shows one page: "Nothing here that you can see. It does not exist, or it is private and you have not been given access. An owner or an admin can give it." It never says which, because the platform answers both the same way.
+
+**Sign out** is in the organization's menu at the top of the sidebar and the last row of More on a phone. It ends the session on this device and shows Sign in.
 
 ## 7. Keyboard and the command palette
 
@@ -1548,3 +1595,31 @@ The drawing also shows things the platform does not carry yet. They stay drawn, 
 | Renaming or moving a file with its history | Not offered. Writing it under a new name starts a new history. |
 | What changed between two versions | Not drawn. The client can read both texts when it is wanted. |
 | Pictures, PDFs and pages shown in place; comments on a passage; share links | Download (DRV-3 is P1, DRV-2 is P2) |
+
+### 17.8 People and access as the platform and the web client have them
+
+Sign in, first-run setup, the invitation page and Members are built; the drawing follows them. Who sees a private project or team has operations on the platform and no screen yet. None of the rows below changes what the platform does. Nobody has judged them.
+
+| # | Open | The design shows | Where it shows | Status |
+| - | - | - | - | - |
+| 89 | Whether making a project or a team private asks first. | Yes: it names the members who stop seeing it and lets the person give access in the same step. Opening it again asks nothing. | Who can see it | Assumed |
+| 90 | What happens to the list when a private one is opened again. | It is kept for when it is private again, and the block says so. | Who can see it | Assumed. The platform keeps the grants. |
+| 91 | Whether a member who sees a private project or team may read who else does. | Yes, without controls. | Who can see it, as a member | As built: reading the list is allowed to anyone who sees it. |
+| 92 | Whether the member responsible for a private team sees it without access. | No: they are ticked in the question, with the reason. | Make it private | Taken from the operations' text; the rule in the database was not read. |
+| 93 | What a link to something private shows. | One page for missing and private alike. | Nothing here | As built: the platform answers both as not found. |
+| 94 | Where a new project's visibility is chosen. | In the first step of Add a project, set to everyone. | Add a project | Settled by the owner (2026-12-01): a new project is shared. |
+| 95 | Whether a role change asks first. | No. The select applies and a toast says it. | Members | As built |
+| 96 | Where signing out lives. | The organization's menu, and More on a phone. | The shell | Assumed. The web client has it on More and in the desktop app. |
+| 97 | The button of first-run setup. | "Create workspace", as built. Every other screen says "organization", so "Create the organization" is proposed. | Setup | As built; the wording is open. |
+
+**Shown beyond what the web client shows, from what the platform already returns:**
+
+| The design shows | From |
+| - | - |
+| **You** on one's own row; the teams a person is responsible for | The session's member; the teams the reader sees, by their responsible member |
+| On a pending invitation: who made it, until when it works, "anyone with the link" | `invited_by`, `expires_at`, an empty `email` |
+| "Shown only now" under a new link | The token is returned once |
+| Until when an invitation works, on its page | `expires_at` of the preview |
+| The whole of Who can see it | `visibility` on a project and a team; the access operations; the members |
+
+**Not drawn, because the platform has no operation for it:** removing a member; resetting a password; a member's email in the list of members, so two people of one name cannot be told apart.

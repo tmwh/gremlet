@@ -133,7 +133,7 @@ function Sidebar() {
     var p = DATA.projects[k], ids = projectTree(k), shut = !!state.shut[k];
     if (fresh) ids = ids.slice(0, 2);
     return '<div class="proj"><div class="proj-h"><button class="proj-caret" aria-expanded="' + !shut + '" aria-label="' + (shut ? "Show" : "Hide") + " the teams of " + esc(p.name) + '"' + act("proj-toggle", k) + ">" + icon(shut ? "right" : "down", "sm") + "</button>" +
-      '<a class="proj-a" href="' + href("project/" + k) + '"' + cur("project", k) + ">" + icon(p.repo ? "branch" : "folder") + '<span class="trunc">' + esc(p.name) + "</span></a>" +
+      '<a class="proj-a" href="' + href("project/" + k) + '"' + cur("project", k) + ">" + icon(p.repo ? "branch" : "folder") + '<span class="trunc">' + esc(p.name) + "</span>" + PrivateMark("project", k, true) + "</a>" +
       '<span class="count">' + (fresh ? 0 : p.open) + '</span><button class="btn btn-ghost btn-sm btn-icon" title="Hire a team into ' + esc(p.name) + '"' + act("dialog", "hire") + ' data-arg2="' + k + '">' + icon("plus", "sm") + '<span class="sr">Hire a team into ' + esc(p.name) + "</span></button></div>" +
       (shut ? "" : '<div class="proj-teams">' + (ids.length ? ids.map(function (x) { return teamRow(x[0], x[1]); }).join("") : '<div class="sb-none">No teams yet</div>') + "</div>") + "</div>";
   }).join("") || '<div class="sb-none">No projects yet</div>';
