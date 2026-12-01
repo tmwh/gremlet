@@ -64,8 +64,8 @@
     "waitsFor": [],
     "needs": "its nightly real-harness case, which can run once the repository has the provider keys"
   },
-  { "id": "US-11.1", "tag": "stub", "waitsFor": ["WP-22", "WP-23"] },
-  { "id": "US-11.2", "tag": "stub", "waitsFor": ["WP-22", "WP-38"] },
+  { "id": "US-11.1", "tag": "stub", "waitsFor": ["WP-23"] },
+  { "id": "US-11.2", "tag": "stub", "waitsFor": ["WP-38"] },
   { "id": "US-11.3", "tag": "stub", "waitsFor": ["WP-23"] },
   { "id": "US-11.4", "tag": "stub", "waitsFor": ["WP-23"] },
   { "id": "US-11.5", "tag": "stub", "waitsFor": ["WP-19", "WP-20", "WP-38"] },

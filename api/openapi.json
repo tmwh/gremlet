@@ -731,6 +731,39 @@
         ],
         "type": "object"
       },
+      "Applied": {
+        "description": "A rule that reaches the agent.",
+        "properties": {
+          "delivered_as": {
+            "$ref": "#/components/schemas/LoadMode",
+            "description": "How it is delivered: its own load mode, or `index` when it was demoted."
+          },
+          "demoted": {
+            "description": "True when the always text was over its limit and this rule moved to the index.",
+            "type": "boolean"
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OwnerType"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The broader owner whose rule with the same key this one replaces."
+          },
+          "rule": {
+            "$ref": "#/components/schemas/Attribution"
+          }
+        },
+        "required": [
+          "rule",
+          "delivered_as",
+          "demoted"
+        ],
+        "type": "object"
+      },
       "Attachment": {
         "description": "A file attached to an issue or to one of its comments.",
         "properties": {
@@ -939,6 +972,63 @@
         },
         "required": [
           "attachment_id"
+        ],
+        "type": "object"
+      },
+      "Attribution": {
+        "description": "Which rule a line of the explanation is about.",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ContextKind"
+          },
+          "load_mode": {
+            "$ref": "#/components/schemas/LoadMode",
+            "description": "The load mode the rule is stored with."
+          },
+          "owner": {
+            "$ref": "#/components/schemas/OwnerType"
+          },
+          "rule_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RuleId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The stored rule; null for an implicit roster rule."
+          },
+          "selector": {
+            "description": "The selector as stored."
+          },
+          "size_bytes": {
+            "description": "The body's size in bytes.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "source": {
+            "$ref": "#/components/schemas/RuleSource"
+          },
+          "version": {
+            "description": "The rule's version the compiler read.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "owner",
+          "key",
+          "source",
+          "version",
+          "load_mode",
+          "selector",
+          "size_bytes"
         ],
         "type": "object"
       },
@@ -1252,6 +1342,60 @@
         ],
         "type": "object"
       },
+      "ContextEffectiveInput": {
+        "additionalProperties": false,
+        "description": "Whose context to explain.",
+        "properties": {
+          "agent": {
+            "description": "Only this agent: `lead` or a roster handle.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issue": {
+            "description": "An issue, by id or key such as GRM-12: its labels are matched, and its responsible\nmember's own rules apply. Without it, the team's responsible member's apply.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "labels": {
+            "description": "Comma-separated labels to match when no issue is given. Without either, rules addressed\nto labels show as not matching.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team. Required unless issue names an issue assigned to a team."
+          }
+        },
+        "type": "object"
+      },
+      "ContextKind": {
+        "description": "What a piece of context is (section 20.1).",
+        "oneOf": [
+          {
+            "const": "rule",
+            "description": "An instruction.",
+            "type": "string"
+          },
+          {
+            "const": "memory",
+            "description": "A team's, project's, or organization's memory entry, loaded by index (section 20.9).",
+            "type": "string"
+          }
+        ]
+      },
       "DeliveryState": {
         "description": "Where a comment is on its way to the team.",
         "oneOf": [
@@ -1281,6 +1425,116 @@
             "type": "string"
           }
         ]
+      },
+      "EffectiveAgent": {
+        "description": "One agent's effective context.",
+        "properties": {
+          "always_bytes": {
+            "description": "The bytes of rule text in the always text, after any demotion.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "always_limit_bytes": {
+            "description": "The limit those bytes are held to.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "always_text": {
+            "description": "The compiled always text. Null when it holds another member's own rules, which only that\nmember reads.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "applied": {
+            "description": "The rules that apply, in delivery order: the always text, then the index, then triggers.",
+            "items": {
+              "$ref": "#/components/schemas/Applied"
+            },
+            "type": "array"
+          },
+          "disciplines": {
+            "description": "The discipline tags the selectors were matched against.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "excluded": {
+            "description": "The rules that do not apply, with the reason.",
+            "items": {
+              "$ref": "#/components/schemas/Excluded"
+            },
+            "type": "array"
+          },
+          "handle": {
+            "description": "`lead` or the roster handle.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "handle",
+          "disciplines",
+          "applied",
+          "excluded",
+          "always_bytes",
+          "always_limit_bytes"
+        ],
+        "type": "object"
+      },
+      "EffectiveContext": {
+        "description": "What a run of the team would receive now, and why.",
+        "properties": {
+          "agents": {
+            "description": "The lead first, then the roster.",
+            "items": {
+              "$ref": "#/components/schemas/EffectiveAgent"
+            },
+            "type": "array"
+          },
+          "bundle_hash": {
+            "description": "The content address of the bundle a run would receive now, in hex.",
+            "type": "string"
+          },
+          "issue_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssueId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The issue whose labels were matched, if one was given."
+          },
+          "labels": {
+            "description": "The labels matched. Null: no issue and no labels.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "responsible_member_id": {
+            "$ref": "#/components/schemas/MemberId",
+            "description": "The member whose own rules apply."
+          },
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team."
+          }
+        },
+        "required": [
+          "team_id",
+          "responsible_member_id",
+          "bundle_hash",
+          "agents"
+        ],
+        "type": "object"
       },
       "EnrollmentToken": {
         "description": "A token that registers machines as workers of the organization without a person, for servers\nand autoscaled workers. The token itself is shown once, when it is created.",
@@ -1495,6 +1749,177 @@
         },
         "required": [
           "id"
+        ],
+        "type": "object"
+      },
+      "Excluded": {
+        "description": "A rule that does not reach the agent, with the reason.",
+        "oneOf": [
+          {
+            "description": "The agent carries none of the rule's discipline tags; these are the agent's.",
+            "properties": {
+              "agent_disciplines": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "reason": {
+                "const": "discipline",
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason",
+              "agent_disciplines"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The rule names other teams.",
+            "properties": {
+              "reason": {
+                "const": "team",
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The rule names other roles.",
+            "properties": {
+              "reason": {
+                "const": "role",
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The issue has none of the rule's labels, or there is no issue.",
+            "properties": {
+              "issue_labels": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "reason": {
+                "const": "label",
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A narrower owner's rule with the same key replaces it.",
+            "properties": {
+              "by": {
+                "$ref": "#/components/schemas/OwnerType"
+              },
+              "reason": {
+                "const": "replaced",
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason",
+              "by"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A narrower owner switched it off with a rule of the same key.",
+            "properties": {
+              "by": {
+                "$ref": "#/components/schemas/OwnerType"
+              },
+              "reason": {
+                "const": "switched_off",
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason",
+              "by"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The rule itself is switched off; it only switches off broader rules with its key.",
+            "properties": {
+              "reason": {
+                "const": "disabled",
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The selector cannot be evaluated, so the rule reaches no agent.",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "reason": {
+                "const": "invalid_selector",
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason",
+              "error"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The body is over the size limit; it is never truncated.",
+            "properties": {
+              "limit_bytes": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "reason": {
+                "const": "too_large",
+                "type": "string"
+              },
+              "size_bytes": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "reason",
+              "size_bytes",
+              "limit_bytes"
+            ],
+            "type": "object"
+          }
+        ],
+        "properties": {
+          "rule": {
+            "$ref": "#/components/schemas/Attribution"
+          }
+        },
+        "required": [
+          "rule"
         ],
         "type": "object"
       },
@@ -2623,6 +3048,26 @@
         ],
         "type": "object"
       },
+      "LoadMode": {
+        "description": "How a rule reaches an agent (CTX-5).",
+        "oneOf": [
+          {
+            "const": "always",
+            "description": "Its text is in the system text of every run.",
+            "type": "string"
+          },
+          {
+            "const": "index",
+            "description": "The agent sees a one-line description and loads the text when it becomes relevant.",
+            "type": "string"
+          },
+          {
+            "const": "trigger",
+            "description": "Its text is delivered when the issue has a matching label or files match its paths.",
+            "type": "string"
+          }
+        ]
+      },
       "MemberId": {
         "description": "A member's identifier: one person in one organization.",
         "examples": [
@@ -2780,6 +3225,31 @@
           "unofficial_client_logins"
         ],
         "type": "object"
+      },
+      "OwnerType": {
+        "description": "Who owns a rule: it decides who may edit it and its place in the precedence (CTX-2, CTX-6).",
+        "oneOf": [
+          {
+            "const": "organization",
+            "description": "The organization: owners and admins edit it.",
+            "type": "string"
+          },
+          {
+            "const": "project",
+            "description": "A project: whoever may change the project edits it.",
+            "type": "string"
+          },
+          {
+            "const": "team",
+            "description": "A team: its responsible member and admins edit it.",
+            "type": "string"
+          },
+          {
+            "const": "member",
+            "description": "A member: only that member edits it, and it applies to the runs they are responsible for.",
+            "type": "string"
+          }
+        ]
       },
       "PolicyFields": {
         "description": "The settings of one policy row. A null field is not set here and comes from a less specific\nscope or the default.",
@@ -3770,6 +4240,438 @@
           }
         ]
       },
+      "Rule": {
+        "description": "A rule: an addressed piece of context with an owner, a selector, and a load mode.",
+        "properties": {
+          "archived_at": {
+            "description": "When the rule was archived. Null while it applies.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When the rule was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "current_version": {
+            "description": "The number of the current version.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "$ref": "#/components/schemas/RuleId",
+            "description": "The rule's identifier."
+          },
+          "key": {
+            "description": "The key, unique per owner and kind; a narrower owner's rule with the same key replaces it.",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ContextKind",
+            "description": "`rule`, or `memory` for a memory entry."
+          },
+          "member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The owning member, for a member's own rule."
+          },
+          "owner_type": {
+            "$ref": "#/components/schemas/OwnerType",
+            "description": "Who owns the rule: organization, project, team, or member."
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The owning project, for a project rule."
+          },
+          "source": {
+            "$ref": "#/components/schemas/RuleSource",
+            "description": "Where the rule comes from."
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The owning team, for a team rule."
+          },
+          "updated_at": {
+            "description": "When the rule last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/RuleVersion",
+            "description": "The version this response shows: the current one unless another was asked for."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "owner_type",
+          "key",
+          "source",
+          "current_version",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "RuleArchiveInput": {
+        "additionalProperties": false,
+        "description": "The rule to archive.",
+        "properties": {
+          "rule_id": {
+            "$ref": "#/components/schemas/RuleId",
+            "description": "The rule's identifier."
+          }
+        },
+        "required": [
+          "rule_id"
+        ],
+        "type": "object"
+      },
+      "RuleGetInput": {
+        "additionalProperties": false,
+        "description": "The rule to read.",
+        "properties": {
+          "rule_id": {
+            "$ref": "#/components/schemas/RuleId",
+            "description": "The rule's identifier."
+          },
+          "version": {
+            "description": "The version to read. Defaults to the current one.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "rule_id"
+        ],
+        "type": "object"
+      },
+      "RuleId": {
+        "description": "A rule's identifier.",
+        "examples": [
+          "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^rule_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "RuleListInput": {
+        "additionalProperties": false,
+        "description": "Which rules to list. Every filter is optional.",
+        "properties": {
+          "cursor": {
+            "description": "The next_cursor of the previous page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "include_archived": {
+            "description": "Include archived rules. Defaults to false.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContextKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only rules or only memory entries."
+          },
+          "limit": {
+            "description": "How many rules to return, 1 to 200. Defaults to 50.",
+            "format": "uint32",
+            "maximum": 200,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the rules of this member; a member lists only their own."
+          },
+          "owner_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OwnerType"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only rules of this owner type."
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the rules of this project."
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the rules of this team."
+          }
+        },
+        "type": "object"
+      },
+      "RulePage": {
+        "description": "One page of rules, newest first.",
+        "properties": {
+          "items": {
+            "description": "The rules on this page, each with its current version.",
+            "items": {
+              "$ref": "#/components/schemas/Rule"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass as cursor to get the next page. Null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "RuleRollbackInput": {
+        "additionalProperties": false,
+        "description": "The rule to roll back, and the version whose content becomes current again.",
+        "properties": {
+          "rule_id": {
+            "$ref": "#/components/schemas/RuleId",
+            "description": "The rule's identifier."
+          },
+          "version": {
+            "description": "The earlier version to restore.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rule_id",
+          "version"
+        ],
+        "type": "object"
+      },
+      "RuleSource": {
+        "description": "Where a rule comes from (section 20.3).",
+        "oneOf": [
+          {
+            "const": "platform",
+            "description": "Written on the platform through the rule operations.",
+            "type": "string"
+          },
+          {
+            "const": "roster",
+            "description": "The instructions of a project, a team, or a roster entry, compiled as one rule each.",
+            "type": "string"
+          }
+        ]
+      },
+      "RuleUpsertInput": {
+        "additionalProperties": false,
+        "description": "A rule to create, or the next version of the rule with this owner and key.",
+        "properties": {
+          "body": {
+            "default": "",
+            "description": "The text, at most 32 KiB. Required unless enabled is false.",
+            "type": "string"
+          },
+          "description": {
+            "description": "One line of 1 to 200 characters: the rule's line in an index, also when it is demoted.",
+            "type": "string"
+          },
+          "enabled": {
+            "default": true,
+            "description": "False makes the rule switch off broader rules with its key. Defaults to true.",
+            "type": "boolean"
+          },
+          "key": {
+            "description": "1 to 60 lowercase letters, digits, and single hyphens, unique per owner.",
+            "type": "string"
+          },
+          "load_mode": {
+            "$ref": "#/components/schemas/LoadMode",
+            "description": "always, index, or trigger."
+          },
+          "member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With owner_type member: the caller, who is the only member that may own their rules."
+          },
+          "owner_type": {
+            "$ref": "#/components/schemas/OwnerType",
+            "description": "Who owns the rule: organization, project, team, or member."
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The owning project, with owner_type project."
+          },
+          "selector": {
+            "$ref": "#/components/schemas/Selector",
+            "default": {},
+            "description": "Who gets the rule. A dimension left out matches everything."
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The owning team, with owner_type team."
+          }
+        },
+        "required": [
+          "owner_type",
+          "key",
+          "description",
+          "load_mode"
+        ],
+        "type": "object"
+      },
+      "RuleVersion": {
+        "description": "One version of a rule. Versions never change; an edit or a rollback adds one.",
+        "properties": {
+          "author_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member who wrote this version."
+          },
+          "body": {
+            "description": "The rule's text. Markdown.",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "When this version was written.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "description": "One line, at most 200 characters: the rule's line in an index.",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "False: the rule switches off broader rules with its key in its owner's scope.",
+            "type": "boolean"
+          },
+          "load_mode": {
+            "$ref": "#/components/schemas/LoadMode",
+            "description": "How the rule reaches an agent: always, index, or trigger."
+          },
+          "restored_from_version": {
+            "description": "The version a rollback copied, if this version is one.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "selector": {
+            "description": "Who gets the rule: disciplines, teams, roles, labels, and paths."
+          },
+          "size_bytes": {
+            "description": "The body's size in bytes.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "version": {
+            "description": "The version number, from 1.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "description",
+          "selector",
+          "load_mode",
+          "enabled",
+          "body",
+          "size_bytes",
+          "created_at"
+        ],
+        "type": "object"
+      },
       "Run": {
         "description": "One execution of a team on an issue (section 5.1).",
         "properties": {
@@ -4476,6 +5378,63 @@
         "minLength": 1,
         "type": "string",
         "writeOnly": true
+      },
+      "Selector": {
+        "additionalProperties": false,
+        "description": "Who gets a rule (CTX-4). A dimension that is absent matches everything; any value within a\ndimension matches; every dimension that is set must match.",
+        "properties": {
+          "disciplines": {
+            "description": "Discipline tags, such as `engineering`; matches an agent carrying any of them.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "labels": {
+            "description": "Issue labels, compared without case; an issue type is a label.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "paths": {
+            "description": "Globs relative to the repository root; only with the load mode `trigger`.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "roles": {
+            "description": "Roster handles; `lead` is the team's lead.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "teams": {
+            "description": "Specific teams.",
+            "items": {
+              "$ref": "#/components/schemas/TeamId"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
       },
       "SessionAgent": {
         "description": "An agent of a team session: the lead, or one instance of a subagent.",
@@ -8082,6 +9041,104 @@
         "x-gremlet-effect": "write"
       }
     },
+    "/v1/context/effective": {
+      "get": {
+        "description": "Compiles, without starting a run, the context a team's lead and each roster entry would receive: every rule that applies in delivery order with its owner, source, version, selector, load mode, size, and whether it replaced a broader rule or was demoted to the index because the always text was over its limit; and every rule that does not apply with the reason. The same compiler builds a run's bundle. Readable by whoever can see the team.",
+        "operationId": "context_effective",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "Only this agent: `lead` or a roster handle.",
+            "in": "query",
+            "name": "agent",
+            "required": false,
+            "schema": {
+              "description": "Only this agent: `lead` or a roster handle.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "An issue, by id or key such as GRM-12: its labels are matched, and its responsible\nmember's own rules apply. Without it, the team's responsible member's apply.",
+            "in": "query",
+            "name": "issue",
+            "required": false,
+            "schema": {
+              "description": "An issue, by id or key such as GRM-12: its labels are matched, and its responsible\nmember's own rules apply. Without it, the team's responsible member's apply.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Comma-separated labels to match when no issue is given. Without either, rules addressed\nto labels show as not matching.",
+            "example": "bug",
+            "in": "query",
+            "name": "labels",
+            "required": false,
+            "schema": {
+              "description": "Comma-separated labels to match when no issue is given. Without either, rules addressed\nto labels show as not matching.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "The team. Required unless issue names an issue assigned to a team.",
+            "example": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+            "in": "query",
+            "name": "team_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TeamId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The team. Required unless issue names an issue assigned to a team."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EffectiveContext"
+                }
+              }
+            },
+            "description": "Explain a team's context"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Explain a team's context",
+        "tags": [
+          "context"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
     "/v1/enrollment-tokens": {
       "get": {
         "description": "Lists the current organization's enrollment tokens, newest first, including expired, used up, and revoked ones, without the tokens themselves. Pages with next_cursor. Owners and admins only.",
@@ -11166,6 +12223,442 @@
           "project_repository"
         ],
         "x-gremlet-capability": "projects.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/rules": {
+      "get": {
+        "description": "Lists the rules the caller can see with their current versions, newest first, optionally of one kind, owner type, project, team, or member, without the archived ones unless asked. Pages with next_cursor.",
+        "operationId": "rule_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The next_cursor of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "The next_cursor of the previous page.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Include archived rules. Defaults to false.",
+            "in": "query",
+            "name": "include_archived",
+            "required": false,
+            "schema": {
+              "description": "Include archived rules. Defaults to false.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only rules or only memory entries.",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ContextKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only rules or only memory entries."
+            }
+          },
+          {
+            "description": "How many rules to return, 1 to 200. Defaults to 50.",
+            "example": 20,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "How many rules to return, 1 to 200. Defaults to 50.",
+              "format": "uint32",
+              "maximum": 200,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only the rules of this member; a member lists only their own.",
+            "in": "query",
+            "name": "member_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MemberId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the rules of this member; a member lists only their own."
+            }
+          },
+          {
+            "description": "Only rules of this owner type.",
+            "in": "query",
+            "name": "owner_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/OwnerType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only rules of this owner type."
+            }
+          },
+          {
+            "description": "Only the rules of this project.",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ProjectId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the rules of this project."
+            }
+          },
+          {
+            "description": "Only the rules of this team.",
+            "in": "query",
+            "name": "team_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TeamId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the rules of this team."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RulePage"
+                }
+              }
+            },
+            "description": "List rules"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List rules",
+        "tags": [
+          "rule"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Creates a rule, or adds the next version of the rule with the same owner and key; an archived rule comes back. Versions are never overwritten, and writing the current content again changes nothing. The selector is checked against the load mode: paths only with trigger, and a trigger needs labels or paths. Organization and project rules are written by owners and admins, a team's by its responsible member and admins, and a member's own rules by that member.",
+        "operationId": "rule_upsert",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "body": "Errors are thiserror enums per crate.",
+                "description": "How errors are typed in the Rust crates",
+                "key": "error-handling",
+                "load_mode": "always",
+                "owner_type": "team",
+                "selector": {
+                  "disciplines": [
+                    "engineering"
+                  ]
+                },
+                "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/RuleUpsertInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rule"
+                }
+              }
+            },
+            "description": "Write a rule"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Write a rule",
+        "tags": [
+          "rule"
+        ],
+        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/rules/{rule_id}": {
+      "get": {
+        "description": "Returns a rule with its current version, or with the version asked for. Organization rules are readable by every member, project and team rules by those who can see the project or team, and a member's own rules by that member only.",
+        "operationId": "rule_get",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The rule's identifier.",
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RuleId",
+              "description": "The rule's identifier."
+            }
+          },
+          {
+            "description": "The version to read. Defaults to the current one.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "description": "The version to read. Defaults to the current one.",
+              "format": "int32",
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rule"
+                }
+              }
+            },
+            "description": "Read a rule"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Read a rule",
+        "tags": [
+          "rule"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/rules/{rule_id}/archive": {
+      "post": {
+        "description": "Archives a rule: it reaches no agent from the next compilation, and its versions stay. Writing its key again or rolling it back restores it. Archiving an archived rule changes nothing. Allowed to whoever may edit the rule.",
+        "operationId": "rule_archive",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The rule's identifier.",
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RuleId",
+              "description": "The rule's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "rule_id": "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The rule to archive.",
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rule"
+                }
+              }
+            },
+            "description": "Retire a rule"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Retire a rule",
+        "tags": [
+          "rule"
+        ],
+        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/rules/{rule_id}/rollback": {
+      "post": {
+        "description": "Adds a new version with the content of an earlier one (CTX-14); nothing is rewritten, and an archived rule comes back. Allowed to whoever may edit the rule.",
+        "operationId": "rule_rollback",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The rule's identifier.",
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RuleId",
+              "description": "The rule's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "rule_id": "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                "version": 1
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The rule to roll back, and the version whose content becomes current again.",
+                "properties": {
+                  "version": {
+                    "description": "The earlier version to restore.",
+                    "format": "int32",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rule"
+                }
+              }
+            },
+            "description": "Roll a rule back"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Roll a rule back",
+        "tags": [
+          "rule"
+        ],
+        "x-gremlet-capability": "teams.manage",
         "x-gremlet-effect": "write"
       }
     },

@@ -436,12 +436,17 @@ impl TestPlatform {
             .parse()
             .expect("a team id");
         let selector = serde_json::json!({});
-        for (suffix, key, team_id) in [("30", "fixture", None), ("31", "fixture-team", Some(team))] {
+        for (suffix, key, team_id) in [("30", "fixture", None), ("31", "fixture-team", Some(team))]
+        {
             let id: RuleId = format!("rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d{suffix}")
                 .parse()
                 .expect("a rule id");
             let owner = RuleOwner {
-                owner_type: if team_id.is_some() { "team" } else { "organization" },
+                owner_type: if team_id.is_some() {
+                    "team"
+                } else {
+                    "organization"
+                },
                 project_id: None,
                 team_id: team_id.map(TeamId::uuid),
                 member_id: None,

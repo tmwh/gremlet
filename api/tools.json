@@ -2404,6 +2404,693 @@
           "mcp_injected",
           "cli"
         ],
+        "gremlet/operation": "context.effective"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Compiles, without starting a run, the context a team's lead and each roster entry would receive: every rule that applies in delivery order with its owner, source, version, selector, load mode, size, and whether it replaced a broader rule or was demoted to the index because the always text was over its limit; and every rule that does not apply with the reason. The same compiler builds a run's bundle. Readable by whoever can see the team.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Whose context to explain.",
+        "properties": {
+          "agent": {
+            "description": "Only this agent: `lead` or a roster handle.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issue": {
+            "description": "An issue, by id or key such as GRM-12: its labels are matched, and its responsible\nmember's own rules apply. Without it, the team's responsible member's apply.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "labels": {
+            "description": "Comma-separated labels to match when no issue is given. Without either, rules addressed\nto labels show as not matching.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "team_id": {
+            "description": "The team. Required unless issue names an issue assigned to a team.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "name": "context_effective",
+      "outputSchema": {
+        "description": "What a run of the team would receive now, and why.",
+        "properties": {
+          "agents": {
+            "description": "The lead first, then the roster.",
+            "items": {
+              "description": "One agent's effective context.",
+              "properties": {
+                "always_bytes": {
+                  "description": "The bytes of rule text in the always text, after any demotion.",
+                  "format": "uint",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "always_limit_bytes": {
+                  "description": "The limit those bytes are held to.",
+                  "format": "uint",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "always_text": {
+                  "description": "The compiled always text. Null when it holds another member's own rules, which only that\nmember reads.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "applied": {
+                  "description": "The rules that apply, in delivery order: the always text, then the index, then triggers.",
+                  "items": {
+                    "description": "A rule that reaches the agent.",
+                    "properties": {
+                      "delivered_as": {
+                        "description": "How it is delivered: its own load mode, or `index` when it was demoted.",
+                        "oneOf": [
+                          {
+                            "const": "always",
+                            "description": "Its text is in the system text of every run.",
+                            "type": "string"
+                          },
+                          {
+                            "const": "index",
+                            "description": "The agent sees a one-line description and loads the text when it becomes relevant.",
+                            "type": "string"
+                          },
+                          {
+                            "const": "trigger",
+                            "description": "Its text is delivered when the issue has a matching label or files match its paths.",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "demoted": {
+                        "description": "True when the always text was over its limit and this rule moved to the index.",
+                        "type": "boolean"
+                      },
+                      "replaces": {
+                        "anyOf": [
+                          {
+                            "description": "Who owns a rule: it decides who may edit it and its place in the precedence (CTX-2, CTX-6).",
+                            "oneOf": [
+                              {
+                                "const": "organization",
+                                "description": "The organization: owners and admins edit it.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "project",
+                                "description": "A project: whoever may change the project edits it.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "team",
+                                "description": "A team: its responsible member and admins edit it.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "member",
+                                "description": "A member: only that member edits it, and it applies to the runs they are responsible for.",
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The broader owner whose rule with the same key this one replaces."
+                      },
+                      "rule": {
+                        "description": "Which rule a line of the explanation is about.",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "description": "What a piece of context is (section 20.1).",
+                            "oneOf": [
+                              {
+                                "const": "rule",
+                                "description": "An instruction.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "memory",
+                                "description": "A team's, project's, or organization's memory entry, loaded by index (section 20.9).",
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "load_mode": {
+                            "description": "The load mode the rule is stored with.",
+                            "oneOf": [
+                              {
+                                "const": "always",
+                                "description": "Its text is in the system text of every run.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "index",
+                                "description": "The agent sees a one-line description and loads the text when it becomes relevant.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "trigger",
+                                "description": "Its text is delivered when the issue has a matching label or files match its paths.",
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "owner": {
+                            "description": "Who owns a rule: it decides who may edit it and its place in the precedence (CTX-2, CTX-6).",
+                            "oneOf": [
+                              {
+                                "const": "organization",
+                                "description": "The organization: owners and admins edit it.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "project",
+                                "description": "A project: whoever may change the project edits it.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "team",
+                                "description": "A team: its responsible member and admins edit it.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "member",
+                                "description": "A member: only that member edits it, and it applies to the runs they are responsible for.",
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "rule_id": {
+                            "description": "The stored rule; null for an implicit roster rule.",
+                            "examples": [
+                              "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                            ],
+                            "pattern": "^rule_[0-9a-f]{32}$",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "selector": {
+                            "description": "The selector as stored."
+                          },
+                          "size_bytes": {
+                            "description": "The body's size in bytes.",
+                            "format": "uint",
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "source": {
+                            "description": "Where a rule comes from (section 20.3).",
+                            "oneOf": [
+                              {
+                                "const": "platform",
+                                "description": "Written on the platform through the rule operations.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "roster",
+                                "description": "The instructions of a project, a team, or a roster entry, compiled as one rule each.",
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "version": {
+                            "description": "The rule's version the compiler read.",
+                            "format": "int32",
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "owner",
+                          "key",
+                          "source",
+                          "version",
+                          "load_mode",
+                          "selector",
+                          "size_bytes"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "rule",
+                      "delivered_as",
+                      "demoted"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "disciplines": {
+                  "description": "The discipline tags the selectors were matched against.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "excluded": {
+                  "description": "The rules that do not apply, with the reason.",
+                  "items": {
+                    "description": "A rule that does not reach the agent, with the reason.",
+                    "oneOf": [
+                      {
+                        "description": "The agent carries none of the rule's discipline tags; these are the agent's.",
+                        "properties": {
+                          "agent_disciplines": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "reason": {
+                            "const": "discipline",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "reason",
+                          "agent_disciplines"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "description": "The rule names other teams.",
+                        "properties": {
+                          "reason": {
+                            "const": "team",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "reason"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "description": "The rule names other roles.",
+                        "properties": {
+                          "reason": {
+                            "const": "role",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "reason"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "description": "The issue has none of the rule's labels, or there is no issue.",
+                        "properties": {
+                          "issue_labels": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": [
+                              "array",
+                              "null"
+                            ]
+                          },
+                          "reason": {
+                            "const": "label",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "reason"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "description": "A narrower owner's rule with the same key replaces it.",
+                        "properties": {
+                          "by": {
+                            "description": "Who owns a rule: it decides who may edit it and its place in the precedence (CTX-2, CTX-6).",
+                            "oneOf": [
+                              {
+                                "const": "organization",
+                                "description": "The organization: owners and admins edit it.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "project",
+                                "description": "A project: whoever may change the project edits it.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "team",
+                                "description": "A team: its responsible member and admins edit it.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "member",
+                                "description": "A member: only that member edits it, and it applies to the runs they are responsible for.",
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "reason": {
+                            "const": "replaced",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "reason",
+                          "by"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "description": "A narrower owner switched it off with a rule of the same key.",
+                        "properties": {
+                          "by": {
+                            "description": "Who owns a rule: it decides who may edit it and its place in the precedence (CTX-2, CTX-6).",
+                            "oneOf": [
+                              {
+                                "const": "organization",
+                                "description": "The organization: owners and admins edit it.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "project",
+                                "description": "A project: whoever may change the project edits it.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "team",
+                                "description": "A team: its responsible member and admins edit it.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "member",
+                                "description": "A member: only that member edits it, and it applies to the runs they are responsible for.",
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "reason": {
+                            "const": "switched_off",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "reason",
+                          "by"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "description": "The rule itself is switched off; it only switches off broader rules with its key.",
+                        "properties": {
+                          "reason": {
+                            "const": "disabled",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "reason"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "description": "The selector cannot be evaluated, so the rule reaches no agent.",
+                        "properties": {
+                          "error": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "const": "invalid_selector",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "reason",
+                          "error"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "description": "The body is over the size limit; it is never truncated.",
+                        "properties": {
+                          "limit_bytes": {
+                            "format": "uint",
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "reason": {
+                            "const": "too_large",
+                            "type": "string"
+                          },
+                          "size_bytes": {
+                            "format": "uint",
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "reason",
+                          "size_bytes",
+                          "limit_bytes"
+                        ],
+                        "type": "object"
+                      }
+                    ],
+                    "properties": {
+                      "rule": {
+                        "description": "Which rule a line of the explanation is about.",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "description": "What a piece of context is (section 20.1).",
+                            "oneOf": [
+                              {
+                                "const": "rule",
+                                "description": "An instruction.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "memory",
+                                "description": "A team's, project's, or organization's memory entry, loaded by index (section 20.9).",
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "load_mode": {
+                            "description": "The load mode the rule is stored with.",
+                            "oneOf": [
+                              {
+                                "const": "always",
+                                "description": "Its text is in the system text of every run.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "index",
+                                "description": "The agent sees a one-line description and loads the text when it becomes relevant.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "trigger",
+                                "description": "Its text is delivered when the issue has a matching label or files match its paths.",
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "owner": {
+                            "description": "Who owns a rule: it decides who may edit it and its place in the precedence (CTX-2, CTX-6).",
+                            "oneOf": [
+                              {
+                                "const": "organization",
+                                "description": "The organization: owners and admins edit it.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "project",
+                                "description": "A project: whoever may change the project edits it.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "team",
+                                "description": "A team: its responsible member and admins edit it.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "member",
+                                "description": "A member: only that member edits it, and it applies to the runs they are responsible for.",
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "rule_id": {
+                            "description": "The stored rule; null for an implicit roster rule.",
+                            "examples": [
+                              "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                            ],
+                            "pattern": "^rule_[0-9a-f]{32}$",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "selector": {
+                            "description": "The selector as stored."
+                          },
+                          "size_bytes": {
+                            "description": "The body's size in bytes.",
+                            "format": "uint",
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "source": {
+                            "description": "Where a rule comes from (section 20.3).",
+                            "oneOf": [
+                              {
+                                "const": "platform",
+                                "description": "Written on the platform through the rule operations.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "roster",
+                                "description": "The instructions of a project, a team, or a roster entry, compiled as one rule each.",
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "version": {
+                            "description": "The rule's version the compiler read.",
+                            "format": "int32",
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "owner",
+                          "key",
+                          "source",
+                          "version",
+                          "load_mode",
+                          "selector",
+                          "size_bytes"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "rule"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "handle": {
+                  "description": "`lead` or the roster handle.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "handle",
+                "disciplines",
+                "applied",
+                "excluded",
+                "always_bytes",
+                "always_limit_bytes"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "bundle_hash": {
+            "description": "The content address of the bundle a run would receive now, in hex.",
+            "type": "string"
+          },
+          "issue_id": {
+            "description": "The issue whose labels were matched, if one was given.",
+            "examples": [
+              "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^iss_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "labels": {
+            "description": "The labels matched. Null: no issue and no labels.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "responsible_member_id": {
+            "description": "The member whose own rules apply.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "team_id": {
+            "description": "The team.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "team_id",
+          "responsible_member_id",
+          "bundle_hash",
+          "agents"
+        ],
+        "type": "object"
+      },
+      "title": "Explain a team's context"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
         "gremlet/operation": "hold.list"
       },
       "annotations": {
@@ -8004,6 +8691,1621 @@
         "type": "object"
       },
       "title": "Detach a repository from a project"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "teams.manage",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "rule.archive"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Archives a rule: it reaches no agent from the next compilation, and its versions stay. Writing its key again or rolling it back restores it. Archiving an archived rule changes nothing. Allowed to whoever may edit the rule.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The rule to archive.",
+        "properties": {
+          "rule_id": {
+            "description": "The rule's identifier.",
+            "examples": [
+              "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^rule_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule_id"
+        ],
+        "type": "object"
+      },
+      "name": "rule_archive",
+      "outputSchema": {
+        "description": "A rule: an addressed piece of context with an owner, a selector, and a load mode.",
+        "properties": {
+          "archived_at": {
+            "description": "When the rule was archived. Null while it applies.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When the rule was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "current_version": {
+            "description": "The number of the current version.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "description": "The rule's identifier.",
+            "examples": [
+              "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^rule_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "key": {
+            "description": "The key, unique per owner and kind; a narrower owner's rule with the same key replaces it.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "`rule`, or `memory` for a memory entry.",
+            "oneOf": [
+              {
+                "const": "rule",
+                "description": "An instruction.",
+                "type": "string"
+              },
+              {
+                "const": "memory",
+                "description": "A team's, project's, or organization's memory entry, loaded by index (section 20.9).",
+                "type": "string"
+              }
+            ]
+          },
+          "member_id": {
+            "description": "The owning member, for a member's own rule.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner_type": {
+            "description": "Who owns the rule: organization, project, team, or member.",
+            "oneOf": [
+              {
+                "const": "organization",
+                "description": "The organization: owners and admins edit it.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "A project: whoever may change the project edits it.",
+                "type": "string"
+              },
+              {
+                "const": "team",
+                "description": "A team: its responsible member and admins edit it.",
+                "type": "string"
+              },
+              {
+                "const": "member",
+                "description": "A member: only that member edits it, and it applies to the runs they are responsible for.",
+                "type": "string"
+              }
+            ]
+          },
+          "project_id": {
+            "description": "The owning project, for a project rule.",
+            "examples": [
+              "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^prj_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "description": "Where the rule comes from.",
+            "oneOf": [
+              {
+                "const": "platform",
+                "description": "Written on the platform through the rule operations.",
+                "type": "string"
+              },
+              {
+                "const": "roster",
+                "description": "The instructions of a project, a team, or a roster entry, compiled as one rule each.",
+                "type": "string"
+              }
+            ]
+          },
+          "team_id": {
+            "description": "The owning team, for a team rule.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "When the rule last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version this response shows: the current one unless another was asked for.",
+            "properties": {
+              "author_member_id": {
+                "description": "The member who wrote this version.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "body": {
+                "description": "The rule's text. Markdown.",
+                "type": "string"
+              },
+              "created_at": {
+                "description": "When this version was written.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "description": {
+                "description": "One line, at most 200 characters: the rule's line in an index.",
+                "type": "string"
+              },
+              "enabled": {
+                "description": "False: the rule switches off broader rules with its key in its owner's scope.",
+                "type": "boolean"
+              },
+              "load_mode": {
+                "description": "How the rule reaches an agent: always, index, or trigger.",
+                "oneOf": [
+                  {
+                    "const": "always",
+                    "description": "Its text is in the system text of every run.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "index",
+                    "description": "The agent sees a one-line description and loads the text when it becomes relevant.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "trigger",
+                    "description": "Its text is delivered when the issue has a matching label or files match its paths.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "restored_from_version": {
+                "description": "The version a rollback copied, if this version is one.",
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "selector": {
+                "description": "Who gets the rule: disciplines, teams, roles, labels, and paths."
+              },
+              "size_bytes": {
+                "description": "The body's size in bytes.",
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "version": {
+                "description": "The version number, from 1.",
+                "format": "int32",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "version",
+              "description",
+              "selector",
+              "load_mode",
+              "enabled",
+              "body",
+              "size_bytes",
+              "created_at"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "owner_type",
+          "key",
+          "source",
+          "current_version",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "title": "Retire a rule"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "rule.get"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Returns a rule with its current version, or with the version asked for. Organization rules are readable by every member, project and team rules by those who can see the project or team, and a member's own rules by that member only.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The rule to read.",
+        "properties": {
+          "rule_id": {
+            "description": "The rule's identifier.",
+            "examples": [
+              "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^rule_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version to read. Defaults to the current one.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "rule_id"
+        ],
+        "type": "object"
+      },
+      "name": "rule_get",
+      "outputSchema": {
+        "description": "A rule: an addressed piece of context with an owner, a selector, and a load mode.",
+        "properties": {
+          "archived_at": {
+            "description": "When the rule was archived. Null while it applies.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When the rule was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "current_version": {
+            "description": "The number of the current version.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "description": "The rule's identifier.",
+            "examples": [
+              "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^rule_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "key": {
+            "description": "The key, unique per owner and kind; a narrower owner's rule with the same key replaces it.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "`rule`, or `memory` for a memory entry.",
+            "oneOf": [
+              {
+                "const": "rule",
+                "description": "An instruction.",
+                "type": "string"
+              },
+              {
+                "const": "memory",
+                "description": "A team's, project's, or organization's memory entry, loaded by index (section 20.9).",
+                "type": "string"
+              }
+            ]
+          },
+          "member_id": {
+            "description": "The owning member, for a member's own rule.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner_type": {
+            "description": "Who owns the rule: organization, project, team, or member.",
+            "oneOf": [
+              {
+                "const": "organization",
+                "description": "The organization: owners and admins edit it.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "A project: whoever may change the project edits it.",
+                "type": "string"
+              },
+              {
+                "const": "team",
+                "description": "A team: its responsible member and admins edit it.",
+                "type": "string"
+              },
+              {
+                "const": "member",
+                "description": "A member: only that member edits it, and it applies to the runs they are responsible for.",
+                "type": "string"
+              }
+            ]
+          },
+          "project_id": {
+            "description": "The owning project, for a project rule.",
+            "examples": [
+              "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^prj_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "description": "Where the rule comes from.",
+            "oneOf": [
+              {
+                "const": "platform",
+                "description": "Written on the platform through the rule operations.",
+                "type": "string"
+              },
+              {
+                "const": "roster",
+                "description": "The instructions of a project, a team, or a roster entry, compiled as one rule each.",
+                "type": "string"
+              }
+            ]
+          },
+          "team_id": {
+            "description": "The owning team, for a team rule.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "When the rule last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version this response shows: the current one unless another was asked for.",
+            "properties": {
+              "author_member_id": {
+                "description": "The member who wrote this version.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "body": {
+                "description": "The rule's text. Markdown.",
+                "type": "string"
+              },
+              "created_at": {
+                "description": "When this version was written.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "description": {
+                "description": "One line, at most 200 characters: the rule's line in an index.",
+                "type": "string"
+              },
+              "enabled": {
+                "description": "False: the rule switches off broader rules with its key in its owner's scope.",
+                "type": "boolean"
+              },
+              "load_mode": {
+                "description": "How the rule reaches an agent: always, index, or trigger.",
+                "oneOf": [
+                  {
+                    "const": "always",
+                    "description": "Its text is in the system text of every run.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "index",
+                    "description": "The agent sees a one-line description and loads the text when it becomes relevant.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "trigger",
+                    "description": "Its text is delivered when the issue has a matching label or files match its paths.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "restored_from_version": {
+                "description": "The version a rollback copied, if this version is one.",
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "selector": {
+                "description": "Who gets the rule: disciplines, teams, roles, labels, and paths."
+              },
+              "size_bytes": {
+                "description": "The body's size in bytes.",
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "version": {
+                "description": "The version number, from 1.",
+                "format": "int32",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "version",
+              "description",
+              "selector",
+              "load_mode",
+              "enabled",
+              "body",
+              "size_bytes",
+              "created_at"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "owner_type",
+          "key",
+          "source",
+          "current_version",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "title": "Read a rule"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "rule.list"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Lists the rules the caller can see with their current versions, newest first, optionally of one kind, owner type, project, team, or member, without the archived ones unless asked. Pages with next_cursor.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Which rules to list. Every filter is optional.",
+        "properties": {
+          "cursor": {
+            "description": "The next_cursor of the previous page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "include_archived": {
+            "description": "Include archived rules. Defaults to false.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "description": "What a piece of context is (section 20.1).",
+                "oneOf": [
+                  {
+                    "const": "rule",
+                    "description": "An instruction.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "memory",
+                    "description": "A team's, project's, or organization's memory entry, loaded by index (section 20.9).",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only rules or only memory entries."
+          },
+          "limit": {
+            "description": "How many rules to return, 1 to 200. Defaults to 50.",
+            "format": "uint32",
+            "maximum": 200,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "member_id": {
+            "description": "Only the rules of this member; a member lists only their own.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner_type": {
+            "anyOf": [
+              {
+                "description": "Who owns a rule: it decides who may edit it and its place in the precedence (CTX-2, CTX-6).",
+                "oneOf": [
+                  {
+                    "const": "organization",
+                    "description": "The organization: owners and admins edit it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "project",
+                    "description": "A project: whoever may change the project edits it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "team",
+                    "description": "A team: its responsible member and admins edit it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "member",
+                    "description": "A member: only that member edits it, and it applies to the runs they are responsible for.",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only rules of this owner type."
+          },
+          "project_id": {
+            "description": "Only the rules of this project.",
+            "examples": [
+              "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^prj_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "team_id": {
+            "description": "Only the rules of this team.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "name": "rule_list",
+      "outputSchema": {
+        "description": "One page of rules, newest first.",
+        "properties": {
+          "items": {
+            "description": "The rules on this page, each with its current version.",
+            "items": {
+              "description": "A rule: an addressed piece of context with an owner, a selector, and a load mode.",
+              "properties": {
+                "archived_at": {
+                  "description": "When the rule was archived. Null while it applies.",
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "description": "When the rule was created.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "current_version": {
+                  "description": "The number of the current version.",
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "id": {
+                  "description": "The rule's identifier.",
+                  "examples": [
+                    "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^rule_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "key": {
+                  "description": "The key, unique per owner and kind; a narrower owner's rule with the same key replaces it.",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "`rule`, or `memory` for a memory entry.",
+                  "oneOf": [
+                    {
+                      "const": "rule",
+                      "description": "An instruction.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "memory",
+                      "description": "A team's, project's, or organization's memory entry, loaded by index (section 20.9).",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "member_id": {
+                  "description": "The owning member, for a member's own rule.",
+                  "examples": [
+                    "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^mem_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "owner_type": {
+                  "description": "Who owns the rule: organization, project, team, or member.",
+                  "oneOf": [
+                    {
+                      "const": "organization",
+                      "description": "The organization: owners and admins edit it.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "project",
+                      "description": "A project: whoever may change the project edits it.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "team",
+                      "description": "A team: its responsible member and admins edit it.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "member",
+                      "description": "A member: only that member edits it, and it applies to the runs they are responsible for.",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "project_id": {
+                  "description": "The owning project, for a project rule.",
+                  "examples": [
+                    "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^prj_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source": {
+                  "description": "Where the rule comes from.",
+                  "oneOf": [
+                    {
+                      "const": "platform",
+                      "description": "Written on the platform through the rule operations.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "roster",
+                      "description": "The instructions of a project, a team, or a roster entry, compiled as one rule each.",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "team_id": {
+                  "description": "The owning team, for a team rule.",
+                  "examples": [
+                    "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^team_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "updated_at": {
+                  "description": "When the rule last changed.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "version": {
+                  "description": "The version this response shows: the current one unless another was asked for.",
+                  "properties": {
+                    "author_member_id": {
+                      "description": "The member who wrote this version.",
+                      "examples": [
+                        "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^mem_[0-9a-f]{32}$",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "body": {
+                      "description": "The rule's text. Markdown.",
+                      "type": "string"
+                    },
+                    "created_at": {
+                      "description": "When this version was written.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "description": {
+                      "description": "One line, at most 200 characters: the rule's line in an index.",
+                      "type": "string"
+                    },
+                    "enabled": {
+                      "description": "False: the rule switches off broader rules with its key in its owner's scope.",
+                      "type": "boolean"
+                    },
+                    "load_mode": {
+                      "description": "How the rule reaches an agent: always, index, or trigger.",
+                      "oneOf": [
+                        {
+                          "const": "always",
+                          "description": "Its text is in the system text of every run.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "index",
+                          "description": "The agent sees a one-line description and loads the text when it becomes relevant.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "trigger",
+                          "description": "Its text is delivered when the issue has a matching label or files match its paths.",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "restored_from_version": {
+                      "description": "The version a rollback copied, if this version is one.",
+                      "format": "int32",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "selector": {
+                      "description": "Who gets the rule: disciplines, teams, roles, labels, and paths."
+                    },
+                    "size_bytes": {
+                      "description": "The body's size in bytes.",
+                      "format": "uint",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "version": {
+                      "description": "The version number, from 1.",
+                      "format": "int32",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "description",
+                    "selector",
+                    "load_mode",
+                    "enabled",
+                    "body",
+                    "size_bytes",
+                    "created_at"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "owner_type",
+                "key",
+                "source",
+                "current_version",
+                "version",
+                "created_at",
+                "updated_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass as cursor to get the next page. Null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "title": "List rules"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "teams.manage",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "rule.rollback"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Adds a new version with the content of an earlier one (CTX-14); nothing is rewritten, and an archived rule comes back. Allowed to whoever may edit the rule.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The rule to roll back, and the version whose content becomes current again.",
+        "properties": {
+          "rule_id": {
+            "description": "The rule's identifier.",
+            "examples": [
+              "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^rule_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "version": {
+            "description": "The earlier version to restore.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rule_id",
+          "version"
+        ],
+        "type": "object"
+      },
+      "name": "rule_rollback",
+      "outputSchema": {
+        "description": "A rule: an addressed piece of context with an owner, a selector, and a load mode.",
+        "properties": {
+          "archived_at": {
+            "description": "When the rule was archived. Null while it applies.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When the rule was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "current_version": {
+            "description": "The number of the current version.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "description": "The rule's identifier.",
+            "examples": [
+              "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^rule_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "key": {
+            "description": "The key, unique per owner and kind; a narrower owner's rule with the same key replaces it.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "`rule`, or `memory` for a memory entry.",
+            "oneOf": [
+              {
+                "const": "rule",
+                "description": "An instruction.",
+                "type": "string"
+              },
+              {
+                "const": "memory",
+                "description": "A team's, project's, or organization's memory entry, loaded by index (section 20.9).",
+                "type": "string"
+              }
+            ]
+          },
+          "member_id": {
+            "description": "The owning member, for a member's own rule.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner_type": {
+            "description": "Who owns the rule: organization, project, team, or member.",
+            "oneOf": [
+              {
+                "const": "organization",
+                "description": "The organization: owners and admins edit it.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "A project: whoever may change the project edits it.",
+                "type": "string"
+              },
+              {
+                "const": "team",
+                "description": "A team: its responsible member and admins edit it.",
+                "type": "string"
+              },
+              {
+                "const": "member",
+                "description": "A member: only that member edits it, and it applies to the runs they are responsible for.",
+                "type": "string"
+              }
+            ]
+          },
+          "project_id": {
+            "description": "The owning project, for a project rule.",
+            "examples": [
+              "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^prj_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "description": "Where the rule comes from.",
+            "oneOf": [
+              {
+                "const": "platform",
+                "description": "Written on the platform through the rule operations.",
+                "type": "string"
+              },
+              {
+                "const": "roster",
+                "description": "The instructions of a project, a team, or a roster entry, compiled as one rule each.",
+                "type": "string"
+              }
+            ]
+          },
+          "team_id": {
+            "description": "The owning team, for a team rule.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "When the rule last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version this response shows: the current one unless another was asked for.",
+            "properties": {
+              "author_member_id": {
+                "description": "The member who wrote this version.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "body": {
+                "description": "The rule's text. Markdown.",
+                "type": "string"
+              },
+              "created_at": {
+                "description": "When this version was written.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "description": {
+                "description": "One line, at most 200 characters: the rule's line in an index.",
+                "type": "string"
+              },
+              "enabled": {
+                "description": "False: the rule switches off broader rules with its key in its owner's scope.",
+                "type": "boolean"
+              },
+              "load_mode": {
+                "description": "How the rule reaches an agent: always, index, or trigger.",
+                "oneOf": [
+                  {
+                    "const": "always",
+                    "description": "Its text is in the system text of every run.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "index",
+                    "description": "The agent sees a one-line description and loads the text when it becomes relevant.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "trigger",
+                    "description": "Its text is delivered when the issue has a matching label or files match its paths.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "restored_from_version": {
+                "description": "The version a rollback copied, if this version is one.",
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "selector": {
+                "description": "Who gets the rule: disciplines, teams, roles, labels, and paths."
+              },
+              "size_bytes": {
+                "description": "The body's size in bytes.",
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "version": {
+                "description": "The version number, from 1.",
+                "format": "int32",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "version",
+              "description",
+              "selector",
+              "load_mode",
+              "enabled",
+              "body",
+              "size_bytes",
+              "created_at"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "owner_type",
+          "key",
+          "source",
+          "current_version",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "title": "Roll a rule back"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "teams.manage",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "rule.upsert"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Creates a rule, or adds the next version of the rule with the same owner and key; an archived rule comes back. Versions are never overwritten, and writing the current content again changes nothing. The selector is checked against the load mode: paths only with trigger, and a trigger needs labels or paths. Organization and project rules are written by owners and admins, a team's by its responsible member and admins, and a member's own rules by that member.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "A rule to create, or the next version of the rule with this owner and key.",
+        "properties": {
+          "body": {
+            "default": "",
+            "description": "The text, at most 32 KiB. Required unless enabled is false.",
+            "type": "string"
+          },
+          "description": {
+            "description": "One line of 1 to 200 characters: the rule's line in an index, also when it is demoted.",
+            "type": "string"
+          },
+          "enabled": {
+            "default": true,
+            "description": "False makes the rule switch off broader rules with its key. Defaults to true.",
+            "type": "boolean"
+          },
+          "key": {
+            "description": "1 to 60 lowercase letters, digits, and single hyphens, unique per owner.",
+            "type": "string"
+          },
+          "load_mode": {
+            "description": "always, index, or trigger.",
+            "oneOf": [
+              {
+                "const": "always",
+                "description": "Its text is in the system text of every run.",
+                "type": "string"
+              },
+              {
+                "const": "index",
+                "description": "The agent sees a one-line description and loads the text when it becomes relevant.",
+                "type": "string"
+              },
+              {
+                "const": "trigger",
+                "description": "Its text is delivered when the issue has a matching label or files match its paths.",
+                "type": "string"
+              }
+            ]
+          },
+          "member_id": {
+            "description": "With owner_type member: the caller, who is the only member that may own their rules.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner_type": {
+            "description": "Who owns the rule: organization, project, team, or member.",
+            "oneOf": [
+              {
+                "const": "organization",
+                "description": "The organization: owners and admins edit it.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "A project: whoever may change the project edits it.",
+                "type": "string"
+              },
+              {
+                "const": "team",
+                "description": "A team: its responsible member and admins edit it.",
+                "type": "string"
+              },
+              {
+                "const": "member",
+                "description": "A member: only that member edits it, and it applies to the runs they are responsible for.",
+                "type": "string"
+              }
+            ]
+          },
+          "project_id": {
+            "description": "The owning project, with owner_type project.",
+            "examples": [
+              "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^prj_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "selector": {
+            "additionalProperties": false,
+            "default": {},
+            "description": "Who gets the rule. A dimension left out matches everything.",
+            "properties": {
+              "disciplines": {
+                "description": "Discipline tags, such as `engineering`; matches an agent carrying any of them.",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "labels": {
+                "description": "Issue labels, compared without case; an issue type is a label.",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "paths": {
+                "description": "Globs relative to the repository root; only with the load mode `trigger`.",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "roles": {
+                "description": "Roster handles; `lead` is the team's lead.",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "teams": {
+                "description": "Specific teams.",
+                "items": {
+                  "description": "A team's identifier.",
+                  "examples": [
+                    "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^team_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "team_id": {
+            "description": "The owning team, with owner_type team.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "owner_type",
+          "key",
+          "description",
+          "load_mode"
+        ],
+        "type": "object"
+      },
+      "name": "rule_upsert",
+      "outputSchema": {
+        "description": "A rule: an addressed piece of context with an owner, a selector, and a load mode.",
+        "properties": {
+          "archived_at": {
+            "description": "When the rule was archived. Null while it applies.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When the rule was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "current_version": {
+            "description": "The number of the current version.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "description": "The rule's identifier.",
+            "examples": [
+              "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^rule_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "key": {
+            "description": "The key, unique per owner and kind; a narrower owner's rule with the same key replaces it.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "`rule`, or `memory` for a memory entry.",
+            "oneOf": [
+              {
+                "const": "rule",
+                "description": "An instruction.",
+                "type": "string"
+              },
+              {
+                "const": "memory",
+                "description": "A team's, project's, or organization's memory entry, loaded by index (section 20.9).",
+                "type": "string"
+              }
+            ]
+          },
+          "member_id": {
+            "description": "The owning member, for a member's own rule.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner_type": {
+            "description": "Who owns the rule: organization, project, team, or member.",
+            "oneOf": [
+              {
+                "const": "organization",
+                "description": "The organization: owners and admins edit it.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "A project: whoever may change the project edits it.",
+                "type": "string"
+              },
+              {
+                "const": "team",
+                "description": "A team: its responsible member and admins edit it.",
+                "type": "string"
+              },
+              {
+                "const": "member",
+                "description": "A member: only that member edits it, and it applies to the runs they are responsible for.",
+                "type": "string"
+              }
+            ]
+          },
+          "project_id": {
+            "description": "The owning project, for a project rule.",
+            "examples": [
+              "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^prj_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "description": "Where the rule comes from.",
+            "oneOf": [
+              {
+                "const": "platform",
+                "description": "Written on the platform through the rule operations.",
+                "type": "string"
+              },
+              {
+                "const": "roster",
+                "description": "The instructions of a project, a team, or a roster entry, compiled as one rule each.",
+                "type": "string"
+              }
+            ]
+          },
+          "team_id": {
+            "description": "The owning team, for a team rule.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "When the rule last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version this response shows: the current one unless another was asked for.",
+            "properties": {
+              "author_member_id": {
+                "description": "The member who wrote this version.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "body": {
+                "description": "The rule's text. Markdown.",
+                "type": "string"
+              },
+              "created_at": {
+                "description": "When this version was written.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "description": {
+                "description": "One line, at most 200 characters: the rule's line in an index.",
+                "type": "string"
+              },
+              "enabled": {
+                "description": "False: the rule switches off broader rules with its key in its owner's scope.",
+                "type": "boolean"
+              },
+              "load_mode": {
+                "description": "How the rule reaches an agent: always, index, or trigger.",
+                "oneOf": [
+                  {
+                    "const": "always",
+                    "description": "Its text is in the system text of every run.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "index",
+                    "description": "The agent sees a one-line description and loads the text when it becomes relevant.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "trigger",
+                    "description": "Its text is delivered when the issue has a matching label or files match its paths.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "restored_from_version": {
+                "description": "The version a rollback copied, if this version is one.",
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "selector": {
+                "description": "Who gets the rule: disciplines, teams, roles, labels, and paths."
+              },
+              "size_bytes": {
+                "description": "The body's size in bytes.",
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "version": {
+                "description": "The version number, from 1.",
+                "format": "int32",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "version",
+              "description",
+              "selector",
+              "load_mode",
+              "enabled",
+              "body",
+              "size_bytes",
+              "created_at"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "owner_type",
+          "key",
+          "source",
+          "current_version",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "title": "Write a rule"
     },
     {
       "_meta": {

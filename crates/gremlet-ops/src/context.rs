@@ -78,7 +78,12 @@ pub(crate) async fn compile_team(
     );
     let instructions: Vec<(String, &str)> = roster
         .iter()
-        .map(|agent| (handle(&agent.kind, &agent.handle), agent.instructions.as_str()))
+        .map(|agent| {
+            (
+                handle(&agent.kind, &agent.handle),
+                agent.instructions.as_str(),
+            )
+        })
         .collect();
     let instructions: Vec<(&str, &str)> = instructions
         .iter()

@@ -208,6 +208,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/context/effective": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Explain a team's context
+         * @description Compiles, without starting a run, the context a team's lead and each roster entry would receive: every rule that applies in delivery order with its owner, source, version, selector, load mode, size, and whether it replaced a broader rule or was demoted to the index because the always text was over its limit; and every rule that does not apply with the reason. The same compiler builds a run's bundle. Readable by whoever can see the team.
+         */
+        get: operations["context_effective"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/enrollment-tokens": {
         parameters: {
             query?: never;
@@ -834,6 +854,90 @@ export interface paths {
          * @description Detaches a repository from its project and returns it. The repository itself is not touched. Owners and admins only.
          */
         post: operations["project_repository_remove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List rules
+         * @description Lists the rules the caller can see with their current versions, newest first, optionally of one kind, owner type, project, team, or member, without the archived ones unless asked. Pages with next_cursor.
+         */
+        get: operations["rule_list"];
+        put?: never;
+        /**
+         * Write a rule
+         * @description Creates a rule, or adds the next version of the rule with the same owner and key; an archived rule comes back. Versions are never overwritten, and writing the current content again changes nothing. The selector is checked against the load mode: paths only with trigger, and a trigger needs labels or paths. Organization and project rules are written by owners and admins, a team's by its responsible member and admins, and a member's own rules by that member.
+         */
+        post: operations["rule_upsert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a rule
+         * @description Returns a rule with its current version, or with the version asked for. Organization rules are readable by every member, project and team rules by those who can see the project or team, and a member's own rules by that member only.
+         */
+        get: operations["rule_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/rules/{rule_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retire a rule
+         * @description Archives a rule: it reaches no agent from the next compilation, and its versions stay. Writing its key again or rolling it back restores it. Archiving an archived rule changes nothing. Allowed to whoever may edit the rule.
+         */
+        post: operations["rule_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/rules/{rule_id}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Roll a rule back
+         * @description Adds a new version with the content of an earlier one (CTX-14); nothing is rewritten, and an archived rule comes back. Allowed to whoever may edit the rule.
+         */
+        post: operations["rule_rollback"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1540,6 +1644,16 @@ export interface components {
             /** @description The tools the agent may use. Null: the harness's defaults; an empty list: none. */
             tools?: string[] | null;
         };
+        /** @description A rule that reaches the agent. */
+        Applied: {
+            /** @description How it is delivered: its own load mode, or `index` when it was demoted. */
+            delivered_as: components["schemas"]["LoadMode"];
+            /** @description True when the always text was over its limit and this rule moved to the index. */
+            demoted: boolean;
+            /** @description The broader owner whose rule with the same key this one replaces. */
+            replaces?: components["schemas"]["OwnerType"] | null;
+            rule: components["schemas"]["Attribution"];
+        };
         /** @description A file attached to an issue or to one of its comments. */
         Attachment: {
             /** @description The comment it belongs to. Null when it is attached to the issue itself. */
@@ -1617,6 +1731,29 @@ export interface components {
         AttachmentReadInput: {
             /** @description The attachment's identifier. */
             attachment_id: components["schemas"]["AttachmentId"];
+        };
+        /** @description Which rule a line of the explanation is about. */
+        Attribution: {
+            key: string;
+            kind: components["schemas"]["ContextKind"];
+            /** @description The load mode the rule is stored with. */
+            load_mode: components["schemas"]["LoadMode"];
+            owner: components["schemas"]["OwnerType"];
+            /** @description The stored rule; null for an implicit roster rule. */
+            rule_id?: components["schemas"]["RuleId"] | null;
+            /** @description The selector as stored. */
+            selector: unknown;
+            /**
+             * Format: uint
+             * @description The body's size in bytes.
+             */
+            size_bytes: number;
+            source: components["schemas"]["RuleSource"];
+            /**
+             * Format: int32
+             * @description The rule's version the compiler read.
+             */
+            version: number;
         };
         /** @description Why an account cannot be used now, or None when it can (section 10.4). */
         Blocked: "needs_acknowledgement" | "unofficial_client_forbidden";
@@ -1714,8 +1851,68 @@ export interface components {
             /** @description The new way it reaches the team: send now by changing queue to steer, for example. */
             delivery?: components["schemas"]["CommentDelivery"] | null;
         };
+        /** @description Whose context to explain. */
+        ContextEffectiveInput: {
+            /** @description Only this agent: `lead` or a roster handle. */
+            agent?: string | null;
+            /**
+             * @description An issue, by id or key such as GRM-12: its labels are matched, and its responsible
+             *     member's own rules apply. Without it, the team's responsible member's apply.
+             */
+            issue?: string | null;
+            /**
+             * @description Comma-separated labels to match when no issue is given. Without either, rules addressed
+             *     to labels show as not matching.
+             */
+            labels?: string | null;
+            /** @description The team. Required unless issue names an issue assigned to a team. */
+            team_id?: components["schemas"]["TeamId"] | null;
+        };
+        /** @description What a piece of context is (section 20.1). */
+        ContextKind: "rule" | "memory";
         /** @description Where a comment is on its way to the team. */
         DeliveryState: "pending" | "delivered" | "accepted" | "converted" | "canceled";
+        /** @description One agent's effective context. */
+        EffectiveAgent: {
+            /**
+             * Format: uint
+             * @description The bytes of rule text in the always text, after any demotion.
+             */
+            always_bytes: number;
+            /**
+             * Format: uint
+             * @description The limit those bytes are held to.
+             */
+            always_limit_bytes: number;
+            /**
+             * @description The compiled always text. Null when it holds another member's own rules, which only that
+             *     member reads.
+             */
+            always_text?: string | null;
+            /** @description The rules that apply, in delivery order: the always text, then the index, then triggers. */
+            applied: components["schemas"]["Applied"][];
+            /** @description The discipline tags the selectors were matched against. */
+            disciplines: string[];
+            /** @description The rules that do not apply, with the reason. */
+            excluded: components["schemas"]["Excluded"][];
+            /** @description `lead` or the roster handle. */
+            handle: string;
+        };
+        /** @description What a run of the team would receive now, and why. */
+        EffectiveContext: {
+            /** @description The lead first, then the roster. */
+            agents: components["schemas"]["EffectiveAgent"][];
+            /** @description The content address of the bundle a run would receive now, in hex. */
+            bundle_hash: string;
+            /** @description The issue whose labels were matched, if one was given. */
+            issue_id?: components["schemas"]["IssueId"] | null;
+            /** @description The labels matched. Null: no issue and no labels. */
+            labels?: string[] | null;
+            /** @description The member whose own rules apply. */
+            responsible_member_id: components["schemas"]["MemberId"];
+            /** @description The team. */
+            team_id: components["schemas"]["TeamId"];
+        };
         /**
          * @description A token that registers machines as workers of the organization without a person, for servers
          *     and autoscaled workers. The token itself is shown once, when it is created.
@@ -1814,6 +2011,46 @@ export interface components {
             /** @description The token's identifier. */
             id: components["schemas"]["EnrollmentTokenId"];
         };
+        /** @description A rule that does not reach the agent, with the reason. */
+        Excluded: {
+            rule: components["schemas"]["Attribution"];
+        } & ({
+            agent_disciplines: string[];
+            /** @constant */
+            reason: "discipline";
+        } | {
+            /** @constant */
+            reason: "team";
+        } | {
+            /** @constant */
+            reason: "role";
+        } | {
+            issue_labels?: string[] | null;
+            /** @constant */
+            reason: "label";
+        } | {
+            by: components["schemas"]["OwnerType"];
+            /** @constant */
+            reason: "replaced";
+        } | {
+            by: components["schemas"]["OwnerType"];
+            /** @constant */
+            reason: "switched_off";
+        } | {
+            /** @constant */
+            reason: "disabled";
+        } | {
+            error: string;
+            /** @constant */
+            reason: "invalid_selector";
+        } | {
+            /** Format: uint */
+            limit_bytes: number;
+            /** @constant */
+            reason: "too_large";
+            /** Format: uint */
+            size_bytes: number;
+        });
         /** @description How much of a repository is fetched. */
         FetchShape: "full" | "blobless" | "shallow";
         /** @description How a repository is reached. */
@@ -2141,6 +2378,8 @@ export interface components {
             /** @description Every label name, alphabetically. */
             items: string[];
         };
+        /** @description How a rule reaches an agent (CTX-5). */
+        LoadMode: "always" | "index" | "trigger";
         /**
          * @description A member's identifier: one person in one organization.
          * @example mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
@@ -2223,6 +2462,8 @@ export interface components {
              */
             unofficial_client_logins: components["schemas"]["UnofficialClientLogins"];
         };
+        /** @description Who owns a rule: it decides who may edit it and its place in the precedence (CTX-2, CTX-6). */
+        OwnerType: "organization" | "project" | "team" | "member";
         /**
          * @description The settings of one policy row. A null field is not set here and comes from a less specific
          *     scope or the default.
@@ -2571,6 +2812,175 @@ export interface components {
         };
         /** @description A member's role in an organization. */
         Role: "owner" | "admin" | "member";
+        /** @description A rule: an addressed piece of context with an owner, a selector, and a load mode. */
+        Rule: {
+            /**
+             * Format: date-time
+             * @description When the rule was archived. Null while it applies.
+             */
+            archived_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When the rule was created.
+             */
+            created_at: string;
+            /**
+             * Format: int32
+             * @description The number of the current version.
+             */
+            current_version: number;
+            /** @description The rule's identifier. */
+            id: components["schemas"]["RuleId"];
+            /** @description The key, unique per owner and kind; a narrower owner's rule with the same key replaces it. */
+            key: string;
+            /** @description `rule`, or `memory` for a memory entry. */
+            kind: components["schemas"]["ContextKind"];
+            /** @description The owning member, for a member's own rule. */
+            member_id?: components["schemas"]["MemberId"] | null;
+            /** @description Who owns the rule: organization, project, team, or member. */
+            owner_type: components["schemas"]["OwnerType"];
+            /** @description The owning project, for a project rule. */
+            project_id?: components["schemas"]["ProjectId"] | null;
+            /** @description Where the rule comes from. */
+            source: components["schemas"]["RuleSource"];
+            /** @description The owning team, for a team rule. */
+            team_id?: components["schemas"]["TeamId"] | null;
+            /**
+             * Format: date-time
+             * @description When the rule last changed.
+             */
+            updated_at: string;
+            /** @description The version this response shows: the current one unless another was asked for. */
+            version: components["schemas"]["RuleVersion"];
+        };
+        /** @description The rule to archive. */
+        RuleArchiveInput: {
+            /** @description The rule's identifier. */
+            rule_id: components["schemas"]["RuleId"];
+        };
+        /** @description The rule to read. */
+        RuleGetInput: {
+            /** @description The rule's identifier. */
+            rule_id: components["schemas"]["RuleId"];
+            /**
+             * Format: int32
+             * @description The version to read. Defaults to the current one.
+             */
+            version?: number | null;
+        };
+        /**
+         * @description A rule's identifier.
+         * @example rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        RuleId: string;
+        /** @description Which rules to list. Every filter is optional. */
+        RuleListInput: {
+            /** @description The next_cursor of the previous page. */
+            cursor?: string | null;
+            /** @description Include archived rules. Defaults to false. */
+            include_archived?: boolean | null;
+            /** @description Only rules or only memory entries. */
+            kind?: components["schemas"]["ContextKind"] | null;
+            /**
+             * Format: uint32
+             * @description How many rules to return, 1 to 200. Defaults to 50.
+             */
+            limit?: number | null;
+            /** @description Only the rules of this member; a member lists only their own. */
+            member_id?: components["schemas"]["MemberId"] | null;
+            /** @description Only rules of this owner type. */
+            owner_type?: components["schemas"]["OwnerType"] | null;
+            /** @description Only the rules of this project. */
+            project_id?: components["schemas"]["ProjectId"] | null;
+            /** @description Only the rules of this team. */
+            team_id?: components["schemas"]["TeamId"] | null;
+        };
+        /** @description One page of rules, newest first. */
+        RulePage: {
+            /** @description The rules on this page, each with its current version. */
+            items: components["schemas"]["Rule"][];
+            /** @description Pass as cursor to get the next page. Null on the last page. */
+            next_cursor?: string | null;
+        };
+        /** @description The rule to roll back, and the version whose content becomes current again. */
+        RuleRollbackInput: {
+            /** @description The rule's identifier. */
+            rule_id: components["schemas"]["RuleId"];
+            /**
+             * Format: int32
+             * @description The earlier version to restore.
+             */
+            version: number;
+        };
+        /** @description Where a rule comes from (section 20.3). */
+        RuleSource: "platform" | "roster";
+        /** @description A rule to create, or the next version of the rule with this owner and key. */
+        RuleUpsertInput: {
+            /**
+             * @description The text, at most 32 KiB. Required unless enabled is false.
+             * @default
+             */
+            body: string;
+            /** @description One line of 1 to 200 characters: the rule's line in an index, also when it is demoted. */
+            description: string;
+            /**
+             * @description False makes the rule switch off broader rules with its key. Defaults to true.
+             * @default true
+             */
+            enabled: boolean;
+            /** @description 1 to 60 lowercase letters, digits, and single hyphens, unique per owner. */
+            key: string;
+            /** @description always, index, or trigger. */
+            load_mode: components["schemas"]["LoadMode"];
+            /** @description With owner_type member: the caller, who is the only member that may own their rules. */
+            member_id?: components["schemas"]["MemberId"] | null;
+            /** @description Who owns the rule: organization, project, team, or member. */
+            owner_type: components["schemas"]["OwnerType"];
+            /** @description The owning project, with owner_type project. */
+            project_id?: components["schemas"]["ProjectId"] | null;
+            /**
+             * @description Who gets the rule. A dimension left out matches everything.
+             * @default {}
+             */
+            selector: components["schemas"]["Selector"];
+            /** @description The owning team, with owner_type team. */
+            team_id?: components["schemas"]["TeamId"] | null;
+        };
+        /** @description One version of a rule. Versions never change; an edit or a rollback adds one. */
+        RuleVersion: {
+            /** @description The member who wrote this version. */
+            author_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The rule's text. Markdown. */
+            body: string;
+            /**
+             * Format: date-time
+             * @description When this version was written.
+             */
+            created_at: string;
+            /** @description One line, at most 200 characters: the rule's line in an index. */
+            description: string;
+            /** @description False: the rule switches off broader rules with its key in its owner's scope. */
+            enabled: boolean;
+            /** @description How the rule reaches an agent: always, index, or trigger. */
+            load_mode: components["schemas"]["LoadMode"];
+            /**
+             * Format: int32
+             * @description The version a rollback copied, if this version is one.
+             */
+            restored_from_version?: number | null;
+            /** @description Who gets the rule: disciplines, teams, roles, labels, and paths. */
+            selector: unknown;
+            /**
+             * Format: uint
+             * @description The body's size in bytes.
+             */
+            size_bytes: number;
+            /**
+             * Format: int32
+             * @description The version number, from 1.
+             */
+            version: number;
+        };
         /** @description One execution of a team on an issue (section 5.1). */
         Run: {
             /**
@@ -2795,6 +3205,22 @@ export interface components {
         };
         /** @description The value, 1 to 65536 bytes of text without NUL characters. Write-only: no operation returns it. */
         SecretValue: string;
+        /**
+         * @description Who gets a rule (CTX-4). A dimension that is absent matches everything; any value within a
+         *     dimension matches; every dimension that is set must match.
+         */
+        Selector: {
+            /** @description Discipline tags, such as `engineering`; matches an agent carrying any of them. */
+            disciplines?: string[] | null;
+            /** @description Issue labels, compared without case; an issue type is a label. */
+            labels?: string[] | null;
+            /** @description Globs relative to the repository root; only with the load mode `trigger`. */
+            paths?: string[] | null;
+            /** @description Roster handles; `lead` is the team's lead. */
+            roles?: string[] | null;
+            /** @description Specific teams. */
+            teams?: components["schemas"]["TeamId"][] | null;
+        };
         /** @description An agent of a team session: the lead, or one instance of a subagent. */
         SessionAgent: {
             /** @description The roster agent it is. Null for an agent the harness started that is not on the roster. */
@@ -4257,6 +4683,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Comment"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    context_effective: {
+        parameters: {
+            query?: {
+                /** @description Only this agent: `lead` or a roster handle. */
+                agent?: string | null;
+                /**
+                 * @description An issue, by id or key such as GRM-12: its labels are matched, and its responsible
+                 *     member's own rules apply. Without it, the team's responsible member's apply.
+                 */
+                issue?: string | null;
+                /**
+                 * @description Comma-separated labels to match when no issue is given. Without either, rules addressed
+                 *     to labels show as not matching.
+                 * @example bug
+                 */
+                labels?: string | null;
+                /**
+                 * @description The team. Required unless issue names an issue assigned to a team.
+                 * @example team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+                 */
+                team_id?: components["schemas"]["TeamId"] | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Explain a team's context */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EffectiveContext"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -5726,6 +6195,202 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectRepository"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    rule_list: {
+        parameters: {
+            query?: {
+                /** @description The next_cursor of the previous page. */
+                cursor?: string | null;
+                /** @description Include archived rules. Defaults to false. */
+                include_archived?: boolean | null;
+                /** @description Only rules or only memory entries. */
+                kind?: components["schemas"]["ContextKind"] | null;
+                /**
+                 * @description How many rules to return, 1 to 200. Defaults to 50.
+                 * @example 20
+                 */
+                limit?: number | null;
+                /** @description Only the rules of this member; a member lists only their own. */
+                member_id?: components["schemas"]["MemberId"] | null;
+                /** @description Only rules of this owner type. */
+                owner_type?: components["schemas"]["OwnerType"] | null;
+                /** @description Only the rules of this project. */
+                project_id?: components["schemas"]["ProjectId"] | null;
+                /** @description Only the rules of this team. */
+                team_id?: components["schemas"]["TeamId"] | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List rules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RulePage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    rule_upsert: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "body": "Errors are thiserror enums per crate.",
+                 *       "description": "How errors are typed in the Rust crates",
+                 *       "key": "error-handling",
+                 *       "load_mode": "always",
+                 *       "owner_type": "team",
+                 *       "selector": {
+                 *         "disciplines": [
+                 *           "engineering"
+                 *         ]
+                 *       },
+                 *       "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": components["schemas"]["RuleUpsertInput"];
+            };
+        };
+        responses: {
+            /** @description Write a rule */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rule"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    rule_get: {
+        parameters: {
+            query?: {
+                /** @description The version to read. Defaults to the current one. */
+                version?: number | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The rule's identifier. */
+                rule_id: components["schemas"]["RuleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read a rule */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rule"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    rule_archive: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The rule's identifier. */
+                rule_id: components["schemas"]["RuleId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "rule_id": "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+                 *     }
+                 */
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Retire a rule */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rule"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    rule_rollback: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The rule's identifier. */
+                rule_id: components["schemas"]["RuleId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "rule_id": "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "version": 1
+                 *     }
+                 */
+                "application/json": {
+                    /**
+                     * Format: int32
+                     * @description The earlier version to restore.
+                     */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Roll a rule back */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rule"];
                 };
             };
             default: components["responses"]["Problem"];

@@ -2,7 +2,9 @@
 //! 20.11). Who may edit a rule follows its owner (CTX-2); reading follows what the caller can
 //! see, and a member's own rules are read by that member only.
 
-use gremlet_core::context::{AgentExplanation, BODY_LIMIT_BYTES, DESCRIPTION_LIMIT_CHARS, Selector};
+use gremlet_core::context::{
+    AgentExplanation, BODY_LIMIT_BYTES, DESCRIPTION_LIMIT_CHARS, Selector,
+};
 use gremlet_core::id::{IssueId, MemberId, ProjectId, RuleId, TeamId};
 use gremlet_core::model::{ContextKind, LoadMode, OwnerType, Role, RuleSource};
 use gremlet_core::principal::Principal;
@@ -182,7 +184,9 @@ async fn may_edit(cx: &mut Cx, owner: Owner) -> Result<Decision> {
             "only owners and admins edit the organization's rules",
         ),
         OwnerType::Project => {
-            let id = owner.project_id.ok_or_else(|| Error::internal("no project"))?;
+            let id = owner
+                .project_id
+                .ok_or_else(|| Error::internal("no project"))?;
             cx.tenant()
                 .get_project(id, see_private)
                 .await
@@ -751,9 +755,9 @@ impl Operation for ContextEffective {
             .await
             .map_err(internal)?
             .ok_or_else(|| Error::not_found("no team has this id"))?;
-        let responsible = issue
-            .as_ref()
-            .map_or(team.responsible_member_id, |issue| issue.responsible_member_id);
+        let responsible = issue.as_ref().map_or(team.responsible_member_id, |issue| {
+            issue.responsible_member_id
+        });
         let labels = match (&issue, input.labels.as_deref()) {
             (Some(issue), _) => Some(issue.labels.clone()),
             (None, Some(text)) => Some(

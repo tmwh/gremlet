@@ -717,15 +717,46 @@ mod tests {
     fn every_set_dimension_must_match_and_absent_ones_match_everything() {
         let other = TeamId::from_uuid(Uuid::from_u128(2));
         let candidates = [
-            rule(1, OwnerType::Organization, "all", LoadMode::Always, json!({}), "All."),
-            rule(2, OwnerType::Organization, "eng", LoadMode::Always,
-                json!({ "disciplines": ["engineering", "qa"] }), "Eng."),
-            rule(3, OwnerType::Organization, "elsewhere", LoadMode::Always,
-                json!({ "teams": [other] }), "Other team."),
-            rule(4, OwnerType::Organization, "review", LoadMode::Always,
-                json!({ "roles": ["reviewer"] }), "Review."),
-            rule(5, OwnerType::Project, "bugs", LoadMode::Trigger,
-                json!({ "labels": ["Bug"] }), "Bugs."),
+            rule(
+                1,
+                OwnerType::Organization,
+                "all",
+                LoadMode::Always,
+                json!({}),
+                "All.",
+            ),
+            rule(
+                2,
+                OwnerType::Organization,
+                "eng",
+                LoadMode::Always,
+                json!({ "disciplines": ["engineering", "qa"] }),
+                "Eng.",
+            ),
+            rule(
+                3,
+                OwnerType::Organization,
+                "elsewhere",
+                LoadMode::Always,
+                json!({ "teams": [other] }),
+                "Other team.",
+            ),
+            rule(
+                4,
+                OwnerType::Organization,
+                "review",
+                LoadMode::Always,
+                json!({ "roles": ["reviewer"] }),
+                "Review.",
+            ),
+            rule(
+                5,
+                OwnerType::Project,
+                "bugs",
+                LoadMode::Trigger,
+                json!({ "labels": ["Bug"] }),
+                "Bugs.",
+            ),
         ];
         let engineering = compile(&candidates, &facts(&["engineering"], Some(&["bug"])));
         let lead = &engineering.agents[0];
@@ -756,9 +787,30 @@ mod tests {
         let mut off = rule(4, OwnerType::Team, "tone", LoadMode::Always, json!({}), "");
         off.enabled = false;
         let candidates = [
-            rule(1, OwnerType::Project, "style", LoadMode::Always, json!({}), "Project style."),
-            rule(2, OwnerType::Team, "style", LoadMode::Always, json!({}), "Team style."),
-            rule(3, OwnerType::Organization, "tone", LoadMode::Always, json!({}), "Formal."),
+            rule(
+                1,
+                OwnerType::Project,
+                "style",
+                LoadMode::Always,
+                json!({}),
+                "Project style.",
+            ),
+            rule(
+                2,
+                OwnerType::Team,
+                "style",
+                LoadMode::Always,
+                json!({}),
+                "Team style.",
+            ),
+            rule(
+                3,
+                OwnerType::Organization,
+                "tone",
+                LoadMode::Always,
+                json!({}),
+                "Formal.",
+            ),
             off,
         ];
         let compiled = compile(&candidates, &facts(&["engineering"], None));
@@ -766,16 +818,18 @@ mod tests {
         let style = applied(lead, "style").expect("the team's style applies");
         assert_eq!(style.rule.owner, OwnerType::Team);
         assert_eq!(style.replaces, Some(OwnerType::Project));
-        assert!(
-            lead.excluded.iter().any(|e| e.rule.key == "style"
-                && e.rule.owner == OwnerType::Project
-                && e.reason == Reason::Replaced { by: OwnerType::Team })
-        );
-        assert!(
-            lead.excluded.iter().any(|e| e.rule.key == "tone"
-                && e.rule.owner == OwnerType::Organization
-                && e.reason == Reason::SwitchedOff { by: OwnerType::Team })
-        );
+        assert!(lead.excluded.iter().any(|e| e.rule.key == "style"
+            && e.rule.owner == OwnerType::Project
+            && e.reason
+                == Reason::Replaced {
+                    by: OwnerType::Team
+                }));
+        assert!(lead.excluded.iter().any(|e| e.rule.key == "tone"
+            && e.rule.owner == OwnerType::Organization
+            && e.reason
+                == Reason::SwitchedOff {
+                    by: OwnerType::Team
+                }));
         assert!(applied(lead, "tone").is_none());
         let text = &compiled.bundle.agents[0].always_text;
         assert!(text.contains("Team style.") && !text.contains("Project style."));
@@ -785,14 +839,38 @@ mod tests {
     #[test]
     fn an_unevaluable_selector_or_an_oversized_body_reaches_no_agent_and_says_why() {
         let candidates = [
-            rule(1, OwnerType::Organization, "colour", LoadMode::Always,
-                json!({ "colour": ["red"] }), "Unknown dimension."),
-            rule(2, OwnerType::Organization, "paths", LoadMode::Always,
-                json!({ "paths": ["src/**"] }), "Paths need a trigger."),
-            rule(3, OwnerType::Organization, "empty", LoadMode::Index,
-                json!({ "roles": [] }), "An empty dimension."),
-            rule(4, OwnerType::Organization, "huge", LoadMode::Index, json!({}),
-                &"x".repeat(BODY_LIMIT_BYTES + 1)),
+            rule(
+                1,
+                OwnerType::Organization,
+                "colour",
+                LoadMode::Always,
+                json!({ "colour": ["red"] }),
+                "Unknown dimension.",
+            ),
+            rule(
+                2,
+                OwnerType::Organization,
+                "paths",
+                LoadMode::Always,
+                json!({ "paths": ["src/**"] }),
+                "Paths need a trigger.",
+            ),
+            rule(
+                3,
+                OwnerType::Organization,
+                "empty",
+                LoadMode::Index,
+                json!({ "roles": [] }),
+                "An empty dimension.",
+            ),
+            rule(
+                4,
+                OwnerType::Organization,
+                "huge",
+                LoadMode::Index,
+                json!({}),
+                &"x".repeat(BODY_LIMIT_BYTES + 1),
+            ),
         ];
         let compiled = compile(&candidates, &facts(&["engineering"], None));
         let lead = &compiled.agents[0];
@@ -818,9 +896,30 @@ mod tests {
         let big_team = "t".repeat(7 * 1024);
         let small_team = "s".repeat(1024);
         let candidates = [
-            rule(1, OwnerType::Organization, "org", LoadMode::Always, json!({}), &org),
-            rule(2, OwnerType::Team, "big", LoadMode::Always, json!({}), &big_team),
-            rule(3, OwnerType::Team, "small", LoadMode::Always, json!({}), &small_team),
+            rule(
+                1,
+                OwnerType::Organization,
+                "org",
+                LoadMode::Always,
+                json!({}),
+                &org,
+            ),
+            rule(
+                2,
+                OwnerType::Team,
+                "big",
+                LoadMode::Always,
+                json!({}),
+                &big_team,
+            ),
+            rule(
+                3,
+                OwnerType::Team,
+                "small",
+                LoadMode::Always,
+                json!({}),
+                &small_team,
+            ),
         ];
         let compiled = compile(&candidates, &facts(&["engineering"], None));
         let lead = &compiled.agents[0];
@@ -835,19 +934,54 @@ mod tests {
         assert!(bundle.always_text.contains(&org) && bundle.always_text.contains(&small_team));
         assert!(!bundle.always_text.contains(&big_team));
         assert_eq!(bundle.index[0].key, "big");
-        assert_eq!(bundle.items[0].body, big_team, "the text is moved whole, never cut");
+        assert_eq!(
+            bundle.items[0].body, big_team,
+            "the text is moved whole, never cut"
+        );
     }
 
     #[test]
     fn the_always_text_is_standing_instructions_then_rules_broadest_first() {
         let candidates = [
-            rule(1, OwnerType::Member, "mine", LoadMode::Always, json!({}), "Member text."),
-            rule(2, OwnerType::Team, "team", LoadMode::Always, json!({}), "Team text."),
-            rule(3, OwnerType::Organization, "org", LoadMode::Always, json!({}), "Org text."),
-            rule(4, OwnerType::Project, "proj", LoadMode::Index, json!({}), "Project text."),
+            rule(
+                1,
+                OwnerType::Member,
+                "mine",
+                LoadMode::Always,
+                json!({}),
+                "Member text.",
+            ),
+            rule(
+                2,
+                OwnerType::Team,
+                "team",
+                LoadMode::Always,
+                json!({}),
+                "Team text.",
+            ),
+            rule(
+                3,
+                OwnerType::Organization,
+                "org",
+                LoadMode::Always,
+                json!({}),
+                "Org text.",
+            ),
+            rule(
+                4,
+                OwnerType::Project,
+                "proj",
+                LoadMode::Index,
+                json!({}),
+                "Project text.",
+            ),
         ];
         let mut all = candidates.to_vec();
-        all.extend(roster_candidates("Project instructions.", "", &[("lead", "Lead instructions.")]));
+        all.extend(roster_candidates(
+            "Project instructions.",
+            "",
+            &[("lead", "Lead instructions.")],
+        ));
         let compiled = compile(&all, &facts(&["engineering"], None));
         let text = &compiled.bundle.agents[0].always_text;
         let at = |needle: &str| text.find(needle).unwrap_or_else(|| panic!("{needle}"));
@@ -858,7 +992,11 @@ mod tests {
         assert!(at("Team text.") < at("Member text."));
         assert!(text.contains("## org (organization rule, platform)"));
         assert!(!text.contains("Project text."));
-        assert!(!compiled.bundle.agents[1].always_text.contains("Lead instructions."));
+        assert!(
+            !compiled.bundle.agents[1]
+                .always_text
+                .contains("Lead instructions.")
+        );
         let roster = applied(&compiled.agents[0], "role.lead").expect("the lead's own rule");
         assert_eq!(roster.rule.source, RuleSource::Roster);
         assert_eq!(roster.rule.rule_id, None);
@@ -866,13 +1004,48 @@ mod tests {
 
     #[test]
     fn the_same_inputs_in_any_order_compile_to_the_same_bundle_and_hash() {
-        let mut long = rule(5, OwnerType::Team, "long", LoadMode::Index, json!({}), "Long.");
+        let mut long = rule(
+            5,
+            OwnerType::Team,
+            "long",
+            LoadMode::Index,
+            json!({}),
+            "Long.",
+        );
         long.description = "d".repeat(DESCRIPTION_LIMIT_CHARS + 50);
         let candidates = vec![
-            rule(1, OwnerType::Organization, "a", LoadMode::Always, json!({}), "A."),
-            rule(2, OwnerType::Project, "b", LoadMode::Index, json!({ "roles": ["lead"] }), "B."),
-            rule(3, OwnerType::Team, "a", LoadMode::Always, json!({}), "Team A."),
-            rule(4, OwnerType::Member, "c", LoadMode::Trigger, json!({ "labels": ["x"] }), "C."),
+            rule(
+                1,
+                OwnerType::Organization,
+                "a",
+                LoadMode::Always,
+                json!({}),
+                "A.",
+            ),
+            rule(
+                2,
+                OwnerType::Project,
+                "b",
+                LoadMode::Index,
+                json!({ "roles": ["lead"] }),
+                "B.",
+            ),
+            rule(
+                3,
+                OwnerType::Team,
+                "a",
+                LoadMode::Always,
+                json!({}),
+                "Team A.",
+            ),
+            rule(
+                4,
+                OwnerType::Member,
+                "c",
+                LoadMode::Trigger,
+                json!({ "labels": ["x"] }),
+                "C.",
+            ),
             long,
         ];
         let facts = facts(&["engineering"], Some(&["x"]));
@@ -893,7 +1066,11 @@ mod tests {
         changed[2].version = 2;
         assert_ne!(compile(&changed, &facts).bundle.hash(), first.bundle.hash());
         let index = &first.bundle.agents[0].index;
-        let line = &index.iter().find(|e| e.key == "long").expect("long").description;
+        let line = &index
+            .iter()
+            .find(|e| e.key == "long")
+            .expect("long")
+            .description;
         assert_eq!(line.chars().count(), DESCRIPTION_LIMIT_CHARS);
         assert!(line.ends_with('…'));
     }
