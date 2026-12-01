@@ -7,6 +7,7 @@ mod auth;
 mod blobs;
 pub mod context;
 pub mod feed;
+mod guardrails;
 mod keys;
 pub mod lease;
 mod operation;
@@ -50,6 +51,7 @@ pub use ops::{
     ProjectRepository, Secret, Team, TeamGrant, TranscriptEvent, TranscriptPage, Worker,
     WorkerList, WorkerOwner, WorkerPairingConfirm, WorkerPool,
 };
+pub use ops::{Approval, Ask, GatePolicy};
 pub use ops::{Hold, QueueEntry, QueueState, Run, RunStopped, TeamQueue, Wait};
 pub use orchestration::{
     AnyOnlineWorker, ChannelError, Placement, PlacementRequest, RunAssignment, RunCancel,

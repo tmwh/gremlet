@@ -33,7 +33,7 @@ const NOTE_MAX_CHARS: usize = 200;
 /// The furthest ahead a timer may come due: a wait lives at most 28 days.
 const TIMER_MAX: Duration = Duration::days(27);
 
-fn team_only(cx: &Cx) -> Decision {
+pub(super) fn team_only(cx: &Cx) -> Decision {
     if cx.principal().team().is_some() {
         Decision::Allow
     } else {
@@ -41,14 +41,14 @@ fn team_only(cx: &Cx) -> Decision {
     }
 }
 
-fn caller(cx: &Cx) -> Result<TeamCaller> {
+pub(super) fn caller(cx: &Cx) -> Result<TeamCaller> {
     cx.principal()
         .team()
         .cloned()
         .ok_or_else(|| Error::forbidden("only an agent of a team's run calls this tool"))
 }
 
-fn note(value: Option<&str>) -> Result<Option<String>> {
+pub(super) fn note(value: Option<&str>) -> Result<Option<String>> {
     let text = optional("note", value, NOTE_MAX_CHARS)?;
     if text.contains('\n') {
         return Err(Error::invalid_input("note is one line"));

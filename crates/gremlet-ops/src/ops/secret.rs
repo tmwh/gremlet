@@ -191,7 +191,7 @@ async fn check_visible(cx: &mut Cx, scope: SecretScope) -> Result<()> {
 /// An environment variable name: a letter or underscore, then letters, digits, and
 /// underscores, up to 128 characters. PATH, HOME, and names starting with GREMLET_
 /// belong to the worker.
-fn check_name(name: &str) -> Result<&str> {
+pub(super) fn check_name(name: &str) -> Result<&str> {
     let valid = name.len() <= NAME_MAX_CHARS
         && name
             .bytes()
@@ -265,60 +265,68 @@ impl Operation for SecretSet {
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
         let scope = scope(input.project_id, input.member_id, input.issue_id)?;
-        let name = check_name(&input.name)?;
-        check_visible(cx, scope).await?;
-        let member_id = cx.principal().member_id();
-        let keyring = cx.keys.clone();
-        let keys = keyring.keys(cx.tenant()).await.map_err(internal)?;
-        let existing = cx
-            .tenant()
-            .lock_secret(scope, name)
-            .await
-            .map_err(internal)?;
-        let (id, kind) = match &existing {
-            Some(row) => (row.id, ChangeKind::Updated),
-            None => (Uuid::now_v7(), ChangeKind::Created),
-        };
-        let sealed = secrets::seal(&keys, id, scope, name, &input.value.0)?;
-        let row = match existing {
-            Some(_) => cx
-                .tenant()
-                .update_secret_value(
-                    id,
-                    &sealed.ciphertext,
-                    &sealed.nonce,
-                    sealed.key_version,
-                    true,
-                )
-                .await
-                .map_err(internal)?
-                .ok_or_else(|| internal("a locked secret disappeared"))?,
-            None => cx
-                .tenant()
-                .insert_secret(&NewSecret {
-                    id,
-                    scope,
-                    name,
-                    ciphertext: &sealed.ciphertext,
-                    nonce: &sealed.nonce,
-                    key_version: sealed.key_version,
-                    created_by_member_id: Some(member_id.uuid()),
-                })
-                .await
-                .map_err(|error| {
-                    if unique_violation(&error).is_some() {
-                        Error::conflict(
-                            "another request set this secret at the same time; try again",
-                        )
-                    } else {
-                        internal(error)
-                    }
-                })?,
-        };
-        let secret = Secret::from_row(row)?;
-        secret.changed(cx, kind)?;
-        Ok(secret)
+        store(cx, scope, &input.name, &input.value.0).await
     }
+}
+
+/// Creates or replaces a secret in a scope the caller can see. Callers authorize first.
+pub(super) async fn store(
+    cx: &mut Cx,
+    scope: SecretScope,
+    name: &str,
+    value: &SecretValue,
+) -> Result<Secret> {
+    let name = check_name(name)?;
+    check_visible(cx, scope).await?;
+    let member_id = cx.principal().member_id();
+    let keyring = cx.keys.clone();
+    let keys = keyring.keys(cx.tenant()).await.map_err(internal)?;
+    let existing = cx
+        .tenant()
+        .lock_secret(scope, name)
+        .await
+        .map_err(internal)?;
+    let (id, kind) = match &existing {
+        Some(row) => (row.id, ChangeKind::Updated),
+        None => (Uuid::now_v7(), ChangeKind::Created),
+    };
+    let sealed = secrets::seal(&keys, id, scope, name, value)?;
+    let row = match existing {
+        Some(_) => cx
+            .tenant()
+            .update_secret_value(
+                id,
+                &sealed.ciphertext,
+                &sealed.nonce,
+                sealed.key_version,
+                true,
+            )
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| internal("a locked secret disappeared"))?,
+        None => cx
+            .tenant()
+            .insert_secret(&NewSecret {
+                id,
+                scope,
+                name,
+                ciphertext: &sealed.ciphertext,
+                nonce: &sealed.nonce,
+                key_version: sealed.key_version,
+                created_by_member_id: Some(member_id.uuid()),
+            })
+            .await
+            .map_err(|error| {
+                if unique_violation(&error).is_some() {
+                    Error::conflict("another request set this secret at the same time; try again")
+                } else {
+                    internal(error)
+                }
+            })?,
+    };
+    let secret = Secret::from_row(row)?;
+    secret.changed(cx, kind)?;
+    Ok(secret)
 }
 
 /// The scope to list.

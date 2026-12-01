@@ -1,7 +1,7 @@
 use std::fmt::Display;
 use std::sync::Arc;
 
-use gremlet_core::id::{MemberId, OrganizationId, SessionId, UserId};
+use gremlet_core::id::{ApprovalId, MemberId, OrganizationId, SessionId, UserId};
 use gremlet_core::model::{ClientKind, Role, Via};
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::WorkerStore;
@@ -18,8 +18,10 @@ use crate::auth::{
 };
 use crate::blobs::BlobService;
 use crate::feed::{self, FeedBatch, FeedStart};
+use crate::guardrails;
 use crate::keys::Keyring;
-use crate::operation::Effect;
+use crate::operation::{Effect, Operation};
+use crate::ops::{ApprovalDecide, ApprovalGet};
 use crate::registry::{Registry, Services};
 use crate::runs::RunService;
 use crate::sessions::SessionService;
@@ -455,22 +457,27 @@ impl Platform {
         input: Value,
         call_id: Option<&str>,
     ) -> Result<Value> {
-        let output = self
+        let decider = principal.clone();
+        let mut output = self
             .registry
-            .call(
-                Services {
-                    db: &self.db,
-                    keys: &self.keys,
-                    blobs: self.blobs.as_ref(),
-                    limits: &self.limits,
-                },
-                principal,
-                via,
-                name,
-                input,
-                call_id,
-            )
+            .call(self.services(), principal, via, name, input, call_id)
             .await?;
+        if name == ApprovalDecide::DEF.name
+            && let Some(id) = guardrails::runs_now(&output)
+        {
+            self.run_approved(decider.org_id(), id).await?;
+            output = self
+                .registry
+                .call(
+                    self.services(),
+                    decider,
+                    via,
+                    ApprovalGet::DEF.name,
+                    serde_json::json!({ "id": id }),
+                    None,
+                )
+                .await?;
+        }
         if self
             .registry
             .definition(name)
@@ -481,6 +488,25 @@ impl Platform {
             self.runs.wake();
         }
         Ok(output)
+    }
+
+    fn services(&self) -> Services<'_> {
+        Services {
+            db: &self.db,
+            keys: &self.keys,
+            blobs: self.blobs.as_ref(),
+            limits: &self.limits,
+        }
+    }
+
+    /// Runs an approved call once, as the team that made it, and wakes its issue.
+    pub(crate) async fn run_approved(&self, org: OrganizationId, id: ApprovalId) -> Result<()> {
+        self.registry
+            .execute_approval(self.services(), org, id)
+            .await?;
+        self.notify_changes();
+        self.runs.wake();
+        Ok(())
     }
 
     pub(crate) fn database(&self) -> &Db {

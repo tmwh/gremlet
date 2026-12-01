@@ -9,11 +9,12 @@ use std::time::SystemTime;
 use gremlet_core::blob::BlobHash;
 use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::{
-    Db, NewAccountLimit, NewAcknowledgement, NewAgent, NewAttachment, NewAuditEvent,
-    NewChangeEvent, NewCheckpoint, NewCommand, NewComment, NewEnrollmentToken, NewEvent,
-    NewHarnessKey, NewHold, NewIssue, NewLogin, NewManifest, NewOrganizationKey, NewProject,
-    NewProjectRepository, NewRuleVersion, NewSecret, NewSignInTerminal, NewTeam, NewTrigger,
-    NewWait, PairingConfirmation, RuleOwner, SecretScope, WorkerPlacement,
+    Db, NewAccountLimit, NewAcknowledgement, NewAgent, NewApproval, NewAsk, NewAttachment,
+    NewAuditEvent, NewChangeEvent, NewCheckpoint, NewCommand, NewComment, NewEnrollmentToken,
+    NewEvent, NewGatePolicy, NewHarnessKey, NewHold, NewIssue, NewLogin, NewManifest,
+    NewOrganizationKey, NewProject, NewProjectRepository, NewRuleVersion, NewSecret,
+    NewSignInTerminal, NewTeam, NewTrigger, NewWait, PairingConfirmation, RuleOwner, SecretScope,
+    WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{Duration, OffsetDateTime};
@@ -665,6 +666,50 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("change event");
+    tenant
+        .insert_ask(&NewAsk {
+            id: Uuid::now_v7(),
+            issue_id: issue.id,
+            run_id: Some(run.id),
+            team_id: team,
+            kind: "question",
+            prompt: "Seed?",
+            options: serde_json::json!([]),
+            secret_name: None,
+            command: None,
+        })
+        .await
+        .expect("ask");
+    tenant
+        .insert_approval(&NewApproval {
+            id: Uuid::now_v7(),
+            issue_id: issue.id,
+            run_id: Some(run.id),
+            requested_by_team_id: team,
+            requested_by_agent_id: None,
+            requested_by_agent: "lead",
+            gate: Some("hire"),
+            operation: "team.create",
+            arguments: &serde_json::json!({}),
+            arguments_hash: &"0".repeat(64),
+            definition_hash: &"0".repeat(64),
+            summary: "seed",
+            expires_at: OffsetDateTime::now_utc() + Duration::days(1),
+        })
+        .await
+        .expect("approval");
+    tenant
+        .set_gate_policy(&NewGatePolicy {
+            id: Uuid::now_v7(),
+            scope: "organization",
+            project_id: None,
+            team_id: None,
+            gate: "deploy",
+            mode: "on",
+            member_id: org.member_id,
+        })
+        .await
+        .expect("gate policy");
     tenant.commit().await.expect("commit");
     org
 }

@@ -1113,6 +1113,2531 @@
         "gremlet/exposure": [
           "api",
           "mcp_remote",
+          "cli"
+        ],
+        "gremlet/operation": "approval.get"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Returns one approval: the stored call with its exact arguments and their hash, the gate that stopped it, who may decide, the decision, and what the call returned once it ran.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The approval to read.",
+        "properties": {
+          "id": {
+            "description": "The approval's identifier.",
+            "examples": [
+              "apr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^apr_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "approval_get",
+      "outputSchema": {
+        "description": "A call a team made under a gate, or a harness prompt, stored until a person decides.",
+        "properties": {
+          "arguments": {
+            "description": "The exact arguments, which run unchanged."
+          },
+          "arguments_hash": {
+            "description": "The SHA-256 of the arguments in canonical form: approval covers this call only.",
+            "type": "string"
+          },
+          "can_decide": {
+            "description": "Whether the caller may decide it now.",
+            "type": "boolean"
+          },
+          "cannot_decide_reason": {
+            "description": "Why the caller may not decide it, naming what would let them.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When it was asked.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "decidable_by_member_id": {
+            "description": "The member who may decide: the issue's responsible member.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "decided_at": {
+            "description": "When it was decided.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decided_by_member_id": {
+            "description": "Who decided.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "description": "When a pending approval expires: after it, the call never runs.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "gate": {
+            "anyOf": [
+              {
+                "description": "A kind of action that needs a person's approval while its gate is on (GOV-3, section 9.5).",
+                "oneOf": [
+                  {
+                    "const": "hire",
+                    "description": "Hiring a team beyond what the hiring policy already allows (ORG-8).",
+                    "type": "string"
+                  },
+                  {
+                    "const": "permission_change",
+                    "description": "Changing a team's grants, repository access, or the member it acts for.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "delete",
+                    "description": "Archiving or removing a project, a team, an agent, or a repository.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "spend",
+                    "description": "Spending above a limit.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "merge",
+                    "description": "Merging a pull request.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "publish",
+                    "description": "Publishing a release or a package.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "external_message",
+                    "description": "Sending a message outside the organization.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "deploy",
+                    "description": "Running a deploy command.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "harness_permission",
+                    "description": "A harness permission prompt the worker's own rules did not answer (section 3.8).",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The gate that stopped the call. Null when the team asked for approval itself."
+          },
+          "id": {
+            "description": "The approval's identifier.",
+            "examples": [
+              "apr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^apr_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "issue_id": {
+            "description": "The issue it was asked on.",
+            "examples": [
+              "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^iss_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "note": {
+            "description": "What the person who decided said.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "operation": {
+            "description": "The operation called, such as team.create, or the harness tool prompted for.",
+            "type": "string"
+          },
+          "requested_by_agent": {
+            "description": "The agent of the team that made the call.",
+            "type": "string"
+          },
+          "requested_by_team_id": {
+            "description": "The team that made the call, and as which it runs when approved.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "result": {
+            "description": "What the call returned when it ran, or the error it failed with."
+          },
+          "run_id": {
+            "description": "The run that made the call.",
+            "examples": [
+              "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^run_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "Where the approval is.",
+            "oneOf": [
+              {
+                "const": "pending",
+                "description": "Waiting for the responsible member's decision.",
+                "type": "string"
+              },
+              {
+                "const": "approved",
+                "description": "Approved: a stored call is about to run, or a harness prompt is allowed once.",
+                "type": "string"
+              },
+              {
+                "const": "rejected",
+                "description": "Refused: the call never runs.",
+                "type": "string"
+              },
+              {
+                "const": "expired",
+                "description": "Nobody decided in time: the call never runs.",
+                "type": "string"
+              },
+              {
+                "const": "executed",
+                "description": "Approved, and the stored call ran once, or the harness prompt was allowed once.",
+                "type": "string"
+              },
+              {
+                "const": "failed",
+                "description": "Approved, but the stored call failed when it ran.",
+                "type": "string"
+              }
+            ]
+          },
+          "summary": {
+            "description": "What the call does, in a sentence.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "issue_id",
+          "requested_by_team_id",
+          "requested_by_agent",
+          "operation",
+          "arguments",
+          "arguments_hash",
+          "summary",
+          "state",
+          "expires_at",
+          "decidable_by_member_id",
+          "can_decide",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "title": "Read an approval"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "cli"
+        ],
+        "gremlet/operation": "approval.list"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Lists the approvals of one issue, or of every issue you can see, newest first, at most 200: each stored call with its exact arguments, who may decide, and what it returned once it ran.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Which approvals to list.",
+        "properties": {
+          "issue": {
+            "description": "One issue: an id or a key. Leave out for every issue you can see.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "anyOf": [
+              {
+                "description": "Where an approval is.",
+                "oneOf": [
+                  {
+                    "const": "pending",
+                    "description": "Waiting for the responsible member's decision.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "approved",
+                    "description": "Approved: a stored call is about to run, or a harness prompt is allowed once.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "rejected",
+                    "description": "Refused: the call never runs.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "expired",
+                    "description": "Nobody decided in time: the call never runs.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "executed",
+                    "description": "Approved, and the stored call ran once, or the harness prompt was allowed once.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "failed",
+                    "description": "Approved, but the stored call failed when it ran.",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only approvals in this state, such as pending."
+          }
+        },
+        "type": "object"
+      },
+      "name": "approval_list",
+      "outputSchema": {
+        "description": "Approvals, newest first.",
+        "properties": {
+          "items": {
+            "description": "The approvals.",
+            "items": {
+              "description": "A call a team made under a gate, or a harness prompt, stored until a person decides.",
+              "properties": {
+                "arguments": {
+                  "description": "The exact arguments, which run unchanged."
+                },
+                "arguments_hash": {
+                  "description": "The SHA-256 of the arguments in canonical form: approval covers this call only.",
+                  "type": "string"
+                },
+                "can_decide": {
+                  "description": "Whether the caller may decide it now.",
+                  "type": "boolean"
+                },
+                "cannot_decide_reason": {
+                  "description": "Why the caller may not decide it, naming what would let them.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "description": "When it was asked.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "decidable_by_member_id": {
+                  "description": "The member who may decide: the issue's responsible member.",
+                  "examples": [
+                    "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^mem_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "decided_at": {
+                  "description": "When it was decided.",
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "decided_by_member_id": {
+                  "description": "Who decided.",
+                  "examples": [
+                    "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^mem_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "expires_at": {
+                  "description": "When a pending approval expires: after it, the call never runs.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "gate": {
+                  "anyOf": [
+                    {
+                      "description": "A kind of action that needs a person's approval while its gate is on (GOV-3, section 9.5).",
+                      "oneOf": [
+                        {
+                          "const": "hire",
+                          "description": "Hiring a team beyond what the hiring policy already allows (ORG-8).",
+                          "type": "string"
+                        },
+                        {
+                          "const": "permission_change",
+                          "description": "Changing a team's grants, repository access, or the member it acts for.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "delete",
+                          "description": "Archiving or removing a project, a team, an agent, or a repository.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "spend",
+                          "description": "Spending above a limit.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "merge",
+                          "description": "Merging a pull request.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "publish",
+                          "description": "Publishing a release or a package.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "external_message",
+                          "description": "Sending a message outside the organization.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "deploy",
+                          "description": "Running a deploy command.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "harness_permission",
+                          "description": "A harness permission prompt the worker's own rules did not answer (section 3.8).",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The gate that stopped the call. Null when the team asked for approval itself."
+                },
+                "id": {
+                  "description": "The approval's identifier.",
+                  "examples": [
+                    "apr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^apr_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "issue_id": {
+                  "description": "The issue it was asked on.",
+                  "examples": [
+                    "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^iss_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "note": {
+                  "description": "What the person who decided said.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "operation": {
+                  "description": "The operation called, such as team.create, or the harness tool prompted for.",
+                  "type": "string"
+                },
+                "requested_by_agent": {
+                  "description": "The agent of the team that made the call.",
+                  "type": "string"
+                },
+                "requested_by_team_id": {
+                  "description": "The team that made the call, and as which it runs when approved.",
+                  "examples": [
+                    "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^team_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "result": {
+                  "description": "What the call returned when it ran, or the error it failed with."
+                },
+                "run_id": {
+                  "description": "The run that made the call.",
+                  "examples": [
+                    "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^run_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "state": {
+                  "description": "Where the approval is.",
+                  "oneOf": [
+                    {
+                      "const": "pending",
+                      "description": "Waiting for the responsible member's decision.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "approved",
+                      "description": "Approved: a stored call is about to run, or a harness prompt is allowed once.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "rejected",
+                      "description": "Refused: the call never runs.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "expired",
+                      "description": "Nobody decided in time: the call never runs.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "executed",
+                      "description": "Approved, and the stored call ran once, or the harness prompt was allowed once.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "failed",
+                      "description": "Approved, but the stored call failed when it ran.",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "summary": {
+                  "description": "What the call does, in a sentence.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "issue_id",
+                "requested_by_team_id",
+                "requested_by_agent",
+                "operation",
+                "arguments",
+                "arguments_hash",
+                "summary",
+                "state",
+                "expires_at",
+                "decidable_by_member_id",
+                "can_decide",
+                "created_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "title": "List approvals"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "mcp_injected"
+        ],
+        "gremlet/operation": "ask.approval"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Stores a call to another tool for the issue's responsible member to approve, and returns the approval. Approved, the call runs once, exactly as given, as this team; refused or expired, it never runs. A call under a gate that is on is stored this way on its own. A team can never ask to raise its own permissions or budget. End your turn after asking: the issue wakes with the decision and the call's result.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "A call to store for a person's approval.",
+        "properties": {
+          "input": {
+            "description": "Its exact input, which runs unchanged."
+          },
+          "summary": {
+            "description": "What the call does and why, in a sentence of at most 1000 characters.",
+            "type": "string"
+          },
+          "tool": {
+            "description": "The tool to call once approved, such as team_create.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "summary",
+          "tool",
+          "input"
+        ],
+        "type": "object"
+      },
+      "name": "ask_approval",
+      "outputSchema": {
+        "description": "A call stored for approval instead of run.",
+        "properties": {
+          "approval": {
+            "description": "The approval.",
+            "properties": {
+              "arguments": {
+                "description": "The exact arguments, which run unchanged."
+              },
+              "arguments_hash": {
+                "description": "The SHA-256 of the arguments in canonical form: approval covers this call only.",
+                "type": "string"
+              },
+              "can_decide": {
+                "description": "Whether the caller may decide it now.",
+                "type": "boolean"
+              },
+              "cannot_decide_reason": {
+                "description": "Why the caller may not decide it, naming what would let them.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "description": "When it was asked.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "decidable_by_member_id": {
+                "description": "The member who may decide: the issue's responsible member.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "decided_at": {
+                "description": "When it was decided.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "decided_by_member_id": {
+                "description": "Who decided.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "expires_at": {
+                "description": "When a pending approval expires: after it, the call never runs.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "gate": {
+                "anyOf": [
+                  {
+                    "description": "A kind of action that needs a person's approval while its gate is on (GOV-3, section 9.5).",
+                    "oneOf": [
+                      {
+                        "const": "hire",
+                        "description": "Hiring a team beyond what the hiring policy already allows (ORG-8).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "permission_change",
+                        "description": "Changing a team's grants, repository access, or the member it acts for.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "delete",
+                        "description": "Archiving or removing a project, a team, an agent, or a repository.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "spend",
+                        "description": "Spending above a limit.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "merge",
+                        "description": "Merging a pull request.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "publish",
+                        "description": "Publishing a release or a package.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "external_message",
+                        "description": "Sending a message outside the organization.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "deploy",
+                        "description": "Running a deploy command.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "harness_permission",
+                        "description": "A harness permission prompt the worker's own rules did not answer (section 3.8).",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The gate that stopped the call. Null when the team asked for approval itself."
+              },
+              "id": {
+                "description": "The approval's identifier.",
+                "examples": [
+                  "apr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^apr_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "issue_id": {
+                "description": "The issue it was asked on.",
+                "examples": [
+                  "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^iss_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "note": {
+                "description": "What the person who decided said.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "operation": {
+                "description": "The operation called, such as team.create, or the harness tool prompted for.",
+                "type": "string"
+              },
+              "requested_by_agent": {
+                "description": "The agent of the team that made the call.",
+                "type": "string"
+              },
+              "requested_by_team_id": {
+                "description": "The team that made the call, and as which it runs when approved.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "result": {
+                "description": "What the call returned when it ran, or the error it failed with."
+              },
+              "run_id": {
+                "description": "The run that made the call.",
+                "examples": [
+                  "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^run_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "description": "Where the approval is.",
+                "oneOf": [
+                  {
+                    "const": "pending",
+                    "description": "Waiting for the responsible member's decision.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "approved",
+                    "description": "Approved: a stored call is about to run, or a harness prompt is allowed once.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "rejected",
+                    "description": "Refused: the call never runs.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "expired",
+                    "description": "Nobody decided in time: the call never runs.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "executed",
+                    "description": "Approved, and the stored call ran once, or the harness prompt was allowed once.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "failed",
+                    "description": "Approved, but the stored call failed when it ran.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "summary": {
+                "description": "What the call does, in a sentence.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "issue_id",
+              "requested_by_team_id",
+              "requested_by_agent",
+              "operation",
+              "arguments",
+              "arguments_hash",
+              "summary",
+              "state",
+              "expires_at",
+              "decidable_by_member_id",
+              "can_decide",
+              "created_at"
+            ],
+            "type": "object"
+          },
+          "approval_id": {
+            "description": "The stored call's approval.",
+            "examples": [
+              "apr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^apr_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "next": {
+            "description": "What to do now.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Always approval_required.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "approval_id",
+          "approval",
+          "next"
+        ],
+        "type": "object"
+      },
+      "title": "Ask a person to approve a call"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "cli"
+        ],
+        "gremlet/operation": "ask.get"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Returns one ask: what the team asked, the answers it offers and what each will do, who may answer, and the answer once given. A secret's value is never in it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The ask to read.",
+        "properties": {
+          "id": {
+            "description": "The ask's identifier.",
+            "examples": [
+              "ask_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^ask_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "ask_get",
+      "outputSchema": {
+        "description": "A question, a secret, or a manual step a team asked a person.",
+        "properties": {
+          "answer": {
+            "description": "The answer: the choice and text, that a secret was stored, or that the step is done. A\nsecret's value is never in it."
+          },
+          "answerable_by_member_id": {
+            "description": "The member who may answer: the issue's responsible member.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "answered_at": {
+            "description": "When it was answered.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "answered_by_member_id": {
+            "description": "Who answered.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "can_answer": {
+            "description": "Whether the caller may answer it now.",
+            "type": "boolean"
+          },
+          "cannot_answer_reason": {
+            "description": "Why the caller may not answer it, naming what would let them.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "command": {
+            "description": "For a manual step: the command to run, if there is one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When it was asked.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "The ask's identifier.",
+            "examples": [
+              "ask_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^ask_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "issue_id": {
+            "description": "The issue it was asked on.",
+            "examples": [
+              "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^iss_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What is asked for.",
+            "oneOf": [
+              {
+                "const": "question",
+                "description": "A choice between options, each saying what it will do, or a free answer.",
+                "type": "string"
+              },
+              {
+                "const": "secret",
+                "description": "A secret, stored as a secret of the issue and never shown again.",
+                "type": "string"
+              },
+              {
+                "const": "manual_step",
+                "description": "A step a person does by hand, then marks done.",
+                "type": "string"
+              }
+            ]
+          },
+          "options": {
+            "description": "For a question: the answers it offers, each with what it will do. Empty for a free\nanswer.",
+            "items": {
+              "additionalProperties": false,
+              "description": "One answer a question offers, and what choosing it will do.",
+              "properties": {
+                "effect": {
+                  "description": "What the team will do if this is chosen, 1 to 500 characters.",
+                  "type": "string"
+                },
+                "label": {
+                  "description": "The answer, as the person sees it on its button, 1 to 200 characters.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "effect"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "prompt": {
+            "description": "What the team asks, in Markdown.",
+            "type": "string"
+          },
+          "replaced_by_ask_id": {
+            "description": "The ask that replaced this withdrawn one.",
+            "examples": [
+              "ask_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^ask_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "run_id": {
+            "description": "The run that asked.",
+            "examples": [
+              "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^run_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "secret_name": {
+            "description": "For a secret: the name it is stored under, as a secret of the issue.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "Where the ask is.",
+            "oneOf": [
+              {
+                "const": "open",
+                "description": "Waiting for its answer.",
+                "type": "string"
+              },
+              {
+                "const": "answered",
+                "description": "Answered: the issue woke with the answer.",
+                "type": "string"
+              },
+              {
+                "const": "withdrawn",
+                "description": "The team withdrew it, perhaps for another.",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "issue_id",
+          "kind",
+          "prompt",
+          "options",
+          "state",
+          "answerable_by_member_id",
+          "can_answer",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "title": "Read an ask"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "cli"
+        ],
+        "gremlet/operation": "ask.list"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Lists the asks of one issue, or of every issue you can see, newest first, at most 200. Each says who may answer it, whether you may, and why not.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Which issues' asks or approvals to list.",
+        "properties": {
+          "issue": {
+            "description": "One issue: an id or a key. Leave out for every issue you can see.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "anyOf": [
+              {
+                "description": "Where an ask is.",
+                "oneOf": [
+                  {
+                    "const": "open",
+                    "description": "Waiting for its answer.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "answered",
+                    "description": "Answered: the issue woke with the answer.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "withdrawn",
+                    "description": "The team withdrew it, perhaps for another.",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only asks in this state, such as open."
+          }
+        },
+        "type": "object"
+      },
+      "name": "ask_list",
+      "outputSchema": {
+        "description": "Asks, newest first.",
+        "properties": {
+          "items": {
+            "description": "The asks.",
+            "items": {
+              "description": "A question, a secret, or a manual step a team asked a person.",
+              "properties": {
+                "answer": {
+                  "description": "The answer: the choice and text, that a secret was stored, or that the step is done. A\nsecret's value is never in it."
+                },
+                "answerable_by_member_id": {
+                  "description": "The member who may answer: the issue's responsible member.",
+                  "examples": [
+                    "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^mem_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "answered_at": {
+                  "description": "When it was answered.",
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "answered_by_member_id": {
+                  "description": "Who answered.",
+                  "examples": [
+                    "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^mem_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "can_answer": {
+                  "description": "Whether the caller may answer it now.",
+                  "type": "boolean"
+                },
+                "cannot_answer_reason": {
+                  "description": "Why the caller may not answer it, naming what would let them.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "command": {
+                  "description": "For a manual step: the command to run, if there is one.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "description": "When it was asked.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "id": {
+                  "description": "The ask's identifier.",
+                  "examples": [
+                    "ask_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^ask_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "issue_id": {
+                  "description": "The issue it was asked on.",
+                  "examples": [
+                    "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^iss_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "What is asked for.",
+                  "oneOf": [
+                    {
+                      "const": "question",
+                      "description": "A choice between options, each saying what it will do, or a free answer.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "secret",
+                      "description": "A secret, stored as a secret of the issue and never shown again.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "manual_step",
+                      "description": "A step a person does by hand, then marks done.",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "options": {
+                  "description": "For a question: the answers it offers, each with what it will do. Empty for a free\nanswer.",
+                  "items": {
+                    "additionalProperties": false,
+                    "description": "One answer a question offers, and what choosing it will do.",
+                    "properties": {
+                      "effect": {
+                        "description": "What the team will do if this is chosen, 1 to 500 characters.",
+                        "type": "string"
+                      },
+                      "label": {
+                        "description": "The answer, as the person sees it on its button, 1 to 200 characters.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "effect"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "prompt": {
+                  "description": "What the team asks, in Markdown.",
+                  "type": "string"
+                },
+                "replaced_by_ask_id": {
+                  "description": "The ask that replaced this withdrawn one.",
+                  "examples": [
+                    "ask_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^ask_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "run_id": {
+                  "description": "The run that asked.",
+                  "examples": [
+                    "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^run_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "secret_name": {
+                  "description": "For a secret: the name it is stored under, as a secret of the issue.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "state": {
+                  "description": "Where the ask is.",
+                  "oneOf": [
+                    {
+                      "const": "open",
+                      "description": "Waiting for its answer.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "answered",
+                      "description": "Answered: the issue woke with the answer.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "withdrawn",
+                      "description": "The team withdrew it, perhaps for another.",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "issue_id",
+                "kind",
+                "prompt",
+                "options",
+                "state",
+                "answerable_by_member_id",
+                "can_answer",
+                "created_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "title": "List asks"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "mcp_injected"
+        ],
+        "gremlet/operation": "ask.manual_step"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Asks the issue's responsible member to do a step only a person can do, such as signing in or pressing a button elsewhere, with an optional command to run, and returns the ask. End your turn after asking: the issue wakes when they mark it done.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "A step for a person to do by hand.",
+        "properties": {
+          "command": {
+            "description": "A command to run, shown ready to copy.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prompt": {
+            "description": "What to do, in Markdown, 1 to 4000 characters.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "name": "ask_manual_step",
+      "outputSchema": {
+        "description": "A question, a secret, or a manual step a team asked a person.",
+        "properties": {
+          "answer": {
+            "description": "The answer: the choice and text, that a secret was stored, or that the step is done. A\nsecret's value is never in it."
+          },
+          "answerable_by_member_id": {
+            "description": "The member who may answer: the issue's responsible member.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "answered_at": {
+            "description": "When it was answered.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "answered_by_member_id": {
+            "description": "Who answered.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "can_answer": {
+            "description": "Whether the caller may answer it now.",
+            "type": "boolean"
+          },
+          "cannot_answer_reason": {
+            "description": "Why the caller may not answer it, naming what would let them.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "command": {
+            "description": "For a manual step: the command to run, if there is one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When it was asked.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "The ask's identifier.",
+            "examples": [
+              "ask_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^ask_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "issue_id": {
+            "description": "The issue it was asked on.",
+            "examples": [
+              "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^iss_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What is asked for.",
+            "oneOf": [
+              {
+                "const": "question",
+                "description": "A choice between options, each saying what it will do, or a free answer.",
+                "type": "string"
+              },
+              {
+                "const": "secret",
+                "description": "A secret, stored as a secret of the issue and never shown again.",
+                "type": "string"
+              },
+              {
+                "const": "manual_step",
+                "description": "A step a person does by hand, then marks done.",
+                "type": "string"
+              }
+            ]
+          },
+          "options": {
+            "description": "For a question: the answers it offers, each with what it will do. Empty for a free\nanswer.",
+            "items": {
+              "additionalProperties": false,
+              "description": "One answer a question offers, and what choosing it will do.",
+              "properties": {
+                "effect": {
+                  "description": "What the team will do if this is chosen, 1 to 500 characters.",
+                  "type": "string"
+                },
+                "label": {
+                  "description": "The answer, as the person sees it on its button, 1 to 200 characters.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "effect"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "prompt": {
+            "description": "What the team asks, in Markdown.",
+            "type": "string"
+          },
+          "replaced_by_ask_id": {
+            "description": "The ask that replaced this withdrawn one.",
+            "examples": [
+              "ask_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^ask_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "run_id": {
+            "description": "The run that asked.",
+            "examples": [
+              "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^run_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "secret_name": {
+            "description": "For a secret: the name it is stored under, as a secret of the issue.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "Where the ask is.",
+            "oneOf": [
+              {
+                "const": "open",
+                "description": "Waiting for its answer.",
+                "type": "string"
+              },
+              {
+                "const": "answered",
+                "description": "Answered: the issue woke with the answer.",
+                "type": "string"
+              },
+              {
+                "const": "withdrawn",
+                "description": "The team withdrew it, perhaps for another.",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "issue_id",
+          "kind",
+          "prompt",
+          "options",
+          "state",
+          "answerable_by_member_id",
+          "can_answer",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "title": "Ask a person to do a step by hand"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "mcp_injected"
+        ],
+        "gremlet/operation": "ask.question"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Asks the issue's responsible member a question, with answers to choose from that each say what they will do, or for a free answer, and returns the ask. End your turn after asking: the run ends needing a person, the issue moves to Needs you, and it wakes with the answer. Ask only what you cannot decide inside the work.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "A question for the issue's responsible member.",
+        "properties": {
+          "note": {
+            "description": "What the issue waits for, one line of at most 200 characters. Defaults to the\nquestion's first line.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "options": {
+            "default": [],
+            "description": "Up to 10 answers to choose from, each saying what it will do. Leave out for a free\nanswer.",
+            "items": {
+              "additionalProperties": false,
+              "description": "One answer a question offers, and what choosing it will do.",
+              "properties": {
+                "effect": {
+                  "description": "What the team will do if this is chosen, 1 to 500 characters.",
+                  "type": "string"
+                },
+                "label": {
+                  "description": "The answer, as the person sees it on its button, 1 to 200 characters.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "effect"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "prompt": {
+            "description": "The question, in Markdown, 1 to 4000 characters.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "name": "ask_question",
+      "outputSchema": {
+        "description": "A question, a secret, or a manual step a team asked a person.",
+        "properties": {
+          "answer": {
+            "description": "The answer: the choice and text, that a secret was stored, or that the step is done. A\nsecret's value is never in it."
+          },
+          "answerable_by_member_id": {
+            "description": "The member who may answer: the issue's responsible member.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "answered_at": {
+            "description": "When it was answered.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "answered_by_member_id": {
+            "description": "Who answered.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "can_answer": {
+            "description": "Whether the caller may answer it now.",
+            "type": "boolean"
+          },
+          "cannot_answer_reason": {
+            "description": "Why the caller may not answer it, naming what would let them.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "command": {
+            "description": "For a manual step: the command to run, if there is one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When it was asked.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "The ask's identifier.",
+            "examples": [
+              "ask_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^ask_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "issue_id": {
+            "description": "The issue it was asked on.",
+            "examples": [
+              "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^iss_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What is asked for.",
+            "oneOf": [
+              {
+                "const": "question",
+                "description": "A choice between options, each saying what it will do, or a free answer.",
+                "type": "string"
+              },
+              {
+                "const": "secret",
+                "description": "A secret, stored as a secret of the issue and never shown again.",
+                "type": "string"
+              },
+              {
+                "const": "manual_step",
+                "description": "A step a person does by hand, then marks done.",
+                "type": "string"
+              }
+            ]
+          },
+          "options": {
+            "description": "For a question: the answers it offers, each with what it will do. Empty for a free\nanswer.",
+            "items": {
+              "additionalProperties": false,
+              "description": "One answer a question offers, and what choosing it will do.",
+              "properties": {
+                "effect": {
+                  "description": "What the team will do if this is chosen, 1 to 500 characters.",
+                  "type": "string"
+                },
+                "label": {
+                  "description": "The answer, as the person sees it on its button, 1 to 200 characters.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "effect"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "prompt": {
+            "description": "What the team asks, in Markdown.",
+            "type": "string"
+          },
+          "replaced_by_ask_id": {
+            "description": "The ask that replaced this withdrawn one.",
+            "examples": [
+              "ask_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^ask_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "run_id": {
+            "description": "The run that asked.",
+            "examples": [
+              "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^run_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "secret_name": {
+            "description": "For a secret: the name it is stored under, as a secret of the issue.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "Where the ask is.",
+            "oneOf": [
+              {
+                "const": "open",
+                "description": "Waiting for its answer.",
+                "type": "string"
+              },
+              {
+                "const": "answered",
+                "description": "Answered: the issue woke with the answer.",
+                "type": "string"
+              },
+              {
+                "const": "withdrawn",
+                "description": "The team withdrew it, perhaps for another.",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "issue_id",
+          "kind",
+          "prompt",
+          "options",
+          "state",
+          "answerable_by_member_id",
+          "can_answer",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "title": "Ask a person a question"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "mcp_injected"
+        ],
+        "gremlet/operation": "ask.secret"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Asks the issue's responsible member for a secret and returns the ask. The value is stored as a secret of this issue under the name given, and later runs on the issue receive it as that environment variable; it is never shown to you, in the transcript, or in any response. End your turn after asking: the issue wakes once the secret is stored.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "A secret to ask for.",
+        "properties": {
+          "name": {
+            "description": "The environment variable name it is stored under, such as DEPLOY_TOKEN.",
+            "type": "string"
+          },
+          "prompt": {
+            "description": "What the secret is and why it is needed, in Markdown, 1 to 4000 characters.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt",
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "ask_secret",
+      "outputSchema": {
+        "description": "A question, a secret, or a manual step a team asked a person.",
+        "properties": {
+          "answer": {
+            "description": "The answer: the choice and text, that a secret was stored, or that the step is done. A\nsecret's value is never in it."
+          },
+          "answerable_by_member_id": {
+            "description": "The member who may answer: the issue's responsible member.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "answered_at": {
+            "description": "When it was answered.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "answered_by_member_id": {
+            "description": "Who answered.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "can_answer": {
+            "description": "Whether the caller may answer it now.",
+            "type": "boolean"
+          },
+          "cannot_answer_reason": {
+            "description": "Why the caller may not answer it, naming what would let them.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "command": {
+            "description": "For a manual step: the command to run, if there is one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When it was asked.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "The ask's identifier.",
+            "examples": [
+              "ask_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^ask_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "issue_id": {
+            "description": "The issue it was asked on.",
+            "examples": [
+              "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^iss_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What is asked for.",
+            "oneOf": [
+              {
+                "const": "question",
+                "description": "A choice between options, each saying what it will do, or a free answer.",
+                "type": "string"
+              },
+              {
+                "const": "secret",
+                "description": "A secret, stored as a secret of the issue and never shown again.",
+                "type": "string"
+              },
+              {
+                "const": "manual_step",
+                "description": "A step a person does by hand, then marks done.",
+                "type": "string"
+              }
+            ]
+          },
+          "options": {
+            "description": "For a question: the answers it offers, each with what it will do. Empty for a free\nanswer.",
+            "items": {
+              "additionalProperties": false,
+              "description": "One answer a question offers, and what choosing it will do.",
+              "properties": {
+                "effect": {
+                  "description": "What the team will do if this is chosen, 1 to 500 characters.",
+                  "type": "string"
+                },
+                "label": {
+                  "description": "The answer, as the person sees it on its button, 1 to 200 characters.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "effect"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "prompt": {
+            "description": "What the team asks, in Markdown.",
+            "type": "string"
+          },
+          "replaced_by_ask_id": {
+            "description": "The ask that replaced this withdrawn one.",
+            "examples": [
+              "ask_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^ask_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "run_id": {
+            "description": "The run that asked.",
+            "examples": [
+              "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^run_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "secret_name": {
+            "description": "For a secret: the name it is stored under, as a secret of the issue.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "Where the ask is.",
+            "oneOf": [
+              {
+                "const": "open",
+                "description": "Waiting for its answer.",
+                "type": "string"
+              },
+              {
+                "const": "answered",
+                "description": "Answered: the issue woke with the answer.",
+                "type": "string"
+              },
+              {
+                "const": "withdrawn",
+                "description": "The team withdrew it, perhaps for another.",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "issue_id",
+          "kind",
+          "prompt",
+          "options",
+          "state",
+          "answerable_by_member_id",
+          "can_answer",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "title": "Ask a person for a secret"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "mcp_injected"
+        ],
+        "gremlet/operation": "ask.withdraw"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Withdraws an open ask of this run's issue, when it is no longer needed or should be asked differently, and returns it. Give a replacement to ask again in its place; without one, the issue no longer waits for it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The ask to withdraw.",
+        "properties": {
+          "ask_id": {
+            "description": "An open ask of this run's issue.",
+            "examples": [
+              "ask_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^ask_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "replacement": {
+            "additionalProperties": false,
+            "description": "An ask to put in its place.",
+            "properties": {
+              "command": {
+                "description": "For a manual step: a command to run.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "description": "What to ask for.",
+                "oneOf": [
+                  {
+                    "const": "question",
+                    "description": "A choice between options, each saying what it will do, or a free answer.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "secret",
+                    "description": "A secret, stored as a secret of the issue and never shown again.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "manual_step",
+                    "description": "A step a person does by hand, then marks done.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "name": {
+                "description": "For a secret: the name to store it under.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "options": {
+                "default": [],
+                "description": "For a question: up to 10 answers, each saying what it will do.",
+                "items": {
+                  "additionalProperties": false,
+                  "description": "One answer a question offers, and what choosing it will do.",
+                  "properties": {
+                    "effect": {
+                      "description": "What the team will do if this is chosen, 1 to 500 characters.",
+                      "type": "string"
+                    },
+                    "label": {
+                      "description": "The answer, as the person sees it on its button, 1 to 200 characters.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "effect"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "prompt": {
+                "description": "The question, the secret's purpose, or the step, 1 to 4000 characters.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "prompt"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ask_id"
+        ],
+        "type": "object"
+      },
+      "name": "ask_withdraw",
+      "outputSchema": {
+        "description": "The withdrawn ask, and the one that replaced it.",
+        "properties": {
+          "replacement": {
+            "description": "The ask put in its place.",
+            "properties": {
+              "answer": {
+                "description": "The answer: the choice and text, that a secret was stored, or that the step is done. A\nsecret's value is never in it."
+              },
+              "answerable_by_member_id": {
+                "description": "The member who may answer: the issue's responsible member.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "answered_at": {
+                "description": "When it was answered.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "answered_by_member_id": {
+                "description": "Who answered.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "can_answer": {
+                "description": "Whether the caller may answer it now.",
+                "type": "boolean"
+              },
+              "cannot_answer_reason": {
+                "description": "Why the caller may not answer it, naming what would let them.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "command": {
+                "description": "For a manual step: the command to run, if there is one.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "description": "When it was asked.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "id": {
+                "description": "The ask's identifier.",
+                "examples": [
+                  "ask_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^ask_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "issue_id": {
+                "description": "The issue it was asked on.",
+                "examples": [
+                  "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^iss_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "kind": {
+                "description": "What is asked for.",
+                "oneOf": [
+                  {
+                    "const": "question",
+                    "description": "A choice between options, each saying what it will do, or a free answer.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "secret",
+                    "description": "A secret, stored as a secret of the issue and never shown again.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "manual_step",
+                    "description": "A step a person does by hand, then marks done.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "options": {
+                "description": "For a question: the answers it offers, each with what it will do. Empty for a free\nanswer.",
+                "items": {
+                  "additionalProperties": false,
+                  "description": "One answer a question offers, and what choosing it will do.",
+                  "properties": {
+                    "effect": {
+                      "description": "What the team will do if this is chosen, 1 to 500 characters.",
+                      "type": "string"
+                    },
+                    "label": {
+                      "description": "The answer, as the person sees it on its button, 1 to 200 characters.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "effect"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "prompt": {
+                "description": "What the team asks, in Markdown.",
+                "type": "string"
+              },
+              "replaced_by_ask_id": {
+                "description": "The ask that replaced this withdrawn one.",
+                "examples": [
+                  "ask_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^ask_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "run_id": {
+                "description": "The run that asked.",
+                "examples": [
+                  "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^run_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "secret_name": {
+                "description": "For a secret: the name it is stored under, as a secret of the issue.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "description": "Where the ask is.",
+                "oneOf": [
+                  {
+                    "const": "open",
+                    "description": "Waiting for its answer.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "answered",
+                    "description": "Answered: the issue woke with the answer.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "withdrawn",
+                    "description": "The team withdrew it, perhaps for another.",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "issue_id",
+              "kind",
+              "prompt",
+              "options",
+              "state",
+              "answerable_by_member_id",
+              "can_answer",
+              "created_at"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "withdrawn": {
+            "description": "The withdrawn ask.",
+            "properties": {
+              "answer": {
+                "description": "The answer: the choice and text, that a secret was stored, or that the step is done. A\nsecret's value is never in it."
+              },
+              "answerable_by_member_id": {
+                "description": "The member who may answer: the issue's responsible member.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "answered_at": {
+                "description": "When it was answered.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "answered_by_member_id": {
+                "description": "Who answered.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "can_answer": {
+                "description": "Whether the caller may answer it now.",
+                "type": "boolean"
+              },
+              "cannot_answer_reason": {
+                "description": "Why the caller may not answer it, naming what would let them.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "command": {
+                "description": "For a manual step: the command to run, if there is one.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "description": "When it was asked.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "id": {
+                "description": "The ask's identifier.",
+                "examples": [
+                  "ask_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^ask_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "issue_id": {
+                "description": "The issue it was asked on.",
+                "examples": [
+                  "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^iss_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "kind": {
+                "description": "What is asked for.",
+                "oneOf": [
+                  {
+                    "const": "question",
+                    "description": "A choice between options, each saying what it will do, or a free answer.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "secret",
+                    "description": "A secret, stored as a secret of the issue and never shown again.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "manual_step",
+                    "description": "A step a person does by hand, then marks done.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "options": {
+                "description": "For a question: the answers it offers, each with what it will do. Empty for a free\nanswer.",
+                "items": {
+                  "additionalProperties": false,
+                  "description": "One answer a question offers, and what choosing it will do.",
+                  "properties": {
+                    "effect": {
+                      "description": "What the team will do if this is chosen, 1 to 500 characters.",
+                      "type": "string"
+                    },
+                    "label": {
+                      "description": "The answer, as the person sees it on its button, 1 to 200 characters.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "effect"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "prompt": {
+                "description": "What the team asks, in Markdown.",
+                "type": "string"
+              },
+              "replaced_by_ask_id": {
+                "description": "The ask that replaced this withdrawn one.",
+                "examples": [
+                  "ask_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^ask_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "run_id": {
+                "description": "The run that asked.",
+                "examples": [
+                  "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^run_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "secret_name": {
+                "description": "For a secret: the name it is stored under, as a secret of the issue.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "description": "Where the ask is.",
+                "oneOf": [
+                  {
+                    "const": "open",
+                    "description": "Waiting for its answer.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "answered",
+                    "description": "Answered: the issue woke with the answer.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "withdrawn",
+                    "description": "The team withdrew it, perhaps for another.",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "issue_id",
+              "kind",
+              "prompt",
+              "options",
+              "state",
+              "answerable_by_member_id",
+              "can_answer",
+              "created_at"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "withdrawn"
+        ],
+        "type": "object"
+      },
+      "title": "Withdraw an ask"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
           "mcp_injected",
           "cli"
         ],
@@ -3000,6 +5525,244 @@
         "type": "object"
       },
       "title": "Explain a team's context"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "teams.manage",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "cli"
+        ],
+        "gremlet/operation": "gate_policy.list"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Lists the gate settings of the organization, its projects, and its teams. A team's own setting wins over its project's, which wins over the organization's; a gate nothing sets is on. Gates apply to teams only: a person is never gated.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Nothing to choose: every setting is listed.",
+        "type": "object"
+      },
+      "name": "gate_policy_list",
+      "outputSchema": {
+        "description": "The gate settings, and each gate's mode without one.",
+        "properties": {
+          "defaults": {
+            "description": "Each gate's mode where nothing sets it: every gate is on.",
+            "items": {
+              "description": "A gate's mode where no setting applies.",
+              "properties": {
+                "gate": {
+                  "description": "The gate.",
+                  "oneOf": [
+                    {
+                      "const": "hire",
+                      "description": "Hiring a team beyond what the hiring policy already allows (ORG-8).",
+                      "type": "string"
+                    },
+                    {
+                      "const": "permission_change",
+                      "description": "Changing a team's grants, repository access, or the member it acts for.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "delete",
+                      "description": "Archiving or removing a project, a team, an agent, or a repository.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "spend",
+                      "description": "Spending above a limit.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "merge",
+                      "description": "Merging a pull request.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "publish",
+                      "description": "Publishing a release or a package.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "external_message",
+                      "description": "Sending a message outside the organization.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "deploy",
+                      "description": "Running a deploy command.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "harness_permission",
+                      "description": "A harness permission prompt the worker's own rules did not answer (section 3.8).",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "mode": {
+                  "description": "Its mode without a setting.",
+                  "oneOf": [
+                    {
+                      "const": "on",
+                      "description": "The action waits for a person's approval.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "off",
+                      "description": "The action runs without asking.",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "gate",
+                "mode"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "items": {
+            "description": "Every setting, by gate and scope.",
+            "items": {
+              "description": "One gate's setting at one scope.",
+              "properties": {
+                "gate": {
+                  "description": "The gate.",
+                  "oneOf": [
+                    {
+                      "const": "hire",
+                      "description": "Hiring a team beyond what the hiring policy already allows (ORG-8).",
+                      "type": "string"
+                    },
+                    {
+                      "const": "permission_change",
+                      "description": "Changing a team's grants, repository access, or the member it acts for.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "delete",
+                      "description": "Archiving or removing a project, a team, an agent, or a repository.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "spend",
+                      "description": "Spending above a limit.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "merge",
+                      "description": "Merging a pull request.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "publish",
+                      "description": "Publishing a release or a package.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "external_message",
+                      "description": "Sending a message outside the organization.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "deploy",
+                      "description": "Running a deploy command.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "harness_permission",
+                      "description": "A harness permission prompt the worker's own rules did not answer (section 3.8).",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "mode": {
+                  "description": "on: the action waits for approval; off: it runs without asking.",
+                  "oneOf": [
+                    {
+                      "const": "on",
+                      "description": "The action waits for a person's approval.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "off",
+                      "description": "The action runs without asking.",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "scope": {
+                  "description": "Where it applies.",
+                  "oneOf": [
+                    {
+                      "const": "organization",
+                      "description": "Every team of the organization.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "project",
+                      "description": "Every team of one project.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "team",
+                      "description": "One team.",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "scope_id": {
+                  "description": "The project or team it applies to. Null for the organization.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "updated_at": {
+                  "description": "When.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "updated_by_member_id": {
+                  "description": "Who set it last.",
+                  "examples": [
+                    "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^mem_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "scope",
+                "gate",
+                "mode",
+                "updated_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "defaults"
+        ],
+        "type": "object"
+      },
+      "title": "List the approval gates"
     },
     {
       "_meta": {
@@ -5831,7 +8594,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Changes an issue's title, description, status, priority, parent, due date, or labels and returns it. Fields left out stay as they are; a null parent_issue or due_date clears it. Moving the issue to a closed status closes it, and to an open one reopens it. Use issue.assign to change the assignee and issue.move to change the project.",
+      "description": "Changes an issue's title, description, status, priority, parent, due date, labels, or responsible member and returns it. Fields left out stay as they are; a null parent_issue or due_date clears it. Moving the issue to a closed status closes it, and to an open one reopens it. Only owners, admins, and the responsible member change the responsible member, who answers the issue's asks and decides its approvals. Use issue.assign to change the assignee and issue.move to change the project.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "Changes to an issue. Fields left out stay as they are.",
@@ -5908,6 +8671,17 @@
               }
             ],
             "description": "The priority."
+          },
+          "responsible_member_id": {
+            "description": "Makes this member responsible for the issue: they answer its asks and decide its\napprovals. An owner or admin takes an issue over this way; the responsible member can\nhand it on. Never a team.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "status": {
             "anyOf": [

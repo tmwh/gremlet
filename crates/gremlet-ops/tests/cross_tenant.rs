@@ -7,6 +7,7 @@
 //! as a team, from another organization included, are in the toolset suite.
 
 use gremlet_core::ErrorCode;
+use gremlet_core::id::{ApprovalId, AskId};
 use gremlet_core::model::Via;
 use gremlet_core::principal::Principal;
 use gremlet_db::Db;
@@ -163,6 +164,17 @@ async fn no_operation_reads_or_changes_another_organization() {
         )
         .await
         .expect("bravo writes a rule");
+    // The ask and approval in the ask and approval operations' examples.
+    test.guardrail_fixtures(&alpha).await;
+    test.ask_and_approval(
+        &bravo,
+        &AskId::new().to_string(),
+        &ApprovalId::new().to_string(),
+        bravo_issue["id"].as_str().expect("id"),
+        bravo_team["id"].as_str().expect("id"),
+        "bravo-ask-marker",
+    )
+    .await;
     // The secret in secret.delete's example, for alpha to delete.
     test.secret_fixtures(&alpha).await;
     // The worker, logins, and key in the login and key operations' examples.
@@ -253,6 +265,7 @@ async fn no_operation_reads_or_changes_another_organization() {
         "Bravo Vault".to_owned(),
         bravo_rule["id"].as_str().expect("id").to_owned(),
         "bravo-rule-body-marker".to_owned(),
+        "bravo-ask-marker".to_owned(),
         "Bravo Warden".to_owned(),
         "BRV".to_owned(),
         "bravo".to_owned(),

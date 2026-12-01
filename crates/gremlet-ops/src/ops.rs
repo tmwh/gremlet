@@ -3,6 +3,7 @@
 mod agent;
 mod attachment;
 mod enrollment;
+mod guardrail;
 mod issue;
 mod orchestration;
 mod organization;
@@ -21,6 +22,12 @@ pub(crate) mod workspace;
 pub use agent::{Agent, AgentAdd, AgentArchive, AgentGet, AgentList, AgentUpdate};
 pub use attachment::{AttachmentAdd, AttachmentList, AttachmentRead};
 pub use enrollment::{EnrollmentTokenCreate, EnrollmentTokenList, EnrollmentTokenRevoke};
+pub(crate) use guardrail::approval_change;
+pub use guardrail::{
+    Approval, ApprovalDecide, ApprovalGet, ApprovalList, ApprovalRequired, Ask, AskAnswer,
+    AskApproval, AskGet, AskList, AskManualStep, AskQuestion, AskSecret, AskWithdraw, GatePolicy,
+    GatePolicyList, GatePolicySet,
+};
 pub(crate) use issue::issue_view;
 pub use issue::{
     Comment, CommentAdd, CommentCancel, CommentList, CommentUpdate, Issue, IssueAssign,

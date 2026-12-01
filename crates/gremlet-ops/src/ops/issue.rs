@@ -730,6 +730,10 @@ pub struct IssueUpdateInput {
     pub due_date: Option<Option<String>>,
     /// The labels, by name. Replaces the list.
     pub labels: Option<Vec<String>>,
+    /// Makes this member responsible for the issue: they answer its asks and decide its
+    /// approvals. An owner or admin takes an issue over this way; the responsible member can
+    /// hand it on. Never a team.
+    pub responsible_member_id: Option<MemberId>,
 }
 
 pub struct IssueUpdate;
@@ -741,10 +745,12 @@ impl Operation for IssueUpdate {
     const DEF: OperationDef = OperationDef {
         name: "issue.update",
         summary: "Edit an issue",
-        description: "Changes an issue's title, description, status, priority, parent, due date, or \
-            labels and returns it. Fields left out stay as they are; a null parent_issue or \
-            due_date clears it. Moving the issue to a closed status closes it, and to an open one \
-            reopens it. Use issue.assign to change the assignee and issue.move to change the project.",
+        description: "Changes an issue's title, description, status, priority, parent, due date, \
+            labels, or responsible member and returns it. Fields left out stay as they are; a null \
+            parent_issue or due_date clears it. Moving the issue to a closed status closes it, and \
+            to an open one reopens it. Only owners, admins, and the responsible member change the \
+            responsible member, who answers the issue's asks and decides its approvals. Use \
+            issue.assign to change the assignee and issue.move to change the project.",
         http: HttpBinding::post("/v1/issues/{issue}/update"),
         capability: Capability::Issues,
         effect: Effect::Write,
@@ -752,13 +758,44 @@ impl Operation for IssueUpdate {
         example: r#"{"issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "status": "in_progress", "due_date": null, "labels": ["backend", "bug"]}"#,
     };
 
-    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(Decision::Allow)
+    async fn authorize(cx: &mut Cx, input: &Self::Input) -> Result<Decision> {
+        if input.responsible_member_id.is_none() {
+            return Ok(Decision::Allow);
+        }
+        if cx.principal().team().is_some() {
+            return Ok(Decision::Deny(
+                "a team cannot change who is responsible for an issue".to_owned(),
+            ));
+        }
+        let (role, member_id) = (cx.principal().role(), cx.principal().member_id());
+        if matches!(role, Role::Owner | Role::Admin) {
+            return Ok(Decision::Allow);
+        }
+        let responsible = find_row(cx, &input.issue)
+            .await
+            .map(|row| row.responsible_member_id == member_id.uuid())
+            .unwrap_or(true);
+        Ok(if responsible {
+            Decision::Allow
+        } else {
+            Decision::Deny(
+                "only owners, admins, and the responsible member change who is responsible for \
+                 an issue"
+                    .to_owned(),
+            )
+        })
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
         let row = find_row(cx, &input.issue).await?;
         let id = IssueId::from_uuid(row.id);
+        if let Some(member) = input.responsible_member_id {
+            require_member(cx, "responsible_member_id", member).await?;
+            cx.tenant()
+                .set_issue_responsible(row.id, member.uuid())
+                .await
+                .map_err(internal)?;
+        }
         let title = input
             .title
             .as_deref()

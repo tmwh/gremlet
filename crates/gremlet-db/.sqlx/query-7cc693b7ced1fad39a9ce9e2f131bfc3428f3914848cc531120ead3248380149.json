@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE approval SET state = $2, result = $3, finished_at = now()\n            WHERE id = $1 AND state = 'approved'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7cc693b7ced1fad39a9ce9e2f131bfc3428f3914848cc531120ead3248380149"
+}

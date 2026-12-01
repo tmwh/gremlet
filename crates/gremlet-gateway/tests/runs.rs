@@ -31,7 +31,7 @@ use gremlet_core::id::{IssueId, RunId, TeamId, WorkerId};
 use gremlet_core::model::{Via, WaitKind};
 use gremlet_gateway::{Gateway, GatewayConfig};
 use gremlet_harness::stub::StubAdapter;
-use gremlet_ops::runs::{CancelReason, DENIED_MESSAGE};
+use gremlet_ops::runs::CancelReason;
 use gremlet_ops::testing::{TestOrganization, TestPlatform};
 use gremlet_ops::{
     AnyOnlineWorker, Keyring, Placement, PlacementRequest, Platform, Registry, WaitSpec,
@@ -1179,7 +1179,11 @@ async fn us_26_1_a_replayed_batch_is_stored_once_and_a_gap_is_sent_again() {
     };
     assert_eq!(decision.request_id, "perm-1");
     assert!(!decision.allow);
-    assert_eq!(decision.message, DENIED_MESSAGE);
+    assert!(
+        decision.message.contains("must approve"),
+        "{}",
+        decision.message
+    );
 
     let events = transcript(&platform, &company).await;
     assert_complete(&events);
@@ -1206,14 +1210,14 @@ async fn us_26_1_a_replayed_batch_is_stored_once_and_a_gap_is_sent_again() {
             (
                 "permission".to_owned(),
                 "decided".to_owned(),
-                Some("default".to_owned())
+                Some("gate".to_owned())
             ),
             ("tool".to_owned(), "answered".to_owned(), None),
         ],
         "both were stored, and answered"
     );
     let woken: Vec<(String, i64)> = sqlx::query_as(
-        "SELECT w.resolution, (SELECT count(*) FROM trigger WHERE kind = 'command_exit') FROM wait w",
+        "SELECT w.resolution, (SELECT count(*) FROM trigger WHERE kind = 'command_exit') FROM wait w WHERE w.kind = 'command'",
     )
     .fetch_all(tenant.connection())
     .await
@@ -1846,4 +1850,146 @@ async fn us_20_1_the_lead_receives_exactly_the_compiled_context() {
     drop(worker);
     served.stop().await;
     test.drop().await;
+}
+
+/// Sends a deploy prompt for attempt 1 of a run and returns the platform's decision on it.
+async fn deploy_prompt(socket: &mut Raw, run_id: &str, request: &str) -> v1::PermissionDecision {
+    send(
+        socket,
+        worker_frame::Frame::PermissionRequest(v1::PermissionRequest {
+            run_id: run_id.to_owned(),
+            attempt: 1,
+            request_id: request.to_owned(),
+            agent_id: "lead".to_owned(),
+            tool: "shell".to_owned(),
+            input_json: br#"{"command": "./deploy.sh production"}"#.to_vec(),
+        }),
+    )
+    .await;
+    let (_, frame) = expect(
+        socket,
+        "the permission decision",
+        |f| matches!(f, platform_frame::Frame::PermissionDecision(d) if d.request_id == request),
+    )
+    .await;
+    let platform_frame::Frame::PermissionDecision(decision) = frame else {
+        unreachable!()
+    };
+    decision
+}
+
+/// US-17.4: a harness prompt that reaches the platform, here an external deploy, is stored as a
+/// pending approval and denied with what to do; the same prompt again adds no second card.
+/// Approved, the identical call is allowed exactly once, and each prompt records who decided it.
+#[tokio::test]
+async fn us_17_4_an_external_action_waits_for_approval_and_is_then_allowed_once() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test, "alpha", "ALP", "Ship it").await;
+    let platform = test.platform.clone();
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let hand = HandWorker::enroll(&platform, &company.org, addr, 7).await;
+    let (mut socket, _) = hand.connect(Vec::new()).await;
+    connected(&test, &company, hand.id).await;
+    let run_id = start(&platform, &company, &AnyOnlineWorker)
+        .await
+        .to_string();
+    let (command_id, _) = expect(&mut socket, "the assignment", |f| {
+        matches!(f, platform_frame::Frame::Assign(_))
+    })
+    .await;
+    send(
+        &mut socket,
+        worker_frame::Frame::CommandAck(v1::CommandAck {
+            command_ids: vec![command_id],
+        }),
+    )
+    .await;
+    let issue = json!({ "issue": company.issue.to_string() });
+
+    let first = deploy_prompt(&mut socket, &run_id, "perm-1").await;
+    assert!(!first.allow);
+    for says in [
+        "./deploy.sh production",
+        "must approve",
+        "Do not try another",
+        "End your turn",
+    ] {
+        assert!(first.message.contains(says), "{says}: {}", first.message);
+    }
+    let second = deploy_prompt(&mut socket, &run_id, "perm-2").await;
+    assert!(!second.allow, "still waiting");
+    let pending = call(&platform, &company.org, "approval.list", issue.clone()).await;
+    let pending = pending["items"].as_array().unwrap();
+    assert_eq!(
+        pending.len(),
+        1,
+        "the same prompt adds no second card: {pending:?}"
+    );
+    assert_eq!(pending[0]["gate"], "harness_permission");
+    assert_eq!(pending[0]["operation"], "shell");
+    assert_eq!(
+        pending[0]["arguments"],
+        json!({ "command": "./deploy.sh production" })
+    );
+    let waits = call(&platform, &company.org, "wait.list", issue.clone()).await;
+    assert_eq!(waits["items"][0]["kind"], "approval");
+
+    let approved = call(
+        &platform,
+        &company.org,
+        "approval.decide",
+        json!({ "id": pending[0]["id"], "decision": "approve" }),
+    )
+    .await;
+    assert_eq!(approved["state"], "approved");
+    let allowed = deploy_prompt(&mut socket, &run_id, "perm-3").await;
+    assert!(allowed.allow, "{}", allowed.message);
+    assert!(
+        allowed.message.contains("Allowed once"),
+        "{}",
+        allowed.message
+    );
+    let again = deploy_prompt(&mut socket, &run_id, "perm-4").await;
+    assert!(!again.allow, "an approval allows one call");
+    let listed = call(&platform, &company.org, "approval.list", issue).await;
+    let states: Vec<Value> = listed["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|approval| approval["state"].clone())
+        .collect();
+    assert_eq!(states, [json!("pending"), json!("executed")]);
+
+    let mut tenant = test
+        .database()
+        .begin_tenant(company.org.id.uuid())
+        .await
+        .unwrap();
+    let decided: Vec<(String, bool, String)> = sqlx::query_as(
+        "SELECT request_id, allow, decided_by FROM run_permission_request ORDER BY request_id",
+    )
+    .fetch_all(tenant.connection())
+    .await
+    .unwrap();
+    let owner = company.org.principal.member_id().to_string();
+    assert_eq!(
+        decided,
+        [
+            ("perm-1".to_owned(), false, "gate".to_owned()),
+            ("perm-2".to_owned(), false, "gate".to_owned()),
+            ("perm-3".to_owned(), true, owner),
+            ("perm-4".to_owned(), false, "gate".to_owned()),
+        ],
+        "every prompt is recorded with who decided it"
+    );
+    drop(tenant);
+    let _ = socket.close(None).await;
+    served.stop().await;
 }

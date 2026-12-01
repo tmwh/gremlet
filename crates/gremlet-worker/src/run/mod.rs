@@ -659,7 +659,7 @@ impl Supervisor {
                 true
             }
             platform_frame::Frame::PermissionDecision(decision) => {
-                self.inner.permission(decision);
+                self.inner.permission(decision).await;
                 true
             }
             platform_frame::Frame::ToolResult(result) => {
@@ -1003,11 +1003,13 @@ impl Inner {
         self.idle.notify_waiters();
     }
 
-    fn permission(&self, decision: v1::PermissionDecision) {
+    /// Answers a prompt the platform decided, recording the decision on the run the way a rule's
+    /// is recorded, with who decided and the approval behind it.
+    async fn permission(&self, decision: v1::PermissionDecision) {
         let Some(attempt) = self.attempt(&decision.run_id, decision.attempt) else {
             return;
         };
-        lock(&attempt.permissions).remove(&decision.request_id);
+        let request = lock(&attempt.permissions).remove(&decision.request_id);
         let answer = if decision.allow {
             PermissionDecision::Allow
         } else {
@@ -1015,6 +1017,26 @@ impl Inner {
                 message: decision.message,
             }
         };
+        if let Some(request) = request {
+            let (kind, mut payload) = convert::kind_and_payload(&EventKind::PermissionDecided {
+                id: PermissionId(decision.request_id.clone()),
+                decision: answer.clone(),
+            });
+            if let Some(object) = payload.as_object_mut() {
+                for (field, value) in [
+                    ("decided_by", &decision.decided_by),
+                    ("rule", &decision.rule),
+                    ("approval_id", &decision.approval_id),
+                ] {
+                    if !value.is_empty() {
+                        object.insert(field.into(), json!(value));
+                    }
+                }
+            }
+            attempt
+                .push(&kind, &request.agent_id, "", false, &payload)
+                .await;
+        }
         attempt.send_control(Control::Permission {
             id: decision.request_id,
             decision: answer,

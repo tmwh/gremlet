@@ -420,6 +420,84 @@ impl TestPlatform {
             .expect("a secret is set");
     }
 
+    /// The ask and approval in the ask and approval operations' examples: ask_..6d30, an open
+    /// question, and apr_..6d30, a pending harness prompt, on issue iss_..6d32 of team
+    /// team_..6d30 of [Self::structure_fixtures], with `org`'s owner responsible.
+    pub async fn guardrail_fixtures(&self, org: &TestOrganization) {
+        self.ask_and_approval(
+            org,
+            "ask_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+            "apr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+            "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d32",
+            "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+            "Which database should the service use?",
+        )
+        .await;
+    }
+
+    /// An open question and a pending harness prompt on an issue of a team.
+    pub async fn ask_and_approval(
+        &self,
+        org: &TestOrganization,
+        ask: &str,
+        approval: &str,
+        issue: &str,
+        team: &str,
+        prompt: &str,
+    ) {
+        use gremlet_core::id::{ApprovalId, AskId, IssueId, TeamId};
+        let ask: AskId = ask.parse().expect("an ask id");
+        let approval: ApprovalId = approval.parse().expect("an approval id");
+        let issue: IssueId = issue.parse().expect("an issue id");
+        let team: TeamId = team.parse().expect("a team id");
+        let mut tenant = self
+            .platform
+            .db()
+            .begin_tenant(org.id.uuid())
+            .await
+            .expect("a tenant transaction");
+        tenant
+            .insert_ask(&gremlet_db::NewAsk {
+                id: ask.uuid(),
+                issue_id: issue.uuid(),
+                run_id: None,
+                team_id: team.uuid(),
+                kind: "question",
+                prompt,
+                options: serde_json::json!([
+                    { "label": "Postgres", "effect": "Postgres and its migrations" },
+                    { "label": "SQLite", "effect": "A single file" },
+                ]),
+                secret_name: None,
+                command: None,
+            })
+            .await
+            .expect("an ask is stored");
+        let arguments = serde_json::json!({ "command": prompt });
+        tenant
+            .insert_approval(&gremlet_db::NewApproval {
+                id: approval.uuid(),
+                issue_id: issue.uuid(),
+                run_id: None,
+                requested_by_team_id: team.uuid(),
+                requested_by_agent_id: None,
+                requested_by_agent: "lead",
+                gate: Some("harness_permission"),
+                operation: "Bash",
+                arguments: &arguments,
+                arguments_hash: &"0".repeat(64),
+                definition_hash: &"0".repeat(64),
+                summary: prompt,
+                expires_at: OffsetDateTime::now_utc() + Duration::days(1),
+            })
+            .await
+            .expect("an approval is stored");
+        tenant
+            .commit()
+            .await
+            .expect("the ask and approval are committed");
+    }
+
     /// The rules in the rule operations' examples: rule_..6d30, an organization rule, and
     /// rule_..6d31, a rule of team team_..6d30 of [Self::structure_fixtures].
     pub async fn context_fixtures(&self, org: &TestOrganization) {

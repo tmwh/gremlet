@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE ask SET state = $2, answer = $3, answered_by_member_id = $4,\n                answered_at = CASE WHEN $2 = 'answered' THEN now() END,\n                replaced_by_ask_id = $5, closed_at = now()\n            WHERE id = $1 AND state = 'open'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Jsonb",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4ae56efed6a4ac7f7dfd620cf96d6dfaf5a52f7de275330d4e09d2ddf3c2ddbb"
+}

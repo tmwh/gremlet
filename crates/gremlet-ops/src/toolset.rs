@@ -234,12 +234,14 @@ pub(crate) async fn within_limits(
 }
 
 impl Platform {
-    /// Answer toolset calls by routing them to operations as the calling team.
+    /// Answer toolset calls by routing them to operations as the calling team, and harness
+    /// permission prompts with approvals.
     pub fn serve_toolset(self: &std::sync::Arc<Self>) {
         self.runs()
             .set_tool_handler(std::sync::Arc::new(ToolRouter {
                 platform: std::sync::Arc::downgrade(self),
             }));
+        self.serve_approvals();
     }
 
     /// Runs a toolset call as the team agent that made it: the run's team, the agent the worker

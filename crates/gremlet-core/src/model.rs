@@ -585,6 +585,94 @@ vocabulary!(
     }
 );
 
+vocabulary!(
+    /// What a team asks a person for (ISS-9).
+    AskKind, "ask kind" {
+        /// A choice between options, each saying what it will do, or a free answer.
+        Question => "question",
+        /// A secret, stored as a secret of the issue and never shown again.
+        Secret => "secret",
+        /// A step a person does by hand, then marks done.
+        ManualStep => "manual_step",
+    }
+);
+
+vocabulary!(
+    /// Where an ask is.
+    AskState, "ask state" {
+        /// Waiting for its answer.
+        Open => "open",
+        /// Answered: the issue woke with the answer.
+        Answered => "answered",
+        /// The team withdrew it, perhaps for another.
+        Withdrawn => "withdrawn",
+    }
+);
+
+vocabulary!(
+    /// A kind of action that needs a person's approval while its gate is on (GOV-3, section 9.5).
+    Gate, "gate" {
+        /// Hiring a team beyond what the hiring policy already allows (ORG-8).
+        Hire => "hire",
+        /// Changing a team's grants, repository access, or the member it acts for.
+        PermissionChange => "permission_change",
+        /// Archiving or removing a project, a team, an agent, or a repository.
+        Delete => "delete",
+        /// Spending above a limit.
+        Spend => "spend",
+        /// Merging a pull request.
+        Merge => "merge",
+        /// Publishing a release or a package.
+        Publish => "publish",
+        /// Sending a message outside the organization.
+        ExternalMessage => "external_message",
+        /// Running a deploy command.
+        Deploy => "deploy",
+        /// A harness permission prompt the worker's own rules did not answer (section 3.8).
+        HarnessPermission => "harness_permission",
+    }
+);
+
+vocabulary!(
+    /// Whether a gate asks for approval.
+    GateMode, "gate mode" {
+        /// The action waits for a person's approval.
+        On => "on",
+        /// The action runs without asking.
+        Off => "off",
+    }
+);
+
+vocabulary!(
+    /// Where a gate setting applies; the most specific one wins.
+    GateScope, "gate scope" {
+        /// Every team of the organization.
+        Organization => "organization",
+        /// Every team of one project.
+        Project => "project",
+        /// One team.
+        Team => "team",
+    }
+);
+
+vocabulary!(
+    /// Where an approval is.
+    ApprovalState, "approval state" {
+        /// Waiting for the responsible member's decision.
+        Pending => "pending",
+        /// Approved: a stored call is about to run, or a harness prompt is allowed once.
+        Approved => "approved",
+        /// Refused: the call never runs.
+        Rejected => "rejected",
+        /// Nobody decided in time: the call never runs.
+        Expired => "expired",
+        /// Approved, and the stored call ran once, or the harness prompt was allowed once.
+        Executed => "executed",
+        /// Approved, but the stored call failed when it ran.
+        Failed => "failed",
+    }
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;

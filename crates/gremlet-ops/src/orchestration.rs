@@ -797,6 +797,7 @@ impl Platform {
         channel: &dyn RunChannel,
     ) -> Result<OffsetDateTime> {
         self.sweep_waits(org).await?;
+        self.sweep_approvals(org).await?;
         self.reclaim_lost_attempts(org).await?;
         let teams = self
             .tenant(org.uuid())

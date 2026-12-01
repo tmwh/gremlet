@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE approval SET state = 'executed', finished_at = now(),\n                result = '{\"allowed\": true}'::jsonb\n            WHERE id = (\n                SELECT id FROM approval\n                WHERE issue_id = $1 AND operation = $2 AND arguments_hash = $3\n                  AND gate = 'harness_permission' AND state = 'approved'\n                ORDER BY decided_at\n                LIMIT 1\n                FOR UPDATE SKIP LOCKED\n            )\n            RETURNING id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "71a308088c27b37fa5411b7f7b53dcbae8f028107bb59975dbdac229d7f6e437"
+}

@@ -64,6 +64,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List approvals
+         * @description Lists the approvals of one issue, or of every issue you can see, newest first, at most 200: each stored call with its exact arguments, who may decide, and what it returned once it ran.
+         */
+        get: operations["approval_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/approvals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read an approval
+         * @description Returns one approval: the stored call with its exact arguments and their hash, the gate that stopped it, who may decide, the decision, and what the call returned once it ran.
+         */
+        get: operations["approval_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/approvals/{id}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve or reject a stored call
+         * @description Decides a pending approval. Approved, the stored call runs at once, exactly as stored, as the team that made it, and the approval returns with what it returned; a harness prompt is allowed once, the next time the team makes the same call. Rejected, the call never runs. Either way the issue wakes with the decision. Only the issue's responsible member decides; an owner or admin takes the issue over with issue.update first.
+         */
+        post: operations["approval_decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/asks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List asks
+         * @description Lists the asks of one issue, or of every issue you can see, newest first, at most 200. Each says who may answer it, whether you may, and why not.
+         */
+        get: operations["ask_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/asks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read an ask
+         * @description Returns one ask: what the team asked, the answers it offers and what each will do, who may answer, and the answer once given. A secret's value is never in it.
+         */
+        get: operations["ask_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/asks/{id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer an ask
+         * @description Answers an open ask and wakes its issue with the answer: a choice or a free answer to a question, the value of a secret, or done for a manual step. Only the issue's responsible member answers; an owner or admin takes the issue over with issue.update first. A secret is stored as a secret of the issue and never returned.
+         */
+        post: operations["ask_answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/attachments/{attachment_id}": {
         parameters: {
             query?: never;
@@ -182,6 +302,46 @@ export interface paths {
          * @description Stops an enrollment token from registering more machines. Workers it already enrolled keep running; revoke those separately. Revoking a revoked token changes nothing. Owners and admins only.
          */
         post: operations["enrollment_token_revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/gate_policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the approval gates
+         * @description Lists the gate settings of the organization, its projects, and its teams. A team's own setting wins over its project's, which wins over the organization's; a gate nothing sets is on. Gates apply to teams only: a person is never gated.
+         */
+        get: operations["gate_policy_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/gate_policies/set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn an approval gate on or off
+         * @description Sets a gate on or off for the organization, a project, or a team, and returns the setting. The most specific setting wins. Owners and admins only; never a team.
+         */
+        post: operations["gate_policy_set"];
         delete?: never;
         options?: never;
         head?: never;
@@ -475,7 +635,7 @@ export interface paths {
         put?: never;
         /**
          * Edit an issue
-         * @description Changes an issue's title, description, status, priority, parent, due date, or labels and returns it. Fields left out stay as they are; a null parent_issue or due_date clears it. Moving the issue to a closed status closes it, and to an open one reopens it. Use issue.assign to change the assignee and issue.move to change the project.
+         * @description Changes an issue's title, description, status, priority, parent, due date, labels, or responsible member and returns it. Fields left out stay as they are; a null parent_issue or due_date clears it. Moving the issue to a closed status closes it, and to an open one reopens it. Only owners, admins, and the responsible member change the responsible member, who answers the issue's asks and decides its approvals. Use issue.assign to change the assignee and issue.move to change the project.
          */
         post: operations["issue_update"];
         delete?: never;
@@ -1667,6 +1827,191 @@ export interface components {
             /** @description The rule. */
             rule: components["schemas"]["Attribution"];
         };
+        /** @description A call a team made under a gate, or a harness prompt, stored until a person decides. */
+        Approval: {
+            /** @description The exact arguments, which run unchanged. */
+            arguments: unknown;
+            /** @description The SHA-256 of the arguments in canonical form: approval covers this call only. */
+            arguments_hash: string;
+            /** @description Whether the caller may decide it now. */
+            can_decide: boolean;
+            /** @description Why the caller may not decide it, naming what would let them. */
+            cannot_decide_reason?: string | null;
+            /**
+             * Format: date-time
+             * @description When it was asked.
+             */
+            created_at: string;
+            /** @description The member who may decide: the issue's responsible member. */
+            decidable_by_member_id: components["schemas"]["MemberId"];
+            /**
+             * Format: date-time
+             * @description When it was decided.
+             */
+            decided_at?: string | null;
+            /** @description Who decided. */
+            decided_by_member_id?: components["schemas"]["MemberId"] | null;
+            /**
+             * Format: date-time
+             * @description When a pending approval expires: after it, the call never runs.
+             */
+            expires_at: string;
+            /** @description The gate that stopped the call. Null when the team asked for approval itself. */
+            gate?: components["schemas"]["Gate"] | null;
+            /** @description The approval's identifier. */
+            id: components["schemas"]["ApprovalId"];
+            /** @description The issue it was asked on. */
+            issue_id: components["schemas"]["IssueId"];
+            /** @description What the person who decided said. */
+            note?: string | null;
+            /** @description The operation called, such as team.create, or the harness tool prompted for. */
+            operation: string;
+            /** @description The agent of the team that made the call. */
+            requested_by_agent: string;
+            /** @description The team that made the call, and as which it runs when approved. */
+            requested_by_team_id: components["schemas"]["TeamId"];
+            /** @description What the call returned when it ran, or the error it failed with. */
+            result?: unknown;
+            /** @description The run that made the call. */
+            run_id?: components["schemas"]["RunId"] | null;
+            /** @description Where the approval is. */
+            state: components["schemas"]["ApprovalState"];
+            /** @description What the call does, in a sentence. */
+            summary: string;
+        };
+        /** @description The decision. */
+        ApprovalDecideInput: {
+            /** @description approve or reject. */
+            decision: components["schemas"]["ApprovalDecision"];
+            /** @description The approval's identifier. */
+            id: components["schemas"]["ApprovalId"];
+            /** @description What to tell the team, at most 2000 characters. */
+            note?: string | null;
+        };
+        /** @description A decision on an approval. */
+        ApprovalDecision: "approve" | "reject";
+        /** @description The approval to read. */
+        ApprovalGetInput: {
+            /** @description The approval's identifier. */
+            id: components["schemas"]["ApprovalId"];
+        };
+        /**
+         * @description An approval's identifier.
+         * @example apr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        ApprovalId: string;
+        /** @description Which approvals to list. */
+        ApprovalListInput: {
+            /** @description One issue: an id or a key. Leave out for every issue you can see. */
+            issue?: string | null;
+            /** @description Only approvals in this state, such as pending. */
+            state?: components["schemas"]["ApprovalState"] | null;
+        };
+        /** @description Approvals, newest first. */
+        ApprovalListing: {
+            /** @description The approvals. */
+            items: components["schemas"]["Approval"][];
+        };
+        /** @description Where an approval is. */
+        ApprovalState: "pending" | "approved" | "rejected" | "expired" | "executed" | "failed";
+        /** @description A question, a secret, or a manual step a team asked a person. */
+        Ask: {
+            /**
+             * @description The answer: the choice and text, that a secret was stored, or that the step is done. A
+             *     secret's value is never in it.
+             */
+            answer?: unknown;
+            /** @description The member who may answer: the issue's responsible member. */
+            answerable_by_member_id: components["schemas"]["MemberId"];
+            /**
+             * Format: date-time
+             * @description When it was answered.
+             */
+            answered_at?: string | null;
+            /** @description Who answered. */
+            answered_by_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description Whether the caller may answer it now. */
+            can_answer: boolean;
+            /** @description Why the caller may not answer it, naming what would let them. */
+            cannot_answer_reason?: string | null;
+            /** @description For a manual step: the command to run, if there is one. */
+            command?: string | null;
+            /**
+             * Format: date-time
+             * @description When it was asked.
+             */
+            created_at: string;
+            /** @description The ask's identifier. */
+            id: components["schemas"]["AskId"];
+            /** @description The issue it was asked on. */
+            issue_id: components["schemas"]["IssueId"];
+            /** @description What is asked for. */
+            kind: components["schemas"]["AskKind"];
+            /**
+             * @description For a question: the answers it offers, each with what it will do. Empty for a free
+             *     answer.
+             */
+            options: components["schemas"]["AskOption"][];
+            /** @description What the team asks, in Markdown. */
+            prompt: string;
+            /** @description The ask that replaced this withdrawn one. */
+            replaced_by_ask_id?: components["schemas"]["AskId"] | null;
+            /** @description The run that asked. */
+            run_id?: components["schemas"]["RunId"] | null;
+            /** @description For a secret: the name it is stored under, as a secret of the issue. */
+            secret_name?: string | null;
+            /** @description Where the ask is. */
+            state: components["schemas"]["AskState"];
+        };
+        /** @description The answer to an ask: give what its kind takes. */
+        AskAnswerInput: {
+            /** @description For a question with options: the label of the answer chosen. */
+            choice?: string | null;
+            /** @description For a manual step: true once it is done. */
+            done?: boolean | null;
+            /** @description The ask's identifier. */
+            id: components["schemas"]["AskId"];
+            /** @description For a secret: its value. It is stored as a secret of the issue and never returned. */
+            secret?: components["schemas"]["SecretValue"] | null;
+            /**
+             * @description For a question: a free answer, or words to go with the choice. For a manual step: what
+             *     was done. At most 4000 characters.
+             */
+            text?: string | null;
+        };
+        /** @description The ask to read. */
+        AskGetInput: {
+            /** @description The ask's identifier. */
+            id: components["schemas"]["AskId"];
+        };
+        /**
+         * @description An ask's identifier.
+         * @example ask_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        AskId: string;
+        /** @description What a team asks a person for (ISS-9). */
+        AskKind: "question" | "secret" | "manual_step";
+        /** @description Which issues' asks or approvals to list. */
+        AskListInput: {
+            /** @description One issue: an id or a key. Leave out for every issue you can see. */
+            issue?: string | null;
+            /** @description Only asks in this state, such as open. */
+            state?: components["schemas"]["AskState"] | null;
+        };
+        /** @description Asks, newest first. */
+        AskListing: {
+            /** @description The asks. */
+            items: components["schemas"]["Ask"][];
+        };
+        /** @description One answer a question offers, and what choosing it will do. */
+        AskOption: {
+            /** @description What the team will do if this is chosen, 1 to 500 characters. */
+            effect: string;
+            /** @description The answer, as the person sees it on its button, 1 to 200 characters. */
+            label: string;
+        };
+        /** @description Where an ask is. */
+        AskState: "open" | "answered" | "withdrawn";
         /** @description A file attached to an issue or to one of its comments. */
         Attachment: {
             /** @description The comment it belongs to. Null when it is attached to the issue itself. */
@@ -2050,6 +2395,57 @@ export interface components {
         };
         /** @description How much of a repository is fetched. */
         FetchShape: "full" | "blobless" | "shallow";
+        /** @description A kind of action that needs a person's approval while its gate is on (GOV-3, section 9.5). */
+        Gate: "hire" | "permission_change" | "delete" | "spend" | "merge" | "publish" | "external_message" | "deploy" | "harness_permission";
+        /** @description A gate's mode where no setting applies. */
+        GateDefault: {
+            /** @description The gate. */
+            gate: components["schemas"]["Gate"];
+            /** @description Its mode without a setting. */
+            mode: components["schemas"]["GateMode"];
+        };
+        /** @description Whether a gate asks for approval. */
+        GateMode: "on" | "off";
+        /** @description One gate's setting at one scope. */
+        GatePolicy: {
+            /** @description The gate. */
+            gate: components["schemas"]["Gate"];
+            /** @description on: the action waits for approval; off: it runs without asking. */
+            mode: components["schemas"]["GateMode"];
+            /** @description Where it applies. */
+            scope: components["schemas"]["GateScope"];
+            /** @description The project or team it applies to. Null for the organization. */
+            scope_id?: string | null;
+            /**
+             * Format: date-time
+             * @description When.
+             */
+            updated_at: string;
+            /** @description Who set it last. */
+            updated_by_member_id?: components["schemas"]["MemberId"] | null;
+        };
+        /** @description Nothing to choose: every setting is listed. */
+        GatePolicyListInput: Record<string, never>;
+        /** @description The gate settings, and each gate's mode without one. */
+        GatePolicyListing: {
+            /** @description Each gate's mode where nothing sets it: every gate is on. */
+            defaults: components["schemas"]["GateDefault"][];
+            /** @description Every setting, by gate and scope. */
+            items: components["schemas"]["GatePolicy"][];
+        };
+        /** @description A gate's setting at one scope. */
+        GatePolicySetInput: {
+            /** @description The gate. */
+            gate: components["schemas"]["Gate"];
+            /** @description on or off. */
+            mode: components["schemas"]["GateMode"];
+            /** @description organization, project, or team. */
+            scope: components["schemas"]["GateScope"];
+            /** @description The project (prj_…) or team (team_…). Leave out for the organization. */
+            scope_id?: string | null;
+        };
+        /** @description Where a gate setting applies; the most specific one wins. */
+        GateScope: "organization" | "project" | "team";
         /** @description How a repository is reached. */
         GitProvider: "github" | "git";
         /** @description The harness a team runs on: one per team (D17). */
@@ -2363,6 +2759,12 @@ export interface components {
             parent_issue?: string | null;
             /** @description The priority. */
             priority?: components["schemas"]["IssuePriority"] | null;
+            /**
+             * @description Makes this member responsible for the issue: they answer its asks and decide its
+             *     approvals. An owner or admin takes an issue over this way; the responsible member can
+             *     hand it on. Never a team.
+             */
+            responsible_member_id?: components["schemas"]["MemberId"] | null;
             /** @description The status. A closed status closes the issue; an open one reopens it. */
             status?: components["schemas"]["IssueStatus"] | null;
             /** @description The title, 1 to 500 characters. */
@@ -4649,6 +5051,215 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    approval_list: {
+        parameters: {
+            query?: {
+                /** @description One issue: an id or a key. Leave out for every issue you can see. */
+                issue?: string | null;
+                /**
+                 * @description Only approvals in this state, such as pending.
+                 * @example pending
+                 */
+                state?: components["schemas"]["ApprovalState"] | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List approvals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalListing"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    approval_get: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The approval's identifier. */
+                id: components["schemas"]["ApprovalId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read an approval */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approval"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    approval_decide: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The approval's identifier. */
+                id: components["schemas"]["ApprovalId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "decision": "approve",
+                 *       "id": "apr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description approve or reject. */
+                    decision: components["schemas"]["ApprovalDecision"];
+                    /** @description What to tell the team, at most 2000 characters. */
+                    note?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Approve or reject a stored call */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approval"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    ask_list: {
+        parameters: {
+            query?: {
+                /** @description One issue: an id or a key. Leave out for every issue you can see. */
+                issue?: string | null;
+                /**
+                 * @description Only asks in this state, such as open.
+                 * @example open
+                 */
+                state?: components["schemas"]["AskState"] | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List asks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskListing"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    ask_get: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The ask's identifier. */
+                id: components["schemas"]["AskId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read an ask */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ask"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    ask_answer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The ask's identifier. */
+                id: components["schemas"]["AskId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "choice": "Postgres",
+                 *       "id": "ask_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description For a question with options: the label of the answer chosen. */
+                    choice?: string | null;
+                    /** @description For a manual step: true once it is done. */
+                    done?: boolean | null;
+                    /** @description For a secret: its value. It is stored as a secret of the issue and never returned. */
+                    secret?: components["schemas"]["SecretValue"] | null;
+                    /**
+                     * @description For a question: a free answer, or words to go with the choice. For a manual step: what
+                     *     was done. At most 4000 characters.
+                     */
+                    text?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Answer an ask */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ask"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     attachment_read: {
         parameters: {
             query?: never;
@@ -4894,6 +5505,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnrollmentToken"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    gate_policy_list: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List the approval gates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatePolicyListing"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    gate_policy_set: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "gate": "hire",
+                 *       "mode": "off",
+                 *       "scope": "team",
+                 *       "scope_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": components["schemas"]["GatePolicySetInput"];
+            };
+        };
+        responses: {
+            /** @description Turn an approval gate on or off */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatePolicy"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -5607,6 +6278,12 @@ export interface operations {
                     parent_issue?: string | null;
                     /** @description The priority. */
                     priority?: components["schemas"]["IssuePriority"] | null;
+                    /**
+                     * @description Makes this member responsible for the issue: they answer its asks and decide its
+                     *     approvals. An owner or admin takes an issue over this way; the responsible member can
+                     *     hand it on. Never a team.
+                     */
+                    responsible_member_id?: components["schemas"]["MemberId"] | null;
                     /** @description The status. A closed status closes the issue; an open one reopens it. */
                     status?: components["schemas"]["IssueStatus"] | null;
                     /** @description The title, 1 to 500 characters. */

@@ -3,8 +3,9 @@ use std::future::Future;
 use std::marker::PhantomData;
 use std::pin::Pin;
 
-use gremlet_core::model::Via;
-use gremlet_core::principal::Principal;
+use gremlet_core::id::{AgentId, ApprovalId, IssueId, MemberId, OrganizationId, RunId, TeamId};
+use gremlet_core::model::{ApprovalState, Gate, Via};
+use gremlet_core::principal::{Principal, TeamCaller};
 use gremlet_core::{Error, ErrorCode, Result};
 use gremlet_db::{Db, NewAuditEvent, NewChangeEvent, ToolWriteClaim};
 use schemars::{Schema, SchemaGenerator};
@@ -13,8 +14,11 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::blobs::BlobService;
+use crate::guardrails;
 use crate::keys::Keyring;
-use crate::operation::{Change, Cx, Decision, Effect, HttpMethod, Operation, OperationDef};
+use crate::operation::{
+    Change, ChangeKind, Cx, Decision, Effect, HttpMethod, Operation, OperationDef,
+};
 use crate::platform::internal;
 use crate::toolset::{self, WriteLimits};
 
@@ -27,6 +31,7 @@ enum Outcome {
 
 trait Entry: Send + Sync {
     fn def(&self) -> OperationDef;
+    fn authorize<'a>(&'a self, cx: &'a mut Cx, input: Value) -> BoxFuture<'a, Result<Decision>>;
     fn input_schema(&self, generator: &mut SchemaGenerator) -> Schema;
     fn output_schema(&self, generator: &mut SchemaGenerator) -> Schema;
     fn decode_http(&self, path: &[(String, String)], query: &str, body: &[u8]) -> Result<Value>;
@@ -92,6 +97,13 @@ impl<O: Operation> Entry for Typed<O> {
                 Ok(Value::Object(object))
             }
         }
+    }
+
+    fn authorize<'a>(&'a self, cx: &'a mut Cx, input: Value) -> BoxFuture<'a, Result<Decision>> {
+        Box::pin(async move {
+            let input: O::Input = serde_json::from_value(input).map_err(invalid)?;
+            O::authorize(cx, &input).await
+        })
     }
 
     fn run<'a>(&'a self, cx: &'a mut Cx, input: Value) -> BoxFuture<'a, Result<Outcome>> {
@@ -212,6 +224,19 @@ impl Registry {
             .with::<crate::ops::RuleArchive>()
             .with::<crate::ops::RuleRollback>()
             .with::<crate::ops::ContextEffective>()
+            .with::<crate::ops::AskQuestion>()
+            .with::<crate::ops::AskSecret>()
+            .with::<crate::ops::AskManualStep>()
+            .with::<crate::ops::AskApproval>()
+            .with::<crate::ops::AskWithdraw>()
+            .with::<crate::ops::AskList>()
+            .with::<crate::ops::AskGet>()
+            .with::<crate::ops::AskAnswer>()
+            .with::<crate::ops::ApprovalList>()
+            .with::<crate::ops::ApprovalGet>()
+            .with::<crate::ops::ApprovalDecide>()
+            .with::<crate::ops::GatePolicyList>()
+            .with::<crate::ops::GatePolicySet>()
     }
 
     /// Adds an operation. Panics on a duplicate name, which is a programming error.
@@ -276,9 +301,17 @@ impl Registry {
             .await
             .map_err(internal)?;
         let mut claimed = None;
+        let mut requested = None;
         if let Some(caller) = principal.team() {
             if let Err(error) = toolset::admit(&mut tenant, caller, &def).await {
                 return refuse(tenant, &principal, via, &def, error).await;
+            }
+            if def.name == guardrails::ASK_APPROVAL {
+                let (inner, inner_input, summary) = self.requested_call(&input)?;
+                if let Err(error) = toolset::admit(&mut tenant, caller, &inner).await {
+                    return refuse(tenant, &principal, via, &def, error).await;
+                }
+                requested = Some((inner, inner_input, summary));
             }
             if def.effect == Effect::Write {
                 let call_id = call_id
@@ -313,7 +346,13 @@ impl Registry {
             changes: Vec::new(),
             blobs: services.blobs.cloned(),
         };
-        let outcome = entry.run(&mut cx, input).await?;
+        let outcome = match cx.principal.team().cloned() {
+            Some(caller) if def.effect == Effect::Write => {
+                let (target, input, summary) = requested.unwrap_or((def, input, None));
+                self.guard(&mut cx, &caller, target, input, summary).await?
+            }
+            _ => entry.run(&mut cx, input).await?,
+        };
         let Cx {
             principal,
             mut tenant,
@@ -342,23 +381,9 @@ impl Registry {
                         )));
                     }
                     (Effect::Write, Some(first)) => {
-                        for change in &changes {
-                            tenant
-                                .append_change_event(&NewChangeEvent {
-                                    entity_type: change.entity_type,
-                                    entity_id: change.entity_id,
-                                    operation: change.kind.as_str(),
-                                    data: change.data.clone(),
-                                    audience: &change.audience,
-                                })
-                                .await
-                                .map_err(internal)?;
-                        }
                         let summary =
                             attributed(&principal, format!("{} {}", def.name, first.label));
-                        let event =
-                            audit_event(&principal, via, &def, Some(first), "allowed", &summary);
-                        tenant.append_audit_event(&event).await.map_err(internal)?;
+                        record(&mut tenant, &principal, via, &def, &changes, &summary).await?;
                     }
                 }
                 if let Some((run, call_id)) = claimed {
@@ -374,12 +399,317 @@ impl Registry {
         result
     }
 
+    /// The call an ask.approval names: its operation, its input, and the team's summary.
+    fn requested_call(&self, input: &Value) -> Result<(OperationDef, Value, Option<String>)> {
+        let tool = input
+            .get("tool")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let def = self
+            .definitions()
+            .find(|def| def.exposure.mcp_injected && def.tool_name() == tool)
+            .ok_or_else(|| Error::not_found(format!("there is no tool {tool} for this team")))?;
+        if def.effect != Effect::Write || def.name == guardrails::ASK_APPROVAL {
+            return Err(Error::invalid_input(format!(
+                "{tool} needs no approval: call it directly"
+            )));
+        }
+        let summary = input
+            .get("summary")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let call = input.get("input").cloned().unwrap_or(Value::Null);
+        Ok((def, call, Some(summary)))
+    }
+
+    /// A team's writing call: refused when it would raise the team's own permissions, stored
+    /// for approval when the team asked for that or a gate stops it, and run otherwise.
+    async fn guard(
+        &self,
+        cx: &mut Cx,
+        caller: &TeamCaller,
+        def: OperationDef,
+        input: Value,
+        summary: Option<String>,
+    ) -> Result<Outcome> {
+        let entry = self.entry(def.name)?;
+        if let Some(reason) = guardrails::escalation(cx.tenant(), caller, def.name, &input).await? {
+            return Ok(Outcome::Denied(reason));
+        }
+        let gate = guardrails::gate_of(def.name, &input);
+        let gated = match gate {
+            Some(gate) => guardrails::gate_on(cx.tenant(), caller.team_id.uuid(), gate).await?,
+            None => false,
+        };
+        if summary.is_none() && !gated {
+            return entry.run(cx, input).await;
+        }
+        if let Decision::Deny(reason) = entry.authorize(cx, input.clone()).await? {
+            return Ok(Outcome::Denied(reason));
+        }
+        let output = guardrails::request_approval(
+            cx,
+            caller,
+            guardrails::CallRequest {
+                def,
+                input,
+                summary,
+                gate: gate.filter(|_| gated),
+                definition_hash: self.definition_hash(&def),
+            },
+        )
+        .await?;
+        Ok(Outcome::Done(output))
+    }
+
+    /// The hash of what an operation is to a model: its name, its text, and its input schema.
+    fn definition_hash(&self, def: &OperationDef) -> String {
+        let mut generator = schemars::generate::SchemaSettings::draft2020_12().into_generator();
+        let input = self
+            .schemas(def.name, &mut generator)
+            .map(|(input, _)| serde_json::to_value(input).unwrap_or_default())
+            .unwrap_or_default();
+        let definitions = serde_json::to_value(generator.definitions()).unwrap_or_default();
+        guardrails::digest(&guardrails::canonical(&serde_json::json!({
+            "name": def.name,
+            "summary": def.summary,
+            "description": def.description,
+            "input": input,
+            "definitions": definitions,
+        })))
+    }
+
+    /// Runs an approved call once, unchanged, as the team that made it, and records how it
+    /// ended on the approval. Does nothing for an approval that is not approved and waiting.
+    pub(crate) async fn execute_approval(
+        &self,
+        services: Services<'_>,
+        org: OrganizationId,
+        id: ApprovalId,
+    ) -> Result<()> {
+        let mut tenant = services
+            .db
+            .begin_tenant(org.uuid())
+            .await
+            .map_err(internal)?;
+        let Some(row) = tenant.lock_approval(id.uuid()).await.map_err(internal)? else {
+            return Ok(());
+        };
+        if row.state != ApprovalState::Approved.as_str()
+            || row.gate.as_deref() == Some(Gate::HarnessPermission.as_str())
+        {
+            return Ok(());
+        }
+        let (mut tenant, state, result) = match self
+            .attempt_approved(tenant, services.keys, services.blobs, org, &row)
+            .await?
+        {
+            Attempt::Ran {
+                mut tenant,
+                principal,
+                def,
+                output,
+                changes,
+            } => {
+                if let Some(first) = changes.first() {
+                    let approver = row
+                        .decided_by_member_id
+                        .map(|member| MemberId::from_uuid(member).to_string())
+                        .unwrap_or_default();
+                    let summary = attributed(
+                        &principal,
+                        format!("{} {}, approved by {approver}", def.name, first.label),
+                    );
+                    record(
+                        &mut tenant,
+                        &principal,
+                        Via::McpInjected,
+                        &def,
+                        &changes,
+                        &summary,
+                    )
+                    .await?;
+                }
+                (tenant, ApprovalState::Executed, output)
+            }
+            Attempt::Refused(tenant, reason) => (
+                tenant,
+                ApprovalState::Failed,
+                serde_json::json!({ "error": reason }),
+            ),
+            Attempt::Failed(reason) => {
+                let mut tenant = services
+                    .db
+                    .begin_tenant(org.uuid())
+                    .await
+                    .map_err(internal)?;
+                tenant.lock_approval(id.uuid()).await.map_err(internal)?;
+                (
+                    tenant,
+                    ApprovalState::Failed,
+                    serde_json::json!({ "error": reason }),
+                )
+            }
+        };
+        if !tenant
+            .finish_approval(row.id, state.as_str(), &result)
+            .await
+            .map_err(internal)?
+        {
+            return Ok(());
+        }
+        let row = tenant
+            .get_approval(row.id)
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| internal("an approval being run is gone"))?;
+        guardrails::settle(&mut tenant, &row, serde_json::json!({ "result": result })).await?;
+        let change = crate::ops::approval_change(row, ChangeKind::Updated)?;
+        crate::orchestration::publish(&mut tenant, &[change]).await?;
+        tenant.commit().await.map_err(internal)?;
+        Ok(())
+    }
+
+    /// The stored call, run in the transaction as the team that made it.
+    async fn attempt_approved(
+        &self,
+        mut tenant: gremlet_db::Tenant,
+        keys: &Keyring,
+        blobs: Option<&BlobService>,
+        org: OrganizationId,
+        row: &gremlet_db::ApprovalRow,
+    ) -> Result<Attempt> {
+        let Some(def) = self.definition(&row.operation) else {
+            return Ok(Attempt::Refused(
+                tenant,
+                format!("{} no longer exists", row.operation),
+            ));
+        };
+        if self.definition_hash(&def) != row.definition_hash {
+            return Ok(Attempt::Refused(
+                tenant,
+                format!(
+                    "{} changed after the call was approved, so it did not run; ask again",
+                    row.operation
+                ),
+            ));
+        }
+        if guardrails::digest(&guardrails::canonical(&row.arguments)) != row.arguments_hash {
+            return Ok(Attempt::Refused(
+                tenant,
+                "the stored arguments do not match their hash".to_owned(),
+            ));
+        }
+        let (Some(run_id), Some(agent_id), Some(member_id)) = (
+            row.run_id,
+            row.requested_by_agent_id,
+            row.decided_by_member_id,
+        ) else {
+            return Ok(Attempt::Refused(
+                tenant,
+                "the approval does not name its run, agent, and decider".to_owned(),
+            ));
+        };
+        let Some(member) = tenant.member_by_id(member_id).await.map_err(internal)? else {
+            return Ok(Attempt::Refused(
+                tenant,
+                "the member who approved is no longer in the organization".to_owned(),
+            ));
+        };
+        let run = tenant
+            .get_run(run_id)
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| internal("an approval's run is gone"))?;
+        let caller = TeamCaller {
+            org_id: org,
+            team_id: TeamId::from_uuid(row.requested_by_team_id),
+            agent_id: AgentId::from_uuid(agent_id),
+            agent: row.requested_by_agent.clone(),
+            lead: true,
+            extra_tools: Vec::new(),
+            run_id: RunId::from_uuid(run_id),
+            attempt: u32::try_from(run.current_attempt).unwrap_or_default(),
+            issue_id: IssueId::from_uuid(row.issue_id),
+            member_id: MemberId::from_uuid(member_id),
+            role: member.role.parse().map_err(internal)?,
+        };
+        if let Some(reason) =
+            guardrails::escalation(&mut tenant, &caller, def.name, &row.arguments).await?
+        {
+            return Ok(Attempt::Refused(tenant, reason));
+        }
+        let entry = self.entry(def.name)?;
+        let mut cx = Cx {
+            principal: Principal::Team(Box::new(caller)),
+            tenant,
+            keys: keys.clone(),
+            changes: Vec::new(),
+            blobs: blobs.cloned(),
+        };
+        Ok(match entry.run(&mut cx, row.arguments.clone()).await {
+            Ok(Outcome::Done(output)) => Attempt::Ran {
+                tenant: cx.tenant,
+                principal: cx.principal,
+                def,
+                output,
+                changes: cx.changes,
+            },
+            Ok(Outcome::Denied(reason)) => Attempt::Failed(reason),
+            Err(error) if error.code == ErrorCode::Internal => return Err(error),
+            Err(error) => Attempt::Failed(error.message),
+        })
+    }
+
     fn entry(&self, name: &str) -> Result<&dyn Entry> {
         self.entries
             .get(name)
             .map(Box::as_ref)
             .ok_or_else(|| Error::not_found(format!("there is no operation {name}")))
     }
+}
+
+/// How running an approved call went.
+enum Attempt {
+    /// It ran; its changes are not recorded yet.
+    Ran {
+        tenant: gremlet_db::Tenant,
+        principal: Principal,
+        def: OperationDef,
+        output: Value,
+        changes: Vec<Change>,
+    },
+    /// It was refused before it ran, in a transaction that can go on.
+    Refused(gremlet_db::Tenant, String),
+    /// It failed while it ran: its transaction is rolled back.
+    Failed(String),
+}
+
+/// Writes a call's change-feed rows and its audit row.
+async fn record(
+    tenant: &mut gremlet_db::Tenant,
+    principal: &Principal,
+    via: Via,
+    def: &OperationDef,
+    changes: &[Change],
+    summary: &str,
+) -> Result<()> {
+    for change in changes {
+        tenant
+            .append_change_event(&NewChangeEvent {
+                entity_type: change.entity_type,
+                entity_id: change.entity_id,
+                operation: change.kind.as_str(),
+                data: change.data.clone(),
+                audience: &change.audience,
+            })
+            .await
+            .map_err(internal)?;
+    }
+    let event = audit_event(principal, via, def, changes.first(), "allowed", summary);
+    tenant.append_audit_event(&event).await.map_err(internal)?;
+    Ok(())
 }
 
 /// The result a team's writing call returned the first time, when this call id was seen before.

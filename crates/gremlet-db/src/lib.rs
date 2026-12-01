@@ -11,6 +11,7 @@ mod attachment;
 mod blob;
 mod context;
 mod enrollment;
+mod guardrail;
 mod identity;
 mod issue;
 mod orchestration;
@@ -44,6 +45,9 @@ pub use attachment::{AttachmentRow, NewAttachment};
 pub use blob::BlobRow;
 pub use context::{NewRuleVersion, RuleFilter, RuleOwner, RuleRow, RuleViewer};
 pub use enrollment::{EnrollmentTokenRow, NewEnrollmentToken};
+pub use guardrail::{
+    ApprovalRow, AskRow, GatePolicyRow, GuardFilter, NewApproval, NewAsk, NewGatePolicy,
+};
 pub use identity::{Credentials, MembershipRow, NewSession, SessionRow, UserRow};
 pub use issue::{
     CommentRow, IssueChanges, IssueFilter, IssueRelationRow, IssueRow, NewComment, NewIssue,

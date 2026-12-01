@@ -564,6 +564,567 @@
         ],
         "type": "object"
       },
+      "Approval": {
+        "description": "A call a team made under a gate, or a harness prompt, stored until a person decides.",
+        "properties": {
+          "arguments": {
+            "description": "The exact arguments, which run unchanged."
+          },
+          "arguments_hash": {
+            "description": "The SHA-256 of the arguments in canonical form: approval covers this call only.",
+            "type": "string"
+          },
+          "can_decide": {
+            "description": "Whether the caller may decide it now.",
+            "type": "boolean"
+          },
+          "cannot_decide_reason": {
+            "description": "Why the caller may not decide it, naming what would let them.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When it was asked.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "decidable_by_member_id": {
+            "$ref": "#/components/schemas/MemberId",
+            "description": "The member who may decide: the issue's responsible member."
+          },
+          "decided_at": {
+            "description": "When it was decided.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decided_by_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who decided."
+          },
+          "expires_at": {
+            "description": "When a pending approval expires: after it, the call never runs.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "gate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The gate that stopped the call. Null when the team asked for approval itself."
+          },
+          "id": {
+            "$ref": "#/components/schemas/ApprovalId",
+            "description": "The approval's identifier."
+          },
+          "issue_id": {
+            "$ref": "#/components/schemas/IssueId",
+            "description": "The issue it was asked on."
+          },
+          "note": {
+            "description": "What the person who decided said.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "operation": {
+            "description": "The operation called, such as team.create, or the harness tool prompted for.",
+            "type": "string"
+          },
+          "requested_by_agent": {
+            "description": "The agent of the team that made the call.",
+            "type": "string"
+          },
+          "requested_by_team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team that made the call, and as which it runs when approved."
+          },
+          "result": {
+            "description": "What the call returned when it ran, or the error it failed with."
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run that made the call."
+          },
+          "state": {
+            "$ref": "#/components/schemas/ApprovalState",
+            "description": "Where the approval is."
+          },
+          "summary": {
+            "description": "What the call does, in a sentence.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "issue_id",
+          "requested_by_team_id",
+          "requested_by_agent",
+          "operation",
+          "arguments",
+          "arguments_hash",
+          "summary",
+          "state",
+          "expires_at",
+          "decidable_by_member_id",
+          "can_decide",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "ApprovalDecideInput": {
+        "additionalProperties": false,
+        "description": "The decision.",
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/ApprovalDecision",
+            "description": "approve or reject."
+          },
+          "id": {
+            "$ref": "#/components/schemas/ApprovalId",
+            "description": "The approval's identifier."
+          },
+          "note": {
+            "description": "What to tell the team, at most 2000 characters.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "decision"
+        ],
+        "type": "object"
+      },
+      "ApprovalDecision": {
+        "description": "A decision on an approval.",
+        "oneOf": [
+          {
+            "const": "approve",
+            "description": "Run the stored call once, unchanged.",
+            "type": "string"
+          },
+          {
+            "const": "reject",
+            "description": "Never run it.",
+            "type": "string"
+          }
+        ]
+      },
+      "ApprovalGetInput": {
+        "additionalProperties": false,
+        "description": "The approval to read.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/ApprovalId",
+            "description": "The approval's identifier."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "ApprovalId": {
+        "description": "An approval's identifier.",
+        "examples": [
+          "apr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^apr_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "ApprovalListInput": {
+        "additionalProperties": false,
+        "description": "Which approvals to list.",
+        "properties": {
+          "issue": {
+            "description": "One issue: an id or a key. Leave out for every issue you can see.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only approvals in this state, such as pending."
+          }
+        },
+        "type": "object"
+      },
+      "ApprovalListing": {
+        "description": "Approvals, newest first.",
+        "properties": {
+          "items": {
+            "description": "The approvals.",
+            "items": {
+              "$ref": "#/components/schemas/Approval"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ApprovalState": {
+        "description": "Where an approval is.",
+        "oneOf": [
+          {
+            "const": "pending",
+            "description": "Waiting for the responsible member's decision.",
+            "type": "string"
+          },
+          {
+            "const": "approved",
+            "description": "Approved: a stored call is about to run, or a harness prompt is allowed once.",
+            "type": "string"
+          },
+          {
+            "const": "rejected",
+            "description": "Refused: the call never runs.",
+            "type": "string"
+          },
+          {
+            "const": "expired",
+            "description": "Nobody decided in time: the call never runs.",
+            "type": "string"
+          },
+          {
+            "const": "executed",
+            "description": "Approved, and the stored call ran once, or the harness prompt was allowed once.",
+            "type": "string"
+          },
+          {
+            "const": "failed",
+            "description": "Approved, but the stored call failed when it ran.",
+            "type": "string"
+          }
+        ]
+      },
+      "Ask": {
+        "description": "A question, a secret, or a manual step a team asked a person.",
+        "properties": {
+          "answer": {
+            "description": "The answer: the choice and text, that a secret was stored, or that the step is done. A\nsecret's value is never in it."
+          },
+          "answerable_by_member_id": {
+            "$ref": "#/components/schemas/MemberId",
+            "description": "The member who may answer: the issue's responsible member."
+          },
+          "answered_at": {
+            "description": "When it was answered.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "answered_by_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who answered."
+          },
+          "can_answer": {
+            "description": "Whether the caller may answer it now.",
+            "type": "boolean"
+          },
+          "cannot_answer_reason": {
+            "description": "Why the caller may not answer it, naming what would let them.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "command": {
+            "description": "For a manual step: the command to run, if there is one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When it was asked.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/AskId",
+            "description": "The ask's identifier."
+          },
+          "issue_id": {
+            "$ref": "#/components/schemas/IssueId",
+            "description": "The issue it was asked on."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AskKind",
+            "description": "What is asked for."
+          },
+          "options": {
+            "description": "For a question: the answers it offers, each with what it will do. Empty for a free\nanswer.",
+            "items": {
+              "$ref": "#/components/schemas/AskOption"
+            },
+            "type": "array"
+          },
+          "prompt": {
+            "description": "What the team asks, in Markdown.",
+            "type": "string"
+          },
+          "replaced_by_ask_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AskId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ask that replaced this withdrawn one."
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run that asked."
+          },
+          "secret_name": {
+            "description": "For a secret: the name it is stored under, as a secret of the issue.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/AskState",
+            "description": "Where the ask is."
+          }
+        },
+        "required": [
+          "id",
+          "issue_id",
+          "kind",
+          "prompt",
+          "options",
+          "state",
+          "answerable_by_member_id",
+          "can_answer",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "AskAnswerInput": {
+        "additionalProperties": false,
+        "description": "The answer to an ask: give what its kind takes.",
+        "properties": {
+          "choice": {
+            "description": "For a question with options: the label of the answer chosen.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "done": {
+            "description": "For a manual step: true once it is done.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/AskId",
+            "description": "The ask's identifier."
+          },
+          "secret": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SecretValue"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a secret: its value. It is stored as a secret of the issue and never returned."
+          },
+          "text": {
+            "description": "For a question: a free answer, or words to go with the choice. For a manual step: what\nwas done. At most 4000 characters.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "AskGetInput": {
+        "additionalProperties": false,
+        "description": "The ask to read.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AskId",
+            "description": "The ask's identifier."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "AskId": {
+        "description": "An ask's identifier.",
+        "examples": [
+          "ask_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^ask_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "AskKind": {
+        "description": "What a team asks a person for (ISS-9).",
+        "oneOf": [
+          {
+            "const": "question",
+            "description": "A choice between options, each saying what it will do, or a free answer.",
+            "type": "string"
+          },
+          {
+            "const": "secret",
+            "description": "A secret, stored as a secret of the issue and never shown again.",
+            "type": "string"
+          },
+          {
+            "const": "manual_step",
+            "description": "A step a person does by hand, then marks done.",
+            "type": "string"
+          }
+        ]
+      },
+      "AskListInput": {
+        "additionalProperties": false,
+        "description": "Which issues' asks or approvals to list.",
+        "properties": {
+          "issue": {
+            "description": "One issue: an id or a key. Leave out for every issue you can see.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AskState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only asks in this state, such as open."
+          }
+        },
+        "type": "object"
+      },
+      "AskListing": {
+        "description": "Asks, newest first.",
+        "properties": {
+          "items": {
+            "description": "The asks.",
+            "items": {
+              "$ref": "#/components/schemas/Ask"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "AskOption": {
+        "additionalProperties": false,
+        "description": "One answer a question offers, and what choosing it will do.",
+        "properties": {
+          "effect": {
+            "description": "What the team will do if this is chosen, 1 to 500 characters.",
+            "type": "string"
+          },
+          "label": {
+            "description": "The answer, as the person sees it on its button, 1 to 200 characters.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "effect"
+        ],
+        "type": "object"
+      },
+      "AskState": {
+        "description": "Where an ask is.",
+        "oneOf": [
+          {
+            "const": "open",
+            "description": "Waiting for its answer.",
+            "type": "string"
+          },
+          {
+            "const": "answered",
+            "description": "Answered: the issue woke with the answer.",
+            "type": "string"
+          },
+          {
+            "const": "withdrawn",
+            "description": "The team withdrew it, perhaps for another.",
+            "type": "string"
+          }
+        ]
+      },
       "Attachment": {
         "description": "A file attached to an issue or to one of its comments.",
         "properties": {
@@ -1641,6 +2202,216 @@
           }
         ]
       },
+      "Gate": {
+        "description": "A kind of action that needs a person's approval while its gate is on (GOV-3, section 9.5).",
+        "oneOf": [
+          {
+            "const": "hire",
+            "description": "Hiring a team beyond what the hiring policy already allows (ORG-8).",
+            "type": "string"
+          },
+          {
+            "const": "permission_change",
+            "description": "Changing a team's grants, repository access, or the member it acts for.",
+            "type": "string"
+          },
+          {
+            "const": "delete",
+            "description": "Archiving or removing a project, a team, an agent, or a repository.",
+            "type": "string"
+          },
+          {
+            "const": "spend",
+            "description": "Spending above a limit.",
+            "type": "string"
+          },
+          {
+            "const": "merge",
+            "description": "Merging a pull request.",
+            "type": "string"
+          },
+          {
+            "const": "publish",
+            "description": "Publishing a release or a package.",
+            "type": "string"
+          },
+          {
+            "const": "external_message",
+            "description": "Sending a message outside the organization.",
+            "type": "string"
+          },
+          {
+            "const": "deploy",
+            "description": "Running a deploy command.",
+            "type": "string"
+          },
+          {
+            "const": "harness_permission",
+            "description": "A harness permission prompt the worker's own rules did not answer (section 3.8).",
+            "type": "string"
+          }
+        ]
+      },
+      "GateDefault": {
+        "description": "A gate's mode where no setting applies.",
+        "properties": {
+          "gate": {
+            "$ref": "#/components/schemas/Gate",
+            "description": "The gate."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/GateMode",
+            "description": "Its mode without a setting."
+          }
+        },
+        "required": [
+          "gate",
+          "mode"
+        ],
+        "type": "object"
+      },
+      "GateMode": {
+        "description": "Whether a gate asks for approval.",
+        "oneOf": [
+          {
+            "const": "on",
+            "description": "The action waits for a person's approval.",
+            "type": "string"
+          },
+          {
+            "const": "off",
+            "description": "The action runs without asking.",
+            "type": "string"
+          }
+        ]
+      },
+      "GatePolicy": {
+        "description": "One gate's setting at one scope.",
+        "properties": {
+          "gate": {
+            "$ref": "#/components/schemas/Gate",
+            "description": "The gate."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/GateMode",
+            "description": "on: the action waits for approval; off: it runs without asking."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/GateScope",
+            "description": "Where it applies."
+          },
+          "scope_id": {
+            "description": "The project or team it applies to. Null for the organization.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "When.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "updated_by_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who set it last."
+          }
+        },
+        "required": [
+          "scope",
+          "gate",
+          "mode",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "GatePolicyListInput": {
+        "additionalProperties": false,
+        "description": "Nothing to choose: every setting is listed.",
+        "type": "object"
+      },
+      "GatePolicyListing": {
+        "description": "The gate settings, and each gate's mode without one.",
+        "properties": {
+          "defaults": {
+            "description": "Each gate's mode where nothing sets it: every gate is on.",
+            "items": {
+              "$ref": "#/components/schemas/GateDefault"
+            },
+            "type": "array"
+          },
+          "items": {
+            "description": "Every setting, by gate and scope.",
+            "items": {
+              "$ref": "#/components/schemas/GatePolicy"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "defaults"
+        ],
+        "type": "object"
+      },
+      "GatePolicySetInput": {
+        "additionalProperties": false,
+        "description": "A gate's setting at one scope.",
+        "properties": {
+          "gate": {
+            "$ref": "#/components/schemas/Gate",
+            "description": "The gate."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/GateMode",
+            "description": "on or off."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/GateScope",
+            "description": "organization, project, or team."
+          },
+          "scope_id": {
+            "description": "The project (prj_…) or team (team_…). Leave out for the organization.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "gate",
+          "mode"
+        ],
+        "type": "object"
+      },
+      "GateScope": {
+        "description": "Where a gate setting applies; the most specific one wins.",
+        "oneOf": [
+          {
+            "const": "organization",
+            "description": "Every team of the organization.",
+            "type": "string"
+          },
+          {
+            "const": "project",
+            "description": "Every team of one project.",
+            "type": "string"
+          },
+          {
+            "const": "team",
+            "description": "One team.",
+            "type": "string"
+          }
+        ]
+      },
       "GitProvider": {
         "description": "How a repository is reached.",
         "oneOf": [
@@ -2700,6 +3471,17 @@
               }
             ],
             "description": "The priority."
+          },
+          "responsible_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Makes this member responsible for the issue: they answer its asks and decide its\napprovals. An owner or admin takes an issue over this way; the responsible member can\nhand it on. Never a team."
           },
           "status": {
             "anyOf": [
@@ -8846,6 +9628,431 @@
         "x-gremlet-effect": "write"
       }
     },
+    "/v1/approvals": {
+      "get": {
+        "description": "Lists the approvals of one issue, or of every issue you can see, newest first, at most 200: each stored call with its exact arguments, who may decide, and what it returned once it ran.",
+        "operationId": "approval_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "One issue: an id or a key. Leave out for every issue you can see.",
+            "in": "query",
+            "name": "issue",
+            "required": false,
+            "schema": {
+              "description": "One issue: an id or a key. Leave out for every issue you can see.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only approvals in this state, such as pending.",
+            "example": "pending",
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ApprovalState"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only approvals in this state, such as pending."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalListing"
+                }
+              }
+            },
+            "description": "List approvals"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List approvals",
+        "tags": [
+          "approval"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/approvals/{id}": {
+      "get": {
+        "description": "Returns one approval: the stored call with its exact arguments and their hash, the gate that stopped it, who may decide, the decision, and what the call returned once it ran.",
+        "operationId": "approval_get",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The approval's identifier.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ApprovalId",
+              "description": "The approval's identifier."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approval"
+                }
+              }
+            },
+            "description": "Read an approval"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Read an approval",
+        "tags": [
+          "approval"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/approvals/{id}/decide": {
+      "post": {
+        "description": "Decides a pending approval. Approved, the stored call runs at once, exactly as stored, as the team that made it, and the approval returns with what it returned; a harness prompt is allowed once, the next time the team makes the same call. Rejected, the call never runs. Either way the issue wakes with the decision. Only the issue's responsible member decides; an owner or admin takes the issue over with issue.update first.",
+        "operationId": "approval_decide",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The approval's identifier.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ApprovalId",
+              "description": "The approval's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "decision": "approve",
+                "id": "apr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The decision.",
+                "properties": {
+                  "decision": {
+                    "$ref": "#/components/schemas/ApprovalDecision",
+                    "description": "approve or reject."
+                  },
+                  "note": {
+                    "description": "What to tell the team, at most 2000 characters.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "decision"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approval"
+                }
+              }
+            },
+            "description": "Approve or reject a stored call"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Approve or reject a stored call",
+        "tags": [
+          "approval"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/asks": {
+      "get": {
+        "description": "Lists the asks of one issue, or of every issue you can see, newest first, at most 200. Each says who may answer it, whether you may, and why not.",
+        "operationId": "ask_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "One issue: an id or a key. Leave out for every issue you can see.",
+            "in": "query",
+            "name": "issue",
+            "required": false,
+            "schema": {
+              "description": "One issue: an id or a key. Leave out for every issue you can see.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only asks in this state, such as open.",
+            "example": "open",
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AskState"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only asks in this state, such as open."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskListing"
+                }
+              }
+            },
+            "description": "List asks"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List asks",
+        "tags": [
+          "ask"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/asks/{id}": {
+      "get": {
+        "description": "Returns one ask: what the team asked, the answers it offers and what each will do, who may answer, and the answer once given. A secret's value is never in it.",
+        "operationId": "ask_get",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The ask's identifier.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AskId",
+              "description": "The ask's identifier."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ask"
+                }
+              }
+            },
+            "description": "Read an ask"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Read an ask",
+        "tags": [
+          "ask"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/asks/{id}/answer": {
+      "post": {
+        "description": "Answers an open ask and wakes its issue with the answer: a choice or a free answer to a question, the value of a secret, or done for a manual step. Only the issue's responsible member answers; an owner or admin takes the issue over with issue.update first. A secret is stored as a secret of the issue and never returned.",
+        "operationId": "ask_answer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The ask's identifier.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AskId",
+              "description": "The ask's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "choice": "Postgres",
+                "id": "ask_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The answer to an ask: give what its kind takes.",
+                "properties": {
+                  "choice": {
+                    "description": "For a question with options: the label of the answer chosen.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "done": {
+                    "description": "For a manual step: true once it is done.",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "secret": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SecretValue"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "For a secret: its value. It is stored as a secret of the issue and never returned."
+                  },
+                  "text": {
+                    "description": "For a question: a free answer, or words to go with the choice. For a manual step: what\nwas done. At most 4000 characters.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ask"
+                }
+              }
+            },
+            "description": "Answer an ask"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Answer an ask",
+        "tags": [
+          "ask"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
     "/v1/attachments/{attachment_id}": {
       "get": {
         "description": "Returns an attachment with its content, base64 encoded, to any member who can see its issue. The content is checked against its hash on the way out.",
@@ -9323,6 +10530,102 @@
           "enrollment_token"
         ],
         "x-gremlet-capability": "workers",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/gate_policies": {
+      "get": {
+        "description": "Lists the gate settings of the organization, its projects, and its teams. A team's own setting wins over its project's, which wins over the organization's; a gate nothing sets is on. Gates apply to teams only: a person is never gated.",
+        "operationId": "gate_policy_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatePolicyListing"
+                }
+              }
+            },
+            "description": "List the approval gates"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List the approval gates",
+        "tags": [
+          "gate_policy"
+        ],
+        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/gate_policies/set": {
+      "post": {
+        "description": "Sets a gate on or off for the organization, a project, or a team, and returns the setting. The most specific setting wins. Owners and admins only; never a team.",
+        "operationId": "gate_policy_set",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "gate": "hire",
+                "mode": "off",
+                "scope": "team",
+                "scope_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/GatePolicySetInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatePolicy"
+                }
+              }
+            },
+            "description": "Turn an approval gate on or off"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Turn an approval gate on or off",
+        "tags": [
+          "gate_policy"
+        ],
+        "x-gremlet-capability": "teams.manage",
         "x-gremlet-effect": "write"
       }
     },
@@ -10833,7 +12136,7 @@
     },
     "/v1/issues/{issue}/update": {
       "post": {
-        "description": "Changes an issue's title, description, status, priority, parent, due date, or labels and returns it. Fields left out stay as they are; a null parent_issue or due_date clears it. Moving the issue to a closed status closes it, and to an open one reopens it. Use issue.assign to change the assignee and issue.move to change the project.",
+        "description": "Changes an issue's title, description, status, priority, parent, due date, labels, or responsible member and returns it. Fields left out stay as they are; a null parent_issue or due_date clears it. Moving the issue to a closed status closes it, and to an open one reopens it. Only owners, admins, and the responsible member change the responsible member, who answers the issue's asks and decides its approvals. Use issue.assign to change the assignee and issue.move to change the project.",
         "operationId": "issue_update",
         "parameters": [
           {
@@ -10907,6 +12210,17 @@
                       }
                     ],
                     "description": "The priority."
+                  },
+                  "responsible_member_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/MemberId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Makes this member responsible for the issue: they answer its asks and decide its\napprovals. An owner or admin takes an issue over this way; the responsible member can\nhand it on. Never a team."
                   },
                   "status": {
                     "anyOf": [

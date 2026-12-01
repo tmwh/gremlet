@@ -184,6 +184,14 @@ message PermissionDecision {
   string request_id = 3;
   bool allow = 4;
   string message = 5;
+  // Who decided, as the permission.decided event records it: "rule" with the rule's name,
+  // "gate" while a person's approval is pending, a member id for an approved call, or
+  // "default".
+  string decided_by = 6;
+  // The rule that decided, when decided_by is "rule".
+  string rule = 7;
+  // The approval behind the decision, if there is one (apr_…).
+  string approval_id = 8;
 }
 
 // Worker to platform: a phase change of an attempt (section 5.4).

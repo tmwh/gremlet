@@ -492,6 +492,9 @@ fn encode(
                 request_id: decision.request_id,
                 allow: decision.allow,
                 message: decision.message,
+                decided_by: decision.decided_by,
+                rule: decision.rule,
+                approval_id: decision.approval_id,
             })
         }
         Command::ToolResult(result) => platform_frame::Frame::ToolResult(v1::ToolResult {

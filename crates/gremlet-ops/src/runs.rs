@@ -257,6 +257,12 @@ pub struct PermissionDecisionCommand {
     pub request_id: String,
     pub allow: bool,
     pub message: String,
+    #[serde(default)]
+    pub decided_by: String,
+    #[serde(default)]
+    pub rule: String,
+    #[serde(default)]
+    pub approval_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -523,8 +529,13 @@ pub struct PermissionPrompt {
 pub struct PermissionAnswer {
     pub allow: bool,
     pub message: String,
-    /// "default", "rule", or a member id.
+    /// "default", "rule", "gate" while an approval is pending, or the member id of the
+    /// person who approved the call.
     pub decided_by: String,
+    /// The rule that decided, when `decided_by` is "rule".
+    pub rule: Option<String>,
+    /// The approval behind the decision.
+    pub approval_id: Option<String>,
 }
 
 /// Decides permission prompts. Asks and approvals implement it.
@@ -547,6 +558,8 @@ impl PermissionHandler for DenyPermissions {
         PermissionAnswer {
             allow: false,
             message: DENIED_MESSAGE.to_owned(),
+            rule: None,
+            approval_id: None,
             decided_by: "default".to_owned(),
         }
     }
@@ -1796,6 +1809,9 @@ impl RunService {
                     request_id: prompt.request_id.clone(),
                     allow: answer.allow,
                     message: answer.message.clone(),
+                    decided_by: answer.decided_by.clone(),
+                    rule: answer.rule.clone().unwrap_or_default(),
+                    approval_id: answer.approval_id.clone().unwrap_or_default(),
                 }),
             )
             .await?;

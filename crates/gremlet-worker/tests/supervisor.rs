@@ -1001,7 +1001,8 @@ async fn us_15_4_every_run_resumes_the_same_session_and_workspace() {
     );
 }
 
-/// Section 3.8: a permission prompt goes to the platform, and its decision back to the harness.
+/// Section 3.8: a permission prompt goes to the platform, and its decision back to the harness;
+/// the decision is recorded on the run like a rule's, with who decided and the approval.
 #[tokio::test]
 async fn a_permission_prompt_is_answered_by_the_platform() {
     let fixture = Fixture::new().await;
@@ -1025,9 +1026,21 @@ async fn a_permission_prompt_is_answered_by_the_platform() {
         request_id: request.request_id,
         allow: true,
         message: String::new(),
+        decided_by: "mbr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30".into(),
+        rule: String::new(),
+        approval_id: "apr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30".into(),
     };
     platform
         .send("cmd-2", platform_frame::Frame::PermissionDecision(decision))
+        .await;
+    platform
+        .event("run-1", |e, p| {
+            e.kind == "permission.decided"
+                && p["decided_by"] == "mbr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                && p["approval_id"] == "apr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                && p["decision"]["decision"] == "allow"
+                && p.get("rule").is_none()
+        })
         .await;
     platform
         .event("run-1", |e, p| {

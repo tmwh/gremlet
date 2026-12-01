@@ -114,6 +114,7 @@ async fn the_generated_routes_serve_the_operations() {
     test.structure_fixtures(&alpha).await;
     test.context_fixtures(&alpha).await;
     test.secret_fixtures(&alpha).await;
+    test.guardrail_fixtures(&alpha).await;
     // The worker and accounts the account operations' examples name.
     test.account_fixtures(&alpha).await;
     // The worker worker.remove's example removes.

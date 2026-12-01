@@ -467,6 +467,11 @@ async fn us_12_6_tools_follow_grants_and_audiences_and_calls_record_their_princi
         json!({ "team_id": w.management, "grants": [{ "capability": "teams.manage" }] }),
     )
     .await;
+    w.ok(
+        "gate_policy.set",
+        json!({ "scope": "team", "scope_id": w.management, "gate": "hire", "mode": "off" }),
+    )
+    .await;
     let hired = w
         .tool(&run, "lead", "m-3", "team_create",
             json!({ "project_id": w.project, "name": "Hired", "harness": "codex", "lead": { "name": "New" } }))

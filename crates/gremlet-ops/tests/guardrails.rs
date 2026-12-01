@@ -1,0 +1,890 @@
+//! Asks, approvals, and gates through the platform (ISS-9, GOV-3, GOV-10, MCP-5, SEC-1;
+//! architecture sections 3.8, 9.5, and 9.12; WP-20). Story US-17; test names carry the
+//! acceptance test of docs/m1-specification.md section 4 whose platform side they check. A
+//! harness prompt that reaches the platform is in the gateway's tests.
+
+#![allow(clippy::unwrap_used)]
+
+use gremlet_core::ErrorCode;
+use gremlet_core::id::{IssueId, MemberId, RunId, UserId};
+use gremlet_core::model::{Role, Via};
+use gremlet_core::principal::Principal;
+use gremlet_core::worker::WorkerCredential;
+use gremlet_ops::runs::ToolCallRequest;
+use gremlet_ops::testing::{OneWorker, TestOrganization, TestPlatform};
+use gremlet_ops::{Platform, RunReport};
+use serde_json::{Value, json};
+
+struct World {
+    test: TestPlatform,
+    org: TestOrganization,
+    worker: WorkerCredential,
+    project: String,
+    management: String,
+    development: String,
+}
+
+async fn world() -> Option<World> {
+    let test = TestPlatform::new().await?;
+    let org = test.organization("acme", "ACME").await;
+    let worker = test.online_worker(&org).await;
+    let mut w = World {
+        test,
+        org,
+        worker,
+        project: String::new(),
+        management: String::new(),
+        development: String::new(),
+    };
+    let project = w
+        .ok("project.create", json!({ "name": "Core", "key": "CORE" }))
+        .await;
+    w.project = id(&project);
+    w.ok(
+        "account.create",
+        json!({ "harness": "codex", "kind": "api_key", "label": "Runs",
+            "api_key": "sk-test-not-a-real-key" }),
+    )
+    .await;
+    let management = w
+        .ok(
+            "team.create",
+            json!({ "project_id": w.project, "name": "Management", "harness": "codex",
+                "lead": { "name": "Pip" }, "grants": [{ "capability": "teams.manage" }] }),
+        )
+        .await;
+    w.management = id(&management);
+    let development = w
+        .ok(
+            "team.create",
+            json!({ "project_id": w.project, "name": "Development", "harness": "codex",
+                "parent_team_id": w.management, "lead": { "name": "Dot" } }),
+        )
+        .await;
+    w.development = id(&development);
+    Some(w)
+}
+
+fn id(value: &Value) -> String {
+    value["id"].as_str().unwrap().to_owned()
+}
+
+#[derive(Clone)]
+struct Run {
+    issue: IssueId,
+    run: RunId,
+    member: MemberId,
+}
+
+impl World {
+    fn platform(&self) -> &Platform {
+        &self.test.platform
+    }
+
+    async fn call(
+        &self,
+        principal: &Principal,
+        name: &str,
+        input: Value,
+    ) -> gremlet_core::Result<Value> {
+        self.platform()
+            .call(principal.clone(), Via::Api, name, input)
+            .await
+    }
+
+    async fn ok(&self, name: &str, input: Value) -> Value {
+        self.call(&self.org.principal, name, input)
+            .await
+            .unwrap_or_else(|error| panic!("{name}: {error}"))
+    }
+
+    async fn member(&self, name: &str, role: Role) -> Principal {
+        let org_id = self.org.principal.org_id();
+        let (user_id, member_id) = (UserId::new(), MemberId::new());
+        let system = self.test.database().system();
+        system
+            .create_user(user_id.uuid(), &format!("{name}@example.com"), name, None)
+            .await
+            .unwrap();
+        system
+            .add_member(
+                member_id.uuid(),
+                org_id.uuid(),
+                user_id.uuid(),
+                role.as_str(),
+            )
+            .await
+            .unwrap();
+        Principal::Member {
+            org_id,
+            member_id,
+            user_id,
+            role,
+        }
+    }
+
+    async fn orchestrate(&self) {
+        self.platform()
+            .orchestrate(
+                self.org.id,
+                &OneWorker(self.worker.worker_id),
+                self.platform().runs(),
+            )
+            .await
+            .unwrap();
+    }
+
+    async fn runs(&self, issue: &IssueId) -> Vec<Value> {
+        self.ok("run.list", json!({ "issue": issue })).await["items"]
+            .as_array()
+            .unwrap()
+            .clone()
+    }
+
+    /// An issue for `team`, and the run the orchestrator starts on it.
+    async fn run(&self, title: &str, team: &str) -> Run {
+        let issue = self
+            .ok(
+                "issue.create",
+                json!({ "title": title, "project_id": self.project, "assignee_team_id": team }),
+            )
+            .await;
+        self.orchestrate().await;
+        let issue: IssueId = issue["id"].as_str().unwrap().parse().unwrap();
+        let runs = self.runs(&issue).await;
+        assert_eq!(runs[0]["state"], "starting", "{runs:?}");
+        Run {
+            issue,
+            run: runs[0]["id"].as_str().unwrap().parse().unwrap(),
+            member: self.org.principal.member_id(),
+        }
+    }
+
+    async fn tool(
+        &self,
+        run: &Run,
+        call_id: &str,
+        tool: &str,
+        arguments: Value,
+    ) -> gremlet_core::Result<Value> {
+        self.platform()
+            .route_tool_call(&ToolCallRequest {
+                org_id: self.org.id,
+                issue_id: run.issue,
+                run_id: run.run,
+                attempt: 1,
+                responsible_member_id: run.member,
+                call_id: call_id.to_owned(),
+                agent: "lead".to_owned(),
+                tool: tool.to_owned(),
+                arguments,
+            })
+            .await
+    }
+
+    async fn end(&self, run: &Run) {
+        self.platform()
+            .report_run(
+                self.org.id,
+                run.run,
+                1,
+                RunReport::Ended {
+                    failure: None,
+                    note: None,
+                },
+            )
+            .await
+            .unwrap();
+    }
+
+    async fn approvals(&self, issue: &IssueId) -> Vec<Value> {
+        self.ok("approval.list", json!({ "issue": issue })).await["items"]
+            .as_array()
+            .unwrap()
+            .clone()
+    }
+
+    async fn team(&self, team: &str) -> Value {
+        self.ok("team.get", json!({ "team_id": team })).await
+    }
+}
+
+fn refused(result: gremlet_core::Result<Value>) -> (ErrorCode, String) {
+    let error = result.expect_err("the call is refused");
+    (error.code, error.message)
+}
+
+/// US-17.1, platform side: each kind of ask ends the run needing a person and moves the issue
+/// to Needs you; it names who may answer and what each answer will do, is refused with the
+/// reason for everyone else, and its answer wakes the issue. An admin answers after taking the
+/// issue over, and a team can withdraw an ask for another.
+#[tokio::test]
+async fn us_17_1_each_ask_waits_for_the_responsible_member_and_its_answer_wakes_the_issue() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let run = w.run("Set up the database", &w.management).await;
+    let question = w
+        .tool(
+            &run,
+            "q-1",
+            "ask_question",
+            json!({ "prompt": "Which database?", "options": [
+                { "label": "Postgres", "effect": "I set up Postgres and its migrations" },
+                { "label": "SQLite", "effect": "I keep one file next to the binary" },
+            ] }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(question["kind"], "question");
+    assert_eq!(question["state"], "open");
+    assert_eq!(
+        question["options"][1]["effect"],
+        "I keep one file next to the binary"
+    );
+    let secret = w
+        .tool(
+            &run,
+            "s-1",
+            "ask_secret",
+            json!({ "prompt": "The staging token, please.", "name": "STAGING_TOKEN" }),
+        )
+        .await
+        .unwrap();
+    let step = w
+        .tool(
+            &run,
+            "m-1",
+            "ask_manual_step",
+            json!({ "prompt": "Sign the worker in to the registry.",
+                "command": "docker login registry.example.com" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(step["command"], "docker login registry.example.com");
+    let (code, message) = refused(
+        w.tool(
+            &run,
+            "s-2",
+            "ask_secret",
+            json!({ "prompt": "x", "name": "PATH" }),
+        )
+        .await,
+    );
+    assert_eq!(code, ErrorCode::InvalidInput, "{message}");
+
+    w.end(&run).await;
+    let ended = w.ok("run.get", json!({ "run_id": run.run })).await;
+    assert_eq!(ended["outcome"], "needs_you");
+    let issue = w.ok("issue.get", json!({ "issue": run.issue })).await;
+    assert_eq!(issue["status"], "needs_you");
+
+    let open = w
+        .ok("ask.list", json!({ "issue": run.issue, "state": "open" }))
+        .await;
+    let open = open["items"].as_array().unwrap();
+    assert_eq!(open.len(), 3);
+    for ask in open {
+        assert_eq!(ask["can_answer"], true, "{ask}");
+        assert_eq!(ask["answerable_by_member_id"], json!(run.member));
+    }
+
+    let colleague = w.member("colleague", Role::Member).await;
+    let admin = w.member("admin", Role::Admin).await;
+    for (who, takes_over) in [
+        (&colleague, "An owner or admin can take"),
+        (&admin, "Take the issue over"),
+    ] {
+        let seen = w
+            .call(who, "ask.get", json!({ "id": question["id"] }))
+            .await
+            .unwrap();
+        assert_eq!(seen["can_answer"], false);
+        let reason = seen["cannot_answer_reason"].as_str().unwrap();
+        assert!(
+            reason.contains(takes_over) && reason.contains("issue.update"),
+            "{reason}"
+        );
+        let (code, message) = refused(
+            w.call(
+                who,
+                "ask.answer",
+                json!({ "id": question["id"], "choice": "SQLite" }),
+            )
+            .await,
+        );
+        assert_eq!(code, ErrorCode::Forbidden);
+        assert!(message.contains("issue.update"), "{message}");
+    }
+    let (code, _) = refused(
+        w.call(
+            &colleague,
+            "issue.update",
+            json!({ "issue": run.issue,
+            "responsible_member_id": colleague.member_id() }),
+        )
+        .await,
+    );
+    assert_eq!(
+        code,
+        ErrorCode::Forbidden,
+        "a member cannot take an issue over"
+    );
+
+    let (code, message) = refused(
+        w.call(
+            &w.org.principal,
+            "ask.answer",
+            json!({ "id": question["id"], "choice": "MySQL" }),
+        )
+        .await,
+    );
+    assert_eq!(code, ErrorCode::InvalidInput);
+    assert!(message.contains("Postgres, SQLite"), "{message}");
+    let answered = w
+        .ok(
+            "ask.answer",
+            json!({ "id": question["id"], "choice": "Postgres", "text": "Use 17" }),
+        )
+        .await;
+    assert_eq!(answered["state"], "answered");
+    assert_eq!(answered["answer"]["choice"], "Postgres");
+    assert_eq!(
+        answered["answer"]["effect"],
+        "I set up Postgres and its migrations"
+    );
+    assert_eq!(answered["answered_by_member_id"], json!(run.member));
+    let (code, _) = refused(
+        w.call(
+            &w.org.principal,
+            "ask.answer",
+            json!({ "id": question["id"], "choice": "SQLite" }),
+        )
+        .await,
+    );
+    assert_eq!(code, ErrorCode::Conflict, "an ask is answered once");
+
+    w.orchestrate().await;
+    let runs = w.runs(&run.issue).await;
+    assert_eq!(runs.len(), 2, "the answer woke the issue: {runs:?}");
+    let woken = Run {
+        run: runs[0]["id"].as_str().unwrap().parse().unwrap(),
+        ..run.clone()
+    };
+    let withdrawn = w
+        .tool(
+            &woken,
+            "w-1",
+            "ask_withdraw",
+            json!({ "ask_id": step["id"], "replacement": {
+                "kind": "manual_step", "prompt": "Sign in to the mirror instead.",
+                "command": "docker login mirror.example.com" } }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(withdrawn["withdrawn"]["state"], "withdrawn");
+    let replacement = withdrawn["replacement"].clone();
+    assert_eq!(
+        withdrawn["withdrawn"]["replaced_by_ask_id"],
+        replacement["id"]
+    );
+    w.end(&woken).await;
+
+    w.ok(
+        "issue.update",
+        json!({ "issue": run.issue, "responsible_member_id": admin.member_id() }),
+    )
+    .await;
+    let (code, _) = refused(
+        w.call(
+            &w.org.principal,
+            "ask.answer",
+            json!({ "id": replacement["id"], "done": true }),
+        )
+        .await,
+    );
+    assert_eq!(code, ErrorCode::Forbidden, "the owner handed the issue on");
+    let done = w
+        .call(
+            &admin,
+            "ask.answer",
+            json!({ "id": replacement["id"], "done": true }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(done["state"], "answered");
+    assert_eq!(done["answer"]["done"], true);
+    let (code, _) = refused(
+        w.call(
+            &admin,
+            "ask.answer",
+            json!({ "id": secret["id"], "text": "hunter2" }),
+        )
+        .await,
+    );
+    assert_eq!(
+        code,
+        ErrorCode::InvalidInput,
+        "a secret is answered with its value"
+    );
+    w.test.drop().await;
+}
+
+/// US-17.2, platform side: a secret given in an ask is stored as a secret of the issue under
+/// the name asked for, and no response, listing, or change carries its value.
+#[tokio::test]
+async fn us_17_2_a_secret_given_in_an_ask_is_stored_and_never_returned() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let run = w.run("Deploy to staging", &w.management).await;
+    let ask = w
+        .tool(
+            &run,
+            "s-1",
+            "ask_secret",
+            json!({ "prompt": "The staging token, please.", "name": "STAGING_TOKEN" }),
+        )
+        .await
+        .unwrap();
+    w.end(&run).await;
+    let value = "staging-token-value-marker";
+    let answered = w
+        .ok("ask.answer", json!({ "id": ask["id"], "secret": value }))
+        .await;
+    assert_eq!(
+        answered["answer"],
+        json!({ "secret_name": "STAGING_TOKEN", "stored": true })
+    );
+    let secrets = w.ok("secret.list", json!({ "issue_id": run.issue })).await;
+    assert_eq!(secrets["items"][0]["name"], "STAGING_TOKEN");
+    let mut seen = vec![
+        answered.to_string(),
+        secrets.to_string(),
+        w.ok("ask.get", json!({ "id": ask["id"] }))
+            .await
+            .to_string(),
+        w.ok("ask.list", json!({})).await.to_string(),
+        w.ok(
+            "wait.list",
+            json!({ "issue": run.issue, "include_resolved": true }),
+        )
+        .await
+        .to_string(),
+    ];
+    let changes: Vec<String> = sqlx::query_scalar("SELECT data::text FROM change_event")
+        .fetch_all(w.test.database().pool())
+        .await
+        .unwrap();
+    seen.extend(changes);
+    let triggers: Vec<String> = sqlx::query_scalar("SELECT payload::text FROM trigger")
+        .fetch_all(w.test.database().pool())
+        .await
+        .unwrap();
+    assert!(
+        triggers
+            .iter()
+            .any(|payload| payload.contains("STAGING_TOKEN")),
+        "the issue woke with the secret's name"
+    );
+    seen.extend(triggers);
+    for text in seen {
+        assert!(!text.contains(value), "the value leaked: {text}");
+    }
+    w.test.drop().await;
+}
+
+/// US-17.3: a guarded call is stored, not run; approved, it runs once and unchanged as the
+/// team, and the same call while it waits adds no second approval. Refused or expired, it
+/// never runs. A call a team asks approval for itself runs the same way.
+#[tokio::test]
+async fn us_17_3_a_guarded_call_runs_once_unchanged_after_approval_and_never_otherwise() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let run = w.run("Staff the project", &w.management).await;
+    let hire = json!({ "project_id": w.project, "name": "Hired", "harness": "codex",
+        "parent_team_id": w.management, "lead": { "name": "New" } });
+    let stored = w
+        .tool(&run, "h-1", "team_create", hire.clone())
+        .await
+        .unwrap();
+    assert_eq!(stored["status"], "approval_required", "{stored}");
+    assert_eq!(stored["approval"]["gate"], "hire");
+    assert_eq!(stored["approval"]["arguments"], hire);
+    assert_eq!(stored["approval"]["state"], "pending");
+    let again = w
+        .tool(&run, "h-1", "team_create", hire.clone())
+        .await
+        .unwrap();
+    assert_eq!(again, stored, "the same call id returns the first result");
+    let same = w
+        .tool(&run, "h-2", "team_create", hire.clone())
+        .await
+        .unwrap();
+    assert_eq!(same["approval_id"], stored["approval_id"], "no second card");
+    let teams = w.ok("team.list", json!({ "project_id": w.project })).await;
+    assert_eq!(
+        teams["items"].as_array().unwrap().len(),
+        2,
+        "nothing was hired yet"
+    );
+
+    let archive = json!({ "team_id": w.development });
+    let refused_call = w.tool(&run, "a-1", "team_archive", archive).await.unwrap();
+    assert_eq!(refused_call["approval"]["gate"], "delete");
+    let comment = json!({ "issue": run.issue, "body": "Asked for by the team" });
+    let asked = w
+        .tool(
+            &run,
+            "c-1",
+            "ask_approval",
+            json!({ "summary": "Post the plan", "tool": "comment_add", "input": comment }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(asked["approval"]["gate"], Value::Null);
+    assert_eq!(asked["approval"]["summary"], "Post the plan");
+    w.end(&run).await;
+    let issue = w.ok("issue.get", json!({ "issue": run.issue })).await;
+    assert_eq!(issue["status"], "needs_you");
+
+    let approved = w
+        .ok(
+            "approval.decide",
+            json!({ "id": stored["approval_id"], "decision": "approve" }),
+        )
+        .await;
+    assert_eq!(approved["state"], "executed", "{approved}");
+    assert_eq!(approved["result"]["name"], "Hired");
+    let hired = w.team(approved["result"]["id"].as_str().unwrap()).await;
+    assert_eq!(hired["parent_team_id"], json!(w.management));
+    let teams = w.ok("team.list", json!({ "project_id": w.project })).await;
+    assert_eq!(teams["items"].as_array().unwrap().len(), 3, "hired once");
+    let (code, _) = refused(
+        w.call(
+            &w.org.principal,
+            "approval.decide",
+            json!({ "id": stored["approval_id"], "decision": "approve" }),
+        )
+        .await,
+    );
+    assert_eq!(code, ErrorCode::Conflict, "an approval runs its call once");
+
+    let rejected = w
+        .ok(
+            "approval.decide",
+            json!({ "id": refused_call["approval_id"],
+            "decision": "reject", "note": "Keep the team" }),
+        )
+        .await;
+    assert_eq!(rejected["state"], "rejected");
+    assert_eq!(w.team(&w.development).await["archived_at"], Value::Null);
+
+    sqlx::query("UPDATE approval SET expires_at = now() - interval '1 second' WHERE id = $1")
+        .bind(
+            asked["approval_id"]
+                .as_str()
+                .unwrap()
+                .parse::<gremlet_core::id::ApprovalId>()
+                .unwrap()
+                .uuid(),
+        )
+        .execute(w.test.database().pool())
+        .await
+        .unwrap();
+    let (code, message) = refused(
+        w.call(
+            &w.org.principal,
+            "approval.decide",
+            json!({ "id": asked["approval_id"], "decision": "approve" }),
+        )
+        .await,
+    );
+    assert_eq!(code, ErrorCode::Conflict, "{message}");
+    assert_eq!(w.platform().sweep_approvals(w.org.id).await.unwrap(), 1);
+    let expired = w
+        .ok("approval.get", json!({ "id": asked["approval_id"] }))
+        .await;
+    assert_eq!(expired["state"], "expired");
+    let comments = w.ok("comment.list", json!({ "issue": run.issue })).await;
+    assert!(
+        !comments.to_string().contains("Asked for by the team"),
+        "an expired call never runs"
+    );
+
+    let waits = w
+        .ok(
+            "wait.list",
+            json!({ "issue": run.issue, "include_resolved": true }),
+        )
+        .await;
+    let waits = waits["items"].as_array().unwrap();
+    assert_eq!(waits.len(), 3);
+    assert!(
+        waits.iter().all(|wait| wait["resolution"] == "done"),
+        "{waits:?}"
+    );
+    w.orchestrate().await;
+    assert_eq!(
+        w.runs(&run.issue).await.len(),
+        2,
+        "the decisions woke the issue"
+    );
+    w.test.drop().await;
+}
+
+/// US-17.3: a team can never raise its own permissions, directly or through a team it
+/// controls, and can never ask for approval to; it cannot decide an approval, answer an ask,
+/// set a gate, or change who is responsible for its issue. Within what it holds, a change to a
+/// team below it waits for a person.
+#[tokio::test]
+async fn us_17_3_a_team_cannot_raise_its_own_permissions_or_ask_for_approval_to() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let run = w.run("Reorganize", &w.management).await;
+    let colleague = w.member("colleague", Role::Admin).await;
+    let tries = [
+        (
+            "team_update",
+            json!({ "team_id": w.management, "grants": [
+            { "capability": "teams.manage" }, { "capability": "projects.manage" }] }),
+            "its own",
+        ),
+        (
+            "team_update",
+            json!({ "team_id": w.management, "repo_access": "write" }),
+            "its own",
+        ),
+        (
+            "team_update",
+            json!({ "team_id": w.management, "harness": "claude_code" }),
+            "its own",
+        ),
+        (
+            "team_update",
+            json!({ "team_id": w.management, "target_pool": "gpu" }),
+            "its own",
+        ),
+        (
+            "team_update",
+            json!({ "team_id": w.development, "grants": [
+            { "capability": "projects.manage" }] }),
+            "does not hold",
+        ),
+        (
+            "team_update",
+            json!({ "team_id": w.development, "repo_access": "write" }),
+            "repository access",
+        ),
+        (
+            "team_update",
+            json!({ "team_id": w.development,
+            "responsible_member_id": colleague.member_id() }),
+            "member",
+        ),
+        (
+            "team_create",
+            json!({ "project_id": w.project, "name": "Wider", "harness": "codex",
+            "lead": { "name": "W" }, "grants": [{ "capability": "projects.manage" }] }),
+            "does not hold",
+        ),
+    ];
+    for (n, (tool, input, says)) in tries.iter().enumerate() {
+        let (code, message) = refused(w.tool(&run, &format!("t-{n}"), tool, input.clone()).await);
+        assert_eq!(code, ErrorCode::Forbidden, "{tool} {input}: {message}");
+        assert!(message.contains(says), "{message}");
+        let (code, message) = refused(
+            w.tool(
+                &run,
+                &format!("a-{n}"),
+                "ask_approval",
+                json!({ "summary": "Please", "tool": tool, "input": input }),
+            )
+            .await,
+        );
+        assert_eq!(
+            code,
+            ErrorCode::Forbidden,
+            "asking for {tool} {input}: {message}"
+        );
+    }
+    assert!(
+        w.approvals(&run.issue).await.is_empty(),
+        "no approval was stored"
+    );
+    assert_eq!(
+        w.team(&w.management).await["grants"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1,
+        "the team's grants are as a person set them"
+    );
+
+    for tool in ["approval_decide", "ask_answer", "gate_policy_set"] {
+        let (code, _) = refused(w.tool(&run, tool, tool, json!({})).await);
+        assert_eq!(code, ErrorCode::NotFound, "{tool} is not a team tool");
+    }
+    let (code, _) = refused(
+        w.tool(
+            &run,
+            "r-1",
+            "issue_update",
+            json!({ "issue": run.issue,
+            "responsible_member_id": colleague.member_id() }),
+        )
+        .await,
+    );
+    assert_eq!(code, ErrorCode::Forbidden);
+
+    let child = w
+        .tool(
+            &run,
+            "g-1",
+            "team_update",
+            json!({ "team_id": w.development,
+            "grants": [{ "capability": "teams.manage" }] }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(child["approval"]["gate"], "permission_change");
+    w.end(&run).await;
+    let approved = w
+        .ok(
+            "approval.decide",
+            json!({ "id": child["approval_id"], "decision": "approve" }),
+        )
+        .await;
+    assert_eq!(approved["state"], "executed", "{approved}");
+    assert_eq!(
+        w.team(&w.development).await["grants"][0]["capability"],
+        "teams.manage"
+    );
+
+    let below = w.run("Climb", &w.development).await;
+    let (code, message) = refused(
+        w.tool(
+            &below,
+            "u-1",
+            "team_update",
+            json!({ "team_id": w.management,
+            "grants": [{ "capability": "teams.manage" }] }),
+        )
+        .await,
+    );
+    assert_eq!(code, ErrorCode::Forbidden);
+    assert!(message.contains("above it"), "{message}");
+    w.test.drop().await;
+}
+
+/// US-17.4, platform side: by default every gate is on, and a team's work inside its issues
+/// (issues, comments, waits) never asks; a person's own calls are never gated. Gates are
+/// policy rows: the most specific setting wins.
+#[tokio::test]
+async fn us_17_4_work_inside_the_issue_runs_without_asking_and_gates_follow_policy_rows() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let gates = w.ok("gate_policy.list", json!({})).await;
+    assert!(gates["items"].as_array().unwrap().is_empty());
+    let defaults = gates["defaults"].as_array().unwrap();
+    assert_eq!(defaults.len(), 9);
+    assert!(defaults.iter().all(|gate| gate["mode"] == "on"));
+
+    let run = w.run("Plan the release", &w.management).await;
+    let sub = w
+        .tool(
+            &run,
+            "i-1",
+            "issue_create",
+            json!({ "title": "Write the notes",
+            "assignee_team_id": w.development }),
+        )
+        .await
+        .unwrap();
+    assert!(sub["id"].as_str().unwrap().starts_with("iss_"), "{sub}");
+    let note = w
+        .tool(
+            &run,
+            "c-1",
+            "comment_add",
+            json!({ "issue": run.issue, "body": "Planned" }),
+        )
+        .await
+        .unwrap();
+    assert!(note.to_string().contains("Planned"), "{note}");
+    assert_ne!(note["status"], "approval_required");
+    let timer = w
+        .tool(&run, "w-1", "wait_timer", json!({ "after_seconds": 600 }))
+        .await
+        .unwrap();
+    assert_eq!(timer["kind"], "timer");
+    assert!(w.approvals(&run.issue).await.is_empty());
+
+    let colleague = w.member("colleague", Role::Member).await;
+    let (code, _) = refused(
+        w.call(
+            &colleague,
+            "gate_policy.set",
+            json!({ "scope": "organization",
+            "gate": "hire", "mode": "off" }),
+        )
+        .await,
+    );
+    assert_eq!(
+        code,
+        ErrorCode::Forbidden,
+        "only owners and admins set gates"
+    );
+    w.ok(
+        "gate_policy.set",
+        json!({ "scope": "organization", "gate": "hire", "mode": "off" }),
+    )
+    .await;
+    w.ok(
+        "gate_policy.set",
+        json!({ "scope": "team", "scope_id": w.management,
+        "gate": "hire", "mode": "on" }),
+    )
+    .await;
+    let hire = |name: &str| {
+        json!({ "project_id": w.project, "name": name, "harness": "codex",
+            "lead": { "name": "L" } })
+    };
+    let stored = w
+        .tool(&run, "h-1", "team_create", hire("First"))
+        .await
+        .unwrap();
+    assert_eq!(
+        stored["status"], "approval_required",
+        "the team's own setting wins"
+    );
+    w.ok(
+        "gate_policy.set",
+        json!({ "scope": "team", "scope_id": w.management,
+        "gate": "hire", "mode": "off" }),
+    )
+    .await;
+    w.ok(
+        "gate_policy.set",
+        json!({ "scope": "project", "scope_id": w.project,
+        "gate": "hire", "mode": "on" }),
+    )
+    .await;
+    let hired = w
+        .tool(&run, "h-2", "team_create", hire("Second"))
+        .await
+        .unwrap();
+    assert_eq!(
+        hired["name"], "Second",
+        "the team's setting wins over its project's"
+    );
+    let listed = w.ok("gate_policy.list", json!({})).await;
+    assert_eq!(listed["items"].as_array().unwrap().len(), 3);
+
+    let person = w.ok("team.create", hire("By a person")).await;
+    assert_eq!(person["name"], "By a person", "a person is never gated");
+    w.test.drop().await;
+}

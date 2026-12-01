@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE approval SET state = $2, decided_by_member_id = $3, decided_at = now(),\n                note = $4, finished_at = CASE WHEN $2 = 'rejected' THEN now() END\n            WHERE id = $1 AND state = 'pending' AND expires_at > now()\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9751fa99fe511844fb7cf7b80c63a6d87d95b69f1986a58878bc46f4b52f9db1"
+}

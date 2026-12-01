@@ -140,13 +140,30 @@
   { "id": "US-16.1", "tag": "stub", "waitsFor": ["WP-21", "WP-27", "WP-35"] },
   { "id": "US-16.2", "tag": "stub", "waitsFor": ["WP-19", "WP-28"] },
   { "id": "US-16.3", "tag": "stub", "waitsFor": ["WP-21"] },
-  { "id": "US-17.1", "tag": "stub", "waitsFor": ["WP-20", "WP-35"] },
-  { "id": "US-17.2", "tag": "stub", "waitsFor": ["WP-20", "WP-44"] },
-  { "id": "US-17.3", "tag": "stub", "waitsFor": ["WP-20"] },
-  { "id": "US-17.4", "tag": "stub", "waitsFor": ["WP-20"] },
+  { "id": "US-17.1", "tag": "stub", "waitsFor": ["WP-35"] },
+  { "id": "US-17.2", "tag": "stub", "waitsFor": ["WP-44"] },
+  {
+    "id": "US-17.3",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::guardrails us_17_3_a_guarded_call_runs_once_unchanged_after_approval_and_never_otherwise",
+      "gremlet-ops::guardrails us_17_3_a_team_cannot_raise_its_own_permissions_or_ask_for_approval_to"
+    ]
+  },
+  {
+    "id": "US-17.4",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::guardrails us_17_4_work_inside_the_issue_runs_without_asking_and_gates_follow_policy_rows",
+      "gremlet-gateway::runs us_17_4_an_external_action_waits_for_approval_and_is_then_allowed_once",
+      "gremlet-worker::supervisor the_workers_rules_answer_a_prompt_and_record_the_rule"
+    ]
+  },
   { "id": "US-18.1", "tag": "stub", "waitsFor": ["WP-25"] },
   { "id": "US-18.2", "tag": "stub", "waitsFor": ["WP-25"] },
-  { "id": "US-18.3", "tag": "stub", "waitsFor": ["WP-20", "WP-25", "WP-39"] },
+  { "id": "US-18.3", "tag": "stub", "waitsFor": ["WP-25", "WP-39"] },
   { "id": "US-18.4", "tag": "stub", "waitsFor": ["WP-25"] },
   { "id": "US-18.5", "tag": "stub", "waitsFor": ["WP-19", "WP-25"] },
   { "id": "US-18.6", "tag": "stub", "waitsFor": ["WP-23", "WP-25"] },

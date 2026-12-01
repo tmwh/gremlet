@@ -1,0 +1,220 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT a.id, a.issue_id, a.run_id, a.team_id, a.kind, a.prompt, a.options,\n                a.secret_name, a.command, a.state, a.answer, a.answered_by_member_id,\n                a.answered_at, a.replaced_by_ask_id, a.created_at, a.closed_at,\n                i.responsible_member_id\n            FROM ask a JOIN issue i ON i.id = a.issue_id\n            WHERE a.id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ask",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "issue_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ask",
+            "name": "issue_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "run_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ask",
+            "name": "run_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ask",
+            "name": "team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ask",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "prompt",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ask",
+            "name": "prompt"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "options",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "ask",
+            "name": "options"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "secret_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ask",
+            "name": "secret_name"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "command",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ask",
+            "name": "command"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ask",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "answer",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "ask",
+            "name": "answer"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "answered_by_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ask",
+            "name": "answered_by_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "answered_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ask",
+            "name": "answered_at"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "replaced_by_ask_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ask",
+            "name": "replaced_by_ask_id"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ask",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "closed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ask",
+            "name": "closed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "responsible_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "responsible_member_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "042531338fd3a60f1b0e91e8564fdda118ce47f56edf061db7baa12769b544af"
+}

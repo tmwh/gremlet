@@ -253,6 +253,20 @@ id_type!(
     "A rule's identifier."
 );
 
+id_type!(
+    /// A question, a secret, or a manual step a team asks a person (ISS-9).
+    AskId,
+    "ask",
+    "An ask's identifier."
+);
+
+id_type!(
+    /// A stored call that runs once a person approves it (GOV-3, section 9.12).
+    ApprovalId,
+    "apr",
+    "An approval's identifier."
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;
