@@ -576,6 +576,7 @@ impl TestPlatform {
                 at: std::time::SystemTime::now(),
                 worker_version: "0.0.0".to_owned(),
                 availability: gremlet_core::model::WorkerAvailability::Accepting,
+                features: Vec::new(),
             },
         )
         .await

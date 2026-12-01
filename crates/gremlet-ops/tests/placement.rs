@@ -386,6 +386,7 @@ async fn a_worker_that_holds_the_repository_is_preferred_and_a_cold_one_waits_it
                 last_fetch_at: None,
                 clone_millis: 1,
                 warm_checkout: false,
+                checkout_path: None,
             }],
             SystemTime::now(),
         )
