@@ -373,3 +373,86 @@ async fn closing_the_client_ends_the_sign_in_command_and_a_ticket_opens_nothing_
     let home = setup.state.join("homes").join("stub");
     assert!(!home.join("login.json").exists());
 }
+
+/// TMW-119 (section 4.3): a worker's Hello is its first frame as soon as the socket opens, even
+/// when reading its harnesses and logins takes longer than the gateway waits for Hello. A
+/// freshly paired worker reads them cold, which once got its first connection closed with "the
+/// first frame must be Hello" before it reconnected.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_worker_whose_harnesses_answer_slowly_is_welcomed_on_its_first_connection() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let addr = listener.local_addr().expect("bound");
+    let mut config = GatewayConfig::new("test-instance", Some(format!("http://{addr}")));
+    config.pairing_poll_interval = Duration::from_millis(20);
+    config.hello_timeout = Duration::from_millis(300);
+    let store = Arc::new(MemoryStore::new());
+    let gateway = Gateway::new(config, store.clone());
+    let router = gateway.router();
+    tokio::spawn(async move { axum::serve(listener, router).await.expect("serve") });
+
+    let dir = tempfile::tempdir().expect("dir");
+    let slow = dir.path().join("slow-stub");
+    std::fs::write(
+        &slow,
+        format!(
+            "#!/bin/sh\nsleep 0.5\nexec '{}' \"$@\"\n",
+            stub_bin().display()
+        ),
+    )
+    .expect("write");
+    std::fs::set_permissions(&slow, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    let state = dir.path().join("state");
+    let state_dir = StateDir::new(state.clone());
+    let (code_tx, code_rx) = tokio::sync::oneshot::channel();
+    let url = format!("http://{addr}");
+    let pairing_dir = state_dir.clone();
+    let pairing = tokio::spawn(async move {
+        pair(&url, &pairing_dir, KeyStore::File, |code| {
+            let _ = code_tx.send(code.clone());
+        })
+        .await
+    });
+    let code = code_rx.await.expect("a code");
+    store
+        .confirm_pairing(
+            &normalize_code(&code.code),
+            OrganizationId::new(),
+            SystemTime::now(),
+        )
+        .expect("confirm");
+    pairing.await.expect("join").expect("paired");
+
+    let stub: Arc<dyn HarnessAdapter> = Arc::new(StubAdapter::new(
+        &slow,
+        dir.path().join("unused-script.json"),
+    ));
+    let accounts = Accounts::new(&state, BTreeMap::from([("claude_code".to_owned(), stub)]));
+    let options = RunOptions {
+        reconnect_min: Duration::from_secs(30),
+        reconnect_max: Duration::from_secs(30),
+    };
+    let worker = Worker::load(state_dir, options)
+        .expect("load")
+        .with_accounts(accounts);
+    let mut status = worker.status();
+    let stop = CancellationToken::new();
+    tokio::spawn(worker.run(stop.clone()));
+    let started = Instant::now();
+    tokio::time::timeout(
+        Duration::from_secs(20),
+        status.wait_for(|s| matches!(s, Status::Connected { .. })),
+    )
+    .await
+    .expect("welcomed on the first connection, not after a reconnect 30 s later")
+    .expect("status");
+    assert!(
+        started.elapsed() >= Duration::from_secs(1),
+        "the harnesses answered slowly, so the inventory took longer than the gateway's wait for Hello"
+    );
+    stop.cancel();
+}

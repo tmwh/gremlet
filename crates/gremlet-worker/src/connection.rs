@@ -337,21 +337,7 @@ impl Worker {
     }
 
     async fn connect_once(&self, shutdown: &CancellationToken) -> Ended {
-        let token = match authenticate(&self.api, &self.state, &self.key).await {
-            Ok(token) => token,
-            Err(ApiError::Status { status: 403, .. }) => return Ended::Revoked,
-            Err(ApiError::Status { status: 404, .. }) => return Ended::UnknownWorker,
-            Err(error) => {
-                tracing::warn!(%error, "could not authenticate");
-                return Ended::Lost { welcomed: false };
-            }
-        };
-        let mut socket = match self.open(&token).await {
-            Ok(socket) => socket,
-            Err(ended) => return ended,
-        };
         let mut availability = self.control.availability();
-
         let hello = Hello {
             worker_id: self.state.worker_id.clone(),
             protocol: Some(PROTOCOL_VERSION),
@@ -380,6 +366,19 @@ impl Worker {
                 .map(Supervisor::resumes)
                 .unwrap_or_default(),
             availability: availability_state(*availability.borrow_and_update()).into(),
+        };
+        let token = match authenticate(&self.api, &self.state, &self.key).await {
+            Ok(token) => token,
+            Err(ApiError::Status { status: 403, .. }) => return Ended::Revoked,
+            Err(ApiError::Status { status: 404, .. }) => return Ended::UnknownWorker,
+            Err(error) => {
+                tracing::warn!(%error, "could not authenticate");
+                return Ended::Lost { welcomed: false };
+            }
+        };
+        let mut socket = match self.open(&token).await {
+            Ok(socket) => socket,
+            Err(ended) => return ended,
         };
         if send(&mut socket, worker_frame::Frame::Hello(hello))
             .await
