@@ -91,6 +91,7 @@ pub struct CheckpointRow {
     pub chunks: Vec<Vec<u8>>,
     pub size: i64,
     pub skipped: Vec<String>,
+    pub base_id: Option<Uuid>,
     pub created_at: OffsetDateTime,
 }
 
@@ -108,6 +109,8 @@ pub struct NewCheckpoint<'a> {
     pub chunks: &'a [BlobHash],
     pub size: i64,
     pub skipped: &'a [String],
+    /// The earlier checkpoint of the same workspace this one builds on.
+    pub base_id: Option<Uuid>,
 }
 
 fn hash_bytes(hashes: &[BlobHash]) -> Vec<Vec<u8>> {
@@ -382,10 +385,10 @@ impl Tenant {
             r#"
             INSERT INTO workspace_checkpoint
                 (id, org_id, workspace_id, seq, kind, worker_id, run_id, attempt, base_ref,
-                 tree_id, bundle_hash, chunks, size, skipped)
+                 tree_id, bundle_hash, chunks, size, skipped, base_id)
             VALUES ($1, $2, $3,
                 (SELECT coalesce(max(seq), 0) + 1 FROM workspace_checkpoint WHERE workspace_id = $3),
-                $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
             RETURNING seq
             "#,
             new.id,
@@ -401,6 +404,7 @@ impl Tenant {
             &hash_bytes(new.chunks),
             new.size,
             new.skipped,
+            new.base_id,
         )
         .fetch_one(self.conn())
         .await?;
@@ -420,7 +424,7 @@ impl Tenant {
             CheckpointRow,
             r#"
             SELECT id, workspace_id, seq, kind, run_id, attempt, base_ref, tree_id, bundle_hash,
-                chunks, size, skipped, created_at
+                chunks, size, skipped, base_id, created_at
             FROM workspace_checkpoint WHERE id = $1
             "#,
             id,
@@ -472,19 +476,25 @@ impl Tenant {
         Ok(removed.into_iter().flatten().collect())
     }
 
-    /// Retention: every checkpoint except each workspace's latest and the run-end checkpoints
-    /// taken after `run_end_after`. Returns the freed chunks.
+    /// Retention: every checkpoint except each workspace's latest, the run-end checkpoints
+    /// taken after `run_end_after`, and every checkpoint those build on. Returns the freed
+    /// chunks.
     pub async fn prune_checkpoints(
         &mut self,
         run_end_after: OffsetDateTime,
     ) -> Result<Vec<Vec<u8>>, Error> {
         let removed = sqlx::query_scalar!(
             r#"
+            WITH RECURSIVE kept (id, base_id) AS (
+                SELECT c.id, c.base_id
+                FROM workspace_checkpoint c JOIN workspace w ON w.id = c.workspace_id
+                WHERE c.id = w.last_checkpoint_id OR (c.kind = 'run_end' AND c.created_at > $1)
+                UNION
+                SELECT b.id, b.base_id
+                FROM workspace_checkpoint b JOIN kept k ON b.id = k.base_id
+            )
             DELETE FROM workspace_checkpoint c
-            USING workspace w
-            WHERE c.workspace_id = w.id
-              AND c.id IS DISTINCT FROM w.last_checkpoint_id
-              AND NOT (c.kind = 'run_end' AND c.created_at > $1)
+            WHERE NOT EXISTS (SELECT 1 FROM kept k WHERE k.id = c.id)
             RETURNING c.chunks
             "#,
             run_end_after,

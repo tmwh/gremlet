@@ -100,7 +100,7 @@ impl CheckpointKind {
     }
 }
 
-/// A workspace checkpoint: the shadow repository's bundle in chunks (section 6.5).
+/// A workspace checkpoint: its parts' bundles in chunks (section 6.5).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Checkpoint {
     pub workspace_id: IssueId,
@@ -114,6 +114,8 @@ pub struct Checkpoint {
     pub chunks: Vec<BlobHash>,
     pub size: u64,
     pub skipped: Vec<String>,
+    /// The earlier checkpoint of the same workspace whose commits this one's bundles need.
+    pub base: Option<CheckpointId>,
 }
 
 /// A stored checkpoint.
@@ -363,6 +365,15 @@ impl SessionService {
         if !missing.is_empty() {
             return Err(SyncError::Missing(hashes(&missing)));
         }
+        if let Some(base) = checkpoint.base {
+            tenant
+                .checkpoint(base.uuid())
+                .await?
+                .filter(|row| row.workspace_id == workspace.id)
+                .ok_or(SyncError::Invalid(
+                    "the base checkpoint is not stored for this workspace",
+                ))?;
+        }
         let id = CheckpointId::new();
         let seq = tenant
             .insert_checkpoint(&NewCheckpoint {
@@ -378,6 +389,7 @@ impl SessionService {
                 chunks: &checkpoint.chunks,
                 size,
                 skipped: &checkpoint.skipped,
+                base_id: checkpoint.base.map(CheckpointId::uuid),
             })
             .await?;
         tenant.commit().await?;
@@ -425,6 +437,7 @@ impl SessionService {
                 chunks: hashes(&row.chunks),
                 size: u64::try_from(row.size).map_err(internal)?,
                 skipped: row.skipped,
+                base: row.base_id.map(CheckpointId::from_uuid),
             },
         })
     }

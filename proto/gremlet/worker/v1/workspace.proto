@@ -256,6 +256,38 @@ message CheckpointReady {
   repeated string skipped = 10;
   // Set by the platform on GET.
   string checkpoint_id = 11;
+  // The checkpoint whose commits this one's bundles build on; empty when they
+  // need only commits the repositories' remotes have.
+  string base_checkpoint_id = 12;
+}
+
+// The bytes of an uploaded checkpoint (section 6.5): "GREMLET-CHECKPOINT-1"
+// and a newline, this message's length as four big-endian bytes, this message,
+// then each part's git bundle in the order of `parts`.
+message CheckpointContents {
+  repeated CheckpointPart parts = 1;
+  // How many checkpoints back the chain of bases goes; 0 when none.
+  uint32 depth = 2;
+}
+
+// One repository of a checkpoint: a checkout of the workspace, or the
+// workspace's own files outside its checkouts.
+message CheckpointPart {
+  // The checkout's path in the workspace; empty for the workspace's own files.
+  string path = 1;
+  // The checkout's branch, empty when its HEAD is detached.
+  string branch = 2;
+  // The checkout's HEAD.
+  string head = 3;
+  // The commit whose tree holds the part's files, with `head` as its first
+  // parent.
+  string commit = 4;
+  // The base checkpoint's commit the bundle needs; empty when it needs only
+  // the remote's commits.
+  string base_commit = 5;
+  // The bundle's size in bytes; 0 when the part did not change, `commit` is
+  // then the base checkpoint's and there is no bundle.
+  uint64 size = 6;
 }
 
 enum CheckpointKind {

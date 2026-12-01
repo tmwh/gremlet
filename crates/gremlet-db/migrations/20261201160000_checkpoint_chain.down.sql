@@ -1,0 +1,4 @@
+DROP INDEX workspace_checkpoint_base_id_idx;
+ALTER TABLE workspace_checkpoint DROP CONSTRAINT workspace_checkpoint_base_fkey;
+ALTER TABLE workspace_checkpoint DROP COLUMN base_id;
+ALTER TABLE workspace_checkpoint DROP CONSTRAINT workspace_checkpoint_workspace_id_id_key;

@@ -19,7 +19,7 @@ use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use ed25519_dalek::{Signer as _, SigningKey};
 use gremlet_core::blob::BlobHash;
-use gremlet_core::id::{IssueId, RunId, WorkerId};
+use gremlet_core::id::{CheckpointId, IssueId, RunId, WorkerId};
 use gremlet_core::model::{Via, WorkerAvailability};
 use gremlet_core::worker::{Connection, WorkerCredential};
 use gremlet_harness::host::HostRuntime;
@@ -51,6 +51,15 @@ const CANARY: &str = "kestrel-41";
 
 const SCRIPT: &str = r#"{
   "lead": [
+    {"when": "lost-1", "steps": [
+      {"do": "tool", "name": "write", "input": {"path": "app/apps/web/feature.txt", "text": "from run one\n"}},
+      {"do": "tool", "name": "write", "input": {"path": "notes.md", "text": "the workspace's own notes\n"}},
+      {"do": "say", "text": "wrote"}
+    ]},
+    {"when": "lost-2", "steps": [
+      {"do": "tool", "name": "write", "input": {"path": "app/apps/web/more.txt", "text": "from run two\n"}},
+      {"do": "say", "text": "wrote more"}
+    ]},
     {"when": "first", "steps": [{"do": "say", "text": "noted"}]},
     {"when": "second", "steps": [{"do": "say", "text": "session began with: {{first_prompt}}"}]}
   ],
@@ -1270,5 +1279,170 @@ async fn stored_sessions_follow_the_retention_rules() {
             "bravo's copy is untouched"
         );
     }
+    w.finish().await;
+}
+
+/// A repository served over `file://` with partial clone allowed.
+fn repository(at: &std::path::Path) -> String {
+    let git = |args: &[&str]| {
+        let output = std::process::Command::new("git")
+            .args(args)
+            .current_dir(at)
+            .env("GIT_AUTHOR_NAME", "Test")
+            .env("GIT_AUTHOR_EMAIL", "test@example.invalid")
+            .env("GIT_COMMITTER_NAME", "Test")
+            .env("GIT_COMMITTER_EMAIL", "test@example.invalid")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "git {args:?}");
+    };
+    std::fs::create_dir_all(at.join("apps/web")).unwrap();
+    std::fs::create_dir_all(at.join("docs")).unwrap();
+    std::fs::write(at.join("apps/web/index.ts"), "web\n").unwrap();
+    std::fs::write(at.join("docs/guide.md"), "guide\n").unwrap();
+    git(&["init", "--quiet", "-b", "main"]);
+    git(&["config", "uploadpack.allowFilter", "true"]);
+    git(&["config", "uploadpack.allowAnySHA1InWant", "true"]);
+    git(&["add", "--all"]);
+    git(&["commit", "--quiet", "-m", "first"]);
+    format!("file://{}", at.display())
+}
+
+/// US-22.4: a worker is lost after its run's checkpoint; the next run goes to another worker,
+/// which holds only its own mirror, restores the blobless, sparse workspace from the platform and
+/// carries on. What the first worker wrote after its last checkpoint is all that is lost. The
+/// chain the second worker builds on the first one's checkpoint survives retention, and a
+/// checkpoint cannot name a base that is not the workspace's.
+#[tokio::test]
+async fn us_22_4_a_lost_worker_loses_at_most_the_work_after_its_last_checkpoint() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let source = tempfile::tempdir().unwrap();
+    let url = repository(source.path());
+    let repositories = vec![v1::RepositorySpec {
+        url,
+        path: "app".into(),
+        fetch: v1::FetchShape::Blobless.into(),
+        sparse_paths: vec!["apps/web".into()],
+        ..Default::default()
+    }];
+    let issue = w.issue(&w.alpha).await;
+    let mut a = w.worker(&w.alpha, 1).await;
+    let mut b = w.worker(&w.alpha, 2).await;
+
+    let first = w.place(&w.alpha, &a).await;
+    let mut assign = w.assign(first, "lost-1");
+    let workspace = assign.workspace.as_mut().unwrap();
+    workspace.repositories.clone_from(&repositories);
+    let id = workspace.workspace_id.clone();
+    a.send("assign-1", platform_frame::Frame::Assign(assign))
+        .await;
+    let end = a.ended(&first.0.to_string()).await;
+    assert_eq!(end.reason, "completed", "run one ended cleanly: {end:?}");
+    let on_a = a.workspace(&id);
+    assert_eq!(
+        std::fs::read_to_string(on_a.join("app/apps/web/feature.txt")).unwrap(),
+        "from run one\n"
+    );
+    std::fs::write(
+        on_a.join("app/apps/web/lost.txt"),
+        "after the last checkpoint\n",
+    )
+    .unwrap();
+    w.end(&w.alpha, first).await;
+    w.ok(
+        &w.alpha,
+        "comment.add",
+        json!({ "issue": issue.to_string(), "body": "Carry on." }),
+    )
+    .await;
+
+    let second = w.place(&w.alpha, &b).await;
+    let mut assign = w.assign(second, "lost-2");
+    let workspace = assign.workspace.as_mut().unwrap();
+    assert!(
+        !workspace.checkpoint_id.is_empty(),
+        "the next run names the workspace's latest checkpoint"
+    );
+    let restored_from = workspace.checkpoint_id.clone();
+    workspace.repositories.clone_from(&repositories);
+    b.send("assign-2", platform_frame::Frame::Assign(assign))
+        .await;
+    let end = b.ended(&second.0.to_string()).await;
+    assert_eq!(end.reason, "completed", "run two ended cleanly: {end:?}");
+    let on_b = b.workspace(&id);
+    assert_eq!(
+        std::fs::read_to_string(on_b.join("app/apps/web/feature.txt")).unwrap(),
+        "from run one\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(on_b.join("notes.md")).unwrap(),
+        "the workspace's own notes\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(on_b.join("app/apps/web/more.txt")).unwrap(),
+        "from run two\n"
+    );
+    assert!(
+        !on_b.join("app/apps/web/lost.txt").exists(),
+        "only the work after the last checkpoint is lost"
+    );
+    assert!(!on_b.join("app/docs").exists(), "the checkout stays sparse");
+    let branch = std::process::Command::new("git")
+        .args(["branch", "--show-current"])
+        .current_dir(on_b.join("app"))
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&branch.stdout).trim(),
+        format!("gremlet/{id}")
+    );
+
+    let remote_b = b.remote(&w.origin);
+    let (_, latest) = w
+        .sessions()
+        .hold_workspace(w.alpha.id, issue, b.id)
+        .await
+        .unwrap();
+    let latest = latest.unwrap().to_string();
+    assert_ne!(latest, restored_from, "B stored its own checkpoint");
+    let stored = remote_b
+        .get_checkpoint(&id, &latest)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        stored.base_checkpoint_id, restored_from,
+        "B built on A's checkpoint"
+    );
+
+    w.sessions()
+        .apply_retention(
+            w.alpha.id,
+            time::OffsetDateTime::now_utc(),
+            &Retention {
+                run_end_checkpoints: time::Duration::ZERO,
+                ..Retention::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert!(
+        remote_b
+            .get_checkpoint(&id, &restored_from)
+            .await
+            .unwrap()
+            .is_some(),
+        "retention keeps the checkpoint the latest builds on"
+    );
+
+    let mut forged = stored.clone();
+    forged.base_checkpoint_id = CheckpointId::new().to_string();
+    let answer = remote_b.put_checkpoint(&forged).await;
+    assert!(
+        matches!(answer, Err(ApiError::Status { status: 400, .. })),
+        "a base that is not the workspace's is refused: {answer:?}"
+    );
     w.finish().await;
 }

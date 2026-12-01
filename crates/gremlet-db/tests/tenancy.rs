@@ -533,6 +533,7 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
             chunks: &[hash],
             size: 4,
             skipped: &[],
+            base_id: None,
         })
         .await
         .expect("workspace checkpoint");

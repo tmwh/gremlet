@@ -15,7 +15,7 @@
 //! - [`Supervisor::disconnected`] says the connection is gone. Runs go on; events accumulate in
 //!   the spool and are sent again from the platform's resume point after the next `Welcome`.
 
-mod checkpoint;
+pub mod checkpoint;
 mod commands;
 mod convert;
 mod spool;
@@ -49,6 +49,7 @@ pub use workspace::{
     register_checkout, registered_checkouts, unregister_checkout,
 };
 
+use checkpoint::{AutoCheckpoint, Checkpointer};
 use commands::Commands;
 use spool::Spool;
 use sync::{LiveSync, SessionRemote, Target};
@@ -67,6 +68,8 @@ const APPLIED_KEPT: usize = 10_000;
 const LINK_CAPACITY: usize = 256;
 /// The free disk a host worker keeps: below it, new workspaces are refused (section 7.4).
 const MIN_FREE_BYTES: u64 = 1 << 30;
+/// Automatic checkpoints during a run are at most this frequent (section 6.5).
+const CHECKPOINT_INTERVAL: Duration = Duration::from_secs(30);
 
 /// What the supervisor is made of. [`SupervisorConfig::host`] is the worker's default: plain
 /// directories on this machine with git worktrees, and no adapters until they are added.
@@ -86,6 +89,8 @@ pub struct SupervisorConfig {
     /// Where sessions and workspace checkpoints are stored (section 6). Without it the worker
     /// keeps sessions only on this machine.
     pub sessions: Option<Arc<dyn SessionRemote>>,
+    /// The shortest wait between automatic workspace checkpoints during a run (section 6.5).
+    pub checkpoint_interval: Duration,
 }
 
 impl SupervisorConfig {
@@ -103,6 +108,7 @@ impl SupervisorConfig {
             adapters: BTreeMap::new(),
             shim_program: shim_program.into(),
             sessions: None,
+            checkpoint_interval: CHECKPOINT_INTERVAL,
             root,
         }
     }
@@ -111,6 +117,13 @@ impl SupervisorConfig {
     #[must_use]
     pub fn with_sessions(mut self, remote: Arc<dyn SessionRemote>) -> Self {
         self.sessions = Some(remote);
+        self
+    }
+
+    /// Wait at least `interval` between automatic checkpoints during a run.
+    #[must_use]
+    pub fn with_checkpoint_interval(mut self, interval: Duration) -> Self {
+        self.checkpoint_interval = interval;
         self
     }
 
@@ -1092,24 +1105,19 @@ impl Inner {
             tracing::warn!(workspace_id = %id, "no such workspace to checkpoint");
             return false;
         }
-        let meta = self.config.root.join("meta").join(id);
-        let scratch = meta.join("scratch");
+        let checkpointer = Checkpointer::new(self.config.root.join("meta").join(id), root, id);
         let ready = v1::CheckpointReady {
             workspace_id: id.to_owned(),
             kind: v1::CheckpointKind::Manual.into(),
             ..v1::CheckpointReady::default()
         };
-        let stored = match checkpoint::take(&meta.join("shadow.git"), &root, &scratch).await {
-            Ok(snapshot) => {
-                let stored = checkpoint::upload(remote.as_ref(), &snapshot, ready).await;
-                let _ = std::fs::remove_file(&snapshot.bundle);
-                stored
-            }
-            Err(error) => Err(error),
-        };
-        match stored {
-            Ok(receipt) => {
+        match checkpointer.store(remote.as_ref(), ready).await {
+            Ok(Some(receipt)) => {
                 tracing::info!(workspace_id = %id, checkpoint_id = %receipt.checkpoint_id, "checkpointed a workspace");
+                true
+            }
+            Ok(None) => {
+                tracing::info!(workspace_id = %id, "the workspace has not changed since its last checkpoint");
                 true
             }
             Err(error) => {
@@ -1144,24 +1152,17 @@ impl Inner {
             tracing::warn!(%error, workspace_id = %id, "could not prepare the workspace to restore");
             return false;
         }
-        let meta = self.config.root.join("meta").join(&id);
-        let scratch = meta.join("scratch");
-        let restored =
-            match checkpoint::fetch(remote.as_ref(), &id, &command.checkpoint_id, &scratch).await {
-                Ok((ready, bundle)) => {
-                    let restored = checkpoint::restore(
-                        &meta.join("shadow.git"),
-                        &root,
-                        &bundle,
-                        &ready.tree_id,
-                    )
-                    .await;
-                    let _ = std::fs::remove_file(&bundle);
-                    restored
-                }
-                Err(error) => Err(error),
-            };
-        match restored {
+        let checkpointer = Checkpointer::new(self.config.root.join("meta").join(&id), root, &id);
+        if let Some(spec) = &command.spec
+            && let Err(error) = checkpointer.remember_checkouts(spec)
+        {
+            tracing::warn!(%error, workspace_id = %id, "could not record the workspace's checkouts");
+            return false;
+        }
+        match checkpointer
+            .restore(remote.as_ref(), &command.checkpoint_id)
+            .await
+        {
             Ok(()) => {
                 tracing::info!(workspace_id = %id, checkpoint_id = %command.checkpoint_id, "restored a workspace");
                 true
@@ -1365,6 +1366,12 @@ async fn run(
         );
     };
     let runtime = inner.config.runtime.clone();
+    let was_here = runtime
+        .paths(&WorkspaceHandle {
+            key: spec.workspace_id.clone(),
+        })
+        .outside
+        .is_dir();
     let prepared = tokio::select! {
         prepared = inner.config.preparer.prepare(runtime.as_ref(), &spec) => prepared,
         () = attempt.cancelled.cancelled() => return cancelled(),
@@ -1373,6 +1380,33 @@ async fn run(
         Ok(handle) => handle,
         Err(error) => return convert::worker_error("workspace", &error.to_string(), true),
     };
+    let meta_dir = inner.config.root.join("meta").join(&spec.workspace_id);
+    let checkpointer = Checkpointer::new(
+        meta_dir.clone(),
+        runtime.paths(&handle).outside,
+        &spec.workspace_id,
+    );
+    if let Err(error) = checkpointer.remember_checkouts(&spec) {
+        tracing::warn!(%error, workspace_id = %spec.workspace_id, "could not record the workspace's checkouts");
+    }
+    if !was_here
+        && !spec.checkpoint_id.is_empty()
+        && checkpointer.latest().as_deref() != Some(spec.checkpoint_id.as_str())
+        && let Some(remote) = inner.config.sessions.clone()
+    {
+        let restored = tokio::select! {
+            restored = checkpointer.restore(remote.as_ref(), &spec.checkpoint_id) => restored,
+            () = attempt.cancelled.cancelled() => return cancelled(),
+        };
+        if let Err(error) = restored {
+            return convert::worker_error(
+                "workspace_restore",
+                &format!("the workspace could not be restored: {error}"),
+                true,
+            );
+        }
+        tracing::info!(workspace_id = %spec.workspace_id, checkpoint_id = %spec.checkpoint_id, "restored the workspace from its checkpoint");
+    }
     let workspace = match inner.workspace(&spec.workspace_id, handle.clone()) {
         Ok(workspace) => workspace,
         Err(error) => {
@@ -1386,7 +1420,6 @@ async fn run(
     workspace.attach(attempt.clone());
     attempt.set_phase(v1::RunPhase::Launching, None);
 
-    let meta_dir = inner.config.root.join("meta").join(&spec.workspace_id);
     let session_ref = assign.session.clone().unwrap_or_default();
     let mut session = SessionCx {
         runtime: runtime.clone(),
@@ -1451,6 +1484,20 @@ async fn run(
             target.clone(),
         )
     });
+    let auto = remote.as_ref().map(|remote| {
+        AutoCheckpoint::start(
+            checkpointer.clone(),
+            remote.clone(),
+            v1::CheckpointReady {
+                run_id: assign.run_id.clone(),
+                attempt: assign.attempt,
+                workspace_id: spec.workspace_id.clone(),
+                kind: v1::CheckpointKind::Auto.into(),
+                ..v1::CheckpointReady::default()
+            },
+            inner.config.checkpoint_interval,
+        )
+    });
     let cx = RunCx {
         session: session.clone(),
         run_dir: meta_dir
@@ -1495,8 +1542,13 @@ async fn run(
         tokio::select! {
             output = outputs.next() => {
                 let Some(output) = output else { break };
-                if let (Some(live), AdapterOutput::Event(_)) = (&live, &output) {
-                    live.touch();
+                if matches!(output, AdapterOutput::Event(_)) {
+                    if let Some(live) = &live {
+                        live.touch();
+                    }
+                    if let Some(auto) = &auto {
+                        auto.touch();
+                    }
                 }
                 if let Some(ended) = output_to_spool(inner, attempt, output, &mut emitted).await {
                     report = Some(ended);
@@ -1556,6 +1608,9 @@ async fn run(
     if let Some(live) = live {
         live.stop().await;
     }
+    if let Some(auto) = auto {
+        auto.stop().await;
+    }
     if let Some(remote) = &remote
         && !*lock(&attempt.discarded)
     {
@@ -1564,7 +1619,7 @@ async fn run(
             adapter.as_ref(),
             &backfill_cx,
             &target,
-            &runtime.paths(&handle).outside,
+            &checkpointer,
             &spec.workspace_id,
         )
         .await;
@@ -1579,7 +1634,7 @@ async fn final_sync(
     adapter: &dyn HarnessAdapter,
     cx: &SessionCx,
     target: &Target,
-    root: &std::path::Path,
+    checkpointer: &Checkpointer,
     workspace_id: &str,
 ) {
     match sync::sync_session(remote, adapter, cx, target).await {
@@ -1599,17 +1654,7 @@ async fn final_sync(
         kind: v1::CheckpointKind::RunEnd.into(),
         ..v1::CheckpointReady::default()
     };
-    let scratch = cx.meta_dir.join("scratch");
-    let taken = checkpoint::take(&cx.meta_dir.join("shadow.git"), root, &scratch).await;
-    let stored = match taken {
-        Ok(snapshot) => {
-            let stored = checkpoint::upload(remote, &snapshot, ready).await;
-            let _ = std::fs::remove_file(&snapshot.bundle);
-            stored
-        }
-        Err(error) => Err(error),
-    };
-    if let Err(error) = stored {
+    if let Err(error) = checkpointer.store(remote, ready).await {
         tracing::warn!(%error, run_id = %target.run_id, "the run-end checkpoint failed");
     }
 }

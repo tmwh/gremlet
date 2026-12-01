@@ -50,6 +50,9 @@ pub enum SyncError {
     Corrupt(String),
     #[error("the platform did not store every chunk the copy lists")]
     Incomplete,
+    /// A checkpoint cannot be restored on this worker; nothing was changed.
+    #[error("the checkpoint cannot be restored: {0}")]
+    Unrestorable(String),
     #[error("the adapter failed: {0}")]
     Adapter(#[from] gremlet_harness::Error),
 }

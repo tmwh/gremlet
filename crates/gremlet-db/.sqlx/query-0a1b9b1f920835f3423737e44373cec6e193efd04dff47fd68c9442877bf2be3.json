@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, workspace_id, seq, kind, run_id, attempt, base_ref, tree_id, bundle_hash,\n                chunks, size, skipped, created_at\n            FROM workspace_checkpoint WHERE id = $1\n            ",
+  "query": "\n            SELECT id, workspace_id, seq, kind, run_id, attempt, base_ref, tree_id, bundle_hash,\n                chunks, size, skipped, base_id, created_at\n            FROM workspace_checkpoint WHERE id = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -137,6 +137,17 @@
       },
       {
         "ordinal": 12,
+        "name": "base_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workspace_checkpoint",
+            "name": "base_id"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -165,8 +176,9 @@
       false,
       false,
       false,
+      true,
       false
     ]
   },
-  "hash": "911110e7b74376e507f24f10ce2c7caacd1fd7a04349f7ffce0242eb65c08119"
+  "hash": "0a1b9b1f920835f3423737e44373cec6e193efd04dff47fd68c9442877bf2be3"
 }

@@ -33,6 +33,7 @@ pub use doctor::{Check, Outcome, doctor};
 pub use enroll::{EnrollError, enroll};
 pub use gremlet_core::model::WorkerAvailability;
 pub use pairing::{PairError, PairingCode, pair};
+pub use run::checkpoint::{self, Checkpointer};
 pub use run::sync;
 pub use run::sync::{ApiRemote, CHUNK_BYTES, SessionRemote, SyncError};
 pub use run::{

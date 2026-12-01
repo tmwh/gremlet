@@ -264,6 +264,16 @@ async fn put_checkpoint(
             .collect::<Result<_, _>>()?,
         size: ready.size,
         skipped: ready.skipped,
+        base: if ready.base_checkpoint_id.is_empty() {
+            None
+        } else {
+            Some(
+                ready
+                    .base_checkpoint_id
+                    .parse()
+                    .map_err(|_| Failure(StatusCode::BAD_REQUEST, "invalid base checkpoint id"))?,
+            )
+        },
     };
     let stored = sessions.accept_checkpoint(&worker, &checkpoint).await?;
     Ok(Proto(CheckpointReceipt {
@@ -295,5 +305,6 @@ async fn checkpoint(
         kind: proto_kind(c.kind).into(),
         skipped: c.skipped,
         checkpoint_id: stored.id.to_string(),
+        base_checkpoint_id: c.base.map(|b| b.to_string()).unwrap_or_default(),
     }))
 }
