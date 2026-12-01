@@ -1,3 +1,5 @@
+import { writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import themeCatalog from "../packages/tokens/src/themes.json" with { type: "json" };
 import { admin, expect, test } from "./fixtures.mjs";
 
@@ -447,4 +449,101 @@ test("smoke/WP-37 applies all built-in themes in both modes and restores the sel
   await page.emulateMedia({ colorScheme: "light" });
   await page.reload();
   await check("tide", "dark");
+});
+
+test("smoke/TMW-115 a new organization pairs a computer, adds a project and a team in the browser, and the team's first issue runs to the end", async ({
+  page,
+  platform,
+  stub,
+  scratch,
+}) => {
+  test.setTimeout(150_000);
+  const api = await platform.setup();
+  await api("/v1/organization/keys", {
+    method: "POST",
+    data: { harness: "codex", api_key: "e2e-not-a-real-key" },
+  });
+  const script = resolve(scratch, "first-team-script.json");
+  await writeFile(
+    script,
+    JSON.stringify({
+      lead: [{ when: "Say hello", steps: [{ do: "say", text: "first-team-mark" }] }],
+      subagents: [],
+    }),
+  );
+  await signIn(page, platform);
+  const main = page.getByRole("main");
+
+  await page.goto(`${platform.origin}/workers`);
+  await main.getByRole("button", { name: "Add worker", exact: true }).click();
+  const workerDialog = page.getByRole("dialog", { name: "Add worker", exact: true });
+  const pairing = platform.worker("first-team").pair();
+  await expect.poll(() => pairing.stdout.includes("Pairing code:")).toBe(true);
+  await workerDialog
+    .getByLabel("Pairing code")
+    .fill(pairing.stdout.match(/Pairing code: (\S+)/)[1]);
+  await workerDialog.getByRole("button", { name: "Look up the computer", exact: true }).click();
+  await workerDialog.getByRole("button", { name: "Confirm pairing", exact: true }).click();
+  await expect(
+    workerDialog.getByText("Paired as your personal worker", { exact: true }),
+  ).toBeVisible();
+  await expect.poll(() => pairing.status).toBe(0);
+  await workerDialog.getByRole("button", { name: "Done", exact: true }).click();
+  platform.worker("first-team").run("--stub-harness", stub.program, "--stub-script", script);
+  await expect.poll(async () => (await api("/v1/workers")).items[0]?.status).toBe("online");
+
+  await page.goto(`${platform.origin}/projects`);
+  await main.getByRole("button", { name: "Add a project", exact: true }).click();
+  const projectDialog = page.getByRole("dialog", { name: "Add a project", exact: true });
+  await projectDialog.getByLabel("Project name").fill("Shop");
+  await projectDialog.getByLabel("Issue key prefix").fill("SHOP");
+  await projectDialog.getByRole("button", { name: "Create project", exact: true }).click();
+  await expect(main.getByRole("heading", { name: "Shop", level: 1 })).toBeVisible();
+  await expect(main.getByText(/^No teams yet\./)).toBeVisible();
+
+  await main.getByRole("button", { name: "Add a team", exact: true }).click();
+  const teamDialog = page.getByRole("dialog", { name: "Add a team", exact: true });
+  await expect(teamDialog.getByLabel("Repository access")).toHaveValue("write");
+  await teamDialog.getByLabel("Team name").fill("Core team");
+  await teamDialog.getByLabel("Harness").selectOption({ label: "Codex CLI" });
+  await expect(teamDialog.getByLabel("Lead's model")).toHaveAttribute(
+    "placeholder",
+    "For example gpt-6-luna",
+  );
+  await teamDialog.getByLabel("Lead's model").fill("gpt-6-luna");
+  await teamDialog.getByLabel("Effort").selectOption("low");
+  await teamDialog.getByRole("button", { name: "Add team", exact: true }).click();
+  await expect(teamDialog).toBeHidden();
+  await expect(main.getByRole("link", { name: "Core team", exact: true })).toBeVisible();
+  const [team] = (await api("/v1/teams")).items;
+  expect(team).toMatchObject({ name: "Core team", harness: "codex", repo_access: "write" });
+  expect(team.agents[0]).toMatchObject({
+    kind: "lead",
+    name: "Lead",
+    model: "gpt-6-luna",
+    effort: "low",
+  });
+
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await palette.getByRole("combobox").fill("Say hello");
+  await expect(palette.getByRole("option", { name: "New issue: Say hello" })).toBeVisible();
+  await palette.getByRole("combobox").press("Enter");
+  const composer = page.getByRole("dialog", { name: "New issue" });
+  await composer.getByLabel("Project", { exact: true }).selectOption({ label: "Shop" });
+  await composer.getByLabel("Team", { exact: true }).selectOption({ label: "Core team" });
+  await composer
+    .getByLabel("What needs doing?")
+    .press(process.platform === "darwin" ? "Meta+Enter" : "Control+Enter");
+  await expect(composer).toBeHidden();
+  await expect(page).toHaveURL(`${platform.origin}/issues?issue=SHOP-1`);
+  const log = page.getByRole("log", { name: "Conversation" });
+  await expect(log.getByText("first-team-mark", { exact: true })).toBeVisible({ timeout: 40_000 });
+  const [issue] = (await api("/v1/issues")).items;
+  await expect
+    .poll(async () => (await api(`/v1/runs?issue=${issue.id}`)).items[0]?.outcome, {
+      timeout: 40_000,
+    })
+    .toBe("finished");
+  expect((await api(`/v1/runs?issue=${issue.id}`)).items[0].team_id).toBe(team.id);
 });

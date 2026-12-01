@@ -16,6 +16,7 @@ export type Project = Schemas["Project"];
 export type Team = Schemas["Team"];
 export type Agent = Schemas["Agent"];
 export type ProjectCreateInput = Schemas["ProjectCreateInput"];
+export type TeamCreateInput = Schemas["TeamCreateInput"];
 export type TeamUpdateInput = Schemas["TeamUpdateInput"];
 export type AgentAddInput = Schemas["AgentAddInput"];
 export type AgentUpdateInput = Schemas["AgentUpdateInput"];
@@ -180,6 +181,25 @@ export function useCreateProject() {
       );
       cache.setQueryData(company.key("project", project.id), project);
       void cache.invalidateQueries({ queryKey: company.key("projects") });
+    },
+  });
+}
+
+// Throws the platform's reason as the error's message, or an empty message when it gave none.
+export function useCreateTeam() {
+  const cache = useQueryClient();
+  const company = useCompany();
+  return useMutation({
+    mutationKey: company.key("create-team"),
+    mutationFn: async (body: TeamCreateInput) => {
+      const { client, header } = company.request();
+      const { data, error } = await client.POST("/v1/teams", { params: { header }, body });
+      if (!data) throw new Error(error?.detail ?? "");
+      return data;
+    },
+    onSuccess(team) {
+      cache.setQueryData(company.key("team", team.id), team);
+      void cache.invalidateQueries({ queryKey: company.key("teams") });
     },
   });
 }

@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { SecretSettings } from "../../secrets/secret-settings";
 import { PauseControls } from "../orchestration/controls";
 import { useProject, useTeams } from "../queries";
+import { AddTeamDialog, useCanAddTeam } from "../teams/add-team-dialog";
 import { ProjectWorkspace } from "../workspace/project-workspace";
 import { ProjectSummary } from "./project-summary";
 import { ProjectTeamTree } from "./project-team-tree";
@@ -24,6 +25,7 @@ export function ProjectPage({
   const { t } = useLingui();
   const project = useProject(projectId);
   const teams = useTeams(projectId);
+  const canAddTeam = useCanAddTeam();
 
   return (
     <section className="mx-auto w-full max-w-6xl space-y-8 px-5 py-9 sm:px-9 sm:py-12 lg:px-12">
@@ -90,13 +92,16 @@ export function ProjectPage({
               </TabsList>
             </div>
             <TabsContent value="teams" className="space-y-4">
-              <div>
-                <h2 className="font-display text-2xl tracking-tight">
-                  <Trans>Teams</Trans>
-                </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  <Trans>Teams are listed in reporting order.</Trans>
-                </p>
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-2xl tracking-tight">
+                    <Trans>Teams</Trans>
+                  </h2>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    <Trans>Teams are listed in reporting order.</Trans>
+                  </p>
+                </div>
+                {canAddTeam && !project.data.archived_at && <AddTeamDialog projectId={projectId} />}
               </div>
               {teams.data ? (
                 <ProjectTeamTree teams={teams.data} />

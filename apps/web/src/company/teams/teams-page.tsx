@@ -7,7 +7,8 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight, Folder, UsersRound } from "lucide-react";
 import { PauseControls } from "../orchestration/controls";
-import { type Team, useProject, useTeam, useTeams } from "../queries";
+import { type Team, useProject, useProjects, useTeam, useTeams } from "../queries";
+import { AddTeamDialog, useCanAddTeam } from "./add-team-dialog";
 import { accessLabels, harnessLabels } from "./fields";
 import { Gremlin } from "./gremlin";
 import { TeamChat } from "./team-chat";
@@ -17,6 +18,8 @@ import { TeamSettings } from "./team-settings";
 
 export function TeamsPage() {
   const teams = useTeams();
+  const projects = useProjects();
+  const canAddTeam = useCanAddTeam();
   const { i18n } = useLingui();
 
   return (
@@ -43,9 +46,15 @@ export function TeamsPage() {
               <h2 className="font-medium">
                 <Trans>No teams yet</Trans>
               </h2>
-              <Link to="/projects" className="text-sm text-primary underline underline-offset-4">
-                <Trans>Browse projects</Trans>
-              </Link>
+              {canAddTeam && projects.data?.some((project) => !project.archived_at) ? (
+                <div className="mt-2">
+                  <AddTeamDialog />
+                </div>
+              ) : (
+                <Link to="/projects" className="text-sm text-primary underline underline-offset-4">
+                  <Trans>Browse projects</Trans>
+                </Link>
+              )}
             </CardContent>
           </Card>
         ) : (
