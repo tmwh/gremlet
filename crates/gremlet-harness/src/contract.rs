@@ -7,10 +7,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::account::{AccountHome, AccountStatus, LoginMethod};
 use crate::capabilities::HarnessDescriptor;
+use crate::error::Error;
 use crate::error::Result;
 use crate::event::{AdapterOutput, Event, PermissionDecision, PermissionId};
 use crate::run::{DeliverMode, Delivery, Input, Message, RunCx};
-use crate::runtime::{ProcessSpec, WorkspaceRuntime};
+use crate::runtime::{ProcessSpec, WorkspaceRuntime, WorkspaceSpec};
 use crate::session::{Bundle, EmittedIndex, ImportReport, SessionCx, SessionLayout};
 
 /// One implementation per harness. Stateless; all state is in the arguments.
@@ -77,4 +78,39 @@ pub trait HarnessSession: Send {
 pub struct Installation {
     pub program: PathBuf,
     pub version: String,
+}
+
+impl Installation {
+    /// Runs `spec` (the harness's `--version`) in a probe workspace and takes the first word of
+    /// its output that starts with a digit as the version.
+    pub async fn probe(rt: &dyn WorkspaceRuntime, spec: ProcessSpec) -> Result<Self> {
+        let ws = rt
+            .ensure(&WorkspaceSpec {
+                key: "harness-probe".into(),
+            })
+            .await?;
+        let program = spec.program.clone();
+        let mut child = rt
+            .spawn(&ws, spec)
+            .await
+            .map_err(|e| Error::NotInstalled(e.to_string()))?;
+        let mut out = String::new();
+        if let Some(mut stdout) = child.take_stdout() {
+            tokio::io::AsyncReadExt::read_to_string(&mut stdout, &mut out)
+                .await
+                .map_err(|source| Error::Io {
+                    context: "read the version".into(),
+                    source,
+                })?;
+        }
+        child.wait().await?;
+        let version = out
+            .split_whitespace()
+            .find(|w| w.starts_with(|c: char| c.is_ascii_digit()))
+            .ok_or_else(|| Error::NotInstalled(format!("unexpected version output {out:?}")))?;
+        Ok(Self {
+            program,
+            version: version.to_string(),
+        })
+    }
 }

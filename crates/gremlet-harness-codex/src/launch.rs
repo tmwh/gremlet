@@ -1,0 +1,190 @@
+//! What a run is started with: the app-server command line and environment, the role file of
+//! each roster agent, and the `thread/start` parameters that carry the roster, the MCP servers,
+//! the lead's instructions, and the permission settings (architecture sections 3.2 to 3.8).
+
+use std::path::Path;
+
+use gremlet_harness::{
+    AccountHome, Credential, Error, NativeFiles, ProcessSpec, Result, RosterAgent, RunCx,
+};
+use serde_json::{Map, Value, json};
+
+/// The config root Codex CLI reads: the account home.
+pub(crate) const HOME_ENV: &str = "CODEX_HOME";
+
+/// `codex app-server` for this account home. Settings are passed with `-c` so that nothing is
+/// written into the home but what the harness writes itself; an API key's login stays in memory.
+pub(crate) fn app_server(program: &Path, home: &AccountHome) -> ProcessSpec {
+    let store = match home.credential {
+        Credential::ApiKey { .. } => "ephemeral",
+        Credential::Subscription { .. } => "file",
+    };
+    let mut args = vec!["app-server".to_string()];
+    for setting in [
+        "check_for_update_on_startup=false",
+        "analytics.enabled=false",
+        "notify=[]",
+        &format!("cli_auth_credentials_store=\"{store}\""),
+    ] {
+        args.extend(["-c".to_string(), setting.to_string()]);
+    }
+    ProcessSpec {
+        program: program.to_path_buf(),
+        args,
+        env: [(HOME_ENV.to_string(), home.dir.display().to_string())].into(),
+        cwd: None,
+    }
+}
+
+/// A TOML basic string.
+fn toml_string(s: &str) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => out.push_str(&format!("\\u{:04X}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// A roster agent as a Codex role file. A tool allow-list can switch off only the shell and web
+/// search for one role; everything else is session-wide (D39).
+pub(crate) fn role_file(agent: &RosterAgent) -> String {
+    let mut toml = format!(
+        "name = {}\ndescription = {}\ndeveloper_instructions = {}\n",
+        toml_string(&agent.handle),
+        toml_string(&agent.description),
+        toml_string(&agent.instructions),
+    );
+    if let Some(model) = &agent.model {
+        toml.push_str(&format!("model = {}\n", toml_string(model)));
+    }
+    if let Some(effort) = &agent.effort {
+        toml.push_str(&format!(
+            "model_reasoning_effort = {}\n",
+            toml_string(effort)
+        ));
+    }
+    if let Some(tools) = &agent.tools {
+        let allows = |name: &str| tools.iter().any(|t| t == name);
+        if !allows("web_search") {
+            toml.push_str("web_search = \"disabled\"\n");
+        }
+        if !allows("shell") {
+            toml.push_str("\n[features]\nshell_tool = false\n");
+        }
+    }
+    toml
+}
+
+/// Writes the role files into the run directory and returns the parameters shared by
+/// `thread/start` and `thread/resume`. Without a confinement the harness's own sandbox
+/// confines writes to the workspace; with one, the sandbox is off because the confinement wraps
+/// the whole process (section 7.7). Every command and edit outside the trusted set asks.
+pub(crate) fn thread_params(cx: &RunCx) -> Result<Value> {
+    let dir = cx.run_dir.join("agents");
+    std::fs::create_dir_all(&dir).map_err(|source| Error::Io {
+        context: format!("create {}", dir.display()),
+        source,
+    })?;
+    let mut agents = Map::new();
+    for agent in &cx.team.roster {
+        let path = dir.join(format!("{}.toml", agent.handle));
+        std::fs::write(&path, role_file(agent)).map_err(|source| Error::Io {
+            context: format!("write {}", path.display()),
+            source,
+        })?;
+        agents.insert(
+            agent.handle.clone(),
+            json!({"description": agent.description, "config_file": path}),
+        );
+    }
+    let servers: Map<String, Value> = cx
+        .mcp_servers
+        .iter()
+        .map(|s| {
+            (
+                s.key.clone(),
+                json!({"command": s.command, "args": s.args, "required": true}),
+            )
+        })
+        .collect();
+    let mut config = json!({"agents": agents, "mcp_servers": servers});
+    if cx.context.native_files == NativeFiles::Hide {
+        config["project_doc_max_bytes"] = json!(0);
+    }
+    let sandbox = if cx.confinement.is_some() {
+        "danger-full-access"
+    } else {
+        "workspace-write"
+    };
+    Ok(json!({
+        "cwd": cx.session.workspace_root,
+        "model": cx.team.lead.model,
+        "approvalPolicy": "untrusted",
+        "sandbox": sandbox,
+        "developerInstructions": cx.team.lead.instructions,
+        "config": config,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strings_are_valid_toml_whatever_they_hold() {
+        assert_eq!(
+            toml_string("a \"b\" \\ c\nd\u{7}"),
+            r#""a \"b\" \\ c\nd\u0007""#
+        );
+    }
+
+    #[test]
+    fn a_role_file_carries_the_roster_entry_and_the_limits_codex_can_enforce() {
+        let agent = RosterAgent {
+            handle: "g-scout".into(),
+            description: "Scouts.".into(),
+            instructions: "Say SCOUT.".into(),
+            model: Some("gpt-6-luna".into()),
+            effort: Some("low".into()),
+            tools: Some(vec!["shell".into()]),
+        };
+        assert_eq!(
+            role_file(&agent),
+            "name = \"g-scout\"\ndescription = \"Scouts.\"\ndeveloper_instructions = \"Say SCOUT.\"\nmodel = \"gpt-6-luna\"\nmodel_reasoning_effort = \"low\"\nweb_search = \"disabled\"\n"
+        );
+        let no_tools = RosterAgent {
+            tools: Some(Vec::new()),
+            ..agent
+        };
+        assert!(role_file(&no_tools).ends_with("\n[features]\nshell_tool = false\n"));
+    }
+
+    #[test]
+    fn the_app_server_keeps_an_api_key_login_in_memory() {
+        let home = AccountHome {
+            label: "k".into(),
+            dir: "/homes/k".into(),
+            credential: Credential::ApiKey {
+                provider: "openai".into(),
+                key: gremlet_harness::Secret::new("sk-test"),
+            },
+        };
+        let spec = app_server(Path::new("/opt/codex"), &home);
+        assert_eq!(spec.args[0], "app-server");
+        assert!(
+            spec.args
+                .contains(&"cli_auth_credentials_store=\"ephemeral\"".to_string())
+        );
+        assert_eq!(spec.env[HOME_ENV], "/homes/k");
+        assert!(!format!("{spec:?}").contains("sk-test"));
+    }
+}

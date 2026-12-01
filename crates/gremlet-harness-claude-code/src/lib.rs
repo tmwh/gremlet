@@ -18,18 +18,17 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use futures_util::StreamExt;
 use futures_util::stream::BoxStream;
 use gremlet_harness::env_target::EnvTarget;
-use gremlet_harness::process::{JsonlProcess, JsonlWriter, NativeLine};
+use gremlet_harness::process::{JsonlProcess, JsonlWriter, NativeLine, output_stream};
 use gremlet_harness::suite::Models;
 use gremlet_harness::{
     AccountHome, AccountStatus, AdapterOutput, Bundle, Capabilities, DeliverMode, Delivery,
-    EmittedIndex, EndReason, Error, Event, HarnessAdapter, HarnessDescriptor, HarnessSession,
+    EmittedIndex, EndReason, Event, HarnessAdapter, HarnessDescriptor, HarnessSession,
     ImportReport, Input, Installation, LimitReport, LoginMethod, Message, NativeFilesHide,
     PathTriggerDelivery, PermissionDecision, PermissionId, PermissionPrompts, ProcessSpec,
     Reasoning, Relocation, Result, RunCx, Sandbox, SessionCx, SessionLayout, Steer, SubagentEvents,
-    SubagentTools, WorkspaceRuntime, WorkspaceSpec,
+    SubagentTools, WorkspaceRuntime,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -72,6 +71,7 @@ pub fn contract_target() -> EnvTarget {
             lead: "claude-haiku-4-5-20251001".into(),
             small: "claude-haiku-4-5-20251001".into(),
             large: "claude-sonnet-5-5".into(),
+            effort: None,
         },
         &[
             ".claude/settings.json",
@@ -109,6 +109,7 @@ impl HarnessAdapter for ClaudeCode {
                 subagent_events: SubagentEvents::LiveAttributed,
                 subagent_model: true,
                 subagent_tools: SubagentTools::AllowAndDeny,
+                subagent_brief: true,
                 permission_prompts: PermissionPrompts::LeadAndSubagents,
                 sandbox: Sandbox::None,
                 cost_reported: true,
@@ -117,45 +118,19 @@ impl HarnessAdapter for ClaudeCode {
                 context_index_native: false,
                 context_path_trigger: PathTriggerDelivery::Steer,
                 native_files_hide: NativeFilesHide::PerSubagent,
+                stated_limits: Vec::new(),
             },
         }
     }
 
     async fn probe(&self, rt: &dyn WorkspaceRuntime) -> Result<Installation> {
-        let ws = rt
-            .ensure(&WorkspaceSpec {
-                key: "harness-probe".into(),
-            })
-            .await?;
         let spec = ProcessSpec {
             program: self.program.clone(),
             args: vec!["--version".into()],
             env: [("DISABLE_AUTOUPDATER".to_string(), "1".to_string())].into(),
             cwd: None,
         };
-        let mut child = rt
-            .spawn(&ws, spec)
-            .await
-            .map_err(|e| Error::NotInstalled(e.to_string()))?;
-        let mut out = String::new();
-        if let Some(mut stdout) = child.take_stdout() {
-            tokio::io::AsyncReadExt::read_to_string(&mut stdout, &mut out)
-                .await
-                .map_err(|source| Error::Io {
-                    context: "read the version".into(),
-                    source,
-                })?;
-        }
-        child.wait().await?;
-        let version = out
-            .split_whitespace()
-            .next()
-            .filter(|v| v.chars().next().is_some_and(|c| c.is_ascii_digit()))
-            .ok_or_else(|| Error::NotInstalled(format!("unexpected version output {out:?}")))?;
-        Ok(Installation {
-            program: self.program.clone(),
-            version: version.to_string(),
-        })
+        Installation::probe(rt, spec).await
     }
 
     async fn account_status(&self, home: &AccountHome) -> Result<AccountStatus> {
@@ -273,13 +248,7 @@ impl ClaudeSession {
 #[async_trait]
 impl HarnessSession for ClaudeSession {
     fn events(&mut self) -> BoxStream<'static, AdapterOutput> {
-        match self.events.take() {
-            Some(rx) => futures_util::stream::unfold(rx, |mut rx| async move {
-                rx.recv().await.map(|o| (o, rx))
-            })
-            .boxed(),
-            None => futures_util::stream::empty().boxed(),
-        }
+        output_stream(self.events.take())
     }
 
     async fn deliver(&mut self, message: Message, mode: DeliverMode) -> Result<Delivery> {

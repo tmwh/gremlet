@@ -59,6 +59,7 @@ impl Target for StubTarget {
             lead: "stub-lead".into(),
             small: "stub-small".into(),
             large: "stub-large".into(),
+            effort: None,
         }
     }
 

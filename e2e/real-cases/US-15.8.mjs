@@ -78,6 +78,9 @@ async function run() {
       GREMLET_CONTRACT_MODEL: model,
       GREMLET_CONTRACT_MODEL_SMALL: model,
       GREMLET_CONTRACT_MODEL_LARGE: model,
+      ...(process.env.GREMLET_REAL_EFFORT
+        ? { GREMLET_CONTRACT_EFFORT: process.env.GREMLET_REAL_EFFORT }
+        : {}),
       GREMLET_CONTRACT_API_KEY: key,
       GREMLET_CONTRACT_SHIM: join(out, "gremlet-stub-harness"),
     },

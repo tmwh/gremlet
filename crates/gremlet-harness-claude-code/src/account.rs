@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
-use gremlet_harness::host::spawn_host;
+use gremlet_harness::host::{login_env, spawn_host};
 use gremlet_harness::process::{JsonlProcess, NativeLine};
 use gremlet_harness::{
     AccountHome, AccountStatus, Credential, Error, LimitWindow, ProcessSpec, Result,
@@ -13,15 +13,6 @@ use gremlet_harness::{
 use serde_json::{Value, json};
 
 use crate::launch::home_env;
-
-/// The worker's own variables a status command needs to reach the member's login (the macOS
-/// keychain is per user); nothing else of the worker's environment is passed.
-fn status_env() -> BTreeMap<String, String> {
-    ["HOME", "USER", "LOGNAME", "PATH", "TMPDIR"]
-        .into_iter()
-        .filter_map(|k| std::env::var(k).ok().map(|v| (k.to_string(), v)))
-        .collect()
-}
 
 /// The limit windows of a `get_usage` response: a map from window name to null (no such window
 /// on this plan) or `{utilization: percent, resets_at}`.
@@ -56,7 +47,7 @@ pub(crate) async fn status(program: &Path, home: &AccountHome) -> Result<Account
     let output = tokio::process::Command::new(program)
         .args(["auth", "status", "--json"])
         .env_clear()
-        .envs(status_env())
+        .envs(login_env())
         .envs(&env)
         .current_dir(&home.dir)
         .output()
@@ -123,7 +114,7 @@ async fn limits(program: &Path, env: BTreeMap<String, String>) -> Result<Vec<Lim
         env,
         cwd: None,
     };
-    let child = spawn_host(&spec, &status_env(), dir.path())?;
+    let child = spawn_host(&spec, &login_env(), dir.path())?;
     let (mut process, mut lines) = JsonlProcess::from_child(Box::new(child), dir.path()).await?;
     let writer = process.writer();
     writer

@@ -27,8 +27,8 @@ use crate::account::{AccountHome, Credential, LoginMethod, Secret};
 use crate::capabilities::{Capabilities, LimitReport, NativeFilesHide, PathTriggerDelivery};
 use crate::contract::HarnessAdapter;
 use crate::event::{
-    AdapterOutput, AgentRef, Delta, EndReason, EndReport, Event, EventKind, PermissionDecision,
-    PermissionRequest, ToolOrigin,
+    AdapterOutput, AgentRef, Brief, Delta, EndReason, EndReport, Event, EventKind,
+    PermissionDecision, PermissionRequest, ToolOrigin,
 };
 use crate::host::{HostRuntime, spawn_host};
 use crate::run::{
@@ -80,12 +80,13 @@ pub trait Target: Send + Sync {
     fn run_timeout(&self) -> Duration;
 }
 
-/// The lead's model and the two roster models (S4).
+/// The lead's model and the two roster models (S4), and the reasoning effort for all three.
 #[derive(Debug, Clone)]
 pub struct Models {
     pub lead: String,
     pub small: String,
     pub large: String,
+    pub effort: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -424,6 +425,7 @@ impl<'a> Fixture<'a> {
 
     fn team(&self, lead_extra: &str, scout_extra: &str) -> TeamSnapshot {
         let models = self.target.models();
+        let effort = models.effort.clone();
         let agent = |handle: &str, tag: &str, model: String, extra: &str| RosterAgent {
             handle: handle.into(),
             description: format!("Answers with its tag ({handle})."),
@@ -431,7 +433,7 @@ impl<'a> Fixture<'a> {
                 "You are {handle}. When asked for your tag, reply with {tag} and nothing else.{extra}"
             ),
             model: Some(model),
-            effort: None,
+            effort: effort.clone(),
             tools: None,
         };
         TeamSnapshot {
@@ -440,7 +442,7 @@ impl<'a> Fixture<'a> {
                     "You are the lead of a Gremlet contract test. Follow the user's instructions exactly.{lead_extra}"
                 ),
                 model: models.lead,
-                effort: None,
+                effort: models.effort,
             },
             roster: vec![
                 agent("g-scout", SCOUT_TAG, models.small, scout_extra),
@@ -560,8 +562,13 @@ impl<'a> Fixture<'a> {
             && let Some(end) = &run.end
         {
             eprintln!(
-                "run ended {:?}: {} model requests, cost {:?} USD",
-                end.reason, end.usage.model_requests, end.usage.cost_usd
+                "run ended {:?}: {} model requests, {} input, {} cached input and {} output tokens, cost {:?} USD",
+                end.reason,
+                end.usage.model_requests,
+                end.usage.input_tokens,
+                end.usage.cached_input_tokens,
+                end.usage.output_tokens,
+                end.usage.cost_usd
             );
         }
         Ok(run)
@@ -881,6 +888,18 @@ async fn s4_roster(f: &Fixture<'_>) -> Outcome {
     for handle in ["g-scout", "g-scribe"] {
         let started = run.events.iter().any(|e| matches!(&e.kind, EventKind::SubagentStarted { handle: Some(h), .. } if h == handle));
         ensure!(started, "no subagent.started for {handle}");
+    }
+    if !f.caps.subagent_brief {
+        ensure!(
+            run.events.iter().all(|e| !matches!(
+                &e.kind,
+                EventKind::SubagentStarted {
+                    brief: Brief::Text(_),
+                    ..
+                }
+            )),
+            "the harness declares no readable brief but a subagent.started carries one"
+        );
     }
     let mut all = run.events.clone();
     all.extend(f.backfilled(&session, &run).await?);

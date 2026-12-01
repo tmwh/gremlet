@@ -64,6 +64,7 @@ impl HarnessAdapter for StubAdapter {
                 subagent_events: SubagentEvents::LiveAttributed,
                 subagent_model: true,
                 subagent_tools: SubagentTools::None,
+                subagent_brief: true,
                 permission_prompts: PermissionPrompts::LeadAndSubagents,
                 sandbox: Sandbox::None,
                 cost_reported: true,
@@ -72,6 +73,7 @@ impl HarnessAdapter for StubAdapter {
                 context_index_native: false,
                 context_path_trigger: PathTriggerDelivery::NativeAfter,
                 native_files_hide: NativeFilesHide::PerSubagent,
+                stated_limits: Vec::new(),
             },
         }
     }

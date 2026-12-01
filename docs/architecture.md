@@ -395,11 +395,14 @@ An adapter declares what its harness can do, so the platform and the clients ada
 | `subagent_events` | live, attributed | live, attributed; the role is read from the child's rollout file | live after subscribing, attributed | only when the agent exposes child sessions; `omp acp` does not |
 | `subagent_model` | yes | yes | yes | no: the client defines no roster |
 | `subagent_tools` | allow and deny lists, per-subagent MCP | feature groups only | built-in tools only; MCP tools always available | no; `omp acp` gives subagents no MCP tools |
+| `subagent_brief` | yes | no: stored and sent only encrypted (D38) | yes | not applicable |
 | `permission_prompts` | yes | yes | yes; none for subagents | `session/request_permission`, and form elicitation where the agent uses it |
 | `sandbox` | not examined | read-only, workspace-write, full access; in a container only with user namespaces allowed (section 3.8) | none | none |
 | `cost_reported` | yes, list-price estimate | no, tokens only | yes, catalog estimate | cumulative per session, where sent |
 | `limit_report` | on demand without a turn (`get_usage` on the control channel, `claude auth status`); nothing on API keys | on demand, without a turn | on demand through a CLI command | no |
 | `relocation` | native; verified across operating systems | native; verified across operating systems | native; verified across operating systems | no: a moved issue starts a seeded session |
+
+Beside the flags, each adapter declares `stated_limits`: the sentences the team page shows as they are, for what a flag cannot carry, such as D38 and D39 in words, or Codex's refusals under a permission profile, which reach the model but not the event stream (spike S12).
 
 ### 3.5 Roster to native subagents (AGT-18)
 
@@ -464,7 +467,7 @@ Two findings matter for isolation and are handled by the adapters:
 
 GOV-10's default is: free inside the workspace, approval for external-facing and irreversible actions. Those actions go through the Gremlet toolset and are gated there (section 9.5). What remains for the harness's own permission system is confining file and command tools.
 
-- Each adapter starts its harness in a mode that **asks instead of deciding by itself**, and routes every prompt to the worker: Claude Code with an explicit `--permission-mode` and `--permission-prompt-tool stdio`; Codex with `approvalPolicy: on-request` and the `workspace-write` sandbox; oh-my-pi with a non-default `--approval-mode`. The mode is always passed explicitly: Claude Code was observed to change its default mode between the first and later runs in a config root.
+- Each adapter starts its harness in a mode that **asks instead of deciding by itself**, and routes every prompt to the worker: Claude Code with an explicit `--permission-mode` and `--permission-prompt-tool stdio`; Codex with `approvalPolicy: untrusted` and the `workspace-write` sandbox (under `on-request` the model decides whether to ask, and commands inside the workspace ran without a prompt; `untrusted` asks before every command outside Codex's known-safe set, which is what the contract's S8 needs, and the sandbox is off under a confinement, section 7.7); oh-my-pi with a non-default `--approval-mode`. The mode is always passed explicitly: Claude Code was observed to change its default mode between the first and later runs in a config root.
 - The worker answers from the team's **permission policy** without a round trip when it can: allow within the workspace root, deny outside it, plus per-tool rules. This rule engine is P0, because without it nothing runs unattended.
 - A prompt the policy marks "ask" becomes a `PermissionRequest` frame and an `approval` with gate `harness_permission`; the member's answer returns as `PermissionDecision` (AGT-11, P1). Until P1 ships, "ask" resolves to deny with a message telling the agent to use `ask_approval`.
 - **No harness times out a pending prompt.** The worker does: after the policy's limit it answers deny, so a run can never hang on a question nobody saw.

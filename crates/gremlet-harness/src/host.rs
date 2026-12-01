@@ -14,6 +14,16 @@ use crate::runtime::{
     WorkspaceRuntime, WorkspaceSpec,
 };
 
+/// The worker's own variables that a harness started outside a run (to read an account's status)
+/// needs to find its login, the macOS keychain being per user; nothing else of the worker's
+/// environment is passed.
+pub fn login_env() -> BTreeMap<String, String> {
+    ["HOME", "USER", "LOGNAME", "PATH", "TMPDIR"]
+        .into_iter()
+        .filter_map(|k| std::env::var(k).ok().map(|v| (k.to_string(), v)))
+        .collect()
+}
+
 /// Workspaces are `<root>/ws/<key>`. Processes get `base_env` plus their spec's `env` and
 /// nothing else, and run in a process group of their own.
 #[derive(Debug, Clone)]

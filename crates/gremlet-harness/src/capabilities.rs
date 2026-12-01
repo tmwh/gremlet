@@ -21,6 +21,9 @@ pub struct Capabilities {
     pub subagent_events: SubagentEvents,
     pub subagent_model: bool,
     pub subagent_tools: SubagentTools,
+    /// The task a lead gives a subagent is readable; when false, `subagent.started` carries
+    /// `brief: unavailable` and the interface says so where the brief would be (D38).
+    pub subagent_brief: bool,
     pub permission_prompts: PermissionPrompts,
     pub sandbox: Sandbox,
     pub cost_reported: bool,
@@ -30,6 +33,9 @@ pub struct Capabilities {
     pub context_index_native: bool,
     pub context_path_trigger: PathTriggerDelivery,
     pub native_files_hide: NativeFilesHide,
+    /// What the interface states plainly about this harness, beyond the flags above, in words a
+    /// member reads on the team page (sections 3.10 and 20.6).
+    pub stated_limits: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

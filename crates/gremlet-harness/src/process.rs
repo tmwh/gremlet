@@ -10,12 +10,32 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use futures_util::StreamExt;
+use futures_util::stream::BoxStream;
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{Mutex, mpsc};
 
 use crate::error::{Error, IoContext, Result};
+use crate::event::AdapterOutput;
 use crate::runtime::{ChildProcess, ProcessSpec, Signal, WorkspaceHandle, WorkspaceRuntime};
+
+/// A session's outputs as the owned stream [`HarnessSession::events`](crate::HarnessSession::events)
+/// returns: the receiver the adapter's mapper sends to, or an empty stream once it was taken.
+pub fn output_stream(
+    rx: Option<mpsc::UnboundedReceiver<AdapterOutput>>,
+) -> BoxStream<'static, AdapterOutput> {
+    match rx {
+        Some(rx) => {
+            futures_util::stream::unfold(
+                rx,
+                |mut rx| async move { rx.recv().await.map(|o| (o, rx)) },
+            )
+            .boxed()
+        }
+        None => futures_util::stream::empty().boxed(),
+    }
+}
 
 /// One line of the harness's standard output.
 #[derive(Debug, Clone, PartialEq)]

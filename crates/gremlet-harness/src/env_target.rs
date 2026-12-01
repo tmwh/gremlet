@@ -8,6 +8,7 @@
 //!   `GREMLET_CONTRACT_API_KEY` (the scheduled job's way).
 //! - `GREMLET_CONTRACT_MODEL`, `GREMLET_CONTRACT_MODEL_SMALL`, `GREMLET_CONTRACT_MODEL_LARGE`:
 //!   the lead's and the two roster models, overriding the target's defaults.
+//! - `GREMLET_CONTRACT_EFFORT`: the reasoning effort of all three, overriding the target's.
 //! - `GREMLET_CONTRACT_API_KEY`: an API key for S7's second half, and for every run when no
 //!   account home is given.
 //! - `GREMLET_CONTRACT_SHIM`: the `gremlet-stub-harness` binary that serves the logging MCP
@@ -58,6 +59,9 @@ impl EnvTarget {
                 lead: env("GREMLET_CONTRACT_MODEL", models.lead),
                 small: env("GREMLET_CONTRACT_MODEL_SMALL", models.small),
                 large: env("GREMLET_CONTRACT_MODEL_LARGE", models.large),
+                effort: std::env::var("GREMLET_CONTRACT_EFFORT")
+                    .ok()
+                    .or(models.effort),
             },
             factory: Box::new(factory),
             owner_config: owner_config.iter().map(PathBuf::from).collect(),
