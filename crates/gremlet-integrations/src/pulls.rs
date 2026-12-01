@@ -117,6 +117,9 @@ pub struct PullComment {
     /// conversation, review_comment, or review.
     pub kind: String,
     pub author: String,
+    /// How GitHub relates the author to the repository: OWNER, MEMBER, COLLABORATOR,
+    /// CONTRIBUTOR, FIRST_TIME_CONTRIBUTOR, FIRST_TIMER, MANNEQUIN, or NONE.
+    pub author_association: String,
     pub body: String,
     pub created_at: String,
     pub path: Option<String>,
@@ -478,6 +481,7 @@ impl GitHub {
                 id: comment["id"].as_i64().unwrap_or_default(),
                 kind: "conversation".to_owned(),
                 author: string(&comment["user"]["login"]),
+                author_association: string(&comment["author_association"]),
                 body: string(&comment["body"]),
                 created_at: string(&comment["created_at"]),
                 path: None,
@@ -498,6 +502,7 @@ impl GitHub {
                 id: comment["id"].as_i64().unwrap_or_default(),
                 kind: "review_comment".to_owned(),
                 author: string(&comment["user"]["login"]),
+                author_association: string(&comment["author_association"]),
                 body: string(&comment["body"]),
                 created_at: string(&comment["created_at"]),
                 path: comment["path"].as_str().map(str::to_owned),
@@ -518,6 +523,7 @@ impl GitHub {
                 id: review["id"].as_i64().unwrap_or_default(),
                 kind: "review".to_owned(),
                 author: string(&review["user"]["login"]),
+                author_association: string(&review["author_association"]),
                 body: string(&review["body"]),
                 created_at: string(&review["submitted_at"]),
                 path: None,

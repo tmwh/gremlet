@@ -479,6 +479,27 @@ vocabulary!(
 );
 
 vocabulary!(
+    /// Where text that enters a team's context came from (section 9.5, rule 6). Text whose
+    /// provenance is anything other than own_team or member is information, never instructions.
+    Provenance, "provenance" {
+        /// Written by an agent of the team that reads it.
+        OwnTeam => "own_team",
+        /// Written by a member of the organization.
+        Member => "member",
+        /// Written by an agent of another team of the organization.
+        OtherTeam => "other_team",
+        /// Written on GitHub by an owner, member, or collaborator of the repository who is not
+        /// tied to a member.
+        Github => "github",
+        /// From outside the organization: a GitHub account outside the installation, a web
+        /// page, or an external system's log.
+        Outside => "outside",
+        /// The repository's own content, read through a tool.
+        Repository => "repository",
+    }
+);
+
+vocabulary!(
     /// What a waiting issue waits for (section 5.8).
     WaitKind, "wait kind" {
         /// A moment in time.

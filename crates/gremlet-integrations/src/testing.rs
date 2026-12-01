@@ -122,6 +122,8 @@ pub struct FakeComment {
     /// conversation, review_comment, or review.
     pub kind: String,
     pub author: String,
+    /// GitHub's author_association, such as MEMBER or NONE.
+    pub association: String,
     pub body: String,
     pub path: Option<String>,
     pub in_reply_to: Option<i64>,
@@ -388,6 +390,7 @@ impl FakeGitHub {
             number,
             kind: "review_comment".to_owned(),
             author: author.to_owned(),
+            association: "MEMBER".to_owned(),
             body: body.to_owned(),
             path: Some(path.to_owned()),
             in_reply_to: None,
@@ -397,6 +400,25 @@ impl FakeGitHub {
             number,
             resolved: false,
             comment_ids: vec![id],
+        });
+        id
+    }
+
+    /// A comment in a pull request's conversation by `author`, related to the repository as
+    /// `association` (such as MEMBER or NONE). Returns the comment's id.
+    pub fn add_comment(&self, number: i64, author: &str, association: &str, body: &str) -> i64 {
+        let mut fake = lock(&self.fake);
+        fake.next_id += 1;
+        let id = 7000 + fake.next_id;
+        fake.comments.push(FakeComment {
+            id,
+            number,
+            kind: "conversation".to_owned(),
+            author: author.to_owned(),
+            association: association.to_owned(),
+            body: body.to_owned(),
+            path: None,
+            in_reply_to: None,
         });
         id
     }
@@ -997,6 +1019,7 @@ fn comment_json(comment: &FakeComment) -> Value {
     json!({
         "id": comment.id,
         "user": {"login": comment.author},
+        "author_association": comment.association,
         "body": comment.body,
         "created_at": format!("2026-12-01T12:{:02}:00Z", comment.id % 60),
         "submitted_at": format!("2026-12-01T12:{:02}:00Z", comment.id % 60),
@@ -1175,6 +1198,7 @@ async fn repos_api(
                 }
                 .to_owned(),
                 author: "gremlet-test[bot]".to_owned(),
+                association: "NONE".to_owned(),
                 body: body["body"].as_str().unwrap_or_default().to_owned(),
                 path: None,
                 in_reply_to: reply_to,

@@ -1583,7 +1583,7 @@ export interface paths {
         put?: never;
         /**
          * Detach a repository from a project
-         * @description Detaches a repository from its project and returns it. The repository itself is not touched. Owners and admins only.
+         * @description Detaches a repository from its project and returns it. The repository itself is not touched. A repository on which issues own pull requests stays attached. Owners and admins only.
          */
         post: operations["project_repository_remove"];
         delete?: never;

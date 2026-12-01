@@ -22324,7 +22324,7 @@
     },
     "/v1/repositories/{repository_id}/remove": {
       "post": {
-        "description": "Detaches a repository from its project and returns it. The repository itself is not touched. Owners and admins only.",
+        "description": "Detaches a repository from its project and returns it. The repository itself is not touched. A repository on which issues own pull requests stays attached. Owners and admins only.",
         "operationId": "project_repository_remove",
         "parameters": [
           {
