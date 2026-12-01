@@ -171,11 +171,11 @@ export function UsagePage() {
   return (
     <section
       aria-labelledby="usage-title"
-      className="mx-auto w-full max-w-6xl space-y-8 px-3 py-6 sm:px-9 sm:py-12 lg:px-12"
+      className="mx-auto w-full max-w-6xl space-y-8 px-5 py-6 sm:px-9 sm:py-12 lg:px-12"
     >
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-2">
-          <h1 id="usage-title" className="font-display text-4xl tracking-tight sm:text-5xl">
+          <h1 id="usage-title" className="font-display text-5xl tracking-tight">
             <Trans>Usage and budgets</Trans>
           </h1>
           <p className="text-sm text-muted-foreground">

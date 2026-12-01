@@ -237,9 +237,12 @@ export function GitHubSettings({ outcome }: { outcome: GitHubOutcome }) {
             ) : (
               <ul className="divide-y divide-border rounded-lg border border-border">
                 {installations.data?.map((installation) => (
-                  <li key={installation.id} className="flex items-center gap-2 px-3 py-2 text-sm">
+                  <li
+                    key={installation.id}
+                    className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-sm"
+                  >
                     <span className="font-medium">{installation.account_login}</span>
-                    <span className="text-muted-foreground">
+                    <span className="min-w-0 flex-1 text-muted-foreground">
                       {installation.repository_selection === "all"
                         ? t`all repositories`
                         : t`selected repositories`}

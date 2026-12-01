@@ -1227,7 +1227,7 @@ msgstr "All priorities"
 msgid "All projects"
 msgstr "All projects"
 
-#: src/github/github-settings.tsx:244
+#: src/github/github-settings.tsx:247
 msgid "all repositories"
 msgstr "all repositories"
 
@@ -1423,7 +1423,7 @@ msgstr "Anything that needs a decision shows up here and on your phone."
 msgid "API key"
 msgstr "API key"
 
-#: src/routes/_workspace.settings.tsx:30
+#: src/routes/_workspace.settings.tsx:33
 #: src/workers/organization-keys.tsx:117
 msgid "API keys"
 msgstr "API keys"
@@ -1467,7 +1467,7 @@ msgstr "Approval"
 msgid "Approval decided"
 msgstr "Approval decided"
 
-#: src/routes/_workspace.settings.tsx:50
+#: src/routes/_workspace.settings.tsx:53
 msgid "Approvals"
 msgstr "Approvals"
 
@@ -2319,12 +2319,12 @@ msgid "Connect to your instance"
 msgstr "Connect to your instance"
 
 #: src/design-reference.tsx:548
-#: src/github/github-settings.tsx:255
+#: src/github/github-settings.tsx:258
 msgid "Connected"
 msgstr "Connected"
 
 #. placeholder {0}: date.format(new Date(installation.created_at))
-#: src/github/github-settings.tsx:247
+#: src/github/github-settings.tsx:250
 msgid "connected {0}"
 msgstr "connected {0}"
 
@@ -3615,7 +3615,7 @@ msgid "Get what needs you on this device."
 msgstr "Get what needs you on this device."
 
 #: src/github/github-settings.tsx:153
-#: src/routes/_workspace.settings.tsx:35
+#: src/routes/_workspace.settings.tsx:38
 msgid "GitHub"
 msgstr "GitHub"
 
@@ -3904,7 +3904,7 @@ msgid "Hiring mode"
 msgstr "Hiring mode"
 
 #: src/company/staffing/hiring-policy.tsx:588
-#: src/routes/_workspace.settings.tsx:45
+#: src/routes/_workspace.settings.tsx:48
 msgid "Hiring policy"
 msgstr "Hiring policy"
 
@@ -4105,7 +4105,7 @@ msgstr "Input, $ per million tokens"
 msgid "Install"
 msgstr "Install"
 
-#: src/github/github-settings.tsx:265
+#: src/github/github-settings.tsx:268
 msgid "Install on GitHub"
 msgstr "Install on GitHub"
 
@@ -5594,7 +5594,7 @@ msgstr "Notice read"
 
 #: ../../packages/ui/src/components/sonner.tsx:21
 #: src/phone/more-page.tsx:62
-#: src/routes/_workspace.settings.tsx:65
+#: src/routes/_workspace.settings.tsx:68
 msgid "Notifications"
 msgstr "Notifications"
 
@@ -6822,7 +6822,7 @@ msgstr "rule {0}, label {labels}"
 
 #: src/company/teams/team-context.tsx:44
 #: src/company/templates/templates-page.tsx:323
-#: src/routes/_workspace.settings.tsx:60
+#: src/routes/_workspace.settings.tsx:63
 msgid "Rules"
 msgstr "Rules"
 
@@ -6874,7 +6874,7 @@ msgstr "Run ending"
 msgid "Run failed"
 msgstr "Run failed"
 
-#: src/routes/_workspace.settings.tsx:55
+#: src/routes/_workspace.settings.tsx:58
 msgid "Run guards"
 msgstr "Run guards"
 
@@ -7127,7 +7127,7 @@ msgstr "Secret"
 msgid "Secret value"
 msgstr "Secret value"
 
-#: src/routes/_workspace.settings.tsx:25
+#: src/routes/_workspace.settings.tsx:28
 msgid "Secrets"
 msgstr "Secrets"
 
@@ -7135,7 +7135,7 @@ msgstr "Secrets"
 msgid "Sections"
 msgstr "Sections"
 
-#: src/routes/_workspace.settings.tsx:70
+#: src/routes/_workspace.settings.tsx:73
 msgid "Security"
 msgstr "Security"
 
@@ -7171,7 +7171,7 @@ msgstr "Select a worker"
 msgid "Selected issue:"
 msgstr "Selected issue:"
 
-#: src/github/github-settings.tsx:245
+#: src/github/github-settings.tsx:248
 msgid "selected repositories"
 msgstr "selected repositories"
 
@@ -7693,7 +7693,7 @@ msgstr "Submitting…"
 msgid "Summarize provider updates"
 msgstr "Summarize provider updates"
 
-#: src/github/github-settings.tsx:251
+#: src/github/github-settings.tsx:254
 msgid "Suspended"
 msgstr "Suspended"
 
@@ -7798,7 +7798,7 @@ msgid "Team settings"
 msgstr "Team settings"
 
 #: src/company/templates/templates-page.tsx:92
-#: src/routes/_workspace.settings.tsx:40
+#: src/routes/_workspace.settings.tsx:43
 msgid "Team templates"
 msgstr "Team templates"
 
@@ -9459,7 +9459,7 @@ msgstr "Working"
 #: src/company/projects/project-page.tsx:86
 #: src/design-reference.tsx:355
 #: src/phone/more-page.tsx:54
-#: src/surface-page.tsx:32
+#: src/surface-page.tsx:45
 #: src/workspace.tsx:358
 msgid "Workspace"
 msgstr "Workspace"

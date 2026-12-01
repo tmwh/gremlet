@@ -17,7 +17,7 @@ import { type Budget, type BudgetSetInput, useSetBudget } from "./usage-queries"
 type Named = { id: string; name: string };
 
 const field =
-  "mt-1 block w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "mt-1 block w-full rounded-md border border-input bg-background px-2 py-1.5 text-base text-foreground md:text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 function StateWord({ state }: { state: BudgetState }) {
   if (state.kind === "held")

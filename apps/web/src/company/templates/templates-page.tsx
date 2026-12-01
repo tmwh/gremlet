@@ -85,9 +85,9 @@ export function TemplatesPage({
   );
 
   return (
-    <div className="grid gap-6 md:grid-cols-[18rem_1fr]" data-templates>
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-[18rem_1fr]" data-templates>
       <div className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-xl tracking-tight">
             <Trans>Team templates</Trans>
           </h2>

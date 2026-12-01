@@ -112,7 +112,7 @@ function BlockView({ block, ops }: { block: Block; ops?: Op[] }): ReactNode {
   }
   return (
     <div className="my-3 overflow-x-auto">
-      <table className="w-full border-collapse text-sm">
+      <table className="w-full border-collapse text-sm [overflow-wrap:normal]">
         <thead>
           <tr>
             {block.head.map((cell, index) => (

@@ -9,17 +9,20 @@ export const Route = createFileRoute("/_workspace/settings")({
 });
 
 const sectionClass =
-  "rounded-full border border-border px-3 py-1.5 text-sm outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:border-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium";
+  "inline-flex min-h-11 shrink-0 items-center rounded-full border border-border px-3 text-sm whitespace-nowrap outline-none sm:min-h-8 hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:border-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium";
 
 function SettingsLayout() {
   const { t } = useLingui();
   const { scope } = useCompany();
   return (
-    <SurfacePage surface={surfaces.settings}>
+    <SurfacePage surface={surfaces.settings} compact>
       {scope && (
         <div className="space-y-5">
           <nav aria-label={t`Settings sections`}>
-            <ul className="flex flex-wrap gap-2">
+            <ul
+              data-scrolls-sideways
+              className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
+            >
               <li>
                 <Link to="/settings" activeOptions={{ exact: true }} className={sectionClass}>
                   <Trans>Secrets</Trans>

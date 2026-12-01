@@ -1,0 +1,119 @@
+import { mkdir } from "node:fs/promises";
+import { resolve } from "node:path";
+import { misfits } from "./fit-check.mjs";
+import { expect, test } from "./fixtures.mjs";
+import { signIn } from "./runs.mjs";
+
+const shots = process.env.GREMLET_FIT_SHOTS;
+const widths = [320, 360, 390, 430];
+const table = [
+  "| Owner | When | Operations | Tuesday |",
+  "| - | - | - | - |",
+  "| Rivet | Monday | Deployments | Reviewed |",
+].join("\n");
+
+// Runs in the page: what a thumb or a zoom-on-focus phone trips on.
+function touchFaults() {
+  const found = [];
+  const shown = (el) => {
+    const style = getComputedStyle(el);
+    const box = el.getBoundingClientRect();
+    return (
+      style.display !== "none" && style.visibility !== "hidden" && box.width > 1 && box.height > 1
+    );
+  };
+  const label = (el) =>
+    el.getAttribute("aria-label") ?? el.textContent?.trim().slice(0, 30) ?? el.tagName;
+  for (const el of document.querySelectorAll(
+    "input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select",
+  )) {
+    if (shown(el) && Number.parseFloat(getComputedStyle(el).fontSize) < 16)
+      found.push(`the field "${label(el)}" has ${getComputedStyle(el).fontSize} text`);
+  }
+  for (const el of document.querySelectorAll(
+    "nav[aria-label='Settings sections'] a, #drive-title ~ * button, section[aria-labelledby='drive-title'] button",
+  )) {
+    if (shown(el) && el.getBoundingClientRect().height < 43.5)
+      found.push(`"${label(el)}" is ${Math.round(el.getBoundingClientRect().height)} px high`);
+  }
+  for (const cell of document.querySelectorAll("[data-markdown] td, [data-markdown] th")) {
+    const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      for (const word of node.textContent.matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        if (range.getClientRects().length > 1)
+          found.push(`the word "${word[0]}" breaks inside a table cell`);
+      }
+    }
+  }
+  return found;
+}
+
+test("smoke/US-21.2 the settings pages, usage, the template import and the Drive fit a phone and keep their tap targets", async ({
+  page,
+  platform,
+}) => {
+  test.setTimeout(300_000);
+  const api = await platform.setup();
+  const project = (await api("/v1/projects")).items[0];
+  await api("/v1/drive/file", {
+    method: "POST",
+    status: 200,
+    data: { scope: "organization", path: "reports/plan.md", text: `# Plan\n\n${table}\n` },
+  });
+  await signIn(page, platform);
+
+  const routes = [
+    "/settings/templates",
+    "/settings/approvals",
+    "/settings/guards",
+    "/settings/rules",
+    "/settings/github",
+    "/usage",
+    "/drive/organization/",
+    "/drive/organization/reports/",
+    "/drive/organization/reports/plan.md",
+    "/drive/organization/reports/plan.md?history=true",
+    "/drive/member/",
+    `/drive/project/${project.id}/`,
+  ];
+  const problems = [];
+  const check = async (where) => {
+    for (const problem of [
+      ...(await page.evaluate(misfits)),
+      ...(await page.evaluate(touchFaults)),
+    ])
+      problems.push(`${where}: ${problem}`);
+  };
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const route of routes) {
+      await page.goto(`${platform.origin}${route}`);
+      await expect(page.locator("[data-slot='skeleton']")).toHaveCount(0);
+      await expect(page.getByText(/^Loading\b/)).toHaveCount(0);
+      await page.evaluate(() => document.fonts.ready);
+      await check(`${width} px ${route}`);
+      if (route.endsWith("plan.md"))
+        await expect(page.locator("[data-markdown] table")).toBeVisible();
+      if (shots) {
+        const dir = resolve(shots, String(width));
+        await mkdir(dir, { recursive: true });
+        await page.screenshot({
+          path: resolve(dir, `${route.replace(/^\//, "").replace(/[^a-z0-9]+/gi, "-")}.png`),
+          fullPage: true,
+        });
+      }
+    }
+    await page.goto(`${platform.origin}/settings/templates`);
+    await page.getByRole("button", { name: "Import a template file" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await check(`${width} px import dialog`);
+    await page.goto(`${platform.origin}/drive/organization/`);
+    await page.getByRole("button", { name: "New file" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await check(`${width} px new file dialog`);
+  }
+  expect(problems).toEqual([]);
+});

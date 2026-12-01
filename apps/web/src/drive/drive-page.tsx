@@ -92,7 +92,7 @@ export function DrivePage({
   return (
     <section
       aria-labelledby="drive-title"
-      className="mx-auto w-full max-w-4xl px-4 pt-6 pb-10 sm:px-8"
+      className="mx-auto w-full max-w-4xl px-5 pt-6 pb-10 max-[760px]:[&_button]:min-h-11 sm:px-8"
     >
       <h1 id="drive-title" className="mb-1 font-display text-3xl tracking-tight">
         <Trans>Drive</Trans>
@@ -116,7 +116,7 @@ export function DrivePage({
               to={addressOf(choice.target)}
               data-drive-pick={choice.target.scope}
               aria-current={active ? "page" : undefined}
-              className={`rounded-full border px-3 py-1 text-sm ${active ? "border-primary bg-primary/10" : "border-border hover:bg-muted"}`}
+              className={`inline-flex min-h-11 items-center rounded-full border px-3 text-sm sm:min-h-8 ${active ? "border-primary bg-primary/10" : "border-border hover:bg-muted"}`}
             >
               {choice.name}
             </DriveLink>

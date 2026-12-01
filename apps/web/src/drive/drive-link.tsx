@@ -40,7 +40,11 @@ export function LinkButton({
   children: ReactNode;
 }) {
   return (
-    <DriveLink to={to} search={search} className={cn(buttonVariants({ variant, size: "sm" }))}>
+    <DriveLink
+      to={to}
+      search={search}
+      className={cn(buttonVariants({ variant, size: "sm" }), "max-[760px]:min-h-11")}
+    >
       {children}
     </DriveLink>
   );
