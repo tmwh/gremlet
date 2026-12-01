@@ -21,7 +21,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 const WORKER: &str = "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30";
-const API_KEY: &str = "sk-test-plaintext-3e1d9a";
+const API_KEY: &str = "[redacted]";
 
 async fn call(
     test: &TestPlatform,
@@ -858,7 +858,9 @@ async fn us_07_4_forbidding_unofficial_clients_blocks_oh_my_pi_subscriptions() {
 
 /// A member's own secrets and accounts are theirs to see: their change events carry the
 /// member's own audience, and the organization's feed, which every member reads, never
-/// carries them.
+/// carries them. The feed releases a transaction only once every older transaction on the
+/// database server has ended (architecture section 11.3), so the test reads it until it has
+/// passed the last write rather than once.
 #[tokio::test]
 async fn another_members_feed_never_carries_a_members_secrets_or_accounts() {
     let Some(test) = TestPlatform::new().await else {
@@ -898,12 +900,26 @@ async fn another_members_feed_never_carries_a_members_secrets_or_accounts() {
     )
     .await;
 
-    // The feed releases a transaction's changes once every older transaction in the cluster
-    // has finished, so a test running alongside can hold them back for a moment.
+    let private: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM change_event WHERE entity_type IN ('harness_account', 'account_acknowledgement', 'sign_in_terminal') OR data->>'name' = 'OWNER_PRIVATE_TOKEN'",
+    )
+    .fetch_one(test.database().pool())
+    .await
+    .expect("private events");
+    assert!(private > 0, "the writes above produced member events");
+    let written: String = sqlx::query_scalar("SELECT max(txid)::text FROM change_event")
+        .fetch_one(test.database().pool())
+        .await
+        .expect("the last transaction");
+    let written: i64 = written.parse().expect("a transaction id");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
     let mut seen = Vec::new();
     let mut position = 0;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    let text = loop {
+    while position < written {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the feed did not reach the last write"
+        );
         let batch = test.platform.feed(&other, position).await.expect("feed");
         seen.extend(
             batch
@@ -911,16 +927,12 @@ async fn another_members_feed_never_carries_a_members_secrets_or_accounts() {
                 .into_iter()
                 .map(|c| serde_json::to_value(&c.change).expect("json")),
         );
+        if batch.position == position {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
         position = batch.position;
-        if batch.more {
-            continue;
-        }
-        let text = Value::Array(seen.clone()).to_string();
-        if text.contains("ORG_SHARED_TOKEN") || std::time::Instant::now() > deadline {
-            break text;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    };
+    }
+    let text = Value::Array(seen.clone()).to_string();
     assert!(text.contains("ORG_SHARED_TOKEN"), "the feed works: {text}");
     for private in [
         "OWNER_PRIVATE_TOKEN",
