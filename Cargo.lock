@@ -1641,7 +1641,7 @@ dependencies = [
 
 [[package]]
 name = "gremlet-api"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "axum",
  "futures-util",
@@ -1659,7 +1659,7 @@ dependencies = [
 
 [[package]]
 name = "gremlet-cli"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "clap",
  "gremlet-harness",
@@ -1675,7 +1675,7 @@ dependencies = [
 
 [[package]]
 name = "gremlet-core"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "async-trait",
  "schemars 1.2.3",
@@ -1689,7 +1689,7 @@ dependencies = [
 
 [[package]]
 name = "gremlet-db"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "async-trait",
  "gremlet-core",
@@ -1704,7 +1704,7 @@ dependencies = [
 
 [[package]]
 name = "gremlet-desktop"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "gremlet-desktop-host",
  "gremlet-worker",
@@ -1719,7 +1719,7 @@ dependencies = [
 
 [[package]]
 name = "gremlet-desktop-host"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "gremlet-worker",
  "security-framework",
@@ -1735,7 +1735,7 @@ dependencies = [
 
 [[package]]
 name = "gremlet-gateway"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -1768,7 +1768,7 @@ dependencies = [
 
 [[package]]
 name = "gremlet-harness"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1783,7 +1783,7 @@ dependencies = [
 
 [[package]]
 name = "gremlet-harness-claude-code"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -1796,7 +1796,7 @@ dependencies = [
 
 [[package]]
 name = "gremlet-harness-codex"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -1808,7 +1808,7 @@ dependencies = [
 
 [[package]]
 name = "gremlet-harness-omp"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -1820,14 +1820,14 @@ dependencies = [
 
 [[package]]
 name = "gremlet-integrations"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "gremlet-core",
 ]
 
 [[package]]
 name = "gremlet-ops"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "argon2",
  "async-trait",
@@ -1855,7 +1855,7 @@ dependencies = [
 
 [[package]]
 name = "gremlet-orchestrator"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "async-trait",
  "gremlet-core",
@@ -1868,7 +1868,7 @@ dependencies = [
 
 [[package]]
 name = "gremlet-proto"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "prost",
  "prost-build",
@@ -1878,7 +1878,7 @@ dependencies = [
 
 [[package]]
 name = "gremlet-server"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -1898,7 +1898,7 @@ dependencies = [
 
 [[package]]
 name = "gremlet-store"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -1919,7 +1919,7 @@ dependencies = [
 
 [[package]]
 name = "gremlet-worker"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
