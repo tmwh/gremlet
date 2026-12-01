@@ -297,7 +297,9 @@ pub async fn record_limit_error(
                     let until = row.limited_until?;
                     (until + MAX_BACKOFF >= now).then(|| (until - row.observed_at) * 2)
                 })
-                .map_or(FIRST_BACKOFF, |span: Duration| span.clamp(FIRST_BACKOFF, MAX_BACKOFF));
+                .map_or(FIRST_BACKOFF, |span: Duration| {
+                    span.clamp(FIRST_BACKOFF, MAX_BACKOFF)
+                });
             now + span
         }
     };
@@ -419,8 +421,16 @@ mod tests {
         let second = account(AccountKind::Subscription, "openai", &[here, there]);
         let other = account(AccountKind::Subscription, "anthropic", &[there]);
         let mut accounts = vec![first.clone(), second.clone(), other.clone()];
-        assert_eq!(route(&accounts, here, now), Ok(&first), "the first in order");
-        assert_eq!(route(&accounts, there, now), Ok(&second), "the first present");
+        assert_eq!(
+            route(&accounts, here, now),
+            Ok(&first),
+            "the first in order"
+        );
+        assert_eq!(
+            route(&accounts, there, now),
+            Ok(&second),
+            "the first present"
+        );
 
         first.limited_until = Some(now + Duration::hours(1));
         accounts[0] = first.clone();

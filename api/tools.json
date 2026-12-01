@@ -4721,6 +4721,17 @@
                   "items": {
                     "description": "One attempt of a run on a worker.",
                     "properties": {
+                      "account_id": {
+                        "description": "The responsible member's harness account it used. An attempt that ended at the\naccount's limit has end_reason limit, and the next attempt names the account the run\nmoved to (section 13.4).",
+                        "examples": [
+                          "acct_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                        ],
+                        "pattern": "^acct_[0-9a-f]{32}$",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
                       "acked_seq": {
                         "description": "The highest sequence number of the attempt stored without a gap.",
                         "format": "int64",

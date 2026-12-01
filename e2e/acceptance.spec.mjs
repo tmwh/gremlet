@@ -675,7 +675,11 @@ async function subscription(platform, api, workerId, label) {
 // A codex team in a new project of pool "linux", and a function that files an issue for it.
 async function codexTeam(api) {
   const create = (path, data) => api(path, { method: "POST", status: 201, data });
-  const project = await create("/v1/projects", { name: "Core", key: "CORE", default_pool: "linux" });
+  const project = await create("/v1/projects", {
+    name: "Core",
+    key: "CORE",
+    default_pool: "linux",
+  });
   const team = await create("/v1/teams", {
     project_id: project.id,
     name: "Builders",
@@ -731,7 +735,9 @@ acceptance(
     const sessions = await Promise.all(
       [limited, next].map((i) => api(`/v1/issues/${i.id}/session`)),
     );
-    const used = sessions.flatMap((s) => s.runs.flatMap((r) => r.attempts.map((a) => a.account_id)));
+    const used = sessions.flatMap((s) =>
+      s.runs.flatMap((r) => r.attempts.map((a) => a.account_id)),
+    );
     expect(used).not.toContain(second.id);
   },
 );
@@ -763,7 +769,12 @@ test("smoke/US-23.1 moves a limited run to an allowed API key, or waits for the 
   const key = await api("/v1/accounts", {
     method: "POST",
     status: 201,
-    data: { harness: "codex", kind: "api_key", label: "Fallback key", api_key: "e2e-not-a-real-key" },
+    data: {
+      harness: "codex",
+      kind: "api_key",
+      label: "Fallback key",
+      api_key: "e2e-not-a-real-key",
+    },
   });
   const fallback = await api("/v1/accounts/routing", {
     method: "POST",

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT run_id, attempt, worker_id, session_id, workspace_id, phase, acked_seq, harness_session_id,\n                end_reason, end_report, reject_reason, worker_link, worker_offline_since, created_at,\n                ended_at\n            FROM run_attempt WHERE run_id = $1 AND attempt = $2 FOR UPDATE\n            ",
+  "query": "\n            SELECT a.run_id, a.attempt, a.worker_id, a.session_id, a.workspace_id, a.phase,\n                a.acked_seq, a.harness_session_id, a.end_reason, a.end_report, a.reject_reason,\n                a.worker_link, a.worker_offline_since, a.created_at, a.ended_at, a.account_id\n            FROM run r JOIN run_attempt a ON a.run_id = r.id AND a.attempt = r.current_attempt\n            WHERE r.id = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -167,12 +167,22 @@
             "name": "ended_at"
           }
         }
+      },
+      {
+        "ordinal": 15,
+        "name": "account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "run_attempt",
+            "name": "account_id"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Int4"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -190,8 +200,9 @@
       false,
       true,
       false,
+      true,
       true
     ]
   },
-  "hash": "798d7f8340c092c3b390dd25d1b1e1af4c8b41808b8a03ac48661bea1f6236de"
+  "hash": "c32d81497006431142fb01ef10b89d5a45637f7b2d9ef948779bc5799953a1ee"
 }

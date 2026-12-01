@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT run_id, attempt, worker_id, session_id, workspace_id, phase, acked_seq, harness_session_id,\n                end_reason, end_report, reject_reason, worker_link, worker_offline_since, created_at,\n                ended_at\n            FROM run_attempt\n            WHERE run_id = $1 AND phase NOT IN ('ended', 'rejected', 'fenced', 'lost')\n            ORDER BY attempt\n            ",
+  "query": "\n            SELECT run_id, attempt, worker_id, session_id, workspace_id, phase, acked_seq, harness_session_id,\n                end_reason, end_report, reject_reason, worker_link, worker_offline_since, created_at,\n                ended_at, account_id\n            FROM run_attempt\n            WHERE run_id = $1 AND phase NOT IN ('ended', 'rejected', 'fenced', 'lost')\n            ORDER BY attempt\n            ",
   "describe": {
     "columns": [
       {
@@ -167,6 +167,17 @@
             "name": "ended_at"
           }
         }
+      },
+      {
+        "ordinal": 15,
+        "name": "account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "run_attempt",
+            "name": "account_id"
+          }
+        }
       }
     ],
     "parameters": {
@@ -189,8 +200,9 @@
       false,
       true,
       false,
+      true,
       true
     ]
   },
-  "hash": "e0b8be36e3da4bb6dd0e6b1e866a5fcd5e93e386efce6d3636dd4cea67e5e1dd"
+  "hash": "d884877839fde2e58c1ca04cea6ab005058738602a387384711ef7849922a95c"
 }

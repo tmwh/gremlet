@@ -161,14 +161,17 @@ async fn views(cx: &mut Cx, rows: Vec<AccountRow>) -> Result<Vec<Account>> {
     }
     let mut limits: BTreeMap<Uuid, Vec<AccountLimit>> = BTreeMap::new();
     for row in cx.tenant().account_limits(&ids).await.map_err(internal)? {
-        limits.entry(row.account_id).or_default().push(AccountLimit {
-            window: row.window,
-            used_fraction: row.used_fraction,
-            resets_at: row.resets_at.map(Into::into),
-            limited_until: row.limited_until.map(Into::into),
-            observed_at: row.observed_at.into(),
-            source: row.source,
-        });
+        limits
+            .entry(row.account_id)
+            .or_default()
+            .push(AccountLimit {
+                window: row.window,
+                used_fraction: row.used_fraction,
+                resets_at: row.resets_at.map(Into::into),
+                limited_until: row.limited_until.map(Into::into),
+                observed_at: row.observed_at.into(),
+                source: row.source,
+            });
     }
     let mut presence: BTreeMap<Uuid, Vec<AccountPresence>> = BTreeMap::new();
     for row in cx.tenant().account_presence(&ids).await.map_err(internal)? {

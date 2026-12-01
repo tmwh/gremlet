@@ -1,0 +1,100 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT account_id, \"window\", used_fraction, resets_at, limited_until, observed_at, source\n            FROM account_limit\n            WHERE account_id = ANY($1)\n            ORDER BY account_id, \"window\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "account_limit",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "window",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account_limit",
+            "name": "window"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "used_fraction",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "account_limit",
+            "name": "used_fraction"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "resets_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "account_limit",
+            "name": "resets_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "limited_until",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "account_limit",
+            "name": "limited_until"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "observed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "account_limit",
+            "name": "observed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "source",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account_limit",
+            "name": "source"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "bf765a88050d285daeaa5c2b662f7dbc55bd75dce7a7b4d7d03f27e2b2fe037c"
+}

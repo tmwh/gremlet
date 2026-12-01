@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * List your harness accounts
-         * @description Lists your own harness accounts, oldest first: each one's harness, provider, kind, whether and why it is blocked, the current provider notice of a subscription, the version you acknowledged, and on which workers its home is signed in. Another member's accounts are never listed, not even to an admin.
+         * @description Lists your own harness accounts in your order: each one's harness, provider, kind, whether and why it is blocked, the current provider notice of a subscription, the version you acknowledged, on which workers its home is signed in, its place in your order, whether an API key may take over from a limited subscription, and the limits observed on it; and your same-provider routing rules. Another member's accounts are never listed, not even to an admin.
          */
         get: operations["account_list"];
         put?: never;
@@ -62,6 +62,46 @@ export interface paths {
          * @description Removes one of your accounts: no new run uses it, and an API key account's key is deleted with it. Returns what was removed, without any credential. Only the account's owner can remove it.
          */
         post: operations["account_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/provider-routing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Route between one provider's subscription accounts
+         * @description Turns on or off, for one harness and provider, whether a run whose subscription account reaches its limit may move to your next subscription account of the same provider. It is off until you turn it on: routing work across several subscription accounts of one provider to get past one account's limits is behaviour providers' terms may prohibit. Turning it on returns the provider's notice again and is recorded in the audit log. Moving to an API key is never restricted by it. Only for your own accounts.
+         */
+        post: operations["account_set_provider_routing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/routing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Order an account and allow an API key fallback
+         * @description Sets one of your accounts' place in your order for its harness, and for an API key whether a run may move to it when a subscription account ranked before it reaches its limit. A run uses the first account in your order that is signed in on its worker and not limited; when a limit ends an attempt, the run continues on the next one, or waits for the reset when there is none. Only the account's owner can change it.
+         */
+        post: operations["account_update_routing"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1275,6 +1315,11 @@ export interface components {
              * @description The notice version the member last acknowledged; null until they do.
              */
             acknowledged_version?: number | null;
+            /**
+             * @description For an API key: whether a run may move to it when a subscription account ranked before
+             *     it is limited. Off until you turn it on, because it costs money.
+             */
+            allow_as_fallback: boolean;
             /** @description Why the account cannot be used now; null when it can. */
             blocked?: components["schemas"]["Blocked"] | null;
             /**
@@ -1293,6 +1338,8 @@ export interface components {
             kind: components["schemas"]["AccountKind"];
             /** @description The member's name for it, unique among their accounts. */
             label: string;
+            /** @description The limit windows observed on the account. */
+            limits: components["schemas"]["AccountLimit"][];
             /** @description The member it belongs to. No one else can use or see it. */
             member_id: components["schemas"]["MemberId"];
             /** @description The current provider notice of a subscription account; null for an API key. */
@@ -1309,6 +1356,13 @@ export interface components {
             presence: components["schemas"]["AccountPresence"][];
             /** @description The provider it signs in to, such as anthropic. */
             provider: string;
+            /**
+             * Format: int32
+             * @description Its place in your order for its harness: a run uses the first account in that order
+             *     that is signed in on its worker and not limited. Null sorts after every ordered account,
+             *     subscriptions before API keys, oldest first.
+             */
+            routing_order?: number | null;
         };
         /** @description The notice to acknowledge. */
         AccountAcknowledgeInput: {
@@ -1359,12 +1413,48 @@ export interface components {
         AccountId: string;
         /** @description How a harness account pays (section 10.4). */
         AccountKind: "subscription" | "api_key";
+        /**
+         * @description The last observation of one limit window of an account (section 13.3). An observation, not
+         *     a promise: use of the account outside Gremlet moves it unseen until the next report.
+         */
+        AccountLimit: {
+            /**
+             * Format: date-time
+             * @description Until when the account is known to be exhausted in this window. A run does not use the
+             *     account before then.
+             */
+            limited_until?: string | null;
+            /**
+             * Format: date-time
+             * @description When it was observed.
+             */
+            observed_at: string;
+            /**
+             * Format: date-time
+             * @description When the window resets, when the provider said.
+             */
+            resets_at?: string | null;
+            /** @description limit_error: a limit error ended a turn. account_status: the harness reported it. */
+            source: string;
+            /**
+             * Format: float
+             * @description The fraction of the window used, from 0 to 1, when known.
+             */
+            used_fraction?: number | null;
+            /** @description The window, as the harness names it; turn for a limit error that ended a turn. */
+            window: string;
+        };
         /** @description No input: the accounts listed are your own. */
         AccountListInput: Record<string, never>;
         /** @description Your harness accounts. */
         AccountListing: {
-            /** @description Your accounts, oldest first. */
+            /**
+             * @description Your accounts in your order: by routing_order, then subscriptions before API keys,
+             *     then oldest first.
+             */
             items: components["schemas"]["Account"][];
+            /** @description Your same-provider routing rules. A provider without one has it off. */
+            routing: components["schemas"]["ProviderRouting"][];
         };
         /** @description What one worker last reported about an account's home there. */
         AccountPresence: {
@@ -1380,6 +1470,36 @@ export interface components {
             verified_at: string;
             /** @description The worker. */
             worker_id: components["schemas"]["WorkerId"];
+        };
+        /** @description The provider whose same-provider routing to set. */
+        AccountProviderRoutingInput: {
+            /** @description The harness. */
+            harness: components["schemas"]["Harness"];
+            /**
+             * @description The provider. Leave it out for claude_code (anthropic) and codex (openai); required for
+             *     oh_my_pi.
+             */
+            provider?: string | null;
+            /** @description Whether runs may move between your subscription accounts of this provider. */
+            same_provider_routing: boolean;
+        };
+        /**
+         * @description How one of your accounts takes part in routing (section 13.4). A field left out stays as
+         *     it is.
+         */
+        AccountRoutingUpdateInput: {
+            /** @description One of your accounts. */
+            account_id: components["schemas"]["AccountId"];
+            /**
+             * @description For an API key only: whether a run may move to it when a subscription account ranked
+             *     before it is limited. It costs money, so it is off until you turn it on.
+             */
+            allow_as_fallback?: boolean | null;
+            /**
+             * Format: int32
+             * @description Its place in your order for its harness, 0 to 1000, lowest first.
+             */
+            routing_order?: number | null;
         };
         /** @description The account to sign in, and where. */
         AccountSignInInput: {
@@ -2462,6 +2582,29 @@ export interface components {
             /** @description Who can see the project. */
             visibility?: components["schemas"]["Visibility"] | null;
         };
+        /** @description Whether you route runs between the subscription accounts of one provider (D31). */
+        ProviderRouting: {
+            /**
+             * Format: date-time
+             * @description When you last changed it.
+             */
+            changed_at: string;
+            /** @description The harness. */
+            harness: components["schemas"]["Harness"];
+            /**
+             * @description When you turn it on: the provider's notice again, since routing work across one
+             *     provider's subscription accounts is behaviour its terms may prohibit. Null otherwise.
+             */
+            notice?: components["schemas"]["Notice"] | null;
+            /** @description The provider. */
+            provider: string;
+            /**
+             * @description On: when one of the provider's subscription accounts reaches its limit, a run may move
+             *     to your next subscription account of the same provider. Off (the default): it moves
+             *     only to an API key you allow as a fallback, or waits for the reset.
+             */
+            same_provider_routing: boolean;
+        };
         /** @description An issue in a team's queue. */
         QueueEntry: {
             /** @description The issue. */
@@ -2615,6 +2758,12 @@ export interface components {
         };
         /** @description One attempt of a run on a worker. */
         RunAttempt: {
+            /**
+             * @description The responsible member's harness account it used. An attempt that ended at the
+             *     account's limit has end_reason limit, and the next attempt names the account the run
+             *     moved to (section 13.4).
+             */
+            account_id?: components["schemas"]["AccountId"] | null;
             /**
              * Format: int64
              * @description The highest sequence number of the attempt stored without a gap.
@@ -3990,6 +4139,74 @@ export interface operations {
         };
         responses: {
             /** @description Remove a harness account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    account_set_provider_routing: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "harness": "claude_code",
+                 *       "same_provider_routing": false
+                 *     }
+                 */
+                "application/json": components["schemas"]["AccountProviderRoutingInput"];
+            };
+        };
+        responses: {
+            /** @description Route between one provider's subscription accounts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderRouting"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    account_update_routing: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "account_id": "acct_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "routing_order": 1
+                 *     }
+                 */
+                "application/json": components["schemas"]["AccountRoutingUpdateInput"];
+            };
+        };
+        responses: {
+            /** @description Order an account and allow an API key fallback */
             200: {
                 headers: {
                     [name: string]: unknown;

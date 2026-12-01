@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            DELETE FROM harness_account\n            WHERE id = $1\n            RETURNING id, member_id, harness, provider, kind, label, secret_id, created_at\n            ",
+  "query": "\n            SELECT id, member_id, harness, provider, kind, label, secret_id, created_at,\n                routing_order, allow_as_fallback\n            FROM harness_account\n            WHERE member_id = $1\n            ORDER BY routing_order NULLS LAST, kind <> 'subscription', created_at, id\n            ",
   "describe": {
     "columns": [
       {
@@ -90,6 +90,28 @@
             "name": "created_at"
           }
         }
+      },
+      {
+        "ordinal": 8,
+        "name": "routing_order",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "harness_account",
+            "name": "routing_order"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "allow_as_fallback",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "harness_account",
+            "name": "allow_as_fallback"
+          }
+        }
       }
     ],
     "parameters": {
@@ -105,8 +127,10 @@
       false,
       false,
       true,
+      false,
+      true,
       false
     ]
   },
-  "hash": "c93d8371bb8717b7afa839a7f007d5dc54aa88e394db3ea16ec65f5b574c34c9"
+  "hash": "1703acbfb94e5df0239471340d01ea49c08980a219b90f74bc363ba88d2bfd7a"
 }

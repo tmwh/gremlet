@@ -177,7 +177,11 @@ async fn no_operation_reads_or_changes_another_organization() {
         )
         .await
         .expect("bravo routes between its anthropic subscriptions");
-    let mut tenant = test.database().begin_tenant(bravo.id.uuid()).await.expect("tenant");
+    let mut tenant = test
+        .database()
+        .begin_tenant(bravo.id.uuid())
+        .await
+        .expect("tenant");
     tenant
         .record_account_limit(&gremlet_db::NewAccountLimit {
             account_id: Uuid::parse_str(

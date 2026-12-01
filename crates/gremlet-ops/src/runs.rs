@@ -1410,7 +1410,13 @@ impl RunService {
                     && let Some(account) = attempt.account_id
                 {
                     let routed = self
-                        .account_limited(&mut tenant, &run, worker, AccountId::from_uuid(account), end.resets_at)
+                        .account_limited(
+                            &mut tenant,
+                            &run,
+                            worker,
+                            AccountId::from_uuid(account),
+                            end.resets_at,
+                        )
                         .await?;
                     match routed {
                         LimitRouting::Moves => {

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT orchestration_wake($1, now())",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "orchestration_wake",
+        "type_info": "Void",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d2e0465bbb76106c0842e0dac55ce80cdd3e93220c731a462e5ba4bbeb940a9b"
+}
