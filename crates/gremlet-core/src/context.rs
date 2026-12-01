@@ -210,9 +210,13 @@ pub fn roster_candidates(
 pub struct Attribution {
     /// The stored rule; null for an implicit roster rule.
     pub rule_id: Option<RuleId>,
+    /// A rule or a memory entry.
     pub kind: ContextKind,
+    /// Who owns the rule.
     pub owner: OwnerType,
+    /// The rule's key.
     pub key: String,
+    /// Where the rule comes from.
     pub source: RuleSource,
     /// The rule's version the compiler read.
     pub version: i32,
@@ -227,6 +231,7 @@ pub struct Attribution {
 /// A rule that reaches the agent.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Applied {
+    /// The rule.
     pub rule: Attribution,
     /// How it is delivered: its own load mode, or `index` when it was demoted.
     pub delivered_as: LoadMode,
@@ -237,38 +242,65 @@ pub struct Applied {
 }
 
 /// Why a rule does not reach the agent.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "reason", rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum Reason {
-    /// The agent carries none of the rule's discipline tags; these are the agent's.
-    Discipline { agent_disciplines: Vec<String> },
+    /// The agent carries none of the rule's discipline tags.
+    Discipline,
     /// The rule names other teams.
     Team,
     /// The rule names other roles.
     Role,
     /// The issue has none of the rule's labels, or there is no issue.
-    Label { issue_labels: Option<Vec<String>> },
+    Label,
     /// A narrower owner's rule with the same key replaces it.
-    Replaced { by: OwnerType },
+    Replaced,
     /// A narrower owner switched it off with a rule of the same key.
-    SwitchedOff { by: OwnerType },
+    SwitchedOff,
     /// The rule itself is switched off; it only switches off broader rules with its key.
     Disabled,
     /// The selector cannot be evaluated, so the rule reaches no agent.
-    InvalidSelector { error: String },
+    InvalidSelector,
     /// The body is over the size limit; it is never truncated.
-    TooLarge {
-        size_bytes: usize,
-        limit_bytes: usize,
-    },
+    TooLarge,
 }
 
 /// A rule that does not reach the agent, with the reason.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Excluded {
+    /// The rule.
     pub rule: Attribution,
-    #[serde(flatten)]
+    /// Why it does not reach the agent.
     pub reason: Reason,
+    /// With `discipline`: the agent's tags.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_disciplines: Option<Vec<String>>,
+    /// With `label`: the issue's labels. Absent when there is no issue.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue_labels: Option<Vec<String>>,
+    /// With `replaced` and `switched_off`: the narrower owner whose rule does it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<OwnerType>,
+    /// With `invalid_selector`: why the selector cannot be evaluated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// With `too_large`: the largest body allowed, in bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit_bytes: Option<usize>,
+}
+
+impl Excluded {
+    fn new(candidate: &Candidate, reason: Reason) -> Self {
+        Self {
+            rule: attribution(candidate),
+            reason,
+            agent_disciplines: None,
+            issue_labels: None,
+            by: None,
+            error: None,
+            limit_bytes: None,
+        }
+    }
 }
 
 /// One agent's compiled context, explained.
@@ -401,24 +433,30 @@ fn precedence(rule: &Attribution) -> (u8, u8, String, u8) {
     )
 }
 
-/// The first dimension of `selector` that does not match `agent`, if any.
-fn mismatch(selector: &Selector, agent: &AgentFacts, facts: &Facts) -> Option<Reason> {
+/// Why `candidate` does not reach `agent` when its selector does not match, if it does not.
+fn mismatch(
+    candidate: &Candidate,
+    selector: &Selector,
+    agent: &AgentFacts,
+    facts: &Facts,
+) -> Option<Excluded> {
     if let Some(disciplines) = &selector.disciplines
         && !disciplines.iter().any(|d| agent.disciplines.contains(d))
     {
-        return Some(Reason::Discipline {
-            agent_disciplines: agent.disciplines.clone(),
+        return Some(Excluded {
+            agent_disciplines: Some(agent.disciplines.clone()),
+            ..Excluded::new(candidate, Reason::Discipline)
         });
     }
     if let Some(teams) = &selector.teams
         && !teams.contains(&facts.team_id)
     {
-        return Some(Reason::Team);
+        return Some(Excluded::new(candidate, Reason::Team));
     }
     if let Some(roles) = &selector.roles
         && !roles.contains(&agent.handle)
     {
-        return Some(Reason::Role);
+        return Some(Excluded::new(candidate, Reason::Role));
     }
     if let Some(labels) = &selector.labels {
         let matches = facts.labels.as_ref().is_some_and(|issue| {
@@ -427,8 +465,9 @@ fn mismatch(selector: &Selector, agent: &AgentFacts, facts: &Facts) -> Option<Re
                 .any(|l| issue.iter().any(|i| i.to_lowercase() == l.to_lowercase()))
         });
         if !matches {
-            return Some(Reason::Label {
+            return Some(Excluded {
                 issue_labels: facts.labels.clone(),
+                ..Excluded::new(candidate, Reason::Label)
             });
         }
     }
@@ -463,29 +502,31 @@ fn compile_agent(
     let mut excluded = Vec::new();
     let mut groups: BTreeMap<(u8, &str), Vec<(&Candidate, Selector)>> = BTreeMap::new();
     for &candidate in candidates {
-        let reason = match Selector::parse(&candidate.selector, candidate.load_mode) {
-            Err(error) => Some(Reason::InvalidSelector { error }),
-            Ok(_) if candidate.body.len() > BODY_LIMIT_BYTES => Some(Reason::TooLarge {
-                size_bytes: candidate.body.len(),
-                limit_bytes: BODY_LIMIT_BYTES,
-            }),
-            Ok(selector) => match mismatch(&selector, agent, facts) {
-                Some(reason) => Some(reason),
-                None => {
-                    groups
-                        .entry((kind_rank(candidate.kind), candidate.key.as_str()))
-                        .or_default()
-                        .push((candidate, selector));
-                    None
-                }
-            },
+        let selector = match Selector::parse(&candidate.selector, candidate.load_mode) {
+            Ok(selector) => selector,
+            Err(error) => {
+                excluded.push(Excluded {
+                    error: Some(error),
+                    ..Excluded::new(candidate, Reason::InvalidSelector)
+                });
+                continue;
+            }
         };
-        if let Some(reason) = reason {
+        if candidate.body.len() > BODY_LIMIT_BYTES {
             excluded.push(Excluded {
-                rule: attribution(candidate),
-                reason,
+                limit_bytes: Some(BODY_LIMIT_BYTES),
+                ..Excluded::new(candidate, Reason::TooLarge)
             });
+            continue;
         }
+        if let Some(reason) = mismatch(candidate, &selector, agent, facts) {
+            excluded.push(reason);
+            continue;
+        }
+        groups
+            .entry((kind_rank(candidate.kind), candidate.key.as_str()))
+            .or_default()
+            .push((candidate, selector));
     }
 
     let mut live: Vec<Live<'_>> = Vec::new();
@@ -495,24 +536,17 @@ fn compile_agent(
             if !candidate.enabled {
                 if let Some(previous) = current.take() {
                     excluded.push(Excluded {
-                        rule: attribution(previous.candidate),
-                        reason: Reason::SwitchedOff {
-                            by: candidate.owner,
-                        },
+                        by: Some(candidate.owner),
+                        ..Excluded::new(previous.candidate, Reason::SwitchedOff)
                     });
                 }
-                excluded.push(Excluded {
-                    rule: attribution(candidate),
-                    reason: Reason::Disabled,
-                });
+                excluded.push(Excluded::new(candidate, Reason::Disabled));
                 continue;
             }
             let replaces = current.take().map(|previous| {
                 excluded.push(Excluded {
-                    rule: attribution(previous.candidate),
-                    reason: Reason::Replaced {
-                        by: candidate.owner,
-                    },
+                    by: Some(candidate.owner),
+                    ..Excluded::new(previous.candidate, Reason::Replaced)
                 });
                 previous.candidate.owner
             });
@@ -705,12 +739,12 @@ mod tests {
         agent.applied.iter().find(|a| a.rule.key == key)
     }
 
-    fn reason<'a>(agent: &'a AgentExplanation, key: &str) -> Option<&'a Reason> {
-        agent
-            .excluded
-            .iter()
-            .find(|e| e.rule.key == key)
-            .map(|e| &e.reason)
+    fn reason<'a>(agent: &'a AgentExplanation, key: &str) -> Option<&'a Excluded> {
+        agent.excluded.iter().find(|e| e.rule.key == key)
+    }
+
+    fn why(agent: &AgentExplanation, key: &str) -> Option<Reason> {
+        reason(agent, key).map(|e| e.reason)
     }
 
     #[test]
@@ -762,24 +796,19 @@ mod tests {
         let lead = &engineering.agents[0];
         let reviewer = &engineering.agents[1];
         assert!(applied(lead, "all").is_some() && applied(lead, "eng").is_some());
-        assert_eq!(reason(lead, "elsewhere"), Some(&Reason::Team));
-        assert_eq!(reason(lead, "review"), Some(&Reason::Role));
+        assert_eq!(why(lead, "elsewhere"), Some(Reason::Team));
+        assert_eq!(why(lead, "review"), Some(Reason::Role));
         assert!(applied(reviewer, "review").is_some());
         let bugs = applied(lead, "bugs").expect("labels compare without case");
         assert_eq!(bugs.delivered_as, LoadMode::Trigger);
         assert!(engineering.bundle.agents[0].triggers[0].now);
 
         let management = compile(&candidates, &facts(&["management"], None));
-        assert_eq!(
-            reason(&management.agents[0], "eng"),
-            Some(&Reason::Discipline {
-                agent_disciplines: vec!["management".to_owned()]
-            })
-        );
-        assert_eq!(
-            reason(&management.agents[0], "bugs"),
-            Some(&Reason::Label { issue_labels: None })
-        );
+        let eng = reason(&management.agents[0], "eng").expect("excluded");
+        assert_eq!(eng.reason, Reason::Discipline);
+        assert_eq!(eng.agent_disciplines, Some(vec!["management".to_owned()]));
+        let bugs = reason(&management.agents[0], "bugs").expect("excluded");
+        assert_eq!((bugs.reason, &bugs.issue_labels), (Reason::Label, &None));
     }
 
     #[test]
@@ -820,16 +849,12 @@ mod tests {
         assert_eq!(style.replaces, Some(OwnerType::Project));
         assert!(lead.excluded.iter().any(|e| e.rule.key == "style"
             && e.rule.owner == OwnerType::Project
-            && e.reason
-                == Reason::Replaced {
-                    by: OwnerType::Team
-                }));
+            && e.reason == Reason::Replaced
+            && e.by == Some(OwnerType::Team)));
         assert!(lead.excluded.iter().any(|e| e.rule.key == "tone"
             && e.rule.owner == OwnerType::Organization
-            && e.reason
-                == Reason::SwitchedOff {
-                    by: OwnerType::Team
-                }));
+            && e.reason == Reason::SwitchedOff
+            && e.by == Some(OwnerType::Team)));
         assert!(applied(lead, "tone").is_none());
         let text = &compiled.bundle.agents[0].always_text;
         assert!(text.contains("Team style.") && !text.contains("Project style."));
@@ -877,17 +902,15 @@ mod tests {
         assert!(lead.applied.is_empty());
         for key in ["colour", "paths", "empty"] {
             assert!(
-                matches!(reason(lead, key), Some(Reason::InvalidSelector { .. })),
+                reason(lead, key)
+                    .is_some_and(|e| e.reason == Reason::InvalidSelector && e.error.is_some()),
                 "{key}"
             );
         }
-        assert_eq!(
-            reason(lead, "huge"),
-            Some(&Reason::TooLarge {
-                size_bytes: BODY_LIMIT_BYTES + 1,
-                limit_bytes: BODY_LIMIT_BYTES
-            })
-        );
+        let huge = reason(lead, "huge").expect("excluded");
+        assert_eq!(huge.reason, Reason::TooLarge);
+        assert_eq!(huge.rule.size_bytes, BODY_LIMIT_BYTES + 1);
+        assert_eq!(huge.limit_bytes, Some(BODY_LIMIT_BYTES));
     }
 
     #[test]
