@@ -714,7 +714,7 @@ impl Tenant {
     }
 
     /// The events of an issue's transcript that carry one of these item ids, as their agent, item
-    /// id and kind. The issue's prefix of the primary key bounds the scan.
+    /// id and kind. The partial index on the issue and item id serves it.
     pub async fn stored_items(
         &mut self,
         issue_id: Uuid,
@@ -723,7 +723,7 @@ impl Tenant {
         Ok(sqlx::query!(
             r#"
             SELECT session_agent_id, item_id, kind FROM transcript_event
-            WHERE issue_id = $1 AND item_id = ANY($2)
+            WHERE issue_id = $1 AND item_id = ANY($2) AND item_id <> ''
             "#,
             issue_id,
             item_ids,
