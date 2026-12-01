@@ -13912,6 +13912,16 @@
                         "const": "harness_missing",
                         "description": "No worker the run may use offers the team's harness at a version it accepts.",
                         "type": "string"
+                      },
+                      {
+                        "const": "host_runtime_shared",
+                        "description": "The worker refused it: it is shared and would have to run the attempt on the host.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "container_runtime_missing",
+                        "description": "No shared worker the run may use runs attempts in containers, and a shared worker never\nruns one on the host.",
+                        "type": "string"
                       }
                     ]
                   },

@@ -280,6 +280,7 @@ fn assign(prompt: &str) -> v1::Assign {
         toolset: Some(v1::ToolsetManifest {
             version: "1".into(),
             tools: Vec::new(),
+            definitions: Vec::new(),
         }),
         ..Default::default()
     }

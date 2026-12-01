@@ -23,9 +23,7 @@ use gremlet_gateway::{Gateway, GatewayConfig};
 use gremlet_harness::stub::StubAdapter;
 use gremlet_ops::testing::{TestOrganization, TestPlatform};
 use gremlet_ops::{AnyOnlineWorker, Platform};
-use gremlet_worker::{
-    KeyStore, RunOptions, StateDir, Supervisor, SupervisorConfig, Worker, enroll,
-};
+use gremlet_worker::{KeyStore, RunOptions, StateDir, Supervisor, SupervisorConfig, Worker, pair};
 
 /// How long any condition may take. Generous: CI runners are small and busy.
 const WAIT: Duration = Duration::from_secs(60);
@@ -105,6 +103,7 @@ async fn serve(platform: &Arc<Platform>) -> (SocketAddr, Gateway, tokio::task::J
     let mut config = GatewayConfig::new(instance, Some(format!("http://{addr}")));
     config.heartbeat_interval = Duration::from_millis(200);
     config.command_poll_interval = Duration::from_millis(200);
+    config.pairing_poll_interval = Duration::from_millis(20);
     let gateway = Gateway::new(config, platform.worker_store()).with_runs(platform.clone());
     let router = gateway.router();
     let task = tokio::spawn(async move {
@@ -127,6 +126,8 @@ impl Drop for RealWorker {
     }
 }
 
+/// A personal worker of the organization's owner, paired and confirmed, running attempts on the
+/// host (a shared worker would run them only in containers, section 7.2).
 async fn real_worker(
     platform: &Platform,
     org: &TestOrganization,
@@ -135,15 +136,25 @@ async fn real_worker(
 ) -> RealWorker {
     let dir = tempfile::tempdir().unwrap();
     let state = StateDir::new(dir.path().join("state"));
-    let issued = call(platform, org, "enrollment_token.create", json!({})).await;
-    let registration = enroll(
-        origin,
-        &state,
-        KeyStore::File,
-        issued["token"].as_str().unwrap(),
+    let (code_tx, code_rx) = tokio::sync::oneshot::channel();
+    let pairing = tokio::spawn({
+        let (origin, state) = (origin.to_owned(), state.clone());
+        async move {
+            pair(&origin, &state, KeyStore::File, |code| {
+                let _ = code_tx.send(code.code.clone());
+            })
+            .await
+        }
+    });
+    let code = code_rx.await.unwrap();
+    call(
+        platform,
+        org,
+        "worker_pairing.confirm",
+        json!({ "code": code }),
     )
-    .await
-    .unwrap();
+    .await;
+    let registration = pairing.await.unwrap().unwrap();
     let root = dir.path().join("runs");
     let script_path = dir.path().join("script.json");
     std::fs::write(&script_path, script).unwrap();
