@@ -357,12 +357,16 @@ fn omp_paths(spec: &str) -> Option<Vec<String>> {
 }
 
 /// The files an oh-my-pi `edit` patch touches: the path of each `[PATH#TAG]` header and the
-/// destination of each `MV`. `None` when a line that is not a body row cannot be read as one
+/// destination of each `MV`. Models wrap a patch in `*** Begin Patch` and `*** End Patch`
+/// lines, which oh-my-pi accepts. `None` when a line that is not a body row cannot be read as one
 /// of those, so that a patch this reading does not understand goes to the platform.
 fn edit_targets(patch: &str) -> Option<Vec<String>> {
     let mut targets = Vec::new();
     for line in patch.lines().map(str::trim) {
-        if line.is_empty() || line.starts_with('+') {
+        if line.is_empty()
+            || line.starts_with('+')
+            || matches!(line, "*** Begin Patch" | "*** End Patch")
+        {
             continue;
         }
         if let Some(header) = line.strip_prefix('[') {
@@ -806,6 +810,14 @@ mod tests {
         assert_eq!(
             edit("[src/a.rs#1A2B]\nCUT 1* @fn\n[src/b.rs#3C4D]\nPUT <1 @fn\nREM\n"),
             Some("write_in_workspace")
+        );
+        assert_eq!(
+            edit("*** Begin Patch\n[src/a.rs#E707]\nPUT >2:\n+again\n*** End Patch\n"),
+            Some("write_in_workspace")
+        );
+        assert_eq!(
+            edit("*** Begin Patch\n[../elsewhere/a.rs#E707]\nPUT >2:\n+x\n*** End Patch\n"),
+            Some("outside_workspace")
         );
         assert_eq!(
             edit("[src/a.rs#1A2B]\nMV \"src/new name.rs\"\n"),
