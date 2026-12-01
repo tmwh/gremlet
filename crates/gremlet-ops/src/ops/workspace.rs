@@ -43,12 +43,13 @@ pub enum WorkspaceMode {
 
 impl WorkspaceMode {
     /// The feature a worker announces in its Hello when it makes this mode; `worktree` needs
-    /// none, and `clone` is not built yet.
+    /// none, and only a worker that runs containers makes `clone`.
     pub fn feature(self) -> Option<&'static str> {
         match self {
             Self::Shared => Some("workspace.shared.v1"),
             Self::Existing => Some("workspace.existing.v1"),
-            Self::Worktree | Self::Clone => None,
+            Self::Clone => Some("workspace.clone.v1"),
+            Self::Worktree => None,
         }
     }
 }

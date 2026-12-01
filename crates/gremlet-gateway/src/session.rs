@@ -33,6 +33,7 @@ const FEATURES: &[&str] = &[
     gremlet_proto::features::AVAILABILITY,
     gremlet_proto::features::WORKSPACE_SHARED,
     gremlet_proto::features::WORKSPACE_EXISTING,
+    gremlet_proto::features::WORKSPACE_CLONE,
     gremlet_proto::features::RUNTIME_CONTAINER,
     gremlet_proto::features::TERMINAL,
 ];
@@ -722,6 +723,10 @@ mod tests {
         assert_eq!(
             WorkspaceMode::Existing.feature(),
             Some(gremlet_proto::features::WORKSPACE_EXISTING)
+        );
+        assert_eq!(
+            WorkspaceMode::Clone.feature(),
+            Some(gremlet_proto::features::WORKSPACE_CLONE)
         );
     }
 }

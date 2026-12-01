@@ -948,7 +948,13 @@ impl RunService {
             workspace_id,
             runtime: HOST_RUNTIME.to_owned(),
             project_id: project.id.to_string(),
-            mode: policy.mode.value,
+            mode: if policy.mode.value == WorkspaceMode::Worktree
+                && features.iter().any(|f| f == scheduler::RUNTIME_CONTAINER)
+            {
+                WorkspaceMode::Clone
+            } else {
+                policy.mode.value
+            },
             max_workspaces: policy.max_workspaces.value,
             disk_budget_bytes: policy.disk_budget_bytes.value,
             after_issue: policy.after_issue.value,

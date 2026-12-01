@@ -64,7 +64,7 @@ impl PlainWorktrees {
             closed_ms: None,
             reader: true,
         });
-        if !workspace.reader && workspace.mode == Mode::Worktree {
+        if !workspace.reader && workspace.mode.own_directory() {
             self.save_checkouts(&root, &id, &mut workspace).await?;
             workspace.reader = true;
             state.workspaces.insert(id.clone(), workspace.clone());
@@ -268,7 +268,7 @@ fn copy_key(mirror: &Path, commit: &str, sparse_paths: &[String]) -> String {
 /// A repository at `target` that borrows the mirror's objects, checked out detached at
 /// `commit` and sparse to `sparse_paths`. Blobs the mirror lacks are fetched from the repository's
 /// remote into the copy, as the mirror's own worktrees fetch them.
-async fn make_copy(
+pub(super) async fn make_copy(
     mirror: &Path,
     url: &str,
     commit: &str,

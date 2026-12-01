@@ -28,7 +28,7 @@ use std::process::Stdio;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
-use gremlet_harness::{WorkspaceHandle, WorkspaceRuntime, WorkspaceSpec};
+use gremlet_harness::{IsolationLevel, WorkspaceHandle, WorkspaceRuntime, WorkspaceSpec};
 use gremlet_proto::v1;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
@@ -302,6 +302,8 @@ enum Mode {
     /// A worktree of its own.
     #[default]
     Worktree,
+    /// In a container: a clone of its own that borrows the mirror's objects.
+    Clone,
     /// Its branch and parked state in the project's one checkout.
     Shared,
     /// Its branch and parked state in a member's checkout.
@@ -313,8 +315,14 @@ impl Mode {
         match spec.policy.as_ref().map(v1::WorkspacePolicy::mode) {
             Some(v1::WorkspaceMode::Shared) => Self::Shared,
             Some(v1::WorkspaceMode::Existing) => Self::Existing,
+            Some(v1::WorkspaceMode::Clone) => Self::Clone,
             _ => Self::Worktree,
         }
+    }
+
+    /// The workspace is a directory of its own, rather than a branch in a checkout.
+    fn own_directory(self) -> bool {
+        matches!(self, Self::Worktree | Self::Clone)
     }
 }
 
@@ -585,6 +593,42 @@ impl PlainWorktrees {
         Ok(())
     }
 
+    /// Make the clone of one repository at `target` on its branch, sparse to its paths: a
+    /// repository of its own that borrows the mirror's objects, so it holds a checkout and new
+    /// objects only. A branch the mirror holds (a parked clone's) is taken up where it was.
+    async fn add_clone(
+        mirror: &Path,
+        target: &Path,
+        checkout: &Checkout,
+        base_ref: &str,
+    ) -> Result<(), PrepareError> {
+        let branch = &checkout.branch;
+        let mut name = resolve_base(mirror, base_ref).await;
+        for candidate in [
+            format!("refs/heads/{branch}"),
+            format!("refs/remotes/origin/{branch}"),
+        ] {
+            if ref_exists(mirror, &candidate).await {
+                name = candidate;
+                break;
+            }
+        }
+        let commit = git_output(
+            mirror,
+            &["rev-parse", "--verify", &format!("{name}^{{commit}}")],
+        )
+        .await?;
+        readers::make_copy(
+            mirror,
+            &checkout.url,
+            commit.trim(),
+            &checkout.sparse_paths,
+            target,
+        )
+        .await?;
+        git(target, &["switch", "--quiet", "-c", branch]).await
+    }
+
     /// Save every checkout of a waiting workspace in the mirrors, then remove its directory.
     async fn park(
         &self,
@@ -632,12 +676,29 @@ impl PlainWorktrees {
             let commit = snapshot(&dir, &self.root.join(format!("park-{id}.idx"))).await?;
             let name = format!("{PARKED_REFS}/{id}/{index}");
             git(&dir, &["update-ref", &name, &commit]).await?;
+            if workspace.mode == Mode::Clone {
+                let source = dir.display().to_string();
+                let branch = format!("+refs/heads/{0}:refs/heads/{0}", checkout.branch);
+                git(
+                    &self.mirror_dir(&checkout.url),
+                    &[
+                        "fetch",
+                        "--quiet",
+                        "--no-tags",
+                        "--no-write-fetch-head",
+                        &source,
+                        &format!("+{name}:{name}"),
+                        &branch,
+                    ],
+                )
+                .await?;
+            }
             checkout.parked = Some(commit);
         }
         Ok(())
     }
 
-    /// Remove the worktree of each checkout present under `root`.
+    /// Remove the worktree or clone of each checkout present under `root`.
     async fn remove_worktrees(
         &self,
         root: &Path,
@@ -645,7 +706,9 @@ impl PlainWorktrees {
     ) -> Result<(), PrepareError> {
         for checkout in &workspace.checkouts {
             let dir = root.join(&checkout.path);
-            if dir.join(".git").exists() {
+            if workspace.mode == Mode::Clone {
+                readers::clear(&dir).await?;
+            } else if dir.join(".git").exists() {
                 let target = dir.display().to_string();
                 git(
                     &self.mirror_dir(&checkout.url),
@@ -670,7 +733,10 @@ impl PlainWorktrees {
             for (index, checkout) in workspace.checkouts.iter().enumerate() {
                 let mirror = self.mirror_dir(&checkout.url);
                 let dir = root.join(&checkout.path);
-                if !workspace.reader && dir.join(".git").exists() {
+                if !workspace.reader
+                    && workspace.mode == Mode::Worktree
+                    && dir.join(".git").exists()
+                {
                     let target = dir.display().to_string();
                     let _ = git(&mirror, &["worktree", "remove", "--force", &target]).await;
                 }
@@ -692,7 +758,7 @@ impl PlainWorktrees {
         let mut parts = Vec::new();
         for (id, workspace) in &state.workspaces {
             if workspace.project_id != project_id
-                || (workspace.mode != Mode::Worktree && workspace.kept == Kept::Ready)
+                || (!workspace.mode.own_directory() && workspace.kept == Kept::Ready)
             {
                 continue;
             }
@@ -756,7 +822,7 @@ impl PlainWorktrees {
                 .iter()
                 .filter(|(id, w)| {
                     w.project_id == project_id
-                        && w.mode == Mode::Worktree
+                        && w.mode.own_directory()
                         && w.kept == Kept::Ready
                         && id.as_str() != target
                 })
@@ -788,7 +854,7 @@ impl PlainWorktrees {
                     .iter()
                     .filter(|(id, w)| {
                         w.kept == kept
-                            && w.mode == Mode::Worktree
+                            && w.mode.own_directory()
                             && id.as_str() != target
                             && !in_use.contains(id.as_str())
                             && (anywhere || w.project_id == project_id)
@@ -992,17 +1058,30 @@ fn check_spec(spec: &v1::WorkspaceSpec) -> Result<(), PrepareError> {
             spec.runtime
         )));
     }
-    let mode = spec
-        .policy
-        .as_ref()
-        .map_or(v1::WorkspaceMode::Unspecified, v1::WorkspacePolicy::mode);
-    if mode == v1::WorkspaceMode::Clone {
-        return Err(PrepareError::Invalid(format!(
-            "workspace mode {} is not supported by this worker yet",
-            mode.as_str_name()
-        )));
-    }
     Ok(())
+}
+
+/// The workspace's mode, when this runtime can make it: a clone needs a container, whose
+/// processes see the mirror's objects, and a worktree with repositories cannot serve one, whose
+/// processes do not see the mirror the worktree's git directory is in (US-06.3).
+fn check_mode(
+    spec: &v1::WorkspaceSpec,
+    runtime: &dyn WorkspaceRuntime,
+) -> Result<Mode, PrepareError> {
+    let contained = runtime.isolation() == IsolationLevel::Container;
+    match Mode::of(spec) {
+        Mode::Clone if !contained => Err(PrepareError::Invalid(format!(
+            "workspace mode {} needs the container runtime, and this worker runs workspaces on the host",
+            v1::WorkspaceMode::Clone.as_str_name()
+        ))),
+        Mode::Worktree if contained && !spec.repositories.is_empty() => {
+            Err(PrepareError::Invalid(
+                "a worktree cannot serve a container, which does not see the worker's mirror; this worker makes clones (the clone mode)"
+                    .to_owned(),
+            ))
+        }
+        mode => Ok(mode),
+    }
 }
 
 #[async_trait]
@@ -1016,7 +1095,7 @@ impl WorkspacePreparer for PlainWorktrees {
         let workspace = state.workspaces.get(workspace_id)?;
         let paths = workspace.checkouts.iter().map(|c| c.path.as_path());
         let dir = match workspace.mode {
-            Mode::Worktree if workspace.kept != Kept::Parked => {
+            Mode::Worktree | Mode::Clone if workspace.kept != Kept::Parked => {
                 let root = runtime
                     .paths(&WorkspaceHandle {
                         key: workspace_id.to_owned(),
@@ -1027,7 +1106,7 @@ impl WorkspacePreparer for PlainWorktrees {
                     None => root,
                 }
             }
-            Mode::Worktree => return None,
+            Mode::Worktree | Mode::Clone => return None,
             Mode::Shared | Mode::Existing => {
                 let checkout = state
                     .checkouts
@@ -1062,8 +1141,8 @@ impl WorkspacePreparer for PlainWorktrees {
         in_use: &BTreeSet<String>,
     ) -> Result<(), PrepareError> {
         check_spec(spec)?;
-        let mode = Mode::of(spec);
-        if mode != Mode::Worktree {
+        let mode = check_mode(spec, runtime)?;
+        if !mode.own_directory() {
             return self.admit_shared(runtime, spec, in_use, mode).await;
         }
         let checkouts = checkouts_of(spec)?;
@@ -1110,8 +1189,8 @@ impl WorkspacePreparer for PlainWorktrees {
         spec: &v1::WorkspaceSpec,
     ) -> Result<WorkspaceHandle, PrepareError> {
         check_spec(spec)?;
-        let mode = Mode::of(spec);
-        if mode != Mode::Worktree {
+        let mode = check_mode(spec, runtime)?;
+        if !mode.own_directory() {
             return self.prepare_shared(runtime, spec, mode).await;
         }
         let wanted = checkouts_of(spec)?;
@@ -1168,7 +1247,11 @@ impl WorkspacePreparer for PlainWorktrees {
                     repository.depth,
                 )
                 .await?;
-            Self::add_worktree(&mirror, &target, checkout, &repository.base_ref).await?;
+            if workspace.mode == Mode::Clone {
+                Self::add_clone(&mirror, &target, checkout, &repository.base_ref).await?;
+            } else {
+                Self::add_worktree(&mirror, &target, checkout, &repository.base_ref).await?;
+            }
             if let Some(commit) = checkout.parked.take() {
                 restore(
                     &target,
@@ -1179,6 +1262,18 @@ impl WorkspacePreparer for PlainWorktrees {
                 let name = format!("{PARKED_REFS}/{id}/{index}");
                 let _ = git(&mirror, &["update-ref", "-d", &name]).await;
             }
+        }
+        if workspace.mode == Mode::Clone {
+            let mut binds = Vec::new();
+            for checkout in &workspace.checkouts {
+                let objects = self.mirror_dir(&checkout.url).join("objects");
+                let objects = std::fs::canonicalize(&objects)
+                    .map_err(|e| PrepareError::Invalid(format!("{}: {e}", objects.display())))?;
+                if !binds.iter().any(|(source, _)| *source == objects) {
+                    binds.push((objects.clone(), objects));
+                }
+            }
+            runtime.bind_read_only(&handle, &binds);
         }
         if parked {
             tracing::info!(workspace_id = %id, "restored a parked workspace");
@@ -1216,7 +1311,7 @@ impl WorkspacePreparer for PlainWorktrees {
         let mut state = self.state().await;
         let id = workspace.key.clone();
         let record = state.workspaces.get(&id).cloned();
-        if record.as_ref().is_some_and(|r| r.mode != Mode::Worktree) {
+        if record.as_ref().is_some_and(|r| !r.mode.own_directory()) {
             let result = self.release_shared(&mut state, runtime, &id).await;
             self.save(&state).await;
             return result;

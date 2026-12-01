@@ -14,10 +14,10 @@ use std::time::{Duration, SystemTime};
 use gremlet_core::id::{IssueId, RunId, WorkerId};
 use gremlet_core::model::{Harness, Via};
 use gremlet_core::worker::{Capabilities, HarnessInstallation, WorkerCredential, WorkerStore};
-use gremlet_ops::Platform;
 use gremlet_ops::runs::{BatchOutcome, Command, IncomingDelta, IncomingEvent, SignalReport};
 use gremlet_ops::scheduler::Scheduler;
 use gremlet_ops::testing::{TestOrganization, TestPlatform};
+use gremlet_ops::{Platform, WorkspaceMode};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -471,6 +471,42 @@ async fn a_shared_checkout_issue_waits_for_the_worker_that_holds_its_work() {
     let run_view = w.run(&issue).await;
     assert_eq!(run_view["state"], "queued");
     assert_eq!(run_view["blocked_reason"], "worker_offline");
+    w.test.drop().await;
+}
+
+/// W3 (US-06.3, section 7.7): a worker that runs its workspaces in containers is sent the clone
+/// mode where the policy resolves to a worktree, because a worktree's git directory is in the
+/// worker's mirror, which a container does not see.
+#[tokio::test]
+async fn a_worker_that_runs_containers_is_sent_a_clone_instead_of_a_worktree() {
+    let Some(w) = world().await else {
+        return;
+    };
+    w.pool(true, 0).await;
+    let team = w.team("Builders", json!({})).await;
+    let server = w.worker("server").await;
+    w.sql(
+        "UPDATE worker SET features = '{workspace.clone.v1,runtime.container.v1}' WHERE id = $1",
+        server.id.uuid(),
+    )
+    .await;
+    w.issue(&team).await;
+    w.pass().await;
+    let outbox = w
+        .test
+        .platform
+        .runs()
+        .outbox(&w.credential(&server).await)
+        .await
+        .unwrap();
+    let modes: Vec<WorkspaceMode> = outbox
+        .iter()
+        .filter_map(|c| match &c.command {
+            Command::Assign(assign) => Some(assign.workspace.mode),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(modes, [WorkspaceMode::Clone]);
     w.test.drop().await;
 }
 

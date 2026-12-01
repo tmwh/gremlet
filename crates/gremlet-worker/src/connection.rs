@@ -352,6 +352,12 @@ impl Worker {
                         .map(|_| features::RUNTIME_CONTAINER),
                 )
                 .chain(
+                    self.supervisor
+                        .as_ref()
+                        .filter(|s| s.runs_in_containers())
+                        .map(|_| features::WORKSPACE_CLONE),
+                )
+                .chain(
                     self.accounts
                         .as_ref()
                         .filter(|a| a.opens_workspace_terminals())
