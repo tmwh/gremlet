@@ -6058,6 +6058,7 @@ Actions.tk = function (a) { state.tkS = state.tkS || {}; a.split("&").forEach(fu
 Actions["tk-close"] = function () { state.dialog = null; state.tkS = null; };
 Actions["tk-made"] = function () { state.tkS = { tok: "" }; state.dialog = { name: "token-made" }; };
 Actions["tk-revoked"] = function (a) { state.dialog = null; toast(a + " revoked. It is refused at its next request."); };
+Actions["tk-revoked-all"] = function (a) { state.dialog = null; toast("Tokens and connected apps of " + a + " revoked. Each is refused at its next request."); };
 
 // The scopes as the platform names and describes them; the last column is whether a plain member's role holds one.
 var TK_SCOPES = [
@@ -6083,12 +6084,12 @@ function tkScopes(ids, idp, none) {
     return '<label class="check' + (ok ? "" : " off") + '"><input type="checkbox" id="' + idp + "-" + s[0].replace(".", "-") + '"' + (ok && !none ? " checked" : "") + (ok ? "" : " disabled") + '><span class="col"><b>' + s[1] + '</b><small class="muted">' + (ok ? s[2] : "Your role does not allow this.") + "</small></span></label>";
   }).join("") + "</div>";
 }
-// Where the app or the CLI will act: a line with one organization, a choice with several, none chosen beforehand.
+// Where the app or the CLI will act: a line with one organization, a choice with several, the one the person is in chosen beforehand.
 function tkOrgs(idp) {
   var org = esc(DATA.org.name);
   if (state.q.orgs !== "2") return '<p>In <b>' + org + "</b>, where you are " + tkRole() + ".</p>";
   return '<fieldset class="tk-orgs"><legend>Organization</legend>' + [[org, tkRole().replace(/^an? /, "")], ["Side Yard", "member"]].map(function (o, n) {
-    return '<label class="check"><input type="radio" name="' + idp + '-org" id="' + idp + "-org-" + n + '"><span>' + o[0] + ' <span class="muted">· ' + o[1] + "</span></span></label>";
+    return '<label class="check"><input type="radio" name="' + idp + '-org" id="' + idp + "-org-" + n + '"' + (n === 0 ? " checked" : "") + "><span>" + o[0] + ' <span class="muted">· ' + o[1] + "</span></span></label>";
   }).join("") + "</fieldset>";
 }
 
@@ -6141,7 +6142,8 @@ var TK_VALUE = "gremlet_pat_ExampleOnly0000000000000000000000000000k3Qd";
 function tkTokens() {
   return [["build server", "k3Qd", "CLI and REST", tkMember() ? "Read, Issues" : "Read, Issues, Pull requests", "Created 12 Nov · expires in 12 days · last used today 14:02"],
     ["notebook on the tablet", "9fTx", "MCP clients", "Read", "Created 30 Nov · expires in 29 days · never used"],
-    ["old laptop", "Zp41", "MCP clients · CLI and REST", "Read, Issues", "Created 2 Sep · expired 3 days ago", true]];
+    ["old laptop", "Zp41", "MCP clients · CLI and REST", "Read, Issues", "Created 2 Sep · expired 3 days ago", "Expired"],
+    ["CI on the old runner", "Ty7w", "CLI and REST", "Read", "Created 20 Oct · revoked 2 days ago by you", "Revoked"]];
 }
 function tkApps() {
   var org = esc(DATA.org.name);
@@ -6154,7 +6156,7 @@ function TokensSettings() {
   var wait = '<p class="sx-note muted" role="status">Loading…</p>', bad = '<div class="sx-note row" role="alert" style="gap:10px;flex-wrap:wrap"><span>Could not load this list.</span><button class="btn btn-outline btn-sm"' + act("toast", "Loaded") + ">Try again</button></div>";
   var toks = st === "loading" ? wait : st === "error" ? bad : st === "none" ? '<p class="sx-note muted">No tokens. Make one for a machine without a browser, or for an MCP client that cannot sign in through one.</p>' : tkTokens().map(function (t) {
     return '<div class="sxrow' + (t[5] ? " tk-dead" : "") + '"><span class="col"><span class="row" style="gap:8px;flex-wrap:wrap"><b class="sx-name">' + esc(t[0]) + '</b><code class="mono muted">…' + t[1] + '</code></span><span class="muted" style="font-size:12.5px">' + t[2] + " · " + t[3] + '</span><span class="faint" style="font-size:12px">' + t[4] + "</span></span>" +
-      (t[5] ? '<span class="muted" style="font-size:12.5px">Expired</span>' : '<button class="btn btn-outline btn-sm"' + act("dialog", "token-revoke") + ' data-arg2="' + esc(t[0]) + '">Revoke</button>') + "</div>";
+      (t[5] ? '<span class="muted" style="font-size:12.5px">' + t[5] + "</span>" : '<button class="btn btn-outline btn-sm"' + act("dialog", "token-revoke") + ' data-arg2="' + esc(t[0]) + '">Revoke</button>') + "</div>";
   }).join("");
   var apps = st === "loading" ? wait : st === "error" ? bad : state.q.apps === "none" ? '<p class="sx-note muted">Nothing is connected. An MCP client or the CLI appears here after you approve it.</p>' : tkApps().map(function (a) {
     return '<div class="sxrow"><span class="col"><span class="row" style="gap:8px;flex-wrap:wrap"><b class="sx-name">' + a[0] + "</b>" + (a[1] ? '<span class="chip line">' + icon("alert", "sm") + a[1] + "</span>" : "") + '</span><span class="muted" style="font-size:12.5px">' + a[2] + " · " + a[3] + '</span><span class="faint" style="font-size:12px">' + a[4] + "</span></span>" +
@@ -6184,19 +6186,19 @@ Dialogs["token-made"] = function () {
     (st === "copied" ? '<p class="muted" role="status">Copied.</p>' : st === "copy-fail" ? '<p class="auth-err" role="alert">' + icon("alert", "sm") + "<span>Could not copy the token. Select it and copy it by hand.</span></p>" : "") +
     '</div><div class="dlg-f"><button class="btn btn-outline"' + act("tk", "tok=copied") + ">" + icon("copy", "sm") + 'Copy</button><span class="grow"></span><button class="btn btn-primary"' + act("tk-close") + ">Done</button></div></div>";
 };
-function tkConfirm(id, title, say, button, name) {
+function tkConfirm(id, title, say, button, name, done) {
   return '<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="' + id + '"><div class="dlg-h"><h2 id="' + id + '">' + title + '</h2></div><div class="dlg-b col" style="gap:10px"><p>' + say + "</p>" +
     (tkq("tok") === "fail" ? '<p class="auth-err" role="alert">' + icon("alert", "sm") + "<span>Could not do it. Try again.</span></p>" : "") +
-    '</div><div class="dlg-f"><button class="btn btn-ghost"' + act("tk-close") + '>Cancel</button><span class="grow"></span><button class="btn btn-solid"' + act("tk-revoked", name) + ">" + button + "</button></div></div>";
+    '</div><div class="dlg-f"><button class="btn btn-ghost"' + act("tk-close") + '>Cancel</button><span class="grow"></span><button class="btn btn-solid"' + act(done || "tk-revoked", name) + ">" + button + "</button></div></div>";
 }
 Dialogs["token-revoke"] = function (arg) { var n = esc(arg || "build server"); return tkConfirm("tr-h", "Revoke “" + n + "”?", "Whatever uses this token is refused at its next request. It cannot be undone; make a new token instead.", "Revoke token", n); };
 Dialogs["app-revoke"] = function (arg) { var n = esc(arg || "Quill"); return tkConfirm("ar-h", "Disconnect " + n + "?", n + " is refused at its next request and has to ask you again.", "Disconnect", n); };
-// Owners and admins end everything one person is signed in with, in this organization.
+// Owners and admins revoke one person's tokens, connected apps and CLI sign-ins in this organization. Browser sessions stay.
 Dialogs["end-access"] = function (arg) {
   var p = person(DATA.people[arg] ? arg : "wen"), n = esc(p.name), org = esc(DATA.org.name);
-  return tkConfirm("ea-h", "End all access of " + n + "?", "Every session, token and connected app of " + n + " in " + org + " ends now: " + (p.they || "they") + (p.they ? " is" : " are") + " signed out everywhere, and nothing acts as " + (p.they === "she" ? "her" : p.they === "he" ? "him" : "them") + " until " + (p.they || "they") + (p.they ? " signs" : " sign") + " in again. The role and the work stay.", "End all access", "All access of " + n);
+  return tkConfirm("ea-h", "Revoke the tokens and connected apps of " + n + "?", "Every personal access token, connected app and CLI sign-in of " + n + " in " + org + " is refused at its next request. It does not sign " + n + " out of a browser, and the role and the work stay.", "Revoke", n, "tk-revoked-all");
 };
-function EndAccessBtn(id) { return person(id).role === "Owner" && person(viewer()).role !== "Owner" ? "" : '<button class="btn btn-ghost btn-sm tk-end"' + act("dialog", "end-access") + ' data-arg2="' + id + '">End all access</button>'; }
+function EndAccessBtn(id) { return person(id).role === "Owner" && person(viewer()).role !== "Owner" ? "" : '<button class="btn btn-ghost btn-sm tk-end"' + act("dialog", "end-access") + ' data-arg2="' + id + '">Revoke tokens and connected apps</button>'; }
 function TokensLink() { return '<a class="btn btn-outline btn-sm" href="' + href("settings/tokens") + '">Tokens</a>'; }
 
 // Logins belong to workers and API keys to the organization (D67, D70): the logins of a worker's page, the
