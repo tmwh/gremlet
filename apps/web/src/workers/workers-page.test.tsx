@@ -239,6 +239,7 @@ test("US-07 shows each harness's login on a personal worker and lets its owner s
     harness: "claude_code",
     provider: "anthropic",
     state: "signed_in",
+    acknowledged: true,
     official_client: true,
     blocked: null,
     acknowledged_version: 1,
@@ -328,4 +329,64 @@ test("only owners and admins manage a shared worker's logins", async () => {
   expect(within(harnesses).queryByRole("button")).toBeNull();
   expect(screen.getByText("Owners and admins manage this worker's logins.")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Remove worker" })).toBeNull();
+});
+
+test("a login already on the computer shows as signed in and is put to use after its notice", async () => {
+  const present = {
+    id: "acc_codex",
+    worker_id: worker.id,
+    harness: "codex",
+    provider: "openai",
+    state: "signed_in",
+    acknowledged: false,
+    official_client: true,
+    blocked: "needs_acknowledgement",
+    notice: { kind: "terms", version: 2, text: "OpenAI terms." },
+    limits: [],
+    created_at: null,
+  };
+  let acknowledged: unknown;
+  await openPage(`/workers/${worker.id}`, async ({ pathname }, request) => {
+    switch (pathname) {
+      case "/v1/workers":
+        return Response.json({
+          items: [{ ...worker, harnesses: [{ harness: "codex", versions: ["0.9.0"] }] }],
+        });
+      case "/v1/projects":
+        return Response.json({ items: [] });
+      case "/v1/workers/logins":
+        return Response.json({
+          items: [acknowledged ? { ...present, acknowledged: true, blocked: null } : present],
+        });
+      case "/v1/workers/logins/acknowledge":
+        acknowledged = await request.json();
+        return Response.json({ ...present, acknowledged: true, blocked: null });
+      default:
+        throw new Error(`Unexpected request: ${pathname}`);
+    }
+  });
+
+  const codex = await screen.findByRole("listitem", { name: "Codex CLI" });
+  expect(
+    within(codex).getByText("Signed in on this computer · not used by Gremlet yet"),
+  ).toBeTruthy();
+  expect(within(codex).queryByRole("button", { name: "Sign in" })).toBeNull();
+  expect(within(codex).queryByRole("button", { name: "Stop using" })).toBeNull();
+  fireEvent.click(within(codex).getByRole("button", { name: "Use this login" }));
+  const dialog = await screen.findByRole("dialog", { name: "Provider terms" });
+  expect(dialog.textContent).toContain("OpenAI terms.");
+  const use = within(dialog).getByRole("button", { name: "Use this login" });
+  expect((use as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(
+    within(dialog).getByRole("checkbox", { name: "I have read the provider's terms." }),
+  );
+  fireEvent.click(use);
+  expect(await within(codex).findByText("Signed in · openai")).toBeTruthy();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(acknowledged).toEqual({
+    worker_id: worker.id,
+    harness: "codex",
+    provider: "openai",
+    notice_version: 2,
+  });
 });

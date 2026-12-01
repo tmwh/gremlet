@@ -27,7 +27,7 @@ import { SignInTerminal } from "./sign-in-terminal";
 
 type Action =
   | { kind: "sign-in" | "use"; harness: Harness }
-  | { kind: "terminal"; harness: Harness; provider: string }
+  | { kind: "terminal"; harness: Harness; provider?: string }
   | { kind: "stop"; login: WorkerLogin };
 
 const fieldClass =
@@ -72,9 +72,10 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
       return t`Limited until ${time.format(new Date(login.limited_until))}`;
     if (login?.blocked === "unofficial_client_forbidden")
       return t`Not used: this organization forbids subscription logins through unofficial clients`;
-    if (login?.state === "signed_in" && login.blocked === "needs_acknowledgement")
-      return t`Signed in on this computer · not used until its notice is acknowledged`;
-    if (login?.state === "signed_in") return t`Signed in · ${login.provider}`;
+    if (login?.state === "signed_in" && !login.acknowledged)
+      return t`Signed in on this computer · not used by Gremlet yet`;
+    if (login?.state === "signed_in")
+      return login.provider ? t`Signed in · ${login.provider}` : t`Signed in`;
     if (login?.state === "expired") return t`Sign-in expired`;
     if (login?.state === "unknown") return t`Sign-in state unknown`;
     const key = keys.data?.find((entry) => entry.harness === harness);
@@ -147,7 +148,7 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
                 </div>
                 {canManage && (
                   <div className="flex flex-wrap gap-1">
-                    {usable && login.blocked === "needs_acknowledgement" && !forbidden && (
+                    {usable && !login.acknowledged && !forbidden && (
                       <Button
                         variant="outline"
                         size="sm"
@@ -167,7 +168,7 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
                         <Trans>Sign in</Trans>
                       </Button>
                     )}
-                    {login && (
+                    {login?.acknowledged && (
                       <Button
                         variant="ghost"
                         size="sm"
@@ -227,7 +228,11 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
                 setAction(
                   login.state === "signed_in"
                     ? undefined
-                    : { kind: "terminal", harness: login.harness, provider: login.provider },
+                    : {
+                        kind: "terminal",
+                        harness: login.harness,
+                        provider: login.provider ?? undefined,
+                      },
                 );
               }}
             />
@@ -325,7 +330,7 @@ function TermsStep({
   const [provider, setProvider] = useState(
     login?.provider ?? (harness === "oh_my_pi" ? "" : undefined),
   );
-  const [notice, setNotice] = useState<Notice | undefined>(login?.notice);
+  const [notice, setNotice] = useState<Notice | undefined>(login?.notice ?? undefined);
   const [read, setRead] = useState(false);
   const [confirmation, setConfirmation] = useState("");
   const [busy, setBusy] = useState(false);
@@ -423,9 +428,13 @@ function TermsStep({
     >
       <DialogHeader>
         <DialogTitle>{risk ? t`Provider risk warning` : t`Provider terms`}</DialogTitle>
-        <DialogDescription>{t`${name} on ${worker.hostname} · Notice version ${notice.version}`}</DialogDescription>
+        <DialogDescription className="wrap-anywhere">
+          {t`${name} on ${worker.hostname} · Notice version ${notice.version}`}
+        </DialogDescription>
       </DialogHeader>
-      <p className="rounded-lg border bg-muted/30 p-3 text-sm whitespace-pre-wrap">{notice.text}</p>
+      <p className="rounded-lg border bg-muted/30 p-3 text-sm whitespace-pre-wrap wrap-anywhere">
+        {notice.text}
+      </p>
       <p className="text-sm text-muted-foreground">
         <Trans>
           Gremlet never sees, stores, or moves this login. It lives where {name} always keeps it on

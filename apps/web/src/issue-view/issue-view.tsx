@@ -120,6 +120,10 @@ export function IssueView({ issue, embedded = false }: { issue: Issue; embedded?
     workers,
     steps: currentRunSteps,
     streaming: streaming ? streaming.agent : null,
+    limitNotice: entries.findLast(
+      (entry): entry is Extract<(typeof entries)[number], { type: "notice" }> =>
+        entry.type === "notice" && entry.code === "account_limited",
+    ),
   });
   const attempt = issueSession?.runs.find((entry) => entry.id === run?.id)?.attempts.at(-1);
   const workerId = attempt?.worker_id ?? team.data?.target_worker_id;

@@ -92,7 +92,7 @@ msgstr "{name} must be a whole number between {min} and {max}."
 
 #. placeholder {0}: worker.hostname
 #. placeholder {1}: notice.version
-#: src/workers/worker-logins.tsx:426
+#: src/workers/worker-logins.tsx:432
 msgid "{name} on {0} · Notice version {1}"
 msgstr "{name} on {0} · Notice version {1}"
 
@@ -175,7 +175,7 @@ msgstr "a finished command"
 msgid "A JSON object. Saving replaces all additional settings."
 msgstr "A JSON object. Saving replaces all additional settings."
 
-#: src/workers/worker-logins.tsx:98
+#: src/workers/worker-logins.tsx:99
 msgid "A login stays where the harness keeps it on this computer and also works outside Gremlet."
 msgstr "A login stays where the harness keeps it on this computer and also works outside Gremlet."
 
@@ -594,9 +594,9 @@ msgstr "By priority, then by how long the oldest trigger has waited"
 #: src/secrets/secret-settings.tsx:330
 #: src/workers/organization-keys.tsx:190
 #: src/workers/organization-keys.tsx:305
-#: src/workers/worker-logins.tsx:275
-#: src/workers/worker-logins.tsx:396
-#: src/workers/worker-logins.tsx:473
+#: src/workers/worker-logins.tsx:280
+#: src/workers/worker-logins.tsx:401
+#: src/workers/worker-logins.tsx:482
 #: src/workers/worker-page.tsx:264
 msgid "Cancel"
 msgstr "Cancel"
@@ -691,7 +691,7 @@ msgstr "Choose a project"
 msgid "Choose a project."
 msgstr "Choose a project."
 
-#: src/workers/worker-logins.tsx:382
+#: src/workers/worker-logins.tsx:387
 msgid "Choose a provider"
 msgstr "Choose a provider"
 
@@ -794,7 +794,7 @@ msgstr "Commits kept: {0}"
 
 #. placeholder {0}: worker.hostname
 #. placeholder {1}: harnessNames[action.harness]
-#: src/workers/worker-logins.tsx:242
+#: src/workers/worker-logins.tsx:247
 msgid "Complete the provider's sign-in on {0}. The login stays where {1} always keeps it on that computer."
 msgstr "Complete the provider's sign-in on {0}. The login stays where {1} always keeps it on that computer."
 
@@ -863,7 +863,7 @@ msgstr "Connecting"
 msgid "Continue"
 msgstr "Continue"
 
-#: src/workers/worker-logins.tsx:476
+#: src/workers/worker-logins.tsx:485
 msgid "Continue to sign-in"
 msgstr "Continue to sign-in"
 
@@ -883,7 +883,7 @@ msgstr "Copies for teams that only read are unavailable."
 msgid "Copy token"
 msgstr "Copy token"
 
-#: src/workers/worker-logins.tsx:421
+#: src/workers/worker-logins.tsx:426
 msgid "Could not acknowledge the notice. Check whether it has changed and try again."
 msgstr "Could not acknowledge the notice. Check whether it has changed and try again."
 
@@ -928,7 +928,7 @@ msgstr "Could not delete the secret."
 msgid "Could not load all repository reports for this worker."
 msgstr "Could not load all repository reports for this worker."
 
-#: src/issue-view/issue-view.tsx:215
+#: src/issue-view/issue-view.tsx:219
 msgid "Could not load comments."
 msgstr "Could not load comments."
 
@@ -984,7 +984,7 @@ msgstr "Could not load the organization policy."
 msgid "Could not load the organization's keys."
 msgstr "Could not load the organization's keys."
 
-#: src/workers/worker-logins.tsx:358
+#: src/workers/worker-logins.tsx:363
 msgid "Could not load the provider's notice. Try again."
 msgstr "Could not load the provider's notice. Try again."
 
@@ -1012,7 +1012,7 @@ msgstr "Could not load this team’s workspace policy."
 msgid "Could not load this worker."
 msgstr "Could not load this worker."
 
-#: src/workers/worker-logins.tsx:107
+#: src/workers/worker-logins.tsx:108
 msgid "Could not load this worker's logins."
 msgstr "Could not load this worker's logins."
 
@@ -1091,7 +1091,7 @@ msgstr "Could not save the workspace policy. Try again."
 msgid "Could not sign out. Try again."
 msgstr "Could not sign out. Try again."
 
-#: src/workers/worker-logins.tsx:291
+#: src/workers/worker-logins.tsx:296
 msgid "Could not stop using this login. Try again."
 msgstr "Could not stop using this login. Try again."
 
@@ -1411,7 +1411,7 @@ msgstr "Every commit and every file of every commit."
 msgid "Every eligible worker is busy. The run starts when one is free."
 msgstr "Every eligible worker is busy. The run starts when one is free."
 
-#: src/workers/worker-logins.tsx:96
+#: src/workers/worker-logins.tsx:97
 msgid "Every team that runs here uses this worker's login for its harness."
 msgstr "Every team that runs here uses this worker's login for its harness."
 
@@ -1534,13 +1534,13 @@ msgstr "Goes to its queue instead of this issue"
 msgid "Gremlet design system"
 msgstr "Gremlet design system"
 
-#: src/workers/worker-logins.tsx:430
+#: src/workers/worker-logins.tsx:439
 msgid "Gremlet never sees, stores, or moves this login. It lives where {name} always keeps it on this computer, and it also works outside Gremlet."
 msgstr "Gremlet never sees, stores, or moves this login. It lives where {name} always keeps it on this computer, and it also works outside Gremlet."
 
 #. placeholder {0}: harnessNames[action.login.harness]
 #. placeholder {1}: worker.hostname
-#: src/workers/worker-logins.tsx:262
+#: src/workers/worker-logins.tsx:267
 msgid "Gremlet stops using the {0} login on {1}. It stays signed in on that computer outside Gremlet."
 msgstr "Gremlet stops using the {0} login on {1}. It stays signed in on that computer outside Gremlet."
 
@@ -1570,11 +1570,11 @@ msgstr "Harness sign-ins and API keys, in Settings"
 msgid "Harness version pin"
 msgstr "Harness version pin"
 
-#: src/workers/worker-logins.tsx:122
+#: src/workers/worker-logins.tsx:123
 msgid "Harnesses"
 msgstr "Harnesses"
 
-#: src/workers/worker-logins.tsx:92
+#: src/workers/worker-logins.tsx:93
 msgid "Harnesses and their logins"
 msgstr "Harnesses and their logins"
 
@@ -1625,7 +1625,7 @@ msgstr "How this message is delivered"
 msgid "How this project’s repositories reach a worker, how much is fetched, and how much disk they may use. A worker or a team can differ where it needs to."
 msgstr "How this project’s repositories reach a worker, how much is fetched, and how much disk they may use. A worker or a team can differ where it needs to."
 
-#: src/workers/worker-logins.tsx:444
+#: src/workers/worker-logins.tsx:453
 msgid "I have read the provider's terms."
 msgstr "I have read the provider's terms."
 
@@ -1885,7 +1885,7 @@ msgstr "Loading issues"
 msgid "Loading keys…"
 msgstr "Loading keys…"
 
-#: src/workers/worker-logins.tsx:115
+#: src/workers/worker-logins.tsx:116
 msgid "Loading logins…"
 msgstr "Loading logins…"
 
@@ -1929,7 +1929,7 @@ msgstr "Loading secret names…"
 msgid "Loading teams…"
 msgstr "Loading teams…"
 
-#: src/issue-view/issue-view.tsx:202
+#: src/issue-view/issue-view.tsx:206
 msgid "Loading the conversation…"
 msgstr "Loading the conversation…"
 
@@ -2333,16 +2333,16 @@ msgstr "Not reported"
 msgid "Not sent. Nothing was lost: your message is still here."
 msgstr "Not sent. Nothing was lost: your message is still here."
 
-#: src/workers/worker-logins.tsx:84
+#: src/workers/worker-logins.tsx:85
 msgid "Not signed in"
 msgstr "Not signed in"
 
-#: src/workers/worker-logins.tsx:85
+#: src/workers/worker-logins.tsx:86
 msgid "Not signed in · nothing can run"
 msgstr "Not signed in · nothing can run"
 
 #. placeholder {0}: key.provider
-#: src/workers/worker-logins.tsx:82
+#: src/workers/worker-logins.tsx:83
 msgid "Not signed in · runs use the organization's {0} API key"
 msgstr "Not signed in · runs use the organization's {0} API key"
 
@@ -2441,11 +2441,11 @@ msgstr "Only owners and admins can pause every team at once."
 msgid "Only the owner’s runs are placed on this worker. Agents run as the owner’s operating system user and aren’t confined to their workspaces."
 msgstr "Only the owner’s runs are placed on this worker. Agents run as the owner’s operating system user and aren’t confined to their workspaces."
 
-#: src/workers/worker-logins.tsx:97
+#: src/workers/worker-logins.tsx:98
 msgid "Only the owner's runs use this worker's logins."
 msgstr "Only the owner's runs use this worker's logins."
 
-#: src/workers/worker-logins.tsx:195
+#: src/workers/worker-logins.tsx:196
 msgid "Only this worker's owner manages its logins."
 msgstr "Only this worker's owner manages its logins."
 
@@ -2453,7 +2453,7 @@ msgstr "Only this worker's owner manages its logins."
 msgid "Open"
 msgstr "Open"
 
-#: src/issue-view/issue-view.tsx:177
+#: src/issue-view/issue-view.tsx:181
 msgid "Open issue"
 msgstr "Open issue"
 
@@ -2544,7 +2544,7 @@ msgstr "Override the fetch or add paths for this repository only."
 msgid "Overview"
 msgstr "Overview"
 
-#: src/workers/worker-logins.tsx:194
+#: src/workers/worker-logins.tsx:195
 msgid "Owners and admins manage this worker's logins."
 msgstr "Owners and admins manage this worker's logins."
 
@@ -2730,19 +2730,19 @@ msgstr "Projects bring issues, instructions, environments, and optional reposito
 
 #: src/workers/organization-keys.tsx:264
 #: src/workers/organization-keys.tsx:269
-#: src/workers/worker-logins.tsx:372
+#: src/workers/worker-logins.tsx:377
 msgid "Provider"
 msgstr "Provider"
 
-#: src/workers/worker-logins.tsx:450
+#: src/workers/worker-logins.tsx:459
 msgid "Provider confirmation"
 msgstr "Provider confirmation"
 
-#: src/workers/worker-logins.tsx:425
+#: src/workers/worker-logins.tsx:430
 msgid "Provider risk warning"
 msgstr "Provider risk warning"
 
-#: src/workers/worker-logins.tsx:425
+#: src/workers/worker-logins.tsx:430
 msgid "Provider terms"
 msgstr "Provider terms"
 
@@ -2781,12 +2781,12 @@ msgstr "Read after the current step"
 msgid "Read only"
 msgstr "Read only"
 
-#: src/workers/worker-logins.tsx:399
+#: src/workers/worker-logins.tsx:404
 msgid "Read the notice"
 msgstr "Read the notice"
 
 #. placeholder {0}: worker.hostname
-#: src/workers/worker-logins.tsx:366
+#: src/workers/worker-logins.tsx:371
 msgid "Read the provider's notice before {0} uses a login."
 msgstr "Read the provider's notice before {0} uses a login."
 
@@ -2822,7 +2822,7 @@ msgstr "Recent history only is unavailable."
 msgid "Recent issues"
 msgstr "Recent issues"
 
-#: src/issue-view/issue-view.tsx:194
+#: src/issue-view/issue-view.tsx:198
 msgid "Reconnecting. Nothing is lost: the conversation continues from where it stopped."
 msgstr "Reconnecting. Nothing is lost: the conversation continues from where it stopped."
 
@@ -3224,17 +3224,17 @@ msgstr "Sidebar and separator"
 #: src/routes/sign-in.tsx:15
 #: src/routes/sign-in.tsx:31
 #: src/routes/sign-in.tsx:33
-#: src/workers/worker-logins.tsx:167
+#: src/workers/worker-logins.tsx:168
 #: src/workspace.tsx:146
 msgid "Sign in"
 msgstr "Sign in"
 
 #. placeholder {0}: harnessNames[action.harness]
-#: src/workers/worker-logins.tsx:239
+#: src/workers/worker-logins.tsx:244
 msgid "Sign in to {0}"
 msgstr "Sign in to {0}"
 
-#: src/workers/worker-logins.tsx:363
+#: src/workers/worker-logins.tsx:368
 msgid "Sign in to {name}"
 msgstr "Sign in to {name}"
 
@@ -3257,11 +3257,11 @@ msgstr "Sign out"
 msgid "Sign-in command exited with code {0}."
 msgstr "Sign-in command exited with code {0}."
 
-#: src/workers/worker-logins.tsx:78
+#: src/workers/worker-logins.tsx:79
 msgid "Sign-in expired"
 msgstr "Sign-in expired"
 
-#: src/workers/worker-logins.tsx:79
+#: src/workers/worker-logins.tsx:80
 msgid "Sign-in state unknown"
 msgstr "Sign-in state unknown"
 
@@ -3269,8 +3269,12 @@ msgstr "Sign-in state unknown"
 msgid "Sign-in terminal"
 msgstr "Sign-in terminal"
 
+#: src/workers/worker-logins.tsx:78
+msgid "Signed in"
+msgstr "Signed in"
+
 #. placeholder {0}: login.provider
-#: src/workers/worker-logins.tsx:77
+#: src/workers/worker-logins.tsx:78
 msgid "Signed in · {0}"
 msgstr "Signed in · {0}"
 
@@ -3280,10 +3284,10 @@ msgid "Signed in as {0}."
 msgstr "Signed in as {0}."
 
 #: src/workers/worker-logins.tsx:76
-msgid "Signed in on this computer · not used until its notice is acknowledged"
-msgstr "Signed in on this computer · not used until its notice is acknowledged"
+msgid "Signed in on this computer · not used by Gremlet yet"
+msgstr "Signed in on this computer · not used by Gremlet yet"
 
-#: src/workers/worker-logins.tsx:188
+#: src/workers/worker-logins.tsx:189
 msgid "Signing in needs this worker online."
 msgstr "Signing in needs this worker online."
 
@@ -3378,12 +3382,12 @@ msgstr "Stop run on {name}?"
 msgid "Stop the current step now"
 msgstr "Stop the current step now"
 
-#: src/workers/worker-logins.tsx:176
-#: src/workers/worker-logins.tsx:298
+#: src/workers/worker-logins.tsx:177
+#: src/workers/worker-logins.tsx:303
 msgid "Stop using"
 msgstr "Stop using"
 
-#: src/workers/worker-logins.tsx:259
+#: src/workers/worker-logins.tsx:264
 msgid "Stop using this login"
 msgstr "Stop using this login"
 
@@ -3658,7 +3662,7 @@ msgstr "This issue is held."
 msgid "This issue will be unassigned."
 msgstr "This issue will be unassigned."
 
-#: src/issue-view/issue-view.tsx:197
+#: src/issue-view/issue-view.tsx:201
 msgid "This issue’s live conversation is not available to you."
 msgstr "This issue’s live conversation is not available to you."
 
@@ -3718,7 +3722,7 @@ msgstr "This terminal runs only <0>{command}</0> on the selected worker."
 msgid "This terminal runs only the harness’s sign-in command on the selected worker."
 msgstr "This terminal runs only the harness’s sign-in command on the selected worker."
 
-#: src/workers/worker-logins.tsx:119
+#: src/workers/worker-logins.tsx:120
 msgid "This worker has not reported any harness."
 msgstr "This worker has not reported any harness."
 
@@ -3805,7 +3809,7 @@ msgstr "Track work from the first conversation to the final deliverable."
 #: src/workers/organization-keys.tsx:88
 #: src/workers/organization-keys.tsx:359
 #: src/workers/sign-in-terminal.tsx:197
-#: src/workers/worker-logins.tsx:110
+#: src/workers/worker-logins.tsx:111
 #: src/workers/worker-page.tsx:185
 #: src/workers/worker-repositories.tsx:71
 #: src/workers/workers-page.tsx:153
@@ -3817,7 +3821,7 @@ msgid "Try the building blocks of the Gremlet workspace. Changes affect only thi
 msgstr "Try the building blocks of the Gremlet workspace. Changes affect only this preview."
 
 #. placeholder {0}: notice.confirmation ?? provider
-#: src/workers/worker-logins.tsx:462
+#: src/workers/worker-logins.tsx:471
 msgid "Type {0} exactly to accept the risk."
 msgstr "Type {0} exactly to accept the risk."
 
@@ -3899,8 +3903,8 @@ msgstr "Use lowercase letters, numbers, and hyphens."
 msgid "Use the one-time code from the server log to create the first administrator and organization."
 msgstr "Use the one-time code from the server log to create the first administrator and organization."
 
-#: src/workers/worker-logins.tsx:157
-#: src/workers/worker-logins.tsx:476
+#: src/workers/worker-logins.tsx:158
+#: src/workers/worker-logins.tsx:485
 msgid "Use this login"
 msgstr "Use this login"
 
@@ -4208,7 +4212,7 @@ msgstr "You're all caught up"
 msgid "Your personal worker"
 msgstr "Your personal worker"
 
-#: src/issue-view/issue-view.tsx:196
+#: src/issue-view/issue-view.tsx:200
 msgid "Your session has ended. Sign in again to follow this issue live."
 msgstr "Your session has ended. Sign in again to follow this issue live."
 

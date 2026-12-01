@@ -84,6 +84,10 @@ test("smoke/US-07.1 signs a shared worker in to a harness through the notice and
   const member = await platform.addMember(owner.id);
   const { id: workerId, hostname } = await startSharedStubWorker(platform, api, stub);
   const path = `/workers/${workerId}`;
+  const logins = async () => (await api(`/v1/workers/logins?worker_id=${workerId}`)).items;
+  await expect
+    .poll(async () => (await logins()).find((login) => login.harness === "claude_code"))
+    .toMatchObject({ acknowledged: false, provider: "anthropic" });
 
   await signIn(page, platform.origin);
   await page.goto(`${platform.origin}${path}`);
@@ -93,7 +97,6 @@ test("smoke/US-07.1 signs a shared worker in to a harness through the notice and
 
   await button(claude, "Sign in").click();
   const dialog = page.getByRole("dialog");
-  await button(dialog, "Read the notice").click();
   await expect(dialog).toContainText(
     "the teams of every member whose runs it takes will use this login",
   );
@@ -109,10 +112,12 @@ test("smoke/US-07.1 signs a shared worker in to a harness through the notice and
   expect(socket.url()).toContain("/terminal/v1/sign-in/");
   await signInThroughTerminal(page, page.getByRole("dialog", { name: "Sign in to Claude Code" }));
   await expect(claude).toContainText("Signed in · anthropic", { timeout: 15_000 });
-  const logins = async () => (await api(`/v1/workers/logins?worker_id=${workerId}`)).items;
-  expect(await logins()).toEqual([
-    expect.objectContaining({ harness: "claude_code", state: "signed_in", blocked: null }),
-  ]);
+  const claudeLogin = async () => (await logins()).find((login) => login.harness === "claude_code");
+  expect(await claudeLogin()).toMatchObject({
+    state: "signed_in",
+    acknowledged: true,
+    blocked: null,
+  });
 
   const memberPage = await browser.newPage({ locale: "en-US", serviceWorkers: "block" });
   try {
@@ -133,8 +138,16 @@ test("smoke/US-07.1 signs a shared worker in to a harness through the notice and
   await button(stop, "Stop using").click();
   await expect(stop).toBeHidden();
   await expect(main(page).getByRole("status")).toContainText("usable outside Gremlet");
-  await expect(claude).toContainText("Not signed in");
-  expect(await logins()).toEqual([]);
+  await expect(claude).toContainText("Signed in on this computer · not used by Gremlet yet");
+  expect(await claudeLogin()).toMatchObject({ state: "signed_in", acknowledged: false });
+
+  await button(claude, "Use this login").click();
+  const use = page.getByRole("dialog", { name: "Provider terms" });
+  await field(use, "I have read the provider's terms.").check();
+  await button(use, "Use this login").click();
+  await expect(use).toBeHidden();
+  await expect(claude).toContainText("Signed in · anthropic");
+  expect(await claudeLogin()).toMatchObject({ state: "signed_in", acknowledged: true });
 });
 
 test("smoke/US-07.4 sets the organization's keys in settings and forbids unofficial clients", async ({

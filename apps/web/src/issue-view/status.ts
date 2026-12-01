@@ -55,6 +55,7 @@ export function runStatus({
   workers,
   steps,
   streaming,
+  limitNotice,
 }: {
   issue: Pick<Schemas["Issue"], "id" | "assignee_team_id" | "project_id">;
   run?: Schemas["Run"] | null;
@@ -64,6 +65,7 @@ export function runStatus({
   workers: Schemas["Worker"][];
   steps: Step[];
   streaming?: string | null;
+  limitNotice?: { text: string; at: string };
 }): RunStatus {
   const workerName = (id?: string) =>
     workers.find((worker) => worker.id === id)?.hostname ?? id ?? "";
@@ -115,7 +117,11 @@ export function runStatus({
   if (run?.outcome === "failed")
     return { kind: "failed", detail: run.outcome_detail, note: run.note };
   if (run?.outcome === "waiting" || waits.length > 0) {
-    return { kind: "waiting", waits, note: run?.note ?? run?.outcome_detail };
+    const limited =
+      limitNotice && run?.started_at && Date.parse(limitNotice.at) >= Date.parse(run.started_at)
+        ? limitNotice.text
+        : undefined;
+    return { kind: "waiting", waits, note: run?.note ?? run?.outcome_detail ?? limited };
   }
   return { kind: "none" };
 }

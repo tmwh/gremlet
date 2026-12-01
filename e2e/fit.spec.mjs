@@ -147,6 +147,35 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
     "/more",
     "/design",
   ];
+  const harnessButton = (page, name) =>
+    page.getByRole("list", { name: "Harnesses" }).getByRole("button", { name }).first();
+  const dialogs = [
+    [
+      `/workers/${worker.id}`,
+      "remove",
+      (page) => page.getByRole("button", { name: "Remove worker" }).click(),
+    ],
+    [
+      `/workers/${worker.id}`,
+      "sign-in",
+      async (page) => {
+        await harnessButton(page, /^(Sign in|Use this login)$/).click();
+        const read = page.getByRole("dialog").getByRole("button", { name: "Read the notice" });
+        if (await read.isVisible()) await read.click();
+        await expect(page.getByRole("dialog").getByRole("checkbox")).toBeVisible();
+      },
+    ],
+    [
+      "/settings",
+      "key",
+      (page) =>
+        page
+          .getByRole("list", { name: "API keys by harness" })
+          .getByRole("button", { name: /^(Add|Replace) key$/ })
+          .first()
+          .click(),
+    ],
+  ];
   const problems = [];
   for (const theme of themes) {
     await page.evaluate((id) => localStorage.setItem("gremlet.theme-id", id), theme);
@@ -167,6 +196,18 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
           await mkdir(dir, { recursive: true });
           const file = route.replace(/^\//, "").replace(/[^a-z0-9]+/gi, "-") || "root";
           await page.screenshot({ path: resolve(dir, `${file}.png`), fullPage: true });
+        }
+      }
+      for (const [route, name, open] of dialogs) {
+        await page.goto(`${platform.origin}${route}`);
+        await expect(page.getByText(/^Loading\b/)).toHaveCount(0);
+        await open(page);
+        await expect(page.getByRole("dialog")).toBeVisible();
+        for (const problem of await page.evaluate(misfits))
+          problems.push(`${theme} ${width} px ${route} ${name} dialog: ${problem}`);
+        if (shots) {
+          const dir = resolve(shots, theme, String(width));
+          await page.screenshot({ path: resolve(dir, `dialog-${name}.png`) });
         }
       }
     }
