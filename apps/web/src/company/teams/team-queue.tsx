@@ -58,6 +58,7 @@ const triggerLabels = {
   sub_issue: msg`Sub-issue update`,
   timer: msg`Timer`,
   command_exit: msg`Command finished`,
+  ci_result: msg`CI result`,
   resume: msg`Resume`,
 } satisfies Record<Schemas["TriggerKind"], ReturnType<typeof msg>>;
 

@@ -43,6 +43,7 @@ const sourceLabels: Record<string, ReturnType<typeof msg>> = {
   sub_issue: msg`a sub-issue`,
   timer: msg`a timer`,
   command_exit: msg`a finished command`,
+  ci_result: msg`a CI result`,
   resume: msg`a resume`,
 };
 

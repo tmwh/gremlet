@@ -13,8 +13,8 @@ use gremlet_db::{
     NewAuditEvent, NewBudget, NewChangeEvent, NewCheckpoint, NewCommand, NewComment,
     NewEnrollmentToken, NewEvent, NewGatePolicy, NewGitCredentialGrant, NewGitHubInstallation,
     NewHarnessKey, NewHold, NewIssue, NewLogin, NewManifest, NewModelPrice, NewOrganizationKey,
-    NewProject, NewProjectRepository, NewRuleVersion, NewSecret, NewSignInTerminal, NewTeam,
-    NewTemplate, NewTemplateChild, NewTemplateVersion, NewTrigger, NewUsage, NewWait,
+    NewProject, NewProjectRepository, NewPullRequest, NewRuleVersion, NewSecret, NewSignInTerminal,
+    NewTeam, NewTemplate, NewTemplateChild, NewTemplateVersion, NewTrigger, NewUsage, NewWait,
     NewWorkspaceTerminal, PairingConfirmation, ReportedLogins, RuleOwner, SecretScope,
     WorkerPlacement,
 };
@@ -31,7 +31,11 @@ const NOT_TENANT_DATA: &[&str] = &[
     // Instance-level worker authentication, read before an organization is
     // known (architecture section 4.2). The worker table is tenant data.
     "github_app",
+    // Read when a GitHub webhook arrives, before its organization is known: which
+    // organization connected an installation, and the deliveries already handled (14.4).
+    "github_installation_route",
     "github_setup_state",
+    "github_webhook_delivery",
     "instance",
     "instance_secret",
     "instance_setup",
@@ -932,6 +936,29 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("git credential grant");
+    tenant
+        .claim_pull_request(&NewPullRequest {
+            id: Uuid::now_v7(),
+            issue_id: issue.id,
+            repository_id: repository,
+            installation_id: installation,
+            github_repository: &format!("{slug}/app"),
+            number: 1,
+            url: &format!("https://github.example.test/{slug}/app/pull/1"),
+            title: "Fix the login redirect",
+            head_ref: "fix-login",
+            head_sha: &"a".repeat(40),
+            base_ref: "main",
+            state: "open",
+            draft: false,
+            mergeable_state: "clean",
+            merged_at: None,
+            adopted: false,
+            created_by_run_id: Some(run.id),
+            next_poll_at: Some(OffsetDateTime::now_utc()),
+        })
+        .await
+        .expect("pull request");
     tenant.commit().await.expect("commit");
     org
 }
