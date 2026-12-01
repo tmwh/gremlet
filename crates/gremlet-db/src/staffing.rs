@@ -563,9 +563,20 @@ impl Tenant {
         .await
     }
 
-    /// Creates a draft, or returns the request a retry with the same key already made.
+    /// Creates a draft, or returns the request a retry with the same key already made while
+    /// that request is still open: a draft or waiting for a decision. A request that became
+    /// ready, was denied, withdrawn, or failed gives its key up, so the next draft is new.
     pub async fn draft_hire(&mut self, new: &NewHireRequest<'_>) -> Result<HireRequestRow, Error> {
         let org = self.org_id;
+        sqlx::query!(
+            r#"
+            UPDATE hire_request SET dedupe_key = dedupe_key || '|' || id::text
+            WHERE dedupe_key = $1 AND state NOT IN ('draft', 'pending')
+            "#,
+            new.dedupe_key,
+        )
+        .execute(self.conn())
+        .await?;
         sqlx::query!(
             r#"
             INSERT INTO hire_request (id, org_id, managing_team_id, child_key, issue_id,

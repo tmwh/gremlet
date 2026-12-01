@@ -351,6 +351,20 @@ async fn a_hire_draft_is_one_request_per_entry_and_issue_until_it_is_withdrawn()
         .call("hire.list", json!({ "team_id": manager, "state": "draft" }))
         .await;
     assert!(drafts["items"].as_array().unwrap().is_empty());
+
+    let without_issue = json!({ "team_id": manager, "child_key": "development" });
+    let first = w.call("hire.draft", without_issue.clone()).await;
+    w.call("hire.withdraw", json!({ "hire_request_id": first["id"] }))
+        .await;
+    let next = w.call("hire.draft", without_issue.clone()).await;
+    assert_ne!(
+        next["id"], first["id"],
+        "a withdrawn hire is not drafted again"
+    );
+    let retried = w.call("hire.draft", without_issue).await;
+    assert_eq!(retried["id"], next["id"], "an open draft is");
+    w.call("hire.withdraw", json!({ "hire_request_id": next["id"] }))
+        .await;
 }
 
 #[tokio::test]
@@ -498,9 +512,23 @@ async fn a_submitted_hire_is_checked_and_a_team_a_person_hires_is_standing() {
         }
     };
 
-    let unknown = submit(issue("Unknown entry").await, "design").await;
+    let unknown_issue = issue("Unknown entry").await;
+    let unknown = submit(unknown_issue.clone(), "design").await;
     assert_eq!(unknown["state"], "denied");
     assert_eq!(unknown["refusal"]["code"], "no_child_entry");
+    let redraft = w
+        .call(
+            "hire.draft",
+            json!({ "team_id": manager, "child_key": "design", "issue": unknown_issue }),
+        )
+        .await;
+    assert_ne!(
+        redraft["id"], unknown["id"],
+        "a denied hire is not drafted again"
+    );
+    assert_eq!(redraft["state"], "draft");
+    w.call("hire.withdraw", json!({ "hire_request_id": redraft["id"] }))
+        .await;
 
     let no_worker = submit(issue("Nobody can run it").await, "dev").await;
     assert_eq!(no_worker["state"], "denied");
@@ -539,6 +567,19 @@ async fn a_submitted_hire_is_checked_and_a_team_a_person_hires_is_standing() {
     let first_issue = issue("Two things at once").await;
     let hired = submit(first_issue.clone(), "dev").await;
     assert_eq!(hired["state"], "ready", "{hired}");
+    let redraft = w
+        .call(
+            "hire.draft",
+            json!({ "team_id": manager, "child_key": "dev", "issue": first_issue }),
+        )
+        .await;
+    assert_ne!(
+        redraft["id"], hired["id"],
+        "a ready hire is not drafted again"
+    );
+    assert_eq!(redraft["state"], "draft");
+    w.call("hire.withdraw", json!({ "hire_request_id": redraft["id"] }))
+        .await;
     assert_eq!(hired["revived"], false);
     assert_eq!(
         hired["preview"]["payer_member_id"],

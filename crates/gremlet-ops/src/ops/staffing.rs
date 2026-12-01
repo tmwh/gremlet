@@ -1030,7 +1030,9 @@ impl Operation for HireDraft {
         description: "Drafts a request to hire a child entry of the managing team's template, for \
             an issue, with the budgets to carve for the new team. Nothing is checked against the \
             hiring limits until it is submitted, except the largest budget one hire may carve. A \
-            retry by the same caller for the same entry and issue returns the same request.",
+            retry by the same caller for the same entry and issue returns the same request while \
+            it is a draft or waits for a decision; once it is ready, denied, withdrawn, or \
+            failed, the next draft is a new request.",
         http: HttpBinding::post("/v1/hires").created(),
         capability: Capability::Staffing,
         effect: Effect::Write,
