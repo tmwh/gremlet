@@ -244,6 +244,19 @@ impl World {
             .clone()
     }
 
+    /// The owner's cards about the orchestrator holding an issue, oldest first.
+    async fn hold_cards(&self) -> Vec<Value> {
+        let mut cards: Vec<Value> = self.call("notification.list", json!({})).await["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|card| card["kind"] == "hold")
+            .cloned()
+            .collect();
+        cards.reverse();
+        cards
+    }
+
     async fn notices(&self, issue: &str, code: &str) -> i64 {
         sqlx::query_scalar(
             "SELECT count(*) FROM transcript_event
@@ -302,6 +315,12 @@ async fn us_25_1_a_team_that_wakes_itself_without_progress_is_held_after_five_ru
         "the platform placed it"
     );
     assert_eq!(w.notices(&issue, "no_progress").await, 1, "one card");
+    let cards = w.hold_cards().await;
+    assert_eq!(cards.len(), 1, "one card in the responsible member's inbox");
+    assert_eq!(cards[0]["issue"]["id"], issue.as_str());
+    assert_eq!(cards[0]["action_required"], true);
+    assert_eq!(cards[0]["excerpt"], "5 runs in a row changed nothing.");
+    assert_eq!(cards[0]["resolved_at"], Value::Null);
     let line = &w.call("issue.get", json!({ "issue": issue })).await["cannot_run"];
     assert_eq!(line["cause"], "scope_held");
     assert_eq!(line["scope"], "issue");
@@ -325,6 +344,11 @@ async fn us_25_1_a_team_that_wakes_itself_without_progress_is_held_after_five_ru
         json!({ "hold_id": holds[0]["id"], "no_progress_runs": 2 }),
     )
     .await;
+    assert_ne!(
+        w.hold_cards().await[0]["resolved_at"],
+        Value::Null,
+        "releasing the hold settles its card"
+    );
     for _ in 0..3 {
         w.idle_run(worker, &issue).await;
     }
@@ -342,6 +366,9 @@ async fn us_25_1_a_team_that_wakes_itself_without_progress_is_held_after_five_ru
         .collect();
     assert_eq!(active.len(), 1);
     assert_eq!(active[0]["reason"], "no_progress");
+    let cards = w.hold_cards().await;
+    assert_eq!(cards.len(), 2, "the new hold raises a new card");
+    assert_eq!(cards[1]["resolved_at"], Value::Null);
 }
 
 /// US-25.1: a run that wrote a comment made progress, and resets the count.

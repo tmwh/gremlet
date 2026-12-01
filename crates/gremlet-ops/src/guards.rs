@@ -19,6 +19,7 @@ use serde_json::Value;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
+use crate::notifications;
 use crate::operation::{Change, ChangeKind};
 use crate::ops::{Hold, placement_policies};
 use crate::orchestration::Placement;
@@ -621,6 +622,7 @@ pub(crate) async fn settle_progress(
         })
         .await
         .map_err(internal)?;
+    notifications::issue_held(tenant, changes, run, &row).await?;
     changes.push(Hold::from_row(row)?.change(ChangeKind::Created)?);
     notice(
         tenant,

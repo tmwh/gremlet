@@ -16,8 +16,8 @@ use gremlet_core::model::{
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{
-    ApprovalRow, AskRow, BudgetRow, Db, NewNotification, NotificationRow, PushDeliveryRow,
-    PushResult, Tenant,
+    ApprovalRow, AskRow, BudgetRow, Db, HoldRow, NewNotification, NotificationRow, PushDeliveryRow,
+    PushResult, RunRow, Tenant,
 };
 use gremlet_integrations::webpush::{PushOutcome, Subscription, Urgency, VapidKey, WebPush};
 use schemars::JsonSchema;
@@ -643,6 +643,37 @@ pub(crate) fn approval_reference(id: Uuid) -> String {
 /// The cause of a card about a hold: resolved when the hold is released.
 pub(crate) fn hold_reference(id: Uuid) -> String {
     format!("hold:{}", HoldId::from_uuid(id))
+}
+
+/// The card for the issue's responsible member when the orchestrator held the issue, such as
+/// after runs that changed nothing; resolved when the hold is released.
+pub(crate) async fn issue_held(
+    tenant: &mut Tenant,
+    changes: &mut Vec<Change>,
+    run: &RunRow,
+    hold: &HoldRow,
+) -> Result<()> {
+    let member = tenant
+        .issue_responsible(run.issue_id)
+        .await
+        .map_err(internal)?
+        .unwrap_or(run.responsible_member_id);
+    raise(
+        tenant,
+        changes,
+        Raise {
+            parts: NotificationParts::Hold {
+                reason: hold.reason.parse().map_err(internal)?,
+            },
+            member,
+            issue: Some(run.issue_id),
+            team: Some(run.team_id),
+            reference: hold_reference(hold.id),
+            excerpt: hold.note.as_deref(),
+            actor: None,
+        },
+    )
+    .await
 }
 
 /// A budget as its cards name it, with the name of what it covers.
