@@ -501,6 +501,10 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         .set_attempt_context(run.id, 1, &bundle_hash)
         .await
         .expect("attempt context");
+    tenant
+        .record_drive_upload(run.id, attempt.attempt, BlobHash::digest(b"seed"))
+        .await
+        .expect("drive upload");
     let lead = tenant
         .session_agent(session.id, "lead", None, run.id)
         .await

@@ -38,7 +38,7 @@ use crate::keys::Keyring;
 use crate::operation::Change;
 use crate::ops::{
     AfterIssue, Comment, FetchShape, IgnoredFiles, Project, ResolvedWorkspacePolicy, WorkspaceMode,
-    compaction_threshold_tokens, policy_for_run, session_run_change,
+    compaction_threshold_tokens, policy_for_run, run_drives, session_run_change,
 };
 use crate::orchestration::{
     ChannelError, RunAssignment, RunCancel, RunChannel, RunReport, RunTrigger, WaitSpec, publish,
@@ -126,6 +126,40 @@ pub struct AssignCommand {
     /// Who the workspace's commits are by, as the project chose (GIT-2, section 14.3).
     #[serde(default)]
     pub git_identity: Option<GitIdentity>,
+    /// The Drives the worker synchronizes into the workspace (section 8.8, Appendix A).
+    #[serde(default)]
+    pub drives: Vec<DriveSnapshot>,
+}
+
+/// One Drive of a run as the workspace starts with it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DriveSnapshot {
+    /// "organization", "project", or "team".
+    pub scope: String,
+    /// Empty while nothing was ever written to the Drive.
+    pub drive_id: String,
+    /// Whether the run's write-back may change it.
+    pub writable: bool,
+    /// The current version of each file outside the reserved folders, within the limits on what
+    /// one prepare copies.
+    pub files: Vec<DriveEntry>,
+    /// How many files were left out of `files`.
+    #[serde(default)]
+    pub left_out: u32,
+}
+
+/// A file of a [`DriveSnapshot`] at its current version.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DriveEntry {
+    pub path: String,
+    pub version: u32,
+    /// The SHA-256 of the content, as 64 lowercase hexadecimal digits.
+    pub sha256: String,
+    pub size: u64,
+    /// Whether another team than the run's wrote the current version's content (provenance
+    /// `other_team`).
+    #[serde(default)]
+    pub other_team: bool,
 }
 
 /// A commit's author, and a co-author for the co-authored choice (section 14.3).
@@ -1264,6 +1298,13 @@ impl RunService {
             OffsetDateTime::now_utc(),
         )
         .await?;
+        let drives = run_drives(
+            &mut tenant,
+            team.id,
+            team.project_id,
+            run.responsible_member_id,
+        )
+        .await?;
         let command = Command::Assign(Box::new(AssignCommand {
             run_id: assignment.run_id.to_string(),
             attempt: assignment.attempt,
@@ -1307,6 +1348,7 @@ impl RunService {
             }),
             allowance,
             git_identity: Some(git_identity),
+            drives,
         }));
         queue(
             &mut tenant,

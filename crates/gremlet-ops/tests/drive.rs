@@ -6,12 +6,18 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use gremlet_core::ErrorCode;
+use gremlet_core::blob::BlobHash;
 use gremlet_core::id::{IssueId, MemberId, RunId, UserId};
 use gremlet_core::model::{Role, Via};
 use gremlet_core::principal::Principal;
-use gremlet_ops::runs::ToolCallRequest;
+use gremlet_core::worker::WorkerCredential;
+use gremlet_ops::runs::{Command, ToolCallRequest};
 use gremlet_ops::testing::{OneWorker, TestOrganization, TestPlatform, master_key};
-use gremlet_ops::{BlobStore, Keyring, Platform, Registry};
+use gremlet_ops::toolset::WriteLimits;
+use gremlet_ops::{
+    BlobStore, DriveOutcome, Keyring, Platform, Registry, ReportedDriveChange,
+    ReportedDriveChanges, RunReport,
+};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -862,6 +868,7 @@ async fn the_quota_counts_content_once_and_a_restore_on_a_full_drive_succeeds() 
 struct World {
     test: TestPlatform,
     org: TestOrganization,
+    worker: WorkerCredential,
     project: String,
     management: String,
     development: String,
@@ -954,6 +961,7 @@ async fn world_where(handed_on: bool) -> Option<World> {
         run: id(&runs["items"][0]).parse().unwrap(),
         test,
         org,
+        worker,
     })
 }
 
@@ -1342,5 +1350,551 @@ async fn a_team_reads_no_member_drive_when_an_issue_is_handed_to_that_member() {
         assert_eq!(code, ErrorCode::Forbidden, "{tool}: {message}");
         assert!(!message.contains("Private."), "{message}");
     }
+    w.test.drop().await;
+}
+
+impl World {
+    /// The content uploaded by the run's worker, as the worker does before its write-back.
+    async fn upload(&self, platform: &Platform, bytes: &[u8]) -> BlobHash {
+        let hash = BlobHash::digest(bytes);
+        platform
+            .accept_drive_content(&self.worker, self.run, 1, hash, bytes.to_vec().into())
+            .await
+            .unwrap();
+        hash
+    }
+
+    fn report(&self, changes: Vec<ReportedDriveChange>) -> ReportedDriveChanges {
+        ReportedDriveChanges {
+            run_id: self.run,
+            attempt: 1,
+            abandoned: None,
+            changes,
+        }
+    }
+
+    async fn history(&self, scope: &str, scope_id: &str, path: &str) -> Value {
+        ok(
+            &self.test.platform,
+            &self.org.principal,
+            "drive.history",
+            json!({ "scope": scope, "scope_id": scope_id, "path": path }),
+        )
+        .await
+    }
+}
+
+fn written(
+    scope: &str,
+    path: &str,
+    base_version: u32,
+    hash: BlobHash,
+    size: usize,
+) -> ReportedDriveChange {
+    ReportedDriveChange {
+        scope: scope.to_owned(),
+        path: path.to_owned(),
+        base_version,
+        sha256: Some(hash),
+        size: size as u64,
+        deleted: false,
+        link: false,
+    }
+}
+
+fn linked(scope: &str, path: &str) -> ReportedDriveChange {
+    ReportedDriveChange {
+        link: true,
+        ..deleted(scope, path, 0)
+    }
+}
+
+fn deleted(scope: &str, path: &str, base_version: u32) -> ReportedDriveChange {
+    ReportedDriveChange {
+        scope: scope.to_owned(),
+        path: path.to_owned(),
+        base_version,
+        sha256: None,
+        size: 0,
+        deleted: true,
+        link: false,
+    }
+}
+
+fn outcome(outcomes: &[DriveOutcome], path: &str) -> DriveOutcome {
+    outcomes
+        .iter()
+        .find(|o| o.path == path)
+        .unwrap_or_else(|| panic!("an outcome for {path}: {outcomes:?}"))
+        .clone()
+}
+
+/// Appendix A, the write-back (D3): the assignment carries the organization's, the project's,
+/// and the team's Drives without the reserved folders, and no member Drive on a shared worker.
+/// At the run's end each change becomes a version by the run's team; a file a person changed
+/// meanwhile still gets the run's version, which names the one it replaced; writes into the
+/// organization's Drive or a reserved folder, a deletion of a file that changed, and content the
+/// worker never uploaded are refused; and the run's transcript says all of it.
+#[tokio::test]
+async fn a_run_s_drive_changes_are_written_back_as_versions_by_the_run() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let platform = &*w.test.platform;
+    let owner = &w.org.principal;
+    let team = |path: &str, text: &str| json!({ "scope": "team", "scope_id": w.management, "path": path, "text": text });
+    let project = |path: &str, text: &str| json!({ "scope": "project", "scope_id": w.project, "path": path, "text": text });
+    for input in [
+        team("plan.md", "Step one."),
+        project("old.md", "Old."),
+        project("kept.md", "Kept."),
+    ] {
+        ok(platform, owner, "drive.write", input).await;
+    }
+    ok(
+        platform,
+        owner,
+        "drive.write",
+        json!({ "scope": "member", "path": "prefs.md", "text": "Short." }),
+    )
+    .await;
+
+    let assign = platform
+        .runs()
+        .outbox(&w.worker)
+        .await
+        .unwrap()
+        .into_iter()
+        .find_map(|outgoing| match outgoing.command {
+            Command::Assign(assign) => Some(*assign),
+            _ => None,
+        })
+        .unwrap();
+    let scopes: Vec<(&str, bool)> = assign
+        .drives
+        .iter()
+        .map(|d| (d.scope.as_str(), d.writable))
+        .collect();
+    assert_eq!(
+        scopes,
+        [("organization", false), ("project", true), ("team", true)],
+        "an assignment never carries a member's Drive"
+    );
+
+    ok(
+        platform,
+        owner,
+        "drive.write",
+        team("plan.md", "A person's step two."),
+    )
+    .await;
+    ok(
+        platform,
+        owner,
+        "drive.write",
+        project("kept.md", "Kept, edited."),
+    )
+    .await;
+
+    let ours = w.upload(platform, b"The run's plan.").await;
+    let fresh = w.upload(platform, b"New notes.").await;
+    let outcomes = platform
+        .accept_drive_changes(
+            &w.worker,
+            w.report(vec![
+                written("team", "plan.md", 1, ours, 15),
+                written("team", "notes/new.md", 0, fresh, 10),
+                written("organization", "handbook.md", 0, fresh, 10),
+                written("team", "rules/deploy.md", 0, fresh, 10),
+                written("team", "PLAN.md", 0, fresh, 10),
+                written("team", "plan.md/inside.md", 0, fresh, 10),
+                written("team", "nul.txt", 0, fresh, 10),
+                linked("team", "sub"),
+                written(
+                    "team",
+                    "stolen.md",
+                    0,
+                    BlobHash::digest(b"never uploaded"),
+                    14,
+                ),
+                deleted("project", "old.md", 1),
+                deleted("project", "kept.md", 1),
+            ]),
+        )
+        .await
+        .unwrap();
+
+    let plan = outcome(&outcomes, "plan.md");
+    assert_eq!(
+        (plan.version, plan.replaced_version),
+        (Some(3), Some(2)),
+        "{plan:?}"
+    );
+    assert_eq!(outcome(&outcomes, "notes/new.md").version, Some(1));
+    assert!(outcome(&outcomes, "old.md").deleted);
+    for (path, code) in [
+        ("handbook.md", "drive_read_only"),
+        ("rules/deploy.md", "reserved_path"),
+        ("PLAN.md", "lookalike_path"),
+        ("plan.md/inside.md", "path_conflict"),
+        ("nul.txt", "unportable_path"),
+        ("sub", "link"),
+        ("stolen.md", "content_missing"),
+        ("kept.md", "changed_since_prepare"),
+    ] {
+        let refused = outcome(&outcomes, path).refused.unwrap_or_default();
+        assert!(refused.starts_with(code), "{path}: {refused}");
+    }
+
+    let history = w.history("team", &w.management, "plan.md").await;
+    let version = &history["versions"][0];
+    assert_eq!(version["version"], 3);
+    assert_eq!(version["replaced_version"], 2);
+    assert_eq!(version["written_by"]["team_id"], w.management.as_str());
+    assert_eq!(version["written_by"]["agent"], "lead", "the lead's handle");
+    assert_eq!(version["written_by"]["run_id"], json!(w.run));
+    assert_eq!(version["written_by"]["member_id"], json!(owner.member_id()));
+    let new = w.history("team", &w.management, "notes/new.md").await;
+    assert_eq!(new["file"]["media_type"], "text/markdown");
+    let kept = ok(
+        platform,
+        owner,
+        "drive.read",
+        json!({ "scope": "project", "scope_id": w.project, "path": "kept.md" }),
+    )
+    .await;
+    assert_eq!(
+        kept["text"], "Kept, edited.",
+        "a changed file is not deleted"
+    );
+
+    let transcript = ok(
+        platform,
+        owner,
+        "issue.transcript",
+        json!({ "issue": w.issue.to_string(), "limit": 100 }),
+    )
+    .await;
+    let synced = transcript["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["kind"] == "drive.synced")
+        .unwrap()
+        .clone();
+    let payload = &synced["payload"];
+    assert!(
+        payload["written"].as_array().unwrap().contains(
+            &json!({ "scope": "team", "path": "plan.md", "version": 3, "replaced_version": 2 })
+        ),
+        "{payload}"
+    );
+    assert_eq!(
+        payload["deleted"],
+        json!([{ "scope": "project", "path": "old.md" }])
+    );
+    assert_eq!(payload["refused"].as_array().unwrap().len(), 8, "{payload}");
+    assert!(
+        payload["text"]
+            .as_str()
+            .unwrap()
+            .contains("version 3 replaced version 2"),
+        "{payload}"
+    );
+
+    let again = platform
+        .accept_drive_changes(
+            &w.worker,
+            w.report(vec![written("team", "plan.md", 1, ours, 15)]),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(
+        again.code,
+        ErrorCode::Conflict,
+        "one write-back per attempt: {again}"
+    );
+    w.test.drop().await;
+}
+
+/// The write-back counts each written file against the run's write limits, like drive_write.
+#[tokio::test]
+async fn a_write_back_counts_against_the_run_s_write_limits() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let limited = Platform::new(
+        w.test.database().clone(),
+        Registry::standard(),
+        Keyring::new(master_key()),
+    )
+    .with_write_limits(WriteLimits {
+        writes_per_run: 2,
+        ..WriteLimits::default()
+    });
+    let hashes = [
+        w.upload(&w.test.platform, b"one").await,
+        w.upload(&w.test.platform, b"two").await,
+        w.upload(&w.test.platform, b"six").await,
+    ];
+    let outcomes = limited
+        .accept_drive_changes(
+            &w.worker,
+            w.report(vec![
+                written("team", "1.md", 0, hashes[0], 3),
+                written("team", "2.md", 0, hashes[1], 3),
+                written("team", "3.md", 0, hashes[2], 3),
+            ]),
+        )
+        .await
+        .unwrap();
+    assert_eq!(outcome(&outcomes, "2.md").version, Some(1));
+    let refused = outcome(&outcomes, "3.md").refused.unwrap_or_default();
+    assert!(refused.contains("2 writing calls"), "{refused}");
+    w.test.drop().await;
+}
+
+/// Section 8.8: the write-back takes exactly the content its attempt uploaded, whatever the
+/// content store held before. The team restores its own earlier version through the workspace,
+/// another team's exact text is taken on the same terms as a one-character edit of it and keeps
+/// that team as its source, and content in the store that this attempt did not upload is
+/// refused.
+#[tokio::test]
+async fn a_write_back_takes_the_content_its_attempt_uploaded_and_keeps_another_team_s_source() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let platform = &*w.test.platform;
+    let owner = &w.org.principal;
+    for text in ["Version one.", "Version two."] {
+        ok(
+            platform,
+            owner,
+            "drive.write",
+            json!({ "scope": "team", "scope_id": w.management, "path": "plan.md", "text": text }),
+        )
+        .await;
+    }
+    ok(
+        platform,
+        owner,
+        "drive.write",
+        json!({ "scope": "project", "scope_id": w.project, "path": "shared.md",
+            "text": "From development." }),
+    )
+    .await;
+    let development = w
+        .development
+        .parse::<gremlet_core::id::TeamId>()
+        .unwrap()
+        .uuid();
+    sqlx::query(
+        "UPDATE drive_file_version v SET content_team_id = $1 FROM drive_file f \
+         WHERE f.id = v.file_id AND f.path = 'shared.md'",
+    )
+    .bind(development)
+    .execute(w.test.database().pool())
+    .await
+    .unwrap();
+    let stored = BlobHash::digest(b"In the store already.");
+    platform
+        .blobs()
+        .unwrap()
+        .upload(&w.worker, stored, b"In the store already.".to_vec().into())
+        .await
+        .unwrap();
+
+    let first = w.upload(platform, b"Version one.").await;
+    let exact = w.upload(platform, b"From development.").await;
+    let edited = w.upload(platform, b"From development!").await;
+    let outcomes = platform
+        .accept_drive_changes(
+            &w.worker,
+            w.report(vec![
+                written("team", "plan.md", 2, first, 12),
+                written("team", "exact.md", 0, exact, 17),
+                written("team", "edited.md", 0, edited, 17),
+                written("team", "stored.md", 0, stored, 21),
+            ]),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        outcome(&outcomes, "plan.md").version,
+        Some(3),
+        "{outcomes:?}"
+    );
+    assert_eq!(
+        outcome(&outcomes, "exact.md").version,
+        Some(1),
+        "{outcomes:?}"
+    );
+    assert_eq!(
+        outcome(&outcomes, "edited.md").version,
+        Some(1),
+        "{outcomes:?}"
+    );
+    let missing = outcome(&outcomes, "stored.md").refused.unwrap_or_default();
+    assert!(missing.starts_with("content_missing"), "{missing}");
+    let restored = ok(
+        platform,
+        owner,
+        "drive.read",
+        json!({ "scope": "team", "scope_id": w.management, "path": "plan.md" }),
+    )
+    .await;
+    assert_eq!(restored["text"], "Version one.", "{restored}");
+
+    let management = w
+        .management
+        .parse::<gremlet_core::id::TeamId>()
+        .unwrap()
+        .uuid();
+    let sources: Vec<(String, Option<Uuid>)> = sqlx::query_as(
+        "SELECT f.path, v.content_team_id FROM drive_file_version v \
+         JOIN drive_file f ON f.id = v.file_id \
+         WHERE f.path IN ('exact.md', 'edited.md') ORDER BY f.path",
+    )
+    .fetch_all(w.test.database().pool())
+    .await
+    .unwrap();
+    assert_eq!(
+        sources,
+        [
+            ("edited.md".to_owned(), Some(management)),
+            ("exact.md".to_owned(), Some(development)),
+        ],
+        "an exact copy keeps the other team as its source, an edited one is the run's team's"
+    );
+
+    for path in ["con.txt", "notes/a:b.md"] {
+        let (code, message) = refused(
+            call(
+                platform,
+                owner,
+                "drive.write",
+                json!({ "scope": "project", "scope_id": w.project, "path": path, "text": "x" }),
+            )
+            .await,
+        );
+        assert_eq!(code, ErrorCode::InvalidInput, "{path}: {message}");
+        assert!(message.starts_with("unportable_path"), "{message}");
+    }
+    w.test.drop().await;
+}
+
+/// The write-back is fenced like the change report: only the worker that holds the run's
+/// current attempt writes back, and not once the run ended.
+#[tokio::test]
+async fn only_the_worker_holding_the_current_attempt_writes_back() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let platform = &*w.test.platform;
+    let other = w.test.online_worker(&w.org).await;
+    let hash = w.upload(platform, b"x").await;
+    let refused = platform
+        .accept_drive_content(&other, w.run, 1, hash, b"x".to_vec().into())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        refused.code,
+        ErrorCode::Conflict,
+        "another worker's upload: {refused}"
+    );
+    let stranger = w.test.organization("stranger", "STR").await;
+    let foreign = w.test.online_worker(&stranger).await;
+    let refused = platform
+        .accept_drive_content(&foreign, w.run, 1, hash, b"x".to_vec().into())
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(refused.code, ErrorCode::Conflict | ErrorCode::NotFound),
+        "another organization's worker: {refused}"
+    );
+    let change = || vec![written("team", "x.md", 0, hash, 1)];
+    let refused = platform
+        .accept_drive_changes(&other, w.report(change()))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        refused.code,
+        ErrorCode::Conflict,
+        "another worker: {refused}"
+    );
+    let stale = ReportedDriveChanges {
+        attempt: 2,
+        ..w.report(change())
+    };
+    let refused = platform
+        .accept_drive_changes(&w.worker, stale)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        refused.code,
+        ErrorCode::Conflict,
+        "a stale attempt: {refused}"
+    );
+    platform
+        .report_run(
+            w.org.id,
+            w.run,
+            1,
+            RunReport::Ended {
+                failure: None,
+                note: None,
+            },
+        )
+        .await
+        .unwrap();
+    let refused = platform
+        .accept_drive_changes(&w.worker, w.report(change()))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Conflict, "an ended run: {refused}");
+    w.test.drop().await;
+}
+
+/// The quota applies to the write-back: a version past it is refused and noted, and the rest of
+/// the write-back still happens.
+#[tokio::test]
+async fn the_quota_refuses_a_written_back_version_and_the_rest_is_written() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let scratch = tempfile::tempdir().unwrap();
+    let platform = Platform::new(
+        w.test.database().clone(),
+        Registry::standard(),
+        Keyring::new(master_key()),
+    )
+    .with_blob_store(BlobStore::local(scratch.path()).unwrap())
+    .with_drive_quota(Some(1));
+    let big = vec![b'a'; 600 * 1024];
+    let bigger = vec![b'b'; 600 * 1024];
+    let (first, second) = (
+        w.upload(&platform, &big).await,
+        w.upload(&platform, &bigger).await,
+    );
+    let small = w.upload(&platform, b"small").await;
+    let outcomes = platform
+        .accept_drive_changes(
+            &w.worker,
+            w.report(vec![
+                written("team", "a.bin", 0, first, big.len()),
+                written("team", "b.bin", 0, second, bigger.len()),
+                written("team", "c.txt", 0, small, 5),
+            ]),
+        )
+        .await
+        .unwrap();
+    assert_eq!(outcome(&outcomes, "a.bin").version, Some(1));
+    let full = outcome(&outcomes, "b.bin").refused.unwrap_or_default();
+    assert!(full.starts_with("drive_full:"), "{full}");
+    assert_eq!(outcome(&outcomes, "c.txt").version, Some(1));
+    assert_eq!(
+        w.history("team", &w.management, "a.bin").await["file"]["media_type"],
+        "text/plain"
+    );
     w.test.drop().await;
 }

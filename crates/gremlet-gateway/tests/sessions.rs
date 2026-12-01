@@ -18,8 +18,8 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use ed25519_dalek::{Signer as _, SigningKey};
-use gremlet_core::blob::BlobHash;
-use gremlet_core::id::{CheckpointId, IssueId, RunId, WorkerId};
+use gremlet_core::blob::{BlobHash, MAX_WORKER_BLOB_BYTES};
+use gremlet_core::id::{CheckpointId, IssueId, RunId, TeamId, WorkerId};
 use gremlet_core::model::{Via, WorkerAvailability};
 use gremlet_core::worker::{Connection, WorkerCredential};
 use gremlet_harness::host::HostRuntime;
@@ -63,6 +63,18 @@ const SCRIPT: &str = r#"{
     {"when": "changes-1", "steps": [
       {"do": "tool", "name": "shell", "input": {"command": "printf 'two\\n' >> apps/web/index.ts && git add apps/web/index.ts && git -c user.name=Lead -c user.email=lead@example.invalid commit --quiet -m 'Extend the index' && git push --quiet origin HEAD && printf '# Plan\\n' > PLAN.md && printf 'draft\\n' >> docs/guide.md"}},
       {"do": "say", "text": "changed"}
+    ]},
+    {"when": "drive-1", "steps": [
+      {"do": "tool", "name": "shell", "input": {"command": "cat drive/organization/handbook.md drive/team/plan.md && test ! -e drive/member && printf 'The run.' > drive/team/plan.md && mkdir -p drive/team/notes && printf 'New notes.' > drive/team/notes/new.md && printf 'x' > drive/organization/sneaky.md && mkdir -p drive/team/rules && printf 'r' > drive/team/rules/deploy.md && rm drive/project/old.md"}},
+      {"do": "say", "text": "{{instructions}}"}
+    ]},
+    {"when": "drive-3", "steps": [
+      {"do": "tool", "name": "shell", "input": {"command": "for i in $(seq -w 14); do { printf '%s' $i; head -c 7999998 /dev/zero; } > drive/team/big$i.bin; done"}},
+      {"do": "say", "text": "wrote fourteen files"}
+    ]},
+    {"when": "drive-2", "steps": [
+      {"do": "tool", "name": "shell", "input": {"command": "for i in $(seq 600); do test -e go && break; sleep 0.1; done; printf 'The run.' > drive/team/plan.md"}},
+      {"do": "say", "text": "wrote the plan"}
     ]},
     {"when": "first", "steps": [{"do": "say", "text": "noted"}]},
     {"when": "second", "steps": [{"do": "say", "text": "session began with: {{first_prompt}}"}]}
@@ -136,6 +148,8 @@ struct TestWorker {
     supervisor: Supervisor,
     rx: mpsc::Receiver<worker_frame::Frame>,
     frames: Vec<worker_frame::Frame>,
+    /// How long `until` waits for a frame.
+    wait: Duration,
 }
 
 impl TestWorker {
@@ -149,7 +163,7 @@ impl TestWorker {
 
     /// Read frames, acknowledging events and ends as the gateway would, until `pick` chooses one.
     async fn until<T>(&mut self, mut pick: impl FnMut(&worker_frame::Frame) -> Option<T>) -> T {
-        let deadline = Instant::now() + WAIT;
+        let deadline = Instant::now() + self.wait;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
             let frame = tokio::time::timeout(left, self.rx.recv())
@@ -461,6 +475,7 @@ impl World {
             supervisor,
             rx,
             frames: Vec::new(),
+            wait: WAIT,
         }
     }
 
@@ -1843,6 +1858,449 @@ async fn us_25_4_a_worker_that_returns_after_a_forced_end_keeps_its_leftover_apa
         latest.map(|id| id.uuid()),
         Some(leftover),
         "the leftover is kept apart from the workspace's latest checkpoint"
+    );
+    w.finish().await;
+}
+
+/// The assignment's Drives as the gateway encodes them into the Assign frame.
+fn drives_of(queued: &AssignCommand) -> Vec<v1::DriveSnapshot> {
+    queued
+        .drives
+        .iter()
+        .map(|drive| v1::DriveSnapshot {
+            scope: drive.scope.clone(),
+            drive_id: drive.drive_id.clone(),
+            writable: drive.writable,
+            left_out: drive.left_out,
+            files: drive
+                .files
+                .iter()
+                .map(|file| v1::DriveEntry {
+                    path: file.path.clone(),
+                    version: file.version,
+                    sha256: file.sha256.parse::<BlobHash>().unwrap().as_bytes().to_vec(),
+                    size: file.size,
+                    other_team: file.other_team,
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+impl World {
+    /// The issue's team and project, as Drive scope ids.
+    async fn scopes_of(&self, org: &TestOrganization, issue: IssueId) -> (String, String) {
+        let issue = self
+            .ok(org, "issue.get", json!({ "issue": issue.to_string() }))
+            .await;
+        let field = |name: &str| issue[name].as_str().unwrap().to_owned();
+        (field("assignee_team_id"), field("project_id"))
+    }
+
+    async fn drive_write(&self, org: &TestOrganization, input: Value) -> Value {
+        self.ok(org, "drive.write", input).await
+    }
+
+    async fn transcript_event(&self, org: &TestOrganization, issue: IssueId, kind: &str) -> Value {
+        let page = self
+            .ok(
+                org,
+                "issue.transcript",
+                json!({ "issue": issue.to_string(), "limit": 1000 }),
+            )
+            .await;
+        page["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["kind"] == kind)
+            .cloned()
+            .unwrap_or_else(|| panic!("a {kind} event: {page}"))
+    }
+}
+
+/// DRV-1, Appendix A: the run's lead finds the organization's, the project's, and the team's
+/// Drives under drive/ and is told where they are; what it writes and changes in its team's
+/// Drive and deletes in its project's becomes versions by the run, while what it wrote into the
+/// organization's Drive and a reserved folder is refused and noted in the run's transcript.
+#[tokio::test]
+async fn a_run_s_lead_works_in_the_drives_and_its_changes_are_written_back() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let issue = w.issue(&w.alpha).await;
+    let (team, project) = w.scopes_of(&w.alpha, issue).await;
+    w.drive_write(
+        &w.alpha,
+        json!({ "scope": "organization", "path": "handbook.md", "text": "Be kind." }),
+    )
+    .await;
+    w.drive_write(
+        &w.alpha,
+        json!({ "scope": "team", "scope_id": team, "path": "plan.md", "text": "Step one." }),
+    )
+    .await;
+    w.drive_write(
+        &w.alpha,
+        json!({ "scope": "project", "scope_id": project, "path": "old.md", "text": "Old." }),
+    )
+    .await;
+    w.drive_write(
+        &w.alpha,
+        json!({ "scope": "member", "path": "prefs.md", "text": "Short." }),
+    )
+    .await;
+    w.drive_write(
+        &w.alpha,
+        json!({ "scope": "team", "scope_id": team, "path": "big.txt",
+            "text": "x".repeat(MAX_WORKER_BLOB_BYTES + 1) }),
+    )
+    .await;
+    let reviewers = w
+        .ok(
+            &w.alpha,
+            "team.create",
+            json!({ "project_id": project, "name": "Reviewers", "harness": "codex",
+                "lead": { "name": "Reviewer" } }),
+        )
+        .await;
+    sqlx::query(
+        "UPDATE drive_file_version v SET content_team_id = $1 FROM drive_file f \
+         WHERE f.id = v.file_id AND f.path = 'old.md'",
+    )
+    .bind(
+        reviewers["id"]
+            .as_str()
+            .unwrap()
+            .parse::<TeamId>()
+            .unwrap()
+            .uuid(),
+    )
+    .execute(w.test.database().pool())
+    .await
+    .unwrap();
+    let mut a = w.worker(&w.alpha, 1).await;
+
+    let run = w.place(&w.alpha, &a).await;
+    let queued = w.queued(run);
+    let in_team: Vec<(&str, u32)> = queued
+        .drives
+        .iter()
+        .filter(|d| d.scope == "team")
+        .map(|d| (d.files[0].path.as_str(), d.left_out))
+        .collect();
+    assert_eq!(
+        in_team,
+        [("plan.md", 1)],
+        "a file above the worker's blob limit stays out of the assignment and is counted"
+    );
+    let other_team: Vec<&str> = queued
+        .drives
+        .iter()
+        .flat_map(|d| d.files.iter())
+        .filter(|f| f.other_team)
+        .map(|f| f.path.as_str())
+        .collect();
+    assert_eq!(
+        other_team,
+        ["old.md"],
+        "a file whose content another team wrote is marked as such"
+    );
+    let mut assign = w.assign(run, "drive-1");
+    assign.drives = drives_of(&queued);
+    let id = assign.workspace.as_ref().unwrap().workspace_id.clone();
+    a.send("assign", platform_frame::Frame::Assign(assign))
+        .await;
+    let end = a.ended(&run.0.to_string()).await;
+    assert_eq!(end.reason, "completed", "{end:?}");
+    let said = a.messages(&run.0.to_string());
+    let notes = said.last().unwrap();
+    assert!(notes.contains("# Drives"), "{notes}");
+    assert!(
+        notes.contains("`drive/team/`: this team's own Drive, writable"),
+        "{notes}"
+    );
+    assert!(!notes.contains("drive/member"), "{notes}");
+    assert!(
+        notes.contains("Another team wrote the content of these files")
+            && notes.contains("drive/project/old.md`"),
+        "{notes}"
+    );
+    assert!(
+        notes.contains("1 of its files are not copied here"),
+        "{notes}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(a.workspace(&id).join("drive/team/notes/new.md")).unwrap(),
+        "New notes."
+    );
+
+    let plan = w
+        .ok(
+            &w.alpha,
+            "drive.history",
+            json!({ "scope": "team", "scope_id": team, "path": "plan.md" }),
+        )
+        .await;
+    let version = &plan["versions"][0];
+    assert_eq!(version["version"], 2, "{plan}");
+    assert_eq!(version["replaced_version"], Value::Null);
+    assert_eq!(version["written_by"]["run_id"], run.0.to_string());
+    assert_eq!(version["written_by"]["team_id"], team.as_str());
+    let read = w
+        .ok(
+            &w.alpha,
+            "drive.read",
+            json!({ "scope": "team", "scope_id": team, "path": "notes/new.md" }),
+        )
+        .await;
+    assert_eq!(read["text"], "New notes.");
+    let old = w
+        .platform
+        .call(
+            w.alpha.principal.clone(),
+            Via::Api,
+            "drive.read",
+            json!({ "scope": "project", "scope_id": project, "path": "old.md" }),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(
+        old.code,
+        gremlet_core::ErrorCode::NotFound,
+        "the run deleted it"
+    );
+    let listed = w
+        .ok(&w.alpha, "drive.list", json!({ "scope": "organization" }))
+        .await;
+    assert_eq!(listed["files"].as_array().unwrap().len(), 1, "{listed}");
+
+    let synced = w.transcript_event(&w.alpha, issue, "drive.synced").await;
+    let refused: Vec<(&str, &str)> = synced["payload"]["refused"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["path"].as_str().unwrap(), r["reason"].as_str().unwrap()))
+        .collect();
+    assert_eq!(refused.len(), 2, "{synced}");
+    assert!(
+        refused
+            .iter()
+            .any(|(p, r)| *p == "sneaky.md" && r.starts_with("drive_read_only")),
+        "{refused:?}"
+    );
+    assert!(
+        refused
+            .iter()
+            .any(|(p, r)| *p == "rules/deploy.md" && r.starts_with("reserved_path")),
+        "{refused:?}"
+    );
+    assert_eq!(
+        synced["payload"]["deleted"],
+        json!([{ "scope": "project", "path": "old.md" }])
+    );
+    w.finish().await;
+}
+
+/// 228-H3: the run's lead writes 14 files of 8,000,000 bytes into its team's Drive, past the
+/// write-back's 100 MiB at the 14th. The worker reports that file by its size alone, without a
+/// hash; the gateway takes the report, the platform refuses that file as over_limit, and the 13
+/// within the limits are written as versions. The default write limits (500 per run) allow them.
+/// Hashing, encrypting, and storing 104 MB takes a debug build about 35 seconds, so the end of
+/// the run gets two minutes.
+#[tokio::test]
+async fn a_write_back_past_its_limits_writes_the_files_within_them_and_refuses_the_rest() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let issue = w.issue(&w.alpha).await;
+    let (team, _) = w.scopes_of(&w.alpha, issue).await;
+    w.drive_write(
+        &w.alpha,
+        json!({ "scope": "team", "scope_id": team, "path": "plan.md", "text": "Step one." }),
+    )
+    .await;
+    let mut a = w.worker(&w.alpha, 1).await;
+    a.wait = Duration::from_secs(120);
+    let run = w.place(&w.alpha, &a).await;
+    let queued = w.queued(run);
+    let mut assign = w.assign(run, "drive-3");
+    assign.drives = drives_of(&queued);
+    a.send("assign", platform_frame::Frame::Assign(assign))
+        .await;
+    let end = a.ended(&run.0.to_string()).await;
+    assert_eq!(end.reason, "completed", "{end:?}");
+
+    let synced = w.transcript_event(&w.alpha, issue, "drive.synced").await;
+    let mut written: Vec<&str> = synced["payload"]["written"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["path"].as_str().unwrap())
+        .collect();
+    written.sort_unstable();
+    let within: Vec<String> = (1..=13).map(|i| format!("big{i:02}.bin")).collect();
+    assert_eq!(written, within, "{synced}");
+    let refused: Vec<(&str, &str)> = synced["payload"]["refused"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["path"].as_str().unwrap(), r["reason"].as_str().unwrap()))
+        .collect();
+    assert_eq!(refused.len(), 1, "{synced}");
+    assert_eq!(refused[0].0, "big14.bin");
+    assert!(refused[0].1.starts_with("over_limit"), "{refused:?}");
+    let last = w
+        .ok(
+            &w.alpha,
+            "drive.history",
+            json!({ "scope": "team", "scope_id": team, "path": "big13.bin" }),
+        )
+        .await;
+    assert_eq!(
+        last["versions"][0]["written_by"]["run_id"],
+        run.0.to_string()
+    );
+    w.finish().await;
+}
+
+/// D3: a person writes the file the run is changing between the workspace's prepare and the
+/// run's end. The run's version still becomes current, names the person's version as the one
+/// it replaced, and the run's transcript says so.
+#[tokio::test]
+async fn a_file_a_person_changed_during_the_run_is_replaced_and_the_run_says_so() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let issue = w.issue(&w.alpha).await;
+    let (team, _) = w.scopes_of(&w.alpha, issue).await;
+    let plan = json!({ "scope": "team", "scope_id": team, "path": "plan.md" });
+    let mut write = plan.clone();
+    write["text"] = json!("Step one.");
+    w.drive_write(&w.alpha, write).await;
+    let mut a = w.worker(&w.alpha, 1).await;
+
+    let run = w.place(&w.alpha, &a).await;
+    let mut assign = w.assign(run, "drive-2");
+    assign.drives = drives_of(&w.queued(run));
+    let id = assign.workspace.as_ref().unwrap().workspace_id.clone();
+    a.send("assign", platform_frame::Frame::Assign(assign))
+        .await;
+    let copy = a.workspace(&id).join("drive/team/plan.md");
+    let deadline = Instant::now() + WAIT;
+    while std::fs::read_to_string(&copy).ok().as_deref() != Some("Step one.") {
+        assert!(
+            Instant::now() < deadline,
+            "the workspace was prepared with the plan"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let mut person = plan.clone();
+    person["text"] = json!("A person's step two.");
+    w.drive_write(&w.alpha, person).await;
+    std::fs::write(a.workspace(&id).join("go"), "").unwrap();
+    let end = a.ended(&run.0.to_string()).await;
+    assert_eq!(end.reason, "completed", "{end:?}");
+
+    let history = w.ok(&w.alpha, "drive.history", plan.clone()).await;
+    assert_eq!(history["versions"][0]["version"], 3, "{history}");
+    assert_eq!(history["versions"][0]["replaced_version"], 2);
+    assert_eq!(history["versions"][1]["written_by"]["run_id"], Value::Null);
+    let read = w.ok(&w.alpha, "drive.read", plan.clone()).await;
+    assert_eq!(read["text"], "The run.");
+    let synced = w.transcript_event(&w.alpha, issue, "drive.synced").await;
+    assert_eq!(
+        synced["payload"]["written"],
+        json!([{ "scope": "team", "path": "plan.md", "version": 3, "replaced_version": 2 }])
+    );
+    assert!(
+        synced["payload"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("version 3 replaced version 2"),
+        "{synced}"
+    );
+    w.finish().await;
+}
+
+/// The member's Drive (threat model T3): no worker, a shared one or the responsible member's own
+/// personal one, gets a member Drive in its assignment or can download a member Drive file, while
+/// it can download the organization's.
+#[tokio::test]
+async fn no_worker_gets_the_member_s_drive() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let issue = w.issue(&w.alpha).await;
+    w.drive_write(
+        &w.alpha,
+        json!({ "scope": "organization", "path": "handbook.md", "text": "Be kind." }),
+    )
+    .await;
+    w.drive_write(
+        &w.alpha,
+        json!({ "scope": "member", "path": "prefs.md", "text": "Short answers." }),
+    )
+    .await;
+    let prefs = BlobHash::digest(b"Short answers.");
+    let handbook = BlobHash::digest(b"Be kind.");
+    let mut shared = w.worker(&w.alpha, 1).await;
+    let personal = w.worker(&w.alpha, 2).await;
+    let mut tenant = w
+        .test
+        .database()
+        .begin_tenant(w.alpha.id.uuid())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE worker SET owner_member_id = $1 WHERE id = $2")
+        .bind(w.alpha.principal.member_id().uuid())
+        .bind(personal.id.uuid())
+        .execute(tenant.connection())
+        .await
+        .unwrap();
+    tenant.commit().await.unwrap();
+
+    let first = w.place(&w.alpha, &shared).await;
+    let queued = w.queued(first);
+    let scopes: Vec<&str> = queued.drives.iter().map(|d| d.scope.as_str()).collect();
+    assert_eq!(scopes, ["organization", "project", "team"]);
+    let remote = shared.remote(&w.origin);
+    assert!(
+        remote.get_chunk(handbook, 8).await.unwrap().is_some(),
+        "the organization's Drive is readable"
+    );
+    assert!(
+        remote.get_chunk(prefs, 14).await.unwrap_or(None).is_none(),
+        "a shared worker cannot download the member's Drive"
+    );
+    assert!(!remote.has_chunk(prefs).await.unwrap());
+    let mut assign = w.assign(first, "first");
+    assign.drives = drives_of(&queued);
+    shared
+        .send("assign-1", platform_frame::Frame::Assign(assign))
+        .await;
+    shared.ended(&first.0.to_string()).await;
+    w.end(&w.alpha, first).await;
+    w.ok(
+        &w.alpha,
+        "comment.add",
+        json!({ "issue": issue.to_string(), "body": "Again." }),
+    )
+    .await;
+
+    let second = w.place(&w.alpha, &personal).await;
+    let queued = w.queued(second);
+    let scopes: Vec<&str> = queued.drives.iter().map(|d| d.scope.as_str()).collect();
+    assert_eq!(
+        scopes,
+        ["organization", "project", "team"],
+        "not even the member's own worker gets the member's Drive"
+    );
+    let remote = personal.remote(&w.origin);
+    assert!(remote.get_chunk(handbook, 8).await.unwrap().is_some());
+    assert!(
+        remote.get_chunk(prefs, 14).await.unwrap_or(None).is_none(),
+        "the member's own worker cannot download it either"
     );
     w.finish().await;
 }

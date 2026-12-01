@@ -478,8 +478,14 @@ impl Registry {
                     tenant.commit().await.map_err(internal)?;
                     return Ok(output);
                 }
-                if let Err(error) =
-                    toolset::within_limits(&mut tenant, caller, &def, services.limits).await
+                if let Err(error) = toolset::within_limits(
+                    &mut tenant,
+                    run,
+                    caller.team_id.uuid(),
+                    def.name,
+                    services.limits,
+                )
+                .await
                 {
                     return refuse(tenant, &principal, via, &def, error).await;
                 }

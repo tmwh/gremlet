@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT EXISTS (\n                SELECT 1 FROM transcript_event\n                WHERE issue_id = $1 AND run_id = $2 AND kind = 'drive.synced'\n                  AND (payload->>'attempt')::int = $3\n            ) AS \"synced!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "synced!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f4e6ec351598bd7853aac9790b992908dc1354e04d988fd78db6206591810275"
+}

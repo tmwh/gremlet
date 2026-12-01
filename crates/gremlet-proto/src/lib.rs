@@ -43,6 +43,9 @@ pub mod paths {
     pub const SESSION_PREFIX: &str = "/worker/v1/sessions/";
     /// The prefix for a workspace's checkpoints, by workspace id.
     pub const WORKSPACE_PREFIX: &str = "/worker/v1/workspaces/";
+    /// The prefix for a run's reports by run id, such as `{RUN_PREFIX}{run_id}/drive` for the
+    /// write-back of its Drives.
+    pub const RUN_PREFIX: &str = "/worker/v1/runs/";
 }
 
 /// Feature strings exchanged in Hello and Welcome (section 4.3, rule 2).

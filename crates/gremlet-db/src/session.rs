@@ -296,7 +296,9 @@ impl Tenant {
     }
 
     /// Whether `worker_id` may download the chunk: it is in the current manifest of a session
-    /// whose run attempt this worker holds, or in a checkpoint of a workspace it holds.
+    /// whose run attempt this worker holds, in a checkpoint of a workspace it holds, or the
+    /// current version of a Drive file outside the reserved folders that a run whose attempt it
+    /// holds may read. A member's Drive never counts.
     pub async fn worker_may_read(
         &mut self,
         worker_id: Uuid,
@@ -316,6 +318,18 @@ impl Tenant {
                     SELECT 1 FROM workspace w
                     JOIN workspace_checkpoint c ON c.workspace_id = w.id
                     WHERE w.worker_id = $1 AND c.chunks @> ARRAY[$2::bytea]
+                )
+                OR EXISTS (
+                    SELECT 1 FROM attempt_holder r
+                    JOIN run x ON x.id = r.run_id
+                    JOIN drive d ON drive_readable(d.id, x.responsible_member_id, false, r.team_id)
+                    JOIN drive_file f ON f.drive_id = d.id AND f.deleted_at IS NULL
+                    JOIN drive_file_version v
+                        ON v.file_id = f.id AND v.version = f.current_version
+                    WHERE r.worker_id = $1 AND r.state IN ('starting', 'running', 'ending')
+                      AND v.blob_hash = $2
+                      AND split_part(f.path, '/', 1) NOT IN ('rules', 'skills', 'memory')
+                      AND d.scope_type <> 'member'
                 )
             ) AS "allowed!"
             "#,

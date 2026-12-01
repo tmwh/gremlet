@@ -75,6 +75,7 @@ pub use ops::{
     ClosedTerminal, OpenTerminal, TERMINAL_FEATURE, WORKSPACE_TERMINAL_PATH, WorkspaceTerminal,
     WorkspaceTerminalListing,
 };
+pub use ops::{DriveOutcome, ReportedDriveChange, ReportedDriveChanges};
 pub use ops::{EffectiveHiringPolicy, HirePreview, HireRequest, HiringPolicy, TeamDismissal};
 pub use ops::{Hold, QueueEntry, QueueState, Run, RunStopped, TeamQueue, Wait};
 pub use ops::{

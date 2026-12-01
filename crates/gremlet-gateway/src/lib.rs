@@ -8,6 +8,7 @@
 mod blobs;
 mod changes;
 mod credentials;
+mod drive;
 mod http;
 mod runs;
 mod session;

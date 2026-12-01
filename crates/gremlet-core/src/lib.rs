@@ -4,6 +4,7 @@ pub mod address;
 pub mod blob;
 pub mod build_info;
 pub mod context;
+pub mod drive_path;
 pub mod error;
 pub mod id;
 pub mod model;

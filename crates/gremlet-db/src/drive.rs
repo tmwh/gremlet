@@ -483,4 +483,101 @@ impl Tenant {
         .fetch_all(self.conn())
         .await
     }
+
+    /// Records that a run's attempt uploaded this content for its write-back.
+    pub async fn record_drive_upload(
+        &mut self,
+        run_id: Uuid,
+        attempt: i32,
+        hash: BlobHash,
+    ) -> Result<(), Error> {
+        let org = self.org_id;
+        sqlx::query!(
+            r#"
+            INSERT INTO drive_upload (org_id, run_id, attempt, hash)
+            VALUES ($1, $2, $3, $4)
+            ON CONFLICT DO NOTHING
+            "#,
+            org,
+            run_id,
+            attempt,
+            hash.as_bytes().as_slice(),
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+
+    /// Whether the run's attempt uploaded this content for its write-back.
+    pub async fn drive_uploaded(
+        &mut self,
+        run_id: Uuid,
+        attempt: i32,
+        hash: BlobHash,
+    ) -> Result<bool, Error> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (
+                SELECT 1 FROM drive_upload WHERE run_id = $1 AND attempt = $2 AND hash = $3
+            ) AS "uploaded!"
+            "#,
+            run_id,
+            attempt,
+            hash.as_bytes().as_slice(),
+        )
+        .fetch_one(self.conn())
+        .await
+    }
+
+    /// The team other than `team_id` whose content this is, when a version in the project's or
+    /// that team's Drive holds it with that team as its source.
+    pub async fn other_team_content(
+        &mut self,
+        project_id: Uuid,
+        team_id: Uuid,
+        hash: BlobHash,
+    ) -> Result<Option<Uuid>, Error> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT v.content_team_id AS "team!" FROM drive d
+            JOIN drive_file f ON f.drive_id = d.id
+            JOIN drive_file_version v ON v.file_id = f.id
+            WHERE ((d.scope_type = 'project' AND d.project_id = $1)
+                   OR (d.scope_type = 'team' AND d.team_id = $2))
+              AND v.blob_hash = $3 AND v.content_team_id IS NOT NULL
+              AND v.content_team_id <> $2
+            ORDER BY v.created_at DESC
+            LIMIT 1
+            "#,
+            project_id,
+            team_id,
+            hash.as_bytes().as_slice(),
+        )
+        .fetch_optional(self.conn())
+        .await
+    }
+
+    /// Whether the attempt's Drive changes were already written back: its `drive.synced` event
+    /// exists.
+    pub async fn drive_synced(
+        &mut self,
+        issue_id: Uuid,
+        run_id: Uuid,
+        attempt: i32,
+    ) -> Result<bool, Error> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (
+                SELECT 1 FROM transcript_event
+                WHERE issue_id = $1 AND run_id = $2 AND kind = 'drive.synced'
+                  AND (payload->>'attempt')::int = $3
+            ) AS "synced!"
+            "#,
+            issue_id,
+            run_id,
+            attempt,
+        )
+        .fetch_one(self.conn())
+        .await
+    }
 }

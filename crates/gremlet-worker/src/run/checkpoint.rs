@@ -537,7 +537,11 @@ impl Checkpointer {
         match &part.repo {
             Repo::Shadow { dir, .. } => {
                 self.ensure_shadow().await?;
-                let mut exclude = String::new();
+                let mut exclude = format!(
+                    "/{}/
+",
+                    super::drive::DIR
+                );
                 for path in self.checkout_paths() {
                     exclude.push('/');
                     exclude.push_str(&glob_escape(&path));
@@ -587,9 +591,13 @@ impl Checkpointer {
     }
 
     /// The part's work tree as a tree in its repository: only the paths git reports as changed
-    /// are hashed, and those above the size limit are left at what the index held.
+    /// are hashed, and those above the size limit are left at what the index held. The Drives'
+    /// directory `drive/` is never part of it: the shadow repository excludes it (see
+    /// [`Self::ready_index`]) and any change git still reports under it is dropped, so no
+    /// checkpoint, whoever stores it, carries a Drive's content.
     async fn capture(&self, part: &Part) -> Result<Captured, SyncError> {
         self.ready_index(part).await?;
+        let shadow = matches!(part.repo, Repo::Shadow { .. });
         let status = part
             .repo
             .run_with(
@@ -615,6 +623,9 @@ impl Checkpointer {
                 continue;
             }
             let path = String::from_utf8_lossy(&entry[3..]).into_owned();
+            if shadow && path.split('/').next() == Some(super::drive::DIR) {
+                continue;
+            }
             if path.ends_with('/') {
                 skipped.push(path);
                 continue;

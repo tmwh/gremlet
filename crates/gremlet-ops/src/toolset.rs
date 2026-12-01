@@ -18,6 +18,7 @@ use schemars::generate::SchemaSettings;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use time::{Duration, OffsetDateTime};
+use uuid::Uuid;
 
 use crate::operation::{Capability, Effect, OperationDef};
 use crate::platform::{Platform, internal};
@@ -191,22 +192,23 @@ pub(crate) async fn admit(
     Ok(())
 }
 
-/// Refuses a write past the limits of the run or the team.
+/// Refuses a write of `operation` by the run `run` of the team `team` past the limits of the
+/// run or the team.
 pub(crate) async fn within_limits(
     tenant: &mut Tenant,
-    caller: &TeamCaller,
-    def: &OperationDef,
+    run: Uuid,
+    team: Uuid,
+    operation: &str,
     limits: &WriteLimits,
 ) -> Result<()> {
-    let run = caller.run_id.uuid();
-    let per_operation = match def.name {
+    let per_operation = match operation {
         "issue.create" => Some((limits.issues_per_run, "issues")),
         "comment.add" => Some((limits.comments_per_run, "comments")),
         _ => None,
     };
     if let Some((limit, what)) = per_operation
         && tenant
-            .count_run_writes(run, Some(def.name))
+            .count_run_writes(run, Some(operation))
             .await
             .map_err(internal)?
             >= limit
@@ -231,7 +233,7 @@ pub(crate) async fn within_limits(
     }
     let now = OffsetDateTime::now_utc();
     let (count, oldest) = tenant
-        .count_team_writes(caller.team_id.uuid(), now - Duration::HOUR)
+        .count_team_writes(team, now - Duration::HOUR)
         .await
         .map_err(internal)?;
     if count >= limits.writes_per_team_hour {

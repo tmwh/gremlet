@@ -171,6 +171,16 @@ impl Platform {
         self
     }
 
+    /// The most bytes an organization's Drives may hold in every version they keep.
+    /// What a team may write through the toolset, and a run's write-back with it.
+    pub(crate) fn write_limits(&self) -> &WriteLimits {
+        &self.limits
+    }
+
+    pub(crate) fn drive_quota(&self) -> Option<i64> {
+        self.drive_quota
+    }
+
     /// Limit workspace terminals by `settings` instead of the defaults.
     pub fn with_terminal_settings(mut self, settings: TerminalSettings) -> Self {
         self.terminals = settings;

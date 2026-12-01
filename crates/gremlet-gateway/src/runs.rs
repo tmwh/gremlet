@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use gremlet_core::blob::BlobHash;
 use gremlet_core::worker::WorkerCredential;
 use gremlet_ops::runs::{
     BatchOutcome, CancelReason, Command, DeliverMode, EndReport, GitCredentialAnswer,
@@ -525,6 +526,31 @@ fn encode(
                         co_author_email,
                     }
                 }),
+                drives: assign
+                    .drives
+                    .into_iter()
+                    .map(|drive| v1::DriveSnapshot {
+                        scope: drive.scope,
+                        drive_id: drive.drive_id,
+                        writable: drive.writable,
+                        left_out: drive.left_out,
+                        files: drive
+                            .files
+                            .into_iter()
+                            .map(|file| v1::DriveEntry {
+                                sha256: file
+                                    .sha256
+                                    .parse::<BlobHash>()
+                                    .map(|hash| hash.as_bytes().to_vec())
+                                    .unwrap_or_default(),
+                                path: file.path,
+                                version: file.version,
+                                size: file.size,
+                                other_team: file.other_team,
+                            })
+                            .collect(),
+                    })
+                    .collect(),
             })
         }
         Command::Deliver(deliver) => platform_frame::Frame::Deliver(v1::Deliver {

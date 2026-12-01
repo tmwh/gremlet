@@ -101,6 +101,29 @@ pub trait SessionRemote: Send + Sync {
         let _ = changes;
         Ok(())
     }
+    /// Content a run's write-back uses, uploaded for the run's attempt even when the platform
+    /// already has it, because the write-back takes only content this attempt uploaded (section
+    /// 8.8). A remote that keeps no Drives takes nothing.
+    async fn put_drive_content(
+        &self,
+        run_id: &str,
+        attempt: u32,
+        hash: BlobHash,
+        bytes: &[u8],
+    ) -> Result<(), ApiError> {
+        let _ = (run_id, attempt, hash, bytes);
+        Ok(())
+    }
+
+    /// What a run changed in its workspace's Drives, written back at its end (section 8.8). A
+    /// remote that keeps no Drives accepts them and writes nothing.
+    async fn put_drive_changes(
+        &self,
+        changes: &v1::DriveChanges,
+    ) -> Result<v1::DriveChangesResult, ApiError> {
+        let _ = changes;
+        Ok(v1::DriveChangesResult::default())
+    }
 }
 
 enum Tokens {
@@ -241,6 +264,29 @@ impl SessionRemote for ApiRemote {
 
     async fn put_changes(&self, changes: &v1::WorkspaceChanges) -> Result<(), ApiError> {
         authorized!(self, |token| self.api.put_changes(&token, changes).await)
+    }
+
+    async fn put_drive_content(
+        &self,
+        run_id: &str,
+        attempt: u32,
+        hash: BlobHash,
+        bytes: &[u8],
+    ) -> Result<(), ApiError> {
+        authorized!(self, |token| self
+            .api
+            .put_drive_content(&token, run_id, attempt, hash, bytes)
+            .await)
+    }
+
+    async fn put_drive_changes(
+        &self,
+        changes: &v1::DriveChanges,
+    ) -> Result<v1::DriveChangesResult, ApiError> {
+        authorized!(self, |token| self
+            .api
+            .put_drive_changes(&token, changes)
+            .await)
     }
 }
 

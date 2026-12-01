@@ -5,6 +5,7 @@ mod attachment;
 mod change;
 pub(crate) mod deliverable;
 mod drive;
+mod drive_workspace;
 mod enrollment;
 mod github;
 mod guardrail;
@@ -46,6 +47,8 @@ pub use deliverable::{
 pub use drive::{
     DriveDelete, DriveHistoryGet, DriveList, DriveRead, DriveRestore, DriveUsageGet, DriveWrite,
 };
+pub(crate) use drive_workspace::run_drives;
+pub use drive_workspace::{DriveOutcome, ReportedDriveChange, ReportedDriveChanges};
 pub use enrollment::{EnrollmentTokenCreate, EnrollmentTokenList, EnrollmentTokenRevoke};
 pub use github::{
     GitHubAppCreate, GitHubAppGet, GitHubInstallationConnect, GitHubInstallationList,

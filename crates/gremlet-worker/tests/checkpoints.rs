@@ -510,6 +510,50 @@ async fn us_19_1_the_cost_of_a_checkpoint_follows_the_changed_files_not_the_tree
     );
 }
 
+/// The Drives' directory never reaches a checkpoint, whatever stores it: a run's own, a move's
+/// cut-over, or one taken after a restore.
+#[tokio::test]
+async fn a_checkpoint_never_carries_the_drives_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = origin(&dir.path().join("origin.git"), &[("apps/web", 5)]);
+    let platform = Platform::default();
+    let a = Worker::new(dir.path().join("a"));
+    let checkpointer = a.ready(&spec(&url, "ws-1", &["apps/web"], 0), &[]).await;
+    let workspace = a.workspace("ws-1");
+    std::fs::write(workspace.join("notes.md"), "the workspace's own file\n").unwrap();
+    std::fs::create_dir_all(workspace.join("drive/team")).unwrap();
+    std::fs::write(workspace.join("drive/team/secret.md"), "a Drive file\n").unwrap();
+    std::fs::write(workspace.join("drive/PROVENANCE.md"), "a list\n").unwrap();
+    checkpointer
+        .store(&platform, ready(v1::CheckpointKind::Auto))
+        .await
+        .unwrap()
+        .unwrap();
+    std::fs::write(workspace.join("drive/team/secret.md"), "changed\n").unwrap();
+    std::fs::write(workspace.join("notes.md"), "changed too\n").unwrap();
+    checkpointer
+        .store(&platform, ready(v1::CheckpointKind::RunEnd))
+        .await
+        .unwrap()
+        .unwrap();
+
+    let b = Worker::new(dir.path().join("b"));
+    let restorer = b.ready(&spec(&url, "ws-1", &["apps/web"], 0), &[]).await;
+    restorer
+        .restore(&platform, &platform.latest().checkpoint_id)
+        .await
+        .unwrap();
+    let restored = b.workspace("ws-1");
+    assert_eq!(
+        std::fs::read_to_string(restored.join("notes.md")).unwrap(),
+        "changed too\n"
+    );
+    assert!(
+        !restored.join("drive").exists(),
+        "no Drive file was checkpointed"
+    );
+}
+
 #[tokio::test]
 async fn us_22_4_a_checkpoint_and_a_parked_workspace_come_back_on_a_second_worker() {
     let dir = tempfile::tempdir().unwrap();

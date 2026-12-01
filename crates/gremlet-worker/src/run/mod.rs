@@ -19,6 +19,7 @@ mod changes;
 pub mod checkpoint;
 mod commands;
 mod convert;
+mod drive;
 mod git;
 mod permissions;
 mod spool;
@@ -1944,6 +1945,14 @@ async fn run(
         }
         tracing::info!(workspace_id = %spec.workspace_id, checkpoint_id = %spec.checkpoint_id, "restored the workspace from its checkpoint");
     }
+    let outside = runtime.paths(&handle).outside;
+    let drives = match inner.config.sessions.clone() {
+        Some(remote) => tokio::select! {
+            drives = drive::materialize(remote.as_ref(), &outside, &spec.repositories, &assign.drives) => drives,
+            () = attempt.cancelled.cancelled() => return cancelled(),
+        },
+        None => None,
+    };
     attempt.set_phase(v1::RunPhase::Launching, None);
 
     let session_ref = assign.session.clone().unwrap_or_default();
@@ -2100,6 +2109,14 @@ async fn run(
             &start,
             &team.repo_access,
         ),
+    };
+    let text = match (text, drives.as_ref().map(|drives| drives.text(&start))) {
+        (Some(text), Some(drives)) => Some(format!(
+            "{text}
+
+{drives}"
+        )),
+        (text, drives) => text.or(drives),
     };
     if let Some(text) = text {
         for instructions in std::iter::once(&mut team_cx.lead.instructions).chain(
@@ -2297,6 +2314,18 @@ async fn run(
             sessions.as_ref(),
             &runtime.paths(&handle).outside,
             &spec,
+            &assign.run_id,
+            assign.attempt,
+        )
+        .await;
+    }
+    if let (Some(drives), Some(sessions)) = (&drives, inner.config.sessions.clone())
+        && !*lock(&attempt.discarded)
+    {
+        drive::write_back(
+            sessions.as_ref(),
+            &runtime.paths(&handle).outside,
+            drives,
             &assign.run_id,
             assign.attempt,
         )

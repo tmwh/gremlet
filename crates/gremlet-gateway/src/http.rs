@@ -46,6 +46,7 @@ pub(crate) fn router(gateway: Gateway) -> Router {
         .merge(blobs::router())
         .merge(sessions::router())
         .merge(crate::changes::router())
+        .merge(crate::drive::router())
         .with_state(gateway)
 }
 

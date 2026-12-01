@@ -9,14 +9,14 @@ use reqwest::{Method, StatusCode};
 
 use gremlet_core::blob::{BlobHash, MAX_WORKER_BLOB_BYTES};
 use gremlet_proto::v1::{
-    ChallengeRequest, ChallengeResponse, CheckpointReady, CheckpointReceipt, EnrollRequest,
-    EnrollResponse, ManifestReceipt, MissingChunks, PairingStatus, ServerInfo, SessionDivergence,
-    SessionManifest, StartPairingRequest, StartPairingResponse, TokenRequest, TokenResponse,
-    WorkspaceChanges,
+    ChallengeRequest, ChallengeResponse, CheckpointReady, CheckpointReceipt, DriveChanges,
+    DriveChangesResult, EnrollRequest, EnrollResponse, ManifestReceipt, MissingChunks,
+    PairingStatus, ServerInfo, SessionDivergence, SessionManifest, StartPairingRequest,
+    StartPairingResponse, TokenRequest, TokenResponse, WorkspaceChanges,
 };
 use gremlet_proto::{
     CONTENT_TYPE as PROTOBUF,
-    paths::{self, BLOB_PREFIX, SESSION_PREFIX, WORKSPACE_PREFIX},
+    paths::{self, BLOB_PREFIX, RUN_PREFIX, SESSION_PREFIX, WORKSPACE_PREFIX},
 };
 
 /// What the platform said to a session manifest or a workspace checkpoint.
@@ -376,6 +376,77 @@ impl Api {
             StatusCode::NO_CONTENT => Ok(()),
             status => Err(blob_status(status)),
         }
+    }
+
+    /// Write back what a run changed in its workspace's Drives (section 8.8), after the content
+    /// was uploaded; the answer says what the platform did with each file.
+    /// Upload content a run's write-back uses, recorded for the run's attempt.
+    pub async fn put_drive_content(
+        &self,
+        access_token: &str,
+        run_id: &str,
+        attempt: u32,
+        hash: BlobHash,
+        body: &[u8],
+    ) -> Result<(), ApiError> {
+        if !run_id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        {
+            return Err(ApiError::Malformed);
+        }
+        if body.len() > MAX_WORKER_BLOB_BYTES {
+            return Err(ApiError::BlobTooLarge);
+        }
+        if BlobHash::digest(body) != hash {
+            return Err(ApiError::BlobHashMismatch);
+        }
+        let url = format!("{}{RUN_PREFIX}{run_id}/drive/{attempt}/{hash}", self.origin);
+        let response = self
+            .http
+            .put(url)
+            .bearer_auth(access_token)
+            .header(CONTENT_TYPE, "application/octet-stream")
+            .body(body.to_vec())
+            .timeout(std::time::Duration::from_secs(120))
+            .send()
+            .await
+            .map_err(blob_transport)?;
+        match response.status() {
+            StatusCode::NO_CONTENT => Ok(()),
+            status => Err(blob_status(status)),
+        }
+    }
+
+    pub async fn put_drive_changes(
+        &self,
+        access_token: &str,
+        changes: &DriveChanges,
+    ) -> Result<DriveChangesResult, ApiError> {
+        if !changes
+            .run_id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        {
+            return Err(ApiError::Malformed);
+        }
+        let url = format!("{}{RUN_PREFIX}{}/drive", self.origin, changes.run_id);
+        let response = self
+            .http
+            .post(url)
+            .bearer_auth(access_token)
+            .header(CONTENT_TYPE, PROTOBUF)
+            .body(changes.encode_to_vec())
+            .timeout(std::time::Duration::from_secs(120))
+            .send()
+            .await
+            .map_err(blob_transport)?;
+        match response.status() {
+            StatusCode::OK => {}
+            status => return Err(blob_status(status)),
+        }
+        let body = response.bytes().await.map_err(blob_transport)?;
+        DriveChangesResult::decode(body).map_err(|_| ApiError::Malformed)
     }
 
     /// Send a workspace checkpoint (section 6.5).
