@@ -44,6 +44,8 @@ const subscription: Schemas["Account"] = {
   blocked: "needs_acknowledgement",
   notice: risk,
   presence: [],
+  allow_as_fallback: false,
+  limits: [],
   created_at: "2026-12-01T00:00:00Z",
 };
 
