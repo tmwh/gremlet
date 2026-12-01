@@ -175,7 +175,12 @@ impl HarnessAdapter for ClaudeCode {
             ..Default::default()
         }));
         let (tx, rx) = mpsc::unbounded_channel();
-        let mut mapper = Mapper::new(shared.clone(), tx, launch.session_id);
+        let mut mapper = Mapper::new(
+            shared.clone(),
+            tx,
+            launch.session_id,
+            cx.session.harness_session_id.is_some(),
+        );
         tokio::spawn(async move {
             while let Some(line) = lines.recv().await {
                 match line {
@@ -198,6 +203,14 @@ impl HarnessAdapter for ClaudeCode {
             requests: 0,
         };
         session.control(json!({"subtype": "initialize"})).await?;
+        session
+            .writer
+            .send(&json!({
+                "type": "control_request",
+                "request_id": stream::USAGE_BASE_REQUEST,
+                "request": {"subtype": "get_usage"},
+            }))
+            .await?;
         let Input::Prompt(text) = input;
         session.user(&text, None).await?;
         Ok(Box::new(session))

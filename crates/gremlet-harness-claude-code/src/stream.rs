@@ -124,11 +124,20 @@ pub(crate) fn map_record(record: &Value, agent: &AgentRef, backfilled: bool) -> 
     out
 }
 
+/// The control request whose answer is the session's usage before this process's first turn:
+/// on a resumed session Claude Code restores the cumulative cost of the earlier processes.
+pub(crate) const USAGE_BASE_REQUEST: &str = "gremlet-usage-base";
+
 fn usage_of(message: &Value) -> Usage {
-    let u = &message["usage"];
+    usage_from(&message["usage"], string(&message["model"]))
+}
+
+/// A message's usage: an `assistant` record carries the snapshot taken when the message
+/// started, so its output tokens are only the first few; `message_delta` carries the final one.
+fn usage_from(u: &Value, model: Option<String>) -> Usage {
     let n = |k: &str| u[k].as_u64().unwrap_or(0);
     Usage {
-        model: string(&message["model"]),
+        model,
         input_tokens: n("input_tokens") + n("cache_creation_input_tokens"),
         output_tokens: n("output_tokens"),
         cached_input_tokens: n("cache_read_input_tokens"),
@@ -156,7 +165,17 @@ pub(crate) struct Mapper {
     /// Usage per (agent, message id), emitted once the message is complete.
     usage: BTreeMap<(String, String), (AgentRef, Usage)>,
     emitted_usage: BTreeSet<(String, String)>,
+    /// The message each agent is streaming, with its model, from `message_start`.
+    open: BTreeMap<String, (String, Option<String>)>,
+    /// Messages that started streaming and whose final usage has not arrived yet.
+    streaming: BTreeSet<(String, String)>,
+    /// The sum of the emitted usages; the cost is set when the run ends.
     totals: UsageTotals,
+    /// The session's cumulative cost as of the latest `result`.
+    cost: Option<f64>,
+    /// The session's cumulative cost before this process's first turn: zero for a new session,
+    /// the answer to [`USAGE_BASE_REQUEST`] for a resumed one, unknown until it arrives.
+    cost_base: Option<f64>,
     /// The lead's latest text, held until it is known whether it ends the run.
     pending: Option<Event>,
     ended: bool,
@@ -174,6 +193,7 @@ impl Mapper {
         shared: Arc<Mutex<Shared>>,
         tx: mpsc::UnboundedSender<AdapterOutput>,
         session_id: String,
+        resumed: bool,
     ) -> Self {
         Self {
             shared,
@@ -184,7 +204,11 @@ impl Mapper {
             background: BTreeSet::new(),
             usage: BTreeMap::new(),
             emitted_usage: BTreeSet::new(),
+            open: BTreeMap::new(),
+            streaming: BTreeSet::new(),
             totals: UsageTotals::default(),
+            cost: None,
+            cost_base: (!resumed).then_some(0.0),
             pending: None,
             ended: false,
         }
@@ -241,18 +265,33 @@ impl Mapper {
         });
     }
 
+    /// Emits the usage of every message that is complete. While the run goes on, a message still
+    /// streaming waits for its `message_delta`; at the end, what is known is emitted.
     fn flush_usage(&mut self, keep_open: Option<&(String, String)>) {
+        let ending = keep_open.is_none();
         let ready: Vec<(String, String)> = self
             .usage
             .keys()
-            .filter(|k| Some(*k) != keep_open && !self.emitted_usage.contains(*k))
+            .filter(|k| {
+                Some(*k) != keep_open
+                    && !self.emitted_usage.contains(*k)
+                    && (ending || !self.streaming.contains(*k))
+            })
             .cloned()
             .collect();
         for key in ready {
-            if let Some((agent, usage)) = self.usage.get(&key).cloned() {
-                self.emitted_usage.insert(key);
-                self.event(agent, None, EventKind::Usage(usage));
-            }
+            self.emit_usage(key);
+        }
+    }
+
+    fn emit_usage(&mut self, key: (String, String)) {
+        if self.emitted_usage.contains(&key) {
+            return;
+        }
+        if let Some((agent, usage)) = self.usage.get(&key).cloned() {
+            self.emitted_usage.insert(key);
+            self.totals.add(&usage);
+            self.event(agent, None, EventKind::Usage(usage));
         }
     }
 
@@ -262,6 +301,10 @@ impl Mapper {
         }
         self.flush_pending(reason == EndReason::Completed);
         self.flush_usage(None);
+        self.totals.cost_usd = self
+            .cost
+            .zip(self.cost_base)
+            .map(|(cost, base)| (cost - base).max(0.0));
         self.ended = true;
         self.shared().turn_active = false;
         let _ = self.tx.send(AdapterOutput::Ended(EndReport {
@@ -369,7 +412,17 @@ impl Mapper {
             }
             ("result", _) => self.on_result(&line),
             ("control_request", _) => self.on_control_request(&line),
-            ("control_response", _) => {}
+            ("control_response", _) => {
+                let response = &line["response"];
+                if response["request_id"] == USAGE_BASE_REQUEST && response["subtype"] == "success"
+                {
+                    self.cost_base = Some(
+                        response["response"]["session"]["total_cost_usd"]
+                            .as_f64()
+                            .unwrap_or(0.0),
+                    );
+                }
+            }
             _ => self.event(
                 AgentRef::Lead,
                 None,
@@ -383,8 +436,31 @@ impl Mapper {
 
     fn on_delta(&mut self, line: &Value) {
         let ev = &line["event"];
-        if ev["type"] != "content_block_delta" {
-            return;
+        match ev["type"].as_str() {
+            Some("message_start") => {
+                let agent = agent_key(&self.agent(line));
+                let id = ev["message"]["id"].as_str().unwrap_or_default().to_string();
+                self.streaming.insert((agent.clone(), id.clone()));
+                self.open
+                    .insert(agent, (id, string(&ev["message"]["model"])));
+                return;
+            }
+            Some("message_delta") => {
+                let agent = self.agent(line);
+                let Some((id, model)) = self.open.remove(&agent_key(&agent)) else {
+                    return;
+                };
+                let key = (agent_key(&agent), id);
+                self.streaming.remove(&key);
+                if !self.emitted_usage.contains(&key) {
+                    self.usage
+                        .insert(key.clone(), (agent, usage_from(&ev["usage"], model)));
+                    self.emit_usage(key);
+                }
+                return;
+            }
+            Some("content_block_delta") => {}
+            _ => return,
         }
         let (kind, text) = match ev["delta"]["type"].as_str() {
             Some("text_delta") => (DeltaKind::Text, ev["delta"]["text"].as_str()),
@@ -411,7 +487,8 @@ impl Mapper {
                 .to_string(),
         );
         self.usage
-            .insert(key.clone(), (agent.clone(), usage_of(&line["message"])));
+            .entry(key.clone())
+            .or_insert_with(|| (agent.clone(), usage_of(&line["message"])));
         self.flush_usage(Some(&key));
         for event in map_record(line, &agent, false) {
             self.emit(event);
@@ -471,23 +548,13 @@ impl Mapper {
         }
     }
 
+    /// The run's tokens are the sum of its messages' usage: `modelUsage` is cumulative over the
+    /// session, earlier processes included when it was resumed. Its cost is the difference of
+    /// the session's cumulative cost from before the first turn (section 13).
     fn on_result(&mut self, line: &Value) {
-        let mut totals = UsageTotals {
-            model_requests: self.usage.len() as u64,
-            ..Default::default()
-        };
-        for usage in line["modelUsage"]
-            .as_object()
-            .into_iter()
-            .flat_map(|o| o.values())
-        {
-            let n = |k: &str| usage[k].as_u64().unwrap_or(0);
-            totals.input_tokens += n("inputTokens") + n("cacheCreationInputTokens");
-            totals.output_tokens += n("outputTokens");
-            totals.cached_input_tokens += n("cacheReadInputTokens");
+        if let Some(cost) = line["total_cost_usd"].as_f64() {
+            self.cost = Some(cost);
         }
-        totals.cost_usd = line["total_cost_usd"].as_f64();
-        self.totals = totals;
         let terminal = line["terminal_reason"].as_str().unwrap_or_default();
         if terminal.starts_with("aborted") {
             let resume = {
@@ -597,7 +664,7 @@ mod tests {
             ..Default::default()
         }));
         let (tx, mut rx) = mpsc::unbounded_channel();
-        let mut mapper = Mapper::new(shared.clone(), tx, "s-1".into());
+        let mut mapper = Mapper::new(shared.clone(), tx, "s-1".into(), false);
         for line in lines {
             mapper.on_line(line);
         }
@@ -798,7 +865,7 @@ mod tests {
             ..Default::default()
         }));
         let (tx, mut rx) = mpsc::unbounded_channel();
-        let mut mapper = Mapper::new(shared.clone(), tx, "s".into());
+        let mut mapper = Mapper::new(shared.clone(), tx, "s".into(), false);
         mapper.on_line(
             json!({"type": "user", "uuid": "u1", "message": {"content": "Also say PINEAPPLE."}}),
         );
@@ -823,7 +890,7 @@ mod tests {
             ..Default::default()
         }));
         let (tx, mut rx) = mpsc::unbounded_channel();
-        let mut mapper = Mapper::new(shared.clone(), tx, "s".into());
+        let mut mapper = Mapper::new(shared.clone(), tx, "s".into(), false);
         mapper.on_line(aborted);
         assert!(rx.try_recv().is_err());
         assert!(shared.lock().unwrap().turn_active);
@@ -860,5 +927,113 @@ mod tests {
             ToolOrigin::Mcp("github".into())
         );
         assert_eq!(tool_origin("Read"), ToolOrigin::Builtin);
+    }
+
+    fn mapped(resumed: bool, lines: Vec<Value>) -> Vec<AdapterOutput> {
+        let shared = Arc::new(Mutex::new(Shared {
+            turn_active: true,
+            ..Default::default()
+        }));
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let mut mapper = Mapper::new(shared, tx, "s-1".into(), resumed);
+        for line in lines {
+            mapper.on_line(line);
+        }
+        drop(mapper);
+        let mut out = Vec::new();
+        while let Ok(o) = rx.try_recv() {
+            out.push(o);
+        }
+        out
+    }
+
+    fn streamed(id: &str, parent: Option<&str>, output: u64) -> Vec<Value> {
+        vec![
+            json!({"type": "stream_event", "parent_tool_use_id": parent, "event": {"type": "message_start",
+                "message": {"id": id, "model": "claude-haiku", "usage": {"input_tokens": 10, "output_tokens": 1}}}}),
+            assistant(
+                id,
+                parent,
+                json!([{"type": "text", "text": format!("from {id}")}]),
+            ),
+            json!({"type": "stream_event", "parent_tool_use_id": parent, "event": {"type": "message_delta",
+                "usage": {"input_tokens": 10, "cache_creation_input_tokens": 165, "cache_read_input_tokens": 23489, "output_tokens": output}}}),
+        ]
+    }
+
+    fn usages(out: &[AdapterOutput]) -> Vec<(String, u64)> {
+        events(out)
+            .iter()
+            .filter_map(|e| match &e.kind {
+                EventKind::Usage(u) => Some((format!("{:?}", e.agent.is_lead()), u.output_tokens)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn cumulative(cost: f64) -> Value {
+        json!({"type": "result", "subtype": "success", "is_error": false, "session_id": "s-1", "result": "done",
+            "total_cost_usd": cost, "modelUsage": {"claude-haiku": {"inputTokens": 999, "outputTokens": 9999}}})
+    }
+
+    /// A message's usage is the final one of its `message_delta`, not the snapshot the
+    /// `assistant` record carries; the run's tokens are the sum of its messages, never the
+    /// session's cumulative `modelUsage`.
+    #[test]
+    fn usage_is_each_messages_final_count_and_the_run_total_is_their_sum() {
+        let mut lines = streamed("m1", None, 192);
+        lines.extend(streamed("m2", None, 417));
+        lines.push(cumulative(0.02));
+        let out = mapped(false, lines);
+        assert_eq!(usages(&out), [("true".into(), 192), ("true".into(), 417)]);
+        let AdapterOutput::Ended(end) = out.last().unwrap() else {
+            panic!("no end")
+        };
+        assert_eq!(end.usage.model_requests, 2);
+        assert_eq!(end.usage.output_tokens, 609);
+        assert_eq!(end.usage.input_tokens, 350);
+        assert_eq!(end.usage.cached_input_tokens, 46978);
+        assert_eq!(end.usage.cost_usd, Some(0.02));
+    }
+
+    /// On a resumed session the cumulative cost includes the earlier processes: the run's cost
+    /// is the difference from the base `get_usage` reported before the first turn, and unknown
+    /// without it.
+    #[test]
+    fn a_resumed_runs_cost_is_the_difference_from_the_sessions_base() {
+        let base = json!({"type": "control_response", "response": {"subtype": "success",
+            "request_id": USAGE_BASE_REQUEST, "response": {"session": {"total_cost_usd": 0.0177993}}}});
+        let mut lines = vec![base];
+        lines.extend(streamed("m1", None, 40));
+        lines.push(cumulative(0.0206193));
+        let out = mapped(true, lines.clone());
+        let AdapterOutput::Ended(end) = out.last().unwrap() else {
+            panic!("no end")
+        };
+        assert!(
+            (end.usage.cost_usd.unwrap() - 0.00282).abs() < 1e-9,
+            "{:?}",
+            end.usage
+        );
+        assert_eq!(end.usage.output_tokens, 40);
+        let out = mapped(true, lines[1..].to_vec());
+        let AdapterOutput::Ended(end) = out.last().unwrap() else {
+            panic!("no end")
+        };
+        assert_eq!(end.usage.cost_usd, None, "no base, no cost");
+        assert_eq!(end.usage.output_tokens, 40);
+    }
+
+    /// A subagent's message arriving while the lead's is still streaming does not emit the
+    /// lead's usage early with the snapshot.
+    #[test]
+    fn a_streaming_message_waits_for_its_final_usage_while_a_subagent_speaks() {
+        let lead = streamed("m1", None, 300);
+        let mut lines = lead[..2].to_vec();
+        lines.extend(streamed("k1", Some("t1"), 50));
+        lines.push(lead[2].clone());
+        lines.push(cumulative(0.01));
+        let out = mapped(false, lines);
+        assert_eq!(usages(&out), [("false".into(), 50), ("true".into(), 300)]);
     }
 }

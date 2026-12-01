@@ -31,7 +31,7 @@ use crate::capabilities::{
 use crate::contract::HarnessAdapter;
 use crate::event::{
     AdapterOutput, AgentRef, Brief, Delta, EndReason, EndReport, Event, EventKind,
-    PermissionDecision, PermissionRequest, ToolOrigin,
+    PermissionDecision, PermissionRequest, ToolOrigin, UsageTotals,
 };
 use crate::host::{HostRuntime, spawn_host};
 use crate::run::{
@@ -697,6 +697,33 @@ fn copy_tree(from: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
+/// The end report's tokens are the sum of the run's usage events: a run counts its own model
+/// requests, never an earlier run's of the same session.
+fn usage_adds_up(run: &Run) -> Outcome {
+    let mut summed = UsageTotals::default();
+    for event in &run.events {
+        if let EventKind::Usage(usage) = &event.kind {
+            summed.add(usage);
+        }
+    }
+    let end = &run.end()?.usage;
+    ensure!(
+        (
+            summed.model_requests,
+            summed.input_tokens,
+            summed.cached_input_tokens,
+            summed.output_tokens
+        ) == (
+            end.model_requests,
+            end.input_tokens,
+            end.cached_input_tokens,
+            end.output_tokens
+        ),
+        "the end report's tokens {end:?} are not the sum of the run's usage events {summed:?}"
+    );
+    Ok(())
+}
+
 /// S1. Start a session with a prompt that needs two tool calls and consume the stream.
 async fn s1_drive(f: &Fixture<'_>) -> Outcome {
     let machine = f.machine("a");
@@ -747,6 +774,7 @@ async fn s1_drive(f: &Fixture<'_>) -> Outcome {
         run.end()?.usage.model_requests >= 1,
         "the end report counts no model requests"
     );
+    usage_adds_up(&run)?;
     if f.caps.text_deltas {
         ensure!(
             !run.deltas.is_empty(),
@@ -776,6 +804,7 @@ async fn s2_resume(f: &Fixture<'_>) -> Outcome {
 
     let recall = f.drive(&f.default_cx(&session), S2_RECALL).await?;
     recall.completed()?;
+    usage_adds_up(&recall)?;
     let mut after = EmittedIndex::default();
     for event in f
         .adapter
