@@ -131,6 +131,9 @@ message RunAttemptRef {
 // Platform to worker: the durably stored high-water marks.
 message Ack {
   repeated RunAck runs = 1;
+  // Signal frames the platform stored, by Signal.signal_id. The worker sends
+  // a Signal again on every connection until it is listed here.
+  repeated string signal_ids = 2;
 }
 
 message RunAck {

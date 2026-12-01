@@ -1609,6 +1609,7 @@ name = "gremlet-cli"
 version = "0.0.0"
 dependencies = [
  "clap",
+ "gremlet-harness",
  "gremlet-harness-claude-code",
  "gremlet-harness-codex",
  "gremlet-harness-omp",
@@ -1819,6 +1820,7 @@ dependencies = [
 name = "gremlet-worker"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
  "base64 0.22.1",
  "ed25519-dalek",
  "futures-util",
@@ -1838,10 +1840,12 @@ dependencies = [
  "sysinfo",
  "tempfile",
  "thiserror 2.0.21",
+ "time",
  "tokio",
  "tokio-tungstenite",
  "tokio-util",
  "tracing",
+ "uuid",
 ]
 
 [[package]]

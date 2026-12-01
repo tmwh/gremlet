@@ -19,9 +19,8 @@ mod doctor;
 mod enroll;
 mod inventory;
 mod pairing;
+mod run;
 mod state;
-
-use gremlet_harness as _;
 
 pub use api::{Api, ApiError};
 pub use backoff::Backoff;
@@ -31,6 +30,10 @@ pub use doctor::{Check, Outcome, doctor};
 pub use enroll::{EnrollError, enroll};
 pub use gremlet_core::model::WorkerAvailability;
 pub use pairing::{PairError, PairingCode, pair};
+pub use run::{
+    ADAPTER_CONTRACT, PlainWorktrees, PrepareError, Supervisor, SupervisorConfig, SupervisorError,
+    WorkspacePreparer, mcp_shim,
+};
 pub use state::{KeyStore, StateDir, StateError, WorkerState, fingerprint};
 
 /// The worker binary's version, reported in Hello and at pairing.

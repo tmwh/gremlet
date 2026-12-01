@@ -7,7 +7,7 @@ use ed25519_dalek::{Signer as _, SigningKey};
 use futures_util::{SinkExt as _, StreamExt as _};
 use prost::Message as _;
 use tokio::net::TcpStream;
-use tokio::sync::watch;
+use tokio::sync::{mpsc, watch};
 use tokio::time::{Instant, MissedTickBehavior, sleep_until, timeout};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
@@ -30,6 +30,7 @@ use crate::api::{Api, ApiError};
 use crate::backoff::Backoff;
 use crate::control::{Snapshot, Source, WorkerControl};
 use crate::inventory;
+use crate::run::{Supervisor, is_run_frame};
 use crate::state::{StateDir, StateError, WorkerState};
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -126,6 +127,7 @@ pub struct Worker {
     options: RunOptions,
     status: watch::Sender<Status>,
     control: WorkerControl,
+    supervisor: Option<Supervisor>,
 }
 
 impl Worker {
@@ -146,7 +148,16 @@ impl Worker {
             options,
             status: watch::Sender::new(Status::Disconnected),
             control: WorkerControl::default(),
+            supervisor: None,
         })
+    }
+
+    /// Run work: hand the platform's run frames to `supervisor` and send what it reports
+    /// (section 2.3). Without one the worker connects and answers run frames with `Unsupported`.
+    #[must_use]
+    pub fn with_supervisor(mut self, supervisor: Supervisor) -> Self {
+        self.supervisor = Some(supervisor);
+        self
     }
 
     /// The registration.
@@ -208,7 +219,7 @@ impl Worker {
         let mut backoff = Backoff::new(self.options.reconnect_min, self.options.reconnect_max);
         let mut availability = self.control.availability();
         loop {
-            if self.control.current() == WorkerAvailability::Draining {
+            if self.control.current() == WorkerAvailability::Draining && self.runs_active() == 0 {
                 tracing::info!("drained");
                 return Ok(());
             }
@@ -218,6 +229,9 @@ impl Worker {
                 ended = self.connect_once(shutdown) => ended,
             };
             self.status.send_replace(Status::Disconnected);
+            if let Some(supervisor) = &self.supervisor {
+                supervisor.disconnected();
+            }
             let delay = match ended {
                 Ended::Shutdown => return Ok(()),
                 Ended::Drained => {
@@ -305,7 +319,11 @@ impl Worker {
             worker_version: crate::VERSION.to_owned(),
             features: FEATURES.iter().map(|&feature| feature.to_owned()).collect(),
             inventory: Some(inventory::collect(self.dir.path())),
-            runs: Vec::new(),
+            runs: self
+                .supervisor
+                .as_ref()
+                .map(Supervisor::resumes)
+                .unwrap_or_default(),
             availability: availability_state(*availability.borrow_and_update()).into(),
         };
         if send(&mut socket, worker_frame::Frame::Hello(hello))
@@ -330,8 +348,13 @@ impl Worker {
         self.status.send_replace(Status::Connected {
             connection_id: welcome.connection_id.clone(),
         });
-        self.serve(&mut socket, &welcome, availability, shutdown)
+        let outbound = self.supervisor.as_ref().map(|s| s.connected(&welcome));
+        self.serve(&mut socket, &welcome, availability, outbound, shutdown)
             .await
+    }
+
+    fn runs_active(&self) -> usize {
+        self.supervisor.as_ref().map_or(0, Supervisor::active)
     }
 
     async fn serve(
@@ -339,6 +362,7 @@ impl Worker {
         socket: &mut Socket,
         welcome: &Welcome,
         mut availability: watch::Receiver<WorkerAvailability>,
+        mut outbound: Option<mpsc::Receiver<worker_frame::Frame>>,
         shutdown: &CancellationToken,
     ) -> Ended {
         let lost = Ended::Lost { welcomed: true };
@@ -360,12 +384,36 @@ impl Worker {
             .features
             .iter()
             .any(|feature| feature == features::AVAILABILITY);
-        if *availability.borrow() == WorkerAvailability::Draining {
+        let mut draining = *availability.borrow() == WorkerAvailability::Draining;
+        if let Some(supervisor) = &self.supervisor {
+            supervisor.set_accepting(*availability.borrow() == WorkerAvailability::Accepting);
+        }
+        if draining && self.runs_active() == 0 {
             close(socket, "the worker drained").await;
             return Ended::Drained;
         }
         loop {
+            let idle = async {
+                match &self.supervisor {
+                    Some(supervisor) => supervisor.idle().await,
+                    None => std::future::pending().await,
+                }
+            };
             tokio::select! {
+                () = idle, if draining => {
+                    close(socket, "the worker drained").await;
+                    return Ended::Drained;
+                }
+                Some(frame) = async {
+                    match outbound.as_mut() {
+                        Some(outbound) => outbound.recv().await,
+                        None => std::future::pending().await,
+                    }
+                } => {
+                    if send(socket, frame).await.is_err() {
+                        return lost;
+                    }
+                }
                 () = shutdown.cancelled() => {
                     close(socket, "the worker is stopping").await;
                     return Ended::Shutdown;
@@ -379,9 +427,15 @@ impl Worker {
                             return lost;
                         }
                     }
+                    if let Some(supervisor) = &self.supervisor {
+                        supervisor.set_accepting(state == WorkerAvailability::Accepting);
+                    }
                     if state == WorkerAvailability::Draining {
-                        close(socket, "the worker drained").await;
-                        return Ended::Drained;
+                        draining = true;
+                        if self.runs_active() == 0 {
+                            close(socket, "the worker drained").await;
+                            return Ended::Drained;
+                        }
                     }
                 }
                 _ = heartbeat.tick() => {
@@ -413,11 +467,12 @@ impl Worker {
     }
 
     async fn handle(&self, socket: &mut Socket, bytes: &[u8]) -> Option<Ended> {
-        let Ok(frame) = PlatformFrame::decode(bytes) else {
+        let Ok(envelope) = PlatformFrame::decode(bytes) else {
             tracing::warn!("the platform sent a malformed frame");
             return Some(Ended::Lost { welcomed: true });
         };
-        let Some(frame) = frame.frame else {
+        let command_id = envelope.command_id;
+        let Some(frame) = envelope.frame else {
             let field = unknown_field(bytes, PLATFORM_FRAME_FIELDS)?;
             let unsupported = Unsupported {
                 frame_field: field,
@@ -426,6 +481,13 @@ impl Worker {
             return send(socket, worker_frame::Frame::Unsupported(unsupported))
                 .await
                 .err();
+        };
+        let frame = match &self.supervisor {
+            Some(supervisor) if is_run_frame(&frame) => {
+                supervisor.handle(&command_id, frame).await;
+                return None;
+            }
+            _ => frame,
         };
         match frame {
             platform_frame::Frame::Close(close) => Some(closed(&close)),

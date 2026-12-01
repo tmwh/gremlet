@@ -1,0 +1,1440 @@
+//! The run supervisor (sections 2.3, 4.4 to 4.6, 5.7, 5.8, and 9.3): it takes run attempts from
+//! the platform, prepares their workspace, drives the harness through its adapter, spools every
+//! durable event until the platform acknowledges it, delivers steers and interrupts, runs
+//! background commands outside the harness's process group, and serves the injected toolset on
+//! one Unix socket per workspace.
+//!
+//! The supervisor does not own the connection. Whoever holds it ([`Worker`](crate::Worker), or a
+//! test standing in for the platform) tells it when a connection is welcomed and lost, hands it
+//! the platform's run frames, and forwards the frames it produces:
+//!
+//! - [`Supervisor::resumes`] is what `Hello.runs` lists;
+//! - [`Supervisor::connected`] takes the `Welcome`, reconciles the attempts the worker still has,
+//!   and returns the channel of frames to send on that connection;
+//! - [`Supervisor::handle`] applies one platform frame;
+//! - [`Supervisor::disconnected`] says the connection is gone. Runs go on; events accumulate in
+//!   the spool and are sent again from the platform's resume point after the next `Welcome`.
+
+mod commands;
+mod convert;
+mod spool;
+mod toolset;
+mod workspace;
+
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, SystemTime};
+
+use base64::Engine as _;
+use futures_util::StreamExt as _;
+use gremlet_harness::{
+    AccountHome, AdapterOutput, ContextSpec, Credential, DeliverMode, Delivery, EmittedIndex,
+    EndReason, EndReport, EventKind, HarnessAdapter, HarnessSession, Input, InputSource, McpServer,
+    Message, PermissionDecision, PermissionId, RunCx, SessionCx, WorkspaceHandle, WorkspaceRuntime,
+    host::HostRuntime,
+};
+use gremlet_proto::v1::{self, platform_frame, worker_frame};
+use prost::Message as _;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tokio::sync::{Notify, mpsc, oneshot, watch};
+use tokio_util::sync::CancellationToken;
+
+pub use toolset::mcp_shim;
+pub use workspace::{PlainWorktrees, PrepareError, WorkspacePreparer};
+
+use commands::Commands;
+use spool::Spool;
+
+/// The adapter contract version this worker implements (section 4.3, rule 4). An `Assign` that
+/// names another major version is rejected.
+pub const ADAPTER_CONTRACT: &str = "1";
+
+const DEFAULT_WINDOW_EVENTS: usize = 1024;
+const DEFAULT_WINDOW_BYTES: usize = 4 * 1024 * 1024;
+const DEFAULT_SPOOL_CAP: u64 = 1024 * 1024 * 1024;
+const BATCH_EVENTS: usize = 256;
+const BATCH_BYTES: usize = 1024 * 1024;
+const SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
+const APPLIED_KEPT: usize = 10_000;
+const LINK_CAPACITY: usize = 256;
+
+/// What the supervisor is made of. [`SupervisorConfig::host`] is the worker's default: plain
+/// directories on this machine with git worktrees, and no adapters until they are added.
+pub struct SupervisorConfig {
+    /// The worker's root (section 7.2): `ws/`, `meta/`, `repos/`, `accounts/`, `spool/`, and
+    /// the toolset sockets live under it.
+    pub root: PathBuf,
+    /// Where workspaces live and processes start.
+    pub runtime: Arc<dyn WorkspaceRuntime>,
+    /// Makes the workspace of an issue (the seam for the workspace policy, W1).
+    pub preparer: Arc<dyn WorkspacePreparer>,
+    /// One adapter per harness name, as `TeamSnapshot.harness` names it.
+    pub adapters: BTreeMap<String, Arc<dyn HarnessAdapter>>,
+    /// The program that serves the toolset to a harness over stdio: the `gremlet` binary, run
+    /// as `gremlet mcp-shim <socket> --server gremlet`.
+    pub shim_program: PathBuf,
+}
+
+impl SupervisorConfig {
+    /// Workspaces under `root/ws` on this machine, processes with `base_env` and nothing else
+    /// (section 7.6), git worktrees from mirrors under `root/repos`.
+    pub fn host(
+        root: impl Into<PathBuf>,
+        shim_program: impl Into<PathBuf>,
+        base_env: BTreeMap<String, String>,
+    ) -> Self {
+        let root = root.into();
+        Self {
+            runtime: Arc::new(HostRuntime::new(&root, base_env)),
+            preparer: Arc::new(PlainWorktrees::new(root.join("repos"))),
+            adapters: BTreeMap::new(),
+            shim_program: shim_program.into(),
+            root,
+        }
+    }
+
+    /// Drive harness `name` with `adapter`.
+    #[must_use]
+    pub fn with_adapter(
+        mut self,
+        name: impl Into<String>,
+        adapter: Arc<dyn HarnessAdapter>,
+    ) -> Self {
+        self.adapters.insert(name.into(), adapter);
+        self
+    }
+}
+
+/// Why the supervisor could not start.
+#[derive(Debug, thiserror::Error)]
+#[error("{context}: {source}")]
+pub struct SupervisorError {
+    context: String,
+    #[source]
+    source: std::io::Error,
+}
+
+fn io_context(context: impl Into<String>) -> impl FnOnce(std::io::Error) -> SupervisorError {
+    let context = context.into();
+    move |source| SupervisorError { context, source }
+}
+
+/// The run supervisor. Cheap to clone; every clone is the same supervisor.
+#[derive(Clone)]
+pub struct Supervisor {
+    inner: Arc<Inner>,
+}
+
+type Key = (String, u32);
+
+struct Inner {
+    config: SupervisorConfig,
+    state: Mutex<State>,
+    link: watch::Sender<Option<Link>>,
+    commands: Commands,
+    idle: Notify,
+}
+
+#[derive(Clone)]
+struct Link {
+    epoch: u64,
+    tx: mpsc::Sender<worker_frame::Frame>,
+    window_events: usize,
+    window_bytes: usize,
+}
+
+struct State {
+    attempts: HashMap<Key, Arc<Attempt>>,
+    workspaces: HashMap<String, Arc<toolset::Workspace>>,
+    applied: Applied,
+    signals: Vec<v1::Signal>,
+    epoch: u64,
+    accepting: bool,
+}
+
+/// Where an attempt is, persisted next to its spool.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Record {
+    run_id: String,
+    attempt: u32,
+    issue_id: String,
+    workspace_id: String,
+    phase: i32,
+    /// The protobuf `EndReport`, base64, once the attempt ended.
+    end: Option<String>,
+}
+
+impl Record {
+    fn phase(&self) -> v1::RunPhase {
+        v1::RunPhase::try_from(self.phase).unwrap_or(v1::RunPhase::Unspecified)
+    }
+
+    fn ended(&self) -> bool {
+        self.phase() == v1::RunPhase::Ended
+    }
+
+    fn end_report(&self) -> Option<v1::EndReport> {
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(self.end.as_deref()?)
+            .ok()?;
+        v1::EndReport::decode(bytes.as_slice()).ok()
+    }
+}
+
+/// How far the attempt's events went on the current connection.
+#[derive(Default)]
+struct Flow {
+    /// The connection this flow belongs to; events are sent only on it.
+    epoch: u64,
+    /// Whether the platform said where to resume on this connection.
+    resumed: bool,
+    /// The highest sequence number sent on it.
+    sent: u64,
+    /// The phase last reported on it, and whether the end was among them.
+    reported: Option<i32>,
+}
+
+enum Control {
+    Deliver {
+        text: String,
+        mode: DeliverMode,
+        comment_id: String,
+    },
+    Permission {
+        id: String,
+        decision: PermissionDecision,
+    },
+    Shutdown {
+        grace: Duration,
+    },
+}
+
+struct Attempt {
+    key: Key,
+    dir: PathBuf,
+    spool: Mutex<Spool>,
+    record: Mutex<Record>,
+    flow: Mutex<Flow>,
+    wake: Notify,
+    space: Notify,
+    spool_cap: u64,
+    control: Mutex<Option<mpsc::UnboundedSender<Control>>>,
+    cancelled: CancellationToken,
+    /// Set when the platform fenced the attempt: its events are dropped and nothing is reported.
+    discarded: Mutex<bool>,
+    gone: CancellationToken,
+    toolset: Vec<String>,
+    tool_calls: Mutex<HashMap<String, (v1::ToolCall, oneshot::Sender<v1::ToolResult>)>>,
+    permissions: Mutex<HashMap<String, v1::PermissionRequest>>,
+    /// Steers and interrupts delivered and not yet acknowledged, oldest first: text and comment id.
+    delivered: Mutex<VecDeque<(String, String, DeliverMode)>>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+impl Attempt {
+    fn key_of(run_id: &str, attempt: u32) -> Key {
+        (run_id.to_owned(), attempt)
+    }
+
+    fn save_record(&self) {
+        let record = lock(&self.record).clone();
+        let path = self.dir.join("attempt.json");
+        let temporary = self.dir.join("attempt.json.tmp");
+        let written = serde_json::to_vec_pretty(&record)
+            .map_err(std::io::Error::other)
+            .and_then(|bytes| std::fs::write(&temporary, bytes))
+            .and_then(|()| std::fs::rename(&temporary, &path));
+        if let Err(error) = written {
+            tracing::warn!(%error, path = %path.display(), "could not save the attempt");
+        }
+    }
+
+    fn set_phase(&self, phase: v1::RunPhase, end: Option<&v1::EndReport>) {
+        {
+            let mut record = lock(&self.record);
+            if record.ended() {
+                return;
+            }
+            record.phase = phase.into();
+            if let Some(end) = end {
+                record.end =
+                    Some(base64::engine::general_purpose::STANDARD.encode(end.encode_to_vec()));
+            }
+        }
+        self.save_record();
+        self.wake.notify_one();
+    }
+
+    /// Number and spool one event. Waits while the spool is at its cap, which stops the reading of
+    /// the harness's output and so, through the pipe, the harness (section 4.5).
+    async fn push(
+        &self,
+        kind: &str,
+        agent_id: &str,
+        item_id: &str,
+        backfilled: bool,
+        payload: &Value,
+    ) -> bool {
+        loop {
+            let space = self.space.notified();
+            if lock(&self.spool).bytes() < self.spool_cap || self.gone.is_cancelled() {
+                break;
+            }
+            tokio::select! {
+                () = space => {}
+                () = self.gone.cancelled() => {}
+            }
+        }
+        let event = {
+            let mut spool = lock(&self.spool);
+            let event = v1::Event {
+                seq: spool.last_seq() + 1,
+                agent_id: agent_id.to_owned(),
+                kind: kind.to_owned(),
+                item_id: item_id.to_owned(),
+                occurred_at: Some(SystemTime::now().into()),
+                payload_json: serde_json::to_vec(payload).unwrap_or_default(),
+                backfilled,
+            };
+            if let Err(error) = spool.append(std::slice::from_ref(&event)) {
+                tracing::error!(%error, "could not write to the spool");
+                return false;
+            }
+            event
+        };
+        drop(event);
+        self.wake.notify_one();
+        true
+    }
+
+    async fn notice(&self, code: &str, text: &str) {
+        let payload = json!({"level": "info", "code": code, "text": text});
+        self.push("notice", "lead", "", false, &payload).await;
+    }
+
+    fn send_control(&self, control: Control) -> bool {
+        lock(&self.control)
+            .as_ref()
+            .is_some_and(|tx| tx.send(control).is_ok())
+    }
+}
+
+/// The ids of commands already applied, so that a command delivered twice is applied once
+/// (section 4.5). Persisted, the last [`APPLIED_KEPT`] of them.
+struct Applied {
+    path: PathBuf,
+    order: VecDeque<String>,
+    set: HashSet<String>,
+}
+
+impl Applied {
+    fn load(path: PathBuf) -> Self {
+        let order: VecDeque<String> = std::fs::read_to_string(&path)
+            .unwrap_or_default()
+            .lines()
+            .filter(|l| !l.is_empty())
+            .map(str::to_owned)
+            .collect();
+        let set = order.iter().cloned().collect();
+        Self { path, order, set }
+    }
+
+    fn contains(&self, id: &str) -> bool {
+        self.set.contains(id)
+    }
+
+    fn insert(&mut self, id: &str) {
+        if !self.set.insert(id.to_owned()) {
+            return;
+        }
+        self.order.push_back(id.to_owned());
+        while self.order.len() > APPLIED_KEPT {
+            if let Some(old) = self.order.pop_front() {
+                self.set.remove(&old);
+            }
+        }
+        let mut text = self.order.iter().cloned().collect::<Vec<_>>().join("\n");
+        text.push('\n');
+        if let Err(error) = std::fs::write(&self.path, text) {
+            tracing::warn!(%error, "could not record an applied command");
+        }
+    }
+}
+
+impl Supervisor {
+    /// Start the supervisor and recover what an earlier process left: attempts whose events are
+    /// still in the spool are reported again, ended, once the platform says where to resume, and
+    /// background commands that were running are reported lost (section 5.8). Call it inside a
+    /// Tokio runtime: the supervisor's tasks run on it.
+    pub fn new(config: SupervisorConfig) -> Result<Self, SupervisorError> {
+        let root = config.root.clone();
+        for dir in ["spool", "meta", "accounts", "t"] {
+            std::fs::create_dir_all(root.join(dir))
+                .map_err(io_context(format!("create {}", root.join(dir).display())))?;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(root.join("t"), std::fs::Permissions::from_mode(0o700))
+                .map_err(io_context("protect the toolset socket directory"))?;
+        }
+        let signals_path = root.join("signals.json");
+        let mut signals: Vec<v1::Signal> = std::fs::read(&signals_path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Vec<String>>(&bytes).ok())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|text| base64::engine::general_purpose::STANDARD.decode(text).ok())
+            .filter_map(|bytes| v1::Signal::decode(bytes.as_slice()).ok())
+            .collect();
+        let (commands, lost) = Commands::load(root.join("commands.json"));
+        signals.extend(lost);
+        let mut attempts = HashMap::new();
+        let entries =
+            std::fs::read_dir(root.join("spool")).map_err(io_context("read the spool"))?;
+        for entry in entries.filter_map(Result::ok) {
+            let dir = entry.path();
+            let Some(record) = std::fs::read(dir.join("attempt.json"))
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Record>(&bytes).ok())
+            else {
+                continue;
+            };
+            let spool = Spool::open(&dir)
+                .map_err(io_context(format!("open the spool in {}", dir.display())))?;
+            let attempt = Arc::new(Attempt {
+                key: Attempt::key_of(&record.run_id, record.attempt),
+                dir,
+                spool: Mutex::new(spool),
+                record: Mutex::new(record),
+                flow: Mutex::new(Flow::default()),
+                wake: Notify::new(),
+                space: Notify::new(),
+                spool_cap: DEFAULT_SPOOL_CAP,
+                control: Mutex::new(None),
+                cancelled: CancellationToken::new(),
+                discarded: Mutex::new(false),
+                gone: CancellationToken::new(),
+                toolset: Vec::new(),
+                tool_calls: Mutex::new(HashMap::new()),
+                permissions: Mutex::new(HashMap::new()),
+                delivered: Mutex::new(VecDeque::new()),
+            });
+            attempt.set_phase(
+                v1::RunPhase::Ended,
+                Some(&convert::worker_error(
+                    "worker_restarted",
+                    "the worker restarted during the run, and the harness process went with it",
+                    true,
+                )),
+            );
+            attempts.insert(attempt.key.clone(), attempt);
+        }
+        let inner = Arc::new(Inner {
+            state: Mutex::new(State {
+                attempts,
+                workspaces: HashMap::new(),
+                applied: Applied::load(root.join("applied-commands")),
+                signals,
+                epoch: 0,
+                accepting: true,
+            }),
+            link: watch::Sender::new(None),
+            commands,
+            idle: Notify::new(),
+            config,
+        });
+        inner.save_signals();
+        let recovered: Vec<Arc<Attempt>> = lock(&inner.state).attempts.values().cloned().collect();
+        for attempt in recovered {
+            tokio::spawn(sender(inner.clone(), attempt));
+        }
+        Ok(Self { inner })
+    }
+
+    /// Every attempt this worker still has, for `Hello.runs`: running ones and ended ones whose
+    /// events or end the platform has not yet acknowledged.
+    pub fn resumes(&self) -> Vec<v1::RunResume> {
+        let state = lock(&self.inner.state);
+        let mut runs: Vec<v1::RunResume> = state
+            .attempts
+            .values()
+            .map(|attempt| v1::RunResume {
+                run_id: attempt.key.0.clone(),
+                attempt: attempt.key.1,
+                last_seq: lock(&attempt.spool).last_seq(),
+            })
+            .collect();
+        runs.sort_by(|a, b| (&a.run_id, a.attempt).cmp(&(&b.run_id, b.attempt)));
+        runs
+    }
+
+    /// Attempts whose harness has not ended yet.
+    pub fn active(&self) -> usize {
+        lock(&self.inner.state)
+            .attempts
+            .values()
+            .filter(|a| !lock(&a.record).ended())
+            .count()
+    }
+
+    /// Wait until no attempt is running.
+    pub async fn idle(&self) {
+        loop {
+            let notified = self.inner.idle.notified();
+            if self.active() == 0 {
+                return;
+            }
+            notified.await;
+        }
+    }
+
+    /// Whether new attempts are taken. A paused or draining worker rejects them (section 12.5).
+    pub fn set_accepting(&self, accepting: bool) {
+        lock(&self.inner.state).accepting = accepting;
+    }
+
+    /// A connection was welcomed: reconcile the attempts this worker has with `welcome.runs`
+    /// (section 4.6) and start sending on it. The frames to send come out of the returned channel
+    /// until [`Supervisor::disconnected`] or the next call.
+    pub fn connected(&self, welcome: &v1::Welcome) -> mpsc::Receiver<worker_frame::Frame> {
+        let (tx, rx) = mpsc::channel(LINK_CAPACITY);
+        let limits = welcome.limits.unwrap_or_default();
+        let window_events = usize::try_from(limits.event_window_events)
+            .ok()
+            .filter(|n| *n > 0)
+            .unwrap_or(DEFAULT_WINDOW_EVENTS);
+        let window_bytes = usize::try_from(limits.event_window_bytes)
+            .ok()
+            .filter(|n| *n > 0)
+            .unwrap_or(DEFAULT_WINDOW_BYTES);
+        let (epoch, attempts, signals) = {
+            let mut state = lock(&self.inner.state);
+            state.epoch += 1;
+            (
+                state.epoch,
+                state.attempts.values().cloned().collect::<Vec<_>>(),
+                state.signals.clone(),
+            )
+        };
+        let reconcile: HashMap<Key, &v1::RunReconcile> = welcome
+            .runs
+            .iter()
+            .map(|r| (Attempt::key_of(&r.run_id, r.attempt), r))
+            .collect();
+        for attempt in &attempts {
+            let mut flow = lock(&attempt.flow);
+            *flow = Flow {
+                epoch,
+                ..Flow::default()
+            };
+            let Some(answer) = reconcile.get(&attempt.key) else {
+                continue;
+            };
+            match answer.action() {
+                v1::RunReconcileAction::Continue => {
+                    let stored = answer.resume_from_seq.saturating_sub(1);
+                    if let Err(error) = lock(&attempt.spool).ack(stored) {
+                        tracing::warn!(%error, "could not record the platform's resume point");
+                    }
+                    flow.resumed = true;
+                    flow.sent = stored;
+                }
+                v1::RunReconcileAction::Fenced | v1::RunReconcileAction::Unknown => {
+                    drop(flow);
+                    tracing::info!(run_id = %attempt.key.0, attempt = attempt.key.1, action = ?answer.action(), "the platform moved on without this attempt");
+                    self.inner.discard(attempt);
+                }
+                v1::RunReconcileAction::Unspecified => {}
+            }
+        }
+        self.inner.link.send_replace(Some(Link {
+            epoch,
+            tx: tx.clone(),
+            window_events,
+            window_bytes,
+        }));
+        for signal in signals {
+            let _ = tx.try_send(worker_frame::Frame::Signal(signal));
+        }
+        for attempt in attempts {
+            for (call, _) in lock(&attempt.tool_calls).values() {
+                let _ = tx.try_send(worker_frame::Frame::ToolCall(call.clone()));
+            }
+            for request in lock(&attempt.permissions).values() {
+                let _ = tx.try_send(worker_frame::Frame::PermissionRequest(request.clone()));
+            }
+            attempt.wake.notify_one();
+        }
+        rx
+    }
+
+    /// The connection is gone. Runs go on and their events wait in the spool.
+    pub fn disconnected(&self) {
+        self.inner.link.send_replace(None);
+    }
+
+    /// Apply one frame from the platform. Returns false for a frame that is not about runs or
+    /// workspaces, which the caller handles. A command (a frame with a `command_id`) is
+    /// acknowledged with `CommandAck` once applied, and applied only once.
+    pub async fn handle(&self, command_id: &str, frame: platform_frame::Frame) -> bool {
+        if !is_run_frame(&frame) {
+            return false;
+        }
+        if !command_id.is_empty() && lock(&self.inner.state).applied.contains(command_id) {
+            self.inner.ack_command(command_id).await;
+            return true;
+        }
+        let applied = match frame {
+            platform_frame::Frame::Assign(assign) => {
+                self.inner.clone().assign(assign).await;
+                true
+            }
+            platform_frame::Frame::Deliver(deliver) => {
+                self.inner.deliver(deliver).await;
+                true
+            }
+            platform_frame::Frame::Cancel(cancel) => {
+                self.inner.cancel(&cancel);
+                true
+            }
+            platform_frame::Frame::PermissionDecision(decision) => {
+                self.inner.permission(decision);
+                true
+            }
+            platform_frame::Frame::ToolResult(result) => {
+                self.inner.tool_result(result);
+                true
+            }
+            platform_frame::Frame::WorkspaceCommand(command) => {
+                self.inner.workspace_command(command).await
+            }
+            platform_frame::Frame::Ack(ack) => {
+                self.inner.ack(&ack);
+                true
+            }
+            _ => false,
+        };
+        if applied && !command_id.is_empty() {
+            lock(&self.inner.state).applied.insert(command_id);
+            self.inner.ack_command(command_id).await;
+        }
+        true
+    }
+}
+
+/// Frames the supervisor applies: runs, their messages and answers, workspaces, and
+/// acknowledgements.
+pub(crate) fn is_run_frame(frame: &platform_frame::Frame) -> bool {
+    matches!(
+        frame,
+        platform_frame::Frame::Assign(_)
+            | platform_frame::Frame::Deliver(_)
+            | platform_frame::Frame::Cancel(_)
+            | platform_frame::Frame::PermissionDecision(_)
+            | platform_frame::Frame::ToolResult(_)
+            | platform_frame::Frame::WorkspaceCommand(_)
+            | platform_frame::Frame::Ack(_)
+    )
+}
+
+impl Inner {
+    fn link(&self) -> Option<Link> {
+        self.link.borrow().clone()
+    }
+
+    async fn send(&self, frame: worker_frame::Frame) -> bool {
+        match self.link() {
+            Some(link) => link.tx.send(frame).await.is_ok(),
+            None => false,
+        }
+    }
+
+    async fn ack_command(&self, command_id: &str) {
+        let ack = v1::CommandAck {
+            command_ids: vec![command_id.to_owned()],
+        };
+        self.send(worker_frame::Frame::CommandAck(ack)).await;
+    }
+
+    fn save_signals(&self) {
+        let encoded: Vec<String> = lock(&self.state)
+            .signals
+            .iter()
+            .map(|s| base64::engine::general_purpose::STANDARD.encode(s.encode_to_vec()))
+            .collect();
+        let path = self.config.root.join("signals.json");
+        if let Err(error) = serde_json::to_vec(&encoded)
+            .map_err(std::io::Error::other)
+            .and_then(|bytes| std::fs::write(&path, bytes))
+        {
+            tracing::warn!(%error, "could not save the signals");
+        }
+    }
+
+    /// A local event that is a trigger (section 5.8). Kept and sent again on every connection
+    /// until the platform acknowledges it in `Ack.signal_ids`.
+    async fn signal(&self, signal: v1::Signal) {
+        lock(&self.state).signals.push(signal.clone());
+        self.save_signals();
+        self.send(worker_frame::Frame::Signal(signal)).await;
+    }
+
+    async fn reject(&self, assign: &v1::Assign, reason: &str) {
+        tracing::info!(run_id = %assign.run_id, attempt = assign.attempt, reason, "rejected an assignment");
+        let status = v1::RunStatus {
+            run_id: assign.run_id.clone(),
+            attempt: assign.attempt,
+            phase: v1::RunPhase::Rejected.into(),
+            at: Some(SystemTime::now().into()),
+            end: None,
+            reason: reason.to_owned(),
+        };
+        self.send(worker_frame::Frame::RunStatus(status)).await;
+    }
+
+    async fn assign(self: Arc<Self>, assign: v1::Assign) {
+        let key = Attempt::key_of(&assign.run_id, assign.attempt);
+        let workspace_id = assign
+            .workspace
+            .as_ref()
+            .map(|w| w.workspace_id.clone())
+            .unwrap_or_default();
+        let harness = assign
+            .team
+            .as_ref()
+            .map(|t| t.harness.clone())
+            .unwrap_or_default();
+        let refusal = {
+            let state = lock(&self.state);
+            if state.attempts.contains_key(&key) {
+                return;
+            }
+            let busy = state.attempts.values().any(|a| {
+                let record = lock(&a.record);
+                record.workspace_id == workspace_id && !record.ended()
+            });
+            if !state.accepting {
+                Some("the worker is not taking new runs".to_owned())
+            } else if workspace_id.is_empty()
+                || workspace_id.contains(['/', '\\'])
+                || workspace_id.starts_with('.')
+            {
+                Some(format!("workspace id {workspace_id:?} is not usable"))
+            } else if busy {
+                Some(format!(
+                    "workspace {workspace_id} already has a running attempt"
+                ))
+            } else if !self.config.adapters.contains_key(&harness) {
+                Some(format!(
+                    "this worker has no adapter for harness {harness:?}"
+                ))
+            } else if !(assign.adapter_contract.is_empty()
+                || assign.adapter_contract.split('.').next() == Some(ADAPTER_CONTRACT))
+            {
+                Some(format!(
+                    "adapter contract {} is not supported; this worker implements {ADAPTER_CONTRACT}",
+                    assign.adapter_contract
+                ))
+            } else {
+                None
+            }
+        };
+        if let Some(reason) = refusal {
+            self.reject(&assign, &reason).await;
+            return;
+        }
+        let dir = self
+            .config
+            .root
+            .join("spool")
+            .join(format!("{}.{}", assign.run_id, assign.attempt));
+        let spool = match Spool::open(&dir) {
+            Ok(spool) => spool,
+            Err(error) => {
+                self.reject(&assign, &format!("the spool could not be opened: {error}"))
+                    .await;
+                return;
+            }
+        };
+        let caps = assign.caps.unwrap_or_default();
+        let (tx, rx) = mpsc::unbounded_channel();
+        let attempt = Arc::new(Attempt {
+            key: key.clone(),
+            dir,
+            spool: Mutex::new(spool),
+            record: Mutex::new(Record {
+                run_id: assign.run_id.clone(),
+                attempt: assign.attempt,
+                issue_id: assign.issue_id.clone(),
+                workspace_id,
+                phase: v1::RunPhase::Preparing.into(),
+                end: None,
+            }),
+            flow: Mutex::new(Flow::default()),
+            wake: Notify::new(),
+            space: Notify::new(),
+            spool_cap: if caps.max_spool_bytes > 0 {
+                caps.max_spool_bytes
+            } else {
+                DEFAULT_SPOOL_CAP
+            },
+            control: Mutex::new(Some(tx)),
+            cancelled: CancellationToken::new(),
+            discarded: Mutex::new(false),
+            gone: CancellationToken::new(),
+            toolset: assign
+                .toolset
+                .as_ref()
+                .map(|t| t.tools.clone())
+                .unwrap_or_default(),
+            tool_calls: Mutex::new(HashMap::new()),
+            permissions: Mutex::new(HashMap::new()),
+            delivered: Mutex::new(VecDeque::new()),
+        });
+        attempt.save_record();
+        {
+            let mut state = lock(&self.state);
+            let epoch = state.epoch;
+            *lock(&attempt.flow) = Flow {
+                epoch,
+                resumed: true,
+                ..Flow::default()
+            };
+            state.attempts.insert(key, attempt.clone());
+        }
+        tokio::spawn(sender(self.clone(), attempt.clone()));
+        tokio::spawn(drive(self, attempt, assign, rx));
+    }
+
+    fn attempt(&self, run_id: &str, attempt: u32) -> Option<Arc<Attempt>> {
+        lock(&self.state)
+            .attempts
+            .get(&Attempt::key_of(run_id, attempt))
+            .cloned()
+    }
+
+    async fn deliver(&self, deliver: v1::Deliver) {
+        let Some(attempt) = self.attempt(&deliver.run_id, deliver.attempt) else {
+            return;
+        };
+        let mode = match deliver.mode() {
+            v1::DeliverMode::Interrupt => DeliverMode::Interrupt,
+            _ => DeliverMode::Steer,
+        };
+        let control = Control::Deliver {
+            text: deliver.text,
+            mode,
+            comment_id: deliver.comment_id.clone(),
+        };
+        if !attempt.send_control(control) && !lock(&attempt.record).ended() {
+            attempt
+                .notice("deliver_not_running", &deliver.comment_id)
+                .await;
+        }
+    }
+
+    fn cancel(&self, cancel: &v1::Cancel) {
+        let Some(attempt) = self.attempt(&cancel.run_id, cancel.attempt) else {
+            return;
+        };
+        let grace = cancel
+            .grace
+            .and_then(|g| Duration::try_from(g).ok())
+            .unwrap_or(SHUTDOWN_GRACE);
+        tracing::info!(run_id = %cancel.run_id, attempt = cancel.attempt, reason = ?cancel.reason(), "cancelling an attempt");
+        if cancel.reason() == v1::CancelReason::Fenced {
+            self.discard(&attempt);
+            return;
+        }
+        attempt.cancelled.cancel();
+        attempt.send_control(Control::Shutdown { grace });
+    }
+
+    /// Stop an attempt the platform no longer wants, drop its events, and report nothing more.
+    /// The workspace and the session files stay (section 5.6).
+    fn discard(&self, attempt: &Arc<Attempt>) {
+        *lock(&attempt.discarded) = true;
+        attempt.cancelled.cancel();
+        attempt.send_control(Control::Shutdown {
+            grace: Duration::ZERO,
+        });
+        if lock(&attempt.record).ended() {
+            self.finish(attempt);
+        }
+    }
+
+    /// Forget an attempt: its events are stored by the platform, or no longer wanted.
+    fn finish(&self, attempt: &Arc<Attempt>) {
+        lock(&self.state).attempts.remove(&attempt.key);
+        attempt.gone.cancel();
+        attempt.space.notify_waiters();
+        if let Err(error) = std::fs::remove_dir_all(&attempt.dir) {
+            tracing::warn!(%error, "could not delete the attempt's spool");
+        }
+        self.idle.notify_waiters();
+    }
+
+    fn permission(&self, decision: v1::PermissionDecision) {
+        let Some(attempt) = self.attempt(&decision.run_id, decision.attempt) else {
+            return;
+        };
+        lock(&attempt.permissions).remove(&decision.request_id);
+        let answer = if decision.allow {
+            PermissionDecision::Allow
+        } else {
+            PermissionDecision::Deny {
+                message: decision.message,
+            }
+        };
+        attempt.send_control(Control::Permission {
+            id: decision.request_id,
+            decision: answer,
+        });
+    }
+
+    fn tool_result(&self, result: v1::ToolResult) {
+        let Some(attempt) = self.attempt(&result.run_id, result.attempt) else {
+            return;
+        };
+        if let Some((_, reply)) = lock(&attempt.tool_calls).remove(&result.call_id) {
+            let _ = reply.send(result);
+        }
+    }
+
+    fn ack(&self, ack: &v1::Ack) {
+        if !ack.signal_ids.is_empty() {
+            let acked: HashSet<&str> = ack.signal_ids.iter().map(String::as_str).collect();
+            lock(&self.state)
+                .signals
+                .retain(|s| !acked.contains(s.signal_id.as_str()));
+            self.save_signals();
+        }
+        let epoch = lock(&self.state).epoch;
+        for run in &ack.runs {
+            let Some(attempt) = self.attempt(&run.run_id, run.attempt) else {
+                continue;
+            };
+            let last = {
+                let mut spool = lock(&attempt.spool);
+                if let Err(error) = spool.ack(run.acked_seq) {
+                    tracing::warn!(%error, "could not record an acknowledgement");
+                }
+                spool.last_seq()
+            };
+            attempt.space.notify_waiters();
+            attempt.wake.notify_one();
+            let done = {
+                let flow = lock(&attempt.flow);
+                flow.epoch == epoch && flow.reported == Some(v1::RunPhase::Ended.into())
+            };
+            if done && run.acked_seq >= last {
+                self.finish(&attempt);
+            }
+        }
+    }
+
+    async fn workspace_command(&self, command: v1::WorkspaceCommand) -> bool {
+        match command.action() {
+            v1::WorkspaceAction::Prepare => {
+                let Some(spec) = command.spec else {
+                    return true;
+                };
+                if let Err(error) = self
+                    .config
+                    .preparer
+                    .prepare(self.config.runtime.as_ref(), &spec)
+                    .await
+                {
+                    tracing::warn!(%error, workspace_id = %spec.workspace_id, "could not prepare a workspace");
+                }
+                true
+            }
+            v1::WorkspaceAction::Destroy => {
+                let id = command.workspace_id;
+                let busy = lock(&self.state).attempts.values().any(|a| {
+                    let record = lock(&a.record);
+                    record.workspace_id == id && !record.ended()
+                });
+                if busy {
+                    tracing::warn!(workspace_id = %id, "not destroying a workspace with a running attempt");
+                    return false;
+                }
+                self.commands.stop_workspace(&id).await;
+                if let Some(workspace) = lock(&self.state).workspaces.remove(&id) {
+                    workspace.close();
+                }
+                let handle = WorkspaceHandle { key: id.clone() };
+                if let Err(error) = self
+                    .config
+                    .preparer
+                    .release(self.config.runtime.as_ref(), &handle)
+                    .await
+                {
+                    tracing::warn!(%error, workspace_id = %id, "could not release a workspace");
+                }
+                let _ = std::fs::remove_dir_all(self.config.root.join("meta").join(&id));
+                true
+            }
+            other => {
+                tracing::warn!(action = ?other, "this worker does not handle the workspace action yet");
+                false
+            }
+        }
+    }
+
+    /// The toolset socket of a workspace, started on first use.
+    fn workspace(
+        self: &Arc<Self>,
+        id: &str,
+        handle: WorkspaceHandle,
+    ) -> std::io::Result<Arc<toolset::Workspace>> {
+        if let Some(workspace) = lock(&self.state).workspaces.get(id) {
+            return Ok(workspace.clone());
+        }
+        let workspace = toolset::Workspace::serve(self.clone(), id, handle)?;
+        lock(&self.state)
+            .workspaces
+            .insert(id.to_owned(), workspace.clone());
+        Ok(workspace)
+    }
+
+    fn account_home(&self, assign: &v1::Assign, harness: &str) -> AccountHome {
+        let account = assign
+            .accounts
+            .iter()
+            .find(|a| a.harness == harness || a.harness.is_empty())
+            .map_or_else(|| format!("default-{harness}"), |a| a.account_id.clone());
+        AccountHome {
+            label: account.clone(),
+            dir: self.config.root.join("accounts").join(&account),
+            credential: Credential::Subscription {
+                provider: harness.to_owned(),
+            },
+        }
+    }
+}
+
+/// Sends an attempt's phase changes and spooled events on the current connection, within the
+/// event window, until the attempt is forgotten (section 4.5). The end is reported only after the
+/// last event, so that the platform has every event of an attempt when it learns the attempt ended.
+async fn sender(inner: Arc<Inner>, attempt: Arc<Attempt>) {
+    let mut links = inner.link.subscribe();
+    loop {
+        let woken = attempt.wake.notified();
+        tokio::pin!(woken);
+        woken.as_mut().enable();
+        if attempt.gone.is_cancelled() {
+            return;
+        }
+        let link = links.borrow_and_update().clone();
+        if let Some(link) = link
+            && !*lock(&attempt.discarded)
+        {
+            step(&attempt, &link).await;
+        }
+        tokio::select! {
+            () = &mut woken => {}
+            changed = links.changed() => {
+                if changed.is_err() {
+                    return;
+                }
+            }
+            () = attempt.gone.cancelled() => return,
+        }
+    }
+}
+
+async fn step(attempt: &Attempt, link: &Link) {
+    let (resumed, sent, reported) = {
+        let flow = lock(&attempt.flow);
+        if flow.epoch != link.epoch {
+            return;
+        }
+        (flow.resumed, flow.sent, flow.reported)
+    };
+    if !resumed {
+        return;
+    }
+    let (phase, end) = {
+        let record = lock(&attempt.record);
+        (record.phase(), record.end_report())
+    };
+    let status = |phase: v1::RunPhase, end: Option<v1::EndReport>| {
+        worker_frame::Frame::RunStatus(v1::RunStatus {
+            run_id: attempt.key.0.clone(),
+            attempt: attempt.key.1,
+            phase: phase.into(),
+            at: Some(SystemTime::now().into()),
+            end,
+            reason: String::new(),
+        })
+    };
+    if phase != v1::RunPhase::Ended && reported != Some(phase.into()) {
+        if link.tx.send(status(phase, None)).await.is_err() {
+            return;
+        }
+        lock(&attempt.flow).reported = Some(phase.into());
+    }
+    let (acked, last) = {
+        let spool = lock(&attempt.spool);
+        (spool.acked(), spool.last_seq())
+    };
+    let mut sent = sent.max(acked);
+    while sent < last {
+        let in_flight = usize::try_from(sent - acked).unwrap_or(usize::MAX);
+        if in_flight >= link.window_events {
+            return;
+        }
+        let room = (link.window_events - in_flight).min(BATCH_EVENTS);
+        let events =
+            match lock(&attempt.spool).read_after(sent, room, BATCH_BYTES.min(link.window_bytes)) {
+                Ok(events) => events,
+                Err(error) => {
+                    tracing::error!(%error, "could not read the spool");
+                    return;
+                }
+            };
+        let Some(next) = events.last().map(|e| e.seq) else {
+            break;
+        };
+        let batch = v1::EventBatch {
+            run_id: attempt.key.0.clone(),
+            attempt: attempt.key.1,
+            events,
+        };
+        if link
+            .tx
+            .send(worker_frame::Frame::EventBatch(batch))
+            .await
+            .is_err()
+        {
+            return;
+        }
+        sent = next;
+        let mut flow = lock(&attempt.flow);
+        if flow.epoch != link.epoch {
+            return;
+        }
+        flow.sent = sent;
+    }
+    if phase == v1::RunPhase::Ended && reported != Some(phase.into()) && sent >= last {
+        if link.tx.send(status(phase, end)).await.is_err() {
+            return;
+        }
+        lock(&attempt.flow).reported = Some(phase.into());
+    }
+}
+
+/// One attempt from preparation to its end report.
+async fn drive(
+    inner: Arc<Inner>,
+    attempt: Arc<Attempt>,
+    assign: v1::Assign,
+    control: mpsc::UnboundedReceiver<Control>,
+) {
+    let end = run(&inner, &attempt, &assign, control).await;
+    *lock(&attempt.control) = None;
+    let workspace_id = lock(&attempt.record).workspace_id.clone();
+    if let Some(workspace) = lock(&inner.state).workspaces.get(&workspace_id) {
+        workspace.release(&attempt.key);
+    }
+    for (_, (_, reply)) in lock(&attempt.tool_calls).drain() {
+        drop(reply);
+    }
+    lock(&attempt.permissions).clear();
+    attempt.set_phase(v1::RunPhase::Ended, Some(&end));
+    tracing::info!(run_id = %attempt.key.0, attempt = attempt.key.1, reason = %end.reason, "attempt ended");
+    inner.idle.notify_waiters();
+    if *lock(&attempt.discarded) {
+        inner.finish(&attempt);
+    }
+}
+
+async fn run(
+    inner: &Arc<Inner>,
+    attempt: &Arc<Attempt>,
+    assign: &v1::Assign,
+    mut control: mpsc::UnboundedReceiver<Control>,
+) -> v1::EndReport {
+    let cancelled = || {
+        convert::worker_error(
+            "cancelled",
+            "the platform cancelled the attempt before the harness started",
+            false,
+        )
+    };
+    let spec = assign.workspace.clone().unwrap_or_default();
+    let team = assign.team.clone().unwrap_or_default();
+    let Some(adapter) = inner.config.adapters.get(&team.harness).cloned() else {
+        return convert::worker_error(
+            "no_adapter",
+            "this worker has no adapter for the harness",
+            false,
+        );
+    };
+    let runtime = inner.config.runtime.clone();
+    let prepared = tokio::select! {
+        prepared = inner.config.preparer.prepare(runtime.as_ref(), &spec) => prepared,
+        () = attempt.cancelled.cancelled() => return cancelled(),
+    };
+    let handle = match prepared {
+        Ok(handle) => handle,
+        Err(error) => return convert::worker_error("workspace", &error.to_string(), true),
+    };
+    let workspace = match inner.workspace(&spec.workspace_id, handle.clone()) {
+        Ok(workspace) => workspace,
+        Err(error) => {
+            return convert::worker_error(
+                "toolset",
+                &format!("the toolset socket could not be opened: {error}"),
+                true,
+            );
+        }
+    };
+    workspace.attach(attempt.clone());
+    attempt.set_phase(v1::RunPhase::Launching, None);
+
+    let meta_dir = inner.config.root.join("meta").join(&spec.workspace_id);
+    let session_ref = assign.session.clone().unwrap_or_default();
+    let session = SessionCx {
+        runtime: runtime.clone(),
+        workspace: handle.clone(),
+        workspace_root: runtime.paths(&handle).inside,
+        account_home: inner.account_home(assign, &team.harness),
+        meta_dir: meta_dir.clone(),
+        session_key: if session_ref.session_id.is_empty() {
+            assign.issue_id.clone()
+        } else {
+            session_ref.session_id.clone()
+        },
+        harness_session_id: Some(session_ref.harness_session_id.clone())
+            .filter(|id| !id.is_empty()),
+    };
+    if let Err(error) = std::fs::create_dir_all(&session.account_home.dir) {
+        return convert::worker_error("account_home", &error.to_string(), true);
+    }
+    let cx = RunCx {
+        session: session.clone(),
+        run_dir: meta_dir
+            .join("runs")
+            .join(format!("{}.{}", assign.run_id, assign.attempt)),
+        team: convert::team(&team),
+        mcp_servers: vec![McpServer {
+            key: "gremlet".into(),
+            command: inner.config.shim_program.clone(),
+            args: vec![
+                "mcp-shim".into(),
+                workspace.socket().display().to_string(),
+                "--server".into(),
+                "gremlet".into(),
+            ],
+        }],
+        context: ContextSpec::default(),
+    };
+    let started = tokio::select! {
+        started = adapter.start(&cx, Input::Prompt(convert::input(assign.input.as_ref()))) => started,
+        () = attempt.cancelled.cancelled() => return cancelled(),
+    };
+    let mut harness: Box<dyn HarnessSession> = match started {
+        Ok(session) => session,
+        Err(error) => return convert::worker_error("launch", &error.to_string(), true),
+    };
+    attempt.set_phase(v1::RunPhase::Running, None);
+    let mut outputs = harness.events();
+    let max_duration = assign
+        .caps
+        .and_then(|c| c.max_duration)
+        .and_then(|d| Duration::try_from(d).ok())
+        .filter(|d| !d.is_zero());
+    let deadline =
+        tokio::time::sleep(max_duration.unwrap_or(Duration::from_secs(u64::from(u32::MAX))));
+    tokio::pin!(deadline);
+    let mut emitted = EmittedIndex::default();
+    let mut report: Option<EndReport> = None;
+    let mut control_open = true;
+    loop {
+        tokio::select! {
+            output = outputs.next() => {
+                let Some(output) = output else { break };
+                if let Some(ended) = output_to_spool(inner, attempt, output, &mut emitted).await {
+                    report = Some(ended);
+                    break;
+                }
+            }
+            command = control.recv(), if control_open => {
+                match command {
+                    Some(command) => apply(attempt, harness.as_mut(), command).await,
+                    None => control_open = false,
+                }
+            }
+            () = &mut deadline, if max_duration.is_some() => {
+                tracing::info!(run_id = %attempt.key.0, "the attempt reached its maximum duration");
+                attempt.notice("max_duration", "the run reached its maximum duration and was stopped").await;
+                let _ = harness.shutdown(SHUTDOWN_GRACE).await;
+            }
+        }
+    }
+    attempt.set_phase(v1::RunPhase::Ending, None);
+    let report = report.unwrap_or_else(|| EndReport {
+        reason: EndReason::HarnessError {
+            code: "process_exited".into(),
+            message: "the harness's stream ended without an end report".into(),
+            retryable: true,
+        },
+        harness_session_id: String::new(),
+        usage: Default::default(),
+    });
+    let mut backfill_cx = session.clone();
+    if !report.harness_session_id.is_empty() {
+        backfill_cx.harness_session_id = Some(report.harness_session_id.clone());
+    }
+    if !*lock(&attempt.discarded) {
+        match adapter.backfill(&backfill_cx, &emitted).await {
+            Ok(events) => {
+                for event in events {
+                    let (kind, payload) = convert::kind_and_payload(&event.kind);
+                    let item = event.item_id.clone().unwrap_or_default();
+                    attempt
+                        .push(
+                            &kind,
+                            &convert::agent_id(&event.agent),
+                            &item,
+                            true,
+                            &payload,
+                        )
+                        .await;
+                }
+            }
+            Err(error) => tracing::warn!(%error, "could not backfill from the session files"),
+        }
+    }
+    if let Err(error) = harness.shutdown(SHUTDOWN_GRACE).await {
+        tracing::warn!(%error, "could not shut the harness down");
+    }
+    convert::end_report(&report)
+}
+
+/// Spool one output of the harness, or return its end report.
+async fn output_to_spool(
+    inner: &Inner,
+    attempt: &Attempt,
+    output: AdapterOutput,
+    emitted: &mut EmittedIndex,
+) -> Option<EndReport> {
+    match output {
+        AdapterOutput::Event(event) => {
+            if let Some(item) = &event.item_id {
+                emitted.insert(&event.agent, item);
+            }
+            let (kind, mut payload) = convert::kind_and_payload(&event.kind);
+            if let Some(comment_id) = comment_for(attempt, &event.kind)
+                && let Some(object) = payload.as_object_mut()
+            {
+                object.insert("comment_id".into(), Value::String(comment_id));
+            }
+            let item = event.item_id.clone().unwrap_or_default();
+            attempt
+                .push(
+                    &kind,
+                    &convert::agent_id(&event.agent),
+                    &item,
+                    event.backfilled,
+                    &payload,
+                )
+                .await;
+            None
+        }
+        AdapterOutput::Delta(delta) => {
+            if let Some(link) = inner.link() {
+                let batch = v1::DeltaBatch {
+                    run_id: attempt.key.0.clone(),
+                    attempt: attempt.key.1,
+                    deltas: vec![convert::delta(&delta)],
+                };
+                let _ = link.tx.try_send(worker_frame::Frame::DeltaBatch(batch));
+            }
+            None
+        }
+        AdapterOutput::Permission(request) => {
+            let frame = v1::PermissionRequest {
+                run_id: attempt.key.0.clone(),
+                attempt: attempt.key.1,
+                request_id: request.id.0.clone(),
+                agent_id: convert::agent_id(&request.agent),
+                tool: request.tool.clone(),
+                input_json: serde_json::to_vec(&request.input).unwrap_or_default(),
+            };
+            lock(&attempt.permissions).insert(request.id.0, frame.clone());
+            inner
+                .send(worker_frame::Frame::PermissionRequest(frame))
+                .await;
+            None
+        }
+        AdapterOutput::Ended(report) => Some(report),
+    }
+}
+
+/// The comment a steer or interrupt came from, for its `input` and `steer.accepted` events.
+fn comment_for(attempt: &Attempt, kind: &EventKind) -> Option<String> {
+    let mut delivered = lock(&attempt.delivered);
+    let (text, consume) = match kind {
+        EventKind::SteerAccepted { text } => (text, true),
+        EventKind::Input {
+            source: InputSource::Steer,
+            text,
+        } => (text, false),
+        EventKind::Input {
+            source: InputSource::Interrupt,
+            text,
+        } => (text, true),
+        _ => return None,
+    };
+    let index = delivered.iter().position(|(t, _, _)| t == text)?;
+    let comment = delivered[index].1.clone();
+    if consume {
+        delivered.remove(index);
+    }
+    Some(comment).filter(|c| !c.is_empty())
+}
+
+async fn apply(attempt: &Attempt, harness: &mut dyn HarnessSession, command: Control) {
+    match command {
+        Control::Deliver {
+            text,
+            mode,
+            comment_id,
+        } => {
+            lock(&attempt.delivered).push_back((text.clone(), comment_id.clone(), mode));
+            match harness.deliver(Message { text: text.clone() }, mode).await {
+                Ok(Delivery::Accepted) => {}
+                Ok(Delivery::NotRunning) => {
+                    lock(&attempt.delivered).retain(|(t, c, _)| !(t == &text && c == &comment_id));
+                    attempt.notice("deliver_not_running", &comment_id).await;
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "could not deliver a message");
+                    lock(&attempt.delivered).retain(|(t, c, _)| !(t == &text && c == &comment_id));
+                    attempt.notice("deliver_failed", &comment_id).await;
+                }
+            }
+        }
+        Control::Permission { id, decision } => {
+            if let Err(error) = harness.answer_permission(PermissionId(id), decision).await {
+                tracing::warn!(%error, "could not answer a permission request");
+            }
+        }
+        Control::Shutdown { grace } => {
+            if let Err(error) = harness.shutdown(grace).await {
+                tracing::warn!(%error, "could not stop the harness");
+            }
+        }
+    }
+}

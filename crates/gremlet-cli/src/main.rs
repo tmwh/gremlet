@@ -1,22 +1,27 @@
 //! The gremlet binary: worker daemon, client, MCP shim, and git credential helper.
 //!
-//! Only `gremlet worker` exists so far: register this machine with a
-//! platform, run it as a worker, control the running worker, and check it.
+//! `gremlet worker` registers this machine with a platform, runs it as a
+//! worker, controls the running worker, and checks it. `gremlet mcp-shim` is
+//! the stdio MCP server a harness starts to reach the Gremlet toolset through
+//! the worker.
 
+use std::collections::BTreeMap;
 use std::io::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use tokio_util::sync::CancellationToken;
 
+use gremlet_harness::stub::StubAdapter;
 use gremlet_harness_claude_code as _;
 use gremlet_harness_codex as _;
 use gremlet_harness_omp as _;
 use gremlet_worker::{
     ControlClient, ControlError, KeyStore, Outcome, RunError, RunOptions, Snapshot, StateDir,
-    Status, Worker, doctor, enroll, pair,
+    Status, Supervisor, SupervisorConfig, Worker, doctor, enroll, mcp_shim, pair,
 };
 
 #[derive(Parser)]
@@ -34,6 +39,15 @@ struct Cli {
 enum Command {
     /// Run this machine as a worker of a Gremlet platform.
     Worker(WorkerArgs),
+    /// Serve the Gremlet toolset to a harness over standard input and output, through the
+    /// worker's socket for one workspace. Harnesses start it; people do not.
+    McpShim {
+        /// The workspace's toolset socket.
+        socket: PathBuf,
+        /// Which server behind the socket: the toolset is `gremlet`.
+        #[arg(long, default_value = "gremlet")]
+        server: String,
+    },
 }
 
 #[derive(Args)]
@@ -78,6 +92,17 @@ enum WorkerCommand {
         /// The largest reconnect delay, in milliseconds.
         #[arg(long, default_value_t = 60_000, hide = true)]
         reconnect_max_ms: u64,
+        /// The scripted stub harness, for tests: runs of harness `stub` use it.
+        #[arg(
+            long,
+            env = "GREMLET_WORKER_STUB_HARNESS",
+            hide = true,
+            requires = "stub_script"
+        )]
+        stub_harness: Option<PathBuf>,
+        /// The script the stub harness plays instead of a model.
+        #[arg(long, env = "GREMLET_WORKER_STUB_SCRIPT", hide = true)]
+        stub_script: Option<PathBuf>,
     },
     /// Show this machine's registration and the running worker's state.
     Status,
@@ -131,7 +156,31 @@ fn main() -> ExitCode {
     };
     match cli.command {
         Command::Worker(args) => runtime.block_on(worker(args)),
+        Command::McpShim { socket, server } => match runtime.block_on(mcp_shim(&socket, &server)) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => fail(&format!("the toolset socket {}: {error}", socket.display())),
+        },
     }
+}
+
+/// The run supervisor of `gremlet worker run`: workspaces and spool under the state directory,
+/// processes with a minimal environment taken from this one (section 7.6), and this binary as the
+/// toolset shim.
+fn supervisor(dir: &Path, stub: Option<(PathBuf, PathBuf)>) -> Result<Supervisor, String> {
+    let shim = std::env::current_exe().map_err(|e| format!("cannot find this program: {e}"))?;
+    let base_env: BTreeMap<String, String> = ["PATH", "HOME", "LANG", "LC_ALL", "TMPDIR"]
+        .into_iter()
+        .filter_map(|name| {
+            std::env::var(name)
+                .ok()
+                .map(|value| (name.to_owned(), value))
+        })
+        .collect();
+    let mut config = SupervisorConfig::host(dir, shim, base_env);
+    if let Some((program, script)) = stub {
+        config = config.with_adapter("stub", Arc::new(StubAdapter::new(program, script)));
+    }
+    Supervisor::new(config).map_err(|e| e.to_string())
 }
 
 fn fail(message: &str) -> ExitCode {
@@ -208,13 +257,19 @@ async fn worker(args: WorkerArgs) -> ExitCode {
         WorkerCommand::Run {
             reconnect_min_ms,
             reconnect_max_ms,
+            stub_harness,
+            stub_script,
         } => {
             let options = RunOptions {
                 reconnect_min: Duration::from_millis(reconnect_min_ms),
                 reconnect_max: Duration::from_millis(reconnect_max_ms),
             };
+            let supervisor = match supervisor(dir.path(), stub_harness.zip(stub_script)) {
+                Ok(supervisor) => supervisor,
+                Err(error) => return fail(&error),
+            };
             let worker = match Worker::load(dir, options) {
-                Ok(worker) => worker,
+                Ok(worker) => worker.with_supervisor(supervisor),
                 Err(error) => return fail(&error.to_string()),
             };
             let shutdown = CancellationToken::new();

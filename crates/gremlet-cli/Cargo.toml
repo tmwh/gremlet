@@ -17,6 +17,7 @@ workspace = true
 
 [dependencies]
 clap.workspace = true
+gremlet-harness.workspace = true
 gremlet-harness-claude-code.workspace = true
 gremlet-harness-codex.workspace = true
 gremlet-harness-omp.workspace = true
