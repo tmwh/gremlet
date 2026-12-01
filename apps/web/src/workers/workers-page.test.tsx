@@ -307,7 +307,11 @@ test("US-07 shows each harness's login on a personal worker and lets its owner s
       "Gremlet stops using this login; it stays on the machine and usable outside Gremlet.",
     ),
   ).toBeTruthy();
-  expect(signedOut).toEqual({ worker_id: worker.id, harness: "claude_code" });
+  expect(signedOut).toEqual({
+    worker_id: worker.id,
+    harness: "claude_code",
+    provider: "anthropic",
+  });
   expect(await within(claude).findByText("Not signed in · nothing can run")).toBeTruthy();
 });
 

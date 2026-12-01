@@ -307,7 +307,7 @@ async fn a_member_signs_in_through_a_terminal_that_runs_only_the_sign_in_command
         [AccountReport {
             harness: Harness::ClaudeCode,
             state: PresenceState::SignedIn,
-            providers: Vec::new(),
+            providers: vec!["anthropic".to_owned()],
         }]
     );
 

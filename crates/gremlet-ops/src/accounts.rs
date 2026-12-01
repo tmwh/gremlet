@@ -42,7 +42,8 @@ pub(crate) fn provider_for(harness: Harness, provider: Option<&str>) -> Result<S
         (None, Some(named)) => named,
         (None, None) => {
             return Err(Error::invalid_input(format!(
-                "name the provider {harness} signs in to, such as anthropic"
+                "{harness} needs a provider: name the provider it signs in to, such as \
+                 anthropic or openai-codex"
             )));
         }
     };

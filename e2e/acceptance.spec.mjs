@@ -81,11 +81,11 @@ async function acknowledge(api, workerId, harness, provider) {
 }
 
 // Signs a worker in to a harness through the sign-in terminal, typing the stub's code.
-async function signInOnWorker(platform, api, workerId, harness) {
+async function signInOnWorker(platform, api, workerId, harness, provider) {
   const terminal = await api("/v1/workers/logins/sign-in", {
     method: "POST",
     status: 201,
-    data: { worker_id: workerId, harness },
+    data: { worker_id: workerId, harness, ...(provider ? { provider } : {}) },
   });
   const socket = new WebSocket(platform.origin.replace(/^http/, "ws") + terminal.stream_path, [
     "gremlet-terminal.v1",
@@ -606,10 +606,16 @@ test("smoke/US-07 signs a worker in through the sign-in terminal, stops using it
   });
   expect((await login(api, workerId, "oh_my_pi")).blocked).toBe("unofficial_client_forbidden");
   expect((await login(api, workerId, "claude_code")).blocked ?? null).toBeNull();
+  const unnamed = await api("/v1/workers/logins/sign-in", {
+    method: "POST",
+    status: 400,
+    data: { worker_id: workerId, harness: "oh_my_pi" },
+  });
+  expect(JSON.stringify(unnamed)).toContain("oh_my_pi needs a provider");
   await api("/v1/workers/logins/sign-in", {
     method: "POST",
     status: 403,
-    data: { worker_id: workerId, harness: "oh_my_pi" },
+    data: { worker_id: workerId, harness: "oh_my_pi", provider: "anthropic" },
   });
 
   const signedOut = await api("/v1/workers/logins/sign-out", {
@@ -657,7 +663,7 @@ acceptance(
     const create = (path, data) => api(path, { method: "POST", status: 201, data });
     const workerId = await stubWorker(platform, api, "pi", "linux", stub);
     await acknowledge(api, workerId, "oh_my_pi", "anthropic");
-    const { end } = await signInOnWorker(platform, api, workerId, "oh_my_pi");
+    const { end } = await signInOnWorker(platform, api, workerId, "oh_my_pi", "anthropic");
     expect(end).toEqual({ closed: true, exit_code: 0 });
     await expect
       .poll(async () => (await login(api, workerId, "oh_my_pi"))?.state)

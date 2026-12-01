@@ -390,6 +390,7 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
                       const result = await api.signOut({
                         worker_id: worker.id,
                         harness: action.login.harness,
+                        provider: action.login.provider,
                       });
                       setStopped(result.left_on_worker);
                       setAction(undefined);
