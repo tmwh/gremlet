@@ -688,7 +688,7 @@ async fn a_shared_worker_takes_runs_only_when_it_runs_attempts_in_containers() {
         return;
     };
     let team = w.team(json!({})).await;
-    w.api_key(&w.admin()).await;
+    w.api_key().await;
     let server = w.worker("server", None).await;
     w.offer(&server, &["0.9.0"], Some(4)).await;
     w.sql(

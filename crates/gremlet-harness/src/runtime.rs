@@ -1,10 +1,12 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncWrite};
 
+use crate::account::AccountHome;
 use crate::error::Result;
 
 /// The workspace runtime interface of section 7.1. The worker reaches every kind of workspace
@@ -22,6 +24,13 @@ pub trait WorkspaceRuntime: Send + Sync {
     /// Delete everything.
     async fn destroy(&self, ws: &WorkspaceHandle) -> Result<()>;
     fn isolation(&self) -> IsolationLevel;
+    /// The runtime an attempt's harness starts its processes with, when it is not this one:
+    /// those processes see `home`, the harness's login home as the worker resolved it (D70), and
+    /// no other process does. `None` when every process sees the same files.
+    fn for_attempt(self: Arc<Self>, home: &AccountHome) -> Option<Arc<dyn WorkspaceRuntime>> {
+        let _ = home;
+        None
+    }
 }
 
 /// A process started in a workspace: piped standard streams, a way to signal its whole process

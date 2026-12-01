@@ -10,8 +10,11 @@
 //!   commands;
 //! - the workspace's run directory (`<root>/meta/<workspace>`) and its toolset socket, at the
 //!   paths the worker uses for them;
-//! - the account home a process names in its environment or arguments, read-write, which only
-//!   the harness launch of an attempt does; a background command names none;
+//! - for the harness launch of an attempt only, the harness's login as the worker resolved it,
+//!   read-write: at the container user's standard location when it is in the host user's home
+//!   (`~/.claude` at `/home/gremlet/.claude`), at its own path otherwise, and the target of each
+//!   link in it at the target's own path, so that the link resolves (D70); a background command
+//!   is started without it;
 //! - the program, and the files the launch names outside the host's home directory, read-only,
 //!   at the same paths.
 //!
@@ -30,13 +33,14 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
 use gremlet_harness::confine::Confinement;
 use gremlet_harness::{
-    ChildProcess, Error, ExitStatus, IsolationLevel, ProcessSpec, Result, Signal, WorkspaceHandle,
-    WorkspacePaths, WorkspaceRuntime, WorkspaceSpec,
+    AccountHome, ChildProcess, Credential, Error, ExitStatus, IsolationLevel, ProcessSpec, Result,
+    Signal, WorkspaceHandle, WorkspacePaths, WorkspaceRuntime, WorkspaceSpec,
 };
 use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -473,30 +477,33 @@ impl Mounts {
 }
 
 impl ContainerRuntime {
-    /// The account location a path lies in, as this worker resolves account locations: the one
-    /// source of the account mount, present only for the launch that names it.
-    fn account_location(&self, path: &Path) -> Option<PathBuf> {
-        let accounts = self.root.join("accounts");
-        let account = path.strip_prefix(&accounts).ok()?.components().next()?;
-        Some(accounts.join(account))
-    }
-
     /// What a path a launch names becomes in the container: a path in the workspace moves under
-    /// [`WORKSPACE_PATH`]; an account home, or a file outside the worker's root and the host's
-    /// home, is mounted at the same path; anything else is passed as it is and not mounted.
-    fn named(&self, value: &str, workspace: &Path, key: &str, mounts: &mut Mounts) -> String {
+    /// [`WORKSPACE_PATH`] and a path in the login to where the login is mounted; a file outside
+    /// the worker's root and the host's home is mounted at the same path; anything else is passed
+    /// as it is and not mounted.
+    fn named(
+        &self,
+        value: &str,
+        workspace: &Path,
+        key: &str,
+        login: &[(PathBuf, PathBuf)],
+        mounts: &mut Mounts,
+    ) -> String {
         let path = Path::new(value);
         if !path.is_absolute() {
             return value.to_owned();
         }
-        if let Ok(rest) = path.strip_prefix(workspace) {
-            return Path::new(WORKSPACE_PATH).join(rest).display().to_string();
+        let moved = std::iter::once((workspace, Path::new(WORKSPACE_PATH))).chain(
+            login
+                .iter()
+                .map(|(source, target)| (source.as_path(), target.as_path())),
+        );
+        for (source, target) in moved {
+            if let Ok(rest) = path.strip_prefix(source) {
+                return target.join(rest).display().to_string();
+            }
         }
         if DOCKER_SOCKETS.iter().any(|socket| path.starts_with(socket)) || !path.exists() {
-            return value.to_owned();
-        }
-        if let Some(home) = self.account_location(path) {
-            mounts.bind(&home, &home, false);
             return value.to_owned();
         }
         if path.starts_with(self.meta(key)) || path.starts_with(&self.root) {
@@ -509,29 +516,14 @@ impl ContainerRuntime {
         }
         value.to_owned()
     }
-}
 
-#[async_trait]
-impl WorkspaceRuntime for ContainerRuntime {
-    async fn ensure(&self, spec: &WorkspaceSpec) -> Result<WorkspaceHandle> {
-        if spec.key.is_empty() || spec.key.contains(['/', '\\']) || spec.key.starts_with('.') {
-            return Err(Error::Invalid(format!("workspace key {:?}", spec.key)));
-        }
-        self.ready().await?;
-        for dir in [self.dir(&spec.key), self.meta(&spec.key).join("home")] {
-            tokio::fs::create_dir_all(&dir)
-                .await
-                .map_err(|source| Error::Io {
-                    context: format!("create {}", dir.display()),
-                    source,
-                })?;
-        }
-        Ok(WorkspaceHandle {
-            key: spec.key.clone(),
-        })
-    }
-
-    async fn spawn(&self, ws: &WorkspaceHandle, cmd: ProcessSpec) -> Result<Box<dyn ChildProcess>> {
+    /// Starts `cmd` in a container of its own that also has the `login` mounts.
+    async fn start(
+        &self,
+        ws: &WorkspaceHandle,
+        cmd: ProcessSpec,
+        login: &[(PathBuf, PathBuf)],
+    ) -> Result<Box<dyn ChildProcess>> {
         self.ready().await?;
         let workspace = self.dir(&ws.key);
         let meta = self.meta(&ws.key);
@@ -544,6 +536,9 @@ impl WorkspaceRuntime for ContainerRuntime {
             })?;
         let mut mounts = Mounts::default();
         mounts.bind(&workspace, Path::new(WORKSPACE_PATH), false);
+        for (source, target) in login {
+            mounts.bind(source, target, false);
+        }
         mounts.bind(&home, Path::new(HOME_PATH), false);
         mounts.bind(&meta, &meta, false);
         let socket = crate::run::toolset_socket(&self.root, &ws.key);
@@ -561,11 +556,19 @@ impl WorkspaceRuntime for ContainerRuntime {
         let args: Vec<String> = cmd
             .args
             .iter()
-            .map(|arg| self.named(arg, &workspace, &ws.key, &mut mounts))
+            .map(|arg| self.named(arg, &workspace, &ws.key, login, &mut mounts))
             .collect();
         let cwd = cmd.cwd.as_ref().map_or_else(
             || WORKSPACE_PATH.to_owned(),
-            |cwd| self.named(&cwd.display().to_string(), &workspace, &ws.key, &mut mounts),
+            |cwd| {
+                self.named(
+                    &cwd.display().to_string(),
+                    &workspace,
+                    &ws.key,
+                    login,
+                    &mut mounts,
+                )
+            },
         );
         let mut env: BTreeMap<String, String> = BTreeMap::from([
             ("PATH".to_owned(), CONTAINER_PATH.to_owned()),
@@ -577,7 +580,7 @@ impl WorkspaceRuntime for ContainerRuntime {
             if name != "PATH" && name != "HOME" {
                 env.insert(
                     name.clone(),
-                    self.named(value, &workspace, &ws.key, &mut mounts),
+                    self.named(value, &workspace, &ws.key, login, &mut mounts),
                 );
             }
         }
@@ -661,6 +664,31 @@ impl WorkspaceRuntime for ContainerRuntime {
             exited: false,
         }))
     }
+}
+
+#[async_trait]
+impl WorkspaceRuntime for ContainerRuntime {
+    async fn ensure(&self, spec: &WorkspaceSpec) -> Result<WorkspaceHandle> {
+        if spec.key.is_empty() || spec.key.contains(['/', '\\']) || spec.key.starts_with('.') {
+            return Err(Error::Invalid(format!("workspace key {:?}", spec.key)));
+        }
+        self.ready().await?;
+        for dir in [self.dir(&spec.key), self.meta(&spec.key).join("home")] {
+            tokio::fs::create_dir_all(&dir)
+                .await
+                .map_err(|source| Error::Io {
+                    context: format!("create {}", dir.display()),
+                    source,
+                })?;
+        }
+        Ok(WorkspaceHandle {
+            key: spec.key.clone(),
+        })
+    }
+
+    async fn spawn(&self, ws: &WorkspaceHandle, cmd: ProcessSpec) -> Result<Box<dyn ChildProcess>> {
+        self.start(ws, cmd, &[]).await
+    }
 
     fn paths(&self, ws: &WorkspaceHandle) -> WorkspacePaths {
         WorkspacePaths {
@@ -700,6 +728,85 @@ impl WorkspaceRuntime for ContainerRuntime {
     fn isolation(&self) -> IsolationLevel {
         IsolationLevel::Container
     }
+
+    fn for_attempt(self: Arc<Self>, home: &AccountHome) -> Option<Arc<dyn WorkspaceRuntime>> {
+        let uses_login = matches!(home.credential, Credential::Subscription { .. });
+        Some(Arc::new(LoginRuntime {
+            runtime: self,
+            login: login_mounts(
+                &home.dir,
+                std::env::var_os("HOME").map(PathBuf::from).as_deref(),
+                uses_login,
+            ),
+        }))
+    }
+}
+
+/// The runtime of an attempt's harness: its processes see the harness's login home as well
+/// (D70); a background command is started by the worker with the plain runtime and never does.
+struct LoginRuntime {
+    runtime: Arc<ContainerRuntime>,
+    login: Vec<(PathBuf, PathBuf)>,
+}
+
+#[async_trait]
+impl WorkspaceRuntime for LoginRuntime {
+    async fn ensure(&self, spec: &WorkspaceSpec) -> Result<WorkspaceHandle> {
+        self.runtime.ensure(spec).await
+    }
+
+    async fn spawn(&self, ws: &WorkspaceHandle, cmd: ProcessSpec) -> Result<Box<dyn ChildProcess>> {
+        self.runtime.start(ws, cmd, &self.login).await
+    }
+
+    fn paths(&self, ws: &WorkspaceHandle) -> WorkspacePaths {
+        self.runtime.paths(ws)
+    }
+
+    async fn suspend(&self, ws: &WorkspaceHandle) -> Result<()> {
+        self.runtime.suspend(ws).await
+    }
+
+    async fn destroy(&self, ws: &WorkspaceHandle) -> Result<()> {
+        self.runtime.destroy(ws).await
+    }
+
+    fn isolation(&self) -> IsolationLevel {
+        self.runtime.isolation()
+    }
+}
+
+/// Where a harness's login home is in the container (D70, ADR-0039), the one source of the login
+/// mounts: the home as the worker resolved it, at the container user's standard location when it
+/// is in the host user's home and at its own path otherwise. When the run uses the worker's login,
+/// also the target of each link directly in the home, at the target's own path, so that the link
+/// resolves in the container as it does on the host; on the organization's key such a link
+/// resolves to nothing.
+fn login_mounts(
+    login: &Path,
+    host_home: Option<&Path>,
+    uses_login: bool,
+) -> Vec<(PathBuf, PathBuf)> {
+    let target = host_home
+        .and_then(|home| login.strip_prefix(home).ok())
+        .filter(|rest| !rest.as_os_str().is_empty())
+        .map_or_else(
+            || login.to_path_buf(),
+            |rest| Path::new(HOME_PATH).join(rest),
+        );
+    let mut mounts = vec![(login.to_path_buf(), target)];
+    if !uses_login {
+        return mounts;
+    }
+    for entry in std::fs::read_dir(login).into_iter().flatten().flatten() {
+        let Ok(link) = std::fs::read_link(entry.path()) else {
+            continue;
+        };
+        if link.is_absolute() && !link.starts_with(login) && link.exists() {
+            mounts.push((link.clone(), link));
+        }
+    }
+    mounts
 }
 
 /// A process in a container: the `docker run` client's standard streams are the process's.
@@ -810,6 +917,23 @@ mod tests {
         );
         mounts.bind(Path::new("/x\"y"), Path::new("/x"), true);
         assert!(mounts.args().is_err());
+    }
+
+    #[test]
+    fn a_login_in_the_host_home_is_mounted_at_the_container_users_standard_location() {
+        let home = tempfile::tempdir().unwrap();
+        let claude = home.path().join(".claude");
+        std::fs::create_dir_all(&claude).unwrap();
+        assert_eq!(
+            login_mounts(&claude, Some(home.path()), true),
+            [(claude.clone(), Path::new(HOME_PATH).join(".claude"))]
+        );
+        let elsewhere = tempfile::tempdir().unwrap();
+        let own = elsewhere.path().to_path_buf();
+        assert_eq!(
+            login_mounts(&own, Some(home.path()), true),
+            [(own.clone(), own)]
+        );
     }
 
     #[test]

@@ -14,7 +14,9 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use gremlet_harness::stub::StubAdapter;
-use gremlet_harness::{ProcessSpec, WorkspaceHandle, WorkspaceRuntime, WorkspaceSpec};
+use gremlet_harness::{
+    AccountHome, Credential, ProcessSpec, Secret, WorkspaceHandle, WorkspaceRuntime, WorkspaceSpec,
+};
 use gremlet_proto::v1::{self, platform_frame, worker_frame};
 use gremlet_worker::{
     CodexSandbox, ContainerConfig, ContainerLimits, ContainerRuntime, DockerError, HOME_PATH,
@@ -321,8 +323,8 @@ async fn until<T>(
 
 /// ADR-0039 condition (a), with RUN-9 and US-15.5: in containers, a background command started by
 /// the harness runs in a container of its own over the same workspace, keeps running after the
-/// harness is killed, never has the account home the harness had, and sees what the harness
-/// installed in the workspace's home.
+/// harness is killed, never has the login the harness had, and sees what the harness installed in
+/// the workspace's home.
 #[tokio::test]
 async fn a_background_command_outlives_the_harness_in_its_own_container_without_the_account() {
     if !docker("a_background_command_outlives_the_harness_in_its_own_container_without_the_account")
@@ -332,7 +334,7 @@ async fn a_background_command_outlives_the_harness_in_its_own_container_without_
     }
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("worker");
-    let account = root.join("accounts").join("acct");
+    let account = root.join("homes").join("stub");
     std::fs::create_dir_all(&account).unwrap();
     let script = dir.path().join("script.json");
     std::fs::write(
@@ -532,7 +534,7 @@ async fn the_codex_sandbox_setting_and_the_hardening_reach_the_docker_command() 
     let codex_env = BTreeMap::from([
         (
             "CODEX_HOME".to_owned(),
-            root.join("accounts/a").display().to_string(),
+            root.join("homes/codex").display().to_string(),
         ),
         ("OPENAI_API_KEY".to_owned(), "sk-test-not-a-key".to_owned()),
     ]);
@@ -580,6 +582,98 @@ async fn the_codex_sandbox_setting_and_the_hardening_reach_the_docker_command() 
             assert!(!run.contains("sk-test-not-a-key"), "{run}");
         }
     }
+}
+
+/// D70 and ADR-0039: the harness launch of an attempt mounts the login home the worker resolved,
+/// and when the run uses the worker's login the target of each of its links at the target's own
+/// path, so that the link resolves in the container; a process started without it, as a
+/// background command is, mounts none of it.
+#[tokio::test]
+async fn only_the_harness_launch_mounts_the_login_and_its_links_resolve_in_the_container() {
+    let dir = tempfile::tempdir().unwrap();
+    let (docker, log) = fake_docker(dir.path(), "up");
+    let root = dir.path().join("worker");
+    let standard = dir.path().join("standard");
+    std::fs::create_dir_all(&standard).unwrap();
+    std::fs::write(standard.join("auth.json"), "{}").unwrap();
+    let login = root.join("homes").join("codex");
+    std::fs::create_dir_all(&login).unwrap();
+    for name in ["auth.json", "auth.lock"] {
+        std::os::unix::fs::symlink(standard.join(name), login.join(name)).unwrap();
+    }
+    let runtime = Arc::new(ContainerRuntime::new(
+        &root,
+        gremlet_bin(),
+        ContainerConfig {
+            docker,
+            ..ContainerConfig::default()
+        },
+    ));
+    let handle = runtime
+        .ensure(&WorkspaceSpec { key: "ws".into() })
+        .await
+        .unwrap();
+    let home = |credential| AccountHome {
+        label: "codex".into(),
+        dir: login.clone(),
+        credential,
+    };
+    let subscription = runtime
+        .clone()
+        .for_attempt(&home(Credential::Subscription {
+            provider: "openai".into(),
+        }))
+        .unwrap();
+    let key = runtime
+        .clone()
+        .for_attempt(&home(Credential::ApiKey {
+            provider: "openai".into(),
+            key: Secret::new("sk-test-not-a-key"),
+        }))
+        .unwrap();
+    let plain: Arc<dyn WorkspaceRuntime> = runtime;
+    for runtime in [subscription, key, plain] {
+        let mut child = runtime
+            .spawn(
+                &handle,
+                ProcessSpec {
+                    program: PathBuf::from("/usr/bin/codex"),
+                    args: vec![login.join("sessions").display().to_string()],
+                    env: BTreeMap::from([("CODEX_HOME".to_owned(), login.display().to_string())]),
+                    cwd: None,
+                },
+            )
+            .await
+            .unwrap();
+        child.wait().await.unwrap();
+    }
+    let runs: Vec<String> = std::fs::read_to_string(log)
+        .unwrap()
+        .lines()
+        .filter(|line| line.starts_with("run "))
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(runs.len(), 3, "{runs:?}");
+    let bind = |path: &Path| format!("\"source={0}\",\"target={0}\"", path.display());
+    assert!(runs[0].contains(&bind(&login)), "{}", runs[0]);
+    assert!(
+        runs[0].contains(&bind(&standard.join("auth.json"))),
+        "{}",
+        runs[0]
+    );
+    assert!(
+        !runs[0].contains("auth.lock"),
+        "a link to nothing mounts nothing: {}",
+        runs[0]
+    );
+    assert!(runs[1].contains(&bind(&login)), "{}", runs[1]);
+    assert!(
+        !runs[1].contains("auth.json"),
+        "on the organization's key the login itself stays out: {}",
+        runs[1]
+    );
+    assert!(!runs[2].contains(&bind(&login)), "{}", runs[2]);
+    assert!(!runs[2].contains("auth.json"), "{}", runs[2]);
 }
 
 /// Section 7.3: Docker keeps a workspace container off the internal network of the bundled

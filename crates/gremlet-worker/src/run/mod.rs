@@ -1608,8 +1608,12 @@ async fn run(
         Ok(home) => home,
         Err(error) => return convert::worker_error("account_home", &error.to_string(), true),
     };
+    let harness_runtime = runtime
+        .clone()
+        .for_attempt(&account_home)
+        .unwrap_or_else(|| runtime.clone());
     let mut session = SessionCx {
-        runtime: runtime.clone(),
+        runtime: harness_runtime,
         workspace: handle.clone(),
         workspace_root: runtime.paths(&handle).inside,
         account_home,
