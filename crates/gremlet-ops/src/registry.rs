@@ -168,6 +168,13 @@ impl Registry {
         Self::default()
             .with::<crate::ops::OrganizationGet>()
             .with::<crate::ops::MemberList>()
+            .with::<crate::ops::MemberUpdate>()
+            .with::<crate::ops::InvitationCreate>()
+            .with::<crate::ops::InvitationList>()
+            .with::<crate::ops::InvitationRevoke>()
+            .with::<crate::ops::AccessGrantList>()
+            .with::<crate::ops::AccessGrantAdd>()
+            .with::<crate::ops::AccessGrantRemove>()
             .with::<crate::ops::IssueCreate>()
             .with::<crate::ops::IssueGet>()
             .with::<crate::ops::IssueChangesGet>()
@@ -496,6 +503,10 @@ impl Registry {
         let mut tenant = services
             .db
             .begin_tenant(principal.org_id().uuid())
+            .await
+            .map_err(internal)?;
+        tenant
+            .read_as(principal.member_id().uuid())
             .await
             .map_err(internal)?;
         let mut claimed = None;
@@ -994,6 +1005,7 @@ impl Registry {
             return Ok(Attempt::Refused(tenant, reason));
         }
         let entry = or_abandon!(tenant, self.entry(def.name));
+        tenant.read_as(member_id).await.map_err(internal)?;
         let savepoint = tenant.savepoint().await.map_err(internal);
         let savepoint = or_abandon!(tenant, savepoint);
         let mut cx = Cx {

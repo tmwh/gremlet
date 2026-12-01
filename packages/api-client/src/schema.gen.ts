@@ -4,6 +4,50 @@
  */
 
 export interface paths {
+    "/v1/access-grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List who has access to a project or team
+         * @description Lists the members granted a private project or team, by name. Owners and admins see every private project and team without a grant. A project or team the caller cannot see is not found.
+         */
+        get: operations["access_grant_list"];
+        put?: never;
+        /**
+         * Give a member access to a private project or team
+         * @description Lets a member see a private project or team. A grant on a team counts only while the member also sees its project. Giving a grant twice changes nothing. Owners and admins only. Returns every grant on the project or team.
+         */
+        post: operations["access_grant_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/access-grants/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take a member's access to a private project or team away
+         * @description Removes a member's grant on a private project or team; from their next request they no longer see it unless they are an owner or an admin. Removing a grant that does not exist changes nothing. Owners and admins only. Returns every grant left on the project or team.
+         */
+        post: operations["access_grant_remove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/agents/{agent_id}": {
         parameters: {
             query?: never;
@@ -956,6 +1000,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List pending invitations
+         * @description Lists the invitations that can still be accepted, newest first, without their links. Owners and admins only.
+         */
+        get: operations["invitation_list"];
+        put?: never;
+        /**
+         * Invite a person by link
+         * @description Makes an invitation link with a role. The link works once and lasts seven days; its token is in the response only this once. With email, only an account with that address can accept it; nothing is sent, so give the person the link. Owners and admins only, and only an owner invites an owner.
+         */
+        post: operations["invitation_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invitations/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept an invitation
+         * @description Joins the invitation's organization with its role and signs in, as `POST /v1/sessions` does. A new email gets a new account with the name and password given. An email that already has an account joins with it only when the password is that account's (401 otherwise); nobody is signed in by an email alone. An invitation bound to an email fails with 403 for another one; a person already in the organization gets 409. The link works once: a used, revoked, expired, or unknown one fails with 404. Repeated failures fail with 429 `rate_limited`.
+         */
+        post: operations["invitation_accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invitations/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * See what an invitation link offers
+         * @description Returns the organization, the role, the email the invitation is bound to if any, who invited, and when the link expires. Needs no session. An unknown, used, revoked, or expired link fails with 404, all with the same message. The token is in the body so that it stays out of logs of URLs.
+         */
+        post: operations["invitation_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invitations/{invitation_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke an invitation
+         * @description Stops a pending invitation's link from working. An invitation that was accepted, revoked, or has expired is not found. Owners and admins only.
+         */
+        post: operations["invitation_revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/issues": {
         parameters: {
             query?: never;
@@ -1493,6 +1621,9 @@ export interface paths {
         trace?: never;
     };
     "/v1/members/revoke-credentials": {
+=======
+    "/v1/members/{member_id}": {
+>>>>>>> ac53a273d (Invite people by link with a role, change roles, and show private projects and teams through access grants)
         parameters: {
             query?: never;
             header?: never;
@@ -1502,10 +1633,17 @@ export interface paths {
         get?: never;
         put?: never;
         /**
+<<<<<<< HEAD
          * Revoke a member's tokens and sign-ins
          * @description Revokes every personal access token, connected app, and CLI sign-in a member holds in the current organization: the next request with any of their tokens is refused. It does not end the person's signed-in sessions, which belong to them in every organization, so it does not end their access to the organization. Owners and admins only, and only an owner revokes an owner's tokens, their own included. Only a signed-in session can call it.
          */
         post: operations["member_revoke_credentials"];
+=======
+         * Change a member's role
+         * @description Changes a member's role. Owners and admins change roles; only an owner             makes an owner or changes an owner's role, the last owner keeps the role, and             nobody changes their own. The change is in the audit log.
+         */
+        post: operations["member_update"];
+>>>>>>> ac53a273d (Invite people by link with a role, change roles, and show private projects and teams through access grants)
         delete?: never;
         options?: never;
         head?: never;
@@ -3412,6 +3550,61 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Accepts an invitation: joins the organization with the invitation's role and signs in. */
+        AcceptInvitationInput: {
+            /** @description The kind of client, as in sign-in. */
+            client: components["schemas"]["ClientKind"];
+            /** @description A name for the client, as in sign-in. */
+            client_name?: string | null;
+            /** @description The person's email address. For an invitation that names an email, it must be that one. */
+            email: string;
+            /** @description The person's name, for a new account; ignored when the email already has an account. */
+            name?: string | null;
+            /**
+             * @description A new password, 10 to 1024 characters, or the existing account's password when the
+             *     email already has an account on this instance.
+             */
+            password: string;
+            /** @description The token from the invitation link. */
+            token: string;
+        };
+        /** @description A member who holds a grant. */
+        AccessGrant: {
+            /**
+             * Format: date-time
+             * @description When it was given.
+             */
+            created_at: string;
+            /** @description Who gave the grant, when a member did. */
+            granted_by_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The member's identifier. */
+            member_id: components["schemas"]["MemberId"];
+            /** @description Their name. */
+            name: string;
+            /** @description Their role. Owners and admins see private projects and teams without a grant. */
+            role: components["schemas"]["Role"];
+        };
+        /** @description The project or team, and the member. */
+        AccessGrantChangeInput: {
+            /** @description The member's identifier. */
+            member_id: components["schemas"]["MemberId"];
+            /** @description The project's identifier, or null with team_id. */
+            project_id?: components["schemas"]["ProjectId"] | null;
+            /** @description The team's identifier, or null with project_id. */
+            team_id?: components["schemas"]["TeamId"] | null;
+        };
+        /** @description The members granted a project or a team. */
+        AccessGrantPage: {
+            /** @description Every grant, by member name. */
+            items: components["schemas"]["AccessGrant"][];
+        };
+        /** @description A project or a team: exactly one of the two. */
+        AccessTarget: {
+            /** @description The project's identifier. */
+            project_id?: components["schemas"]["ProjectId"] | null;
+            /** @description The team's identifier. */
+            team_id?: components["schemas"]["TeamId"] | null;
+        };
         /**
          * @description A worker login's identifier.
          * @example acct_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
@@ -6151,6 +6344,86 @@ export interface components {
              */
             version: number;
         };
+        /** @description An invitation that can still be accepted. Its token is never shown again. */
+        Invitation: {
+            /**
+             * Format: date-time
+             * @description When it was made.
+             */
+            created_at: string;
+            /** @description The only email address that can accept it, when the invitation names one. */
+            email?: string | null;
+            /**
+             * Format: date-time
+             * @description When the link stops working.
+             */
+            expires_at: string;
+            /** @description The invitation's identifier. */
+            id: components["schemas"]["InvitationId"];
+            /** @description Their name. */
+            invited_by: string;
+            /** @description The member who invited. */
+            invited_by_member_id: components["schemas"]["MemberId"];
+            /** @description The role the invited person gets. */
+            role: components["schemas"]["Role"];
+        };
+        /** @description The role to give and, optionally, the one email that may accept. */
+        InvitationCreateInput: {
+            /** @description Binds the invitation to this email address. Nothing is sent: give the person the link. */
+            email?: string | null;
+            /** @description owner, admin, or member. Only an owner invites an owner. */
+            role: components["schemas"]["Role"];
+        };
+        /** @description A new invitation and its link, shown once. */
+        InvitationCreated: {
+            /** @description The invitation. */
+            invitation: components["schemas"]["Invitation"];
+            /** @description The path of the link on this instance, `/invite/<token>`. */
+            path: string;
+            /** @description The link's token. It is shown only now. */
+            token: string;
+        };
+        /**
+         * @description An invitation's identifier.
+         * @example inv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        InvitationId: string;
+        /** @description No input: every invitation of the organization that can still be accepted. */
+        InvitationListInput: Record<string, never>;
+        /** @description Invitations that can still be accepted, newest first. */
+        InvitationPage: {
+            /** @description Every pending invitation. */
+            items: components["schemas"]["Invitation"][];
+        };
+        /** @description What an invitation offers, shown to the invited person before they accept. */
+        InvitationPreview: {
+            /**
+             * @description The email address the invitation is for, when it names one: only an account with
+             *     this email can accept it.
+             */
+            email?: string | null;
+            /**
+             * Format: date-time
+             * @description When the link stops working.
+             */
+            expires_at: string;
+            /** @description The name of the member who invited them. */
+            invited_by: string;
+            /** @description The name of the organization the invitation joins. */
+            organization_name: string;
+            /** @description The role the invited person gets. */
+            role: components["schemas"]["Role"];
+        };
+        /** @description The invitation to revoke. */
+        InvitationRevokeInput: {
+            /** @description The invitation's identifier. */
+            invitation_id: components["schemas"]["InvitationId"];
+        };
+        /** @description The token of an invitation link. */
+        InvitationTokenInput: {
+            /** @description The token from the invitation link, the part after `/invite/`. */
+            token: string;
+        };
         /** @description An issue: the unit of work and its record. */
         Issue: {
             /**
@@ -6691,6 +6964,14 @@ export interface components {
         MemberRevokeCredentialsInput: {
             /** @description The member. */
             member_id: components["schemas"]["MemberId"];
+=======
+        /** @description The member and their new role. */
+        MemberUpdateInput: {
+            /** @description The member's identifier. */
+            member_id: components["schemas"]["MemberId"];
+            /** @description owner, admin, or member. */
+            role: components["schemas"]["Role"];
+>>>>>>> ac53a273d (Invite people by link with a role, change roles, and show private projects and teams through access grants)
         };
         /** @description An organization the person belongs to, with their membership. */
         MembershipView: {
@@ -10940,6 +11221,106 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    access_grant_list: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The project's identifier.
+                 * @example prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d31
+                 */
+                project_id?: components["schemas"]["ProjectId"] | null;
+                /** @description The team's identifier. */
+                team_id?: components["schemas"]["TeamId"] | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List who has access to a project or team */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessGrantPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    access_grant_add: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d32",
+                 *       "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+                 *     }
+                 */
+                "application/json": components["schemas"]["AccessGrantChangeInput"];
+            };
+        };
+        responses: {
+            /** @description Give a member access to a private project or team */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessGrantPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    access_grant_remove: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d32",
+                 *       "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+                 *     }
+                 */
+                "application/json": components["schemas"]["AccessGrantChangeInput"];
+            };
+        };
+        responses: {
+            /** @description Take a member's access to a private project or team away */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessGrantPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     agent_get: {
         parameters: {
             query?: never;
@@ -12840,6 +13221,155 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    invitation_list: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List pending invitations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    invitation_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "email": "dana@example.com",
+                 *       "role": "member"
+                 *     }
+                 */
+                "application/json": components["schemas"]["InvitationCreateInput"];
+            };
+        };
+        responses: {
+            /** @description Invite a person by link */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationCreated"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    invitation_accept: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required as `web` when the client is `web` or the request is authenticated by the cookie. */
+                "Gremlet-Client"?: "web";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptInvitationInput"];
+            };
+        };
+        responses: {
+            /** @description Signed in. A `web` client gets the session in the `__Host-gremlet_session` cookie and `token: null`; `cli` and `native` get the bearer token in `token`, once. */
+            201: {
+                headers: {
+                    /** @description For `web` only: `__Host-gremlet_session=<token>; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=<seconds>`. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignedIn"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    invitation_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationTokenInput"];
+            };
+        };
+        responses: {
+            /** @description What the invitation offers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationPreview"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    invitation_revoke: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The invitation's identifier. */
+                invitation_id: components["schemas"]["InvitationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "invitation_id": "inv_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+                 *     }
+                 */
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Revoke an invitation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invitation"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     issue_list: {
         parameters: {
             query?: {
@@ -14005,19 +14535,30 @@ export interface operations {
         };
     };
     member_revoke_credentials: {
+=======
+    member_update: {
+>>>>>>> ac53a273d (Invite people by link with a role, change roles, and show private projects and teams through access grants)
         parameters: {
             query?: never;
             header: {
                 /** @description The organization the request is made in, as its identifier. */
                 "Gremlet-Organization": components["parameters"]["Organization"];
             };
+<<<<<<< HEAD
             path?: never;
+=======
+            path: {
+                /** @description The member's identifier. */
+                member_id: components["schemas"]["MemberId"];
+            };
+>>>>>>> ac53a273d (Invite people by link with a role, change roles, and show private projects and teams through access grants)
             cookie?: never;
         };
         requestBody: {
             content: {
                 /**
                  * @example {
+<<<<<<< HEAD
                  *       "member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                  *     }
                  */
@@ -14026,12 +14567,30 @@ export interface operations {
         };
         responses: {
             /** @description Revoke a member's tokens and sign-ins */
+=======
+                 *       "member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d32",
+                 *       "role": "admin"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description owner, admin, or member. */
+                    role: components["schemas"]["Role"];
+                };
+            };
+        };
+        responses: {
+            /** @description Change a member's role */
+>>>>>>> ac53a273d (Invite people by link with a role, change roles, and show private projects and teams through access grants)
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
+<<<<<<< HEAD
                     "application/json": components["schemas"]["MemberCredentialsRevoked"];
+=======
+                    "application/json": components["schemas"]["Member"];
+>>>>>>> ac53a273d (Invite people by link with a role, change roles, and show private projects and teams through access grants)
                 };
             };
             default: components["responses"]["Problem"];

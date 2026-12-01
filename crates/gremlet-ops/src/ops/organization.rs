@@ -6,6 +6,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::invitation::may_give;
 use super::worker::MEMBERS_ONLY;
 use crate::accounts;
 use crate::guards::{GuardSettings, GuardSettingsInput, merge_guards};

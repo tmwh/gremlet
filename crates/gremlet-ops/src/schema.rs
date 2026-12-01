@@ -6,7 +6,10 @@ use schemars::SchemaGenerator;
 use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
-use crate::auth::{SessionInfo, SetupInput, SetupStatus, SignInInput, SignedIn};
+use crate::auth::{
+    AcceptInvitationInput, InvitationPreview, InvitationTokenInput, SessionInfo, SetupInput,
+    SetupStatus, SignInInput, SignedIn,
+};
 use crate::feed::{
     StreamChange, StreamDelta, StreamHeartbeat, StreamReady, StreamReset, StreamTranscript,
 };
@@ -250,6 +253,11 @@ fn session_paths(generator: &mut SchemaGenerator) -> Vec<(String, Value)> {
     let setup_status = generator.subschema_for::<SetupStatus>().to_value();
     let setup_input = generator.subschema_for::<SetupInput>().to_value();
     let sign_in_input = generator.subschema_for::<SignInInput>().to_value();
+    let invitation_token = generator.subschema_for::<InvitationTokenInput>().to_value();
+    let invitation_preview = generator.subschema_for::<InvitationPreview>().to_value();
+    let accept_invitation = generator
+        .subschema_for::<AcceptInvitationInput>()
+        .to_value();
     let signed_in = generator.subschema_for::<SignedIn>().to_value();
     let session_info = generator.subschema_for::<SessionInfo>().to_value();
     let ready = generator.subschema_for::<StreamReady>().to_value();
@@ -317,6 +325,39 @@ fn session_paths(generator: &mut SchemaGenerator) -> Vec<(String, Value)> {
                     "security": [],
                     "parameters": [web_client],
                     "requestBody": { "required": true, "content": json_body(&sign_in_input) },
+                    "responses": { "201": signed_in_response, "default": problem },
+                },
+            }),
+        ),
+        (
+            "/v1/invitations/preview".to_owned(),
+            json!({
+                "post": {
+                    "operationId": "invitation_preview",
+                    "summary": "See what an invitation link offers",
+                    "description": "Returns the organization, the role, the email the invitation is bound to if any, who invited, and when the link expires. Needs no session. An unknown, used, revoked, or expired link fails with 404, all with the same message. The token is in the body so that it stays out of logs of URLs.",
+                    "tags": ["session"],
+                    "security": [],
+                    "parameters": [],
+                    "requestBody": { "required": true, "content": json_body(&invitation_token) },
+                    "responses": {
+                        "200": { "description": "What the invitation offers.", "content": json_body(&invitation_preview) },
+                        "default": problem,
+                    },
+                },
+            }),
+        ),
+        (
+            "/v1/invitations/accept".to_owned(),
+            json!({
+                "post": {
+                    "operationId": "invitation_accept",
+                    "summary": "Accept an invitation",
+                    "description": "Joins the invitation's organization with its role and signs in, as `POST /v1/sessions` does. A new email gets a new account with the name and password given. An email that already has an account joins with it only when the password is that account's (401 otherwise); nobody is signed in by an email alone. An invitation bound to an email fails with 403 for another one; a person already in the organization gets 409. The link works once: a used, revoked, expired, or unknown one fails with 404. Repeated failures fail with 429 `rate_limited`.",
+                    "tags": ["session"],
+                    "security": [],
+                    "parameters": [web_client],
+                    "requestBody": { "required": true, "content": json_body(&accept_invitation) },
                     "responses": { "201": signed_in_response, "default": problem },
                 },
             }),

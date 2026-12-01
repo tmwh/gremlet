@@ -90,6 +90,8 @@ pub fn router(platform: Arc<Platform>) -> Router {
             get(session::setup_status).post(session::complete_setup),
         )
         .route("/v1/sessions", post(session::sign_in))
+        .route("/v1/invitations/preview", post(session::invitation_preview))
+        .route("/v1/invitations/accept", post(session::accept_invitation))
         .route(
             "/v1/password-reset/lookup",
             post(session::password_reset_lookup),

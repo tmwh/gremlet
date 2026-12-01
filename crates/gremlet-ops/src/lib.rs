@@ -39,8 +39,9 @@ pub mod testing;
 pub mod toolset;
 
 pub use auth::{
-    MembershipView, SessionGrant, SessionInfo, SessionToken, SessionView, SetupInput,
-    SetupOrganization, SetupStatus, SignInInput, SignedIn, UserView, new_session_token,
+    AcceptInvitationInput, InvitationPreview, InvitationTokenInput, MembershipView, SessionGrant,
+    SessionInfo, SessionToken, SessionView, SetupInput, SetupOrganization, SetupStatus,
+    SignInInput, SignedIn, UserView, new_session_token,
 };
 pub use blobs::{BlobReadAuthorization, BlobService, BlobServiceError, UPLOAD_LOCK_WAIT};
 pub use budgets::Allowance;

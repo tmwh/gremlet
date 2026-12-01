@@ -1,5 +1,6 @@
 //! Every operation definition.
 
+mod access;
 mod agent;
 mod api_token;
 mod attachment;
@@ -11,6 +12,7 @@ mod enrollment;
 mod github;
 mod guardrail;
 mod intake;
+mod invitation;
 mod issue;
 mod memory;
 mod notification;
@@ -36,6 +38,7 @@ mod worker_login;
 pub(crate) mod workspace;
 mod workspace_terminal;
 
+pub use access::{AccessGrantAdd, AccessGrantList, AccessGrantRemove};
 pub use agent::{Agent, AgentAdd, AgentArchive, AgentGet, AgentList, AgentUpdate};
 pub use api_token::{
     ApiTokenCreate, ApiTokenList, ApiTokenRevoke, ApiTokenScopesList, MemberRevokeCredentials,
@@ -67,6 +70,7 @@ pub use guardrail::{
     GatePolicyList, GatePolicySet,
 };
 pub use intake::{IssueAssignments, IssueSendBack, ProjectIntakeGet, ProjectIntakeSet};
+pub use invitation::{InvitationCreate, InvitationList, InvitationRevoke};
 pub(crate) use issue::issue_view;
 pub use issue::{
     Comment, CommentAdd, CommentCancel, CommentList, CommentUpdate, Issue, IssueAssign,
@@ -89,7 +93,9 @@ pub use orchestration::{
     Hold, HoldList, HoldPlace, HoldRelease, QueueEntry, QueueState, Run, RunForceEnd, RunGet,
     RunList, RunStop, RunStopped, TeamQueue, TeamQueueGet, TeamWaitsList, Wait, WaitList,
 };
-pub use organization::{MemberList, Organization, OrganizationGet, OrganizationSettingsUpdate};
+pub use organization::{
+    MemberList, MemberUpdate, Organization, OrganizationGet, OrganizationSettingsUpdate,
+};
 pub use organization_key::{
     OrganizationKey, OrganizationKeyDelete, OrganizationKeyList, OrganizationKeySet,
 };

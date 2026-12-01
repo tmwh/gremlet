@@ -8,7 +8,10 @@ use gremlet_core::model::{ClientKind, Role, Via};
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::WorkerStore;
 use gremlet_core::{Error, Result};
-use gremlet_db::{Db, FirstAdministrator, MasterKeyCheck, SessionRow, SetupOutcome, UserRow};
+use gremlet_db::{
+    AcceptOutcome, Acceptance, Db, FirstAdministrator, Joiner, MasterKeyCheck, SessionRow,
+    SetupOutcome, UserRow,
+};
 use gremlet_integrations::client_metadata::MetadataFetcher;
 use gremlet_store::BlobStore;
 use serde_json::Value;
@@ -17,7 +20,8 @@ use tokio::sync::watch;
 use uuid::Uuid;
 
 use crate::auth::{
-    self, RateLimiter, SessionGrant, SessionInfo, SetupInput, SetupStatus, SignInInput, SignedIn,
+    self, AcceptInvitationInput, InvitationPreview, InvitationTokenInput, RateLimiter,
+    SessionGrant, SessionInfo, SetupInput, SetupStatus, SignInInput, SignedIn,
 };
 use crate::blobs::BlobService;
 use crate::credentials::{self, Audience, Caller, Grant, Throttle, TokenKind, TokenView};
@@ -55,6 +59,14 @@ pub(crate) async fn ended<T, E>(
 }
 
 /// Logs an internal failure and turns it into an error that tells the caller nothing more.
+fn unusable_invitation() -> Error {
+    Error::not_found("this invitation link is unknown, used, revoked, or expired")
+}
+
+fn wrong_email() -> Error {
+    Error::forbidden("this invitation is for another email address")
+}
+
 pub(crate) fn internal(error: impl Display + 'static) -> Error {
     if transient(&error) {
         tracing::warn!(%error, "a transaction ran into another one");
@@ -460,6 +472,134 @@ impl Platform {
             input.client_name.as_deref(),
         )
         .await
+    }
+
+    /// What an invitation link offers, while it can still be accepted (IAM-2). An unknown,
+    /// used, revoked, and expired link answer the same.
+    pub async fn invitation_preview(
+        &self,
+        input: InvitationTokenInput,
+    ) -> Result<InvitationPreview> {
+        let row = self
+            .db
+            .system()
+            .invitation_by_token(&auth::token_hash(&input.token))
+            .await
+            .map_err(internal)?
+            .ok_or_else(unusable_invitation)?;
+        Ok(InvitationPreview {
+            organization_name: row.organization_name,
+            role: row.role.parse().map_err(internal)?,
+            email: row.email,
+            invited_by: row.invited_by_name,
+            expires_at: row.expires_at.into(),
+        })
+    }
+
+    /// Joins the invitation's organization with its role and signs the person in. A new
+    /// email gets a new account; an email that already has one joins with that account only
+    /// when the password is that account's, so an invitation never signs anyone in by an
+    /// email alone. The link works once.
+    pub async fn accept_invitation(
+        &self,
+        input: AcceptInvitationInput,
+        address: &str,
+    ) -> Result<SessionGrant> {
+        auth::check_client_name(input.client_name.as_deref())?;
+        let email = input.email.trim();
+        auth::check_email(email)?;
+        self.sign_in_failures.check(email, address)?;
+        let token_hash = auth::token_hash(&input.token);
+        let system = self.db.system();
+        let Some(invitation) = system
+            .invitation_by_token(&token_hash)
+            .await
+            .map_err(internal)?
+        else {
+            self.sign_in_failures.failed(email, address);
+            return Err(unusable_invitation());
+        };
+        if invitation
+            .email
+            .is_some_and(|bound| !bound.eq_ignore_ascii_case(email))
+        {
+            return Err(wrong_email());
+        }
+        let existing = self.db.credentials(email).await.map_err(internal)?;
+        let new_user = UserId::new();
+        let password_hash;
+        let name;
+        let joiner = match existing {
+            Some(credentials) => {
+                let stored = (!credentials.disabled)
+                    .then_some(credentials.password_hash)
+                    .flatten();
+                if !auth::verify_password(stored, input.password).await {
+                    self.sign_in_failures.failed(email, address);
+                    return Err(Error::unauthenticated(
+                        "this email already has an account here, and the password is not its password",
+                    ));
+                }
+                Joiner::Existing {
+                    user_id: credentials.user_id,
+                }
+            }
+            None => {
+                auth::check_password_rules(&input.password)?;
+                name = input
+                    .name
+                    .as_deref()
+                    .map(str::trim)
+                    .unwrap_or_default()
+                    .to_owned();
+                if !(1..=200).contains(&name.chars().count()) {
+                    return Err(Error::invalid_input(
+                        "name must be 1 to 200 characters for a new account",
+                    ));
+                }
+                password_hash = auth::hash_password(input.password).await?;
+                Joiner::New {
+                    user_id: new_user.uuid(),
+                    name: &name,
+                    password_hash: &password_hash,
+                }
+            }
+        };
+        let user_id = match joiner {
+            Joiner::New { user_id, .. } | Joiner::Existing { user_id } => {
+                UserId::from_uuid(user_id)
+            }
+        };
+        let member_id = MemberId::new();
+        let outcome = system
+            .accept_invitation(&Acceptance {
+                token_hash: &token_hash,
+                email,
+                joiner,
+                member_id: member_id.uuid(),
+            })
+            .await
+            .map_err(|error| match error.as_database_error() {
+                Some(db) if db.is_unique_violation() => Error::conflict(
+                    "an account with this email was just created; sign in and open the link again",
+                ),
+                _ => internal(error),
+            })?;
+        match outcome {
+            AcceptOutcome::Joined { org_id } => {
+                self.sign_in_failures.succeeded(email);
+                tracing::info!(%org_id, %member_id, "an invitation was accepted");
+            }
+            AcceptOutcome::Unusable => return Err(unusable_invitation()),
+            AcceptOutcome::WrongEmail => return Err(wrong_email()),
+            AcceptOutcome::AlreadyMember => {
+                return Err(Error::conflict(
+                    "you are already a member of this organization; sign in instead",
+                ));
+            }
+        }
+        self.open_session(user_id, input.client, input.client_name.as_deref())
+            .await
     }
 
     async fn open_session(

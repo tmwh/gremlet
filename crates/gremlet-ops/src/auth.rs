@@ -310,6 +310,49 @@ pub struct SetupStatus {
     pub required: bool,
 }
 
+/// The token of an invitation link.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct InvitationTokenInput {
+    /// The token from the invitation link, the part after `/invite/`.
+    pub token: String,
+}
+
+/// What an invitation offers, shown to the invited person before they accept.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct InvitationPreview {
+    /// The name of the organization the invitation joins.
+    pub organization_name: String,
+    /// The role the invited person gets.
+    pub role: Role,
+    /// The email address the invitation is for, when it names one: only an account with
+    /// this email can accept it.
+    pub email: Option<String>,
+    /// The name of the member who invited them.
+    pub invited_by: String,
+    /// When the link stops working.
+    pub expires_at: Timestamp,
+}
+
+/// Accepts an invitation: joins the organization with the invitation's role and signs in.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AcceptInvitationInput {
+    /// The token from the invitation link.
+    pub token: String,
+    /// The person's email address. For an invitation that names an email, it must be that one.
+    pub email: String,
+    /// The person's name, for a new account; ignored when the email already has an account.
+    pub name: Option<String>,
+    /// A new password, 10 to 1024 characters, or the existing account's password when the
+    /// email already has an account on this instance.
+    pub password: String,
+    /// The kind of client, as in sign-in.
+    pub client: ClientKind,
+    /// A name for the client, as in sign-in.
+    pub client_name: Option<String>,
+}
+
 /// A signed-in client session.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct SessionView {

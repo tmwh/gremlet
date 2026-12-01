@@ -6,6 +6,7 @@
 //! a person's own memberships), which run before an organization is known, and [`System`], the named
 //! module for work that is not a request.
 
+mod access;
 mod account;
 mod api_token;
 mod attachment;
@@ -53,6 +54,10 @@ use sqlx::postgres::PgPoolOptions;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
+pub use access::{
+    AcceptOutcome, Acceptance, AccessGrantRow, GrantTarget, InvitationPreviewRow, InvitationRow,
+    Joiner, NewInvitation,
+};
 pub use account::{
     AccountLimitRow, AcknowledgementRow, HarnessKeyRow, LoginRow, LoginStateRow, NewAccountLimit,
     NewAcknowledgement, NewHarnessKey, NewLogin, NewSignInTerminal, OpenedSignInTerminal,

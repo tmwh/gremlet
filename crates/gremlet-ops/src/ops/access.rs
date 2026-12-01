@@ -1,0 +1,258 @@
+//! Who sees a private project or team (IAM-4, architecture section 10.2). Owners and admins
+//! see every one by role; another member sees a private one when they hold a grant on it,
+//! and a team only when they also see its project. Owners and admins give and take grants.
+
+use gremlet_core::id::{MemberId, ProjectId, TeamId};
+use gremlet_core::model::Role;
+use gremlet_core::timestamp::Timestamp;
+use gremlet_core::{Error, Result};
+use gremlet_db::GrantTarget;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use super::structure::{managers_only, sight};
+use super::worker::MEMBERS_ONLY;
+use crate::operation::{
+    Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation, OperationDef,
+};
+use crate::platform::internal;
+
+/// A project or a team: exactly one of the two.
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AccessTarget {
+    /// The project's identifier.
+    pub project_id: Option<ProjectId>,
+    /// The team's identifier.
+    pub team_id: Option<TeamId>,
+}
+
+/// The target as the database names it, once the caller is shown to see it. A project or
+/// team the caller cannot see answers exactly as a missing one does.
+async fn visible_target(cx: &mut Cx, target: AccessTarget) -> Result<GrantTarget> {
+    let sight = sight(cx);
+    let tenant = cx.tenant();
+    match (target.project_id, target.team_id) {
+        (Some(project), None) => tenant
+            .get_project(project.uuid(), &sight)
+            .await
+            .map_err(internal)?
+            .map(|_| GrantTarget::Project(project.uuid()))
+            .ok_or_else(|| Error::not_found("no project has this id")),
+        (None, Some(team)) => tenant
+            .get_team(team.uuid(), &sight)
+            .await
+            .map_err(internal)?
+            .map(|_| GrantTarget::Team(team.uuid()))
+            .ok_or_else(|| Error::not_found("no team has this id")),
+        _ => Err(Error::invalid_input(
+            "name exactly one of project_id and team_id",
+        )),
+    }
+}
+
+/// A member who holds a grant.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct AccessGrant {
+    /// The member's identifier.
+    pub member_id: MemberId,
+    /// Their name.
+    pub name: String,
+    /// Their role. Owners and admins see private projects and teams without a grant.
+    pub role: Role,
+    /// Who gave the grant, when a member did.
+    pub granted_by_member_id: Option<MemberId>,
+    /// When it was given.
+    pub created_at: Timestamp,
+}
+
+/// The members granted a project or a team.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct AccessGrantPage {
+    /// Every grant, by member name.
+    pub items: Vec<AccessGrant>,
+}
+
+async fn grants(cx: &mut Cx, target: GrantTarget) -> Result<AccessGrantPage> {
+    Ok(AccessGrantPage {
+        items: cx
+            .tenant()
+            .list_access_grants(target)
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .map(|row| {
+                Ok(AccessGrant {
+                    member_id: MemberId::from_uuid(row.member_id),
+                    name: row.name,
+                    role: row.role.parse().map_err(internal)?,
+                    granted_by_member_id: row.granted_by_member_id.map(MemberId::from_uuid),
+                    created_at: row.created_at.into(),
+                })
+            })
+            .collect::<Result<_>>()?,
+    })
+}
+
+fn changed(cx: &mut Cx, target: AccessTarget, member: MemberId, kind: ChangeKind) -> Result<()> {
+    let id = target
+        .project_id
+        .map(ProjectId::uuid)
+        .or(target.team_id.map(TeamId::uuid))
+        .ok_or_else(|| internal("a grant names a project or a team"))?;
+    let label = match kind {
+        ChangeKind::Deleted => format!("access of {member} removed"),
+        _ => format!("access given to {member}"),
+    };
+    cx.changed(Change::new(
+        "access_grant",
+        id,
+        kind,
+        label,
+        &serde_json::json!({
+            "project_id": target.project_id,
+            "team_id": target.team_id,
+            "member_id": member,
+        }),
+    )?);
+    Ok(())
+}
+
+pub struct AccessGrantList;
+
+impl Operation for AccessGrantList {
+    type Input = AccessTarget;
+    type Output = AccessGrantPage;
+
+    const DEF: OperationDef = OperationDef {
+        name: "access_grant.list",
+        summary: "List who has access to a project or team",
+        description: "Lists the members granted a private project or team, by name. Owners and \
+            admins see every private project and team without a grant. A project or team the \
+            caller cannot see is not found.",
+        http: HttpBinding::get("/v1/access-grants"),
+        capability: Capability::Projects,
+        effect: Effect::Read,
+        exposure: MEMBERS_ONLY,
+        example: r#"{"project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let target = visible_target(cx, input).await?;
+        grants(cx, target).await
+    }
+}
+
+/// The project or team, and the member.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AccessGrantChangeInput {
+    /// The project's identifier, or null with team_id.
+    pub project_id: Option<ProjectId>,
+    /// The team's identifier, or null with project_id.
+    pub team_id: Option<TeamId>,
+    /// The member's identifier.
+    pub member_id: MemberId,
+}
+
+impl AccessGrantChangeInput {
+    fn target(&self) -> AccessTarget {
+        AccessTarget {
+            project_id: self.project_id,
+            team_id: self.team_id,
+        }
+    }
+}
+
+pub struct AccessGrantAdd;
+
+impl Operation for AccessGrantAdd {
+    type Input = AccessGrantChangeInput;
+    type Output = AccessGrantPage;
+
+    const DEF: OperationDef = OperationDef {
+        name: "access_grant.add",
+        summary: "Give a member access to a private project or team",
+        description: "Lets a member see a private project or team. A grant on a team counts \
+            only while the member also sees its project. Giving a grant twice changes nothing. \
+            Owners and admins only. Returns every grant on the project or team.",
+        http: HttpBinding::post("/v1/access-grants"),
+        capability: Capability::Projects,
+        effect: Effect::Write,
+        exposure: MEMBERS_ONLY,
+        example: r#"{"project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d31", "member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d32"}"#,
+    };
+
+    async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(managers_only(
+            cx,
+            Capability::Accounts,
+            "give access to private projects and teams",
+        ))
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let target = visible_target(cx, input.target()).await?;
+        cx.tenant()
+            .member_by_id(input.member_id.uuid())
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| Error::not_found("no member has this identifier"))?;
+        let granter = cx.principal().member_id();
+        if cx
+            .tenant()
+            .add_access_grant(target, input.member_id.uuid(), Some(granter.uuid()))
+            .await
+            .map_err(internal)?
+        {
+            changed(cx, input.target(), input.member_id, ChangeKind::Created)?;
+        }
+        grants(cx, target).await
+    }
+}
+
+pub struct AccessGrantRemove;
+
+impl Operation for AccessGrantRemove {
+    type Input = AccessGrantChangeInput;
+    type Output = AccessGrantPage;
+
+    const DEF: OperationDef = OperationDef {
+        name: "access_grant.remove",
+        summary: "Take a member's access to a private project or team away",
+        description: "Removes a member's grant on a private project or team; from their next \
+            request they no longer see it unless they are an owner or an admin. Removing a grant \
+            that does not exist changes nothing. Owners and admins only. Returns every grant \
+            left on the project or team.",
+        http: HttpBinding::post("/v1/access-grants/remove"),
+        capability: Capability::Projects,
+        effect: Effect::Write,
+        exposure: MEMBERS_ONLY,
+        example: r#"{"project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d31", "member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d32"}"#,
+    };
+
+    async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(managers_only(
+            cx,
+            Capability::Accounts,
+            "take access to private projects and teams away",
+        ))
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let target = visible_target(cx, input.target()).await?;
+        if cx
+            .tenant()
+            .remove_access_grant(target, input.member_id.uuid())
+            .await
+            .map_err(internal)?
+        {
+            changed(cx, input.target(), input.member_id, ChangeKind::Deleted)?;
+        }
+        grants(cx, target).await
+    }
+}

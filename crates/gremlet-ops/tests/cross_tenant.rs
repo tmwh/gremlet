@@ -31,6 +31,7 @@ const NOT_TENANT_DATA: &[&str] = &[
     "instance",
     "instance_secret",
     "instance_setup",
+    "invitation_route",
     "master_key_check",
     "oauth_client",
     "orchestration_due",
@@ -450,10 +451,28 @@ async fn no_operation_reads_or_changes_another_organization() {
         bravo_secrets.push(secret["id"].as_str().expect("id").to_owned());
     }
 
+    let bravo_invitation = platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "invitation.create",
+            json!({ "role": "admin", "email": "bravo-invitee@bravo.example" }),
+        )
+        .await
+        .expect("bravo invites a person");
     let mut markers = identifiers(&bravo.principal);
     markers.extend(bravo_secrets);
     markers.extend([
         "BRAVO_VAULT_KEY".to_owned(),
+        bravo_invitation["invitation"]["id"]
+            .as_str()
+            .expect("id")
+            .to_owned(),
+        bravo_invitation["token"]
+            .as_str()
+            .expect("token")
+            .to_owned(),
+        "bravo-invitee@bravo.example".to_owned(),
         bravo_budget["id"].as_str().expect("id").to_owned(),
         bravo_policy["id"].as_str().expect("id").to_owned(),
         bravo_hire["id"].as_str().expect("id").to_owned(),

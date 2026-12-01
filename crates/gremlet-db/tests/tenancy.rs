@@ -9,15 +9,15 @@ use std::time::SystemTime;
 use gremlet_core::blob::BlobHash;
 use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::{
-    Db, DevicePoll, DriveScope, NewAccountLimit, NewAcknowledgement, NewAgent, NewApiToken,
-    NewApproval, NewAsk, NewAttachment, NewAuditEvent, NewBudget, NewChangeEvent, NewCheckpoint,
-    NewCommand, NewComment, NewDeviceRequest, NewDriveVersion, NewEnrollmentToken, NewEvent,
-    NewGatePolicy, NewGitCredentialGrant, NewGitHubInstallation, NewHarnessKey, NewHold, NewIssue,
-    NewLogin, NewManifest, NewModelPrice, NewOAuthToken, NewOrganizationKey, NewProject,
-    NewProjectRepository, NewPullRequest, NewRelocation, NewRuleVersion, NewSecret,
-    NewSignInTerminal, NewTeam, NewTemplate, NewTemplateChild, NewTemplateVersion, NewTrigger,
-    NewUsage, NewWait, NewWorkspaceTerminal, PairingConfirmation, ReportedLogins, RuleOwner,
-    SecretScope, WorkerPlacement,
+    Db, DevicePoll, DriveScope, GrantTarget, NewAccountLimit, NewAcknowledgement, NewAgent,
+    NewApiToken, NewApproval, NewAsk, NewAttachment, NewAuditEvent, NewBudget, NewChangeEvent,
+    NewCheckpoint, NewCommand, NewComment, NewDeviceRequest, NewDriveVersion, NewEnrollmentToken,
+    NewEvent, NewGatePolicy, NewGitCredentialGrant, NewGitHubInstallation, NewHarnessKey,
+    NewHold, NewInvitation, NewIssue, NewLogin, NewManifest, NewModelPrice, NewOAuthToken,
+    NewOrganizationKey, NewProject, NewProjectRepository, NewPullRequest, NewRelocation,
+    NewRuleVersion, NewSecret, NewSignInTerminal, NewTeam, NewTemplate, NewTemplateChild,
+    NewTemplateVersion, NewTrigger, NewUsage, NewWait, NewWorkspaceTerminal,
+    PairingConfirmation, ReportedLogins, RuleOwner, SecretScope, WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{Duration, OffsetDateTime};
@@ -46,6 +46,9 @@ const NOT_TENANT_DATA: &[&str] = &[
     "instance",
     "instance_secret",
     "instance_setup",
+    // Read when an invitation link is opened, before its organization is known: which
+    // organization an invitation's token hash belongs to (section 8.3).
+    "invitation_route",
     // Which master key the database was set up with, checked at start (section 10.5).
     "master_key_check",
     // The MCP clients the instance knows: registered ones and metadata documents it read,
@@ -287,6 +290,21 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         .replace_team_grants(team, &[("staffing".to_owned(), String::new())])
         .await
         .expect("team grant");
+    tenant
+        .add_access_grant(GrantTarget::Project(project), org.member_id, None)
+        .await
+        .expect("access grant");
+    tenant
+        .create_invitation(&NewInvitation {
+            id: Uuid::now_v7(),
+            role: "member",
+            email: Some(&format!("invitee@{slug}.example")),
+            token_hash: &[prefix.as_bytes()[0]; 32],
+            invited_by_member_id: org.member_id,
+            expires_at: OffsetDateTime::now_utc() + Duration::days(7),
+        })
+        .await
+        .expect("invitation");
     tenant
         .insert_agent(&NewAgent {
             id: Uuid::now_v7(),

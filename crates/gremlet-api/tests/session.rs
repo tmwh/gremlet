@@ -767,3 +767,185 @@ async fn the_stream_shows_only_the_organization_it_was_opened_for() {
     drop(stream);
     test.drop().await;
 }
+
+/// US-03 test 4: inviting, accepting, a role change, and a private project, through the
+/// public API with each person's own token, with the same results as the operations give.
+#[tokio::test]
+async fn us_03_4_invitations_roles_and_visibility_work_through_the_public_api() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let app = app(&test);
+    let (_, org) = set_up(&test, &app).await;
+    let admin = sign_in(&app, "cli").await.json()["token"]
+        .as_str()
+        .expect("bearer token")
+        .to_owned();
+    let admin_bearer = format!("Bearer {admin}");
+    let as_admin = [
+        ("Authorization", admin_bearer.as_str()),
+        ("Gremlet-Organization", org.as_str()),
+    ];
+
+    let created = send(
+        &app,
+        Method::POST,
+        "/v1/invitations",
+        &as_admin,
+        Some(json!({ "role": "member", "email": "dana@example.com" })),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+    let token = created.json()["token"].as_str().expect("token").to_owned();
+    let preview = send(
+        &app,
+        Method::POST,
+        "/v1/invitations/preview",
+        &[],
+        Some(json!({ "token": token })),
+    )
+    .await;
+    assert_eq!(preview.status, StatusCode::OK, "{}", preview.text);
+    assert_eq!(preview.json()["organization_name"], "Acme");
+    assert_eq!(preview.json()["email"], "dana@example.com");
+    assert_eq!(preview.header("cache-control"), Some("no-store"));
+
+    let accept = |token: &str| {
+        json!({ "token": token, "email": "dana@example.com", "name": "Dana",
+            "password": PASSWORD, "client": "cli" })
+    };
+    let accepted = send(
+        &app,
+        Method::POST,
+        "/v1/invitations/accept",
+        &[],
+        Some(accept(&token)),
+    )
+    .await;
+    assert_eq!(accepted.status, StatusCode::CREATED, "{}", accepted.text);
+    assert_eq!(accepted.json()["organizations"][0]["role"], "member");
+    let again = send(
+        &app,
+        Method::POST,
+        "/v1/invitations/accept",
+        &[],
+        Some(accept(&token)),
+    )
+    .await;
+    assert_eq!(
+        again.status,
+        StatusCode::NOT_FOUND,
+        "the link works once: {}",
+        again.text
+    );
+    let member_bearer = format!(
+        "Bearer {}",
+        accepted.json()["token"].as_str().expect("bearer token")
+    );
+    let member_id = accepted.json()["organizations"][0]["member_id"]
+        .as_str()
+        .expect("member id")
+        .to_owned();
+    let as_member = [
+        ("Authorization", member_bearer.as_str()),
+        ("Gremlet-Organization", org.as_str()),
+    ];
+
+    let private = send(
+        &app,
+        Method::POST,
+        "/v1/projects",
+        &as_admin,
+        Some(json!({ "name": "Closed", "key": "SHUT", "visibility": "private" })),
+    )
+    .await;
+    assert_eq!(private.status, StatusCode::CREATED, "{}", private.text);
+    let private_id = private.json()["id"].as_str().expect("id").to_owned();
+    let hidden = send(
+        &app,
+        Method::GET,
+        &format!("/v1/projects/{private_id}"),
+        &as_member,
+        None,
+    )
+    .await;
+    let missing = send(
+        &app,
+        Method::GET,
+        "/v1/projects/prj_019ad6a0c3e47b2a9f1d5e8c4b7a6dff",
+        &as_member,
+        None,
+    )
+    .await;
+    assert_eq!(hidden.status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        hidden.text, missing.text,
+        "a hidden project answers as a missing one"
+    );
+    let listed = send(&app, Method::GET, "/v1/projects", &as_member, None).await;
+    assert!(!listed.text.contains(&private_id), "{}", listed.text);
+
+    let refused = send(
+        &app,
+        Method::POST,
+        "/v1/invitations",
+        &as_member,
+        Some(json!({ "role": "member" })),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.text);
+    let grant = json!({ "project_id": private_id, "member_id": member_id });
+    let refused = send(
+        &app,
+        Method::POST,
+        "/v1/access-grants",
+        &as_member,
+        Some(grant.clone()),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.text);
+    let granted = send(
+        &app,
+        Method::POST,
+        "/v1/access-grants",
+        &as_admin,
+        Some(grant),
+    )
+    .await;
+    assert_eq!(granted.status, StatusCode::OK, "{}", granted.text);
+    let seen = send(
+        &app,
+        Method::GET,
+        &format!("/v1/projects/{private_id}"),
+        &as_member,
+        None,
+    )
+    .await;
+    assert_eq!(seen.status, StatusCode::OK, "{}", seen.text);
+
+    let promoted = send(
+        &app,
+        Method::POST,
+        &format!("/v1/members/{member_id}"),
+        &as_admin,
+        Some(json!({ "role": "admin" })),
+    )
+    .await;
+    assert_eq!(promoted.status, StatusCode::OK, "{}", promoted.text);
+    assert_eq!(promoted.json()["role"], "admin");
+    let own = send(
+        &app,
+        Method::POST,
+        &format!("/v1/members/{member_id}"),
+        &as_member,
+        Some(json!({ "role": "member" })),
+    )
+    .await;
+    assert_eq!(
+        own.status,
+        StatusCode::FORBIDDEN,
+        "nobody changes their own role: {}",
+        own.text
+    );
+    test.drop().await;
+}

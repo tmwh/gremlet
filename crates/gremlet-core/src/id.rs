@@ -377,6 +377,13 @@ id_type!(
     "A Drive file version's identifier."
 );
 
+id_type!(
+    /// A link that lets one person join an organization with a role (IAM-2).
+    InvitationId,
+    "inv",
+    "An invitation's identifier."
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;

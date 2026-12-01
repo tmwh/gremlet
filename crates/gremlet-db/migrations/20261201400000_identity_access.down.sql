@@ -1,0 +1,10 @@
+DROP FUNCTION issue_visible(boolean, uuid, uuid);
+DROP FUNCTION team_visible(boolean, uuid);
+DROP FUNCTION project_visible(boolean, uuid);
+DROP FUNCTION current_member_id();
+DROP TABLE access_grant;
+REVOKE UPDATE (role) ON member FROM gremlet_app;
+DROP TRIGGER invitation_route ON invitation;
+DROP FUNCTION invitation_route_on_insert();
+DROP TABLE invitation_route;
+DROP TABLE invitation;
