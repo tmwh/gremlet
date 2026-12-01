@@ -197,6 +197,19 @@ async fn no_operation_reads_or_changes_another_organization() {
         )
         .await
         .expect("bravo writes a rule");
+    // The files in the Drive operations' examples, and one in bravo's organization Drive at
+    // the same path for alpha's calls to miss.
+    test.drive_fixtures(&alpha).await;
+    let bravo_drive_file = platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "drive.write",
+            json!({ "scope": "organization", "path": "notes/plan.md",
+                "text": "bravo-drive-marker" }),
+        )
+        .await
+        .expect("bravo writes a Drive file");
     // The ask and approval in the ask and approval operations' examples.
     test.guardrail_fixtures(&alpha).await;
     test.ask_and_approval(
@@ -387,6 +400,12 @@ async fn no_operation_reads_or_changes_another_organization() {
         bravo_budget["id"].as_str().expect("id").to_owned(),
         bravo_policy["id"].as_str().expect("id").to_owned(),
         bravo_hire["id"].as_str().expect("id").to_owned(),
+        bravo_drive_file["id"].as_str().expect("id").to_owned(),
+        bravo_drive_file["drive"]["id"]
+            .as_str()
+            .expect("id")
+            .to_owned(),
+        "bravo-drive-marker".to_owned(),
         bravo_price["id"].as_str().expect("id").to_owned(),
         bravo_key["id"].as_str().expect("id").to_owned(),
         bravo_provider_key["id"].as_str().expect("id").to_owned(),

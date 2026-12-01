@@ -1247,6 +1247,23 @@ impl TestPlatform {
         }
     }
 
+    /// The files the Drive operations' examples name, in the organization's Drive:
+    /// notes/plan.md, and notes/old.md for drive.delete's example to delete.
+    pub async fn drive_fixtures(&self, org: &TestOrganization) {
+        for path in ["notes/plan.md", "notes/old.md"] {
+            self.platform
+                .call(
+                    org.principal.clone(),
+                    gremlet_core::model::Via::Api,
+                    "drive.write",
+                    serde_json::json!({ "scope": "organization", "path": path,
+                        "text": "A fixture file." }),
+                )
+                .await
+                .expect("a Drive file is written");
+        }
+    }
+
     /// A link submitted for review on `issue` by the organization's member, titled `title`;
     /// with `id`, under that id. deliverable.get, review, and withdraw's examples name two.
     pub async fn deliverable_fixture(

@@ -62,6 +62,7 @@ pub struct Platform {
     pub(crate) terminals: TerminalSettings,
     github: Option<GitHubService>,
     push: PushService,
+    drive_quota: Option<i64>,
     sign_in_failures: RateLimiter,
     pairing_lookups: std::sync::Arc<crate::ops::PairingLookups>,
     changes: watch::Sender<u64>,
@@ -88,6 +89,7 @@ impl Platform {
             terminals: TerminalSettings::default(),
             github: None,
             push,
+            drive_quota: None,
             sign_in_failures: RateLimiter::default(),
             pairing_lookups: std::sync::Arc::default(),
             changes,
@@ -133,6 +135,14 @@ impl Platform {
     /// The instance's web push.
     pub fn push(&self) -> &PushService {
         &self.push
+    }
+
+    /// Limit what every organization's Drives hold, in MiB over every version they keep. None
+    /// sets no limit.
+    pub fn with_drive_quota(mut self, mib: Option<u64>) -> Self {
+        self.drive_quota =
+            mib.map(|mib| i64::try_from(mib.saturating_mul(1024 * 1024)).unwrap_or(i64::MAX));
+        self
     }
 
     /// Limit workspace terminals by `settings` instead of the defaults.
@@ -543,6 +553,7 @@ impl Platform {
             pairing_lookups: &self.pairing_lookups,
             github: self.github.as_ref(),
             push: &self.push,
+            drive_quota: self.drive_quota,
         }
     }
 

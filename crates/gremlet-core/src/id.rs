@@ -332,6 +332,27 @@ id_type!(
     "A hire request's identifier."
 );
 
+id_type!(
+    /// The Drive of the organization, a project, a team, or a member (DRV-1).
+    DriveId,
+    "drv",
+    "A Drive's identifier."
+);
+
+id_type!(
+    /// A file in a Drive, with every version it has had.
+    DriveFileId,
+    "dfl",
+    "A Drive file's identifier."
+);
+
+id_type!(
+    /// One version of a Drive file. It never changes.
+    DriveFileVersionId,
+    "dfv",
+    "A Drive file version's identifier."
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;

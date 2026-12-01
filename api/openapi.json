@@ -1576,6 +1576,48 @@
         ],
         "type": "object"
       },
+      "Author": {
+        "description": "Who wrote a version.",
+        "properties": {
+          "agent": {
+            "description": "The handle of the agent that wrote it. Null for a person's write.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "member_id": {
+            "$ref": "#/components/schemas/MemberId",
+            "description": "The member who wrote it, or for a team's write the member its run acted for."
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run it was written in. Null for a person's write."
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team whose agent wrote it. Null for a person's write."
+          }
+        },
+        "required": [
+          "member_id"
+        ],
+        "type": "object"
+      },
       "Blocked": {
         "description": "Why a login cannot be used now, or None when it can (section 10.4).",
         "oneOf": [
@@ -3431,6 +3473,520 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "DriveDeleteInput": {
+        "additionalProperties": false,
+        "description": "The file to delete.",
+        "properties": {
+          "path": {
+            "description": "The file's path.",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/DriveScope",
+            "description": "Whose Drive: organization, project, team, or member."
+          },
+          "scope_id": {
+            "description": "The project (prj_…), team (team_…), or member (mem_…), as for drive.list.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "path"
+        ],
+        "type": "object"
+      },
+      "DriveFile": {
+        "description": "A file in a Drive, described by its current version.",
+        "properties": {
+          "deleted_at": {
+            "description": "When the file was deleted. Null while it is kept.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "drive": {
+            "$ref": "#/components/schemas/DriveRef",
+            "description": "The Drive it is in."
+          },
+          "id": {
+            "$ref": "#/components/schemas/DriveFileId",
+            "description": "The file's identifier."
+          },
+          "media_type": {
+            "description": "The current version's media type.",
+            "type": "string"
+          },
+          "path": {
+            "description": "Its path in the Drive, such as notes/plan.md.",
+            "type": "string"
+          },
+          "size": {
+            "description": "The current version's size in bytes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updated_at": {
+            "description": "When the file last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "description": "The number of the current version.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "written_by": {
+            "$ref": "#/components/schemas/Author",
+            "description": "Who wrote the current version."
+          }
+        },
+        "required": [
+          "id",
+          "drive",
+          "path",
+          "size",
+          "media_type",
+          "version",
+          "updated_at",
+          "written_by"
+        ],
+        "type": "object"
+      },
+      "DriveFileContent": {
+        "description": "A file with the content of one of its versions.",
+        "properties": {
+          "content_base64": {
+            "description": "The content base64 encoded, when it is not UTF-8 text. Null otherwise.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file": {
+            "$ref": "#/components/schemas/DriveFile",
+            "description": "The file, described by its current version."
+          },
+          "text": {
+            "description": "The content, when it is UTF-8 text. Null otherwise.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "$ref": "#/components/schemas/DriveFileVersion",
+            "description": "The version read."
+          }
+        },
+        "required": [
+          "file",
+          "version"
+        ],
+        "type": "object"
+      },
+      "DriveFileId": {
+        "description": "A Drive file's identifier.",
+        "examples": [
+          "dfl_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^dfl_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "DriveFileVersion": {
+        "description": "One version of a Drive file. Versions never change.",
+        "properties": {
+          "created_at": {
+            "description": "When it was written.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/DriveFileVersionId",
+            "description": "The version's identifier."
+          },
+          "media_type": {
+            "description": "Its media type.",
+            "type": "string"
+          },
+          "replaced_version": {
+            "description": "A version newer than the one a run started from, which this version replaced when the\nrun's workspace was written back. Null otherwise. Restore it to bring that content back.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "restored_from_version": {
+            "description": "The version whose content a restore copied. Null for any other write.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sha256": {
+            "description": "The SHA-256 of its content, as 64 lowercase hexadecimal digits.",
+            "type": "string"
+          },
+          "size": {
+            "description": "Its size in bytes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "version": {
+            "description": "Its number: 1 for the first, then one more for each write, restore, or write-back.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "written_by": {
+            "$ref": "#/components/schemas/Author",
+            "description": "Who wrote it."
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "size",
+          "media_type",
+          "sha256",
+          "written_by",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "DriveFileVersionId": {
+        "description": "A Drive file version's identifier.",
+        "examples": [
+          "dfv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^dfv_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "DriveHistory": {
+        "description": "A file's versions, newest first.",
+        "properties": {
+          "file": {
+            "$ref": "#/components/schemas/DriveFile",
+            "description": "The file, described by its current version."
+          },
+          "next_before_version": {
+            "description": "Pass as before_version to get older versions. Null on the last page.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "versions": {
+            "description": "Its versions, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/DriveFileVersion"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "file",
+          "versions"
+        ],
+        "type": "object"
+      },
+      "DriveHistoryInput": {
+        "additionalProperties": false,
+        "description": "The file whose versions to list.",
+        "properties": {
+          "before_version": {
+            "description": "Only versions older than this one: the next_before_version of the previous page.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "How many versions to return, 1 to 100. Defaults to 50.",
+            "format": "uint32",
+            "maximum": 100,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "The file's path.",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/DriveScope",
+            "description": "Whose Drive: organization, project, team, or member."
+          },
+          "scope_id": {
+            "description": "The project (prj_…), team (team_…), or member (mem_…), as for drive.list.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "path"
+        ],
+        "type": "object"
+      },
+      "DriveId": {
+        "description": "A Drive's identifier.",
+        "examples": [
+          "drv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^drv_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "DriveListInput": {
+        "additionalProperties": false,
+        "description": "Which Drive to list.",
+        "properties": {
+          "include_deleted": {
+            "description": "Include deleted files. Defaults to false.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "prefix": {
+            "description": "Only files whose path starts with this, such as notes/.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "$ref": "#/components/schemas/DriveScope",
+            "description": "Whose Drive: organization, project, team, or member."
+          },
+          "scope_id": {
+            "description": "The project (prj_…), team (team_…), or member (mem_…). Left out for the organization's\nDrive; a team leaves it out to name its own project, itself, or its responsible member,\nand a person to name their own member Drive.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "scope"
+        ],
+        "type": "object"
+      },
+      "DriveListing": {
+        "description": "A Drive's files, by path.",
+        "properties": {
+          "drive": {
+            "$ref": "#/components/schemas/DriveRef",
+            "description": "The Drive."
+          },
+          "files": {
+            "description": "Its files with their current versions, by path, at most 1000.",
+            "items": {
+              "$ref": "#/components/schemas/DriveFile"
+            },
+            "type": "array"
+          },
+          "truncated": {
+            "description": "True when more files match than the listing holds: narrow it with prefix.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "drive",
+          "files",
+          "truncated"
+        ],
+        "type": "object"
+      },
+      "DriveReadInput": {
+        "additionalProperties": false,
+        "description": "The file to read.",
+        "properties": {
+          "path": {
+            "description": "The file's path, such as notes/plan.md.",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/DriveScope",
+            "description": "Whose Drive: organization, project, team, or member."
+          },
+          "scope_id": {
+            "description": "The project (prj_…), team (team_…), or member (mem_…), as for drive.list.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "The version to read. Defaults to the current one.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "path"
+        ],
+        "type": "object"
+      },
+      "DriveRef": {
+        "description": "A Drive: its scope, and its identifier once anything was written to it.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DriveId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Drive's identifier. Null while nothing was ever written to it."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/DriveScope",
+            "description": "Whose Drive it is."
+          },
+          "scope_id": {
+            "description": "The project (prj_…), team (team_…), or member (mem_…) it belongs to. Null for the\norganization's.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "scope"
+        ],
+        "type": "object"
+      },
+      "DriveRestoreInput": {
+        "additionalProperties": false,
+        "description": "The file to restore, and the version whose content becomes current.",
+        "properties": {
+          "path": {
+            "description": "The file's path.",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/DriveScope",
+            "description": "Whose Drive: organization, project, team, or member."
+          },
+          "scope_id": {
+            "description": "The project (prj_…), team (team_…), or member (mem_…), as for drive.list.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "The version whose content becomes the next version.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scope",
+          "path",
+          "version"
+        ],
+        "type": "object"
+      },
+      "DriveScope": {
+        "description": "Whose Drive a call reaches.",
+        "oneOf": [
+          {
+            "const": "organization",
+            "description": "The organization's Drive: every member reads it, and owners and admins change it.",
+            "type": "string"
+          },
+          {
+            "const": "project",
+            "description": "A project's Drive, as visible as the project.",
+            "type": "string"
+          },
+          {
+            "const": "team",
+            "description": "A team's Drive, as visible as the team.",
+            "type": "string"
+          },
+          {
+            "const": "member",
+            "description": "A member's own Drive. No other person reads it, owners and admins included; a team the\nmember is responsible for reads it during its runs, and everyone who sees the issue\nreads that run's transcript.",
+            "type": "string"
+          }
+        ]
+      },
+      "DriveWriteInput": {
+        "additionalProperties": false,
+        "description": "The file to write, as its next version.",
+        "properties": {
+          "content_base64": {
+            "description": "The content base64 encoded (standard alphabet), for a file that is not text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expected_version": {
+            "description": "The version you read and changed. When the file's current version is another one, the\nwrite is refused, so you can read it again and merge. 0 means the file must not exist\nyet. Left out, the write always becomes the current version.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "media_type": {
+            "description": "The media type. Defaults to text/markdown for a .md path given as text, text/plain for\nother text, and application/octet-stream otherwise.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "The file's path: relative, 1 to 1024 characters, at most 32 segments separated by /.\nThe top-level folders rules/, skills/, and memory/ are reserved for context items.",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/DriveScope",
+            "description": "Whose Drive: organization, project, team, or member."
+          },
+          "scope_id": {
+            "description": "The project (prj_…), team (team_…), or member (mem_…), as for drive.list.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "description": "The content as text. Give text or content_base64, not both.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "path"
+        ],
         "type": "object"
       },
       "EffectiveAgent": {
@@ -18422,6 +18978,453 @@
         "summary": "Withdraw a deliverable",
         "tags": [
           "deliverable"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/drive": {
+      "get": {
+        "description": "Lists the files of a Drive by path, with their current versions and without their content. Every member reads the organization's Drive, a project's or a team's Drive as visible as the project or team, and their own member Drive; no one else reads a member's Drive, but a team you are responsible for can read it, and its runs' transcripts show what it read. A team reads the four Drives of its run: the organization's, its project's, its own, and its responsible member's.",
+        "operationId": "drive_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "Include deleted files. Defaults to false.",
+            "in": "query",
+            "name": "include_deleted",
+            "required": false,
+            "schema": {
+              "description": "Include deleted files. Defaults to false.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only files whose path starts with this, such as notes/.",
+            "example": "notes/",
+            "in": "query",
+            "name": "prefix",
+            "required": false,
+            "schema": {
+              "description": "Only files whose path starts with this, such as notes/.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Whose Drive: organization, project, team, or member.",
+            "example": "organization",
+            "in": "query",
+            "name": "scope",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DriveScope",
+              "description": "Whose Drive: organization, project, team, or member."
+            }
+          },
+          {
+            "description": "The project (prj_…), team (team_…), or member (mem_…). Left out for the organization's\nDrive; a team leaves it out to name its own project, itself, or its responsible member,\nand a person to name their own member Drive.",
+            "in": "query",
+            "name": "scope_id",
+            "required": false,
+            "schema": {
+              "description": "The project (prj_…), team (team_…), or member (mem_…). Left out for the organization's\nDrive; a team leaves it out to name its own project, itself, or its responsible member,\nand a person to name their own member Drive.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveListing"
+                }
+              }
+            },
+            "description": "List a Drive's files"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List a Drive's files",
+        "tags": [
+          "drive"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/drive/file": {
+      "get": {
+        "description": "Returns a Drive file with its content, at its current version or the version asked for: as text when it is UTF-8, otherwise base64 encoded. Who reads which Drive is as for drive.list; a team you are responsible for can read your member Drive. A deleted file is read by naming one of its versions. A team reads files of at most 1 MiB this way.",
+        "operationId": "drive_read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The file's path, such as notes/plan.md.",
+            "example": "notes/plan.md",
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "description": "The file's path, such as notes/plan.md.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Whose Drive: organization, project, team, or member.",
+            "example": "organization",
+            "in": "query",
+            "name": "scope",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DriveScope",
+              "description": "Whose Drive: organization, project, team, or member."
+            }
+          },
+          {
+            "description": "The project (prj_…), team (team_…), or member (mem_…), as for drive.list.",
+            "in": "query",
+            "name": "scope_id",
+            "required": false,
+            "schema": {
+              "description": "The project (prj_…), team (team_…), or member (mem_…), as for drive.list.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "The version to read. Defaults to the current one.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "description": "The version to read. Defaults to the current one.",
+              "format": "int32",
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveFileContent"
+                }
+              }
+            },
+            "description": "Read a Drive file"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Read a Drive file",
+        "tags": [
+          "drive"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Writes a file of 1 byte to 10 MiB into a Drive as its next version; a new path makes a file, and a deleted file comes back. Every earlier version is kept. Give expected_version to refuse the write when someone changed the file since you read it. Owners and admins write the organization's Drive; a member writes a project's or a team's Drive they can see, and their own member Drive, which a team they are responsible for can read. A team's lead writes its own team's Drive and its project's. A media type a browser would run as a page or a script is stored as application/octet-stream.",
+        "operationId": "drive_write",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "path": "notes/plan.md",
+                "scope": "organization",
+                "text": "# Plan\n\nShip the Drive first."
+              },
+              "schema": {
+                "$ref": "#/components/schemas/DriveWriteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveFile"
+                }
+              }
+            },
+            "description": "Write a Drive file"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Write a Drive file",
+        "tags": [
+          "drive"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/drive/file/delete": {
+      "post": {
+        "description": "Deletes a Drive file: it leaves listings, and its versions stay for a person to read and restore. Deleting a deleted file changes nothing. Who may is as for drive.write.",
+        "operationId": "drive_delete",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "path": "notes/old.md",
+                "scope": "organization"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/DriveDeleteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveFile"
+                }
+              }
+            },
+            "description": "Delete a Drive file"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Delete a Drive file",
+        "tags": [
+          "drive"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/drive/file/history": {
+      "get": {
+        "description": "Lists a Drive file's versions, newest first: who wrote each, when, its size and hash, the version a restore copied, and the newer version a run's write-back replaced. A deleted file keeps its history. Who reads which Drive is as for drive.list. Read a version's content with drive.read and its version.",
+        "operationId": "drive_history",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "Only versions older than this one: the next_before_version of the previous page.",
+            "in": "query",
+            "name": "before_version",
+            "required": false,
+            "schema": {
+              "description": "Only versions older than this one: the next_before_version of the previous page.",
+              "format": "int32",
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "How many versions to return, 1 to 100. Defaults to 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "How many versions to return, 1 to 100. Defaults to 50.",
+              "format": "uint32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "The file's path.",
+            "example": "notes/plan.md",
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "description": "The file's path.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Whose Drive: organization, project, team, or member.",
+            "example": "organization",
+            "in": "query",
+            "name": "scope",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DriveScope",
+              "description": "Whose Drive: organization, project, team, or member."
+            }
+          },
+          {
+            "description": "The project (prj_…), team (team_…), or member (mem_…), as for drive.list.",
+            "in": "query",
+            "name": "scope_id",
+            "required": false,
+            "schema": {
+              "description": "The project (prj_…), team (team_…), or member (mem_…), as for drive.list.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveHistory"
+                }
+              }
+            },
+            "description": "List a Drive file's versions"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List a Drive file's versions",
+        "tags": [
+          "drive"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/drive/file/restore": {
+      "post": {
+        "description": "Adds a new version of a Drive file with the content of an earlier one; nothing is rewritten, and a deleted file comes back. People only, as they may write the Drive.",
+        "operationId": "drive_restore",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "path": "notes/plan.md",
+                "scope": "organization",
+                "version": 1
+              },
+              "schema": {
+                "$ref": "#/components/schemas/DriveRestoreInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveFile"
+                }
+              }
+            },
+            "description": "Restore a Drive file's version"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Restore a Drive file's version",
+        "tags": [
+          "drive"
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "write"

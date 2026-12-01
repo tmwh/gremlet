@@ -140,6 +140,8 @@ async fn the_generated_routes_serve_the_operations() {
     // The projects, teams, and agents the structure operations' examples name.
     test.structure_fixtures(&alpha).await;
     test.context_fixtures(&alpha).await;
+    // The files the Drive operations' examples name.
+    test.drive_fixtures(&alpha).await;
     test.secret_fixtures(&alpha).await;
     test.guardrail_fixtures(&alpha).await;
     // The notification and push subscription the notification operations' examples name.

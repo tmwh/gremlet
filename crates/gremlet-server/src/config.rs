@@ -165,6 +165,9 @@ pub struct Config {
     /// Open workspace terminals per worker.
     #[serde(default = "default_terminal_limit_per_worker")]
     pub terminal_limit_per_worker: u32,
+    /// The most each organization's Drives may hold, in MiB, counting every version they keep
+    /// (DRV-1). Unset, there is no limit.
+    pub drive_quota_mib: Option<u64>,
     /// The address people reach the instance at, such as `https://gremlet.example.com`: where
     /// GitHub sends the browser back while the App is set up (section 14.2).
     public_url: Option<String>,
@@ -268,6 +271,12 @@ impl Config {
                 setting_form(key)
             );
         }
+        ensure!(
+            self.drive_quota_mib != Some(0),
+            "{}: expected {}",
+            setting_name("drive_quota_mib"),
+            setting_form("drive_quota_mib")
+        );
         self.github_settings()?;
         Ok(())
     }
@@ -404,6 +413,7 @@ fn setting_form(key: &str) -> &'static str {
         "database_max_connections" => "a whole number of at least 1",
         "terminal_idle_minutes" | "terminal_grace_seconds" => "a whole number of at least 1",
         "terminal_limit_per_member" | "terminal_limit_per_worker" => "a whole number",
+        "drive_quota_mib" => "a whole number of MiB of at least 1",
         "database_migrate" | "s3_allow_http" => "true or false",
         "log_format" => "json or text",
         "log_level" => "a tracing filter such as info or gremlet=debug,info",
@@ -565,6 +575,28 @@ mod tests {
 
             jail.set_env("GREMLET_TERMINAL_GRACE_SECONDS", "0");
             assert!(load_in(jail, None, None).is_err(), "a grace of nothing");
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn the_drive_quota_is_unset_by_default_and_is_set_in_mib() {
+        Jail::expect_with(|jail| {
+            jail.clear_env();
+            jail.set_env("DATABASE_URL", "postgres://db/gremlet");
+            let config = load_in(jail, None, None).expect("loads");
+            assert_eq!(config.drive_quota_mib, None);
+
+            jail.set_env("GREMLET_DRIVE_QUOTA_MIB", "2048");
+            let config = load_in(jail, None, None).expect("loads");
+            assert_eq!(config.drive_quota_mib, Some(2048));
+
+            jail.set_env("GREMLET_DRIVE_QUOTA_MIB", "0");
+            let refused = load_in(jail, None, None).err().expect("a quota of nothing");
+            assert!(
+                refused.to_string().contains("GREMLET_DRIVE_QUOTA_MIB"),
+                "{refused}"
+            );
             Ok(())
         });
     }

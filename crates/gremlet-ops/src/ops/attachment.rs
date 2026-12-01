@@ -80,7 +80,7 @@ impl Attachment {
 /// The media type a file is stored under. A browser runs a document of an SVG, HTML, XHTML, XML
 /// or script type as a page when it opens it, so those are stored as plain bytes: the file is
 /// kept and downloads, and nothing a team or a member attaches can become a page of the app.
-fn storable_media_type(media_type: &str) -> String {
+pub(super) fn storable_media_type(media_type: &str) -> String {
     let normal = media_type.trim().to_ascii_lowercase();
     let essence = normal.split(';').next().unwrap_or_default().trim();
     let runs = essence.ends_with("+xml")

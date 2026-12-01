@@ -9,14 +9,14 @@ use std::time::SystemTime;
 use gremlet_core::blob::BlobHash;
 use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::{
-    Db, NewAccountLimit, NewAcknowledgement, NewAgent, NewApproval, NewAsk, NewAttachment,
-    NewAuditEvent, NewBudget, NewChangeEvent, NewCheckpoint, NewCommand, NewComment,
-    NewEnrollmentToken, NewEvent, NewGatePolicy, NewGitCredentialGrant, NewGitHubInstallation,
-    NewHarnessKey, NewHold, NewIssue, NewLogin, NewManifest, NewModelPrice, NewOrganizationKey,
-    NewProject, NewProjectRepository, NewPullRequest, NewRuleVersion, NewSecret, NewSignInTerminal,
-    NewTeam, NewTemplate, NewTemplateChild, NewTemplateVersion, NewTrigger, NewUsage, NewWait,
-    NewWorkspaceTerminal, PairingConfirmation, ReportedLogins, RuleOwner, SecretScope,
-    WorkerPlacement,
+    Db, DriveScope, NewAccountLimit, NewAcknowledgement, NewAgent, NewApproval, NewAsk,
+    NewAttachment, NewAuditEvent, NewBudget, NewChangeEvent, NewCheckpoint, NewCommand, NewComment,
+    NewDriveVersion, NewEnrollmentToken, NewEvent, NewGatePolicy, NewGitCredentialGrant,
+    NewGitHubInstallation, NewHarnessKey, NewHold, NewIssue, NewLogin, NewManifest, NewModelPrice,
+    NewOrganizationKey, NewProject, NewProjectRepository, NewPullRequest, NewRuleVersion,
+    NewSecret, NewSignInTerminal, NewTeam, NewTemplate, NewTemplateChild, NewTemplateVersion,
+    NewTrigger, NewUsage, NewWait, NewWorkspaceTerminal, PairingConfirmation, ReportedLogins,
+    RuleOwner, SecretScope, WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{Duration, OffsetDateTime};
@@ -416,6 +416,39 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("attachment");
+    let drive = tenant
+        .ensure_drive(
+            Uuid::now_v7(),
+            DriveScope {
+                scope_type: "organization",
+                project_id: None,
+                team_id: None,
+                member_id: None,
+            },
+        )
+        .await
+        .expect("drive");
+    let created = tenant
+        .create_drive_file(
+            Uuid::now_v7(),
+            drive.id,
+            "notes/seed.md",
+            &NewDriveVersion {
+                id: Uuid::now_v7(),
+                blob_hash: hash,
+                size: 4,
+                media_type: "text/markdown",
+                written_by_member_id: org.member_id,
+                written_by_team_id: None,
+                written_by_agent: None,
+                written_by_run_id: None,
+                restored_from_version: None,
+                replaced_version: None,
+            },
+        )
+        .await
+        .expect("drive file and its version");
+    assert!(created);
     tenant
         .mark_issue_read(issue.id, org.member_id)
         .await

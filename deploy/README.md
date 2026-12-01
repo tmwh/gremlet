@@ -60,6 +60,10 @@ For TOML, use the same names in lowercase without the `GREMLET_` prefix. Do not 
 
 Objects are encrypted under the organization's data key before they reach the backend (see [Master key](#master-key)); objects written as plaintext by earlier versions stay readable.
 
+## Drive quota
+
+Drives keep every version of every file in object storage, so they grow with use. `GREMLET_DRIVE_QUOTA_MIB` (TOML: `drive_quota_mib`) limits what each organization's Drives hold, in MiB, counting every version they keep: a file written ten times counts ten times, and deleting a file frees nothing, because its versions stay restorable. Unset, there is no limit; it must be at least 1 when set. A write past it is refused with `drive_full`, which says how much is used and what the quota is; raise the quota and restart the server to let writes continue. The compose files do not pass this variable; add it to the server's `environment` in `compose.yaml` to set it there.
+
 ## GitHub App
 
 An instance can connect to GitHub so teams clone and push through a GitHub App (architecture section 14.2). The App is created from Settings → GitHub by an instance administrator. Three settings tell the server where GitHub and the instance are:

@@ -7582,6 +7582,1734 @@
     },
     {
       "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "drive.delete"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Deletes a Drive file: it leaves listings, and its versions stay for a person to read and restore. Deleting a deleted file changes nothing. Who may is as for drive.write.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The file to delete.",
+        "properties": {
+          "path": {
+            "description": "The file's path.",
+            "type": "string"
+          },
+          "scope": {
+            "description": "Whose Drive: organization, project, team, or member.",
+            "oneOf": [
+              {
+                "const": "organization",
+                "description": "The organization's Drive: every member reads it, and owners and admins change it.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "A project's Drive, as visible as the project.",
+                "type": "string"
+              },
+              {
+                "const": "team",
+                "description": "A team's Drive, as visible as the team.",
+                "type": "string"
+              },
+              {
+                "const": "member",
+                "description": "A member's own Drive. No other person reads it, owners and admins included; a team the\nmember is responsible for reads it during its runs, and everyone who sees the issue\nreads that run's transcript.",
+                "type": "string"
+              }
+            ]
+          },
+          "scope_id": {
+            "description": "The project (prj_…), team (team_…), or member (mem_…), as for drive.list.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "path"
+        ],
+        "type": "object"
+      },
+      "name": "drive_delete",
+      "outputSchema": {
+        "description": "A file in a Drive, described by its current version.",
+        "properties": {
+          "deleted_at": {
+            "description": "When the file was deleted. Null while it is kept.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "drive": {
+            "description": "The Drive it is in.",
+            "properties": {
+              "id": {
+                "description": "The Drive's identifier. Null while nothing was ever written to it.",
+                "examples": [
+                  "drv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^drv_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "scope": {
+                "description": "Whose Drive it is.",
+                "oneOf": [
+                  {
+                    "const": "organization",
+                    "description": "The organization's Drive: every member reads it, and owners and admins change it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "project",
+                    "description": "A project's Drive, as visible as the project.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "team",
+                    "description": "A team's Drive, as visible as the team.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "member",
+                    "description": "A member's own Drive. No other person reads it, owners and admins included; a team the\nmember is responsible for reads it during its runs, and everyone who sees the issue\nreads that run's transcript.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "scope_id": {
+                "description": "The project (prj_…), team (team_…), or member (mem_…) it belongs to. Null for the\norganization's.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "type": "object"
+          },
+          "id": {
+            "description": "The file's identifier.",
+            "examples": [
+              "dfl_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^dfl_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "media_type": {
+            "description": "The current version's media type.",
+            "type": "string"
+          },
+          "path": {
+            "description": "Its path in the Drive, such as notes/plan.md.",
+            "type": "string"
+          },
+          "size": {
+            "description": "The current version's size in bytes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updated_at": {
+            "description": "When the file last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "description": "The number of the current version.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "written_by": {
+            "description": "Who wrote the current version.",
+            "properties": {
+              "agent": {
+                "description": "The handle of the agent that wrote it. Null for a person's write.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "member_id": {
+                "description": "The member who wrote it, or for a team's write the member its run acted for.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "run_id": {
+                "description": "The run it was written in. Null for a person's write.",
+                "examples": [
+                  "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^run_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "team_id": {
+                "description": "The team whose agent wrote it. Null for a person's write.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "member_id"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "drive",
+          "path",
+          "size",
+          "media_type",
+          "version",
+          "updated_at",
+          "written_by"
+        ],
+        "type": "object"
+      },
+      "title": "Delete a Drive file"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "drive.history"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Lists a Drive file's versions, newest first: who wrote each, when, its size and hash, the version a restore copied, and the newer version a run's write-back replaced. A deleted file keeps its history. Who reads which Drive is as for drive.list. Read a version's content with drive.read and its version.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The file whose versions to list.",
+        "properties": {
+          "before_version": {
+            "description": "Only versions older than this one: the next_before_version of the previous page.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "How many versions to return, 1 to 100. Defaults to 50.",
+            "format": "uint32",
+            "maximum": 100,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "The file's path.",
+            "type": "string"
+          },
+          "scope": {
+            "description": "Whose Drive: organization, project, team, or member.",
+            "oneOf": [
+              {
+                "const": "organization",
+                "description": "The organization's Drive: every member reads it, and owners and admins change it.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "A project's Drive, as visible as the project.",
+                "type": "string"
+              },
+              {
+                "const": "team",
+                "description": "A team's Drive, as visible as the team.",
+                "type": "string"
+              },
+              {
+                "const": "member",
+                "description": "A member's own Drive. No other person reads it, owners and admins included; a team the\nmember is responsible for reads it during its runs, and everyone who sees the issue\nreads that run's transcript.",
+                "type": "string"
+              }
+            ]
+          },
+          "scope_id": {
+            "description": "The project (prj_…), team (team_…), or member (mem_…), as for drive.list.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "path"
+        ],
+        "type": "object"
+      },
+      "name": "drive_history",
+      "outputSchema": {
+        "description": "A file's versions, newest first.",
+        "properties": {
+          "file": {
+            "description": "The file, described by its current version.",
+            "properties": {
+              "deleted_at": {
+                "description": "When the file was deleted. Null while it is kept.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "drive": {
+                "description": "The Drive it is in.",
+                "properties": {
+                  "id": {
+                    "description": "The Drive's identifier. Null while nothing was ever written to it.",
+                    "examples": [
+                      "drv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    ],
+                    "pattern": "^drv_[0-9a-f]{32}$",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "scope": {
+                    "description": "Whose Drive it is.",
+                    "oneOf": [
+                      {
+                        "const": "organization",
+                        "description": "The organization's Drive: every member reads it, and owners and admins change it.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "project",
+                        "description": "A project's Drive, as visible as the project.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "team",
+                        "description": "A team's Drive, as visible as the team.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "member",
+                        "description": "A member's own Drive. No other person reads it, owners and admins included; a team the\nmember is responsible for reads it during its runs, and everyone who sees the issue\nreads that run's transcript.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "scope_id": {
+                    "description": "The project (prj_…), team (team_…), or member (mem_…) it belongs to. Null for the\norganization's.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "scope"
+                ],
+                "type": "object"
+              },
+              "id": {
+                "description": "The file's identifier.",
+                "examples": [
+                  "dfl_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^dfl_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "media_type": {
+                "description": "The current version's media type.",
+                "type": "string"
+              },
+              "path": {
+                "description": "Its path in the Drive, such as notes/plan.md.",
+                "type": "string"
+              },
+              "size": {
+                "description": "The current version's size in bytes.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "updated_at": {
+                "description": "When the file last changed.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "version": {
+                "description": "The number of the current version.",
+                "format": "int32",
+                "type": "integer"
+              },
+              "written_by": {
+                "description": "Who wrote the current version.",
+                "properties": {
+                  "agent": {
+                    "description": "The handle of the agent that wrote it. Null for a person's write.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "member_id": {
+                    "description": "The member who wrote it, or for a team's write the member its run acted for.",
+                    "examples": [
+                      "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    ],
+                    "pattern": "^mem_[0-9a-f]{32}$",
+                    "type": "string"
+                  },
+                  "run_id": {
+                    "description": "The run it was written in. Null for a person's write.",
+                    "examples": [
+                      "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    ],
+                    "pattern": "^run_[0-9a-f]{32}$",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "team_id": {
+                    "description": "The team whose agent wrote it. Null for a person's write.",
+                    "examples": [
+                      "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    ],
+                    "pattern": "^team_[0-9a-f]{32}$",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "member_id"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "drive",
+              "path",
+              "size",
+              "media_type",
+              "version",
+              "updated_at",
+              "written_by"
+            ],
+            "type": "object"
+          },
+          "next_before_version": {
+            "description": "Pass as before_version to get older versions. Null on the last page.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "versions": {
+            "description": "Its versions, newest first.",
+            "items": {
+              "description": "One version of a Drive file. Versions never change.",
+              "properties": {
+                "created_at": {
+                  "description": "When it was written.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "id": {
+                  "description": "The version's identifier.",
+                  "examples": [
+                    "dfv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^dfv_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "media_type": {
+                  "description": "Its media type.",
+                  "type": "string"
+                },
+                "replaced_version": {
+                  "description": "A version newer than the one a run started from, which this version replaced when the\nrun's workspace was written back. Null otherwise. Restore it to bring that content back.",
+                  "format": "int32",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "restored_from_version": {
+                  "description": "The version whose content a restore copied. Null for any other write.",
+                  "format": "int32",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "sha256": {
+                  "description": "The SHA-256 of its content, as 64 lowercase hexadecimal digits.",
+                  "type": "string"
+                },
+                "size": {
+                  "description": "Its size in bytes.",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "version": {
+                  "description": "Its number: 1 for the first, then one more for each write, restore, or write-back.",
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "written_by": {
+                  "description": "Who wrote it.",
+                  "properties": {
+                    "agent": {
+                      "description": "The handle of the agent that wrote it. Null for a person's write.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "member_id": {
+                      "description": "The member who wrote it, or for a team's write the member its run acted for.",
+                      "examples": [
+                        "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^mem_[0-9a-f]{32}$",
+                      "type": "string"
+                    },
+                    "run_id": {
+                      "description": "The run it was written in. Null for a person's write.",
+                      "examples": [
+                        "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^run_[0-9a-f]{32}$",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "team_id": {
+                      "description": "The team whose agent wrote it. Null for a person's write.",
+                      "examples": [
+                        "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^team_[0-9a-f]{32}$",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "member_id"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "id",
+                "version",
+                "size",
+                "media_type",
+                "sha256",
+                "written_by",
+                "created_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "file",
+          "versions"
+        ],
+        "type": "object"
+      },
+      "title": "List a Drive file's versions"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "drive.list"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Lists the files of a Drive by path, with their current versions and without their content. Every member reads the organization's Drive, a project's or a team's Drive as visible as the project or team, and their own member Drive; no one else reads a member's Drive, but a team you are responsible for can read it, and its runs' transcripts show what it read. A team reads the four Drives of its run: the organization's, its project's, its own, and its responsible member's.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Which Drive to list.",
+        "properties": {
+          "include_deleted": {
+            "description": "Include deleted files. Defaults to false.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "prefix": {
+            "description": "Only files whose path starts with this, such as notes/.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "description": "Whose Drive: organization, project, team, or member.",
+            "oneOf": [
+              {
+                "const": "organization",
+                "description": "The organization's Drive: every member reads it, and owners and admins change it.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "A project's Drive, as visible as the project.",
+                "type": "string"
+              },
+              {
+                "const": "team",
+                "description": "A team's Drive, as visible as the team.",
+                "type": "string"
+              },
+              {
+                "const": "member",
+                "description": "A member's own Drive. No other person reads it, owners and admins included; a team the\nmember is responsible for reads it during its runs, and everyone who sees the issue\nreads that run's transcript.",
+                "type": "string"
+              }
+            ]
+          },
+          "scope_id": {
+            "description": "The project (prj_…), team (team_…), or member (mem_…). Left out for the organization's\nDrive; a team leaves it out to name its own project, itself, or its responsible member,\nand a person to name their own member Drive.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "scope"
+        ],
+        "type": "object"
+      },
+      "name": "drive_list",
+      "outputSchema": {
+        "description": "A Drive's files, by path.",
+        "properties": {
+          "drive": {
+            "description": "The Drive.",
+            "properties": {
+              "id": {
+                "description": "The Drive's identifier. Null while nothing was ever written to it.",
+                "examples": [
+                  "drv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^drv_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "scope": {
+                "description": "Whose Drive it is.",
+                "oneOf": [
+                  {
+                    "const": "organization",
+                    "description": "The organization's Drive: every member reads it, and owners and admins change it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "project",
+                    "description": "A project's Drive, as visible as the project.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "team",
+                    "description": "A team's Drive, as visible as the team.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "member",
+                    "description": "A member's own Drive. No other person reads it, owners and admins included; a team the\nmember is responsible for reads it during its runs, and everyone who sees the issue\nreads that run's transcript.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "scope_id": {
+                "description": "The project (prj_…), team (team_…), or member (mem_…) it belongs to. Null for the\norganization's.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "type": "object"
+          },
+          "files": {
+            "description": "Its files with their current versions, by path, at most 1000.",
+            "items": {
+              "description": "A file in a Drive, described by its current version.",
+              "properties": {
+                "deleted_at": {
+                  "description": "When the file was deleted. Null while it is kept.",
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "drive": {
+                  "description": "The Drive it is in.",
+                  "properties": {
+                    "id": {
+                      "description": "The Drive's identifier. Null while nothing was ever written to it.",
+                      "examples": [
+                        "drv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^drv_[0-9a-f]{32}$",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "scope": {
+                      "description": "Whose Drive it is.",
+                      "oneOf": [
+                        {
+                          "const": "organization",
+                          "description": "The organization's Drive: every member reads it, and owners and admins change it.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "project",
+                          "description": "A project's Drive, as visible as the project.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "team",
+                          "description": "A team's Drive, as visible as the team.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "member",
+                          "description": "A member's own Drive. No other person reads it, owners and admins included; a team the\nmember is responsible for reads it during its runs, and everyone who sees the issue\nreads that run's transcript.",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "scope_id": {
+                      "description": "The project (prj_…), team (team_…), or member (mem_…) it belongs to. Null for the\norganization's.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "scope"
+                  ],
+                  "type": "object"
+                },
+                "id": {
+                  "description": "The file's identifier.",
+                  "examples": [
+                    "dfl_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^dfl_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "media_type": {
+                  "description": "The current version's media type.",
+                  "type": "string"
+                },
+                "path": {
+                  "description": "Its path in the Drive, such as notes/plan.md.",
+                  "type": "string"
+                },
+                "size": {
+                  "description": "The current version's size in bytes.",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "updated_at": {
+                  "description": "When the file last changed.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "version": {
+                  "description": "The number of the current version.",
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "written_by": {
+                  "description": "Who wrote the current version.",
+                  "properties": {
+                    "agent": {
+                      "description": "The handle of the agent that wrote it. Null for a person's write.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "member_id": {
+                      "description": "The member who wrote it, or for a team's write the member its run acted for.",
+                      "examples": [
+                        "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^mem_[0-9a-f]{32}$",
+                      "type": "string"
+                    },
+                    "run_id": {
+                      "description": "The run it was written in. Null for a person's write.",
+                      "examples": [
+                        "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^run_[0-9a-f]{32}$",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "team_id": {
+                      "description": "The team whose agent wrote it. Null for a person's write.",
+                      "examples": [
+                        "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^team_[0-9a-f]{32}$",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "member_id"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "id",
+                "drive",
+                "path",
+                "size",
+                "media_type",
+                "version",
+                "updated_at",
+                "written_by"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "truncated": {
+            "description": "True when more files match than the listing holds: narrow it with prefix.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "drive",
+          "files",
+          "truncated"
+        ],
+        "type": "object"
+      },
+      "title": "List a Drive's files"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "drive.read"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Returns a Drive file with its content, at its current version or the version asked for: as text when it is UTF-8, otherwise base64 encoded. Who reads which Drive is as for drive.list; a team you are responsible for can read your member Drive. A deleted file is read by naming one of its versions. A team reads files of at most 1 MiB this way.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The file to read.",
+        "properties": {
+          "path": {
+            "description": "The file's path, such as notes/plan.md.",
+            "type": "string"
+          },
+          "scope": {
+            "description": "Whose Drive: organization, project, team, or member.",
+            "oneOf": [
+              {
+                "const": "organization",
+                "description": "The organization's Drive: every member reads it, and owners and admins change it.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "A project's Drive, as visible as the project.",
+                "type": "string"
+              },
+              {
+                "const": "team",
+                "description": "A team's Drive, as visible as the team.",
+                "type": "string"
+              },
+              {
+                "const": "member",
+                "description": "A member's own Drive. No other person reads it, owners and admins included; a team the\nmember is responsible for reads it during its runs, and everyone who sees the issue\nreads that run's transcript.",
+                "type": "string"
+              }
+            ]
+          },
+          "scope_id": {
+            "description": "The project (prj_…), team (team_…), or member (mem_…), as for drive.list.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "The version to read. Defaults to the current one.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "path"
+        ],
+        "type": "object"
+      },
+      "name": "drive_read",
+      "outputSchema": {
+        "description": "A file with the content of one of its versions.",
+        "properties": {
+          "content_base64": {
+            "description": "The content base64 encoded, when it is not UTF-8 text. Null otherwise.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file": {
+            "description": "The file, described by its current version.",
+            "properties": {
+              "deleted_at": {
+                "description": "When the file was deleted. Null while it is kept.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "drive": {
+                "description": "The Drive it is in.",
+                "properties": {
+                  "id": {
+                    "description": "The Drive's identifier. Null while nothing was ever written to it.",
+                    "examples": [
+                      "drv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    ],
+                    "pattern": "^drv_[0-9a-f]{32}$",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "scope": {
+                    "description": "Whose Drive it is.",
+                    "oneOf": [
+                      {
+                        "const": "organization",
+                        "description": "The organization's Drive: every member reads it, and owners and admins change it.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "project",
+                        "description": "A project's Drive, as visible as the project.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "team",
+                        "description": "A team's Drive, as visible as the team.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "member",
+                        "description": "A member's own Drive. No other person reads it, owners and admins included; a team the\nmember is responsible for reads it during its runs, and everyone who sees the issue\nreads that run's transcript.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "scope_id": {
+                    "description": "The project (prj_…), team (team_…), or member (mem_…) it belongs to. Null for the\norganization's.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "scope"
+                ],
+                "type": "object"
+              },
+              "id": {
+                "description": "The file's identifier.",
+                "examples": [
+                  "dfl_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^dfl_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "media_type": {
+                "description": "The current version's media type.",
+                "type": "string"
+              },
+              "path": {
+                "description": "Its path in the Drive, such as notes/plan.md.",
+                "type": "string"
+              },
+              "size": {
+                "description": "The current version's size in bytes.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "updated_at": {
+                "description": "When the file last changed.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "version": {
+                "description": "The number of the current version.",
+                "format": "int32",
+                "type": "integer"
+              },
+              "written_by": {
+                "description": "Who wrote the current version.",
+                "properties": {
+                  "agent": {
+                    "description": "The handle of the agent that wrote it. Null for a person's write.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "member_id": {
+                    "description": "The member who wrote it, or for a team's write the member its run acted for.",
+                    "examples": [
+                      "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    ],
+                    "pattern": "^mem_[0-9a-f]{32}$",
+                    "type": "string"
+                  },
+                  "run_id": {
+                    "description": "The run it was written in. Null for a person's write.",
+                    "examples": [
+                      "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    ],
+                    "pattern": "^run_[0-9a-f]{32}$",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "team_id": {
+                    "description": "The team whose agent wrote it. Null for a person's write.",
+                    "examples": [
+                      "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    ],
+                    "pattern": "^team_[0-9a-f]{32}$",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "member_id"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "drive",
+              "path",
+              "size",
+              "media_type",
+              "version",
+              "updated_at",
+              "written_by"
+            ],
+            "type": "object"
+          },
+          "text": {
+            "description": "The content, when it is UTF-8 text. Null otherwise.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "The version read.",
+            "properties": {
+              "created_at": {
+                "description": "When it was written.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "id": {
+                "description": "The version's identifier.",
+                "examples": [
+                  "dfv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^dfv_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "media_type": {
+                "description": "Its media type.",
+                "type": "string"
+              },
+              "replaced_version": {
+                "description": "A version newer than the one a run started from, which this version replaced when the\nrun's workspace was written back. Null otherwise. Restore it to bring that content back.",
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "restored_from_version": {
+                "description": "The version whose content a restore copied. Null for any other write.",
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "sha256": {
+                "description": "The SHA-256 of its content, as 64 lowercase hexadecimal digits.",
+                "type": "string"
+              },
+              "size": {
+                "description": "Its size in bytes.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "version": {
+                "description": "Its number: 1 for the first, then one more for each write, restore, or write-back.",
+                "format": "int32",
+                "type": "integer"
+              },
+              "written_by": {
+                "description": "Who wrote it.",
+                "properties": {
+                  "agent": {
+                    "description": "The handle of the agent that wrote it. Null for a person's write.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "member_id": {
+                    "description": "The member who wrote it, or for a team's write the member its run acted for.",
+                    "examples": [
+                      "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    ],
+                    "pattern": "^mem_[0-9a-f]{32}$",
+                    "type": "string"
+                  },
+                  "run_id": {
+                    "description": "The run it was written in. Null for a person's write.",
+                    "examples": [
+                      "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    ],
+                    "pattern": "^run_[0-9a-f]{32}$",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "team_id": {
+                    "description": "The team whose agent wrote it. Null for a person's write.",
+                    "examples": [
+                      "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    ],
+                    "pattern": "^team_[0-9a-f]{32}$",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "member_id"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "version",
+              "size",
+              "media_type",
+              "sha256",
+              "written_by",
+              "created_at"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "file",
+          "version"
+        ],
+        "type": "object"
+      },
+      "title": "Read a Drive file"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "cli"
+        ],
+        "gremlet/operation": "drive.restore"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Adds a new version of a Drive file with the content of an earlier one; nothing is rewritten, and a deleted file comes back. People only, as they may write the Drive.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The file to restore, and the version whose content becomes current.",
+        "properties": {
+          "path": {
+            "description": "The file's path.",
+            "type": "string"
+          },
+          "scope": {
+            "description": "Whose Drive: organization, project, team, or member.",
+            "oneOf": [
+              {
+                "const": "organization",
+                "description": "The organization's Drive: every member reads it, and owners and admins change it.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "A project's Drive, as visible as the project.",
+                "type": "string"
+              },
+              {
+                "const": "team",
+                "description": "A team's Drive, as visible as the team.",
+                "type": "string"
+              },
+              {
+                "const": "member",
+                "description": "A member's own Drive. No other person reads it, owners and admins included; a team the\nmember is responsible for reads it during its runs, and everyone who sees the issue\nreads that run's transcript.",
+                "type": "string"
+              }
+            ]
+          },
+          "scope_id": {
+            "description": "The project (prj_…), team (team_…), or member (mem_…), as for drive.list.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "The version whose content becomes the next version.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scope",
+          "path",
+          "version"
+        ],
+        "type": "object"
+      },
+      "name": "drive_restore",
+      "outputSchema": {
+        "description": "A file in a Drive, described by its current version.",
+        "properties": {
+          "deleted_at": {
+            "description": "When the file was deleted. Null while it is kept.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "drive": {
+            "description": "The Drive it is in.",
+            "properties": {
+              "id": {
+                "description": "The Drive's identifier. Null while nothing was ever written to it.",
+                "examples": [
+                  "drv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^drv_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "scope": {
+                "description": "Whose Drive it is.",
+                "oneOf": [
+                  {
+                    "const": "organization",
+                    "description": "The organization's Drive: every member reads it, and owners and admins change it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "project",
+                    "description": "A project's Drive, as visible as the project.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "team",
+                    "description": "A team's Drive, as visible as the team.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "member",
+                    "description": "A member's own Drive. No other person reads it, owners and admins included; a team the\nmember is responsible for reads it during its runs, and everyone who sees the issue\nreads that run's transcript.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "scope_id": {
+                "description": "The project (prj_…), team (team_…), or member (mem_…) it belongs to. Null for the\norganization's.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "type": "object"
+          },
+          "id": {
+            "description": "The file's identifier.",
+            "examples": [
+              "dfl_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^dfl_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "media_type": {
+            "description": "The current version's media type.",
+            "type": "string"
+          },
+          "path": {
+            "description": "Its path in the Drive, such as notes/plan.md.",
+            "type": "string"
+          },
+          "size": {
+            "description": "The current version's size in bytes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updated_at": {
+            "description": "When the file last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "description": "The number of the current version.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "written_by": {
+            "description": "Who wrote the current version.",
+            "properties": {
+              "agent": {
+                "description": "The handle of the agent that wrote it. Null for a person's write.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "member_id": {
+                "description": "The member who wrote it, or for a team's write the member its run acted for.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "run_id": {
+                "description": "The run it was written in. Null for a person's write.",
+                "examples": [
+                  "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^run_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "team_id": {
+                "description": "The team whose agent wrote it. Null for a person's write.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "member_id"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "drive",
+          "path",
+          "size",
+          "media_type",
+          "version",
+          "updated_at",
+          "written_by"
+        ],
+        "type": "object"
+      },
+      "title": "Restore a Drive file's version"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "drive.write"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Writes a file of 1 byte to 10 MiB into a Drive as its next version; a new path makes a file, and a deleted file comes back. Every earlier version is kept. Give expected_version to refuse the write when someone changed the file since you read it. Owners and admins write the organization's Drive; a member writes a project's or a team's Drive they can see, and their own member Drive, which a team they are responsible for can read. A team's lead writes its own team's Drive and its project's. A media type a browser would run as a page or a script is stored as application/octet-stream.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The file to write, as its next version.",
+        "properties": {
+          "content_base64": {
+            "description": "The content base64 encoded (standard alphabet), for a file that is not text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expected_version": {
+            "description": "The version you read and changed. When the file's current version is another one, the\nwrite is refused, so you can read it again and merge. 0 means the file must not exist\nyet. Left out, the write always becomes the current version.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "media_type": {
+            "description": "The media type. Defaults to text/markdown for a .md path given as text, text/plain for\nother text, and application/octet-stream otherwise.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "The file's path: relative, 1 to 1024 characters, at most 32 segments separated by /.\nThe top-level folders rules/, skills/, and memory/ are reserved for context items.",
+            "type": "string"
+          },
+          "scope": {
+            "description": "Whose Drive: organization, project, team, or member.",
+            "oneOf": [
+              {
+                "const": "organization",
+                "description": "The organization's Drive: every member reads it, and owners and admins change it.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "A project's Drive, as visible as the project.",
+                "type": "string"
+              },
+              {
+                "const": "team",
+                "description": "A team's Drive, as visible as the team.",
+                "type": "string"
+              },
+              {
+                "const": "member",
+                "description": "A member's own Drive. No other person reads it, owners and admins included; a team the\nmember is responsible for reads it during its runs, and everyone who sees the issue\nreads that run's transcript.",
+                "type": "string"
+              }
+            ]
+          },
+          "scope_id": {
+            "description": "The project (prj_…), team (team_…), or member (mem_…), as for drive.list.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "description": "The content as text. Give text or content_base64, not both.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "path"
+        ],
+        "type": "object"
+      },
+      "name": "drive_write",
+      "outputSchema": {
+        "description": "A file in a Drive, described by its current version.",
+        "properties": {
+          "deleted_at": {
+            "description": "When the file was deleted. Null while it is kept.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "drive": {
+            "description": "The Drive it is in.",
+            "properties": {
+              "id": {
+                "description": "The Drive's identifier. Null while nothing was ever written to it.",
+                "examples": [
+                  "drv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^drv_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "scope": {
+                "description": "Whose Drive it is.",
+                "oneOf": [
+                  {
+                    "const": "organization",
+                    "description": "The organization's Drive: every member reads it, and owners and admins change it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "project",
+                    "description": "A project's Drive, as visible as the project.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "team",
+                    "description": "A team's Drive, as visible as the team.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "member",
+                    "description": "A member's own Drive. No other person reads it, owners and admins included; a team the\nmember is responsible for reads it during its runs, and everyone who sees the issue\nreads that run's transcript.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "scope_id": {
+                "description": "The project (prj_…), team (team_…), or member (mem_…) it belongs to. Null for the\norganization's.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "type": "object"
+          },
+          "id": {
+            "description": "The file's identifier.",
+            "examples": [
+              "dfl_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^dfl_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "media_type": {
+            "description": "The current version's media type.",
+            "type": "string"
+          },
+          "path": {
+            "description": "Its path in the Drive, such as notes/plan.md.",
+            "type": "string"
+          },
+          "size": {
+            "description": "The current version's size in bytes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updated_at": {
+            "description": "When the file last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "description": "The number of the current version.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "written_by": {
+            "description": "Who wrote the current version.",
+            "properties": {
+              "agent": {
+                "description": "The handle of the agent that wrote it. Null for a person's write.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "member_id": {
+                "description": "The member who wrote it, or for a team's write the member its run acted for.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "run_id": {
+                "description": "The run it was written in. Null for a person's write.",
+                "examples": [
+                  "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^run_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "team_id": {
+                "description": "The team whose agent wrote it. Null for a person's write.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "member_id"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "drive",
+          "path",
+          "size",
+          "media_type",
+          "version",
+          "updated_at",
+          "written_by"
+        ],
+        "type": "object"
+      },
+      "title": "Write a Drive file"
+    },
+    {
+      "_meta": {
         "gremlet/capability": "teams.manage",
         "gremlet/exposure": [
           "api",

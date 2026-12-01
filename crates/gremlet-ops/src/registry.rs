@@ -134,6 +134,7 @@ pub(crate) struct Services<'a> {
     pub pairing_lookups: &'a std::sync::Arc<crate::ops::PairingLookups>,
     pub github: Option<&'a GitHubService>,
     pub push: &'a crate::notifications::PushService,
+    pub drive_quota: Option<i64>,
 }
 
 /// The only way to run an operation. A call validates its input, opens a
@@ -189,6 +190,12 @@ impl Registry {
             .with::<crate::ops::TranscriptList>()
             .with::<crate::ops::IssueSessionGet>()
             .with::<crate::ops::AttachmentRead>()
+            .with::<crate::ops::DriveList>()
+            .with::<crate::ops::DriveRead>()
+            .with::<crate::ops::DriveWrite>()
+            .with::<crate::ops::DriveDelete>()
+            .with::<crate::ops::DriveHistoryGet>()
+            .with::<crate::ops::DriveRestore>()
             .with::<crate::ops::WorkerPairingConfirm>()
             .with::<crate::ops::WorkerPairingLookup>()
             .with::<crate::ops::WorkerList>()
@@ -437,6 +444,7 @@ impl Registry {
             pairing_lookups: services.pairing_lookups.clone(),
             github: services.github.cloned(),
             push: services.push.clone(),
+            drive_quota: services.drive_quota,
         };
         let outcome = match cx.principal.team().cloned() {
             Some(caller) if def.effect == Effect::Write => {
@@ -746,6 +754,7 @@ impl Registry {
             pairing_lookups: services.pairing_lookups.clone(),
             github: services.github.cloned(),
             push: services.push.clone(),
+            drive_quota: services.drive_quota,
         };
         Ok(match entry.run(&mut cx, row.arguments.clone()).await {
             Ok(Outcome::Done(output)) => Attempt::Ran {
@@ -803,6 +812,7 @@ impl Registry {
             pairing_lookups: services.pairing_lookups.clone(),
             github: services.github.cloned(),
             push: services.push.clone(),
+            drive_quota: services.drive_quota,
         };
         let Some(summary) = crate::ops::dismiss_if_idle(&mut cx, idle).await? else {
             return Ok(false);

@@ -4,6 +4,7 @@ mod agent;
 mod attachment;
 mod change;
 pub(crate) mod deliverable;
+mod drive;
 mod enrollment;
 mod github;
 mod guardrail;
@@ -41,6 +42,7 @@ pub use deliverable::{
     DeliverableGet, DeliverableList, DeliverableReviewDecide, DeliverableSubmit,
     DeliverableWithdraw,
 };
+pub use drive::{DriveDelete, DriveHistoryGet, DriveList, DriveRead, DriveRestore, DriveWrite};
 pub use enrollment::{EnrollmentTokenCreate, EnrollmentTokenList, EnrollmentTokenRevoke};
 pub use github::{
     GitHubAppCreate, GitHubAppGet, GitHubInstallationConnect, GitHubInstallationList,

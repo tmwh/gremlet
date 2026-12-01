@@ -277,6 +277,8 @@ pub struct Cx {
     pub(crate) pairing_lookups: std::sync::Arc<crate::ops::PairingLookups>,
     pub(crate) github: Option<GitHubService>,
     pub(crate) push: crate::notifications::PushService,
+    /// The most bytes the organization's Drives may hold in every version they keep.
+    pub(crate) drive_quota: Option<i64>,
 }
 
 impl Cx {

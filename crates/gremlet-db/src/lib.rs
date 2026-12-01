@@ -12,6 +12,7 @@ mod blob;
 mod change;
 mod context;
 mod deliverable;
+mod drive;
 mod enrollment;
 mod github;
 mod guardrail;
@@ -59,6 +60,7 @@ pub use context::{NewRuleVersion, RuleFilter, RuleOwner, RuleRow, RuleViewer};
 pub use deliverable::{
     DeliverableFill, DeliverableReviewRow, DeliverableRow, NewDeliverable, NewDeliverableReview,
 };
+pub use drive::{DriveFileRow, DriveReader, DriveRow, DriveScope, NewDriveVersion};
 pub use enrollment::{EnrollmentTokenRow, NewEnrollmentToken};
 pub use github::{
     GitCredentialGrantRow, GitHubAppRow, GitHubInstallationRow, InstallationClaim,

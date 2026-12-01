@@ -1,0 +1,238 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT f.id, f.drive_id, f.path, f.current_version, f.deleted_at, f.updated_at,\n                v.id AS version_id, v.version, v.blob_hash, v.size, v.media_type,\n                v.written_by_member_id, v.written_by_team_id, v.written_by_agent,\n                v.written_by_run_id, v.restored_from_version, v.replaced_version,\n                v.created_at AS version_created_at\n            FROM drive_file f\n            JOIN drive_file_version v ON v.file_id = f.id AND v.version = f.current_version\n            WHERE f.drive_id = $1 AND drive_readable($1, $2, $3, $4)\n              AND ($5::text IS NULL OR starts_with(f.path, $5))\n              AND ($6 OR f.deleted_at IS NULL)\n            ORDER BY f.path\n            LIMIT $7\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "drive_file",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "drive_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "drive_file",
+            "name": "drive_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "drive_file",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "current_version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "drive_file",
+            "name": "current_version"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "deleted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "drive_file",
+            "name": "deleted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "drive_file",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "version_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "drive_file_version",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "drive_file_version",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "blob_hash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "drive_file_version",
+            "name": "blob_hash"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "drive_file_version",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "media_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "drive_file_version",
+            "name": "media_type"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "written_by_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "drive_file_version",
+            "name": "written_by_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "written_by_team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "drive_file_version",
+            "name": "written_by_team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "written_by_agent",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "drive_file_version",
+            "name": "written_by_agent"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "written_by_run_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "drive_file_version",
+            "name": "written_by_run_id"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "restored_from_version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "drive_file_version",
+            "name": "restored_from_version"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "replaced_version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "drive_file_version",
+            "name": "replaced_version"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "version_created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "drive_file_version",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Uuid",
+        "Text",
+        "Bool",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "522de8c0df347b082c4327d21a835fca1d0dd872bc70610886483598b55367db"
+}
