@@ -219,15 +219,19 @@ Requirements: ISS-1, ISS-4, ISS-5, ISS-6, ISS-8, ISS-10, ISS-15, ISS-17, ISS-18,
 
 ### US-13. Watch a run live and read the whole session
 
-People watch both teams work from the web app, the desktop app, and a phone, and no client is needed for the work to continue.
+People watch both teams work from the web app, the desktop app, and a phone, and no client is needed for the work to continue. The person responsible for an issue opens a terminal into its workspace to look around while the team works (D71).
 
-Requirements: RUN-3, RUN-4, RUN-10, CLI-1, API-2, TEAM-8, WEB-2.
+Requirements: RUN-3, RUN-4, RUN-10, CLI-1, API-2, TEAM-8, WEB-2, WRK-17.
 
 1. [E2E stub] Agent text, reasoning summaries, tool calls, and results reach every watching client within 500 ms of the harness emitting them; a client that reconnects resumes from its cursor without gaps or duplicates.
 2. [E2E stub] Closing every client changes nothing: the run finishes and the result is there when a client returns.
 3. [E2E stub] The issue shows the full session of the lead and every subagent across all runs, with each run's trigger, duration, usage, and outcome.
 4. [E2E stub] A change made in one client appears in every other within one second.
 5. [E2E stub] The team page shows the lead and roster, what the team is working on, issues by status, its worker, its usage, and the limit state of the credential it runs with.
+6. [E2E stub] The responsible member of an issue on a shared worker opens a terminal into its workspace from the issue view while a run is going; a shell starts in the workspace's directory and a command typed there runs on the worker; the run continues without interruption, and nothing typed or printed reaches the transcript, the agent's input, or any log.
+7. [E2E stub] A member who can see the issue but is neither its responsible member nor an owner or admin cannot open a terminal on a shared worker, and on a personal worker only its owner can; a team principal cannot open one.
+8. [E2E stub] On a container workspace the terminal is a shell in a container over the workspace, with no harness login mounted.
+9. [E2E stub] The audit log records who opened and closed each terminal, on which workspace and worker, and when; an idle terminal ends after the idle time; a dropped connection reattaches within the grace and the PTY closes after it; opening a terminal beyond the limit per person or per worker is refused.
 
 ### US-14. Steer, interrupt, and chat with a team
 
@@ -422,6 +426,7 @@ Every P0 row of PRD v1.8 maps to at least one story; the table was checked by sc
 | WRK-11 | P0 | US-22 | In the paragraph |
 | WRK-12 | P0 (request by a team P1) | US-22 | In the paragraph |
 | WRK-14 | P0 (shell, files, git), P1 (ports, previews, browser) | US-15 | In the paragraph |
+| WRK-17 | P0 | US-13 | Added by D71 |
 | WRK-20 | P0 (a personal worker through the desktop app or the CLI), P1 (sharing and approval prompts, the member's existing checkout, worker settings, folder scan) | US-05 | In the paragraph |
 | WRK-22 | P0 | US-08 | Added by D61 |
 | WRK-23 | P0 (full, blobless, sparse paths), P1 (shallow) | US-08, US-19 | Added by D61 |
@@ -589,7 +594,7 @@ D65 also fixed one inconsistency: WEB-3 (P1 or P2) listed the org chart among la
 
 ### 6.1 Work packages
 
-Sixty-two packages, each sized for one agent thread (one pull request, or a short stack). W1 to W7 and G1 to G7 are as the architecture sets them. **Tier** is the model the thread needs: *hard* is the run state machine, the protocol, the adapters, security, and other code where a subtle mistake costs days; *routine* is code with a clear pattern on master to follow. **Builds** says whether the thread compiles the Rust workspace, which matters for parallelism (section 6.4).
+Sixty-three packages, each sized for one agent thread (one pull request, or a short stack). W1 to W7 and G1 to G7 are as the architecture sets them. **Tier** is the model the thread needs: *hard* is the run state machine, the protocol, the adapters, security, and other code where a subtle mistake costs days; *routine* is code with a clear pattern on master to follow. **Builds** says whether the thread compiles the Rust workspace, which matters for parallelism (section 6.4).
 
 | Package | Delivers | Stories | Depends on | Estimate (weeks) | Tier | Builds |
 | - | - | - | - | - | - | - |
@@ -627,7 +632,7 @@ Sixty-two packages, each sized for one agent thread (one pull request, or a shor
 | WP-32 | CLI client generated from the tool catalogue; sign-in with the device flow; follow and steer | US-27 | WP-31 | 1 | routine | Rust |
 | WP-33 | Installation: the install script, configuration validation, the rest of the setup wizard, reversible migrations, the proxy guide with Tailscale and LAN | US-01, US-02, US-28 | nothing new (builds on master) | 1 | routine | Rust |
 | WP-34 | Web: issue view I: conversation, live run, status line, composer with steer, interrupt, receipts, and the pending strip | US-13, US-14 | WP-07, WP-02 | 1.5 | hard | TypeScript |
-| WP-35 | Web: issue view II: ask cards, deliverables, the diff viewer, document previews, the full session with filters, the workspace terminal; the compaction event in the full session and the count in the run's summary (D69) | US-15, US-16, US-17, US-20, US-21 | WP-34, WP-20, WP-21, WP-27; WP-48 for the compaction event | 1.5 | routine | TypeScript |
+| WP-35 | Web: issue view II: ask cards, deliverables, the diff viewer, document previews, the full session with filters, the workspace terminal (D71); the compaction event in the full session and the count in the run's summary (D69) | US-13, US-15, US-16, US-17, US-20, US-21 | WP-34, WP-20, WP-21, WP-27; WP-48 for the compaction event; WP-49 for the workspace terminal | 1.5 | routine | TypeScript |
 | WP-36 | Web: issues list and board, the new-issue dialog, the command palette, saved views | US-12, US-21 | WP-02 | 1 | routine | TypeScript |
 | WP-37 | Web: projects and teams: the organization by project, the project page and the add-project dialog, team chat, queue, roster editor, team settings, pause and move dialogs; intake (D68): the intake team and the ordered routing rules in project settings, the issue's history line that says how it was assigned, and the action that sends an issue back to intake | US-08, US-09, US-10, US-12, US-14, US-22, US-25 | WP-01, WP-05; WP-47 for intake | 2.5 | routine | TypeScript |
 | WP-38 | Web: context screens: effective context, rules, memory, proposals | US-11, US-20 | WP-22, WP-23 | 1 | routine | TypeScript |
@@ -641,6 +646,7 @@ Sixty-two packages, each sized for one agent thread (one pull request, or a shor
 | WP-46 | M1 rehearsal: the whole demo on real harnesses, with the fixes it finds | all | every other package | 1 | hard | Rust |
 | WP-47 | Project intake and routing rules (D68): the project's intake team and ordered routing rules with their operations and cross-tenant tests; routing a ready issue without an assignee in the transaction that makes it so; how each assignment was made, on the issue and in its history line; sending an issue back to intake; the routing instruction in the intake lead's run input | US-12 | WP-01, WP-02, WP-05 (all on master) | 1 | routine | Rust |
 | WP-48 | Compaction (D69): the live check S14 on the three pinned harnesses; the compaction event in the transcript and the count per run; the adapter contract's check of the standing context by the bundle's hash after a compaction and its redelivery, with contract tests on the stub and live; the team's compaction threshold where the harness offers one | US-20 | WP-23 | 1.5 | hard | Rust |
+| WP-49 | Workspace terminal (D71): the operation that opens a terminal into an issue's workspace with a single-use ticket; the worker's PTY in the workspace, a shell as the worker's user on a host workspace and in a container over the workspace without any harness login on a container workspace; the relay generalized from the sign-in terminal; who may open one; idle time, grace, and limits per person and per worker; the audit rows; tests through the real gateway and worker | US-13 | WP-15, WP-08; WP-09 for container workspaces | 1.5 | hard | Rust |
 | W1 | Workspace policy and the worktree mode with parking (architecture 17.4) | US-08, US-19 | WP-01 | 2 | hard | Rust |
 | W2 | Checkpoints on a large tree | US-19, US-22 | W1 | 0.5 | hard | Rust |
 | W3 | Clone in a container | US-06, US-19 | W1, WP-09 | 0.5 | routine | Rust |
@@ -656,7 +662,7 @@ Sixty-two packages, each sized for one agent thread (one pull request, or a shor
 | G6 | Unknown usage and late reports | US-24 | WP-17 | 0.2 | routine | Rust |
 | G7 | A contract test with input larger than the argument limit, per adapter | US-15 | WP-10, WP-11, WP-12 | 0.6 | routine | Rust |
 
-Totals: 62 packages and about 81 weeks (80.7): 35 hard packages (47.4 weeks) and 27 routine ones (33.3 weeks).
+Totals: 63 packages and about 82 weeks (82.2): 36 hard packages (48.9 weeks) and 27 routine ones (33.3 weeks).
 
 ### 6.2 Dependencies
 
@@ -713,6 +719,7 @@ flowchart LR
   WP46[WP-46 rehearsal]
   WP47[WP-47 intake]
   WP48[WP-48 compaction]
+  WP49[WP-49 workspace terminal]
   W1[W1 policy]
   W2[W2 checkpoints]
   W3[W3 container clone]
@@ -783,6 +790,10 @@ flowchart LR
   WP21 --> WP35
   WP27 --> WP35
   WP48 --> WP35
+  WP49 --> WP35
+  WP08 --> WP49
+  WP09 --> WP49
+  WP15 --> WP49
   WP02 --> WP36
   WP01 --> WP37
   WP05 --> WP37
@@ -828,7 +839,7 @@ flowchart LR
   WP01 --> WP47
   WP02 --> WP47
   WP05 --> WP47
-  WP14 & WP25 & WP27 & WP32 & WP35 & WP39 & WP41 & WP42 & WP43 & WP44 & WP47 & WP48 & W5 & G5 & G7 --> WP46
+  WP14 & WP25 & WP27 & WP32 & WP35 & WP39 & WP41 & WP42 & WP43 & WP44 & WP47 & WP48 & WP49 & W5 & G5 & G7 --> WP46
   classDef crit stroke-width:3px
   class WP01,WP02,WP07,WP18,WP20,WP25,WP39,WP46 crit
 ```

@@ -1,6 +1,6 @@
 # ADR-0019: Responsible member and per-account harness homes
 
-- Status: Proposed (approved together with the architecture document). Superseded in part by D67 (PRD v1.8, 2026-12-01): an account home belongs to a worker, one per harness, and no longer to a member's account; the responsible member no longer selects an account (architecture 10.3, 10.4).
+- Status: Proposed (approved together with the architecture document). Superseded in part by D67 (PRD v1.8, 2026-12-01): an account home belongs to a worker, one per harness, and no longer to a member's account; the responsible member no longer selects an account (architecture 10.3, 10.4). Refined by D70: the account home is the harness's standard location for the worker's operating-system user, and the rule against using the person's own harness configuration directories is withdrawn (architecture 10.4).
 - Date: 2026-11-30
 - Architecture: sections 10.3, 10.4, 3.9
 - PRD decisions: D29, D30, D36 (the owner, 2026-11-30)

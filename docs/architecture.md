@@ -3,7 +3,7 @@
 | | |
 | - | - |
 | Status | Proposed v0.6 (2026-12-01), for the owner's approval. v0.6 follows PRD v1.5 (D63): section 5.9, guards on wakes and retries, stuck causes, and ending a run without the worker (ADR-0036); section 9.12, effective permissions and approvals bound to the call (ADR-0037); the price source of a usage row and the rule that a missing report never blocks (section 13); issue documents, connection tools, tool rules, participants, and teams' notes in section 8; and section 17.5, what D63 adds to M1; and section 12.1, built-in themes as token data, each with a light and a dark mode (D64). v0.5 places teams inside projects (D58): the data model of section 8 (`team.project_id`, an issue's project taken from its team, issue keys per project), visibility in section 10.2, and the toolset, budget, and context text that assumed teams at organization level; and it adds sections 9.7 to 9.10, the toolset by capability group, the worker-side tools, the floor across harnesses, and scripted calls (D57, ADR-0034); and section 9.11, the org chart and templates as trees, and staffing within limits (D59), with the hiring policy, carved budgets, hire requests, the import preview, and the subtree authority rule (D60); and section 7.7, a workspace policy for large repositories and repository access per team (D61, ADR-0035); D62 records the owner's answers, which sections 8.4 and 9.11 follow. v0.4 adds section 21, plugins as Agent Plugins 1.0.0 packages (D56). v0.2 took in the owner's decisions D28 to D39 on all nine questions v0.1 raised, and D40 to D43 (shadcn/ui on Base UI primitives, the spike test of oh-my-pi's subscription logins, the organization switch for unofficial clients). v0.3 adds section 20, the context compiler, for the context model of D44 to D51, and section 12.5, the worker's two variants, desktop app and CLI, both complete clients (D54). Sections 3 and 6 are revised after the M0 spike. |
-| Implements | [Product requirements](product-requirements.md) v1.8, decisions D1 to D69 |
+| Implements | [Product requirements](product-requirements.md) v1.8, decisions D1 to D71 |
 | Decisions | [Architecture decision records](adr/README.md), ADR-0001 to ADR-0037 |
 | Evidence | [Harness capabilities research](research/harness-capabilities.md) |
 | Audience | Engineers and agents who will build Gremlet from this document |
@@ -46,7 +46,7 @@ Seven facts from the PRD and the research determine most of what follows.
 2. **The team is the unit, one issue at a time (D17, D22, D25).** A team has at most one active run; an issue has at most one team. Both are enforced as database constraints, and the queue is a query (section 5).
 3. **Chat is the issue (D24).** There is no chat subsystem. A message to a team is a comment with a delivery mode: start a run, steer the running one, or interrupt it (section 5.7).
 4. **Work is durable, workers are not (D19, principle 2).** Session files and uncommitted workspace state are copied to the platform continuously, so that any worker with the same harness can continue (section 6).
-5. **Credentials belong to workers (D67, AGT-4, AGT-17).** A worker has at most one login per harness, and the organization one API key per harness for workers without a login. A subscription login exists only on the worker where someone signed it in, inside a directory Gremlet created for it, and never leaves it; a personal worker's login serves only its owner's runs (section 10.4).
+5. **Credentials belong to workers (D67, AGT-4, AGT-17).** A worker has at most one login per harness, and the organization one API key per harness for workers without a login. A subscription login exists only on the machine where someone signed it in, at the harness's standard location for the worker's user (D70), and never leaves it; a personal worker's login serves only its owner's runs (section 10.4).
 6. **Gremlet is managed by asking (D18).** Every action is one operation with one implementation, exposed as REST, as MCP tools inside sessions, as a remote MCP server, and as CLI commands (section 9).
 7. **Self-hosting is the product (principle 1).** Postgres is the only required dependency, one binary serves everything, workers connect outbound, and push notifications need no central service (sections 2, 4, 12).
 
@@ -187,7 +187,7 @@ The worker is a library crate (`gremlet-worker`) with a thin binary, so that the
 | Local MCP server | Serves the injected Gremlet toolset to the harness: worker-local tools itself, platform tools by proxy (section 9.3). |
 | Session sync | Tails the harness's session files and ships them to the platform as they grow (section 6). |
 | Checkpointer | Snapshots uncommitted workspace state to the platform (section 6.5). |
-| Account homes | One harness configuration root per harness on this machine, holding at most one login; reports which are signed in and limited (section 10.4). |
+| Account homes | The worker user's standard location per harness, holding at most one login (D70); reports which are signed in and limited (section 10.4). |
 | Inventory | Reports capabilities: OS, architecture, CPU, memory, disk, GPU, toolchains, container runtime, harness versions, the worker's login per harness and its limit state, operator labels (WRK-5). |
 
 The worker runs in one of two modes, chosen at install time:
@@ -292,15 +292,15 @@ The consequences for the design:
 
 1. **One adapter shape fits all three**: spawn a process, exchange JSON lines, tail files. The contract below is that shape.
 2. **Sessions move.** Every harness resumed a session after its files were placed under a different config root and working directory, between macOS and a Linux container with another user and home, in both directions (spike test S6). Across accounts is untested (section 6.7).
-3. **The harness's config root holds both credentials and sessions** (for Claude Code and Codex). The design therefore has one Gremlet-owned config root per harness per worker, the *account home* (section 10.4), and treats session files as something to copy in and out of it.
+3. **The harness's config root holds both credentials and sessions** (for Claude Code and Codex). Under D70 the *account home* is the harness's standard location for the worker's user (section 10.4), so a team's session files sit next to the user's own, and the design treats session files as something to copy in and out of it.
 4. **The gaps are specific and bounded** (section 3.10). The largest is not technical: it is what providers' terms allow (section 3.11).
 
 ### 3.2 How a harness is driven
 
 - **One harness process per run attempt.** It starts when the attempt starts and exits when the run ends. It is long-lived *within* the run, which is what makes steering, interrupting, and answering permission prompts possible. It is not kept across runs: roster, MCP, and tool configuration are launch-time inputs for two of the three harnesses, so a fresh process per run is also how configuration changes take effect.
-- **The process runs inside the workspace runtime** (section 7.1), with the workspace root as its working directory and the account home as its config root. Its environment is built from nothing (section 7.6); provider variables such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` are present only when the selected account is an API key, because every harness lets an environment key override or sit beside a stored login.
+- **The process runs inside the workspace runtime** (section 7.1), with the workspace root as its working directory and the login at the harness's standard location (section 10.4, D70). Its environment is built from nothing (section 7.6); provider variables such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` are present only when the selected account is an API key, because every harness lets an environment key override or sit beside a stored login.
 - **The harness runs at an exact, pinned version, from a directory the worker owns.** An account home does not pin a version: Claude Code keeps its versions per user (`~/.local/share/claude/versions`) and updated the member's install during a sign-in in an account home; oh-my-pi replaces its own binary in place; oh-my-pi's Google login downloads the newest `agy` at sign-in. The worker installs each supported version side by side, launches it by full path, and turns every updater off (`DISABLE_AUTOUPDATER=1` for Claude Code, `PI_SKIP_VERSION_CHECK=1` for oh-my-pi, a versioned path for Codex CLI). The member's own installs are never used or updated. A harness's helpers come with it: Codex CLI on Linux needs `codex-code-mode-host` and `codex-exec-server` beside `codex`, or its shell tool fails closed without telling the model.
-- **The member's own harness configuration is never used.** An account home is created by Gremlet with a minimal managed configuration: no user MCP servers, plugins, hooks, or agents other than what the adapter writes. This is the only way a team behaves the same on every worker, and it keeps Gremlet out of `~/.claude`, `~/.codex`, and `~/.omp`.
+- **The member's own harness configuration is kept apart as far as the harness allows (D70).** The login is the one at the harness's standard location for the worker's user. The rest of the configuration (user MCP servers, plugins, hooks, agents) is kept Gremlet's own where the harness can separate it from the login, so a team behaves the same on every worker; where it cannot, the adapter turns off what it can by flags and the worker's page says what of the user's configuration applies to team sessions (section 10.4).
 - **Everything the adapter writes for a run** (roster files, MCP configuration, appended instructions, permission settings) goes into the run's meta directory outside the workspace, or is passed on the command line or in the protocol. Only bounded values go on the command line; the input message, the issue's history, and the compiled context never do (AGT-1, section 5.9). Nothing is written into the repository unless a harness leaves no other way (section 3.7, oh-my-pi).
 
 ### 3.3 The contract
@@ -489,7 +489,7 @@ GOV-10's default is: free inside the workspace, approval for external-facing and
 | Limit reached | Synthetic assistant error `rate_limit`; `result` with `is_error` and status 429 after about three minutes of retries | Turn fails with `usageLimitExceeded` | `prompt_result` error with HTTP status 429 |
 | Constraint | One config root holds one login, and the provider treats a subscription as one person's (section 3.11) | One `auth.json` must be used by one machine at a time; tokens refresh in place | oh-my-pi rotates between several logins inside one agent directory by itself, so a home must hold exactly one |
 
-Two rules follow for every harness: **one account home per harness on a worker, holding at most one login; and an account home is never copied to another machine.** A subscription login exists on a worker only because someone signed in there (section 10.4, D67).
+Two rules follow for every harness: **a worker's login for a harness is the one at the harness's standard location for the worker's operating-system user (D70), at most one per harness; and a login is never copied to another machine.** A subscription login exists on a worker only because someone signed in there (section 10.4, D67).
 
 ### 3.10 Gaps: what a harness cannot do, and the nearest thing
 
@@ -630,7 +630,7 @@ The message set, grouped by purpose. Each frame carries a `run_id` and an `attem
 | P to W | `PermissionDecision` | Answer to a harness permission prompt (section 3.8). |
 | P to W | `ToolResult` | Result of a proxied toolset call. Until tool routing exists, every call is answered with a non-retryable error that names the tool. |
 | P to W | `WorkspaceCommand` | Prepare, checkpoint now, restore, migrate out, destroy. |
-| P to W | `TerminalOpen`, `TerminalInput`, `TerminalResize`, `TerminalClose` | A PTY in a workspace or an account home (section 10.4). |
+| P to W | `TerminalOpen`, `TerminalInput`, `TerminalResize`, `TerminalClose` | A PTY in a workspace (section 7.8) or for a harness's sign-in (section 10.4). |
 | P to W | `Ack` | Highest contiguous event sequence durably stored, per run, and the ids of the `Signal` frames stored; the worker sends a `Signal` again on every connection until it is acknowledged. |
 | P to W | `Drain`, `TokenRefresh` | Stop accepting new runs; new access token. |
 | W to P | `RunStatus` | Phase changes of an attempt: preparing, restoring session, launching, running, ending, ended with the end report. |
@@ -1066,7 +1066,6 @@ Layout under the worker's root (`~/.gremlet/worker` by default, configurable):
     <repo-name>/                 one git worktree per project repository
     drive/                       Drive mounts (section 8.7)
   meta/<issue-id>/               outside the workspace: shadow git dir, harness run files, logs
-  accounts/<account-id>/         harness account homes (section 10.4)
   spool/  state.db  logs/
 ```
 
@@ -1086,7 +1085,7 @@ One container per workspace, created on first use, stopped when the issue has ha
 | Image | The project's image if it sets one, otherwise a Gremlet base image (Debian, git, common toolchains). Setup scripts and cached images are WRK-13 (P1). |
 | Workspace | A named volume mounted at **`/workspace`**, the same path in every container on every worker. This is the stable path of section 6.7. |
 | Harness binaries | A read-only volume per pinned harness version, mounted at `/opt/gremlet/harness/<name>/<version>`. The project image does not need to contain any harness, and updating a harness does not rebuild project images. |
-| Account home | The worker's account home for this run's harness, when the run uses the worker's login, mounted read-write at a fixed path (section 10.4). It is mounted for the duration of an attempt and unmounted after. A run on the organization's API key mounts no account home (D67). |
+| Account home | The worker user's standard location for this run's harness (D70), when the run uses the worker's login, mounted read-write at the container user's standard location (section 10.4). It is mounted for the duration of an attempt and unmounted after. A run on the organization's API key mounts none (D67). |
 | Toolset | A directory holding the worker's Unix socket for this workspace and the `gremlet` shim binary, mounted read-only. |
 | Not mounted | The host's home directory, the Docker socket, other workspaces, the worker's state directory (PRD section 10). |
 | User | A non-root user with a fixed UID. `no-new-privileges`, default seccomp profile, all capabilities dropped. Rootless Docker or Podman is supported and recommended. An OCI runtime such as gVisor can be selected per pool. |
@@ -1281,6 +1280,38 @@ A worker therefore holds the writers' copies (one per writing issue, or the one 
   - *Result in the Linux container:* the read-only bind alone meets the test. Rootless Docker and Podman were not available on the test machine (Docker Desktop runs a rootful daemon), so the overlay under them is unverified; a rootful overlay mounted with `SYS_ADMIN` kept the lower tree unchanged after a commit.
 
 Section 6 is not edited by this change. Sections 6.5 and 6.6 hold as written, and this section adds how they behave under the new modes. The decision and its alternatives are in ADR-0035.
+
+### 7.8 Terminals: the workspace terminal and the sign-in terminal (WRK-17, D36, D71)
+
+One relay carries every interactive terminal between a person's client and a PTY on a worker. M1 has two kinds: the **sign-in terminal**, which runs exactly one command, the adapter's `login_command` (section 10.4, D36), and the **workspace terminal**, a shell in an issue's workspace (WRK-17, D71). The terminal step of an ask (`ask_manual_step`, section 9.8) opens a workspace terminal that runs the named command instead of a shell.
+
+```mermaid
+sequenceDiagram
+  participant C as Client (web, or the desktop app's same view)
+  participant P as Platform
+  participant W as Worker
+  participant S as PTY in the workspace runtime
+  C->>P: open a terminal on the issue's workspace (rights and limits checked)
+  P->>P: audit row: opened, by whom, which workspace and worker
+  P-->>C: single-use ticket
+  C->>P: connect with the ticket
+  P->>W: TerminalOpen {terminal_id, workspace_id, cols, rows}
+  W->>S: spawn a shell in the workspace's directory
+  S-->>C: TerminalOutput (through W and P)
+  C-->>S: TerminalInput, TerminalResize (through P and W)
+  C->>P: close, or the idle time passes
+  P->>W: TerminalClose
+  P->>P: audit row: closed
+```
+
+- **Opening.** An operation of the registry opens a workspace terminal and returns a single-use ticket, as the sign-in terminal does; the client attaches with the ticket. The frames are those of section 4.4 (`TerminalOpen` with `workspace_id`), on a worker that advertises `terminal.v1`.
+- **Who may open one.** On a personal worker, its owner. On a shared worker, the issue's responsible member and the organization's owners and admins. Seeing the issue is not enough. A team principal cannot open one.
+- **What runs.** A shell in the workspace's directory. On a host workspace it runs as the worker's operating-system user and is not confined, as the pairing statement says (D34). On a container workspace it runs in a separate container over the workspace's volume, from the workspace's image, with no account home mounted (section 7.3), so it never sees a harness login even while a run's container has one. The run's secrets are not put into its environment.
+- **Beside a run.** It works while a run is going and between runs, and does not interrupt the agent. The harness is not told about it and nothing from it enters the agent's context; files a person changes there are simply the workspace's files.
+- **Relayed, not stored.** Bytes are never written to the transcript, the audit log, or any log, on the platform or on the worker. The audit log records who opened and closed a terminal, on which workspace and worker, and when.
+- **Ending and limits.** A terminal ends when the person closes it, after an idle time, when its workspace is released, or when the worker goes away; a dropped connection may reattach with a new ticket within a short grace, after which the PTY is closed. Open terminals are limited per person and per worker. The idle time, the grace, and the limits are instance settings.
+- **The desktop app** shows the same view and goes through the same relay, also for its own embedded worker, so rights, limits, and the audit row are the same everywhere. Only the sign-in terminal runs locally there (section 12.5).
+- **Not included.** A terminal on a worker outside any workspace.
 
 ## 8. Data model
 
@@ -1693,7 +1724,7 @@ Some tools must act on the machine and cannot be platform operations. They reach
 
 1. **Worker-local tools inside the `gremlet` server.** Small tools the worker answers itself, merged into the same tool list as platform tools (section 9.3): `command_start_background`, `command_status`, `command_stop`, `command_list`, `repo_tree`, `repo_read`, `repo_search`, `repo_log`, `port_list` (listening ports in the workspace runtime, with the process behind each), and `web_fetch` (a page as readable text, through the worker's own egress, size-limited, with the URL as its provenance, section 9.5 rule 6). `web_fetch` is listed only for a team whose harness has no native fetch.
 2. **Worker-managed MCP servers behind the shim.** Larger toolkits are separate MCP servers that the worker runs inside the workspace runtime and attaches as further shim entries, exactly like an external connection (section 21.7): `gremlet mcp-shim <socket> --server browser` and `--server desktop`. The worker installs each at an exact version in a directory it owns and launches it by full path, as it does harnesses (section 3.2), so a team behaves the same on every worker. The browser server drives a headless browser with one profile per workspace, kept with the workspace and never shared; it streams its screen to the platform for the person's live view (NCW-7) and captures screenshots and recordings for `media.publish`. The desktop server exists only on workers that advertise a display (WRK-5). On a personal worker it controls the member's real screen, so it is off until the member turns it on in the worker's settings, and the statement of D34 is shown again when they do. Both are listed for a team only on a worker that offers them; the scheduler can require them by label (WRK-8).
-3. **Platform operations with a worker-side half.** `preview.publish` records the preview and gives it an authenticated URL on the platform. Requests to that URL are carried to the port as streams over the worker's own outbound connection (section 4.4, D35), so no inbound port is opened. The terminal kind of `ask_manual_step` starts the named command in a pseudo-terminal in the workspace runtime and attaches the answering member's client through the gateway, the same path as the restricted sign-in terminal (section 10.4, D36). The agent receives only the exit code and the last lines of output, never the keystrokes.
+3. **Platform operations with a worker-side half.** `preview.publish` records the preview and gives it an authenticated URL on the platform. Requests to that URL are carried to the port as streams over the worker's own outbound connection (section 4.4, D35), so no inbound port is opened. The terminal kind of `ask_manual_step` starts the named command in a pseudo-terminal in the workspace runtime and attaches the answering member's client through the gateway, the terminal relay of section 7.8 (D36, D71). The agent receives only the exit code and the last lines of output, never the keystrokes.
 
 The browser and desktop tools are grouped by server, not split into a dozen top-level tools in the `gremlet` server, so a team that is not granted them sees none of their definitions.
 
@@ -1836,12 +1867,12 @@ Requirements AGT-4, AGT-10, AGT-17, AGT-21, WRK-5. Decision D67, which narrows D
 
 **Who manages what.** A personal worker's logins are managed by its owner. A shared worker's logins, and the organization's keys, are managed by an owner or admin of the organization. Team principals manage none of them.
 
-**An account home** is a directory on one worker that Gremlet creates and passes to the harness as its configuration root: `<worker root>/accounts/<account id>/`. It contains a small configuration that Gremlet manages and whatever the harness writes there when someone signs in. Rules:
+**An account home** is where a harness keeps its login for the operating-system user the worker runs as: the harness's standard location (D70), such as its standard configuration root and, on macOS, its Keychain item. Gremlet creates no credential store of its own. A login already there is used without a second sign-in once the notice below is acknowledged, and a sign-in through Gremlet writes to the same place, so the login also works for the user outside Gremlet. Rules:
 
 1. One home per harness on a worker, holding at most one login. On a personal worker it serves only its owner's runs, because only those are placed there (section 10.3). On a shared worker it serves every member's teams that run there, which the notice says (D67).
-2. Never the person's own `~/.claude`, `~/.codex`, or `~/.omp`. On a personal computer the owner therefore signs in once more, into the Gremlet home. The alternative, borrowing their everyday configuration, would bring their plugins, hooks, and MCP servers into every team's sessions and would have Gremlet writing into directories it does not own.
-3. Never copied, synced, backed up to the platform, or moved to another worker. A subscription login exists on a worker only because someone signed in on that worker. This is what AGT-4 means by "Gremlet never extracts or relays subscription tokens outside the harness", it is what Anthropic's terms require (section 3.11), and it is what Codex needs technically (one machine per `auth.json`).
-4. In a container, the home is mounted only for the duration of an attempt (section 7.3).
+2. *Withdrawn by D70.* Earlier versions never used the person's own `~/.claude`, `~/.codex`, or `~/.omp` and had them sign in again into a separate Gremlet home. The login is now the one at the standard location; what else of that configuration reaches team sessions is the per-harness question below.
+3. Never copied, synced, backed up to the platform, or moved to another worker. A subscription login exists on a worker only because someone signed in on that machine. Gremlet never runs a harness's logout and never deletes or moves anything at the standard location. This is what AGT-4 means by "Gremlet never extracts or relays subscription tokens outside the harness", it is what Anthropic's terms require (section 3.11), and it is what Codex needs technically (one machine per `auth.json`).
+4. In a container, the worker user's standard locations are mounted at the container user's standard locations, only for the duration of an attempt (section 7.3).
 
 **Signing a worker in** (AGT-4: "through the harness's own official flow … from any client through a live terminal"):
 
@@ -1850,22 +1881,23 @@ sequenceDiagram
   participant M as Client of the person who manages the worker's logins
   participant P as Platform
   participant W as Worker
-  participant H as Harness CLI, in the worker's account home for the harness
+  participant H as Harness CLI, at its standard location for the worker's user
   participant V as Provider's sign-in page
   M->>P: sign the worker in for a harness {worker, harness}, after acknowledging the notice
   P->>W: TerminalOpen {purpose: sign_in, harness}
-  W->>H: spawn the adapter's login_command in a PTY
+  W->>H: spawn the adapter's login_command for the standard location, in a PTY
   H-->>M: prints a URL, and a device code or a prompt for a pasted code (through W and P)
   M->>V: opens the URL in their own browser, signs in
   M-->>H: pastes the code if the flow asks for one (through P and W)
-  H->>H: stores the login in its own store
+  H->>H: stores the login where it always does, usable outside Gremlet too
   W->>W: adapter.account_status(home): signed in, identity hint, plan
   W->>P: Inventory: the worker's login for the harness = signed_in
 ```
 
-- The terminal for this purpose is a PTY that runs exactly one command, the adapter's `login_command`, in the account home, and closes when it exits. It is not a shell. It needs the terminal transport of WRK-17, which the PRD schedules at P1, while AGT-4 is P0: the sign-in terminal is therefore part of M1 and the general workspace terminal remains P1 (PRD note N-4, accepted by the owner as D36). It is opened with a single-use ticket, as before.
+- The terminal for this purpose is a PTY that runs exactly one command, the adapter's `login_command`, for the harness's standard location, and closes when it exits. It is not a shell. It uses the terminal relay of section 7.8 (PRD note N-4, accepted by the owner as D36); since D71 the general workspace terminal is in M1 too. It is opened with a single-use ticket, as before.
 - Sign-in terminal sessions are relayed, not recorded: their bytes are never written to the transcript, the audit log, or any log. Where a harness offers a device-code flow (the person types a code into the provider's page, nothing secret travels back), the adapter uses it. Where the flow asks for a code to be pasted into the terminal, that one-time code passes through the platform's relay in transit.
-- The worker re-checks each account home's status periodically and at the start of every attempt. An expired login becomes `state = expired` and a "needs you" item for whoever manages that worker's logins: "sign <worker> in to <harness> again". Signing a login out deletes its home.
+- The worker re-checks each account home's status periodically and at the start of every attempt. An expired login becomes `state = expired` and a "needs you" item for whoever manages that worker's logins: "sign <worker> in to <harness> again".
+- **Signing out means Gremlet stops using the login** on that worker (D70). The platform stops considering it; the login stays where it is and keeps working for the user outside Gremlet, and the action says so. Gremlet never runs the harness's logout.
 
 **The organization's API keys.** An owner or admin enters the organization's key for a harness in a client; it is stored as an organization-scoped secret, and a `harness_account` row with no worker references it. At the start of an attempt the key is delivered to the worker with the run's other secrets, only when the assignment is sent, and given to the harness in the way section 3.9 lists, never written to the account home or anywhere else on the worker. It needs no sign-in and is therefore usable on any worker, including one that did not exist a minute ago. Any team may use it; sharing several keys with teams by rule is AGT-21 (P1).
 
@@ -1875,13 +1907,23 @@ sequenceDiagram
 
 | Situation | Behaviour |
 | - | - |
-| A long-lived worker (laptop, server) | Signed in once per harness, by its owner for a personal worker and by an owner or admin for a shared one. The worker's page shows, per harness, whether it is signed in and until when it is limited, with sign in and sign out. |
+| A long-lived worker (laptop, server) | Signed in once per harness at the standard location, by its owner for a personal worker and by an owner or admin for a shared one, or already signed in there (D70). The worker's page shows, per harness, whether it is signed in and until when it is limited, with sign in and sign out. |
 | An ephemeral worker (autoscaled pod or VM) | The organization's API keys only. A run is not placed there when the organization has no key for the team's harness. |
 | A shared worker without a login for a harness | Runs use the organization's key for that harness, or stay queued with `account_missing` and one action, sign the worker in or set the key. |
 
 This table replaces the one of D30, which the owner superseded in part with D67. The alternatives that were considered then (a volume per account that follows the member's work between machines; provider-issued long-lived tokens stored as member secrets) both have Gremlet's infrastructure carrying a login from one machine to another, which AGT-4 rules out and Anthropic's terms forbid. They are recorded in ADR-0019.
 
-**Provider notices and acknowledgement (D28, D33, D67).** A worker's subscription login cannot be created or used until the person signing it in has acknowledged a notice about that provider, once per worker login. The mechanism is the same for all three harnesses; what differs is the notice. On a shared worker every notice also says three things: every member's teams that run on this worker will use this login; the provider treats a subscription as one person's; an API key is recommended for shared workers. Subscription logins on shared workers are allowed at the signer's risk.
+**Keeping the user's configuration apart (D70, to be established per harness).** The login is shared with the worker's user, and the rest of that harness's configuration must not reach team sessions silently: the user's plugins, hooks, MCP servers, and settings. Per harness, the adapter uses the standard login and keeps the rest of the configuration Gremlet's own where the harness can separate the two, either through a separate configuration root that refers to the standard credential or through flags that leave the user's settings out. Where a harness cannot separate them (Claude Code on macOS ties the login to the exact configuration root), the run uses the standard root, the adapter turns off what it can by flags, and the worker's page states what of the user's configuration applies to team sessions on that worker. Where a run uses the standard root, the harness writes its session files there, next to the user's own: the session store reads them from there, and a team's sessions can appear in the user's own harness history on that machine. One worker per operating-system user per machine is assumed; two workers under one user share the same logins.
+
+The first real runs (TMW-84) establish the facts below; nothing is assumed until then.
+
+| Harness | Where the standard login is | What can be kept apart, and how | What of the user's configuration applies to team sessions |
+| - | - | - | - |
+| Claude Code | To be filled from the first real runs | To be filled | To be filled |
+| Codex CLI | To be filled from the first real runs | To be filled | To be filled |
+| oh-my-pi | To be filled from the first real runs | To be filled | To be filled |
+
+**Provider notices and acknowledgement (D28, D33, D67, D70).** A worker's subscription login cannot be created or used until the person signing it in, or confirming that Gremlet may use a login already present, has acknowledged a notice about that provider, once per worker login. The mechanism is the same for all three harnesses; what differs is the notice. On a shared worker every notice also says three things: every member's teams that run on this worker will use this login; the provider treats a subscription as one person's; an API key is recommended for shared workers. Subscription logins on shared workers are allowed at the signer's risk.
 
 | Harness and provider | Kind | What the notice says |
 | - | - | - |
@@ -1901,7 +1943,7 @@ Every `risk` notice ends with the alternative: an API key for the same provider 
 5. **Notices are versioned.** They ship with Gremlet releases, one per harness and provider. When a notice changes materially (a provider changes its terms, or a harness upgrade changes how it identifies itself), the login returns to `needs_acknowledgement` at the next dispatch: runs already under way finish, new ones wait with the reason shown, and whoever manages that worker's logins is asked again.
 6. **The risk stays visible.** A login under a `risk` notice carries a badge wherever it is listed, and the page of an oh-my-pi team names the workers whose logins its runs would use.
 7. **The risk is the signer's.** On a personal worker the signer is its owner, and the login serves only the owner's runs (AGT-17), so one member's choice never exposes another member's work. On a shared worker the login serves every member's teams that run there, any of those teams' agents can technically read it, and one account pays for all of them while usage stays attributed per run, team, and member. The owner accepted these costs (D67); the notice states them and recommends an API key. The organization's own credentials are API keys only.
-8. **An organization can forbid it (D42, GOV-11).** Subscription logins through a client that is not the provider's official one are allowed by default, and an organization admin can forbid them for the organization: the organization setting `unofficial_client_logins`, changed with `organization_settings.update`, is `allowed` (the default) or `forbidden`. Which harness is an official client of which provider is declared by each adapter (Claude Code for Anthropic, Codex CLI for OpenAI, oh-my-pi for none), so the switch also covers any third-party harness added later. While the setting is `forbidden`, signing a worker in to such a login is refused with the reason; existing ones stop being candidates for new runs and show why; an attempt already under way finishes, and the run's next attempt needs another credential. A login already stored in an account home is not used and not touched; signing it out deletes its home. The organization's API keys are unaffected. Changing the setting is an admin operation, closed to team principals, and written to the audit log.
+8. **An organization can forbid it (D42, GOV-11).** Subscription logins through a client that is not the provider's official one are allowed by default, and an organization admin can forbid them for the organization: the organization setting `unofficial_client_logins`, changed with `organization_settings.update`, is `allowed` (the default) or `forbidden`. Which harness is an official client of which provider is declared by each adapter (Claude Code for Anthropic, Codex CLI for OpenAI, oh-my-pi for none), so the switch also covers any third-party harness added later. While the setting is `forbidden`, signing a worker in to such a login is refused with the reason; existing ones stop being candidates for new runs and show why; an attempt already under way finishes, and the run's next attempt needs another credential. A login already at the standard location is not used and not touched (D70). The organization's API keys are unaffected. Changing the setting is an admin operation, closed to team principals, and written to the audit log.
 
 **What is built so far.** Member accounts only: `harness_account.member_id` is required for now, and organization-owned API keys shared by rule are P1 by the owner's decision D66 (AGT-21). An account reports why it cannot be used as `blocked` (`needs_acknowledgement` or `unofficial_client_forbidden`, absent when usable) next to its per-worker presence, rather than as one combined state. The routing fields that choose between a member's accounts and react to limits (routing order, use as a fallback) and the identity hint and plan from `account_status` come with the account choice of US-23. The sign-in terminal is opened with a single-use ticket that expires after 60 seconds, carried as a WebSocket subprotocol on `/terminal/v1/sign-in/<terminal id>`, so the stream never appears in a URL or a log. The query the dispatcher's worker choice uses is `accounts::candidates(member, harness)`: each usable account of the member and the workers where it is signed in.
 
@@ -2153,7 +2195,7 @@ flowchart LR
 - **The embedded worker is linked, not spawned.** The Rust side links `gremlet-worker` and runs it on its own Tokio runtime in the app's process. It is not tied to the window: closing the window leaves the app in the tray and the worker connected, so runs continue (DSK-2). The tray shows the worker's state (online, offline, paused), the number of active runs and of issues that need the member, and offers open, pause the worker (drain: no new runs, current ones finish), and quit. Quitting with active runs asks first; a run on a worker that goes away waits and resumes on reconnect (WRK-10), so quitting never loses work. Starting at login is offered at pairing and is off unless the member turns it on. Sleep and wake are an ordinary disconnect and reconnect (section 4.6).
 - **One worker per identity.** The app and the CLI share the worker's state directory and key (section 4.2). A lock in the state directory lets one process run the worker at a time: if `gremlet worker` is already running on that account, the app does not start a second one, and shows the running worker's state through its local control socket instead.
 - **Pairing from the app.** The member signs in, then chooses to lend this computer. The Rust side generates the key and starts the pairing of section 4.2; the signed-in web app confirms it with the member's own session, after showing the hostname, the key fingerprint, and the statement of D34 that agents on a personal computer run as the member's OS user and are not confined to their workspaces. No code is typed. The result is a personal worker owned by the member (WRK-20).
-- **Signing harnesses in locally.** The restricted sign-in terminal (AGT-4, D36) runs on the member's own machine: the webview renders it, and the Rust side runs the harness's sign-in command in a pseudo-terminal in the account home, without a round trip through the platform.
+- **Signing harnesses in locally.** The restricted sign-in terminal (AGT-4, D36) runs on the member's own machine: the webview renders it, and the Rust side runs the harness's sign-in command in a pseudo-terminal for the harness's standard location (D70), without a round trip through the platform. The workspace terminal goes through the platform as on the web (section 7.8).
 - **Notifications** come from the same notification events the sync layer already receives (section 12.2), shown through the operating system's notification centre. Web push is not used inside the app: webviews do not offer it, and it is not needed while the app runs.
 - **Deep links.** `gremlet://<instance host>/<path>` opens the matching screen, and the platform's notification payloads (section 12.3) carry the path part.
 - **M1 build (DSK-1, P0 on macOS).** An unsigned development build for Apple Silicon and Intel, produced by CI on a macOS runner. macOS quarantines an unsigned app downloaded from the internet, so the install guide gives the one step that clears it. The embedded worker spawns harnesses as the member, exactly as the CLI does.
@@ -2616,7 +2658,7 @@ This section lists every place where the design could not simply implement the P
 | N-1 | Reading | WRK-2: "connect outbound to the platform over one TLS connection" | One connection for messages and bulk data would let a large upload delay a steer or an interrupt. | One WebSocket for all messages; additional outbound HTTPS requests to the same origin for bulk data, which share the connection under HTTP/2. No inbound ports in any case (section 4.1). PRD v1.1 words WRK-2 this way. | D35 |
 | N-2 | **Conflict**, decided | Section 12: "Only the provider's official CLI and official login are used"; D11: every member uses their own subscriptions; D23 and M1: a development team on oh-my-pi, each person signing in their own accounts | oh-my-pi is a third-party client of every provider's subscription login. On an Anthropic subscription it identifies itself as Claude Code, which Anthropic prohibits and has enforced against; Google prohibits third-party use of its CLI logins; for ChatGPT plans it does not use OpenAI's program for open-source tools (section 3.11). | The owner allows every subscription login on oh-my-pi teams at the member's own risk. Gremlet disables none, shows a warning that names the risk per provider, and requires an explicit acknowledgement before the first use, recorded in the audit log (section 10.4). PRD v1.1 corrects the section 12 mitigation and AGT-4. | **D28** |
 | N-3 | Gap | AGT-10: "continue on another harness or account of the same member" | A session belongs to one harness, and a team has one harness (D17). Whether a session resumes under another *account* of the same harness is unverified for all three (signed and encrypted reasoning). | Continue on another account of the same harness when the spike proves a session resumes there; otherwise the run waits for the reset, and the member can instead continue at once in a new session seeded from the transcript. "Another harness" is a new session, seeded from the transcript, on a different team: a reassignment, not a continuation (sections 6.6, 13.4). | D32. PRD v1.1 drops "another harness" from AGT-10: a team runs on one harness |
-| N-4 | Reading | AGT-4 (P0): members sign in "from any client through a live terminal"; WRK-17 (P1): live terminal | P0 depends on a P1 capability. | A terminal restricted to the harness's login command ships in M1; the general workspace terminal stays P1 (section 10.4). PRD v1.1 says so in AGT-4 and WRK-17. | D36 |
+| N-4 | Reading | AGT-4 (P0): members sign in "from any client through a live terminal"; WRK-17 (P1): live terminal | P0 depends on a P1 capability. | A terminal restricted to the harness's login command ships in M1; the general workspace terminal stays P1 (section 10.4). PRD v1.1 says so in AGT-4 and WRK-17. D71 later moved the workspace terminal into M1 (section 7.8). | D36, D71 |
 | N-5 | Gap | SEC-1: secrets "never returned to clients or models in plaintext" | A secret injected as an environment variable can be printed by the agent's own commands; no design prevents the model from then reading it. | Never returned by the API, scrubbed from stored transcripts, and brokered instead of injected wherever possible (git now, connections later) (section 10.5). | |
 | N-6 | Reading | WEB-4 (P0): PWA with web push; INS-9: LAN-only setups documented | Web push needs a certificate the device trusts and outbound HTTPS from the server to the browser vendors' push services. | Push works on a public domain or with Tailscale certificates. A LAN-only install with a self-signed certificate has in-app notifications only; the install guide says so (section 12.3). | |
 | N-7 | Reading | INS-11 (P1): "single-binary or single-container 'try it' mode with an embedded database" | A second SQL dialect would have to cover the queries the design depends on most. | The single-container option, with Postgres bundled in the image (ADR-0002). PRD v1.1 words INS-11 this way. | D37 |

@@ -4,7 +4,7 @@
 | - | - |
 | Status | Proposed. The interaction design is this document's. The look is a choice each person makes: Gremlet has many themes (the owner's decision of 2026-12-01, see [themes.md](themes.md)), and everything here is drawn in the default one. |
 | Covers | Every P0 surface of PRD section 8.13 on web, desktop and phone, and the P1 pieces that shape the P0 layout. |
-| Built on | PRD v1.8 (D1 to D69) and architecture sections 4.2, 7.7, 11, 12, 12.4, 12.5 and 20. The PRD now carries what the owner decided on 2026-12-01: teams inside projects (D58), the team tree and staffing (D59), the hiring policy and hire requests (D60), the workspace policy and repository access (D61), his answers to every open call (D62), the guards that keep work from getting stuck (D63) and many themes (D64). D65 moved the board view of Issues to P1; it stays drawn. |
+| Built on | PRD v1.8 (D1 to D71) and architecture sections 4.2, 7.7, 11, 12, 12.4, 12.5 and 20. The PRD now carries what the owner decided on 2026-12-01: teams inside projects (D58), the team tree and staffing (D59), the hiring policy and hire requests (D60), the workspace policy and repository access (D61), his answers to every open call (D62), the guards that keep work from getting stuck (D63) and many themes (D64). D65 moved the board view of Issues to P1; it stays drawn. |
 | Prototype | [prototype/index.html](prototype/index.html): one self-contained file, open it in a browser. Built by `node docs/design/build.mjs` from [prototype/src](prototype/src). |
 | For engineers | [handoff.md](handoff.md): token changes, missing components, build order for M1. |
 
@@ -49,7 +49,7 @@ The interface uses the PRD's nouns and no others: organization, project, team, t
 | Run | One stretch of work by a team on an issue, from a trigger to an outcome. Numbered per issue ("Run 3"). | Session, job, task |
 | Session | The harness's memory of an issue. Persists across runs. A person meets the word only when it matters: when it is saved, moved, or could not be resumed. | Conversation |
 | Worker | A machine that runs teams. "mira-mbp", "atlas". Personal (one member's computer) or the organization's. | Device, node, runner |
-| Account | A worker's subscription login for a harness, or the organization's API key for it (D67). Shown as "atlas · Claude Max" or "Organization · Anthropic API key". | Credential, connection |
+| Account | A worker's subscription login for a harness, the one at the harness's standard location on that machine (D70), or the organization's API key for it (D67). Shown as "atlas · Claude Max" or "Organization · Anthropic API key". | Credential, connection |
 
 People and gremlins are told apart at a glance by shape: **people are round** (initials or a photo), **gremlins are square** (pixel avatar). A team is shown by its lead's avatar.
 
@@ -256,7 +256,7 @@ Every P0 surface, its layout, what it holds, its states, and its route in the pr
 | 16 | **Workers** | Table (cards on a phone) | Name, kind and owner, isolation, state, load, harnesses, pool | empty, a worker offline, sign-in needed | WRK-4, WRK-5, WRK-9, WRK-20 | `/workers` |
 | 17 | **Worker** | Tiles; harnesses and their logins; repositories and disk; running here; limits and labels | Section 6.5 | offline, draining; a shared checkout with a team waiting; a member's existing checkout; a full disk | WRK-5, WRK-7, WRK-24, WRK-25, AGT-4 | `/worker/atlas` |
 | 18 | **Add a worker** | Three-step dialog: Code · Confirm · Done | Section 6.5 | wrong or expired code | WRK-3, D34 | `?dialog=pair` |
-| 19 | **Sign a worker in to a harness** | Two-step dialog: Terms · Sign in (a terminal) | Section 6.5 | personal or shared worker; unofficial client warning | AGT-4, WRK-17, D28, D33, D36, D67 | `?dialog=signin` |
+| 19 | **Sign a worker in to a harness** | Two-step dialog: Terms · Sign in (a terminal) | Section 6.5 | personal or shared worker; unofficial client warning | AGT-4, WRK-17, D28, D33, D36, D67, D70 | `?dialog=signin` |
 | 20 | **Usage and budgets** | Tiles; by team; budgets; the credentials that paid | Section 6.7 | 80% reached, paused at 100%; the usage of a run not reported yet | AGT-9, AGT-19, GOV-1, GOV-2 | `/usage`, `?dialog=raise` |
 | 21 | **Settings** | Section list beside a page (a list that pushes on a phone) | Section 6.8 | | NTF-2, AGT-10, GOV-3, GOV-11, IAM-2, GIT-1, GIT-9, MCP-3 | `/settings/notifications` and siblings |
 | 22 | **Empty instance** | A five-step checklist in the normal shell | Section 6.9 | each step done, current or locked | INS-2 | `/welcome` |
@@ -308,13 +308,14 @@ While a run is live the view sticks to the bottom; scrolling up releases it and 
 
 **Status line and composer.** Section 4.2 and 4.4. The composer's lower row holds, left to right: attach; **to whom** (the team, or "note for people"); **the harness, model and effort** in force for the lead (the model and effort can be overridden for this issue, AGT-6; the harness cannot, and the chip says so); **the worker** with its online dot (click to move the issue); and the send button. These chips are the answer to "who exactly will read this, with what, where" and they are always visible, never behind a settings page. On a phone only the first chip stays; the others move into the pane sheet.
 
-**Context pane.** Four tabs.
+**Context pane.** Five tabs.
 
 | Tab | Holds |
 | - | - |
 | Overview | Properties (status, team, priority, project, labels, parent, responsible member). **Deliverables**: each pull request, document or file with its state and, for a pull request, its checks one per line with duration and the commit they passed at. **Runs**: every run with trigger, outcome, time and tokens. **This run**: worker, account ("Mira · Claude Max", with "At own risk" where D28 applies), the account's limit as last seen, usage so far. |
 | Session | The agents on this issue as a tree (lead, then subagents) with runs, steps and tokens each; choosing one filters the conversation to that agent's full session (RUN-10). Filters: steps and tool calls, reasoning summaries, full tool output. Usage on this issue with cost marked *Estimate* on a subscription. Where the session is stored and whether it can resume elsewhere. Copy link to this moment. |
 | Changes | The workspace's uncommitted and committed changes: files with +/− counts, the diff of the selected file, the checkpoint time, and the pull request with its head and checks. Inline comments on lines are P1 (RUN-13) and arrive as comments on the issue. |
+| Terminal | A live terminal into this issue's workspace (WRK-17, D71), for whoever may open one: the worker's owner on a personal worker; the issue's responsible member and the organization's owners and admins on a shared one. Others do not see the tab. Above it: "A shell in this issue's workspace on atlas. The team keeps working and does not see what you do here. Nothing typed here is recorded." An idle terminal ends by itself and says so, with Open again. |
 | Context | What this run was told: the agents, the rules compiled for each with their load mode and owner, the bundle's time. If a rule changed after the run started, a notice says the run keeps the context it started with and the new text applies from the next run. Links to the team's effective context. |
 
 **States of the issue view** (all in the prototype under `?run=`):
@@ -550,7 +551,7 @@ Moving one issue is the same dialog scoped to that issue, from the worker chip i
 **Worker page.**
 
 - Tiles: workspaces in use, CPU, memory, worker version and whether it is the desktop app or the CLI.
-- **Harnesses and their logins** (D67). Per harness: version and whether it is pinned, then this worker's one login: "Signed in · Claude Max", "Limited until 16:40", or "Not signed in · runs use the organization's Anthropic API key" (or "· nothing can run" when there is no key), with **Sign in** and **Sign out** for whoever manages this worker's logins: its owner for a personal worker, an owner or admin for a shared one. Everyone else sees the state and who manages it. On a shared worker the block's header says what the notice said: "Every team that runs here uses this login."
+- **Harnesses and their logins** (D67, D70). Per harness: version and whether it is pinned, then this worker's one login: "Signed in · Claude Max", "Limited until 16:40", or "Not signed in · runs use the organization's Anthropic API key" (or "· nothing can run" when there is no key), with **Sign in** and **Stop using** for whoever manages this worker's logins: its owner for a personal worker, an owner or admin for a shared one. A harness the machine's user is already signed in to shows as signed in, with **Use this login**, which opens the notice of the sign-in dialog, until the notice is acknowledged. **Stop using** says what it does: "Gremlet stops using this login on atlas. It stays signed in on that computer outside Gremlet." Where the harness cannot keep the user's own configuration apart from the login, the block says what of it applies to team sessions on this worker. Everyone else sees the state and who manages it. On a shared worker the block's header says what the notice said: "Every team that runs here uses this login."
 - **Repositories and disk.** For a project whose repository is on this worker: the mode in force here as a chip; whether the worker has the repository and when it last fetched; the disk used against the budget ("71 of 120 GB"), as one stacked bar with a legend (the repository's one copy, the checkout or the workspaces, build output kept for the next team, saved work of parked issues, copies for readers); who holds a shared checkout, for which issue and since when, and who waits for it; which revision is being read and by whom; and a row per issue with what it holds ("Holds the checkout", "Reads a copy at 9c41e7a", "Parked: branch and saved work, no directory"). A personal worker that uses its owner's checkout says "Uses ~/code/gremlet as it is. Nothing is cloned." The block links to the project's Workspace tab, where all of it is set (6.10).
 - **Running here.** The issues with a workspace on this worker, with status.
 - **Limits and labels.** Workspaces at once, pool, labels.
@@ -567,10 +568,12 @@ States: *offline* ("Last seen 14:03. 2 runs wait for it." with Move their issues
 
 Errors are specific: the code is wrong, expired, or already used; the worker's version is too old to pair.
 
-**The sign-in terminal** (AGT-4, D33, D36, D67). A worker is signed in once per harness, through the harness's own flow, by whoever manages its logins. The organization's API keys are not entered here but in Settings → Organization → API keys. The dialog:
+**The sign-in terminal** (AGT-4, D33, D36, D67, D70). A worker is signed in once per harness, through the harness's own flow, by whoever manages its logins. The organization's API keys are not entered here but in Settings → Organization → API keys. The dialog:
 
-1. *Terms.* The harness and the worker, the provider's terms in two sentences and the recommendation, the line "Gremlet never sees, stores, or moves this login. It lives in Codex CLI on this worker.", and a tick "I have read the provider's terms." On a shared worker the notice adds: "Every member's teams that run on atlas will use this login. The provider treats a subscription as one person's. An API key is recommended for shared workers." For a subscription used through oh-my-pi the notice is the stronger one of D28 (not the provider's official client; the provider may restrict or ban the account) and the tick is recorded.
+1. *Terms.* The harness and the worker, the provider's terms in two sentences and the recommendation, the line "Gremlet never sees, stores, or moves this login. It lives where Codex CLI always keeps it on this computer, and it also works outside Gremlet.", and a tick "I have read the provider's terms." On a shared worker the notice adds: "Every member's teams that run on atlas will use this login. The provider treats a subscription as one person's. An API key is recommended for shared workers." For a subscription used through oh-my-pi the notice is the stronger one of D28 (not the provider's official client; the provider may restrict or ban the account) and the tick is recorded.
 2. *Sign in.* A terminal that runs exactly one command, shown above it ("This terminal runs one command, `codex login --device-auth`, and closes when it exits."). The harness prints its link and code; two buttons, **Copy the code** and **Open the page**, save the person from selecting text in a terminal. "Nothing typed here is recorded." The terminal closes itself when the command exits, and the harness's row turns to "Signed in". If the command fails, its last lines stay visible with Try again.
+
+When the harness is already signed in on that machine, the dialog has only the *Terms* step, and its button is **Use this login**.
 
 In the desktop app, when the worker is this computer, the same dialog hosts a native terminal and the provider's page opens in the person's own browser.
 
@@ -925,7 +928,7 @@ These are not M1, and the layout already has a place for each, so adding them mo
 | - | - |
 | Queue delivery, edit a sent message (RUN-5 P1, RUN-15) | The delivery menu and the pending strip; the receipt line gains "edited" with the earlier version one click away. |
 | Comment-level controls: mute, aside (ISS-3 P1) | The first chip of the composer, next to "Note for people". |
-| Run panel: processes, previews, terminal (RUN-12), inline diff comments (RUN-13) | New tabs of the context pane; Changes gains a comment gutter. |
+| Run panel: processes, previews (RUN-12), inline diff comments (RUN-13) | New tabs of the context pane; Changes gains a comment gutter. |
 | Team digest and the organization digest (TEAM-12) | The top of the team's Chat tab and of the inbox. |
 | Pins, folders, bulk actions, saved views (ISS-2 P1) | The filter row of Issues; pinned issues above the Teams section of the sidebar. |
 | Goals, routines, Drive (WEB-3) | New entries in the sidebar's first group and new tabs on a team. |
@@ -950,7 +953,7 @@ Calls made in this document that are not dictated by the PRD. Each can be revers
 | 3 | A message enters the conversation when the team reads it, and waits in the pending strip until then. | It makes "has it heard me?" visible, and gives cancel and edit a place. |
 | 4 | The send button is labelled with the delivery (Steer / Interrupt / Send). | The consequence of pressing it differs; the label is the cheapest warning. |
 | 5 | Team, harness with model and effort, and worker are chips in the composer. | They answer who will read this, with what, where, at the moment it matters. |
-| 6 | The context pane has four tabs: Overview, Session, Changes, Context. | Result, record, diff, instructions: the four things asked about a run. |
+| 6 | The context pane has five tabs: Overview, Session, Changes, Terminal, Context. | Result, record, diff, instructions: the four things asked about a run, and since D71 a terminal into the workspace for the people who may open one. |
 | 7 | The inbox has three tabs: Needs you, Waiting on others, Updates. | Only the first interrupts; the second answers "why is my work stuck"; the third is optional reading. |
 | 8 | Reversible answers apply at once with a 5-second Undo; irreversible ones need a second press on the same button, never a dialog and never a gesture. | Speed for the common case, friction exactly where a mistake is permanent. |
 | 9 | People are round, gremlins are square; a team is shown by its lead. | One glance tells who is speaking. |
