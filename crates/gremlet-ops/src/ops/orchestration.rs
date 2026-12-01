@@ -1,0 +1,963 @@
+//! Runs, holds, waits, and a team's queue as operations (architecture sections 5.3, 5.4, 5.7,
+//! and 5.8). The orchestrator that acts on them is in [`crate::orchestration`].
+
+use std::collections::BTreeMap;
+
+use gremlet_core::id::{
+    HoldId, IssueId, MemberId, OrganizationId, ProjectId, RunId, TeamId, WaitId,
+};
+use gremlet_core::model::{
+    HoldReason, HoldScope, IssuePriority, RunBlockedReason, RunOutcome, RunState, Role,
+    StopReason, TriggerKind, WaitKind, WaitResolution,
+};
+use gremlet_core::principal::Principal;
+use gremlet_core::timestamp::Timestamp;
+use gremlet_core::{Error, Result};
+use gremlet_db::{HoldRow, NewHold, RunRow, Tenant, WaitRow};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use uuid::Uuid;
+
+use super::issue::find_row;
+use super::structure::{optional, sees_private};
+use super::worker::limit;
+use crate::operation::{
+    Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
+    OperationDef,
+};
+use crate::orchestration::{add_trigger, stop_run};
+use crate::platform::internal;
+
+const NOTE_MAX_CHARS: usize = 500;
+
+/// Every surface but the agents' own toolset: a team does not stop or pause itself.
+const PEOPLE: Exposure = Exposure {
+    api: true,
+    mcp_remote: true,
+    mcp_injected: false,
+    cli: true,
+};
+
+/// One execution of a team on an issue (section 5.1).
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct Run {
+    /// The run's identifier.
+    pub id: RunId,
+    /// The issue the run works on.
+    pub issue_id: IssueId,
+    /// The issue's key.
+    pub issue_key: String,
+    /// The team that runs.
+    pub team_id: TeamId,
+    /// The member whose accounts pay for the run and whose permissions bound it.
+    pub responsible_member_id: MemberId,
+    /// Where the run is: queued, starting, running, ending, or ended.
+    pub state: RunState,
+    /// Why a queued run has not started. Null when nothing stops it.
+    pub blocked_reason: Option<RunBlockedReason>,
+    /// Why the run was asked to stop, if it was.
+    pub stop_reason: Option<StopReason>,
+    /// The number of the current placement on a worker; 0 before the first.
+    pub attempt: u32,
+    /// How the run ended. Null until it has.
+    pub outcome: Option<RunOutcome>,
+    /// The error of a failed run, or why a stopped one stopped.
+    pub outcome_detail: Option<String>,
+    /// The run's one-line note.
+    pub note: Option<String>,
+    /// When the team took the issue.
+    pub started_at: Timestamp,
+    /// When the run ended. Null while it has not.
+    pub ended_at: Option<Timestamp>,
+}
+
+impl Run {
+    fn from_row(row: RunRow, issue_key: String) -> Result<Self> {
+        Ok(Self {
+            id: RunId::from_uuid(row.id),
+            issue_id: IssueId::from_uuid(row.issue_id),
+            issue_key,
+            team_id: TeamId::from_uuid(row.team_id),
+            responsible_member_id: MemberId::from_uuid(row.responsible_member_id),
+            state: row.state.parse().map_err(internal)?,
+            blocked_reason: row
+                .blocked_reason
+                .as_deref()
+                .map(str::parse)
+                .transpose()
+                .map_err(internal)?,
+            stop_reason: row
+                .stop_reason
+                .as_deref()
+                .map(str::parse)
+                .transpose()
+                .map_err(internal)?,
+            attempt: u32::try_from(row.current_attempt).map_err(internal)?,
+            outcome: row
+                .outcome
+                .as_deref()
+                .map(str::parse)
+                .transpose()
+                .map_err(internal)?,
+            outcome_detail: row.outcome_detail,
+            note: row.note,
+            started_at: row.started_at.into(),
+            ended_at: row.ended_at.map(Into::into),
+        })
+    }
+
+    /// The runs the caller may see, in the order given: a run on an issue in a project hidden
+    /// from the caller is left out.
+    pub(crate) async fn load_all(
+        tenant: &mut Tenant,
+        rows: Vec<RunRow>,
+        see_private: bool,
+    ) -> Result<Vec<Self>> {
+        let ids: Vec<Uuid> = rows.iter().map(|row| row.issue_id).collect();
+        let keys: BTreeMap<Uuid, String> = tenant
+            .issue_keys(&ids, see_private)
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .collect();
+        rows.into_iter()
+            .filter_map(|row| {
+                let key = keys.get(&row.issue_id)?.clone();
+                Some(Self::from_row(row, key))
+            })
+            .collect()
+    }
+
+    pub(crate) async fn load(tenant: &mut Tenant, row: RunRow, see_private: bool) -> Result<Self> {
+        Self::load_all(tenant, vec![row], see_private)
+            .await?
+            .pop()
+            .ok_or_else(|| Error::not_found("no run has this id"))
+    }
+}
+
+/// What a waiting issue waits for (section 5.8).
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct Wait {
+    /// The wait's identifier.
+    pub id: WaitId,
+    /// The issue that waits.
+    pub issue_id: IssueId,
+    /// What it waits for.
+    pub kind: WaitKind,
+    /// For an issue wait: the issue waited on.
+    pub waited_issue_id: Option<IssueId>,
+    /// For an ask, approval, deliverable, or command wait: what resolves it.
+    pub reference: Option<String>,
+    /// What the wait is for, as the run that registered it said.
+    pub note: Option<String>,
+    /// For a timer: when it comes due.
+    pub due_at: Option<Timestamp>,
+    /// When the wait resolves as timed out if nothing else resolved it.
+    pub expires_at: Timestamp,
+    /// When it resolved. Null while it is open.
+    pub resolved_at: Option<Timestamp>,
+    /// How it resolved.
+    pub resolution: Option<WaitResolution>,
+    /// The run that registered it.
+    pub created_by_run_id: Option<RunId>,
+    /// When it was registered.
+    pub created_at: Timestamp,
+}
+
+impl Wait {
+    pub(crate) fn from_row(row: WaitRow) -> Result<Self> {
+        Ok(Self {
+            id: WaitId::from_uuid(row.id),
+            issue_id: IssueId::from_uuid(row.issue_id),
+            kind: row.kind.parse().map_err(internal)?,
+            waited_issue_id: row.waited_issue_id.map(IssueId::from_uuid),
+            reference: row.reference,
+            note: row.note,
+            due_at: row.due_at.map(Into::into),
+            expires_at: row.expires_at.into(),
+            resolved_at: row.resolved_at.map(Into::into),
+            resolution: row
+                .resolution
+                .as_deref()
+                .map(str::parse)
+                .transpose()
+                .map_err(internal)?,
+            created_by_run_id: row.created_by_run_id.map(RunId::from_uuid),
+            created_at: row.created_at.into(),
+        })
+    }
+}
+
+/// A person's stop or pause on a scope (section 5.7). A held scope starts no runs until a person
+/// releases the hold.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct Hold {
+    /// The hold's identifier.
+    pub id: HoldId,
+    /// What the hold covers.
+    pub scope_type: HoldScope,
+    /// The organization, project, team, or issue it covers.
+    pub scope_id: String,
+    /// Why it was placed.
+    pub reason: HoldReason,
+    /// What the person who placed it said.
+    pub note: Option<String>,
+    /// Who placed it. Null when the platform did.
+    pub set_by_member_id: Option<MemberId>,
+    /// When it was placed.
+    pub created_at: Timestamp,
+    /// Who released it.
+    pub released_by_member_id: Option<MemberId>,
+    /// When it was released. Null while it holds.
+    pub released_at: Option<Timestamp>,
+}
+
+impl Hold {
+    fn from_row(row: HoldRow) -> Result<Self> {
+        let scope_type: HoldScope = row.scope_type.parse().map_err(internal)?;
+        let scope_id = match scope_type {
+            HoldScope::Organization => OrganizationId::from_uuid(row.scope_id).to_string(),
+            HoldScope::Project => ProjectId::from_uuid(row.scope_id).to_string(),
+            HoldScope::Team => TeamId::from_uuid(row.scope_id).to_string(),
+            HoldScope::Issue => IssueId::from_uuid(row.scope_id).to_string(),
+            HoldScope::Budget => row.scope_id.to_string(),
+        };
+        Ok(Self {
+            id: HoldId::from_uuid(row.id),
+            scope_type,
+            scope_id,
+            reason: row.reason.parse().map_err(internal)?,
+            note: row.note,
+            set_by_member_id: row.set_by_member_id.map(MemberId::from_uuid),
+            created_at: row.created_at.into(),
+            released_by_member_id: row.released_by_member_id.map(MemberId::from_uuid),
+            released_at: row.released_at.map(Into::into),
+        })
+    }
+
+    fn change(&self, kind: ChangeKind) -> Result<Change> {
+        Change::new(
+            "hold",
+            self.id.uuid(),
+            kind,
+            format!("{} {} hold", self.scope_type, self.reason),
+            self,
+        )
+    }
+}
+
+fn member(cx: &Cx) -> (MemberId, Role) {
+    let Principal::Member {
+        member_id, role, ..
+    } = *cx.principal();
+    (member_id, role)
+}
+
+/// Owners and admins hold or release the whole organization; any member holds a project, a
+/// team, or an issue they can see.
+fn may_hold(cx: &Cx, scope: HoldScope) -> Decision {
+    let (_, role) = member(cx);
+    if scope == HoldScope::Organization && !matches!(role, Role::Owner | Role::Admin) {
+        return Decision::Deny("only owners and admins stop the whole organization".to_owned());
+    }
+    if scope == HoldScope::Budget && !matches!(role, Role::Owner | Role::Admin) {
+        return Decision::Deny("only owners and admins release a budget hold".to_owned());
+    }
+    Decision::Allow
+}
+
+async fn visible_team(cx: &mut Cx, id: TeamId) -> Result<gremlet_db::TeamRow> {
+    let see_private = sees_private(cx);
+    cx.tenant()
+        .get_team(id.uuid(), see_private)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| Error::not_found("no team has this id"))
+}
+
+async fn visible_run(cx: &mut Cx, id: RunId) -> Result<(RunRow, Run)> {
+    let row = cx
+        .tenant()
+        .get_run(id.uuid())
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| Error::not_found("no run has this id"))?;
+    let see_private = sees_private(cx);
+    let run = Run::load(cx.tenant(), row.clone(), see_private).await?;
+    Ok((row, run))
+}
+
+/// Why the team does what it does next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum QueueState {
+    /// The team has an active run; it takes nothing else until that run ends.
+    Running,
+    /// A hold on the team, its project, or the organization stops it; see holds.
+    Held,
+    /// The team takes the first entry next.
+    Ready,
+    /// Nothing waits for the team.
+    Idle,
+}
+
+/// An issue in a team's queue.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct QueueEntry {
+    /// The place in the queue, from 1.
+    pub position: u32,
+    /// The issue.
+    pub issue_id: IssueId,
+    /// The issue's key.
+    pub issue_key: String,
+    /// The issue's priority: the first sort key.
+    pub priority: IssuePriority,
+    /// When its oldest pending trigger arrived: the second sort key.
+    pub waiting_since: Timestamp,
+    /// What it will react to, oldest first.
+    pub triggers: Vec<TriggerKind>,
+}
+
+/// What a team will do next, and why (section 5.3).
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct TeamQueue {
+    /// The team.
+    pub team_id: TeamId,
+    /// What the team does next.
+    pub state: QueueState,
+    /// The run the team is on, when it has one.
+    pub active_run: Option<Run>,
+    /// The holds that stop the team: on it, its project, or the organization.
+    pub holds: Vec<Hold>,
+    /// The issues with pending triggers, in the order the team takes them: by priority, then by
+    /// the age of the oldest pending trigger. Held issues and issues another run holds are left
+    /// out.
+    pub entries: Vec<QueueEntry>,
+}
+
+/// The team whose queue to read.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TeamQueueInput {
+    /// The team's identifier.
+    pub team_id: TeamId,
+    /// How many entries to return, 1 to 200. Defaults to 50.
+    #[schemars(range(min = 1, max = 200))]
+    pub limit: Option<u32>,
+}
+
+pub struct TeamQueueGet;
+
+impl Operation for TeamQueueGet {
+    type Input = TeamQueueInput;
+    type Output = TeamQueue;
+
+    const DEF: OperationDef = OperationDef {
+        name: "team.queue",
+        summary: "Read a team's queue",
+        description: "Returns what a team will do next and why: its active run, the holds that \
+            stop it, and the issues waiting for it in the order it takes them, by priority and \
+            then by how long their oldest trigger has waited. A team runs one issue at a time; a \
+            waiting issue does not hold the team, and rejoins the queue when what it waits for \
+            happens.",
+        http: HttpBinding::get("/v1/teams/{team_id}/queue"),
+        capability: Capability::Issues,
+        effect: Effect::Read,
+        exposure: Exposure::ALL,
+        example: r#"{"team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let limit = input.limit.unwrap_or(50);
+        if !(1..=200).contains(&limit) {
+            return Err(Error::invalid_input("limit must be 1 to 200"));
+        }
+        let team = visible_team(cx, input.team_id).await?;
+        let see_private = sees_private(cx);
+        let tenant = cx.tenant();
+        let holds = tenant
+            .team_holds(team.id, team.project_id)
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .map(Hold::from_row)
+            .collect::<Result<Vec<_>>>()?;
+        let active_run = match tenant.active_run_of_team(team.id).await.map_err(internal)? {
+            Some(row) => Run::load_all(tenant, vec![row], see_private).await?.pop(),
+            None => None,
+        };
+        let rows = tenant
+            .team_queue(team.id, i64::from(limit))
+            .await
+            .map_err(internal)?;
+        let ids: Vec<Uuid> = rows.iter().map(|row| row.issue_id).collect();
+        let keys: BTreeMap<Uuid, String> = tenant
+            .issue_keys(&ids, true)
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .collect();
+        let mut entries = Vec::with_capacity(rows.len());
+        for (index, row) in rows.into_iter().enumerate() {
+            entries.push(QueueEntry {
+                position: u32::try_from(index + 1).map_err(internal)?,
+                issue_id: IssueId::from_uuid(row.issue_id),
+                issue_key: keys.get(&row.issue_id).cloned().unwrap_or_default(),
+                priority: row.priority.parse().map_err(internal)?,
+                waiting_since: row.oldest_trigger_at.into(),
+                triggers: row
+                    .trigger_kinds
+                    .iter()
+                    .map(|kind| kind.parse())
+                    .collect::<std::result::Result<_, _>>()
+                    .map_err(internal)?,
+            });
+        }
+        let state = if active_run.is_some() {
+            QueueState::Running
+        } else if !holds.is_empty() {
+            QueueState::Held
+        } else if entries.is_empty() {
+            QueueState::Idle
+        } else {
+            QueueState::Ready
+        };
+        Ok(TeamQueue {
+            team_id: input.team_id,
+            state,
+            active_run,
+            holds,
+            entries,
+        })
+    }
+}
+
+/// The run to read.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RunGetInput {
+    /// The run's identifier.
+    pub run_id: RunId,
+}
+
+pub struct RunGet;
+
+impl Operation for RunGet {
+    type Input = RunGetInput;
+    type Output = Run;
+
+    const DEF: OperationDef = OperationDef {
+        name: "run.get",
+        summary: "Get a run",
+        description: "Returns one run: its issue and team, where it is (queued, starting, running, \
+            ending, ended), why a queued run has not started, and, once it ended, its outcome \
+            (finished, waiting, needs_you, failed, stopped) with the note and the detail.",
+        http: HttpBinding::get("/v1/runs/{run_id}"),
+        capability: Capability::Issues,
+        effect: Effect::Read,
+        exposure: Exposure::ALL,
+        example: r#"{"run_id": "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        Ok(visible_run(cx, input.run_id).await?.1)
+    }
+}
+
+/// Which runs to list.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RunListInput {
+    /// Only the runs on this issue: an id or a key.
+    pub issue: Option<String>,
+    /// Only the runs of this team.
+    pub team_id: Option<TeamId>,
+    /// How many runs to return, 1 to 100. Defaults to 50.
+    #[schemars(range(min = 1, max = 100))]
+    pub limit: Option<u32>,
+}
+
+/// Runs, newest first.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct RunListing {
+    /// The runs.
+    pub items: Vec<Run>,
+}
+
+pub struct RunList;
+
+impl Operation for RunList {
+    type Input = RunListInput;
+    type Output = RunListing;
+
+    const DEF: OperationDef = OperationDef {
+        name: "run.list",
+        summary: "List runs",
+        description: "Lists runs newest first, on one issue, of one team, or both, each with its \
+            state and, once ended, its outcome and note.",
+        http: HttpBinding::get("/v1/runs"),
+        capability: Capability::Issues,
+        effect: Effect::Read,
+        exposure: Exposure::ALL,
+        example: r#"{"issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let limit = limit(input.limit)?.min(100);
+        let issue = match input.issue.as_deref() {
+            Some(reference) => Some(find_row(cx, reference).await?.id),
+            None => None,
+        };
+        let team = match input.team_id {
+            Some(team) => Some(visible_team(cx, team).await?.id),
+            None => None,
+        };
+        let see_private = sees_private(cx);
+        let rows = cx
+            .tenant()
+            .list_runs(issue, team, i64::from(limit))
+            .await
+            .map_err(internal)?;
+        Ok(RunListing {
+            items: Run::load_all(cx.tenant(), rows, see_private).await?,
+        })
+    }
+}
+
+/// The run to stop.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RunStopInput {
+    /// The run's identifier.
+    pub run_id: RunId,
+    /// Why, up to 500 characters: kept on the hold.
+    pub note: Option<String>,
+}
+
+/// A run asked to stop, and the hold that keeps its issue from starting again.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct RunStopped {
+    /// The run: ended at once if no worker had it, else ending until the worker confirms.
+    pub run: Run,
+    /// The hold on the issue, released with hold.release.
+    pub hold: Hold,
+}
+
+pub struct RunStop;
+
+impl Operation for RunStop {
+    type Input = RunStopInput;
+    type Output = RunStopped;
+
+    const DEF: OperationDef = OperationDef {
+        name: "run.stop",
+        summary: "Stop a run",
+        description: "Stops a run and holds its issue: the worker is told to cancel, the run ends \
+            as stopped, and the issue starts no run until a person releases the hold with \
+            hold.release. A run no worker has yet ends at once. The team is free to take its next \
+            issue as soon as the run has ended.",
+        http: HttpBinding::post("/v1/runs/{run_id}/stop"),
+        capability: Capability::Issues,
+        effect: Effect::Write,
+        exposure: PEOPLE,
+        example: r#"{"run_id": "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d31", "note": "Wrong approach; I will explain on the issue."}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let note = optional("note", input.note.as_deref(), NOTE_MAX_CHARS)?;
+        let (row, _) = visible_run(cx, input.run_id).await?;
+        if row.state == RunState::Ended.as_str() {
+            return Err(Error::conflict("the run has ended already"));
+        }
+        let (member_id, _) = member(cx);
+        let hold = place(
+            cx,
+            HoldScope::Issue,
+            row.issue_id,
+            HoldReason::Stopped,
+            note,
+            member_id,
+        )
+        .await?;
+        let mut changes = Vec::new();
+        let stopped = stop_run(
+            cx.tenant(),
+            &mut changes,
+            row.id,
+            StopReason::Stopped,
+            Some(hold.id.uuid()),
+        )
+        .await?
+        .unwrap_or(row);
+        let see_private = sees_private(cx);
+        let run = Run::load(cx.tenant(), stopped, see_private).await?;
+        for change in changes {
+            cx.changed(change);
+        }
+        Ok(RunStopped { run, hold })
+    }
+}
+
+/// Places a hold and stops the active runs it covers.
+async fn place(
+    cx: &mut Cx,
+    scope: HoldScope,
+    scope_id: Uuid,
+    reason: HoldReason,
+    note: &str,
+    member_id: MemberId,
+) -> Result<Hold> {
+    let row = cx
+        .tenant()
+        .insert_hold(&NewHold {
+            id: HoldId::new().uuid(),
+            scope_type: scope.as_str(),
+            scope_id,
+            reason: reason.as_str(),
+            note: Some(note).filter(|note| !note.is_empty()),
+            set_by_member_id: Some(member_id.uuid()),
+        })
+        .await
+        .map_err(internal)?;
+    let hold = Hold::from_row(row)?;
+    cx.changed(hold.change(ChangeKind::Created)?);
+    let runs = cx
+        .tenant()
+        .active_runs_in_scope(scope.as_str(), scope_id)
+        .await
+        .map_err(internal)?;
+    let mut changes = Vec::new();
+    for run in runs {
+        stop_run(cx.tenant(), &mut changes, run, StopReason::Held, Some(hold.id.uuid())).await?;
+    }
+    for change in changes {
+        cx.changed(change);
+    }
+    Ok(hold)
+}
+
+/// What to hold. Name exactly one scope.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HoldPlaceInput {
+    /// Pause one issue: an id or a key.
+    pub issue: Option<String>,
+    /// Pause one team.
+    pub team_id: Option<TeamId>,
+    /// Pause every team of a project.
+    pub project_id: Option<ProjectId>,
+    /// Stop the whole organization: every team. Owners and admins only.
+    pub organization: Option<bool>,
+    /// Why, up to 500 characters.
+    pub note: Option<String>,
+}
+
+impl HoldPlaceInput {
+    fn scope(&self) -> Result<HoldScope> {
+        let named = [
+            self.issue.is_some(),
+            self.team_id.is_some(),
+            self.project_id.is_some(),
+            self.organization == Some(true),
+        ];
+        if named.iter().filter(|named| **named).count() != 1 {
+            return Err(Error::invalid_input(
+                "name exactly one of issue, team_id, project_id, or organization",
+            ));
+        }
+        Ok(if self.issue.is_some() {
+            HoldScope::Issue
+        } else if self.team_id.is_some() {
+            HoldScope::Team
+        } else if self.project_id.is_some() {
+            HoldScope::Project
+        } else {
+            HoldScope::Organization
+        })
+    }
+}
+
+pub struct HoldPlace;
+
+impl Operation for HoldPlace {
+    type Input = HoldPlaceInput;
+    type Output = Hold;
+
+    const DEF: OperationDef = OperationDef {
+        name: "hold.place",
+        summary: "Pause an issue, a team, a project, or the organization",
+        description: "Places a hold: the held issue, team, project, or the whole organization \
+            starts no runs until a person releases it with hold.release. Runs it covers that are \
+            active are stopped, and their issues resume when the hold is released. Holding the \
+            organization is the global stop; only owners and admins place it.",
+        http: HttpBinding::post("/v1/holds").created(),
+        capability: Capability::Issues,
+        effect: Effect::Write,
+        exposure: PEOPLE,
+        example: r#"{"team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d32", "note": "Pausing while we review the roster."}"#,
+    };
+
+    async fn authorize(cx: &mut Cx, input: &Self::Input) -> Result<Decision> {
+        Ok(match input.scope() {
+            Ok(scope) => may_hold(cx, scope),
+            Err(_) => Decision::Allow,
+        })
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let scope = input.scope()?;
+        let note = optional("note", input.note.as_deref(), NOTE_MAX_CHARS)?;
+        let scope_id = match scope {
+            HoldScope::Issue => find_row(cx, input.issue.as_deref().unwrap_or_default()).await?.id,
+            HoldScope::Team => {
+                visible_team(cx, input.team_id.ok_or_else(|| Error::internal("no team"))?)
+                    .await?
+                    .id
+            }
+            HoldScope::Project => {
+                let project = input.project_id.ok_or_else(|| Error::internal("no project"))?;
+                let see_private = sees_private(cx);
+                cx.tenant()
+                    .get_project(project.uuid(), see_private)
+                    .await
+                    .map_err(internal)?
+                    .ok_or_else(|| Error::not_found("no project has this id"))?
+                    .id
+            }
+            HoldScope::Organization | HoldScope::Budget => cx.principal().org_id().uuid(),
+        };
+        let (member_id, _) = member(cx);
+        place(cx, scope, scope_id, HoldReason::Paused, note, member_id).await
+    }
+}
+
+/// The hold to release.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HoldReleaseInput {
+    /// The hold's identifier.
+    pub hold_id: HoldId,
+}
+
+pub struct HoldRelease;
+
+impl Operation for HoldRelease {
+    type Input = HoldReleaseInput;
+    type Output = Hold;
+
+    const DEF: OperationDef = OperationDef {
+        name: "hold.release",
+        summary: "Release a hold",
+        description: "Releases a hold, whatever placed it: a person's stop or pause, a budget, or \
+            the no-progress guard. Issues whose runs the hold stopped, and a held issue itself, get \
+            a resume trigger and rejoin their team's queue. Releasing the organization's hold takes \
+            an owner or an admin.",
+        http: HttpBinding::post("/v1/holds/{hold_id}/release"),
+        capability: Capability::Issues,
+        effect: Effect::Write,
+        exposure: PEOPLE,
+        example: r#"{"hold_id": "hold_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"}"#,
+    };
+
+    async fn authorize(cx: &mut Cx, input: &Self::Input) -> Result<Decision> {
+        let scope = cx
+            .tenant()
+            .get_hold(input.hold_id.uuid())
+            .await
+            .map_err(internal)?
+            .and_then(|hold| hold.scope_type.parse::<HoldScope>().ok());
+        Ok(match scope {
+            Some(scope) => may_hold(cx, scope),
+            None => Decision::Allow,
+        })
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let existing = cx
+            .tenant()
+            .get_hold(input.hold_id.uuid())
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| Error::not_found("no hold has this id"))?;
+        let (member_id, _) = member(cx);
+        let row = cx
+            .tenant()
+            .release_hold(existing.id, member_id.uuid())
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| Error::conflict("the hold was released already"))?;
+        let mut issues = cx
+            .tenant()
+            .issues_stopped_by_hold(row.id)
+            .await
+            .map_err(internal)?;
+        if row.scope_type == HoldScope::Issue.as_str() {
+            issues.push(row.scope_id);
+        }
+        issues.sort();
+        issues.dedup();
+        for issue in issues {
+            add_trigger(
+                cx.tenant(),
+                issue,
+                TriggerKind::Resume,
+                json!({ "hold_id": HoldId::from_uuid(row.id) }),
+                Some(member_id.uuid()),
+                None,
+                None,
+                &format!("resume:{}:{issue}", row.id),
+            )
+            .await?;
+        }
+        let hold = Hold::from_row(row)?;
+        cx.changed(hold.change(ChangeKind::Updated)?);
+        Ok(hold)
+    }
+}
+
+/// Which holds to list.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HoldListInput {
+    /// Only the holds on this issue: an id or a key.
+    pub issue: Option<String>,
+    /// Only the holds on this team.
+    pub team_id: Option<TeamId>,
+    /// Only the holds on this project.
+    pub project_id: Option<ProjectId>,
+    /// Also list released holds. Defaults to false.
+    pub include_released: Option<bool>,
+    /// How many holds to return, 1 to 100. Defaults to 50.
+    #[schemars(range(min = 1, max = 100))]
+    pub limit: Option<u32>,
+}
+
+/// Holds, active ones first.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct HoldListing {
+    /// The holds.
+    pub items: Vec<Hold>,
+}
+
+pub struct HoldList;
+
+impl Operation for HoldList {
+    type Input = HoldListInput;
+    type Output = HoldListing;
+
+    const DEF: OperationDef = OperationDef {
+        name: "hold.list",
+        summary: "List holds",
+        description: "Lists the holds that stop work, active ones first, on the whole organization \
+            or on one issue, team, or project. include_released adds the released ones.",
+        http: HttpBinding::get("/v1/holds"),
+        capability: Capability::Issues,
+        effect: Effect::Read,
+        exposure: Exposure::ALL,
+        example: "{}",
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let limit = limit(input.limit)?.min(100);
+        let named = [input.issue.is_some(), input.team_id.is_some(), input.project_id.is_some()];
+        if named.iter().filter(|named| **named).count() > 1 {
+            return Err(Error::invalid_input(
+                "name at most one of issue, team_id, or project_id",
+            ));
+        }
+        let scope = if let Some(reference) = input.issue.as_deref() {
+            Some((HoldScope::Issue, find_row(cx, reference).await?.id))
+        } else if let Some(team) = input.team_id {
+            Some((HoldScope::Team, visible_team(cx, team).await?.id))
+        } else {
+            input.project_id.map(|project| (HoldScope::Project, project.uuid()))
+        };
+        let rows = cx
+            .tenant()
+            .list_holds(
+                scope.map(|(scope, id)| (scope.as_str(), id)),
+                input.include_released.unwrap_or(false),
+                i64::from(limit),
+            )
+            .await
+            .map_err(internal)?;
+        Ok(HoldListing {
+            items: rows.into_iter().map(Hold::from_row).collect::<Result<_>>()?,
+        })
+    }
+}
+
+/// The issue whose waits to list.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WaitListInput {
+    /// The issue: an id or a key.
+    pub issue: String,
+    /// Also list resolved waits. Defaults to false.
+    pub include_resolved: Option<bool>,
+}
+
+/// An issue's waits, open ones first.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct WaitListing {
+    /// The waits.
+    pub items: Vec<Wait>,
+}
+
+pub struct WaitList;
+
+impl Operation for WaitList {
+    type Input = WaitListInput;
+    type Output = WaitListing;
+
+    const DEF: OperationDef = OperationDef {
+        name: "wait.list",
+        summary: "List what an issue waits for",
+        description: "Lists an issue's waits: timers, other issues, answers, approvals, reviews, \
+            and background commands. When one resolves, or reaches its maximum age, the issue \
+            gets a trigger and rejoins its team's queue.",
+        http: HttpBinding::get("/v1/issues/{issue}/waits"),
+        capability: Capability::Issues,
+        effect: Effect::Read,
+        exposure: Exposure::ALL,
+        example: r#"{"issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "include_resolved": true}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let issue = find_row(cx, &input.issue).await?;
+        let rows = cx
+            .tenant()
+            .list_waits(issue.id, input.include_resolved.unwrap_or(false))
+            .await
+            .map_err(internal)?;
+        Ok(WaitListing {
+            items: rows.into_iter().map(Wait::from_row).collect::<Result<_>>()?,
+        })
+    }
+}

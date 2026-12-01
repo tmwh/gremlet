@@ -295,6 +295,156 @@ vocabulary!(
     }
 );
 
+vocabulary!(
+    /// Where a run is in its life (section 5.4).
+    RunState, "run state" {
+        /// The run holds both locks but has no live attempt yet.
+        Queued => "queued",
+        /// A worker is preparing the workspace and launching the harness.
+        Starting => "starting",
+        /// The harness is working.
+        Running => "running",
+        /// The turn is over or was cut; the worker is finishing up.
+        Ending => "ending",
+        /// Terminal: the run has an outcome.
+        Ended => "ended",
+    }
+);
+
+vocabulary!(
+    /// How a run ended (RUN-8).
+    RunOutcome, "run outcome" {
+        /// The lead replied and declared nothing further.
+        Finished => "finished",
+        /// At least one wait is open: the issue wakes when it resolves.
+        Waiting => "waiting",
+        /// A question or an approval created in the run is still open.
+        NeedsYou => "needs_you",
+        /// The harness failed or the start failed for good.
+        Failed => "failed",
+        /// A person stopped the run, a hold was placed, or the issue was reassigned or closed.
+        Stopped => "stopped",
+    }
+);
+
+vocabulary!(
+    /// Why a run was asked to stop.
+    StopReason, "stop reason" {
+        /// A person stopped the run; the issue is held until a person resumes it.
+        Stopped => "stopped",
+        /// A hold was placed on the issue, its team, its project, or the organization.
+        Held => "held",
+        /// The issue was given to another assignee.
+        Reassigned => "reassigned",
+        /// The issue was closed.
+        Closed => "closed",
+    }
+);
+
+vocabulary!(
+    /// Why a queued run has not started (section 5.4).
+    RunBlockedReason, "run blocked reason" {
+        /// No worker can take the run.
+        NoWorker => "no_worker",
+        /// The run is pinned to a worker that is away.
+        WorkerOffline => "worker_offline",
+        /// No account is signed in for the team's harness.
+        AccountMissing => "account_missing",
+        /// Every usable account is at its limit.
+        AccountLimited => "account_limited",
+        /// Every suitable worker is busy.
+        Capacity => "capacity",
+        /// The worker refused it: its disk is too full.
+        DiskPressure => "disk_pressure",
+        /// The worker refused it: the project is at its workspace limit.
+        WorkspaceLimit => "workspace_limit",
+    }
+);
+
+vocabulary!(
+    /// What happened, as a trigger records it (section 5.2).
+    TriggerKind, "trigger kind" {
+        /// The issue was assigned or reassigned to the team.
+        Assignment => "assignment",
+        /// A person commented while no run was active.
+        Comment => "comment",
+        /// A question was answered.
+        AskAnswered => "ask_answered",
+        /// An approval was granted or rejected.
+        ApprovalDecided => "approval_decided",
+        /// A reviewer decided on a deliverable.
+        ReviewDecided => "review_decided",
+        /// An issue the team waits on finished or became blocked.
+        SubIssue => "sub_issue",
+        /// A timer came due.
+        Timer => "timer",
+        /// A background command exited.
+        CommandExit => "command_exit",
+        /// A person released a hold.
+        Resume => "resume",
+    }
+);
+
+vocabulary!(
+    /// What a waiting issue waits for (section 5.8).
+    WaitKind, "wait kind" {
+        /// A moment in time.
+        Timer => "timer",
+        /// Another issue to finish or become blocked: a sub-issue or one filed for another team.
+        Issue => "issue",
+        /// An answer to a question, a secret, or a manual step.
+        Ask => "ask",
+        /// A decision on an approval.
+        Approval => "approval",
+        /// A reviewer's decision on a deliverable.
+        Deliverable => "deliverable",
+        /// A background command to exit.
+        Command => "command",
+    }
+);
+
+vocabulary!(
+    /// How a wait ended.
+    WaitResolution, "wait resolution" {
+        /// What it waited for happened.
+        Done => "done",
+        /// It reached its maximum age.
+        TimedOut => "timed_out",
+        /// The issue closed, so nothing waits any more.
+        Canceled => "canceled",
+    }
+);
+
+vocabulary!(
+    /// What a hold covers (section 5.7).
+    HoldScope, "hold scope" {
+        /// Every team of the organization: the global stop.
+        Organization => "organization",
+        /// Every team of one project.
+        Project => "project",
+        /// One team.
+        Team => "team",
+        /// One issue.
+        Issue => "issue",
+        /// Everything charged to one budget.
+        Budget => "budget",
+    }
+);
+
+vocabulary!(
+    /// Why a hold was placed.
+    HoldReason, "hold reason" {
+        /// A person stopped a run.
+        Stopped => "stopped",
+        /// A person paused the scope.
+        Paused => "paused",
+        /// A budget ran out.
+        Budget => "budget",
+        /// The issue's runs stopped making progress.
+        NoProgress => "no_progress",
+    }
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;

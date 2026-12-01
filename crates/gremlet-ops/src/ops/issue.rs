@@ -8,9 +8,10 @@ use gremlet_core::principal::Principal;
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{
-    CommentRow, IssueChanges, IssueFilter, IssueRow, NewComment, NewIssue, issue_tree_violation,
-    unique_violation,
+    CommentRow, IssueChanges, IssueFilter, IssueRow, NewComment, NewIssue, Tenant,
+    issue_tree_violation, unique_violation,
 };
+use uuid::Uuid;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use time::{Date, Month};
@@ -21,6 +22,7 @@ use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
 };
+use crate::orchestration;
 use crate::platform::internal;
 
 const TITLE_MAX_CHARS: usize = 500;
@@ -179,15 +181,43 @@ impl Issue {
 }
 
 async fn hydrate(cx: &mut Cx, rows: Vec<IssueRow>) -> Result<Vec<Issue>> {
+    let see_private = sees_private(cx);
+    hydrate_rows(cx.tenant(), see_private, rows).await
+}
+
+/// An issue as the orchestrator reports it in the change feed, seen by `viewer`.
+pub(crate) async fn issue_view(tenant: &mut Tenant, id: Uuid, viewer: Uuid) -> Result<Option<Issue>> {
+    let Some(row) = tenant.get_issue(id, viewer, true).await.map_err(internal)? else {
+        return Ok(None);
+    };
+    Ok(hydrate_rows(tenant, true, vec![row]).await?.pop())
+}
+
+impl Issue {
+    /// The issue as a change-feed entry.
+    pub(crate) fn change(&self, kind: ChangeKind) -> Result<Change> {
+        Change::new(
+            "issue",
+            self.id.uuid(),
+            kind,
+            format!("{} {}", self.key, self.title),
+            self,
+        )
+    }
+}
+
+async fn hydrate_rows(
+    tenant: &mut Tenant,
+    see_private: bool,
+    rows: Vec<IssueRow>,
+) -> Result<Vec<Issue>> {
     let ids: Vec<_> = rows.iter().map(|row| row.id).collect();
-    let relations = cx.tenant().issue_relations(&ids).await.map_err(internal)?;
+    let relations = tenant.issue_relations(&ids).await.map_err(internal)?;
     let others: Vec<_> = relations
         .iter()
         .flat_map(|relation| [relation.issue_id, relation.related_issue_id])
         .collect();
-    let see_private = sees_private(cx);
-    let keys: BTreeMap<_, _> = cx
-        .tenant()
+    let keys: BTreeMap<_, _> = tenant
         .issue_keys(&others, see_private)
         .await
         .map_err(internal)?
@@ -262,6 +292,13 @@ pub(super) async fn find_row(cx: &mut Cx, reference: &str) -> Result<IssueRow> {
 async fn load_issue(cx: &mut Cx, reference: &str) -> Result<Issue> {
     let row = find_row(cx, reference).await?;
     Ok(hydrate(cx, vec![row]).await?.remove(0))
+}
+
+/// Reports the changes the orchestrator made in this call.
+fn report(cx: &mut Cx, changes: Vec<Change>) {
+    for change in changes {
+        cx.changed(change);
+    }
 }
 
 /// Reloads an issue after a change, reports it, and returns it.
@@ -459,6 +496,19 @@ impl Operation for IssueCreate {
             .set_issue_labels(id.uuid(), &labels)
             .await
             .map_err(internal)?;
+        if let Some(team) = &team {
+            let mut changes = Vec::new();
+            orchestration::assigned(
+                cx.tenant(),
+                &mut changes,
+                id.uuid(),
+                None,
+                Some(team.id),
+                Some(member.uuid()),
+            )
+            .await?;
+            report(cx, changes);
+        }
         changed(cx, id, ChangeKind::Created).await
     }
 }
@@ -723,6 +773,13 @@ impl Operation for IssueUpdate {
                 .await
                 .map_err(internal)?;
         }
+        if let Some(status) = input.status
+            && status.as_str() != row.status
+        {
+            let mut changes = Vec::new();
+            orchestration::status_changed(cx.tenant(), &mut changes, row.id, status).await?;
+            report(cx, changes);
+        }
         changed(cx, id, ChangeKind::Updated).await
     }
 }
@@ -794,6 +851,18 @@ impl Operation for IssueAssign {
             )
             .await
             .map_err(internal)?;
+        let actor = viewer(cx).uuid();
+        let mut changes = Vec::new();
+        orchestration::assigned(
+            cx.tenant(),
+            &mut changes,
+            row.id,
+            row.assignee_team_id,
+            input.team_id.map(TeamId::uuid),
+            Some(actor),
+        )
+        .await?;
+        report(cx, changes);
         changed(cx, IssueId::from_uuid(row.id), ChangeKind::Updated).await
     }
 }
@@ -872,6 +941,17 @@ impl Operation for IssueMove {
             .move_issue(row.id, input.project_id.uuid())
             .await
             .map_err(internal)?;
+        let mut changes = Vec::new();
+        orchestration::assigned(
+            cx.tenant(),
+            &mut changes,
+            row.id,
+            row.assignee_team_id,
+            None,
+            None,
+        )
+        .await?;
+        report(cx, changes);
         changed(cx, IssueId::from_uuid(row.id), ChangeKind::Updated).await
     }
 }
@@ -1266,6 +1346,15 @@ impl Operation for CommentAdd {
                 .map_err(internal)?;
             changed(cx, IssueId::from_uuid(row.id), ChangeKind::Updated).await?;
         }
+        orchestration::commented(
+            cx.tenant(),
+            row.id,
+            row.assignee_team_id,
+            inserted.id,
+            delivery.as_str(),
+            Some(author.uuid()),
+        )
+        .await?;
         let comment = Comment::from_row(inserted)?;
         comment.changed(cx, ChangeKind::Created)?;
         Ok(CommentAdded {
@@ -1435,6 +1524,16 @@ impl Operation for CommentUpdate {
             .await
             .map_err(internal)?
             .ok_or_else(|| Error::not_found("no comment has this id"))?;
+        if input.delivery.is_some() {
+            orchestration::comment_changed(
+                cx.tenant(),
+                row.issue_id,
+                row.id,
+                Some(&row.delivery),
+                row.author_member_id,
+            )
+            .await?;
+        }
         let comment = Comment::from_row(row)?;
         comment.changed(cx, ChangeKind::Updated)?;
         Ok(comment)
@@ -1489,6 +1588,7 @@ impl Operation for CommentCancel {
             .await
             .map_err(internal)?
             .ok_or_else(|| Error::not_found("no comment has this id"))?;
+        orchestration::comment_changed(cx.tenant(), row.issue_id, row.id, None, None).await?;
         let comment = Comment::from_row(row)?;
         comment.changed(cx, ChangeKind::Updated)?;
         Ok(comment)

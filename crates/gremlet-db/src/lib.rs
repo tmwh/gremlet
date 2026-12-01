@@ -11,6 +11,7 @@ mod blob;
 mod enrollment;
 mod identity;
 mod issue;
+mod orchestration;
 mod organization;
 mod registry;
 mod secret;
@@ -35,6 +36,10 @@ pub use identity::{Credentials, MembershipRow, NewSession, SessionRow, UserRow};
 pub use issue::{
     CommentRow, IssueChanges, IssueFilter, IssueRelationRow, IssueRow, NewComment, NewIssue,
     issue_tree_violation,
+};
+pub use orchestration::{
+    HoldRow, LockedTeam, NewHold, NewTrigger, NewWait, OrchestrationSignals, QueueEntryRow, RunRow,
+    TriggerRow, WaitRow,
 };
 pub use organization::{MemberRow, OrganizationRow};
 pub use registry::{AuditLink, ChangeRow, NewAuditEvent, NewChangeEvent, audit_hash};

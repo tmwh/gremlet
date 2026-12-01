@@ -8,6 +8,7 @@ pub mod feed;
 mod keys;
 mod operation;
 mod ops;
+pub mod orchestration;
 mod platform;
 mod registry;
 pub mod schema;
@@ -32,6 +33,13 @@ pub use ops::{
     AfterIssue, FetchShape, IgnoredFiles, PolicyFields, PolicyScope, PolicySource,
     RepositoryPolicy, ResolvedRepository, ResolvedWorkspacePolicy, Sourced, SourcedPath,
     WorkerRepository, WorkspaceMode, WorkspacePolicies, WorkspacePolicy, resolve,
+};
+pub use ops::{
+    Hold, QueueEntry, QueueState, Run, RunStopped, TeamQueue, Wait,
+};
+pub use orchestration::{
+    AnyOnlineWorker, ChannelError, Placement, PlacementRequest, RunAssignment, RunCancel,
+    RunChannel, RunReport, RunTrigger, WaitSpec, WorkerChooser,
 };
 pub use ops::{
     Agent, Comment, Issue, IssueCreate, IssueList, Organization, OrganizationGet, Project,

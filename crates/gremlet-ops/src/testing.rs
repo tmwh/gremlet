@@ -11,7 +11,10 @@ use time::{Duration, OffsetDateTime};
 
 use gremlet_store::MasterKey;
 
-use crate::{BlobStore, Keyring, Platform, Registry, new_session_token};
+use crate::{
+    BlobStore, ChannelError, Keyring, Placement, PlacementRequest, Platform, Registry,
+    RunAssignment, RunCancel, RunChannel, WorkerChooser, new_session_token,
+};
 
 /// The master key test platforms seal under. Tests only: it is public.
 pub fn master_key() -> MasterKey {
@@ -340,6 +343,54 @@ impl TestPlatform {
             })
             .await
             .expect("an attachment is stored");
+        // The runs, the hold, and the wait in the orchestration operations' examples: an ended
+        // run on the first issue, a queued one on the second for run.stop, a paused team for
+        // hold.release, and a timer on the first issue.
+        let first_team: TeamId = format!("team_{}", id("30")).parse().expect("a team id");
+        let second_team: TeamId = format!("team_{}", id("31")).parse().expect("a team id");
+        let third_team: TeamId = format!("team_{}", id("32")).parse().expect("a team id");
+        for (suffix, issue, team) in [("30", first_issue, first_team), ("31", second_issue, second_team)] {
+            let run: gremlet_core::id::RunId = format!("run_{}", id(suffix)).parse().expect("a run id");
+            tenant
+                .insert_run(run.uuid(), issue.uuid(), team.uuid(), member_id.uuid())
+                .await
+                .expect("a run is stored");
+            if suffix == "30" {
+                tenant
+                    .end_run(run.uuid(), "finished", None, Some("Fixture"))
+                    .await
+                    .expect("a run ends");
+            }
+        }
+        let hold: gremlet_core::id::HoldId = format!("hold_{}", id("30")).parse().expect("a hold id");
+        tenant
+            .insert_hold(&gremlet_db::NewHold {
+                id: hold.uuid(),
+                scope_type: "team",
+                scope_id: third_team.uuid(),
+                reason: "paused",
+                note: None,
+                set_by_member_id: Some(member_id.uuid()),
+            })
+            .await
+            .expect("a hold is stored");
+        tenant
+            .insert_wait(&gremlet_db::NewWait {
+                id: format!("wait_{}", id("30"))
+                    .parse::<gremlet_core::id::WaitId>()
+                    .expect("a wait id")
+                    .uuid(),
+                issue_id: first_issue.uuid(),
+                created_by_run_id: None,
+                kind: "timer",
+                waited_issue_id: None,
+                reference: None,
+                note: Some("Fixture"),
+                due_at: Some(OffsetDateTime::now_utc() + Duration::days(1)),
+                expires_at: OffsetDateTime::now_utc() + Duration::days(7),
+            })
+            .await
+            .expect("a wait is stored");
         tenant.commit().await.expect("commit");
     }
 
@@ -364,6 +415,55 @@ impl TestPlatform {
 
     pub async fn drop(self) {
         self.database.drop().await;
+    }
+}
+
+/// A run channel that records what the orchestrator sends, for tests. With `refuse` set, every
+/// assignment fails as if the worker were not connected.
+#[derive(Default)]
+pub struct RecordingChannel {
+    pub assignments: std::sync::Mutex<Vec<RunAssignment>>,
+    pub cancels: std::sync::Mutex<Vec<RunCancel>>,
+    pub refuse: std::sync::atomic::AtomicBool,
+}
+
+impl RecordingChannel {
+    pub fn assignments(&self) -> Vec<RunAssignment> {
+        self.assignments.lock().expect("the lock").clone()
+    }
+
+    pub fn cancels(&self) -> Vec<RunCancel> {
+        self.cancels.lock().expect("the lock").clone()
+    }
+}
+
+#[async_trait::async_trait]
+impl RunChannel for RecordingChannel {
+    async fn assign(&self, assignment: RunAssignment) -> Result<(), ChannelError> {
+        if self.refuse.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(ChannelError::NotConnected);
+        }
+        self.assignments.lock().expect("the lock").push(assignment);
+        Ok(())
+    }
+
+    async fn cancel(&self, cancel: RunCancel) -> Result<(), ChannelError> {
+        self.cancels.lock().expect("the lock").push(cancel);
+        Ok(())
+    }
+}
+
+/// A scheduler that places every run on one worker, for tests.
+pub struct OneWorker(pub gremlet_core::id::WorkerId);
+
+#[async_trait::async_trait]
+impl WorkerChooser for OneWorker {
+    async fn choose(
+        &self,
+        _: &Platform,
+        _: &PlacementRequest,
+    ) -> gremlet_core::Result<Placement> {
+        Ok(Placement::Worker(self.0))
     }
 }
 

@@ -18,7 +18,6 @@ use tracing_subscriber::EnvFilter;
 use crate::config::{Config, LogFormat, Role};
 
 use gremlet_integrations as _;
-use gremlet_orchestrator as _;
 
 const CONNECT_ATTEMPTS: u32 = 30;
 
@@ -113,8 +112,16 @@ async fn run(config: Config, keys: Keyring, objects: BlobStore) -> anyhow::Resul
                     gateway.shutdown();
                 });
             }
-            // The reconcilers start here with gremlet-orchestrator (M1).
-            Role::Orchestrator => {}
+            Role::Orchestrator => {
+                // The stand-in scheduler and no run channel until placement (WP-06) and the
+                // gateway's run frames (WP-07) replace them.
+                let orchestrator = gremlet_orchestrator::Orchestrator::new(
+                    platform.clone(),
+                    Arc::new(gremlet_ops::AnyOnlineWorker),
+                    Arc::new(gremlet_orchestrator::NoWorkerConnection),
+                );
+                tokio::spawn(orchestrator.run(shutdown()));
+            }
         }
     }
 

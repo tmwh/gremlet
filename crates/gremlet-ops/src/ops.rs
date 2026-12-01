@@ -4,6 +4,7 @@ mod agent;
 mod attachment;
 mod enrollment;
 mod issue;
+mod orchestration;
 mod organization;
 mod project;
 mod secret;
@@ -19,6 +20,11 @@ pub use issue::{
     Comment, CommentAdd, CommentCancel, CommentList, CommentUpdate, Issue, IssueAssign,
     IssueCreate, IssueGet, IssueList, IssueMarkRead, IssueMove, IssueRelationAdd,
     IssueRelationRemove, IssueUpdate, LabelList,
+};
+pub(crate) use issue::issue_view;
+pub use orchestration::{
+    Hold, HoldList, HoldPlace, HoldRelease, QueueEntry, QueueState, Run, RunGet, RunList, RunStop,
+    RunStopped, TeamQueue, TeamQueueGet, Wait, WaitList,
 };
 pub use organization::{Organization, OrganizationGet};
 pub use project::{

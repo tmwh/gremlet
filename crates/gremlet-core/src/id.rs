@@ -179,6 +179,31 @@ id_type!(
     "An agent's identifier."
 );
 
+id_type!(
+    /// One execution of a team on an issue (section 5.1).
+    RunId,
+    "run",
+    "A run's identifier."
+);
+id_type!(
+    /// Something that happened which an issue's team should react to (section 5.2).
+    TriggerId,
+    "trg",
+    "A trigger's identifier."
+);
+id_type!(
+    /// What a waiting issue waits for (section 5.8).
+    WaitId,
+    "wait",
+    "A wait's identifier."
+);
+id_type!(
+    /// A stop or pause on an organization, a project, a team, or an issue (section 5.7).
+    HoldId,
+    "hold",
+    "A hold's identifier."
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;

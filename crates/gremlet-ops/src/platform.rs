@@ -421,6 +421,21 @@ impl Platform {
         Ok(output)
     }
 
+    pub(crate) fn database(&self) -> &Db {
+        &self.db
+    }
+
+    /// A transaction confined to one organization, for work that is not an operation.
+    pub(crate) async fn tenant(&self, org_id: Uuid) -> Result<gremlet_db::Tenant> {
+        self.db.begin_tenant(org_id).await.map_err(internal)
+    }
+
+    /// Tells this replica's streams that the change feed moved.
+    pub(crate) fn notify_changes(&self) {
+        self.changes
+            .send_modify(|count| *count = count.wrapping_add(1));
+    }
+
     #[cfg(feature = "testing")]
     pub(crate) fn db(&self) -> &Db {
         &self.db

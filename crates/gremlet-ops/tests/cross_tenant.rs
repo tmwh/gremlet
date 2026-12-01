@@ -21,6 +21,7 @@ const NOT_TENANT_DATA: &[&str] = &[
     "instance",
     "instance_setup",
     "master_key_check",
+    "orchestration_due",
     "worker_challenge",
     "worker_key",
     "worker_pairing",

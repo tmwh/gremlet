@@ -176,6 +176,14 @@ impl Registry {
             .with::<crate::ops::SecretSet>()
             .with::<crate::ops::SecretList>()
             .with::<crate::ops::SecretDelete>()
+            .with::<crate::ops::TeamQueueGet>()
+            .with::<crate::ops::RunGet>()
+            .with::<crate::ops::RunList>()
+            .with::<crate::ops::RunStop>()
+            .with::<crate::ops::HoldPlace>()
+            .with::<crate::ops::HoldRelease>()
+            .with::<crate::ops::HoldList>()
+            .with::<crate::ops::WaitList>()
     }
 
     /// Adds an operation. Panics on a duplicate name, which is a programming error.

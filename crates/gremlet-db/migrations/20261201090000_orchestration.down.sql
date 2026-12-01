@@ -1,0 +1,15 @@
+DROP TRIGGER orchestration_wake ON hold;
+DROP TRIGGER orchestration_wake_on_stop ON run;
+DROP TRIGGER orchestration_wake ON run;
+DROP TRIGGER orchestration_wake ON wait;
+DROP TRIGGER orchestration_wake ON trigger;
+DROP FUNCTION orchestration_wake_on_change();
+DROP FUNCTION orchestration_wake(uuid, timestamptz);
+DROP TABLE orchestration_due;
+ALTER TABLE comment DROP COLUMN run_id;
+ALTER TABLE run DROP COLUMN stopped_by_hold_id;
+DROP TABLE hold;
+ALTER TABLE trigger DROP COLUMN wait_id;
+DROP TABLE wait;
+DROP TABLE trigger;
+DROP TABLE run;

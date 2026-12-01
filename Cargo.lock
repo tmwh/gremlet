@@ -1852,7 +1852,12 @@ dependencies = [
 name = "gremlet-orchestrator"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
+ "gremlet-core",
  "gremlet-ops",
+ "serde_json",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -5284,6 +5289,7 @@ dependencies = [
  "bytes",
  "libc",
  "mio",
+ "parking_lot",
  "pin-project-lite",
  "signal-hook-registry",
  "socket2",

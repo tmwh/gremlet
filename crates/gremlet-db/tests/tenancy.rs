@@ -10,8 +10,8 @@ use gremlet_core::blob::BlobHash;
 use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::{
     Db, NewAgent, NewAttachment, NewAuditEvent, NewChangeEvent, NewComment, NewEnrollmentToken,
-    NewIssue, NewOrganizationKey, NewProject, NewProjectRepository, NewSecret, NewTeam,
-    PairingConfirmation, SecretScope, WorkerPlacement,
+    NewHold, NewIssue, NewOrganizationKey, NewProject, NewProjectRepository, NewSecret, NewTeam,
+    NewTrigger, NewWait, PairingConfirmation, SecretScope, WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{Duration, OffsetDateTime};
@@ -29,6 +29,9 @@ const NOT_TENANT_DATA: &[&str] = &[
     "instance_setup",
     // Which master key the database was set up with, checked at start (section 10.5).
     "master_key_check",
+    // When each organization next needs the orchestrator: a time per organization, written
+    // only through orchestration_wake, which touches the caller's own row (section 5.3).
+    "orchestration_due",
     "worker_challenge",
     "worker_key",
     "worker_pairing",
@@ -336,6 +339,48 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("secret");
+    let run = tenant
+        .insert_run(Uuid::now_v7(), issue.id, team, org.member_id)
+        .await
+        .expect("run");
+    tenant
+        .insert_trigger(&NewTrigger {
+            id: Uuid::now_v7(),
+            issue_id: other.id,
+            kind: "assignment",
+            payload: serde_json::json!({}),
+            actor_member_id: Some(org.member_id),
+            comment_id: None,
+            wait_id: None,
+            dedupe_key: "seed",
+        })
+        .await
+        .expect("trigger");
+    tenant
+        .insert_wait(&NewWait {
+            id: Uuid::now_v7(),
+            issue_id: issue.id,
+            created_by_run_id: Some(run.id),
+            kind: "issue",
+            waited_issue_id: Some(other.id),
+            reference: None,
+            note: None,
+            due_at: None,
+            expires_at: OffsetDateTime::now_utc() + Duration::days(7),
+        })
+        .await
+        .expect("wait");
+    tenant
+        .insert_hold(&NewHold {
+            id: Uuid::now_v7(),
+            scope_type: "team",
+            scope_id: team,
+            reason: "paused",
+            note: None,
+            set_by_member_id: Some(org.member_id),
+        })
+        .await
+        .expect("hold");
     tenant
         .append_audit_event(&NewAuditEvent {
             id: Uuid::now_v7(),
