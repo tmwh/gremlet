@@ -4130,6 +4130,12 @@ function hireFacts(h, facts) {
     if (f[0] === "Pays") f[1] = f[1].replace(/ Runs use .*$/, "");
     if (f[0] === "Repository") f[1] = f[1].replace(/ On .*$/, "");
   });
+  // A team a person hires is a standing team.
+  if (h.state === "own") facts.forEach(function (f) {
+    if (f[0] === "Afterwards") f[1] = "A standing team, because a person hires it. It is not dismissed when idle, and " + esc(team(h.team).name) + " cannot dismiss it.";
+    if (f[0] === "Budget") f[1] = f[1].replace(/ It returns when the team is dismissed\.$/, "");
+    if (f[0] === "Creates") f[1] = f[1].replace("All of them are hired on demand.", "All of them are standing teams.");
+  });
 }
 // What the card says under its facts in the states the first drawing did not have.
 function hireNote(h) {
@@ -4172,7 +4178,7 @@ Dialogs["hire-one"] = function (arg) {
   if (v === "tree") h.teams = [["Support desk", "the managing team"], ["Triage 1", "under Support desk"], ["Triage 2", "under Support desk"]];
   var stop = v === "refused" || v === "capacity", busy = v === "sending";
   return '<div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="h1-h"><div class="dlg-h"><h2 id="h1-h">' + (revive ? "Hire Docs team again" : "Hire a " + esc(kind) + " team under " + esc(m.name)) + '</h2><span class="grow"></span><button class="btn btn-ghost btn-icon" autofocus aria-label="Close"' + act("close-dialog", "force") + ">" + icon("x") + '</button></div><div class="dlg-b col" style="gap:12px"' + (busy ? ' aria-busy="true"' : "") + ">" +
-    '<p class="muted" style="font-size:12.5px">You hire it yourself, so nobody is asked. Everything it creates is below, and nothing is created that is not shown.</p>' +
+    '<p class="muted" style="font-size:12.5px">You hire it yourself, so nobody is asked. Everything it creates is below, and nothing is created that is not shown. A team you hire is a standing team.</p>' +
     '<div class="form"><label for="h1-b">Budget</label><div class="row" style="flex-wrap:wrap"><input id="h1-b" class="input" style="width:72px" value="5"><span class="muted">h of run time a week, carved from what ' + esc(m.name) + " has left</span></div><label for=\"h1-i\">For</label><select id=\"h1-i\" class=\"select\" style=\"width:100%;min-width:0\"><option>" + h.issue + " · " + esc((issueByKey(h.issue) || {}).title || "") + "</option><option>No issue</option></select></div>" +
     HireCard(h) +
     '</div><div class="dlg-f"><button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><span class="grow"></span><button class="btn btn-primary"' + (stop || busy ? " disabled" : act("save-done", revive ? "Docs team is back, with its memory" : name + " is hired under " + m.name)) + ">" + (busy ? "Hiring…" : "Hire " + esc(name)) + "</button></div></div>";
