@@ -601,6 +601,8 @@ vocabulary!(
         Platform => "platform",
         /// The instructions of a project, a team, or a roster entry, compiled as one rule each.
         Roster => "roster",
+        /// The repository's own instruction files, which the harness reads by itself (section 20.8).
+        NativeFile => "native_file",
     }
 );
 

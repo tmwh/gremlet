@@ -19,7 +19,7 @@ use super::agent::member_of;
 use super::issue::find_row;
 use super::structure::{check_slug, decode_cursor, encode_cursor, sees_private};
 use super::worker::limit;
-use crate::context::compile_team;
+use crate::context::{TeamContext, compile_team};
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
@@ -714,6 +714,9 @@ pub struct EffectiveContext {
     pub bundle_hash: String,
     /// The lead first, then the roster.
     pub agents: Vec<EffectiveAgent>,
+    /// Set when the project's repository is not checked out for this team because it is
+    /// outside the addressee of the native instruction files: why, in a sentence.
+    pub without_checkout: Option<String>,
 }
 
 pub struct ContextEffective;
@@ -779,7 +782,10 @@ impl Operation for ContextEffective {
             ),
             (None, None) => None,
         };
-        let compilation = compile_team(cx.tenant(), &team, responsible, labels.clone()).await?;
+        let TeamContext {
+            compilation,
+            without_checkout,
+        } = compile_team(cx.tenant(), &team, responsible, labels.clone()).await?;
         let withheld = responsible != member_of(cx).uuid();
         let hash = compilation.bundle.hash();
         let agents: Vec<EffectiveAgent> = compilation
@@ -814,6 +820,7 @@ impl Operation for ContextEffective {
             responsible_member_id: MemberId::from_uuid(responsible),
             bundle_hash: hash.iter().map(|byte| format!("{byte:02x}")).collect(),
             agents,
+            without_checkout,
         })
     }
 }

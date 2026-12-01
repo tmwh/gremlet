@@ -43,8 +43,9 @@ pub use organization_key::{
     OrganizationKey, OrganizationKeyDelete, OrganizationKeyList, OrganizationKeySet,
 };
 pub use project::{
-    Project, ProjectArchive, ProjectCreate, ProjectGet, ProjectList, ProjectRepository,
-    ProjectRepositoryAdd, ProjectRepositoryList, ProjectRepositoryRemove, ProjectUpdate,
+    Project, ProjectArchive, ProjectCreate, ProjectGet, ProjectList, ProjectNativeInstructionsSet,
+    ProjectRepository, ProjectRepositoryAdd, ProjectRepositoryList, ProjectRepositoryRemove,
+    ProjectUpdate,
 };
 pub use rule::{ContextEffective, RuleArchive, RuleGet, RuleList, RuleRollback, RuleUpsert};
 pub use secret::{Secret, SecretDelete, SecretList, SecretSet};

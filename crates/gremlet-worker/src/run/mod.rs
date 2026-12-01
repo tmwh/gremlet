@@ -33,10 +33,10 @@ use base64::Engine as _;
 use futures_util::StreamExt as _;
 use gremlet_harness::confine::Confinement;
 use gremlet_harness::{
-    AccountHome, AdapterOutput, AgentRef, ContextSpec, Credential, DeliverMode, Delivery,
-    EmittedIndex, EndReason, EndReport, EventKind, HarnessAdapter, HarnessSession, Input,
-    InputSource, IsolationLevel, McpServer, Message, PermissionDecision, PermissionId, RunCx,
-    Secret, SessionCx, WorkspaceHandle, WorkspaceRuntime, host::HostRuntime,
+    AccountHome, AdapterOutput, AgentRef, Credential, DeliverMode, Delivery, EmittedIndex,
+    EndReason, EndReport, EventKind, HarnessAdapter, HarnessSession, Input, InputSource,
+    IsolationLevel, McpServer, Message, PermissionDecision, PermissionId, RunCx, Secret, SessionCx,
+    WorkspaceHandle, WorkspaceRuntime, host::HostRuntime,
 };
 use gremlet_proto::v1::{self, platform_frame, worker_frame};
 use prost::Message as _;
@@ -1757,7 +1757,7 @@ async fn run(
                 TOOLSET_SERVER.into(),
             ],
         }],
-        context: ContextSpec::default(),
+        context: convert::context_spec(attempt.context.as_deref()),
         confinement: inner.config.confinements.get(&team.harness).cloned(),
     };
     if let Err(reason) = permissions::check_server_keys(&cx.mcp_servers, TOOLSET_SERVER) {

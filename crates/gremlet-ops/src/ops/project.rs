@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
+use gremlet_core::context::Selector;
 use gremlet_core::id::{MemberId, ProjectId, ProjectRepositoryId};
-use gremlet_core::model::{GitProvider, Visibility};
+use gremlet_core::model::{GitProvider, LoadMode, Visibility};
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{
@@ -16,6 +17,7 @@ use super::structure::{
     decode_cursor, encode_cursor, managers_only, optional, patch, required, sees_private, settings,
 };
 use super::worker::{limit, pool};
+use crate::context::NATIVE_INSTRUCTIONS;
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
@@ -610,6 +612,105 @@ impl Operation for ProjectUpdate {
                     default_pool,
                     visibility: input.visibility.map(Visibility::as_str),
                     settings: settings.as_ref(),
+                },
+            )
+            .await
+            .map_err(internal)?;
+        let project = load_project(cx, input.project_id).await?;
+        project.changed(cx, ChangeKind::Updated)?;
+        Ok(project)
+    }
+}
+
+/// Who receives the repository's own instruction files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NativeInstructionsMode {
+    /// The engineering discipline; a team without discipline tags counts as inside.
+    Default,
+    /// The addressee in `to`, applied strictly.
+    To,
+    /// Nobody: every team in a checkout runs with the harness's switch that hides them.
+    Off,
+}
+
+/// Who receives a project's native instruction files (section 20.8).
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectNativeInstructionsSetInput {
+    /// The project's identifier.
+    pub project_id: ProjectId,
+    /// `default`, `to`, or `off`.
+    pub mode: NativeInstructionsMode,
+    /// With `to`: the addressee, as a rule's selector without labels or paths.
+    pub to: Option<Value>,
+}
+
+pub struct ProjectNativeInstructionsSet;
+
+impl Operation for ProjectNativeInstructionsSet {
+    type Input = ProjectNativeInstructionsSetInput;
+    type Output = Project;
+
+    const DEF: OperationDef = OperationDef {
+        name: "project.native_instructions.set",
+        summary: "Choose who reads the repository's instruction files",
+        description: "Sets who receives the instruction files a project's repository holds for \
+            harnesses (AGENTS.md, CLAUDE.md, and the like). A team inside the addressee works in a \
+            checkout and its harness reads the files itself; a team outside it works in a plain \
+            directory without a checkout, and the effective context and the run's start say so. \
+            `default` addresses the engineering discipline, and a team without discipline tags \
+            counts as inside; `to` sets an addressee that is applied strictly; `off` addresses \
+            nobody, so teams keep their checkouts and run with the files hidden. Owners and admins \
+            only.",
+        http: HttpBinding::post("/v1/projects/{project_id}/native-instructions"),
+        capability: Capability::Projects,
+        effect: Effect::Write,
+        exposure: Exposure::ALL,
+        example: r#"{"project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "mode": "to", "to": {"disciplines": ["engineering", "qa"]}}"#,
+    };
+
+    async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(managers_only(cx, "edit projects"))
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let value = match (input.mode, input.to) {
+            (NativeInstructionsMode::To, Some(to)) => {
+                let selector = Selector::parse(&to, LoadMode::Always)
+                    .map_err(|error| Error::invalid_input(format!("to: {error}")))?;
+                if selector.labels.is_some() {
+                    return Err(Error::invalid_input(
+                        "to: the native instruction files are addressed by discipline, team, or role, not by label",
+                    ));
+                }
+                serde_json::json!({ "to": to })
+            }
+            (NativeInstructionsMode::To, None) => {
+                return Err(Error::invalid_input("to is required with the mode to"));
+            }
+            (_, Some(_)) => {
+                return Err(Error::invalid_input("to is given only with the mode to"));
+            }
+            (NativeInstructionsMode::Default, None) => Value::Null,
+            (NativeInstructionsMode::Off, None) => Value::from("off"),
+        };
+        let current = load_project(cx, input.project_id).await?;
+        let mut settings = current.settings;
+        let Some(object) = settings.as_object_mut() else {
+            return Err(Error::internal("project settings are not an object"));
+        };
+        if value.is_null() {
+            object.remove(NATIVE_INSTRUCTIONS);
+        } else {
+            object.insert(NATIVE_INSTRUCTIONS.to_owned(), value);
+        }
+        cx.tenant()
+            .update_project(
+                input.project_id.uuid(),
+                &ProjectChanges {
+                    settings: Some(&settings),
+                    ..ProjectChanges::default()
                 },
             )
             .await

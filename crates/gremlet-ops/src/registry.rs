@@ -173,6 +173,7 @@ impl Registry {
             .with::<crate::ops::ProjectGet>()
             .with::<crate::ops::ProjectList>()
             .with::<crate::ops::ProjectUpdate>()
+            .with::<crate::ops::ProjectNativeInstructionsSet>()
             .with::<crate::ops::ProjectArchive>()
             .with::<crate::ops::ProjectRepositoryAdd>()
             .with::<crate::ops::ProjectRepositoryList>()

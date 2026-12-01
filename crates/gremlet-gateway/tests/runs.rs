@@ -78,6 +78,10 @@ const SCRIPT: &str = r#"{
       {"do": "say", "text": "took"}
     ]},
     {"when": "summarize", "steps": [{"do": "say", "text": "summary"}]},
+    {"when": "look around", "steps": [
+      {"do": "tool", "name": "shell", "input": {"command": "ls -A"}},
+      {"do": "say", "text": "looked"}
+    ]},
     {"when": "show the context", "steps": [
       {"do": "say", "text": "{{instructions}}"},
       {"do": "tool", "name": "rule_read", "server": "gremlet", "input": {"key": "deploy"}},
@@ -2265,6 +2269,68 @@ async fn us_15_4_a_workspace_is_released_after_the_closed_issue_s_run_ends() {
     assert_eq!(release.workspace_id, company.issue.to_string());
     assert_eq!(release.action(), v1::WorkspaceAction::Destroy);
     let _ = socket.close(None).await;
+    served.stop().await;
+    test.drop().await;
+}
+
+/// US-11.3, through the gateway: a team outside the addressee of the repository's own
+/// instruction files gets a workspace without a checkout, and the run's start says why. The
+/// repository's remote does not exist, so a checkout would fail the run.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_11_3_a_team_outside_the_native_files_addressee_runs_without_a_checkout() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test, "echo", "ECH", "look around").await;
+    let platform = test.platform.clone();
+    let team = call(
+        &platform,
+        &company.org,
+        "team.get",
+        json!({ "team_id": company.team }),
+    )
+    .await;
+    call(
+        &platform,
+        &company.org,
+        "project_repository.add",
+        json!({ "project_id": team["project_id"], "provider": "git",
+            "remote_url": "https://git.invalid/never-cloned.git" }),
+    )
+    .await;
+    call(
+        &platform,
+        &company.org,
+        "team.update",
+        json!({ "team_id": company.team, "disciplines": ["management"] }),
+    )
+    .await;
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let worker = real_worker(&platform, &company.org, &format!("http://{addr}")).await;
+    connected(&test, &company, worker.id).await;
+
+    start(&platform, &company, &AnyOnlineWorker).await;
+    ended(&platform, &company).await;
+    let events = transcript(&platform, &company).await;
+    let started = events
+        .iter()
+        .find(|e| e["kind"] == "run.started")
+        .expect("the run started");
+    let notice = started["payload"]["without_checkout"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(notice.contains("without a checkout"), "{started}");
+    assert_eq!(
+        said(&events),
+        ["looked"],
+        "the run worked in a plain directory"
+    );
+    drop(worker);
     served.stop().await;
     test.drop().await;
 }

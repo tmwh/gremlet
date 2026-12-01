@@ -953,6 +953,7 @@ impl RunService {
             repositories: policy
                 .repositories
                 .iter()
+                .filter(|_| compiled.without_checkout.is_none())
                 .map(|resolved| RepositorySpec {
                     repository_id: resolved.repository_id.to_string(),
                     url: resolved.remote_url.clone(),
@@ -990,6 +991,7 @@ impl RunService {
                 "organization_key_id": key_id.map(|id| OrganizationKeyId::from_uuid(id).to_string()),
                 "harness": team.harness,
                 "inputs": input.iter().map(|item| &item.source).collect::<Vec<_>>(),
+                "without_checkout": compiled.without_checkout,
             }),
             occurred_at: OffsetDateTime::now_utc(),
             backfilled: false,

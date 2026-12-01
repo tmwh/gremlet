@@ -372,6 +372,10 @@ pub struct AgentBundle {
     pub triggers: Vec<TriggerEntry>,
     pub items: Vec<Item>,
     pub manifest: Vec<ManifestEntry>,
+    /// True when the repository's own instruction files reach this agent through the
+    /// harness's own discovery (section 20.8).
+    #[serde(default)]
+    pub native_files: bool,
 }
 
 /// The compiled context of a team in a run: one entry for the lead and one per roster entry.
@@ -470,6 +474,7 @@ fn source_rank(source: RuleSource) -> u8 {
     match source {
         RuleSource::Roster => 0,
         RuleSource::Platform => 1,
+        RuleSource::NativeFile => 2,
     }
 }
 
@@ -621,7 +626,9 @@ fn compile_agent(
     while always_bytes > ALWAYS_LIMIT_BYTES {
         let Some(demoted) = live
             .iter_mut()
-            .filter(|l| l.delivered_as == LoadMode::Always)
+            .filter(|l| {
+                l.delivered_as == LoadMode::Always && l.candidate.source != RuleSource::NativeFile
+            })
             .max_by(|a, b| {
                 let rank = |l: &Live<'_>| (l.candidate.owner.rank(), l.candidate.body.len());
                 rank(a)
@@ -643,12 +650,16 @@ fn compile_agent(
         triggers: Vec::new(),
         items: Vec::new(),
         manifest: Vec::new(),
+        native_files: false,
     };
     let mut applied = Vec::new();
     for mode in [LoadMode::Always, LoadMode::Index, LoadMode::Trigger] {
         for l in live.iter().filter(|l| l.delivered_as == mode) {
             let c = l.candidate;
             match mode {
+                LoadMode::Always if c.source == RuleSource::NativeFile => {
+                    bundle.native_files = true
+                }
                 LoadMode::Always => bundle.always_text.push_str(&format!(
                     "\n\n## {} ({} {}, {})\n\n{}",
                     c.key,

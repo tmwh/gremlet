@@ -1,7 +1,7 @@
 //! Context rules, the compiler, and the effective-context view through the operation registry
-//! (story US-11; architecture section 20). Tests 1, 2, and 6 of US-11 are covered here on the
-//! platform side, and test 5 for versions and rollback; delivery into a harness, repository
-//! rules, native instruction files, and proposals arrive with the second compiler package.
+//! (story US-11; architecture section 20). Tests 1, 2, 3, and 6 of US-11 are covered here on
+//! the platform side, and test 5 for versions and rollback; repository rules and proposals
+//! arrive with a later compiler package.
 
 use gremlet_core::ErrorCode;
 use gremlet_core::id::RunId;
@@ -881,5 +881,133 @@ async fn a_rule_that_could_not_be_compiled_is_refused_when_written() {
         with(json!({ "load_mode": "trigger", "selector": { "paths": ["src/**"] } })),
     )
     .await;
+    test.drop().await;
+}
+
+/// US-11.3, platform side: the repository's own instruction files are one project rule addressed
+/// to engineering by default. The development team gets them and a checkout; the management
+/// team, outside the addressee, works without a checkout, and the view says so. A team without
+/// discipline tags counts as inside the default; an addressee the project sets is strict; `off`
+/// leaves every team its checkout with the files hidden.
+#[tokio::test]
+async fn us_11_3_native_instruction_files_reach_only_their_addressee() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test).await;
+    let owner = &company.org.principal;
+    let effective = |team: &Value| json!({ "team_id": team["id"] });
+    let view = ok(&test, owner, "context.effective", effective(&company.dev)).await;
+    assert!(
+        applied(agent(&view, "lead"), "native-instructions").is_none(),
+        "a project without a repository has no native instruction files"
+    );
+    ok(
+        &test,
+        owner,
+        "project_repository.add",
+        json!({ "project_id": company.project["id"], "provider": "git",
+            "remote_url": "https://git.example.com/gremlet.git" }),
+    )
+    .await;
+
+    let dev = ok(&test, owner, "context.effective", effective(&company.dev)).await;
+    let native = applied(agent(&dev, "lead"), "native-instructions").expect("admitted to the lead");
+    assert_eq!(native["rule"]["source"], "native_file");
+    assert!(applied(agent(&dev, "reviewer"), "native-instructions").is_some());
+    assert!(dev["without_checkout"].is_null());
+
+    let management = ok(
+        &test,
+        owner,
+        "context.effective",
+        effective(&company.management),
+    )
+    .await;
+    let kept_out = excluded(agent(&management, "lead"), "native-instructions", "project")
+        .expect("kept out of management");
+    assert_eq!(kept_out["reason"], "discipline");
+    let notice = management["without_checkout"].as_str().expect("a notice");
+    assert!(notice.contains("without a checkout"), "{notice}");
+
+    let untagged = ok(
+        &test,
+        owner,
+        "team.create",
+        json!({ "project_id": company.project["id"], "name": "Untagged", "harness": "codex",
+            "lead": lead("Plain") }),
+    )
+    .await;
+    let view = ok(&test, owner, "context.effective", effective(&untagged)).await;
+    assert!(applied(agent(&view, "lead"), "native-instructions").is_some());
+    assert!(view["without_checkout"].is_null());
+
+    let set = |mode: Value| {
+        let mut input = json!({ "project_id": company.project["id"] });
+        input
+            .as_object_mut()
+            .unwrap()
+            .extend(mode.as_object().unwrap().clone());
+        input
+    };
+    ok(
+        &test,
+        owner,
+        "project.native_instructions.set",
+        set(json!({ "mode": "to", "to": { "disciplines": ["management"] } })),
+    )
+    .await;
+    let view = ok(&test, owner, "context.effective", effective(&untagged)).await;
+    assert!(
+        !view["without_checkout"].is_null(),
+        "an addressee the project sets is strict"
+    );
+    let view = ok(
+        &test,
+        owner,
+        "context.effective",
+        effective(&company.management),
+    )
+    .await;
+    assert!(view["without_checkout"].is_null());
+
+    let project = ok(
+        &test,
+        owner,
+        "project.native_instructions.set",
+        set(json!({ "mode": "off" })),
+    )
+    .await;
+    assert_eq!(project["settings"]["native_instructions"], "off");
+    for team in [&company.dev, &company.management, &untagged] {
+        let view = ok(&test, owner, "context.effective", effective(team)).await;
+        assert!(view["without_checkout"].is_null());
+        assert!(applied(agent(&view, "lead"), "native-instructions").is_none());
+    }
+
+    refused(
+        &test,
+        owner,
+        "project.native_instructions.set",
+        set(json!({ "mode": "to" })),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    refused(
+        &test,
+        owner,
+        "project.native_instructions.set",
+        set(json!({ "mode": "to", "to": { "labels": ["bug"] } })),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    let project = ok(
+        &test,
+        owner,
+        "project.native_instructions.set",
+        set(json!({ "mode": "default" })),
+    )
+    .await;
+    assert!(project["settings"].get("native_instructions").is_none());
     test.drop().await;
 }

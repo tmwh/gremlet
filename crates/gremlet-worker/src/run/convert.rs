@@ -3,8 +3,8 @@
 
 use gremlet_core::context::{AgentBundle, Bundle, LEAD};
 use gremlet_harness::{
-    AgentRef, Delta, DeltaKind, EndReason, EndReport, EventKind, LeadAgent, RosterAgent,
-    TeamSnapshot,
+    AgentRef, ContextSpec, Delta, DeltaKind, EndReason, EndReport, EventKind, LeadAgent,
+    NativeFiles, RosterAgent, TeamSnapshot,
 };
 use gremlet_proto::v1;
 use serde_json::Value;
@@ -107,6 +107,32 @@ pub(crate) fn context(context: &v1::ContextBundle) -> Result<Bundle, String> {
         .map_err(|error| format!("the context bundle could not be read: {error}"))
 }
 
+/// Whether the repository's own instruction files reach the session (section 20.8): admitted
+/// when the bundle admits them to the lead, hidden for the roster entries it does not admit them
+/// to, and hidden for the whole session otherwise. Without a bundle, an older platform's run is
+/// admitted as before.
+pub(crate) fn context_spec(context: Option<&Bundle>) -> ContextSpec {
+    let Some(bundle) = context else {
+        return ContextSpec::default();
+    };
+    if !bundle.agent(LEAD).is_some_and(|lead| lead.native_files) {
+        return ContextSpec {
+            native_files: NativeFiles::Hide,
+            ..ContextSpec::default()
+        };
+    }
+    ContextSpec {
+        native_files: NativeFiles::Admit,
+        hide_native_for: bundle
+            .agents
+            .iter()
+            .filter(|agent| agent.handle != LEAD && !agent.native_files)
+            .map(|agent| agent.handle.clone())
+            .collect(),
+        ..ContextSpec::default()
+    }
+}
+
 /// The team as the adapter receives it. With a compiled bundle, each agent's instructions are
 /// its delivered text (section 20.6); without one, an older platform's instruction layers.
 pub(crate) fn team(team: &v1::TeamSnapshot, context: Option<&Bundle>) -> TeamSnapshot {
@@ -165,7 +191,58 @@ pub(crate) fn input(input: Option<&v1::RunInput>, context: Option<&Bundle>) -> S
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gremlet_core::context::{AgentFacts, Candidate, Facts, compile};
+    use gremlet_core::id::TeamId;
+    use gremlet_core::model::{ContextKind, LoadMode, OwnerType, RuleSource};
     use gremlet_harness::{Event, UsageTotals};
+
+    fn native_files_for(roles: Option<&[&str]>) -> Bundle {
+        let native = Candidate {
+            rule_id: None,
+            kind: ContextKind::Rule,
+            owner: OwnerType::Project,
+            key: "native-instructions".to_owned(),
+            source: RuleSource::NativeFile,
+            version: 1,
+            description: "The repository's own instruction files".to_owned(),
+            selector: roles.map_or_else(
+                || serde_json::json!({}),
+                |r| serde_json::json!({ "roles": r }),
+            ),
+            load_mode: LoadMode::Always,
+            enabled: true,
+            body: String::new(),
+        };
+        let agent = |handle: &str| AgentFacts {
+            handle: handle.to_owned(),
+            disciplines: Vec::new(),
+        };
+        let facts = Facts {
+            team_id: TeamId::new(),
+            labels: None,
+            agents: vec![agent(LEAD), agent("scout"), agent("scribe")],
+        };
+        compile(&[native], &facts).bundle
+    }
+
+    #[test]
+    fn native_files_follow_the_bundle() {
+        assert_eq!(context_spec(None), ContextSpec::default());
+        let all = context_spec(Some(&native_files_for(None)));
+        assert_eq!(all.native_files, NativeFiles::Admit);
+        assert!(all.hide_native_for.is_empty());
+        let some = context_spec(Some(&native_files_for(Some(&[LEAD, "scout"]))));
+        assert_eq!(some.native_files, NativeFiles::Admit);
+        assert_eq!(some.hide_native_for, ["scribe"]);
+        let none = context_spec(Some(&native_files_for(Some(&["scout"]))));
+        assert_eq!(none.native_files, NativeFiles::Hide);
+        let lead = native_files_for(None);
+        let text = lead.agent(LEAD).unwrap().delivered_text();
+        assert!(
+            !text.contains("native-instructions"),
+            "the files are not text: {text}"
+        );
+    }
 
     #[test]
     fn events_keep_their_kind_and_payload() {

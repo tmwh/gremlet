@@ -2912,6 +2912,16 @@ A team without a checkout reads code through four worker-local tools, answered f
 
 A project can also address the native files to nobody (`native_instructions: off`): then every team that works in a checkout needs the switch, and the project setting is refused for teams on harnesses without one.
 
+**As built (WP-23).**
+
+- **Setting.** `project.native_instructions.set` takes the mode `default`, `to` (with a selector of disciplines, teams, or roles), or `off`, and stores it in `project.settings.native_instructions`.
+- **The implicit rule.** For a project with at least one repository, the compiler adds one implicit rule: key `native-instructions`, source `native_file`, owned by the project. It carries no text. Each agent's bundle records whether the rule reaches it (`native_files`). From that the worker admits the files, hides them from the roster entries outside the addressee, or hides them for the whole session.
+- **Teams without discipline tags.** Under the default addressee (engineering), a team without discipline tags counts as inside, and the rule's line in the effective-context view says so. An addressee the project sets is applied strictly.
+- **Never silently without a checkout.** A team outside the addressee works in a workspace without the project's repositories. The effective-context view (`without_checkout`) and the run's `run.started` event (`without_checkout`) state why, so a team never loses its checkout silently.
+- **Not built yet:**
+  - adding the root file's text for oh-my-pi's task subagents;
+  - refusing `off` or a per-subagent hide on a harness without the switch. All three adapters hide for a whole session; only Claude Code hides per subagent, so on the others a roster entry outside the addressee still sees the files when the lead is inside.
+
 ### 20.9 Memory (D48)
 
 Memory is rules with `kind = memory`, owned by a team (P0), a project, or the organization (P1). There is no owner type below the team: no table, folder, or tool can hold a subagent's memory, so "no subagent memory" holds in storage and not only in the instructions.

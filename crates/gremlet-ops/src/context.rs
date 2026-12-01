@@ -8,18 +8,70 @@
 
 use gremlet_core::context::{self, AgentFacts, Bundle, Candidate, Compilation, Facts, LEAD};
 use gremlet_core::id::{RuleId, RunId, TeamId};
-use gremlet_core::model::AgentKind;
+use gremlet_core::model::{AgentKind, ContextKind, LoadMode, OwnerType, RuleSource};
 use gremlet_core::{Error, Result};
 use gremlet_db::{RuleRow, TeamRow, Tenant};
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::platform::internal;
+
+/// The project setting that says who receives the repository's own instruction files: absent
+/// for the default, `"off"`, or `{"to": <selector>}` (section 20.8).
+pub const NATIVE_INSTRUCTIONS: &str = "native_instructions";
+
+/// The key of the implicit rule that stands for the native instruction files.
+const NATIVE_KEY: &str = "native-instructions";
 
 /// A compiled bundle and its content address.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunContext {
     pub hash: [u8; 32],
     pub bundle: Bundle,
+    /// Set when the team's project has a repository that is not checked out for this team,
+    /// because the team is outside the addressee of the native instruction files: the reason,
+    /// as the run's start and the effective-context view state it.
+    pub without_checkout: Option<String>,
+}
+
+/// A team's compiled context and whether its runs work without a checkout.
+pub(crate) struct TeamContext {
+    pub compilation: Compilation,
+    pub without_checkout: Option<String>,
+}
+
+/// The implicit rule for a project's native instruction files, or none when the project
+/// addresses them to nobody. Under the default addressee a team without discipline tags counts
+/// as inside; an addressee the project set is applied strictly.
+fn native_candidate(settings: &Value, team: &TeamRow) -> Option<Candidate> {
+    let (selector, description) = match settings.get(NATIVE_INSTRUCTIONS) {
+        Some(Value::String(mode)) if mode == "off" => return None,
+        Some(Value::Object(set)) => (
+            set.get("to").cloned().unwrap_or_else(|| json!({})),
+            "The repository's own instruction files, read by the harness; addressed by the project",
+        ),
+        _ if team.disciplines.is_empty() => (
+            json!({}),
+            "The repository's own instruction files, read by the harness; the team has no discipline tags, so it counts as engineering",
+        ),
+        _ => (
+            json!({ "disciplines": ["engineering"] }),
+            "The repository's own instruction files, read by the harness; addressed to engineering by default",
+        ),
+    };
+    Some(Candidate {
+        rule_id: None,
+        kind: ContextKind::Rule,
+        owner: OwnerType::Project,
+        key: NATIVE_KEY.to_owned(),
+        source: RuleSource::NativeFile,
+        version: 1,
+        description: description.to_owned(),
+        selector,
+        load_mode: LoadMode::Always,
+        enabled: true,
+        body: String::new(),
+    })
 }
 
 fn candidate(row: RuleRow) -> Result<Candidate> {
@@ -46,7 +98,7 @@ pub(crate) async fn compile_team(
     team: &TeamRow,
     member_id: Uuid,
     labels: Option<Vec<String>>,
-) -> Result<Compilation> {
+) -> Result<TeamContext> {
     let project = tenant
         .get_project(team.project_id, true)
         .await
@@ -98,12 +150,37 @@ pub(crate) async fn compile_team(
     {
         candidates.push(candidate(row)?);
     }
+    let has_repository = !tenant
+        .list_project_repositories(&[project.id])
+        .await
+        .map_err(internal)?
+        .is_empty();
+    let native = has_repository
+        .then(|| native_candidate(&project.settings, team))
+        .flatten();
+    candidates.extend(native.clone());
     let facts = Facts {
         team_id: TeamId::from_uuid(team.id),
         labels,
         agents,
     };
-    Ok(context::compile(&candidates, &facts))
+    let compilation = context::compile(&candidates, &facts);
+    let lead_admitted = compilation
+        .bundle
+        .agent(LEAD)
+        .is_some_and(|lead| lead.native_files);
+    let without_checkout = native.filter(|_| !lead_admitted).map(|native| {
+        format!(
+            "This team is outside the addressee of the repository's own instruction files ({}), \
+             so its runs work in a plain directory without a checkout of the project's repository. \
+             The project's setting for native instruction files decides this.",
+            native.selector
+        )
+    });
+    Ok(TeamContext {
+        compilation,
+        without_checkout,
+    })
 }
 
 /// Compiles a run's context and stores the bundle by its hash; compiling unchanged inputs
@@ -124,8 +201,10 @@ pub async fn compile_run(tenant: &mut Tenant, run_id: RunId) -> Result<RunContex
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::internal("the run's issue is missing"))?;
-    let compilation =
-        compile_team(tenant, &team, run.responsible_member_id, Some(issue.labels)).await?;
+    let TeamContext {
+        compilation,
+        without_checkout,
+    } = compile_team(tenant, &team, run.responsible_member_id, Some(issue.labels)).await?;
     let bundle = compilation.bundle;
     let hash = bundle.hash();
     let content = serde_json::to_value(&bundle).map_err(internal)?;
@@ -134,7 +213,11 @@ pub async fn compile_run(tenant: &mut Tenant, run_id: RunId) -> Result<RunContex
         .put_context_bundle(&hash, team.id, &content, size)
         .await
         .map_err(internal)?;
-    Ok(RunContext { hash, bundle })
+    Ok(RunContext {
+        hash,
+        bundle,
+        without_checkout,
+    })
 }
 
 /// The call the run assignment makes for an attempt it has recorded: compiles the run's
@@ -177,5 +260,9 @@ pub async fn recorded_context(
     let hash = hash
         .try_into()
         .map_err(|_| Error::internal("a stored bundle hash is not 32 bytes"))?;
-    Ok(Some(RunContext { hash, bundle }))
+    Ok(Some(RunContext {
+        hash,
+        bundle,
+        without_checkout: None,
+    }))
 }
