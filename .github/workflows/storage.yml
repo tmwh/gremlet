@@ -34,10 +34,13 @@ jobs:
             --env ROOT_SECRET_KEY="$GREMLET_TEST_S3_SECRET" \
             ghcr.io/versity/versitygw:v1.9.0@sha256:eb7f786fcd91e72194e48fcf1ac16302d686bf8e3a71434bdbc067a6efd3fdc7 \
             --port :7070 posix /tmp
-          curl --fail --silent --show-error --max-time 5 --retry 20 --retry-connrefused --retry-delay 1 \
-            --aws-sigv4 "aws:amz:us-east-1:s3" \
-            --user "$GREMLET_TEST_S3_ACCESS:$GREMLET_TEST_S3_SECRET" \
-            --request PUT "$GREMLET_TEST_S3_ENDPOINT/storage-contract"
+          s3() {
+            curl --fail --silent --show-error --max-time 5 \
+              --aws-sigv4 "aws:amz:us-east-1:s3" \
+              --user "$GREMLET_TEST_S3_ACCESS:$GREMLET_TEST_S3_SECRET" "$@"
+          }
+          s3 --retry 20 --retry-all-errors --retry-delay 1 "$GREMLET_TEST_S3_ENDPOINT/" >/dev/null
+          s3 --request PUT "$GREMLET_TEST_S3_ENDPOINT/storage-contract"
       - run: cargo test --locked -p gremlet-store s3_backend_contract -- --ignored
       - name: Stop the S3 server
         if: always()
