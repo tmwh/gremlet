@@ -8,8 +8,8 @@
 
 use std::time::SystemTime;
 
-use gremlet_core::id::{MemberId, UserId, WorkerId};
-use gremlet_core::model::{Harness, PresenceState, Role, Via};
+use gremlet_core::id::{AccountId, IssueId, MemberId, UserId, WorkerId};
+use gremlet_core::model::{Harness, PresenceState, Role, TriggerKind, Via};
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::{
     AccountReport, Capabilities, HarnessInstallation, RepositoryHolding, WorkerStore,
@@ -17,6 +17,8 @@ use gremlet_core::worker::{
 use gremlet_ops::scheduler::{Scheduler, accepts};
 use gremlet_ops::testing::{RecordingChannel, TestOrganization, TestPlatform};
 use serde_json::{Value, json};
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
 const FAKE_KEY: &str = "[redacted]";
@@ -247,6 +249,81 @@ impl World {
             .unwrap();
     }
 
+    /// Records that the login is at its limit until `from_now` from now, as a limit error does.
+    async fn limit(&self, login: &Value, from_now: time::Duration) -> OffsetDateTime {
+        let account: AccountId = login["id"].as_str().unwrap().parse().unwrap();
+        let until = (OffsetDateTime::now_utc() + from_now)
+            .replace_nanosecond(0)
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO account_limit (org_id, account_id, \"window\", resets_at, limited_until, \
+             source) VALUES ($1, $2, 'turn', $3, $3, 'limit_error') \
+             ON CONFLICT (account_id, \"window\") \
+             DO UPDATE SET resets_at = $3, limited_until = $3",
+        )
+        .bind(self.org.id.uuid())
+        .bind(account.uuid())
+        .bind(until)
+        .execute(self.test.database().pool())
+        .await
+        .unwrap();
+        until
+    }
+
+    /// Brings the issue's open timer waits due now, as if their time had come.
+    async fn fire_timers(&self, issue: &str) {
+        let issue: IssueId = issue.parse().unwrap();
+        self.sql(
+            "UPDATE wait SET due_at = now() WHERE issue_id = $1 AND kind = 'timer' \
+             AND resolution IS NULL",
+            issue.uuid(),
+        )
+        .await;
+    }
+
+    async fn runs(&self, issue: &str) -> Vec<Value> {
+        self.call(&self.admin(), "run.list", json!({ "issue": issue }))
+            .await["items"]
+            .as_array()
+            .unwrap()
+            .clone()
+    }
+
+    /// When the issue's open timer waits come due.
+    async fn timers(&self, issue: &str) -> Vec<OffsetDateTime> {
+        self.call(&self.admin(), "wait.list", json!({ "issue": issue }))
+            .await["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|wait| wait["kind"] == "timer")
+            .map(|wait| at(&wait["due_at"]))
+            .collect()
+    }
+
+    /// The issue's `account_limited` notices, oldest first.
+    async fn limit_notices(&self, issue: &str) -> Vec<Value> {
+        self.call(&self.admin(), "issue.transcript", json!({ "issue": issue }))
+            .await["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["kind"] == "notice" && e["payload"]["code"] == "account_limited")
+            .map(|e| e["payload"].clone())
+            .collect()
+    }
+
+    fn last_triggers(&self) -> Vec<TriggerKind> {
+        self.channel
+            .assignments()
+            .last()
+            .unwrap()
+            .triggers
+            .iter()
+            .map(|trigger| trigger.kind)
+            .collect()
+    }
+
     async fn sql(&self, sql: &str, id: Uuid) {
         sqlx::query(sqlx::AssertSqlSafe(sql.to_owned()))
             .bind(id)
@@ -263,6 +340,110 @@ struct Worker {
 
 fn member_uuid(principal: &Principal) -> Uuid {
     principal.member_id().uuid()
+}
+
+fn at(value: &Value) -> OffsetDateTime {
+    OffsetDateTime::parse(value.as_str().unwrap(), &Rfc3339).unwrap()
+}
+
+/// Decision A on limits (D31, US-23.1): a run that only a limited login keeps from starting ends
+/// as waiting, with a timer at the lift and a notice naming the login, so the team is free. A
+/// timer that fires while the login is still limited waits again at the newly reported lift
+/// with a new notice, and the run after the lift starts with every trigger the issue gathered.
+#[tokio::test]
+async fn us_23_1_a_run_held_only_by_a_limited_login_waits_again_until_the_limit_lifts() {
+    let Some(w) = world(None, false).await else {
+        return;
+    };
+    let team = w.team(json!({})).await;
+    let shared = w.worker("shared", None).await;
+    w.offer(&shared, &["0.9.0"], Some(4)).await;
+    let login = w.login(&w.admin(), &shared).await;
+    w.signed_in(&shared, &[&login]).await;
+    let first_lift = w.limit(&login, time::Duration::hours(1)).await;
+
+    let issue = w.issue(&w.admin(), &team).await;
+    w.pass().await;
+    assert_eq!(w.placed_on(&issue), None);
+    let runs = w.runs(&issue).await;
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0]["state"], "ended", "the team is not held: {runs:?}");
+    assert_eq!(runs[0]["outcome"], "waiting");
+    assert_eq!(w.timers(&issue).await, vec![first_lift]);
+    let notices = w.limit_notices(&issue).await;
+    assert_eq!(notices.len(), 1);
+    assert_eq!(notices[0]["account_id"], login["id"]);
+    assert_eq!(at(&notices[0]["limited_until"]), first_lift);
+
+    let second_lift = w.limit(&login, time::Duration::hours(2)).await;
+    w.fire_timers(&issue).await;
+    w.pass().await;
+    assert_eq!(w.placed_on(&issue), None, "the login is still limited");
+    let runs = w.runs(&issue).await;
+    assert_eq!(runs.len(), 2);
+    for run in &runs {
+        assert_eq!(run["state"], "ended", "the team is not held: {runs:?}");
+        assert_eq!(run["outcome"], "waiting");
+    }
+    assert_eq!(
+        w.timers(&issue).await,
+        vec![second_lift],
+        "a new timer at the newly reported lift"
+    );
+    let notices = w.limit_notices(&issue).await;
+    assert_eq!(notices.len(), 2);
+    assert_eq!(notices[1]["account_id"], login["id"]);
+    assert_eq!(at(&notices[1]["limited_until"]), second_lift);
+
+    w.limit(&login, -time::Duration::minutes(1)).await;
+    w.fire_timers(&issue).await;
+    w.pass().await;
+    assert_eq!(w.placed_on(&issue), Some(shared.id));
+    assert_eq!(
+        w.last_triggers(),
+        vec![
+            TriggerKind::Assignment,
+            TriggerKind::Timer,
+            TriggerKind::Timer
+        ],
+        "the lead sees its assignment and both waits"
+    );
+    w.test.drop().await;
+}
+
+/// US-25.5: a queued run that a hold stops before any attempt hands its triggers to the run
+/// after the release, so the lead sees its assignment and not only the resume.
+#[tokio::test]
+async fn us_25_5_a_queued_run_a_hold_stops_hands_its_triggers_to_the_run_after_the_release() {
+    let Some(w) = world(None, false).await else {
+        return;
+    };
+    let team = w.team(json!({})).await;
+    let issue = w.issue(&w.admin(), &team).await;
+    assert_eq!(w.blocked(&issue).await.as_deref(), Some("no_worker"));
+
+    let hold = w
+        .call(&w.admin(), "hold.place", json!({ "issue": issue }))
+        .await;
+    w.pass().await;
+    let runs = w.runs(&issue).await;
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0]["state"], "ended", "{runs:?}");
+    assert_eq!(runs[0]["stop_reason"], "held");
+
+    w.call(&w.admin(), "hold.release", json!({ "hold_id": hold["id"] }))
+        .await;
+    let shared = w.worker("shared", None).await;
+    w.offer(&shared, &["0.9.0"], Some(4)).await;
+    let login = w.login(&w.admin(), &shared).await;
+    w.signed_in(&shared, &[&login]).await;
+    w.pass().await;
+    assert_eq!(w.placed_on(&issue), Some(shared.id));
+    assert_eq!(
+        w.last_triggers(),
+        vec![TriggerKind::Assignment, TriggerKind::Resume]
+    );
+    w.test.drop().await;
 }
 
 #[tokio::test]

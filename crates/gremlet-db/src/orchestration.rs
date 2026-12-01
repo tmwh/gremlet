@@ -161,9 +161,9 @@ impl Tenant {
         .map(drop)
     }
 
-    /// The triggers a run starts with: the ones it consumed, and those of the runs of its team
-    /// on the issue that ended as waiting before any attempt since the issue's last attempt,
-    /// oldest first.
+    /// The triggers a run starts with, oldest first: the ones it consumed, and those of the runs
+    /// of its team on the issue that ended without an attempt since the issue's last attempt,
+    /// which no lead has seen.
     pub async fn assignment_triggers(
         &mut self,
         issue_id: Uuid,
@@ -179,7 +179,7 @@ impl Tenant {
                 r.id = $2
                 OR (
                     r.team_id = (SELECT team_id FROM run WHERE id = $2)
-                    AND r.outcome = 'waiting'
+                    AND r.state = 'ended'
                     AND r.current_attempt = 0
                     AND r.started_at > COALESCE(
                         (SELECT max(p.started_at) FROM run p

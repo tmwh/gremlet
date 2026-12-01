@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT t.id, t.issue_id, t.kind, t.payload, t.actor_member_id, t.comment_id, t.wait_id,\n                t.consumed_by_run_id, t.created_at\n            FROM trigger t JOIN run r ON r.id = t.consumed_by_run_id\n            WHERE t.issue_id = $1 AND (\n                r.id = $2\n                OR (\n                    r.team_id = (SELECT team_id FROM run WHERE id = $2)\n                    AND r.outcome = 'waiting'\n                    AND r.current_attempt = 0\n                    AND r.started_at > COALESCE(\n                        (SELECT max(p.started_at) FROM run p\n                         WHERE p.issue_id = $1 AND p.id <> $2 AND p.current_attempt > 0),\n                        '-infinity'\n                    )\n                )\n            )\n            ORDER BY t.created_at, t.id\n            ",
+  "query": "\n            SELECT t.id, t.issue_id, t.kind, t.payload, t.actor_member_id, t.comment_id, t.wait_id,\n                t.consumed_by_run_id, t.created_at\n            FROM trigger t JOIN run r ON r.id = t.consumed_by_run_id\n            WHERE t.issue_id = $1 AND (\n                r.id = $2\n                OR (\n                    r.team_id = (SELECT team_id FROM run WHERE id = $2)\n                    AND r.state = 'ended'\n                    AND r.current_attempt = 0\n                    AND r.started_at > COALESCE(\n                        (SELECT max(p.started_at) FROM run p\n                         WHERE p.issue_id = $1 AND p.id <> $2 AND p.current_attempt > 0),\n                        '-infinity'\n                    )\n                )\n            )\n            ORDER BY t.created_at, t.id\n            ",
   "describe": {
     "columns": [
       {
@@ -121,5 +121,5 @@
       false
     ]
   },
-  "hash": "6fbc53c6adcaea42323099f8fa85ab77dd6bc1a48940fef7ecef97ddfa35cb44"
+  "hash": "c9c372f3437d801ba1bd7f23ef038b35e4f96af6be7323259d8218c34bda222a"
 }
