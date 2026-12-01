@@ -1,19 +1,21 @@
 //! Harness accounts (AGT-4, AGT-17, D28, D30, D33, D42; architecture section 10.4): which
 //! provider each harness signs in to and is the official client of, the provider notices a
-//! member acknowledges before a subscription account is used, and the accounts a run of a
-//! member may use, by worker, for placement.
+//! member acknowledges before a subscription account is used, the accounts a run of a
+//! member may use, by worker, for placement, and the limits observed on them and the routing
+//! between them (sections 13.3 and 13.4, AGT-10, D31).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use gremlet_core::id::{AccountId, MemberId, WorkerId};
 use gremlet_core::model::{
-    AccountKind, Harness, NoticeKind, PresenceState, UnofficialClientLogins,
+    AccountKind, Harness, NoticeKind, PresenceState, RunBlockedReason, UnofficialClientLogins,
 };
 use gremlet_core::{Error, Result};
-use gremlet_db::{AccountRow, Tenant};
+use gremlet_db::{AccountLimitRow, AccountRow, NewAccountLimit, Tenant};
 use schemars::JsonSchema;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use time::{Duration, OffsetDateTime};
 
 use crate::platform::internal;
 
@@ -201,6 +203,13 @@ pub struct AccountCandidate {
     /// The workers where a subscription account is signed in. Empty for an API key, which
     /// works on any worker.
     pub signed_in_on: BTreeSet<WorkerId>,
+    /// Until when the account is known to be exhausted: the latest `limited_until` of its
+    /// limit windows.
+    pub limited_until: Option<OffsetDateTime>,
+    /// For an API key: whether it may take over from a limited subscription.
+    pub allow_as_fallback: bool,
+    /// Whether the member routes runs between this provider's subscription accounts (D31).
+    pub same_provider_routing: bool,
 }
 
 impl AccountCandidate {
@@ -208,13 +217,110 @@ impl AccountCandidate {
     pub fn usable_on(&self, worker: WorkerId) -> bool {
         self.kind == AccountKind::ApiKey || self.signed_in_on.contains(&worker)
     }
+
+    /// Whether the account is inside a limit window at `now`.
+    pub fn limited_at(&self, now: OffsetDateTime) -> bool {
+        self.limited_until.is_some_and(|until| until > now)
+    }
+}
+
+/// The account a run uses on a worker (section 13.4): the first of `candidates`, which are in
+/// the member's order, that is signed in there and not limited. A limited subscription holds
+/// back the provider's other subscription accounts, on every worker, unless the member turned
+/// same-provider routing on for that provider (D31); and an API key ranked after a limited
+/// subscription takes over only when the member allows it as a fallback. When none can be used,
+/// the cause is `account_limited` if a limit is what stands in the way, else `account_missing`.
+pub fn route(
+    candidates: &[AccountCandidate],
+    worker: WorkerId,
+    now: OffsetDateTime,
+) -> std::result::Result<&AccountCandidate, RunBlockedReason> {
+    let subscription = |account: &AccountCandidate| account.kind == AccountKind::Subscription;
+    let exhausted: BTreeSet<&str> = candidates
+        .iter()
+        .filter(|a| subscription(a) && !a.same_provider_routing && a.limited_at(now))
+        .map(|a| a.provider.as_str())
+        .collect();
+    let mut held_by_limit = false;
+    for (rank, account) in candidates.iter().enumerate() {
+        if !account.usable_on(worker) {
+            continue;
+        }
+        let held = account.limited_at(now)
+            || if subscription(account) {
+                !account.same_provider_routing && exhausted.contains(account.provider.as_str())
+            } else {
+                !account.allow_as_fallback
+                    && candidates[..rank]
+                        .iter()
+                        .any(|a| subscription(a) && a.limited_at(now))
+            };
+        if !held {
+            return Ok(account);
+        }
+        held_by_limit = true;
+    }
+    Err(if held_by_limit {
+        RunBlockedReason::AccountLimited
+    } else {
+        RunBlockedReason::AccountMissing
+    })
+}
+
+/// The window a limit error that ends a turn is kept under: it names no window of its own.
+pub const TURN_WINDOW: &str = "turn";
+/// How long an account counts as limited after a limit error that names no reset: from 30
+/// seconds, doubling while the errors follow one another, up to 30 minutes (RUN-16).
+const FIRST_BACKOFF: Duration = Duration::seconds(30);
+const MAX_BACKOFF: Duration = Duration::minutes(30);
+
+/// Marks an account limited after a limit error ended a turn on it (section 13.3): until the
+/// reset the provider reported, or by the backoff when it reported none. Returns the stored
+/// observation.
+pub async fn record_limit_error(
+    tenant: &mut Tenant,
+    account_id: AccountId,
+    resets_at: Option<OffsetDateTime>,
+    now: OffsetDateTime,
+) -> Result<AccountLimitRow> {
+    let limited_until = match resets_at {
+        Some(at) => at,
+        None => {
+            let previous = tenant
+                .account_limits(&[account_id.uuid()])
+                .await
+                .map_err(internal)?
+                .into_iter()
+                .find(|row| row.window == TURN_WINDOW && row.resets_at.is_none());
+            let span = previous
+                .and_then(|row| {
+                    let until = row.limited_until?;
+                    (until + MAX_BACKOFF >= now).then(|| (until - row.observed_at) * 2)
+                })
+                .map_or(FIRST_BACKOFF, |span: Duration| span.clamp(FIRST_BACKOFF, MAX_BACKOFF));
+            now + span
+        }
+    };
+    tenant
+        .record_account_limit(&NewAccountLimit {
+            account_id: account_id.uuid(),
+            window: TURN_WINDOW,
+            used_fraction: Some(1.0),
+            resets_at,
+            limited_until: Some(limited_until),
+            source: "limit_error",
+        })
+        .await
+        .map_err(internal)
 }
 
 /// The accounts a run whose responsible member is `member` may use on a team of
-/// `harness` (AGT-17, D30): only that member's own, never another member's; subscription
-/// accounts only where they are signed in, with the current notice acknowledged, and not
-/// through an unofficial client the organization forbids. Placement (WP-06) puts the run on
-/// a worker where one of them is usable, or keeps it queued with the reason.
+/// `harness` (AGT-17, D30), in the member's order: only that member's own, never another
+/// member's; subscription accounts only where they are signed in, with the current notice
+/// acknowledged, and not through an unofficial client the organization forbids. Each carries
+/// its limit and the member's rules, so that [`route`] picks the one a run uses on a worker.
+/// Placement (WP-06) puts the run on a worker where one can be routed to, or keeps it queued
+/// with the reason.
 pub async fn candidates(
     tenant: &mut Tenant,
     member: MemberId,
@@ -248,6 +354,21 @@ pub async fn candidates(
                 .insert(WorkerId::from_uuid(row.worker_id));
         }
     }
+    let mut limited_until: BTreeMap<_, OffsetDateTime> = BTreeMap::new();
+    for row in tenant.account_limits(&ids).await.map_err(internal)? {
+        if let Some(until) = row.limited_until {
+            let latest = limited_until.entry(row.account_id).or_insert(until);
+            *latest = (*latest).max(until);
+        }
+    }
+    let same_provider: BTreeSet<String> = tenant
+        .routing_rules(member.uuid())
+        .await
+        .map_err(internal)?
+        .into_iter()
+        .filter(|rule| rule.harness == harness.as_str() && rule.same_provider_routing)
+        .map(|rule| rule.provider)
+        .collect();
     let mut out = Vec::new();
     for account in accounts {
         if blocked(&account, acknowledged.get(&account.id).copied(), setting)?.is_some() {
@@ -264,8 +385,11 @@ pub async fn candidates(
         out.push(AccountCandidate {
             account_id: AccountId::from_uuid(account.id),
             kind,
+            same_provider_routing: same_provider.contains(&account.provider),
             provider: account.provider,
             signed_in_on,
+            limited_until: limited_until.get(&account.id).copied(),
+            allow_as_fallback: account.allow_as_fallback,
         });
     }
     Ok(out)

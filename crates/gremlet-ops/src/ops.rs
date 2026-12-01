@@ -17,7 +17,8 @@ pub(crate) mod workspace;
 
 pub use account::{
     Account, AccountAcknowledge, AccountCreate, AccountDelete, AccountList, AccountPresence,
-    AccountSignIn, SIGN_IN_TERMINAL_PATH, SignInTerminal,
+    AccountProviderRouting, AccountRoutingUpdate, AccountSignIn, SIGN_IN_TERMINAL_PATH,
+    SignInTerminal,
 };
 pub use agent::{Agent, AgentAdd, AgentArchive, AgentGet, AgentList, AgentUpdate};
 pub use attachment::{AttachmentAdd, AttachmentList, AttachmentRead};

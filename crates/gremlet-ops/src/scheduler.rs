@@ -5,7 +5,7 @@
 //! the team or else the project names, is shared or belongs to the run's responsible member,
 //! offers the team's harness at a version the team accepts, allows the workspace mode the
 //! policy resolves for it and announces that mode, has an account of the responsible member that
-//! is usable there, and has a free attempt. An `existing` checkout serves only on the member's
+//! the member's order and rules route the run to there (section 13.4), and has a free attempt. An `existing` checkout serves only on the member's
 //! own worker that reports it, and until workspace checkpoints are uploaded an issue in `shared`
 //! mode comes back only on the worker that holds its parked work. Among those it prefers a
 //! worker whose checkout lease is free or already the issue's, then the worker of the issue's
@@ -81,7 +81,7 @@ impl WorkerChooser for Scheduler {
 pub struct PlacementInput {
     pub run: PlacementRunRow,
     pub workers: Vec<PlacementWorkerRow>,
-    /// The responsible member's usable accounts for the team's harness.
+    /// The responsible member's usable accounts for the team's harness, in the member's order.
     pub accounts: Vec<AccountCandidate>,
     pub policies: BTreeMap<WorkerId, ResolvedWorkspacePolicy>,
     pub now: OffsetDateTime,
@@ -170,17 +170,23 @@ pub fn place(input: &PlacementInput) -> Placement {
             RunBlockedReason::NoWorker
         });
     }
+    let mut account_reason = RunBlockedReason::AccountMissing;
     let usable: Vec<_> = fitting
         .into_iter()
-        .filter(|w| {
-            input
-                .accounts
-                .iter()
-                .any(|a| a.usable_on(WorkerId::from_uuid(w.id)))
-        })
+        .filter(
+            |w| match accounts::route(&input.accounts, WorkerId::from_uuid(w.id), input.now) {
+                Ok(_) => true,
+                Err(reason) => {
+                    if reason == RunBlockedReason::AccountLimited {
+                        account_reason = reason;
+                    }
+                    false
+                }
+            },
+        )
         .collect();
     if usable.is_empty() {
-        return Placement::Blocked(RunBlockedReason::AccountMissing);
+        return Placement::Blocked(account_reason);
     }
     let load = |w: &PlacementWorkerRow| {
         (

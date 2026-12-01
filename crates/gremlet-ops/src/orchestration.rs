@@ -106,6 +106,9 @@ pub enum RunReport {
     Running,
     /// The worker refused the assignment before starting it; the run waits in the queue.
     Refused { reason: RunBlockedReason },
+    /// The attempt ended without ending the run, which returns to the queue for a new attempt:
+    /// an account's limit moves it to the member's next account (section 13.4).
+    Requeued { reason: RunBlockedReason },
     /// The lead's turn is over and the final sync is done. `failure` is set when the harness
     /// failed; `note` is the run's one-line note.
     Ended {
@@ -1050,7 +1053,24 @@ impl Platform {
                     work.changes.push(change);
                 }
             }
-            RunReport::Refused { .. } => {
+            RunReport::Requeued { reason } if run.stop_reason.is_none() => {
+                if work
+                    .tenant
+                    .requeue_run(run.id, run.current_attempt)
+                    .await
+                    .map_err(internal)?
+                    && work
+                        .tenant
+                        .block_run(run.id, None, reason.as_str(), None)
+                        .await
+                        .map_err(internal)?
+                    && let Some(row) = work.tenant.get_run(run.id).await.map_err(internal)?
+                {
+                    let change = run_change(&mut work.tenant, &row, ChangeKind::Updated).await?;
+                    work.changes.push(change);
+                }
+            }
+            RunReport::Refused { .. } | RunReport::Requeued { .. } => {
                 end_run(&mut work.tenant, &mut work.changes, &run, None, None).await?;
             }
             RunReport::Ended { failure, note } => {

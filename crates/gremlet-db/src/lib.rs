@@ -34,8 +34,9 @@ use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 pub use account::{
-    AccountRow, AcknowledgementRow, NewAccount, NewAcknowledgement, NewSignInTerminal,
-    OpenedSignInTerminal, PresenceRow, SignInWorkerRow,
+    AccountLimitRow, AccountRow, AcknowledgementRow, NewAccount, NewAccountLimit,
+    NewAcknowledgement, NewSignInTerminal, OpenedSignInTerminal, PresenceRow, RoutingRuleRow,
+    SignInWorkerRow,
 };
 pub use attachment::{AttachmentRow, NewAttachment};
 pub use blob::BlobRow;

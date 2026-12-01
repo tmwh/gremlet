@@ -1,5 +1,6 @@
-//! Harness account operations (AGT-4, AGT-17, GOV-11; architecture section 10.4): add,
-//! list, acknowledge the provider notice of, sign in, and remove a member's accounts. An
+//! Harness account operations (AGT-4, AGT-10, AGT-17, GOV-11; architecture sections 10.4,
+//! 13.3, and 13.4): add, list, acknowledge the provider notice of, sign in, order, and remove a
+//! member's accounts, and set the member's routing between them. An
 //! account belongs to its member: every operation on one is the owner's alone, and to anyone
 //! else it does not exist. Nothing here reads, returns, or logs a credential: a subscription's
 //! login stays in the harness's own store on the worker, and an API key is sealed as the
@@ -16,8 +17,8 @@ use gremlet_core::timestamp::Timestamp;
 use gremlet_core::worker::{parse_sign_in_ticket, sign_in_ticket};
 use gremlet_core::{Error, Result};
 use gremlet_db::{
-    AccountRow, NewAccount, NewAcknowledgement, NewSecret, NewSignInTerminal, SecretScope,
-    unique_violation,
+    AccountRow, NewAccount, NewAcknowledgement, NewSecret, NewSignInTerminal, RoutingRuleRow,
+    SecretScope, unique_violation,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -51,6 +52,25 @@ pub struct AccountPresence {
     pub verified_at: Timestamp,
 }
 
+/// The last observation of one limit window of an account (section 13.3). An observation, not
+/// a promise: use of the account outside Gremlet moves it unseen until the next report.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct AccountLimit {
+    /// The window, as the harness names it; turn for a limit error that ended a turn.
+    pub window: String,
+    /// The fraction of the window used, from 0 to 1, when known.
+    pub used_fraction: Option<f32>,
+    /// When the window resets, when the provider said.
+    pub resets_at: Option<Timestamp>,
+    /// Until when the account is known to be exhausted in this window. A run does not use the
+    /// account before then.
+    pub limited_until: Option<Timestamp>,
+    /// When it was observed.
+    pub observed_at: Timestamp,
+    /// limit_error: a limit error ended a turn. account_status: the harness reported it.
+    pub source: String,
+}
+
 /// A harness account: one way its member pays for one harness. Never a credential.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct Account {
@@ -79,6 +99,15 @@ pub struct Account {
     /// Where the account's home exists, as each worker last reported it. Empty for an API
     /// key, which needs no home.
     pub presence: Vec<AccountPresence>,
+    /// Its place in your order for its harness: a run uses the first account in that order
+    /// that is signed in on its worker and not limited. Null sorts after every ordered account,
+    /// subscriptions before API keys, oldest first.
+    pub routing_order: Option<i32>,
+    /// For an API key: whether a run may move to it when a subscription account ranked before
+    /// it is limited. Off until you turn it on, because it costs money.
+    pub allow_as_fallback: bool,
+    /// The limit windows observed on the account.
+    pub limits: Vec<AccountLimit>,
     /// When the account was added.
     pub created_at: Timestamp,
 }
@@ -130,6 +159,17 @@ async fn views(cx: &mut Cx, rows: Vec<AccountRow>) -> Result<Vec<Account>> {
             .entry(ack.account_id)
             .or_insert(ack.notice_version);
     }
+    let mut limits: BTreeMap<Uuid, Vec<AccountLimit>> = BTreeMap::new();
+    for row in cx.tenant().account_limits(&ids).await.map_err(internal)? {
+        limits.entry(row.account_id).or_default().push(AccountLimit {
+            window: row.window,
+            used_fraction: row.used_fraction,
+            resets_at: row.resets_at.map(Into::into),
+            limited_until: row.limited_until.map(Into::into),
+            observed_at: row.observed_at.into(),
+            source: row.source,
+        });
+    }
     let mut presence: BTreeMap<Uuid, Vec<AccountPresence>> = BTreeMap::new();
     for row in cx.tenant().account_presence(&ids).await.map_err(internal)? {
         presence
@@ -156,6 +196,9 @@ async fn views(cx: &mut Cx, rows: Vec<AccountRow>) -> Result<Vec<Account>> {
                     .then(|| accounts::notice(harness, &row.provider)),
                 acknowledged_version,
                 presence: presence.remove(&row.id).unwrap_or_default(),
+                routing_order: row.routing_order,
+                allow_as_fallback: row.allow_as_fallback,
+                limits: limits.remove(&row.id).unwrap_or_default(),
                 provider: row.provider,
                 kind,
                 label: row.label,
@@ -308,8 +351,11 @@ pub struct AccountListInput {}
 /// Your harness accounts.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct AccountListing {
-    /// Your accounts, oldest first.
+    /// Your accounts in your order: by routing_order, then subscriptions before API keys,
+    /// then oldest first.
     pub items: Vec<Account>,
+    /// Your same-provider routing rules. A provider without one has it off.
+    pub routing: Vec<ProviderRouting>,
 }
 
 pub struct AccountList;
@@ -321,10 +367,12 @@ impl Operation for AccountList {
     const DEF: OperationDef = OperationDef {
         name: "account.list",
         summary: "List your harness accounts",
-        description: "Lists your own harness accounts, oldest first: each one's harness, \
+        description: "Lists your own harness accounts in your order: each one's harness, \
             provider, kind, whether and why it is blocked, the current provider notice of a \
-            subscription, the version you acknowledged, and on which workers its home is \
-            signed in. Another member's accounts are never listed, not even to an admin.",
+            subscription, the version you acknowledged, on which workers its home is signed \
+            in, its place in your order, whether an API key may take over from a limited \
+            subscription, and the limits observed on it; and your same-provider routing rules. \
+            Another member's accounts are never listed, not even to an admin.",
         http: HttpBinding::get("/v1/accounts"),
         capability: Capability::Accounts,
         effect: Effect::Read,
@@ -343,8 +391,17 @@ impl Operation for AccountList {
             .member_accounts(member.uuid())
             .await
             .map_err(internal)?;
+        let routing = cx
+            .tenant()
+            .routing_rules(member.uuid())
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .map(|row| ProviderRouting::from_row(row, None))
+            .collect::<Result<_>>()?;
         Ok(AccountListing {
             items: views(cx, rows).await?,
+            routing,
         })
     }
 }
@@ -598,6 +655,180 @@ impl Operation for AccountSignIn {
             ticket,
             expires_at: expires_at.into(),
         })
+    }
+}
+
+/// How one of your accounts takes part in routing (section 13.4). A field left out stays as
+/// it is.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AccountRoutingUpdateInput {
+    /// One of your accounts.
+    pub account_id: AccountId,
+    /// Its place in your order for its harness, 0 to 1000, lowest first.
+    pub routing_order: Option<i32>,
+    /// For an API key only: whether a run may move to it when a subscription account ranked
+    /// before it is limited. It costs money, so it is off until you turn it on.
+    pub allow_as_fallback: Option<bool>,
+}
+
+pub struct AccountRoutingUpdate;
+
+impl Operation for AccountRoutingUpdate {
+    type Input = AccountRoutingUpdateInput;
+    type Output = Account;
+
+    const DEF: OperationDef = OperationDef {
+        name: "account.update_routing",
+        summary: "Order an account and allow an API key fallback",
+        description: "Sets one of your accounts' place in your order for its harness, and for \
+            an API key whether a run may move to it when a subscription account ranked before it \
+            reaches its limit. A run uses the first account in your order that is signed in on \
+            its worker and not limited; when a limit ends an attempt, the run continues on the \
+            next one, or waits for the reset when there is none. Only the account's owner can \
+            change it.",
+        http: HttpBinding::post("/v1/accounts/routing"),
+        capability: Capability::Accounts,
+        effect: Effect::Write,
+        exposure: MEMBERS_ONLY,
+        example: r#"{"account_id": "acct_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "routing_order": 1}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let row = own_account(cx, input.account_id).await?;
+        if input
+            .routing_order
+            .is_some_and(|order| !(0..=1000).contains(&order))
+        {
+            return Err(Error::invalid_input("routing_order must be 0 to 1000"));
+        }
+        if input.allow_as_fallback.is_some() && row.kind != AccountKind::ApiKey.as_str() {
+            return Err(Error::invalid_input(
+                "allow_as_fallback is for API key accounts: a subscription is never a fallback",
+            ));
+        }
+        let row = cx
+            .tenant()
+            .set_account_routing(row.id, input.routing_order, input.allow_as_fallback)
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| Error::not_found("there is no such account"))?;
+        let account = view(cx, row).await?;
+        account.changed(cx, ChangeKind::Updated)?;
+        Ok(account)
+    }
+}
+
+/// Whether you route runs between the subscription accounts of one provider (D31).
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct ProviderRouting {
+    /// The harness.
+    pub harness: Harness,
+    /// The provider.
+    pub provider: String,
+    /// On: when one of the provider's subscription accounts reaches its limit, a run may move
+    /// to your next subscription account of the same provider. Off (the default): it moves
+    /// only to an API key you allow as a fallback, or waits for the reset.
+    pub same_provider_routing: bool,
+    /// When you last changed it.
+    pub changed_at: Timestamp,
+    /// When you turn it on: the provider's notice again, since routing work across one
+    /// provider's subscription accounts is behaviour its terms may prohibit. Null otherwise.
+    pub notice: Option<Notice>,
+}
+
+impl ProviderRouting {
+    fn from_row(row: RoutingRuleRow, notice: Option<Notice>) -> Result<Self> {
+        Ok(Self {
+            harness: row.harness.parse().map_err(internal)?,
+            provider: row.provider,
+            same_provider_routing: row.same_provider_routing,
+            changed_at: row.changed_at.into(),
+            notice,
+        })
+    }
+}
+
+/// The provider whose same-provider routing to set.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AccountProviderRoutingInput {
+    /// The harness.
+    pub harness: Harness,
+    /// The provider. Leave it out for claude_code (anthropic) and codex (openai); required for
+    /// oh_my_pi.
+    pub provider: Option<String>,
+    /// Whether runs may move between your subscription accounts of this provider.
+    pub same_provider_routing: bool,
+}
+
+pub struct AccountProviderRouting;
+
+impl Operation for AccountProviderRouting {
+    type Input = AccountProviderRoutingInput;
+    type Output = ProviderRouting;
+
+    const DEF: OperationDef = OperationDef {
+        name: "account.set_provider_routing",
+        summary: "Route between one provider's subscription accounts",
+        description: "Turns on or off, for one harness and provider, whether a run whose \
+            subscription account reaches its limit may move to your next subscription account \
+            of the same provider. It is off until you turn it on: routing work across several \
+            subscription accounts of one provider to get past one account's limits is behaviour \
+            providers' terms may prohibit. Turning it on returns the provider's notice again and \
+            is recorded in the audit log. Moving to an API key is never restricted by it. Only \
+            for your own accounts.",
+        http: HttpBinding::post("/v1/accounts/provider-routing"),
+        capability: Capability::Accounts,
+        effect: Effect::Write,
+        exposure: MEMBERS_ONLY,
+        example: r#"{"harness": "claude_code", "same_provider_routing": false}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let provider = accounts::provider_for(input.harness, input.provider.as_deref())?;
+        let member = caller(cx);
+        let row = cx
+            .tenant()
+            .set_routing_rule(
+                member.uuid(),
+                input.harness.as_str(),
+                &provider,
+                input.same_provider_routing,
+            )
+            .await
+            .map_err(internal)?;
+        let notice = input
+            .same_provider_routing
+            .then(|| accounts::notice(input.harness, &provider));
+        let routing = ProviderRouting::from_row(row, notice)?;
+        let change = Change::new(
+            "account_routing_rule",
+            member.uuid(),
+            ChangeKind::Updated,
+            format!(
+                "account.same_provider_routing {} for {} {}",
+                if routing.same_provider_routing {
+                    "on"
+                } else {
+                    "off"
+                },
+                routing.harness,
+                routing.provider,
+            ),
+            &routing,
+        )?
+        .for_member(member);
+        cx.changed(change);
+        Ok(routing)
     }
 }
 

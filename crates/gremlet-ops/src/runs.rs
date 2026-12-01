@@ -621,6 +621,14 @@ fn phase_text(phase: ReportedPhase) -> &'static str {
     }
 }
 
+/// Where a run goes after its attempt ended at an account's limit.
+enum LimitRouting {
+    /// To a new attempt on the member's next account.
+    Moves,
+    /// Nowhere until the account's limit lifts.
+    Waits(OffsetDateTime),
+}
+
 /// What failed, from an end report: nothing when the turn completed or when the run waits out
 /// an account's limit. The orchestrator decides the outcome (section 5.4).
 fn end_failure(end: &EndReport, waits: bool) -> Option<String> {
@@ -761,17 +769,17 @@ impl RunService {
             .map_err(internal)?
             .ok_or_else(|| Error::not_found("no team has this id"))?;
         let harness: Harness = team.harness.parse().map_err(internal)?;
-        let Some(account) = accounts::candidates(
+        let candidates = accounts::candidates(
             &mut tenant,
             MemberId::from_uuid(run.responsible_member_id),
             harness,
         )
-        .await?
-        .into_iter()
-        .filter(|account| account.usable_on(assignment.worker_id))
-        .min_by_key(|account| account.kind != AccountKind::Subscription) else {
-            return Ok(Err(RunBlockedReason::AccountMissing));
-        };
+        .await?;
+        let account =
+            match accounts::route(&candidates, assignment.worker_id, OffsetDateTime::now_utc()) {
+                Ok(account) => account,
+                Err(reason) => return Ok(Err(reason)),
+            };
         let agents = tenant
             .list_agents(&[team.id], false)
             .await
@@ -891,6 +899,7 @@ impl RunService {
             payload: json!({
                 "attempt": number,
                 "worker_id": assignment.worker_id.to_string(),
+                "account_id": account.account_id.to_string(),
                 "harness": team.harness,
                 "inputs": input.iter().map(|item| &item.source).collect::<Vec<_>>(),
             }),
@@ -1396,7 +1405,30 @@ impl RunService {
                     .withdraw_unsent_deliveries(run.id, attempt.attempt)
                     .await
                     .map_err(internal)?;
-                let wait_until = end.resets_at.filter(|_| end.reason == "limit");
+                let mut wait_until = end.resets_at.filter(|_| end.reason == "limit");
+                if end.reason == "limit"
+                    && let Some(account) = attempt.account_id
+                {
+                    let routed = self
+                        .account_limited(&mut tenant, &run, worker, AccountId::from_uuid(account), end.resets_at)
+                        .await?;
+                    match routed {
+                        LimitRouting::Moves => {
+                            tenant.commit().await.map_err(internal)?;
+                            self.stored();
+                            return Ok(Some(AttemptReport {
+                                issue_id: IssueId::from_uuid(run.issue_id),
+                                run_id: RunId::from_uuid(run.id),
+                                attempt: wire_attempt(attempt.attempt),
+                                report: RunReport::Requeued {
+                                    reason: RunBlockedReason::AccountLimited,
+                                },
+                                wait_until: None,
+                            }));
+                        }
+                        LimitRouting::Waits(until) => wait_until = Some(until),
+                    }
+                }
                 Some((
                     RunReport::Ended {
                         failure: end_failure(&end, wait_until.is_some()),
@@ -1784,6 +1816,84 @@ impl RunService {
             return Ok(None);
         };
         Ok((attempt.worker_id == worker.worker_id.uuid()).then_some((run, attempt)))
+    }
+
+    /// An attempt ended at its account's limit (section 13.4): marks the account limited, and
+    /// either moves the run to the member's next account on the same worker, as a new attempt
+    /// of the same run, or has it wait until the account's limit lifts. Either way it posts a
+    /// note on the issue, naming the account by its kind and provider only.
+    async fn account_limited(
+        &self,
+        tenant: &mut Tenant,
+        run: &RunRow,
+        worker: &WorkerCredential,
+        account: AccountId,
+        resets_at: Option<OffsetDateTime>,
+    ) -> Result<LimitRouting> {
+        let now = OffsetDateTime::now_utc();
+        let limit = accounts::record_limit_error(tenant, account, resets_at, now).await?;
+        let limited_until = limit.limited_until.unwrap_or(now);
+        let team = tenant
+            .get_team(run.team_id, true)
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| Error::not_found("no team has this id"))?;
+        let harness: Harness = team.harness.parse().map_err(internal)?;
+        let candidates = accounts::candidates(
+            tenant,
+            MemberId::from_uuid(run.responsible_member_id),
+            harness,
+        )
+        .await?;
+        let limited = tenant
+            .account(account.uuid())
+            .await
+            .map_err(internal)?
+            .map(|row| format!("{} {}", row.provider, row.kind.replace('_', " ")))
+            .unwrap_or_else(|| "harness".to_owned());
+        let until = limited_until
+            .format(&time::format_description::well_known::Rfc3339)
+            .map_err(internal)?;
+        let (routing, code, text) = match accounts::route(&candidates, worker.worker_id, now) {
+            Ok(next) => (
+                LimitRouting::Moves,
+                "account_limit_moved",
+                format!(
+                    "The run's {limited} account reached its limit. The run continues on the \
+                     responsible member's next account, {} {}.",
+                    next.provider,
+                    next.kind.as_str().replace('_', " "),
+                ),
+            ),
+            Err(_) => (
+                LimitRouting::Waits(limited_until),
+                "account_limit_wait",
+                format!(
+                    "The run's {limited} account reached its limit, and the responsible member \
+                     has no other account the run may move to. The run waits until {until}."
+                ),
+            ),
+        };
+        let event = NewEvent {
+            attempt: None,
+            session_agent_id: None,
+            kind: "notice".to_owned(),
+            item_id: String::new(),
+            payload: json!({
+                "level": "warning",
+                "code": code,
+                "text": text,
+                "account_id": account.to_string(),
+                "limited_until": until,
+            }),
+            occurred_at: now,
+            backfilled: false,
+        };
+        tenant
+            .append_events(run.issue_id, run.id, &[event])
+            .await
+            .map_err(internal)?;
+        Ok(routing)
     }
 
     /// Whether an attempt was replaced. A replaced attempt still sending gets a fenced cancel,

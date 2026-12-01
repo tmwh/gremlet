@@ -15,6 +15,42 @@ pub struct AccountRow {
     pub label: String,
     pub secret_id: Option<Uuid>,
     pub created_at: OffsetDateTime,
+    /// The account's place in its member's order for its harness; null sorts after every
+    /// ordered account (section 13.4).
+    pub routing_order: Option<i32>,
+    /// For an API key: whether it may take over from a limited subscription.
+    pub allow_as_fallback: bool,
+}
+
+/// Whether a member routes runs between the subscription accounts of one provider (D31).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RoutingRuleRow {
+    pub member_id: Uuid,
+    pub harness: String,
+    pub provider: String,
+    pub same_provider_routing: bool,
+    pub changed_at: OffsetDateTime,
+}
+
+/// The last observation of one limit window of one account (section 13.3).
+#[derive(Clone, Debug, PartialEq)]
+pub struct AccountLimitRow {
+    pub account_id: Uuid,
+    pub window: String,
+    pub used_fraction: Option<f32>,
+    pub resets_at: Option<OffsetDateTime>,
+    pub limited_until: Option<OffsetDateTime>,
+    pub observed_at: OffsetDateTime,
+    pub source: String,
+}
+
+pub struct NewAccountLimit<'a> {
+    pub account_id: Uuid,
+    pub window: &'a str,
+    pub used_fraction: Option<f32>,
+    pub resets_at: Option<OffsetDateTime>,
+    pub limited_until: Option<OffsetDateTime>,
+    pub source: &'a str,
 }
 
 pub struct NewAccount<'a> {
@@ -113,7 +149,8 @@ impl Tenant {
             r#"
             INSERT INTO harness_account (id, org_id, member_id, harness, provider, kind, label, secret_id)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-            RETURNING id, member_id, harness, provider, kind, label, secret_id, created_at
+            RETURNING id, member_id, harness, provider, kind, label, secret_id, created_at,
+                routing_order, allow_as_fallback
             "#,
             account.id,
             org,
@@ -128,15 +165,17 @@ impl Tenant {
         .await
     }
 
-    /// One member's accounts, oldest first.
+    /// One member's accounts in the member's order: ordered accounts first, then
+    /// subscriptions before API keys, then oldest first.
     pub async fn member_accounts(&mut self, member_id: Uuid) -> Result<Vec<AccountRow>, Error> {
         sqlx::query_as!(
             AccountRow,
             r#"
-            SELECT id, member_id, harness, provider, kind, label, secret_id, created_at
+            SELECT id, member_id, harness, provider, kind, label, secret_id, created_at,
+                routing_order, allow_as_fallback
             FROM harness_account
             WHERE member_id = $1
-            ORDER BY created_at, id
+            ORDER BY routing_order NULLS LAST, kind <> 'subscription', created_at, id
             "#,
             member_id,
         )
@@ -148,7 +187,8 @@ impl Tenant {
         sqlx::query_as!(
             AccountRow,
             r#"
-            SELECT id, member_id, harness, provider, kind, label, secret_id, created_at
+            SELECT id, member_id, harness, provider, kind, label, secret_id, created_at,
+                routing_order, allow_as_fallback
             FROM harness_account
             WHERE id = $1
             "#,
@@ -166,7 +206,8 @@ impl Tenant {
             r#"
             DELETE FROM harness_account
             WHERE id = $1
-            RETURNING id, member_id, harness, provider, kind, label, secret_id, created_at
+            RETURNING id, member_id, harness, provider, kind, label, secret_id, created_at,
+                routing_order, allow_as_fallback
             "#,
             id,
         )
@@ -178,6 +219,126 @@ impl Tenant {
                 .await?;
         }
         Ok(row)
+    }
+
+    /// Changes an account's place in its member's order and whether an API key may take over
+    /// from a limited subscription; a value left out stays as it is.
+    pub async fn set_account_routing(
+        &mut self,
+        id: Uuid,
+        routing_order: Option<i32>,
+        allow_as_fallback: Option<bool>,
+    ) -> Result<Option<AccountRow>, Error> {
+        sqlx::query_as!(
+            AccountRow,
+            r#"
+            UPDATE harness_account
+            SET routing_order = COALESCE($2, routing_order),
+                allow_as_fallback = COALESCE($3, allow_as_fallback)
+            WHERE id = $1
+            RETURNING id, member_id, harness, provider, kind, label, secret_id, created_at,
+                routing_order, allow_as_fallback
+            "#,
+            id,
+            routing_order,
+            allow_as_fallback,
+        )
+        .fetch_optional(self.conn())
+        .await
+    }
+
+    /// One member's same-provider routing rules.
+    pub async fn routing_rules(&mut self, member_id: Uuid) -> Result<Vec<RoutingRuleRow>, Error> {
+        sqlx::query_as!(
+            RoutingRuleRow,
+            r#"
+            SELECT member_id, harness, provider, same_provider_routing, changed_at
+            FROM account_routing_rule
+            WHERE member_id = $1
+            ORDER BY harness, provider
+            "#,
+            member_id,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    pub async fn set_routing_rule(
+        &mut self,
+        member_id: Uuid,
+        harness: &str,
+        provider: &str,
+        same_provider_routing: bool,
+    ) -> Result<RoutingRuleRow, Error> {
+        let org = self.org_id;
+        sqlx::query_as!(
+            RoutingRuleRow,
+            r#"
+            INSERT INTO account_routing_rule (org_id, member_id, harness, provider, same_provider_routing)
+            VALUES ($1, $2, $3, $4, $5)
+            ON CONFLICT (member_id, harness, provider)
+            DO UPDATE SET same_provider_routing = EXCLUDED.same_provider_routing, changed_at = now()
+            RETURNING member_id, harness, provider, same_provider_routing, changed_at
+            "#,
+            org,
+            member_id,
+            harness,
+            provider,
+            same_provider_routing,
+        )
+        .fetch_one(self.conn())
+        .await
+    }
+
+    /// The limit windows observed on these accounts.
+    pub async fn account_limits(
+        &mut self,
+        account_ids: &[Uuid],
+    ) -> Result<Vec<AccountLimitRow>, Error> {
+        sqlx::query_as!(
+            AccountLimitRow,
+            r#"
+            SELECT account_id, "window", used_fraction, resets_at, limited_until, observed_at, source
+            FROM account_limit
+            WHERE account_id = ANY($1)
+            ORDER BY account_id, "window"
+            "#,
+            account_ids,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    /// Records the latest observation of one window, replacing the one before.
+    pub async fn record_account_limit(
+        &mut self,
+        limit: &NewAccountLimit<'_>,
+    ) -> Result<AccountLimitRow, Error> {
+        let org = self.org_id;
+        sqlx::query_as!(
+            AccountLimitRow,
+            r#"
+            INSERT INTO account_limit
+                (org_id, account_id, "window", used_fraction, resets_at, limited_until, source)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            ON CONFLICT (account_id, "window") DO UPDATE SET
+                used_fraction = EXCLUDED.used_fraction,
+                resets_at = EXCLUDED.resets_at,
+                limited_until = EXCLUDED.limited_until,
+                observed_at = now(),
+                source = EXCLUDED.source
+            RETURNING account_id, "window", used_fraction, resets_at, limited_until, observed_at, source
+            "#,
+            org,
+            limit.account_id,
+            limit.window,
+            limit.used_fraction,
+            limit.resets_at,
+            limit.limited_until,
+            limit.source,
+        )
+        .fetch_one(self.conn())
+        .await
     }
 
     /// Every acknowledgement of these accounts, newest notice version first.

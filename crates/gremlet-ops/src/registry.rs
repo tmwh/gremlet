@@ -193,6 +193,8 @@ impl Registry {
             .with::<crate::ops::AccountList>()
             .with::<crate::ops::AccountAcknowledge>()
             .with::<crate::ops::AccountSignIn>()
+            .with::<crate::ops::AccountRoutingUpdate>()
+            .with::<crate::ops::AccountProviderRouting>()
             .with::<crate::ops::AccountDelete>()
             .with::<crate::ops::TeamWaitsList>()
     }
