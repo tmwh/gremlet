@@ -64,6 +64,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/api-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your personal access tokens
+         * @description Lists your personal access tokens in the current organization, newest first, including expired and revoked ones, without the tokens themselves. Pages with next_cursor.
+         */
+        get: operations["api_token_list"];
+        put?: never;
+        /**
+         * Create a personal access token
+         * @description Creates a token that acts as you in the current organization, for the CLI, scripts, and MCP clients that do not sign in with OAuth. It is accepted only where its audiences say and only for what its scopes name, and never for more than your role allows at the time of each call. It expires after expires_in_days and can be revoked at any time. The token is returned only once and stored only as a hash. Only a signed-in session can create one: a token never makes another.
+         */
+        post: operations["api_token_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/api-tokens/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke a personal access token
+         * @description Revokes one of your personal access tokens: the next request with it is refused. Revoking a revoked token changes nothing.
+         */
+        post: operations["api_token_revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/approvals": {
         parameters: {
             query?: never;
@@ -1262,6 +1306,26 @@ export interface paths {
         get: operations["member_list"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/members/revoke-credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke a member's tokens
+         * @description Revokes every personal access token a member holds in the current organization: the next request with any of them is refused. Sessions belong to the person in every organization and are not ended here. Owners and admins only, and only an owner revokes an owner's tokens. Only a signed-in session can call it.
+         */
+        post: operations["member_revoke_credentials"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3232,6 +3296,104 @@ export interface components {
             /** @description The tools the agent may use. Null: the harness's defaults; an empty list: none. */
             tools?: string[] | null;
         };
+        /** @description A member's personal access token, without the token itself. */
+        ApiToken: {
+            /**
+             * @description Where the token may be used: `api` for the CLI, the REST API, and the change stream;
+             *     `mcp` for MCP clients.
+             */
+            audiences: components["schemas"]["Audience"][];
+            /**
+             * Format: date-time
+             * @description When it was created.
+             */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When it stops being accepted.
+             */
+            expires_at: string;
+            /** @description The token's identifier. Not the token. */
+            id: components["schemas"]["ApiTokenId"];
+            /** @description The token's last four characters, to tell tokens apart. */
+            last4: string;
+            /**
+             * Format: date-time
+             * @description When it was last used, to the minute.
+             */
+            last_used_at?: string | null;
+            /** @description The member the token acts as. */
+            member_id: components["schemas"]["MemberId"];
+            /** @description What the token is for. */
+            name: string;
+            /**
+             * Format: date-time
+             * @description When it was revoked.
+             */
+            revoked_at?: string | null;
+            /** @description Who revoked it: the member, or an owner or admin. */
+            revoked_by_member_id?: components["schemas"]["MemberId"] | null;
+            /**
+             * @description What the token may call, within what the member's role allows: `read`, and capability
+             *     groups such as `issues` or `teams.manage`.
+             */
+            scopes: string[];
+        };
+        /** @description A new personal access token. */
+        ApiTokenCreateInput: {
+            /**
+             * @description Where it may be used, at least one: `api` (the CLI, the REST API, the change stream) and
+             *     `mcp` (MCP clients).
+             */
+            audiences: components["schemas"]["Audience"][];
+            /**
+             * Format: uint32
+             * @description How long it is accepted, in days, 1 to 365. Defaults to 30.
+             */
+            expires_in_days?: number | null;
+            /** @description What the token is for, 1 to 100 characters. */
+            name: string;
+            /**
+             * @description What it may call, at least one: `read` for every read, and capability groups such as
+             *     `issues`, `projects.manage`, or `teams.manage` for their reads and writes. The member's
+             *     role still bounds every call.
+             */
+            scopes: string[];
+        };
+        /** @description A created personal access token, with the token itself. */
+        ApiTokenCreated: {
+            /** @description The token as it is listed from now on. */
+            api_token: components["schemas"]["ApiToken"];
+            /** @description The token, shown only now. Send it as `Authorization: Bearer <token>`. */
+            token: string;
+        };
+        /**
+         * @description A personal access token's identifier. Not the token.
+         * @example tok_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        ApiTokenId: string;
+        /** @description Which of your personal access tokens to list. */
+        ApiTokenListInput: {
+            /** @description The `next_cursor` of the previous page. */
+            cursor?: string | null;
+            /**
+             * Format: uint32
+             * @description How many tokens to return, 1 to 200. Defaults to 50.
+             */
+            limit?: number | null;
+        };
+        /** @description One page of personal access tokens, newest first. */
+        ApiTokenPage: {
+            /** @description The tokens on this page. */
+            items: components["schemas"]["ApiToken"][];
+            /** @description Pass as `cursor` to get the next page. Null on the last page. */
+            next_cursor?: string | null;
+        };
+        /** @description The personal access token to revoke. */
+        ApiTokenRevokeInput: {
+            /** @description The token's identifier. */
+            id: components["schemas"]["ApiTokenId"];
+        };
         /** @description A rule that reaches the agent. */
         Applied: {
             /** @description How it is delivered: its own load mode, or `index` when it was demoted. */
@@ -3593,6 +3755,8 @@ export interface components {
              */
             version: number;
         };
+        /** @description Where a token may be used. */
+        Audience: "api" | "mcp";
         /** @description Who wrote a version. */
         Author: {
             /** @description The handle of the agent that wrote it. Null for a person's write. */
@@ -5910,6 +6074,13 @@ export interface components {
             /** @description owner, admin, or member. */
             role: components["schemas"]["Role"];
         };
+        /** @description The credentials a revocation ended. */
+        MemberCredentialsRevoked: {
+            /** @description The personal access tokens it revoked, which were live until now. */
+            api_tokens: components["schemas"]["ApiToken"][];
+            /** @description The member. */
+            member_id: components["schemas"]["MemberId"];
+        };
         /**
          * @description A member's identifier: one person in one organization.
          * @example mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
@@ -5921,6 +6092,11 @@ export interface components {
         MemberPage: {
             /** @description Every member. */
             items: components["schemas"]["Member"][];
+        };
+        /** @description The member whose credentials to revoke. */
+        MemberRevokeCredentialsInput: {
+            /** @description The member. */
+            member_id: components["schemas"]["MemberId"];
         };
         /** @description An organization the person belongs to, with their membership. */
         MembershipView: {
@@ -7947,12 +8123,17 @@ export interface components {
          * @example ses_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
          */
         SessionId: string;
-        /** @description The current session, its person, and their organizations. */
+        /**
+         * @description The current session, its person, and their organizations; or, for a request signed with a
+         *     personal access token, the token, its person, and the one organization it is bound to.
+         */
         SessionInfo: {
             /** @description The organizations the person belongs to, by name. */
             organizations: components["schemas"]["MembershipView"][];
-            /** @description The session. */
-            session: components["schemas"]["SessionView"];
+            /** @description The session. Absent for a personal access token. */
+            session?: components["schemas"]["SessionView"] | null;
+            /** @description The personal access token the request was signed with. Absent for a session. */
+            token?: components["schemas"]["TokenView"] | null;
             /** @description The signed-in person. */
             user: components["schemas"]["UserView"];
         };
@@ -9012,6 +9193,20 @@ export interface components {
          * @example term_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
          */
         TerminalId: string;
+        /** @description The token behind `GET /v1/session` when a request is not signed in with a session. */
+        TokenView: {
+            /** @description Where the token may be used. */
+            audiences: components["schemas"]["Audience"][];
+            /**
+             * Format: date-time
+             * @description When the token stops being accepted unless it is revoked first.
+             */
+            expires_at: string;
+            /** @description The token's identifier. Not the token. */
+            id: components["schemas"]["ApiTokenId"];
+            /** @description What the token may call, within what the member's role allows. */
+            scopes: string[];
+        };
         /** @description One durable event of an issue's transcript. */
         TranscriptEvent: {
             /** @description The agent of the session it belongs to. Null for an event of the run as a whole. */
@@ -9990,6 +10185,112 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Agent"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    api_token_list: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /**
+                 * @description How many tokens to return, 1 to 200. Defaults to 50.
+                 * @example 20
+                 */
+                limit?: number | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List your personal access tokens */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiTokenPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    api_token_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "audiences": [
+                 *         "api"
+                 *       ],
+                 *       "expires_in_days": 30,
+                 *       "name": "laptop CLI",
+                 *       "scopes": [
+                 *         "read",
+                 *         "issues"
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["ApiTokenCreateInput"];
+            };
+        };
+        responses: {
+            /** @description Create a personal access token */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiTokenCreated"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    api_token_revoke: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "tok_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ApiTokenRevokeInput"];
+            };
+        };
+        responses: {
+            /** @description Revoke a personal access token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiToken"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -12511,6 +12812,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemberPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    member_revoke_credentials: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": components["schemas"]["MemberRevokeCredentialsInput"];
+            };
+        };
+        responses: {
+            /** @description Revoke a member's tokens */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberCredentialsRevoked"];
                 };
             };
             default: components["responses"]["Problem"];

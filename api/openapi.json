@@ -530,6 +530,216 @@
         ],
         "type": "object"
       },
+      "ApiToken": {
+        "description": "A member's personal access token, without the token itself.",
+        "properties": {
+          "audiences": {
+            "description": "Where the token may be used: `api` for the CLI, the REST API, and the change stream;\n`mcp` for MCP clients.",
+            "items": {
+              "$ref": "#/components/schemas/Audience"
+            },
+            "type": "array"
+          },
+          "created_at": {
+            "description": "When it was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "When it stops being accepted.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/ApiTokenId",
+            "description": "The token's identifier. Not the token."
+          },
+          "last4": {
+            "description": "The token's last four characters, to tell tokens apart.",
+            "type": "string"
+          },
+          "last_used_at": {
+            "description": "When it was last used, to the minute.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "member_id": {
+            "$ref": "#/components/schemas/MemberId",
+            "description": "The member the token acts as."
+          },
+          "name": {
+            "description": "What the token is for.",
+            "type": "string"
+          },
+          "revoked_at": {
+            "description": "When it was revoked.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revoked_by_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who revoked it: the member, or an owner or admin."
+          },
+          "scopes": {
+            "description": "What the token may call, within what the member's role allows: `read`, and capability\ngroups such as `issues` or `teams.manage`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "member_id",
+          "name",
+          "last4",
+          "audiences",
+          "scopes",
+          "created_at",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "ApiTokenCreateInput": {
+        "additionalProperties": false,
+        "description": "A new personal access token.",
+        "properties": {
+          "audiences": {
+            "description": "Where it may be used, at least one: `api` (the CLI, the REST API, the change stream) and\n`mcp` (MCP clients).",
+            "items": {
+              "$ref": "#/components/schemas/Audience"
+            },
+            "type": "array"
+          },
+          "expires_in_days": {
+            "description": "How long it is accepted, in days, 1 to 365. Defaults to 30.",
+            "format": "uint32",
+            "maximum": 365,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "What the token is for, 1 to 100 characters.",
+            "type": "string"
+          },
+          "scopes": {
+            "description": "What it may call, at least one: `read` for every read, and capability groups such as\n`issues`, `projects.manage`, or `teams.manage` for their reads and writes. The member's\nrole still bounds every call.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "audiences",
+          "scopes"
+        ],
+        "type": "object"
+      },
+      "ApiTokenCreated": {
+        "description": "A created personal access token, with the token itself.",
+        "properties": {
+          "api_token": {
+            "$ref": "#/components/schemas/ApiToken",
+            "description": "The token as it is listed from now on."
+          },
+          "token": {
+            "description": "The token, shown only now. Send it as `Authorization: Bearer <token>`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "api_token"
+        ],
+        "type": "object"
+      },
+      "ApiTokenId": {
+        "description": "A personal access token's identifier. Not the token.",
+        "examples": [
+          "tok_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^tok_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "ApiTokenListInput": {
+        "additionalProperties": false,
+        "description": "Which of your personal access tokens to list.",
+        "properties": {
+          "cursor": {
+            "description": "The `next_cursor` of the previous page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "How many tokens to return, 1 to 200. Defaults to 50.",
+            "format": "uint32",
+            "maximum": 200,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ApiTokenPage": {
+        "description": "One page of personal access tokens, newest first.",
+        "properties": {
+          "items": {
+            "description": "The tokens on this page.",
+            "items": {
+              "$ref": "#/components/schemas/ApiToken"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` to get the next page. Null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ApiTokenRevokeInput": {
+        "additionalProperties": false,
+        "description": "The personal access token to revoke.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/ApiTokenId",
+            "description": "The token's identifier."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
       "Applied": {
         "description": "A rule that reaches the agent.",
         "properties": {
@@ -1575,6 +1785,21 @@
           "size_bytes"
         ],
         "type": "object"
+      },
+      "Audience": {
+        "description": "Where a token may be used.",
+        "oneOf": [
+          {
+            "const": "api",
+            "description": "The REST API, the change stream, and `GET /v1/session`: the CLI and scripts.",
+            "type": "string"
+          },
+          {
+            "const": "mcp",
+            "description": "The remote MCP server at `/mcp`.",
+            "type": "string"
+          }
+        ]
       },
       "Author": {
         "description": "Who wrote a version.",
@@ -7981,6 +8206,27 @@
         ],
         "type": "object"
       },
+      "MemberCredentialsRevoked": {
+        "description": "The credentials a revocation ended.",
+        "properties": {
+          "api_tokens": {
+            "description": "The personal access tokens it revoked, which were live until now.",
+            "items": {
+              "$ref": "#/components/schemas/ApiToken"
+            },
+            "type": "array"
+          },
+          "member_id": {
+            "$ref": "#/components/schemas/MemberId",
+            "description": "The member."
+          }
+        },
+        "required": [
+          "member_id",
+          "api_tokens"
+        ],
+        "type": "object"
+      },
       "MemberId": {
         "description": "A member's identifier: one person in one organization.",
         "examples": [
@@ -8007,6 +8253,20 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "MemberRevokeCredentialsInput": {
+        "additionalProperties": false,
+        "description": "The member whose credentials to revoke.",
+        "properties": {
+          "member_id": {
+            "$ref": "#/components/schemas/MemberId",
+            "description": "The member."
+          }
+        },
+        "required": [
+          "member_id"
         ],
         "type": "object"
       },
@@ -13578,7 +13838,7 @@
         "type": "string"
       },
       "SessionInfo": {
-        "description": "The current session, its person, and their organizations.",
+        "description": "The current session, its person, and their organizations; or, for a request signed with a\npersonal access token, the token, its person, and the one organization it is bound to.",
         "properties": {
           "organizations": {
             "description": "The organizations the person belongs to, by name.",
@@ -13588,8 +13848,26 @@
             "type": "array"
           },
           "session": {
-            "$ref": "#/components/schemas/SessionView",
-            "description": "The session."
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The session. Absent for a personal access token."
+          },
+          "token": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TokenView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The personal access token the request was signed with. Absent for a session."
           },
           "user": {
             "$ref": "#/components/schemas/UserView",
@@ -13597,7 +13875,6 @@
           }
         },
         "required": [
-          "session",
           "user",
           "organizations"
         ],
@@ -16359,6 +16636,41 @@
         "pattern": "^term_[0-9a-f]{32}$",
         "type": "string"
       },
+      "TokenView": {
+        "description": "The token behind `GET /v1/session` when a request is not signed in with a session.",
+        "properties": {
+          "audiences": {
+            "description": "Where the token may be used.",
+            "items": {
+              "$ref": "#/components/schemas/Audience"
+            },
+            "type": "array"
+          },
+          "expires_at": {
+            "description": "When the token stops being accepted unless it is revoked first.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/ApiTokenId",
+            "description": "The token's identifier. Not the token."
+          },
+          "scopes": {
+            "description": "What the token may call, within what the member's role allows.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "audiences",
+          "scopes",
+          "expires_at"
+        ],
+        "type": "object"
+      },
       "TranscriptEvent": {
         "description": "One durable event of an issue's transcript.",
         "properties": {
@@ -18756,6 +19068,188 @@
           "agent"
         ],
         "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/api-tokens": {
+      "get": {
+        "description": "Lists your personal access tokens in the current organization, newest first, including expired and revoked ones, without the tokens themselves. Pages with next_cursor.",
+        "operationId": "api_token_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "The `next_cursor` of the previous page.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "How many tokens to return, 1 to 200. Defaults to 50.",
+            "example": 20,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "How many tokens to return, 1 to 200. Defaults to 50.",
+              "format": "uint32",
+              "maximum": 200,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTokenPage"
+                }
+              }
+            },
+            "description": "List your personal access tokens"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List your personal access tokens",
+        "tags": [
+          "api_token"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Creates a token that acts as you in the current organization, for the CLI, scripts, and MCP clients that do not sign in with OAuth. It is accepted only where its audiences say and only for what its scopes name, and never for more than your role allows at the time of each call. It expires after expires_in_days and can be revoked at any time. The token is returned only once and stored only as a hash. Only a signed-in session can create one: a token never makes another.",
+        "operationId": "api_token_create",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "audiences": [
+                  "api"
+                ],
+                "expires_in_days": 30,
+                "name": "laptop CLI",
+                "scopes": [
+                  "read",
+                  "issues"
+                ]
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ApiTokenCreateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTokenCreated"
+                }
+              }
+            },
+            "description": "Create a personal access token"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Create a personal access token",
+        "tags": [
+          "api_token"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/api-tokens/revoke": {
+      "post": {
+        "description": "Revokes one of your personal access tokens: the next request with it is refused. Revoking a revoked token changes nothing.",
+        "operationId": "api_token_revoke",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "id": "tok_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ApiTokenRevokeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiToken"
+                }
+              }
+            },
+            "description": "Revoke a personal access token"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Revoke a personal access token",
+        "tags": [
+          "api_token"
+        ],
+        "x-gremlet-capability": "issues",
         "x-gremlet-effect": "write"
       }
     },
@@ -23869,6 +24363,59 @@
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/members/revoke-credentials": {
+      "post": {
+        "description": "Revokes every personal access token a member holds in the current organization: the next request with any of them is refused. Sessions belong to the person in every organization and are not ended here. Owners and admins only, and only an owner revokes an owner's tokens. Only a signed-in session can call it.",
+        "operationId": "member_revoke_credentials",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/MemberRevokeCredentialsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberCredentialsRevoked"
+                }
+              }
+            },
+            "description": "Revoke a member's tokens"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Revoke a member's tokens",
+        "tags": [
+          "member"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
       }
     },
     "/v1/memory": {
