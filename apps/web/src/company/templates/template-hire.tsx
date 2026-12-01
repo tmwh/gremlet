@@ -9,6 +9,7 @@ import {
   type AppliedDefault,
   type InstantiatePreview,
   type PreviewAgent,
+  type PreviewTeam,
   TemplateRefusal,
   useTemplate,
   useTemplateActions,
@@ -178,6 +179,7 @@ function PreviewTree({ preview }: { preview: InstantiatePreview }) {
                 <Trans>in {team.project.name}</Trans>
               )}
             </p>
+            <TeamTerms team={team} preview={preview} />
             <ul className="mt-1 space-y-0.5 text-xs">
               {team.agents.map((agent) => (
                 <PreviewAgentLine key={agent.handle ?? agent.name} agent={agent} />
@@ -212,6 +214,27 @@ function PreviewTree({ preview }: { preview: InstantiatePreview }) {
         </div>
       )}
     </section>
+  );
+}
+
+// What the preview says a team may do and where it runs: its range under the team that hires it,
+// its pool, and its grants.
+function TeamTerms({ team, preview }: { team: PreviewTeam; preview: InstantiatePreview }) {
+  const { t } = useLingui();
+  const entry = preview.teams
+    .find((parent) => parent.path === team.parent_path)
+    ?.children.find((child) => child.key === team.child_key);
+  const parts = [
+    entry && t`${entry.min_standing} at the start · up to ${entry.max_total}`,
+    team.target_pool ? t`runs in the pool ${team.target_pool}` : undefined,
+    team.grants.length
+      ? t`may: ${team.grants.map((grant) => grant.capability).join(", ")}`
+      : t`no grants beyond the defaults`,
+  ].filter(Boolean);
+  return (
+    <p className="text-xs text-muted-foreground" data-preview-terms>
+      {parts.join(" · ")}
+    </p>
   );
 }
 

@@ -41,7 +41,8 @@ export function SaveTeamAsTemplate({ team }: { team: Team }) {
     setError("");
     try {
       setSaved(
-        await actions.saveTeam(team.id, {
+        await actions.saveTeam({
+          team_id: team.id,
           template: existing ? existing.slug : slug.trim(),
           ...(!existing && name.trim() && { name: name.trim() }),
           ...(note.trim() && { note: note.trim() }),

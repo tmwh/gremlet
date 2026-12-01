@@ -1,16 +1,22 @@
+import type { components } from "@gremlet/api-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type Team, useCompany } from "../queries";
 
-// Team templates (WP-24), typed by hand from the platform's template operations until the
-// generated client carries them; the request goes through the same authenticated client.
+// Team templates (WP-24). Each type carries the name and shape of the platform's schema of the
+// same name, so they become the generated client's types once it carries them; the request goes
+// through the same authenticated client.
 
 export type Harness = Team["harness"];
 export type RepoAccess = Team["repo_access"];
 export type TemplateSource = "builtin" | "imported" | "authored";
 export type ChildProject = "inherit" | "own";
+export type AgentKind = "lead" | "subagent";
+export type LoadMode = "always" | "index" | "trigger";
 
-export type TemplateAgent = {
+export type TeamGrant = { capability: string; scope: string };
+export type AgentSpec = {
   name: string;
+  avatar_seed?: string | null;
   handle?: string | null;
   role_description?: string | null;
   instructions?: string | null;
@@ -19,38 +25,45 @@ export type TemplateAgent = {
   tools?: string[] | null;
   repo_access?: RepoAccess | null;
 };
+export type TemplateSelector = {
+  disciplines?: string[] | null;
+  labels?: string[] | null;
+  paths?: string[] | null;
+  roles?: string[] | null;
+};
 export type TemplateRule = {
   key: string;
   description: string;
-  load_mode: string;
-  enabled?: boolean;
-  body?: string;
+  load_mode: LoadMode;
+  enabled: boolean;
+  body: string;
+  selector: TemplateSelector;
 };
 export type TemplateNode = {
   name: string;
-  slug?: string;
-  purpose?: string;
+  slug?: string | null;
+  purpose?: string | null;
   harness: Harness;
-  harness_version_pin?: string;
+  harness_version_pin?: string | null;
   disciplines?: string[];
-  instructions?: string;
-  repo_access?: RepoAccess;
-  target_pool?: string;
-  grants?: { capability: string; scope: string }[];
-  lead: TemplateAgent;
-  roster?: TemplateAgent[];
+  instructions?: string | null;
+  repo_access?: RepoAccess | null;
+  target_pool?: string | null;
+  grants?: TeamGrant[] | null;
+  lead: AgentSpec;
+  roster?: AgentSpec[];
   rules?: TemplateRule[];
 };
-export type TemplateProject = { name: string; key: string; instructions?: string };
+export type TemplateProject = { name: string; key: string; instructions?: string | null };
 export type TemplateChild = {
   key: string;
   template: string;
   version: number;
   min_standing: number;
   max_total: number;
-  project?: ChildProject;
+  project: ChildProject;
 };
-export type ChildEntry = Required<TemplateChild> & { latest_version: number };
+export type ChildEntry = TemplateChild & { latest_version: number };
 export type TemplateVersionInfo = {
   version: number;
   note: string;
@@ -69,6 +82,7 @@ export type Template = {
   updated_at?: string | null;
   archived_at?: string | null;
 };
+export type TemplatePage = { items: Template[] };
 export type TemplateVersion = {
   version: number;
   note: string;
@@ -79,19 +93,20 @@ export type TemplateVersion = {
 export type TemplateDetail = Template & { version: TemplateVersion };
 export type TemplateVersionInput = {
   node: TemplateNode;
-  project?: TemplateProject;
+  project?: TemplateProject | null;
   children?: TemplateChild[];
   note?: string;
 };
 export type AppliedDefault = { path: string; field: string; value: unknown; reason: string };
 export type PreviewAgent = {
-  kind: "lead" | "subagent";
+  kind: AgentKind;
   name: string;
-  handle?: string;
-  role_description?: string;
+  handle: string;
+  role_description: string;
   model?: string | null;
   effort?: string | null;
 };
+export type PreviewProject = { id?: string | null; key: string; name: string; new: boolean };
 export type PreviewTeam = {
   path: string;
   parent_path?: string | null;
@@ -101,7 +116,7 @@ export type PreviewTeam = {
   name: string;
   slug: string;
   key: string;
-  project: { id?: string | null; key: string; name: string; new: boolean };
+  project: PreviewProject;
   harness: Harness;
   repo_access: RepoAccess;
   target_worker_id?: string | null;
@@ -109,7 +124,7 @@ export type PreviewTeam = {
   responsible_member_id: string;
   reports_to_member_id?: string | null;
   parent_team_id?: string | null;
-  grants: { capability: string; scope: string }[];
+  grants: TeamGrant[];
   agents: PreviewAgent[];
   rules: string[];
   children: TemplateChild[];
@@ -122,24 +137,41 @@ export type InstantiatePreview = {
   projects: TemplateProject[];
   defaults: AppliedDefault[];
 };
-export type Placement = {
+export type TemplateInstantiatePreviewInput = {
   template: string;
-  version?: number;
-  project_id: string;
-  parent_team_id?: string;
-  reports_to_member_id?: string;
-  name?: string;
+  version?: number | null;
+  project_id?: string | null;
+  parent_team_id?: string | null;
+  reports_to_member_id?: string | null;
+  responsible_member_id?: string | null;
+  name?: string | null;
+  slug?: string | null;
+  target_pool?: string | null;
+  target_worker_id?: string | null;
 };
-export type TemplateFile = {
-  format: number;
-  root: { template: string; version: number };
-  templates: {
-    slug: string;
-    name: string;
-    description?: string;
-    versions: (TemplateVersionInput & { version: number })[];
-  }[];
+export type TemplateInstantiateInput = TemplateInstantiatePreviewInput & { preview_hash: string };
+export type TemplateInstantiation = {
+  teams: Team[];
+  projects: components["schemas"]["Project"][];
+  preview: InstantiatePreview;
 };
+export type TemplateSaveTeamInput = {
+  team_id: string;
+  template: string;
+  name?: string | null;
+  description?: string | null;
+  note?: string | null;
+};
+export type TemplateRef = { template: string; version: number };
+export type FileVersion = TemplateVersionInput & { version: number };
+export type FileTemplate = {
+  slug: string;
+  name: string;
+  description: string;
+  versions: FileVersion[];
+};
+export type TemplateFile = { format: number; root: TemplateRef; templates: FileTemplate[] };
+export type ExportedTemplate = { file_name: string; file: TemplateFile };
 export type PreviewNode = {
   path: string;
   parent_path?: string | null;
@@ -153,18 +185,21 @@ export type PreviewNode = {
   harness: Harness;
   repo_access?: RepoAccess | null;
   target_pool?: string | null;
-  grants: { capability: string; scope: string }[];
+  grants: TeamGrant[];
   agents: PreviewAgent[];
   rules: string[];
 };
+export type ImportVersion = { template: string; version: number; action: "add" | "skip" };
+export type ImportConflict = { template: string; version: number; reason: string };
 export type ImportPreview = {
   hash: string;
-  root: { template: string; version: number };
-  versions: { template: string; version: number; action: "add" | "skip" }[];
-  conflicts: { template: string; version: number; reason: string }[];
+  root: TemplateRef;
+  versions: ImportVersion[];
+  conflicts: ImportConflict[];
   tree: PreviewNode[];
   defaults: AppliedDefault[];
 };
+export type TemplateImport = { templates: Template[]; preview: ImportPreview };
 
 type Init = {
   params: { header: Record<string, string>; path?: Record<string, string>; query?: object };
@@ -282,30 +317,31 @@ export function useTemplateActions() {
           body: { version },
         }),
       ),
-    saveTeam: (
-      teamId: string,
-      body: { template: string; name?: string; description?: string; note?: string },
-    ) =>
+    saveTeam: ({ team_id, ...body }: TemplateSaveTeamInput) =>
       write(
         call<TemplateDetail>("POST", "/v1/teams/{team_id}/save-as-template", {
-          team: teamId,
+          team: team_id,
           body,
         }),
       ),
     exportFile: (slug: string) =>
-      call<{ file_name: string; file: TemplateFile }>("GET", "/v1/templates/{template}/export", {
+      call<ExportedTemplate>("GET", "/v1/templates/{template}/export", {
         template: slug,
       }),
-    previewHire: ({ template, ...body }: Placement) =>
+    previewHire: ({ template, ...body }: TemplateInstantiatePreviewInput) =>
       call<InstantiatePreview>("POST", "/v1/templates/{template}/instantiate-preview", {
         template,
         body,
       }),
-    hire: async ({ template, ...body }: Placement & { preview_hash: string }) => {
-      const result = await call<{ teams: Team[] }>("POST", "/v1/templates/{template}/instantiate", {
-        template,
-        body,
-      });
+    hire: async ({ template, ...body }: TemplateInstantiateInput) => {
+      const result = await call<TemplateInstantiation>(
+        "POST",
+        "/v1/templates/{template}/instantiate",
+        {
+          template,
+          body,
+        },
+      );
       void cache.invalidateQueries({ queryKey: company.key("teams") });
       changed();
       return result;
@@ -314,7 +350,7 @@ export function useTemplateActions() {
       call<ImportPreview>("POST", "/v1/template-imports/preview", { body: { file } }),
     importFile: (file: TemplateFile, previewHash: string) =>
       write(
-        call<{ templates: Template[] }>("POST", "/v1/template-imports", {
+        call<TemplateImport>("POST", "/v1/template-imports", {
           body: { file, preview_hash: previewHash },
         }),
       ),

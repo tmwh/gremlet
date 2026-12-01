@@ -9,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@gremlet/ui/components/dialog";
-import { Trans, useLingui } from "@lingui/react/macro";
+import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { Download, Plus, Upload } from "lucide-react";
 import { useState } from "react";
@@ -21,8 +21,8 @@ import { HireDialog, useCanAddTeam } from "../teams/hire-dialog";
 import { ChildEntries } from "./child-entries";
 import { ImportDialog } from "./import-dialog";
 import {
+  type AgentSpec,
   type Template,
-  type TemplateAgent,
   type TemplateDetail,
   useTemplate,
   useTemplateActions,
@@ -397,11 +397,20 @@ function TemplateView({ slug, canManage }: { slug: string; canManage: boolean })
                     </span>
                   </div>
                   {entry.note && <p className="text-muted-foreground">{entry.note}</p>}
-                  {hired.length > 0 && (
-                    <p className="text-xs text-muted-foreground">
-                      <Trans>Hired as {hired.join(", ")}</Trans>
-                    </p>
-                  )}
+                  <p className="text-xs text-muted-foreground" data-version-hired>
+                    {entry.team_ids.length ? (
+                      <>
+                        <Plural
+                          value={entry.team_ids.length}
+                          one="# team hired from it"
+                          other="# teams hired from it"
+                        />
+                        {hired.length > 0 && `: ${hired.join(", ")}`}
+                      </>
+                    ) : (
+                      <Trans>Not hired</Trans>
+                    )}
+                  </p>
                 </li>
               );
             })}
@@ -421,7 +430,7 @@ function TemplateView({ slug, canManage }: { slug: string; canManage: boolean })
   );
 }
 
-function AgentLine({ agent, lead }: { agent: TemplateAgent; lead: boolean }) {
+function AgentLine({ agent, lead }: { agent: AgentSpec; lead: boolean }) {
   const { t } = useLingui();
   const parts = [
     agent.role_description || (lead ? t`Team lead` : t`Subagent`),
