@@ -1,6 +1,7 @@
 //! Invitations, roles, and who sees a private project or team (architecture sections 8.3
 //! and 10.2). Visibility itself is the SQL functions `project_visible`, `team_visible`, and
-//! `issue_visible`; they read the member set with [`Tenant::read_as`].
+//! `issue_visible`; they read the member set with [`Tenant::read_as`] or the team set with
+//! [`Tenant::read_as_team`], never both.
 
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -103,11 +104,28 @@ impl GrantTarget {
 impl Tenant {
     /// Reads from now on as this member: their grants open private projects and teams.
     pub async fn read_as(&mut self, member_id: Uuid) -> Result<(), Error> {
-        sqlx::query("SELECT set_config('gremlet.member_id', $1, true)")
-            .bind(member_id.to_string())
-            .execute(self.conn())
-            .await
-            .map(drop)
+        self.read_for(Some(member_id), None).await
+    }
+
+    /// Reads from now on as this team's run: its own team and the teams above it, with their
+    /// projects, and never the grants of a member it acts for.
+    pub async fn read_as_team(&mut self, team_id: Uuid) -> Result<(), Error> {
+        self.read_for(None, Some(team_id)).await
+    }
+
+    async fn read_for(
+        &mut self,
+        member_id: Option<Uuid>,
+        team_id: Option<Uuid>,
+    ) -> Result<(), Error> {
+        sqlx::query(
+            "SELECT set_config('gremlet.member_id', $1, true), set_config('gremlet.team_id', $2, true)",
+        )
+        .bind(member_id.map(|id| id.to_string()).unwrap_or_default())
+        .bind(team_id.map(|id| id.to_string()).unwrap_or_default())
+        .execute(self.conn())
+        .await
+        .map(drop)
     }
 
     pub async fn create_invitation(&mut self, new: &NewInvitation<'_>) -> Result<(), Error> {

@@ -505,10 +505,11 @@ impl Registry {
             .begin_tenant(principal.org_id().uuid())
             .await
             .map_err(internal)?;
-        tenant
-            .read_as(principal.member_id().uuid())
-            .await
-            .map_err(internal)?;
+        match principal.team() {
+            Some(caller) => tenant.read_as_team(caller.team_id.uuid()).await,
+            None => tenant.read_as(principal.member_id().uuid()).await,
+        }
+        .map_err(internal)?;
         let mut claimed = None;
         let mut requested = None;
         if let Some(caller) = principal.team() {
@@ -1004,8 +1005,11 @@ impl Registry {
         if let Some(reason) = or_abandon!(tenant, escalation) {
             return Ok(Attempt::Refused(tenant, reason));
         }
+        tenant
+            .read_as_team(row.requested_by_team_id)
+            .await
+            .map_err(internal)?;
         let entry = or_abandon!(tenant, self.entry(def.name));
-        tenant.read_as(member_id).await.map_err(internal)?;
         let savepoint = tenant.savepoint().await.map_err(internal);
         let savepoint = or_abandon!(tenant, savepoint);
         let mut cx = Cx {

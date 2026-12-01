@@ -1,6 +1,9 @@
 DROP FUNCTION issue_visible(boolean, uuid, uuid);
 DROP FUNCTION team_visible(boolean, uuid);
 DROP FUNCTION project_visible(boolean, uuid);
+DROP FUNCTION team_reach();
+DROP FUNCTION team_reach_below();
+DROP FUNCTION current_team_id();
 DROP FUNCTION current_member_id();
 DROP TABLE access_grant;
 REVOKE UPDATE (role) ON member FROM gremlet_app;
