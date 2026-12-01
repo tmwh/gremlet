@@ -14,11 +14,11 @@ Adapters for real harnesses live in the `gremlet-harness-*` crates and depend on
 cargo nextest run -p gremlet-harness
 ```
 
-`tests/contract.rs` runs the thirteen tests against the stub. They need no model, account, or network, and run in CI as part of `just test`.
+`tests/contract.rs` runs the fourteen tests against the stub. They need no model, account, or network, and run in CI as part of `just test`.
 
 ## Running the suite against a real harness
 
-The same thirteen tests run against a real, pinned harness when an environment variable selects it. They spend model turns on a signed-in account, so they never run in CI: a target that uses models is skipped whenever `CI` is set, and otherwise unless `GREMLET_CONTRACT_HARNESS` names it.
+The same fourteen tests run against a real, pinned harness when an environment variable selects it. They spend model turns on a signed-in account, so they never run in CI: a target that uses models is skipped whenever `CI` is set, and otherwise unless `GREMLET_CONTRACT_HARNESS` names it.
 
 An adapter crate opts in with an `EnvTarget` (`src/env_target.rs`) and one line in its own `tests/contract.rs`:
 

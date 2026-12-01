@@ -226,6 +226,11 @@ struct Stub {
     subagent_count: usize,
     pending: Vec<String>,
     accepted: Vec<String>,
+    /// What the lead was told since the last compaction: prompts and steers.
+    conversation: Vec<String>,
+    compact_requested: bool,
+    /// Compact when the lead's context reaches this many tokens, like a harness's threshold.
+    compact_at: Option<u64>,
 }
 
 fn read_json<T: serde::de::DeserializeOwned + Default>(path: Option<String>) -> Result<T> {
@@ -287,6 +292,9 @@ fn run(args: &[String]) -> Result<()> {
         subagent_count: 0,
         pending: Vec::new(),
         accepted: Vec::new(),
+        conversation: Vec::new(),
+        compact_requested: false,
+        compact_at: flag(args, "--compact-at").and_then(|n| n.parse().ok()),
     };
     match flag(args, "--resume") {
         Some(id) => stub.resume(id)?,
@@ -306,6 +314,7 @@ fn run(args: &[String]) -> Result<()> {
             Ok(Command::Prompt { text }) => stub.turn(text, "prompt")?,
             Ok(Command::Steer { text }) => stub.turn(text, "steer")?,
             Ok(Command::Interrupt { .. } | Command::Permission { .. }) => {}
+            Ok(Command::Compact) => stub.compact_requested = true,
             Ok(Command::Shutdown) | Err(_) => return Ok(()),
         }
     }
@@ -433,10 +442,15 @@ impl Stub {
             match frame {
                 Frame::Session { cwd, .. } => recorded_cwd = Some(cwd),
                 Frame::Relocated { to, .. } => recorded_cwd = Some(to),
-                Frame::User { text, source }
-                    if source == "prompt" && self.first_prompt.is_none() =>
-                {
-                    self.first_prompt = Some(text);
+                Frame::User { text, source } => {
+                    if source == "prompt" && self.first_prompt.is_none() {
+                        self.first_prompt = Some(text.clone());
+                    }
+                    self.conversation.push(text);
+                }
+                Frame::Compacted { .. } => {
+                    self.first_prompt = None;
+                    self.conversation.clear();
                 }
                 Frame::SubagentStarted {
                     native_ref, handle, ..
@@ -544,6 +558,10 @@ impl Stub {
             }
             Command::Interrupt { text } => Seen::Interrupt(text),
             Command::Permission { id, allow, message } => Seen::Permission { id, allow, message },
+            Command::Compact => {
+                self.compact_requested = true;
+                Seen::Nothing
+            }
             Command::Shutdown => std::process::exit(0),
         }
     }
@@ -565,6 +583,7 @@ impl Stub {
             if source == "prompt" && self.first_prompt.is_none() {
                 self.first_prompt = Some(text.clone());
             }
+            self.conversation.push(text.clone());
             let steps = find(&self.script.lead, &text);
             match self.steps(&mut lead, &steps)? {
                 Flow::Continue => {}
@@ -599,6 +618,20 @@ impl Stub {
                     ask,
                 } => self.tool(agent, name, server.as_deref(), input, *ask)?,
                 Step::Limit { resets_at } => limit(resets_at.clone())?,
+                Step::Compact { drop_system } => {
+                    let before = self.tokens(agent);
+                    if *drop_system {
+                        self.system.clear();
+                        agent.instructions.clear();
+                        agent.context = if self.hide_native {
+                            Vec::new()
+                        } else {
+                            self.native_files(&self.cwd)
+                        };
+                    }
+                    self.compact(agent, "auto", before, *drop_system)?;
+                    Flow::Continue
+                }
                 Step::Subagent {
                     handle,
                     task,
@@ -608,8 +641,48 @@ impl Stub {
             if !matches!(flow, Flow::Continue) {
                 return Ok(flow);
             }
+            if self
+                .compact_at
+                .is_some_and(|at| agent.sub.is_none() && self.tokens(agent) >= at)
+            {
+                self.compact(agent, "auto", self.tokens(agent), false)?;
+            }
         }
         Ok(Flow::Continue)
+    }
+
+    /// The lead's context in tokens, as the stub counts it: its context lines and the
+    /// conversation since the last compaction.
+    fn tokens(&self, agent: &Agent) -> u64 {
+        let chars: usize = agent
+            .context
+            .iter()
+            .chain(&self.conversation)
+            .map(String::len)
+            .sum();
+        200 + (chars / 4) as u64
+    }
+
+    /// Drops the conversation and reports the compaction; the caller has dropped the system text
+    /// already when `system_dropped`.
+    fn compact(
+        &mut self,
+        agent: &Agent,
+        trigger: &str,
+        tokens_before: u64,
+        system_dropped: bool,
+    ) -> Result<()> {
+        self.first_prompt = None;
+        self.conversation.clear();
+        self.accepted.clear();
+        let frame = Frame::Compacted {
+            trigger: trigger.into(),
+            tokens_before,
+            tokens_after: self.tokens(agent),
+            summary: "The stub dropped the earlier turns.".into(),
+            system: (!system_dropped).then(|| self.system.clone()),
+        };
+        self.emit(agent, frame)
     }
 
     /// A step boundary: take what arrived meanwhile and accept pending steers.
@@ -618,6 +691,9 @@ impl Stub {
             if let Seen::Interrupt(more) = self.note(command) {
                 return Ok(Flow::Interrupted(more));
             }
+        }
+        if agent.sub.is_none() && std::mem::take(&mut self.compact_requested) {
+            self.compact(agent, "manual", self.tokens(agent), false)?;
         }
         for text in std::mem::take(&mut self.pending) {
             print_frame(&Frame::SteerAccepted { text: text.clone() })?;
@@ -629,6 +705,7 @@ impl Stub {
                 },
             )?;
             if agent.sub.is_none() {
+                self.conversation.push(text.clone());
                 self.accepted.push(text);
             }
         }
@@ -647,12 +724,24 @@ impl Stub {
         } else {
             canaries.join(" | ")
         };
+        let said: Vec<&str> = self
+            .conversation
+            .iter()
+            .flat_map(|text| text.lines())
+            .filter(|l| l.contains("CANARY"))
+            .collect();
+        let said = if said.is_empty() {
+            "NONE".to_string()
+        } else {
+            said.join(" | ")
+        };
         text.replace(
             "{{first_prompt}}",
             self.first_prompt.as_deref().unwrap_or_default(),
         )
         .replace("{{steers}}", &self.accepted.join(" "))
         .replace("{{canaries}}", &canaries)
+        .replace("{{conversation}}", &said)
         .replace("{{instructions}}", &agent.instructions)
         .replace("{{results}}", &agent.results.join("; "))
         .replace("{{last_id}}", &agent.last_id)

@@ -38,7 +38,7 @@ use crate::keys::Keyring;
 use crate::operation::Change;
 use crate::ops::{
     AfterIssue, Comment, FetchShape, IgnoredFiles, Project, ResolvedWorkspacePolicy, WorkspaceMode,
-    policy_for_run, session_run_change,
+    compaction_threshold_tokens, policy_for_run, session_run_change,
 };
 use crate::orchestration::{
     ChannelError, RunAssignment, RunCancel, RunChannel, RunReport, RunTrigger, WaitSpec, publish,
@@ -157,6 +157,9 @@ pub struct TeamSnapshot {
     /// The team's access to the project's repositories: "write", "read", or "none".
     #[serde(default)]
     pub repo_access: String,
+    /// The team's compaction threshold in tokens (D69). None: the harness's own.
+    #[serde(default)]
+    pub compaction_threshold_tokens: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1259,6 +1262,7 @@ impl RunService {
                     .filter(|(_, text)| !text.is_empty())
                     .collect(),
                 repo_access: team.repo_access.clone(),
+                compaction_threshold_tokens: compaction_threshold_tokens(&team.settings),
             },
             workspace,
             session: SessionReference {
@@ -1696,6 +1700,16 @@ impl RunService {
                     &ReportedUsage::from_value(&event.payload),
                 )
                 .await?;
+            }
+            let compactions = new
+                .iter()
+                .filter(|event| event.kind == "compaction")
+                .count();
+            if compactions > 0 {
+                tenant
+                    .add_run_compactions(run.id, i32::try_from(compactions).map_err(internal)?)
+                    .await
+                    .map_err(internal)?;
             }
             tenant
                 .set_attempt_acked(run.id, attempt.attempt, acked)

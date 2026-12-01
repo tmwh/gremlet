@@ -82,6 +82,10 @@ message TeamSnapshot {
   // The team's access to the project's repositories: "write", "read", or
   // "none". Empty from an older platform.
   string repo_access = 6;
+  // The team's compaction threshold in tokens: the harness compacts the
+  // conversation when its context reaches about this size (D69). 0 keeps the
+  // harness's own.
+  uint32 compaction_threshold_tokens = 7;
 }
 
 message AgentSpec {

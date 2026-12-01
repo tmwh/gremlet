@@ -422,6 +422,10 @@ fn encode(
                         .map(|(scope, text)| v1::InstructionLayer { scope, text })
                         .collect(),
                     repo_access: assign.team.repo_access,
+                    compaction_threshold_tokens: assign
+                        .team
+                        .compaction_threshold_tokens
+                        .unwrap_or_default(),
                 }),
                 workspace: Some(v1::WorkspaceSpec {
                     workspace_id: workspace.workspace_id,

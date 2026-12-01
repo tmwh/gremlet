@@ -7,9 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 use gremlet_harness::{
-    AdapterOutput, AgentRef, Brief, Delta, DeltaKind, EndReason, EndReport, Event, EventKind,
-    InputSource, LimitWindow, NoticeLevel, PermissionId, PermissionRequest, ToolOrigin, ToolStatus,
-    Usage, UsageTotals,
+    AdapterOutput, AgentRef, Brief, CompactionTrigger, Delta, DeltaKind, EndReason, EndReport,
+    Event, EventKind, InputSource, LimitWindow, NoticeLevel, PermissionId, PermissionRequest,
+    RestoreOutcome, RestoreVia, ToolOrigin, ToolStatus, Usage, UsageTotals,
 };
 use serde_json::Value;
 use tokio::sync::mpsc;
@@ -179,6 +179,13 @@ pub(crate) struct Mapper {
     /// The lead's latest text, held until it is known whether it ends the run.
     pending: Option<Event>,
     ended: bool,
+    /// The compiled bundle's hash when the run's settings carry the hook that restores the
+    /// standing context after a compaction (D69).
+    pub(crate) restore_hash: Option<String>,
+    /// A compaction whose summary, the synthetic user message after the boundary, may follow.
+    compaction: Option<EventKind>,
+    /// The restore hook ran for the compaction under way.
+    restored: bool,
 }
 
 fn agent_key(agent: &AgentRef) -> String {
@@ -211,7 +218,33 @@ impl Mapper {
             cost_base: (!resumed).then_some(0.0),
             pending: None,
             ended: false,
+            restore_hash: None,
+            compaction: None,
+            restored: false,
         }
+    }
+
+    /// Emits the compaction with its summary, then the restore its hook delivered.
+    fn flush_compaction(&mut self, summary: Option<String>) {
+        let Some(mut kind) = self.compaction.take() else {
+            return;
+        };
+        if let EventKind::Compaction { summary: s, .. } = &mut kind {
+            *s = summary;
+        }
+        self.event(AgentRef::Lead, None, kind);
+        if let Some(hash) = self.restore_hash.clone().filter(|_| self.restored) {
+            self.event(
+                AgentRef::Lead,
+                None,
+                EventKind::ContextRestored {
+                    hash,
+                    outcome: RestoreOutcome::InForce,
+                    via: RestoreVia::Hook,
+                },
+            );
+        }
+        self.restored = false;
     }
 
     fn shared(&self) -> std::sync::MutexGuard<'_, Shared> {
@@ -334,6 +367,13 @@ impl Mapper {
         }
         let kind = line["type"].as_str().unwrap_or_default().to_string();
         let subtype = line["subtype"].as_str().unwrap_or_default().to_string();
+        if self.compaction.is_some() {
+            if kind == "user" && line["isSynthetic"] == true {
+                self.flush_compaction(Some(text_of(&line["message"]["content"])));
+                return;
+            }
+            self.flush_compaction(None);
+        }
         match (kind.as_str(), subtype.as_str()) {
             ("stream_event", _) => self.on_delta(&line),
             ("assistant", _) => self.on_assistant(&line),
@@ -386,8 +426,25 @@ impl Mapper {
             }
             (
                 "system",
-                "init" | "status" | "thinking_tokens" | "task_progress" | "task_updated",
+                "init" | "status" | "thinking_tokens" | "task_progress" | "task_updated"
+                | "hook_started",
             ) => {}
+            ("system", "hook_response") if line["hook_name"] == "SessionStart:compact" => {
+                self.restored = true;
+            }
+            ("system", "compact_boundary") => {
+                let meta = &line["compact_metadata"];
+                self.compaction = Some(EventKind::Compaction {
+                    trigger: if meta["trigger"] == "manual" {
+                        CompactionTrigger::Manual
+                    } else {
+                        CompactionTrigger::Auto
+                    },
+                    tokens_before: meta["pre_tokens"].as_u64(),
+                    tokens_after: meta["post_tokens"].as_u64(),
+                    summary: None,
+                });
+            }
             ("system", "api_retry") => self.event(
                 AgentRef::Lead,
                 None,
@@ -694,6 +751,53 @@ mod tests {
     fn result(cost: f64) -> Value {
         json!({"type": "result", "subtype": "success", "is_error": false, "session_id": "s-1", "result": "done",
             "total_cost_usd": cost, "modelUsage": {"claude-haiku": {"inputTokens": 20, "cacheCreationInputTokens": 10, "cacheReadInputTokens": 200, "outputTokens": 14}}})
+    }
+
+    /// D69 (spike S14 on 2.1.286): the restore hook runs before the boundary and the summary
+    /// follows it as a synthetic user message; the compaction carries the sizes and the summary,
+    /// then the restore the hook delivered.
+    #[test]
+    fn a_compaction_reports_its_sizes_summary_and_the_hooks_restore() {
+        let shared = Arc::new(Mutex::new(Shared {
+            turn_active: true,
+            ..Default::default()
+        }));
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let mut mapper = Mapper::new(shared, tx, "s-1".into(), false);
+        mapper.restore_hash = Some("ab12".into());
+        for line in [
+            json!({"type": "system", "subtype": "status", "status": "compacting"}),
+            json!({"type": "system", "subtype": "hook_started", "hook_name": "SessionStart:compact"}),
+            json!({"type": "system", "subtype": "hook_response", "hook_name": "SessionStart:compact", "output": "{}"}),
+            json!({"type": "system", "subtype": "compact_boundary", "compact_metadata": {"trigger": "auto", "pre_tokens": 190_012, "post_tokens": 829}}),
+            json!({"type": "user", "isSynthetic": true, "message": {"role": "user", "content": "Summary:\nThe earlier turns."}}),
+        ] {
+            mapper.on_line(line);
+        }
+        drop(mapper);
+        let mut kinds = Vec::new();
+        while let Ok(AdapterOutput::Event(event)) = rx.try_recv() {
+            kinds.push(event.kind);
+        }
+        assert!(
+            matches!(
+                &kinds[..],
+                [
+                    EventKind::Compaction {
+                        trigger: CompactionTrigger::Auto,
+                        tokens_before: Some(190_012),
+                        tokens_after: Some(829),
+                        summary: Some(summary),
+                    },
+                    EventKind::ContextRestored {
+                        hash,
+                        outcome: RestoreOutcome::InForce,
+                        via: RestoreVia::Hook,
+                    },
+                ] if summary.contains("The earlier turns") && hash == "ab12"
+            ),
+            "{kinds:?}"
+        );
     }
 
     #[test]

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE run SET\n                stop_reason = coalesce(stop_reason, $2),\n                stopped_by_hold_id = coalesce(stopped_by_hold_id, $3),\n                state = CASE state WHEN 'queued' THEN 'ended' WHEN 'ending' THEN 'ending' ELSE 'ending' END,\n                outcome = CASE WHEN state = 'queued' THEN 'stopped' ELSE outcome END,\n                outcome_detail = CASE WHEN state = 'queued' THEN coalesce(stop_reason, $2) ELSE outcome_detail END,\n                ended_at = CASE WHEN state = 'queued' THEN clock_timestamp() ELSE ended_at END\n            WHERE id = $1 AND state <> 'ended'\n            RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at\n            ",
+  "query": "\n            SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at\n            FROM run WHERE id = $1 FOR UPDATE\n            ",
   "describe": {
     "columns": [
       {
@@ -148,6 +148,17 @@
       },
       {
         "ordinal": 13,
+        "name": "compactions",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "run",
+            "name": "compactions"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
         "name": "started_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -158,7 +169,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "ended_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -171,8 +182,6 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Text",
         "Uuid"
       ]
     },
@@ -191,8 +200,9 @@
       true,
       true,
       false,
+      false,
       true
     ]
   },
-  "hash": "5e4fd0ec2f54f58516c1bab87f01d6ba2ec0a4c0a51ad9f4f40c3bfbb556b8c1"
+  "hash": "743bae8cde28931448aa41bc4bf282e50eb1d382b0384efd176f2467187ffc44"
 }

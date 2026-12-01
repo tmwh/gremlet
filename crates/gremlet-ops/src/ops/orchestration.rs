@@ -72,6 +72,8 @@ pub struct Run {
     pub outcome_detail: Option<String>,
     /// The run's one-line note.
     pub note: Option<String>,
+    /// How many times the harness compacted the conversation during the run (D69).
+    pub compactions: u32,
     /// When the team took the issue.
     pub started_at: Timestamp,
     /// When the run ended. Null while it has not.
@@ -110,6 +112,7 @@ impl Run {
                 .map_err(internal)?,
             outcome_detail: row.outcome_detail,
             note: row.note,
+            compactions: u32::try_from(row.compactions).map_err(internal)?,
             started_at: row.started_at.into(),
             ended_at: row.ended_at.map(Into::into),
         })

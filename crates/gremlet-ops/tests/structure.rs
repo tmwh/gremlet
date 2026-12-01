@@ -236,6 +236,58 @@ async fn us_08_1_a_project_has_a_key_a_default_pool_and_needs_no_repository() {
 }
 
 /// TEAM-1, TEAM-6, D58: the org chart is a tree across projects, checked in the database.
+/// US-20.6, platform side (D69, AGT-23): a team's compaction threshold is a setting in tokens,
+/// kept within its range, and cleared with null.
+#[tokio::test]
+async fn us_20_6_a_teams_compaction_threshold_is_a_checked_setting() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let project = ok(
+        &test,
+        &org,
+        "project.create",
+        json!({ "name": "First", "key": "ONE" }),
+    )
+    .await;
+    let team = ok(
+        &test,
+        &org,
+        "team.create",
+        json!({ "project_id": project["id"], "name": "Development", "harness": "claude_code",
+            "lead": lead("Pip"), "settings": { "compaction": { "threshold_tokens": 120_000 } } }),
+    )
+    .await;
+    assert_eq!(team["settings"]["compaction"]["threshold_tokens"], 120_000);
+    for compaction in [
+        json!({ "threshold_tokens": 5 }),
+        json!({ "threshold_tokens": 20_000_000 }),
+        json!({ "threshold_tokens": "120000" }),
+        json!({ "threshold_percent": 80 }),
+        json!(120_000),
+    ] {
+        refused(
+            &test,
+            &org,
+            "team.update",
+            json!({ "team_id": team["id"], "settings": { "compaction": compaction } }),
+            ErrorCode::InvalidInput,
+        )
+        .await;
+    }
+    let cleared = ok(
+        &test,
+        &org,
+        "team.update",
+        json!({ "team_id": team["id"], "harness": "oh_my_pi",
+            "settings": { "compaction": { "threshold_tokens": null } } }),
+    )
+    .await;
+    assert!(cleared["settings"]["compaction"]["threshold_tokens"].is_null());
+    test.drop().await;
+}
+
 #[tokio::test]
 async fn teams_form_a_tree_and_a_move_cannot_make_a_cycle() {
     let Some(test) = TestPlatform::new().await else {

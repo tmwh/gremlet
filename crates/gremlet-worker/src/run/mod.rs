@@ -1966,7 +1966,7 @@ async fn run(
                 TOOLSET_SERVER.into(),
             ],
         }],
-        context: convert::context_spec(attempt.context.as_deref()),
+        context: convert::context_spec(assign, attempt.context.as_deref()),
         confinement,
     };
     if let Err(reason) = permissions::check_server_keys(&cx.mcp_servers, TOOLSET_SERVER) {

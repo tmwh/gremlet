@@ -10,9 +10,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use gremlet_harness::{
-    AdapterOutput, AgentRef, Brief, Delta, DeltaKind, EndReason, EndReport, Event, EventKind,
-    InputSource, LimitWindow, NoticeLevel, PermissionId, PermissionRequest, ToolOrigin, ToolStatus,
-    Usage, UsageTotals,
+    AdapterOutput, AgentRef, Brief, CompactionTrigger, ContextRestore, Delta, DeltaKind, EndReason,
+    EndReport, Event, EventKind, InputSource, LimitWindow, NoticeLevel, PermissionId,
+    PermissionRequest, RestoreVia, ToolOrigin, ToolStatus, Usage, UsageTotals,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -38,6 +38,15 @@ pub(crate) struct Shared {
     pub(crate) steers: Vec<String>,
     /// The message to start a new turn with once the interrupted one has ended.
     pub(crate) after_interrupt: Option<String>,
+    /// `thread/compact/start` was sent and its compaction has not arrived yet.
+    pub(crate) compact_requested: bool,
+}
+
+/// The standing context to steer to the lead after a compaction, and the event that reports it
+/// once the steer is accepted (D69).
+pub(crate) struct Redelivery {
+    pub(crate) steer: Value,
+    pub(crate) restored: Event,
 }
 
 pub(crate) fn lock(shared: &Mutex<Shared>) -> std::sync::MutexGuard<'_, Shared> {
@@ -63,6 +72,12 @@ pub(crate) struct Mapper {
     ended: bool,
     /// The changes of each file-change item, for its approval request.
     file_changes: HashMap<String, Value>,
+    /// The input tokens of the lead's last request: the context a compaction starts from.
+    lead_context: Option<u64>,
+    /// Steered to the lead after each compaction with the always text (D69): whether Codex keeps
+    /// the developer instructions through a compaction is not verified.
+    pub(crate) restore: Option<(ContextRestore, String)>,
+    redelivery: Option<Redelivery>,
 }
 
 pub(crate) fn tool_origin(server: &str) -> ToolOrigin {
@@ -215,7 +230,60 @@ impl Mapper {
             totals: UsageTotals::default(),
             ended: false,
             file_changes: HashMap::new(),
+            lead_context: None,
+            restore: None,
+            redelivery: None,
         }
+    }
+
+    /// The steer to send after a compaction, taken once.
+    pub(crate) fn take_redelivery(&mut self) -> Option<Redelivery> {
+        self.redelivery.take()
+    }
+
+    fn on_compaction(&mut self, agent: AgentRef, id: Option<String>) {
+        let manual = std::mem::take(&mut lock(&self.shared).compact_requested);
+        let lead = agent.is_lead();
+        self.event(
+            agent,
+            id,
+            EventKind::Compaction {
+                trigger: if manual && lead {
+                    CompactionTrigger::Manual
+                } else {
+                    CompactionTrigger::Auto
+                },
+                tokens_before: if lead { self.lead_context } else { None },
+                tokens_after: None,
+                summary: None,
+            },
+        );
+        let Some((restore, always)) = self.restore.as_ref().filter(|_| lead) else {
+            return;
+        };
+        let (text, outcome) = restore.delivery(Some(always));
+        let (thread, turn) = {
+            let mut shared = lock(&self.shared);
+            shared.steers.push(text.clone());
+            (shared.lead.clone(), shared.active_turn.clone())
+        };
+        self.redelivery = Some(Redelivery {
+            steer: json!({
+                "threadId": thread,
+                "expectedTurnId": turn,
+                "input": [{"type": "text", "text": text}],
+            }),
+            restored: Event {
+                agent: AgentRef::Lead,
+                item_id: None,
+                backfilled: false,
+                kind: EventKind::ContextRestored {
+                    hash: restore.hash.clone(),
+                    outcome,
+                    via: RestoreVia::Steer,
+                },
+            },
+        });
     }
 
     fn send(&self, output: AdapterOutput) {
@@ -467,6 +535,9 @@ impl Mapper {
             cost_usd: None,
         };
         self.totals.add(&usage);
+        if lead {
+            self.lead_context = last["inputTokens"].as_u64();
+        }
         if let Some(child) = self.children.get_mut(thread) {
             child.usage.add(&usage);
         }
@@ -545,7 +616,9 @@ impl Mapper {
                 }
             }
             "subAgentActivity" if !started => self.on_subagent(agent, id, item),
-            "userMessage" | "agentMessage" | "reasoning" | "subAgentActivity" => {}
+            "contextCompaction" if !started => self.on_compaction(agent, id),
+            "userMessage" | "agentMessage" | "reasoning" | "subAgentActivity"
+            | "contextCompaction" => {}
             ty => match item_tool(item) {
                 Some((name, origin, input)) if started => {
                     self.event(
@@ -673,6 +746,75 @@ mod tests {
             "lead",
             json!({"type": "subAgentActivity", "id": format!("a-{kind}"), "kind": kind, "agentThreadId": child, "agentPath": "/root/task_name", "model": "gpt-6-luna"}),
         )
+    }
+
+    /// D69: a `contextCompaction` item on the lead is the compaction, sized from the lead's last
+    /// request; the always text and the restore text are steered into the running turn, and the
+    /// steer comes back as the steer and not as a trigger.
+    #[test]
+    fn a_compaction_is_reported_and_the_standing_context_is_steered_again() {
+        use gremlet_harness::{ContextRestore, RestoreOutcome};
+        let dir = tempfile::tempdir().unwrap();
+        let (mut m, shared, mut rx) = mapper(dir.path());
+        m.restore = Some((
+            ContextRestore {
+                hash: "ab12".into(),
+                text: "Compacted: read the plan.".into(),
+            },
+            "Always text.".into(),
+        ));
+        m.on_notification(
+            "turn/started",
+            &json!({"threadId": "lead", "turn": {"id": "t1"}}),
+        );
+        m.on_notification(
+            "thread/tokenUsage/updated",
+            &json!({"threadId": "lead", "tokenUsage": {"last": {"inputTokens": 150_000, "outputTokens": 10}}}),
+        );
+        lock(&shared).compact_requested = true;
+        m.on_notification(
+            "item/completed",
+            &completed("lead", json!({"type": "contextCompaction", "id": "c1"})),
+        );
+        let redelivery = m.take_redelivery().expect("a steer after the compaction");
+        assert!(m.take_redelivery().is_none());
+        assert_eq!(redelivery.steer["expectedTurnId"], "t1");
+        let text = redelivery.steer["input"][0]["text"].as_str().unwrap();
+        assert_eq!(text, "Always text.\n\nCompacted: read the plan.");
+        assert!(matches!(
+            &redelivery.restored.kind,
+            EventKind::ContextRestored { hash, outcome: RestoreOutcome::Redelivered, via: RestoreVia::Steer } if hash == "ab12"
+        ));
+        let kinds: Vec<EventKind> = drain(&mut rx)
+            .into_iter()
+            .filter_map(|o| match o {
+                AdapterOutput::Event(e) => Some(e.kind),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            kinds.iter().any(|k| matches!(
+                k,
+                EventKind::Compaction {
+                    trigger: CompactionTrigger::Manual,
+                    tokens_before: Some(150_000),
+                    ..
+                }
+            )),
+            "{kinds:?}"
+        );
+        assert!(!lock(&shared).compact_requested);
+        m.on_notification(
+            "item/started",
+            &completed("lead", json!({"type": "userMessage", "id": "u2", "content": [{"type": "text", "text": text}]})),
+        );
+        assert!(drain(&mut rx).iter().any(|o| matches!(
+            o,
+            AdapterOutput::Event(Event {
+                kind: EventKind::SteerAccepted { .. },
+                ..
+            })
+        )),);
     }
 
     #[test]

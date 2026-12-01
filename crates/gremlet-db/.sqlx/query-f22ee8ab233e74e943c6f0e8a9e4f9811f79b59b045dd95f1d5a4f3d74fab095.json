@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at\n            FROM run WHERE state = 'queued' AND stop_reason IS NULL\n            ORDER BY started_at, id\n            LIMIT $1\n            ",
+  "query": "\n            SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at\n            FROM run WHERE id = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -148,6 +148,17 @@
       },
       {
         "ordinal": 13,
+        "name": "compactions",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "run",
+            "name": "compactions"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
         "name": "started_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -158,7 +169,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "ended_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -171,7 +182,7 @@
     ],
     "parameters": {
       "Left": [
-        "Int8"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -189,8 +200,9 @@
       true,
       true,
       false,
+      false,
       true
     ]
   },
-  "hash": "5aa84db1f6e69bd3105f635f6e8cea917d85ea46b93aee53844f9ab933d6637a"
+  "hash": "f22ee8ab233e74e943c6f0e8a9e4f9811f79b59b045dd95f1d5a4f3d74fab095"
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE run SET state = 'ended', outcome = $2, outcome_detail = $3, note = coalesce($4, note),\n                ended_at = clock_timestamp()\n            WHERE id = $1\n            RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at\n            ",
+  "query": "\n            SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at\n            FROM run\n            WHERE ($1::uuid IS NULL OR issue_id = $1) AND ($2::uuid IS NULL OR team_id = $2)\n            ORDER BY started_at DESC, id DESC\n            LIMIT $3\n            ",
   "describe": {
     "columns": [
       {
@@ -148,6 +148,17 @@
       },
       {
         "ordinal": 13,
+        "name": "compactions",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "run",
+            "name": "compactions"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
         "name": "started_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -158,7 +169,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "ended_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -172,9 +183,8 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Text",
-        "Text",
-        "Text"
+        "Uuid",
+        "Int8"
       ]
     },
     "nullable": [
@@ -192,8 +202,9 @@
       true,
       true,
       false,
+      false,
       true
     ]
   },
-  "hash": "14d0da9632a969e3fe94833056b5a28d2b5c6a45b1506ceeba68fde7dace26d5"
+  "hash": "f9b347a2964c7417d2334cefb681d97cca4348053c93f7beeda2fdd5a5a2bb3f"
 }

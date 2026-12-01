@@ -24,12 +24,13 @@ use gremlet_harness::env_target::EnvTarget;
 use gremlet_harness::process::{JsonlProcess, output_stream};
 use gremlet_harness::suite::Models;
 use gremlet_harness::{
-    AccountHome, AccountStatus, AdapterOutput, Bundle, Capabilities, Credential, DeliverMode,
-    Delivery, EmittedIndex, EndReason, Error, Event, HarnessAdapter, HarnessDescriptor,
-    HarnessSession, ImportReport, Input, Installation, LimitReport, LoginMethod, Message,
-    NativeFilesHide, PathTriggerDelivery, PermissionDecision, PermissionId, PermissionPrompts,
-    ProcessSpec, Reasoning, Relocation, Result, RunCx, Sandbox, SessionCx, SessionLayout, Steer,
-    SubagentEvents, SubagentTools, WorkspaceRuntime,
+    AccountHome, AccountStatus, AdapterOutput, AlwaysTextAfterCompaction, Bundle, Capabilities,
+    CompactionSupport, CompactionThreshold, Credential, DeliverMode, Delivery, EmittedIndex,
+    EndReason, Error, Event, HarnessAdapter, HarnessDescriptor, HarnessSession, ImportReport,
+    Input, Installation, LimitReport, LoginMethod, Message, NativeFilesHide, PathTriggerDelivery,
+    PermissionDecision, PermissionId, PermissionPrompts, ProcessSpec, Reasoning, Relocation,
+    Result, RunCx, Sandbox, SessionCx, SessionLayout, Steer, SubagentEvents, SubagentTools,
+    WorkspaceRuntime,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -130,6 +131,12 @@ impl HarnessAdapter for Codex {
                 context_index_native: false,
                 context_path_trigger: PathTriggerDelivery::Steer,
                 native_files_hide: NativeFilesHide::Session,
+                compaction: CompactionSupport {
+                    reported: true,
+                    on_demand: true,
+                    threshold: CompactionThreshold::Tokens,
+                    always_text: AlwaysTextAfterCompaction::Unverified,
+                },
                 stated_limits: vec![
                     "The lead's brief to a subagent is not readable on Codex CLI: Codex stores and sends it only encrypted (D38).".into(),
                     "Per-subagent tool limits are enforced only in part: a subagent's shell and web search can be switched off, but its file edits, MCP servers, sandbox, and approvals are those of the whole session (D39).".into(),
@@ -249,7 +256,14 @@ impl HarnessAdapter for Codex {
             ..Default::default()
         }));
         let (tx, rx) = mpsc::unbounded_channel();
+        let restored = tx.clone();
         let mut mapper = Mapper::new(shared.clone(), tx, home.dir.clone(), Some(lead_model));
+        mapper.restore = cx
+            .context
+            .compaction
+            .restore
+            .clone()
+            .map(|restore| (restore, cx.team.lead.instructions.clone()));
         let responder = rpc.clone();
         let thread = lead.clone();
         tokio::spawn(async move {
@@ -267,6 +281,20 @@ impl HarnessAdapter for Codex {
                             tokio::spawn(
                                 async move { rpc.call("turn/start", turn, RPC_TIMEOUT).await },
                             );
+                        }
+                        if let Some(redelivery) = mapper.take_redelivery() {
+                            let rpc = responder.clone();
+                            let restored = restored.clone();
+                            tokio::spawn(async move {
+                                if rpc
+                                    .call("turn/steer", redelivery.steer, RPC_TIMEOUT)
+                                    .await
+                                    .is_ok()
+                                {
+                                    let _ =
+                                        restored.send(AdapterOutput::Event(redelivery.restored));
+                                }
+                            });
                         }
                     }
                 }
@@ -359,6 +387,20 @@ impl HarnessSession for CodexSession {
                 .call(
                     "turn/interrupt",
                     json!({"threadId": lead, "turnId": turn}),
+                    RPC_TIMEOUT,
+                )
+                .await?;
+        }
+        Ok(())
+    }
+
+    async fn compact(&mut self) -> Result<()> {
+        if let Some((lead, _)) = self.running() {
+            lock(&self.shared).compact_requested = true;
+            self.rpc
+                .call(
+                    "thread/compact/start",
+                    json!({"threadId": lead}),
                     RPC_TIMEOUT,
                 )
                 .await?;

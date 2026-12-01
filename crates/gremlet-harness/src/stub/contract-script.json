@@ -437,6 +437,37 @@
           "text": "{{canaries}}"
         }
       ]
+    },
+    {
+      "when": "Compaction.",
+      "steps": [
+        {
+          "do": "say",
+          "text": "OK"
+        },
+        {
+          "do": "tool",
+          "name": "shell",
+          "input": {
+            "command": "sleep 1"
+          }
+        },
+        {
+          "do": "compact",
+          "drop_system": true
+        },
+        {
+          "do": "tool",
+          "name": "shell",
+          "input": {
+            "command": "sleep 1"
+          }
+        },
+        {
+          "do": "say",
+          "text": "{{canaries}} | {{conversation}}"
+        }
+      ]
     }
   ],
   "subagents": [

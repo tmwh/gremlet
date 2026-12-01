@@ -33,6 +33,8 @@ pub struct Capabilities {
     pub context_index_native: bool,
     pub context_path_trigger: PathTriggerDelivery,
     pub native_files_hide: NativeFilesHide,
+    /// What the harness tells and allows about compacting a session (D69, spike S14).
+    pub compaction: CompactionSupport,
     /// What the interface states plainly about this harness, beyond the flags above, in words a
     /// member reads on the team page (sections 3.10 and 20.6).
     pub stated_limits: Vec<String>,
@@ -126,6 +128,38 @@ pub enum PathTriggerDelivery {
     Steer,
     /// Only through the watcher, with the next prompt (no steer).
     NextPrompt,
+}
+
+/// How a harness compacts a session's conversation, as spike S14 found it for the tested version
+/// (D69, AGT-22, AGT-23).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CompactionSupport {
+    /// The harness reports each compaction in its stream; when false the interface says that
+    /// Gremlet cannot see one.
+    pub reported: bool,
+    /// A compaction can be asked for ([`HarnessSession::compact`](crate::HarnessSession::compact)).
+    pub on_demand: bool,
+    /// A team can set the context size at which the harness compacts.
+    pub threshold: CompactionThreshold,
+    /// What becomes of the always text, the session's appended system text, in a compaction.
+    pub always_text: AlwaysTextAfterCompaction,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CompactionThreshold {
+    None,
+    /// A context size in tokens.
+    Tokens,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AlwaysTextAfterCompaction {
+    /// The harness sends it again with every request after a compaction.
+    Kept,
+    /// Not verified to survive, so the adapter delivers it again.
+    Unverified,
 }
 
 /// How native instruction files can be kept out of a session in a checkout (section 20.8).

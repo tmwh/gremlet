@@ -4396,6 +4396,11 @@ export interface components {
             /** @description Why a queued run has not started. Null when nothing stops it. */
             blocked_reason?: components["schemas"]["RunBlockedReason"] | null;
             /**
+             * Format: uint32
+             * @description How many times the harness compacted the conversation during the run (D69).
+             */
+            compactions: number;
+            /**
              * Format: date-time
              * @description When the run ended. Null while it has not.
              */
@@ -4673,6 +4678,11 @@ export interface components {
             attempts: components["schemas"]["RunAttempt"][];
             /** @description Why a queued run cannot be placed now. */
             blocked_reason?: string | null;
+            /**
+             * Format: int32
+             * @description How many times the harness compacted the conversation during the run (D69).
+             */
+            compactions: number;
             /**
              * Format: date-time
              * @description When it ended.

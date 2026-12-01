@@ -36,6 +36,8 @@ pub enum Command {
         #[serde(default)]
         message: Option<String>,
     },
+    /// Compact the conversation at the next step boundary.
+    Compact,
     Shutdown,
 }
 
@@ -125,6 +127,15 @@ pub enum Frame {
         output_tokens: u64,
         cost_usd: f64,
     },
+    /// The conversation was compacted: what the stub held before and after, and the system text
+    /// it still holds (none when the compaction dropped it).
+    Compacted {
+        trigger: String,
+        tokens_before: u64,
+        tokens_after: u64,
+        summary: String,
+        system: Option<String>,
+    },
     TurnEnd {
         status: String,
         /// With status `limit`: when the limit window resets, if the provider said.
@@ -152,7 +163,8 @@ pub struct Entry {
 }
 
 /// One model step. Text is rendered with `{{first_prompt}}`, `{{steers}}`, `{{canaries}}`
-/// (context lines containing CANARY, or NONE), `{{instructions}}`, `{{results}}`, and
+/// (context lines containing CANARY, or NONE), `{{conversation}}` (lines of the conversation
+/// since the last compaction containing CANARY, or NONE), `{{instructions}}`, `{{results}}`, and
 /// `{{last_id}}` (the `id` of the agent's last tool result that was a JSON object with one).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case")]
@@ -177,6 +189,12 @@ pub enum Step {
     Limit {
         #[serde(default)]
         resets_at: Option<String>,
+    },
+    /// The context is full: compact the conversation, and with `drop_system` the system text too,
+    /// as a harness that does not keep it would.
+    Compact {
+        #[serde(default)]
+        drop_system: bool,
     },
     Subagent {
         handle: String,

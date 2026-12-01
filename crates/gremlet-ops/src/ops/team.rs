@@ -27,6 +27,8 @@ use crate::platform::internal;
 const NAME_MAX_CHARS: usize = 200;
 const PURPOSE_MAX_CHARS: usize = 2000;
 const INSTRUCTIONS_MAX_CHARS: usize = 50_000;
+/// The range of a team's compaction threshold, in tokens (D69).
+const COMPACTION_THRESHOLD_TOKENS: std::ops::RangeInclusive<u64> = 10_000..=10_000_000;
 const MAX_DISCIPLINES: usize = 20;
 
 /// The capability groups a team can be granted beyond the defaults every team has (section 9.2).
@@ -108,6 +110,49 @@ pub struct Team {
     pub dismissed_at: Option<Timestamp>,
     /// When the team was archived. Null while it is active.
     pub archived_at: Option<Timestamp>,
+}
+
+/// The team's compaction threshold from its settings, `compaction.threshold_tokens` (D69).
+/// None: the harness compacts when it decides to.
+pub(crate) fn compaction_threshold_tokens(settings: &Value) -> Option<u32> {
+    settings["compaction"]["threshold_tokens"]
+        .as_u64()
+        .and_then(|tokens| u32::try_from(tokens).ok())
+}
+
+/// Refuses a compaction setting the team's harness cannot honour or that is out of range.
+fn check_compaction(harness: Harness, settings: &Value) -> Result<()> {
+    let Some(compaction) = settings.get("compaction") else {
+        return Ok(());
+    };
+    let shape = || {
+        Error::invalid_input(format!(
+            "settings.compaction must be an object with threshold_tokens, a number of tokens from {} to {}, or null",
+            COMPACTION_THRESHOLD_TOKENS.start(),
+            COMPACTION_THRESHOLD_TOKENS.end()
+        ))
+    };
+    let Some(fields) = compaction.as_object() else {
+        return Err(shape());
+    };
+    if fields.keys().any(|key| key != "threshold_tokens") {
+        return Err(shape());
+    }
+    match fields.get("threshold_tokens") {
+        None | Some(Value::Null) => Ok(()),
+        Some(tokens)
+            if !tokens
+                .as_u64()
+                .is_some_and(|t| COMPACTION_THRESHOLD_TOKENS.contains(&t)) =>
+        {
+            Err(shape())
+        }
+        Some(_) if !harness.compaction_threshold() => Err(Error::invalid_input(format!(
+            "{} has no compaction threshold a team can set",
+            harness.as_str()
+        ))),
+        Some(_) => Ok(()),
+    }
 }
 
 impl Team {
@@ -397,6 +442,7 @@ impl Operation for TeamCreate {
         let disciplines = disciplines(input.disciplines.unwrap_or_default())?;
         let grants = grants(input.grants.unwrap_or_default())?;
         let settings = settings(input.settings)?.unwrap_or_else(|| serde_json::json!({}));
+        check_compaction(input.harness, &settings)?;
         let target_pool = pool(input.target_pool.as_deref())?;
         if input.target_worker_id.is_some() && target_pool.is_some() {
             return Err(Error::invalid_input(
@@ -689,6 +735,10 @@ impl Operation for TeamUpdate {
         let disciplines = input.disciplines.map(disciplines).transpose()?;
         let grants = input.grants.map(grants).transpose()?;
         let settings = settings(input.settings)?;
+        check_compaction(
+            input.harness.unwrap_or(current.harness),
+            settings.as_ref().unwrap_or(&current.settings),
+        )?;
         let pool_change = match &input.target_pool {
             Some(Some(value)) => Some(pool(Some(value))?),
             Some(None) => Some(None),

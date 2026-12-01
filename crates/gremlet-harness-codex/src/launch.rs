@@ -134,6 +134,9 @@ pub(crate) fn thread_params(cx: &RunCx) -> Result<Value> {
     if cx.context.native_files == NativeFiles::Hide {
         config["project_doc_max_bytes"] = json!(0);
     }
+    if let Some(tokens) = cx.context.compaction.threshold_tokens {
+        config["model_auto_compact_token_limit"] = json!(tokens);
+    }
     let sandbox = if cx.confinement.is_some() {
         "danger-full-access"
     } else {
@@ -151,7 +154,64 @@ pub(crate) fn thread_params(cx: &RunCx) -> Result<Value> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use gremlet_harness::host::HostRuntime;
+    use gremlet_harness::{
+        CompactionSpec, ContextSpec, LeadAgent, SessionCx, TeamSnapshot, WorkspaceHandle,
+    };
+
     use super::*;
+
+    /// The team's threshold is Codex's `model_auto_compact_token_limit`, set for this thread
+    /// only in the `thread/start` config and not in any config file.
+    #[test]
+    fn the_compaction_threshold_is_in_the_threads_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let cx = |threshold_tokens| RunCx {
+            session: SessionCx {
+                runtime: Arc::new(HostRuntime::new(dir.path(), Default::default())),
+                workspace: WorkspaceHandle { key: "w".into() },
+                workspace_root: dir.path().join("ws/w"),
+                account_home: AccountHome {
+                    label: "sub".into(),
+                    dir: dir.path().join("home"),
+                    credential: Credential::Subscription {
+                        provider: "openai".into(),
+                    },
+                },
+                meta_dir: dir.path().join("meta"),
+                session_key: "issue-7".into(),
+                harness_session_id: None,
+            },
+            run_dir: dir.path().join("meta/runs/1"),
+            team: TeamSnapshot {
+                lead: LeadAgent {
+                    instructions: "Lead.".into(),
+                    model: "gpt-6-luna".into(),
+                    effort: None,
+                },
+                roster: Vec::new(),
+            },
+            mcp_servers: Vec::new(),
+            context: ContextSpec {
+                compaction: CompactionSpec {
+                    threshold_tokens,
+                    restore: None,
+                },
+                ..Default::default()
+            },
+            confinement: None,
+        };
+        let plain = thread_params(&cx(None)).unwrap();
+        assert!(
+            plain["config"]
+                .get("model_auto_compact_token_limit")
+                .is_none()
+        );
+        let set = thread_params(&cx(Some(120_000))).unwrap();
+        assert_eq!(set["config"]["model_auto_compact_token_limit"], 120_000);
+    }
 
     #[test]
     fn the_login_files_are_links_into_the_standard_home_and_nothing_is_written_there() {

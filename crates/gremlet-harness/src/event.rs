@@ -121,9 +121,55 @@ pub enum EventKind {
         code: String,
         text: String,
     },
+    /// The harness compacted the session's conversation (D69, AGT-22): what it reported about
+    /// the context before and after, and its summary where it exposes one.
+    #[serde(rename = "compaction")]
+    Compaction {
+        trigger: CompactionTrigger,
+        tokens_before: Option<u64>,
+        tokens_after: Option<u64>,
+        summary: Option<String>,
+    },
+    /// After a compaction: whether the compiled bundle's always text was still in force, and how
+    /// the adapter delivered the standing context again (D69, AGT-22).
+    #[serde(rename = "context.restored")]
+    ContextRestored {
+        /// The compiled bundle's hash, in hex.
+        hash: String,
+        outcome: RestoreOutcome,
+        via: RestoreVia,
+    },
     /// Anything the adapter does not map, kept so that a harness update loses nothing.
     #[serde(rename = "raw")]
     Raw { native_type: String, native: Value },
+}
+
+/// Who started a compaction: the harness at its threshold, or a request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CompactionTrigger {
+    Auto,
+    Manual,
+}
+
+/// What became of the always text in a compaction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RestoreOutcome {
+    /// The harness still holds it, so only the pointer to the plan and the memory went again.
+    InForce,
+    /// It was gone or could not be confirmed, so the adapter delivered it again.
+    Redelivered,
+}
+
+/// The mechanism that delivered the standing context again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RestoreVia {
+    /// A hook of the harness that adds context right after the compaction.
+    Hook,
+    /// A steer into the running session.
+    Steer,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

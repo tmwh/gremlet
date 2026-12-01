@@ -141,8 +141,14 @@ pub(crate) fn agents(cx: &RunCx) -> Value {
     Value::Object(agents)
 }
 
-/// The per-run settings file: native instruction files excluded when they are hidden, and
-/// Claude Code's own sandbox off when the run is confined from outside (section 7.7).
+/// The file the `SessionStart` hook of a compaction prints: the standing context to add right
+/// after each compaction (D69). Claude Code keeps the appended system prompt through a
+/// compaction (spike S14), so the restore text alone goes again.
+const RESTORE_FILE: &str = "context-restore.json";
+
+/// The per-run settings file: native instruction files excluded when they are hidden, Claude
+/// Code's own sandbox off when the run is confined from outside (section 7.7), and the hook that
+/// delivers the standing context again after a compaction (D69).
 pub(crate) fn settings(cx: &RunCx) -> Value {
     let mut settings = Map::new();
     let excludes = match cx.context.native_files {
@@ -152,6 +158,14 @@ pub(crate) fn settings(cx: &RunCx) -> Value {
     settings.insert("claudeMdExcludes".into(), json!(excludes));
     if cx.confinement.is_some() {
         settings.insert("sandbox".into(), json!({"enabled": false}));
+    }
+    if cx.context.compaction.restore.is_some() {
+        let file = cx.run_dir.join(RESTORE_FILE).display().to_string();
+        let command = format!("cat '{}'", file.replace('\'', "'\\''"));
+        settings.insert(
+            "hooks".into(),
+            json!({"SessionStart": [{"matcher": "compact", "hooks": [{"type": "command", "command": command}]}]}),
+        );
     }
     Value::Object(settings)
 }
@@ -194,6 +208,11 @@ pub(crate) fn launch(
         "settings.json",
         &serde_json::to_vec_pretty(&settings(cx))?,
     )?;
+    if let Some(restore) = &cx.context.compaction.restore {
+        let (text, _) = restore.delivery(None);
+        let hook = json!({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}});
+        write(dir, RESTORE_FILE, &serde_json::to_vec(&hook)?)?;
+    }
     let sources = match cx.context.native_files {
         NativeFiles::Admit => "project,local",
         NativeFiles::Hide => "",
@@ -261,6 +280,9 @@ pub(crate) fn launch(
             session.session_key.clone(),
         );
     }
+    if let Some(tokens) = cx.context.compaction.threshold_tokens {
+        env.insert("CLAUDE_CODE_AUTO_COMPACT_WINDOW".into(), tokens.to_string());
+    }
     let spec = confine(
         ProcessSpec {
             program: program.to_path_buf(),
@@ -280,7 +302,8 @@ mod tests {
     use gremlet_harness::confine::Confinement;
     use gremlet_harness::host::HostRuntime;
     use gremlet_harness::{
-        AccountHome, ContextSpec, LeadAgent, McpServer, RosterAgent, TeamSnapshot, WorkspaceHandle,
+        AccountHome, CompactionSpec, ContextRestore, ContextSpec, LeadAgent, McpServer,
+        RosterAgent, TeamSnapshot, WorkspaceHandle,
     };
 
     use super::*;
@@ -440,6 +463,56 @@ mod tests {
             serde_json::from_slice(&std::fs::read(flag(args, "--agents").unwrap()).unwrap())
                 .unwrap();
         assert_eq!(agents["g-scout"]["omitClaudeMd"], true);
+    }
+
+    /// D69 (spike S14): the team's threshold is Claude Code's auto-compact window, and a hook
+    /// prints the restore text after each compaction; the appended system prompt is kept, so the
+    /// always text is not repeated.
+    #[test]
+    fn a_compaction_threshold_and_the_restore_hook_are_per_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let context = ContextSpec {
+            compaction: CompactionSpec {
+                threshold_tokens: Some(120_000),
+                restore: Some(ContextRestore {
+                    hash: "ab12".into(),
+                    text: "Read the plan and the memory.".into(),
+                }),
+            },
+            ..Default::default()
+        };
+        let cx = cx(dir.path(), None, context);
+        let launch = launch(Path::new("/opt/claude"), &cx, || "id".into()).unwrap();
+        assert_eq!(launch.spec.env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"], "120000");
+        let settings: Value = serde_json::from_slice(
+            &std::fs::read(flag(&launch.spec.args, "--settings").unwrap()).unwrap(),
+        )
+        .unwrap();
+        let hook = &settings["hooks"]["SessionStart"][0];
+        assert_eq!(hook["matcher"], "compact");
+        let file = cx.run_dir.join(RESTORE_FILE);
+        assert_eq!(
+            hook["hooks"][0]["command"],
+            format!("cat '{}'", file.display())
+        );
+        let printed: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+        assert_eq!(
+            printed["hookSpecificOutput"]["additionalContext"],
+            "Read the plan and the memory."
+        );
+        let plain = launch_plain(dir.path());
+        assert!(!plain.env.contains_key("CLAUDE_CODE_AUTO_COMPACT_WINDOW"));
+    }
+
+    fn launch_plain(dir: &Path) -> ProcessSpec {
+        let cx = cx(&dir.join("plain"), None, ContextSpec::default());
+        let launch = launch(Path::new("/opt/claude"), &cx, || "id".into()).unwrap();
+        let settings: Value = serde_json::from_slice(
+            &std::fs::read(flag(&launch.spec.args, "--settings").unwrap()).unwrap(),
+        )
+        .unwrap();
+        assert!(settings.get("hooks").is_none());
+        launch.spec
     }
 
     #[test]

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE run SET state = 'starting', current_attempt = current_attempt + 1, blocked_reason = NULL,\n                blocked_by_issue_id = NULL\n            WHERE id = $1 AND state = 'queued' AND stop_reason IS NULL\n            RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at\n            ",
+  "query": "\n            UPDATE run SET\n                stop_reason = coalesce(stop_reason, $2),\n                stopped_by_hold_id = coalesce(stopped_by_hold_id, $3),\n                state = CASE state WHEN 'queued' THEN 'ended' WHEN 'ending' THEN 'ending' ELSE 'ending' END,\n                outcome = CASE WHEN state = 'queued' THEN 'stopped' ELSE outcome END,\n                outcome_detail = CASE WHEN state = 'queued' THEN coalesce(stop_reason, $2) ELSE outcome_detail END,\n                ended_at = CASE WHEN state = 'queued' THEN clock_timestamp() ELSE ended_at END\n            WHERE id = $1 AND state <> 'ended'\n            RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at\n            ",
   "describe": {
     "columns": [
       {
@@ -148,6 +148,17 @@
       },
       {
         "ordinal": 13,
+        "name": "compactions",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "run",
+            "name": "compactions"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
         "name": "started_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -158,7 +169,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "ended_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -171,6 +182,8 @@
     ],
     "parameters": {
       "Left": [
+        "Uuid",
+        "Text",
         "Uuid"
       ]
     },
@@ -189,8 +202,9 @@
       true,
       true,
       false,
+      false,
       true
     ]
   },
-  "hash": "12d8f423d1371b6ea452fe0e339f58afbf212783bf4e6cf534b3b6df255fe316"
+  "hash": "26a2f4fca606dac598d19f45a8fdb14f6f8998540e86b30420d6cf9137be7911"
 }

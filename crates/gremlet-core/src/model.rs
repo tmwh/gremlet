@@ -246,6 +246,14 @@ impl Harness {
         }
     }
 
+    /// Whether a team can set when this harness compacts its conversation (D69). Each pinned
+    /// harness takes a threshold in tokens for one session (spike S14).
+    pub fn compaction_threshold(self) -> bool {
+        match self {
+            Self::ClaudeCode | Self::Codex | Self::OhMyPi => true,
+        }
+    }
+
     /// The providers an organization's API key of this harness can serve: the ones the
     /// harness's adapter puts a key in a variable for (section 10.4). An oh-my-pi provider of a
     /// subscription, such as openai-codex, takes only a worker's login.

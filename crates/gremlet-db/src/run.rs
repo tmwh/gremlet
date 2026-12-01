@@ -371,6 +371,18 @@ impl Tenant {
         .map(drop)
     }
 
+    /// Counts compactions the run's harness reported.
+    pub async fn add_run_compactions(&mut self, run_id: Uuid, count: i32) -> Result<(), Error> {
+        sqlx::query!(
+            "UPDATE run SET compactions = compactions + $2 WHERE id = $1",
+            run_id,
+            count,
+        )
+        .execute(self.conn())
+        .await
+        .map(drop)
+    }
+
     pub async fn set_attempt_acked(
         &mut self,
         run_id: Uuid,

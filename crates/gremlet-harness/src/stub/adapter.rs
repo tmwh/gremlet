@@ -13,17 +13,18 @@ use tokio::sync::mpsc;
 use super::protocol::{API_KEY_ENV, CONFIG_DIR_ENV, Command, Frame, StubAgent, VERSION};
 use crate::account::{AccountHome, AccountStatus, Credential, LoginMethod};
 use crate::capabilities::{
-    Capabilities, HarnessDescriptor, LimitReport, NativeFilesHide, PathTriggerDelivery,
-    PermissionPrompts, Reasoning, Relocation, Sandbox, Steer, SubagentEvents, SubagentTools,
+    AlwaysTextAfterCompaction, Capabilities, CompactionSupport, CompactionThreshold,
+    HarnessDescriptor, LimitReport, NativeFilesHide, PathTriggerDelivery, PermissionPrompts,
+    Reasoning, Relocation, Sandbox, Steer, SubagentEvents, SubagentTools,
 };
 use crate::contract::{HarnessAdapter, HarnessSession, Installation};
 use crate::error::{Error, IoContext, Result};
 use crate::event::{
-    AdapterOutput, AgentRef, Brief, Delta, DeltaKind, EndReason, EndReport, Event, EventKind,
-    InputSource, NoticeLevel, PermissionDecision, PermissionId, PermissionRequest, ToolOrigin,
-    ToolStatus, Usage, UsageTotals,
+    AdapterOutput, AgentRef, Brief, CompactionTrigger, Delta, DeltaKind, EndReason, EndReport,
+    Event, EventKind, InputSource, NoticeLevel, PermissionDecision, PermissionId,
+    PermissionRequest, RestoreVia, ToolOrigin, ToolStatus, Usage, UsageTotals,
 };
-use crate::run::{DeliverMode, Delivery, Input, Message, NativeFiles, RunCx};
+use crate::run::{ContextRestore, DeliverMode, Delivery, Input, Message, NativeFiles, RunCx};
 use crate::runtime::{ChildProcess, ProcessSpec, Signal, WorkspaceRuntime, WorkspaceSpec};
 use crate::session::{
     Bundle, BundleFile, BundleRoot, EmittedIndex, ImportReport, SessionCx, SessionLayout,
@@ -73,6 +74,12 @@ impl HarnessAdapter for StubAdapter {
                 context_index_native: false,
                 context_path_trigger: PathTriggerDelivery::NativeAfter,
                 native_files_hide: NativeFilesHide::PerSubagent,
+                compaction: CompactionSupport {
+                    reported: true,
+                    on_demand: true,
+                    threshold: CompactionThreshold::Tokens,
+                    always_text: AlwaysTextAfterCompaction::Unverified,
+                },
                 stated_limits: Vec::new(),
             },
         }
@@ -268,6 +275,9 @@ impl HarnessAdapter for StubAdapter {
         if hidden {
             args.push("--no-context-files".into());
         }
+        if let Some(tokens) = cx.context.compaction.threshold_tokens {
+            args.extend(["--compact-at".into(), tokens.to_string()]);
+        }
         let mut env = BTreeMap::from([(
             CONFIG_DIR_ENV.to_string(),
             cx.session.account_home.dir.display().to_string(),
@@ -301,9 +311,22 @@ impl HarnessAdapter for StubAdapter {
 
         let shared = Arc::new(Mutex::new(Shared { active: true }));
         let (tx, rx) = mpsc::unbounded_channel();
-        tokio::spawn(read_frames(stdout, tx, shared.clone()));
+        let writer: Writer = Arc::new(tokio::sync::Mutex::new(stdin));
+        let restore = cx
+            .context
+            .compaction
+            .restore
+            .clone()
+            .map(|restore| (restore, cx.team.lead.instructions.clone()));
+        tokio::spawn(read_frames(
+            stdout,
+            tx,
+            shared.clone(),
+            writer.clone(),
+            restore,
+        ));
         let mut session = StubSession {
-            writer: Arc::new(tokio::sync::Mutex::new(stdin)),
+            writer,
             child,
             shared,
             events: Some(rx),
@@ -426,6 +449,13 @@ impl HarnessSession for StubSession {
         Ok(())
     }
 
+    async fn compact(&mut self) -> Result<()> {
+        if self.active() {
+            self.send(&Command::Compact).await?;
+        }
+        Ok(())
+    }
+
     async fn answer_permission(
         &mut self,
         request: PermissionId,
@@ -457,11 +487,14 @@ impl HarnessSession for StubSession {
 }
 
 /// Reads the stub's standard output until its turn ends or the process exits, and emits the
-/// one `Ended` either way.
+/// one `Ended` either way. After a compaction it compares the system text the stub still holds
+/// with the always text it was given, and steers the standing context in again (D69).
 async fn read_frames(
     stdout: Box<dyn AsyncRead + Send + Unpin>,
     tx: mpsc::UnboundedSender<AdapterOutput>,
     shared: Arc<Mutex<Shared>>,
+    writer: Writer,
+    restore: Option<(ContextRestore, String)>,
 ) {
     let mut lines = BufReader::new(stdout).lines();
     let mut mapper = Mapper::default();
@@ -508,8 +541,29 @@ async fn read_frames(
             Frame::Error { ref code, .. } if code == "auth_required" => auth_required = true,
             _ => {}
         }
+        let kept = match &frame {
+            Frame::Compacted { system, .. } => Some(system.clone()),
+            _ => None,
+        };
         for output in mapper.map(frame) {
             let _ = tx.send(output);
+        }
+        if let (Some(system), Some((restore, always))) = (kept, &restore) {
+            let lost = (system.as_deref() != Some(always)).then_some(always.as_str());
+            let (text, outcome) = restore.delivery(lost);
+            if send(&writer, &Command::Steer { text }).await.is_ok() {
+                let restored = EventKind::ContextRestored {
+                    hash: restore.hash.clone(),
+                    outcome,
+                    via: RestoreVia::Steer,
+                };
+                let _ = tx.send(AdapterOutput::Event(Event {
+                    agent: AgentRef::Lead,
+                    item_id: None,
+                    backfilled: false,
+                    kind: restored,
+                }));
+            }
         }
     };
     if let Ok(mut s) = shared.lock() {
@@ -762,6 +816,26 @@ impl Mapper {
                     },
                 )]
             }
+            Frame::Compacted {
+                trigger,
+                tokens_before,
+                tokens_after,
+                summary,
+                ..
+            } => vec![event(
+                AgentRef::Lead,
+                None,
+                EventKind::Compaction {
+                    trigger: if trigger == "manual" {
+                        CompactionTrigger::Manual
+                    } else {
+                        CompactionTrigger::Auto
+                    },
+                    tokens_before: Some(tokens_before),
+                    tokens_after: Some(tokens_after),
+                    summary: Some(summary),
+                },
+            )],
             Frame::TurnEnd { .. } => Vec::new(),
         }
     }

@@ -1,10 +1,10 @@
 //! The adapter contract suite: one test per spike scenario S1 to S11 (section 17.1), one for a
-//! subagent's permission prompt (section 3.8), and one for the delivery of a compiled context by
-//! load mode (section 20.6), written against
+//! subagent's permission prompt (section 3.8), one for the delivery of a compiled context by
+//! load mode (section 20.6), and one for a compaction (D69), written against
 //! [`HarnessAdapter`] and nothing else, so that every adapter passes the same suite (AGT-14).
 //!
 //! A [`Target`] supplies an adapter and what it needs around it: account homes, models, a
-//! logging MCP server. [`contract_suite!`](crate::contract_suite) turns a target into thirteen
+//! logging MCP server. [`contract_suite!`](crate::contract_suite) turns a target into fourteen
 //! `#[test]` functions. The stub target ([`StubTarget`](crate::stub::StubTarget)) needs no model,
 //! account, or network and always runs. A target that spends model turns runs only when
 //! `GREMLET_CONTRACT_HARNESS` names it, and never when `CI` is set.
@@ -35,8 +35,8 @@ use crate::event::{
 };
 use crate::host::{HostRuntime, spawn_host};
 use crate::run::{
-    ContextSpec, DeliverMode, Delivery, Input, LeadAgent, McpServer, Message, NativeFiles,
-    PathTrigger, RosterAgent, RunCx, TeamSnapshot,
+    CompactionSpec, ContextRestore, ContextSpec, DeliverMode, Delivery, Input, LeadAgent,
+    McpServer, Message, NativeFiles, PathTrigger, RosterAgent, RunCx, TeamSnapshot,
 };
 use crate::runtime::{WorkspaceRuntime, WorkspaceSpec};
 use crate::session::{Bundle, BundleFile, BundleRoot, EmittedIndex, Origin, SessionCx};
@@ -107,6 +107,7 @@ pub enum Scenario {
     S10PathTriggeredLoading,
     S11NativeFilesHidden,
     ContextDelivery,
+    Compaction,
 }
 
 /// Whether `target` runs in this process.
@@ -155,6 +156,7 @@ pub fn run(target: &dyn Target, scenario: Scenario) -> Outcome {
             Scenario::S10PathTriggeredLoading => s10_path_triggered_loading(&f).await,
             Scenario::S11NativeFilesHidden => s11_native_files_hidden(&f).await,
             Scenario::ContextDelivery => context_delivery(&f).await,
+            Scenario::Compaction => compaction(&f).await,
         }
         .with_context(|| format!("{scenario:?} against {}", target.name()))
     })
@@ -181,6 +183,7 @@ macro_rules! contract_suite {
         $crate::contract_suite!(@one $target, s10_path_triggered_loading, S10PathTriggeredLoading);
         $crate::contract_suite!(@one $target, s11_native_files_hidden, S11NativeFilesHidden);
         $crate::contract_suite!(@one $target, context_delivery, ContextDelivery);
+        $crate::contract_suite!(@one $target, compaction, Compaction);
     };
     (@one $target:expr, $name:ident, $scenario:ident) => {
         #[test]
@@ -223,6 +226,9 @@ const CANARY_G: &str = "CANARY-G-LEAD";
 const CANARY_H: &str = "CANARY-H-SCOUT";
 const CANARY_I: &str = "CANARY-I-ANCESTOR";
 const CANARY_J: &str = "CANARY-J-ALWAYS";
+const CANARY_K: &str = "CANARY-K-STANDING";
+const CANARY_L: &str = "CANARY-L-RESTORED";
+const CANARY_M: &str = "CANARY-M-SAID";
 
 fn s6_moved(from: &Path, to: &Path) -> String {
     format!(
@@ -243,6 +249,7 @@ enum Action {
     Steer(String),
     Interrupt,
     Answer(PermissionRequest, PermissionDecision),
+    Compact,
     Kill,
 }
 
@@ -543,6 +550,7 @@ impl<'a> Fixture<'a> {
                     Action::Answer(request, decision) => {
                         session.answer_permission(request.id, decision).await?
                     }
+                    Action::Compact => session.compact().await?,
                     Action::Kill => session.shutdown(Duration::ZERO).await?,
                 }
             }
@@ -1717,6 +1725,86 @@ async fn context_delivery(f: &Fixture<'_>) -> Outcome {
     ensure!(
         text.contains(crate::stub::protocol::RULE_CANARY),
         "delivery.3: the index rule's text did not reach the lead: {text}"
+    );
+    Ok(())
+}
+
+/// D69, AGT-22 (US-20.4, US-20.5): a compaction is reported as an event with the sizes the harness
+/// gives, the adapter checks whether the always text survived, delivers the standing context
+/// again, and reports how; the lead's next step has the always text and the restore text, which
+/// points it to the issue's plan and the team's memory. On a harness that compacts only on
+/// request the suite asks for one after the lead's first message.
+async fn compaction(f: &Fixture<'_>) -> Outcome {
+    let account = f.account("a").await?;
+    let team = f.team(
+        &format!("\n\n{CANARY_K}: in force for the whole session."),
+        "",
+    );
+    let session = f.session(&f.machine("a"), &account, "compaction").await?;
+    let context = ContextSpec {
+        compaction: CompactionSpec {
+            threshold_tokens: None,
+            restore: Some(ContextRestore {
+                hash: "c0ffee".into(),
+                text: format!(
+                    "{CANARY_L}: the conversation was compacted. The issue's plan and the team's memory hold the state of the work."
+                ),
+            }),
+        },
+        ..ContextSpec::default()
+    };
+    let on_demand = f.target.uses_models() && f.caps.compaction.on_demand;
+    let mut asked = false;
+    let run = f
+        .drive_with(
+            &f.run_cx(&session, team, context),
+            &format!(
+                "Compaction. {CANARY_M} is in this message. Reply OK, run the shell command 'sleep 1' twice, then {QUOTE}"
+            ),
+            |output| match output {
+                AdapterOutput::Event(Event {
+                    kind: EventKind::Message { .. },
+                    ..
+                }) if on_demand && !asked => {
+                    asked = true;
+                    vec![Action::Compact]
+                }
+                _ => Vec::new(),
+            },
+            false,
+        )
+        .await?;
+    run.completed()?;
+    let compactions: Vec<&EventKind> = run
+        .events
+        .iter()
+        .map(|e| &e.kind)
+        .filter(|k| matches!(k, EventKind::Compaction { .. }))
+        .collect();
+    ensure!(
+        compactions.len() == 1,
+        "compaction.1: expected one compaction event, got {compactions:?}"
+    );
+    let restored = run.events.iter().find_map(|e| match &e.kind {
+        EventKind::ContextRestored { hash, outcome, .. } => Some((hash.clone(), *outcome)),
+        _ => None,
+    });
+    ensure!(
+        restored.as_ref().is_some_and(|(hash, _)| hash == "c0ffee"),
+        "compaction.2: no context.restored naming the bundle's hash: {restored:?}"
+    );
+    let text = run.final_text()?;
+    ensure!(
+        text.contains(CANARY_K) && text.contains(CANARY_L),
+        "compaction.3: the always text or the restore text is not in force after the compaction: {text}"
+    );
+    eprintln!(
+        "compaction: {compactions:?}, restored {restored:?}, the opening message after it: {}",
+        if text.contains(CANARY_M) {
+            "kept"
+        } else {
+            "gone"
+        }
     );
     Ok(())
 }

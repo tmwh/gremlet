@@ -315,10 +315,27 @@
   },
   { "id": "US-20.2", "tag": "stub", "waitsFor": [] },
   { "id": "US-20.3", "tag": "stub", "waitsFor": [] },
-  { "id": "US-20.4", "tag": "stub", "waitsFor": ["WP-48", "WP-35"] },
-  { "id": "US-20.5", "tag": "stub", "waitsFor": ["WP-48"] },
-  { "id": "US-20.6", "tag": "stub", "waitsFor": ["WP-48"] },
-  { "id": "US-20.7", "tag": "real", "waitsFor": ["WP-48"] },
+  { "id": "US-20.4", "tag": "stub", "waitsFor": ["WP-35"] },
+  {
+    "id": "US-20.5",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-gateway::runs us_20_5_after_a_compaction_the_standing_context_is_delivered_again"
+    ]
+  },
+  {
+    "id": "US-20.6",
+    "tag": "stub",
+    "waitsFor": [],
+    "needs": "the threshold control on the team page, shown as not available for a harness without one; the setting itself is checked by the operations' tests"
+  },
+  {
+    "id": "US-20.7",
+    "tag": "real",
+    "waitsFor": [],
+    "needs": "the second half of spike S14 on real models, and its nightly real-harness case"
+  },
   { "id": "US-21.1", "tag": "stub", "waitsFor": ["WP-29", "WP-41"] },
   { "id": "US-21.2", "tag": "manual", "waitsFor": ["WP-29", "WP-37", "WP-41", "WP-42"] },
   { "id": "US-21.3", "tag": "stub", "waitsFor": [] },

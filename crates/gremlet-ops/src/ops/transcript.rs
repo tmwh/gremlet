@@ -257,6 +257,8 @@ pub struct SessionRun {
     pub outcome_detail: Option<String>,
     /// The run's one-line note.
     pub note: Option<String>,
+    /// How many times the harness compacted the conversation during the run (D69).
+    pub compactions: i32,
     /// When it was created.
     pub started_at: Timestamp,
     /// When it ended.
@@ -378,6 +380,7 @@ fn run_of(run: RunRow, attempts: &[AttemptRow]) -> SessionRun {
         outcome: run.outcome,
         outcome_detail: run.outcome_detail,
         note: run.note,
+        compactions: run.compactions,
         started_at: run.started_at.into(),
         ended_at: run.ended_at.map(Into::into),
         attempts: attempts

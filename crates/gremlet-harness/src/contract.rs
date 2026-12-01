@@ -90,6 +90,10 @@ pub trait HarnessSession: Send {
     /// Stop the current step without a new message.
     async fn interrupt(&mut self) -> Result<()>;
 
+    /// Ask the harness to compact the session's conversation now (D69). The `compaction` event
+    /// and the `context.restored` that follows it arrive in the events.
+    async fn compact(&mut self) -> Result<()>;
+
     async fn answer_permission(
         &mut self,
         request: PermissionId,

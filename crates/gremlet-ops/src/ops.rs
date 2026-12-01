@@ -59,6 +59,7 @@ pub use project::{
 pub(crate) use rule::rule_base;
 pub use rule::{ContextEffective, RuleArchive, RuleGet, RuleList, RuleRollback, RuleUpsert};
 pub use secret::{Secret, SecretDelete, SecretList, SecretSet};
+pub(crate) use team::compaction_threshold_tokens;
 pub use team::{Team, TeamArchive, TeamCreate, TeamGet, TeamGrant, TeamList, TeamMove, TeamUpdate};
 pub use toolset::{ReportRun, WaitCancel, WaitCommand, WaitTimer};
 pub(crate) use transcript::session_run_change;

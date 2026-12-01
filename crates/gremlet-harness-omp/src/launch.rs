@@ -100,16 +100,21 @@ pub(crate) fn agent_file(agent: &RosterAgent) -> String {
 }
 
 /// The configuration overlay: MCP servers hosted in the session and not by the per-user daemon,
-/// MCP tools as tools and not shell sub-commands, and the bundled agents off.
+/// MCP tools as tools and not shell sub-commands, the bundled agents off, and the team's
+/// compaction threshold as a fixed trigger (D69).
 pub(crate) fn overlay(cx: &RunCx) -> String {
     let disabled: Vec<&str> = BUNDLED_AGENTS
         .into_iter()
         .filter(|name| cx.team.roster.iter().all(|a| a.handle != *name))
         .collect();
-    format!(
+    let mut overlay = format!(
         "mcp:\n  shared: false\ntools:\n  commands: false\ntask:\n  disabledAgents: {}\n",
         json!(disabled)
-    )
+    );
+    if let Some(tokens) = cx.context.compaction.threshold_tokens {
+        overlay.push_str(&format!("compaction:\n  thresholdTokens: {tokens}\n"));
+    }
+    overlay
 }
 
 /// The plugin manifest and server map that attach the MCP servers for this session. The server
@@ -237,7 +242,7 @@ pub(crate) mod tests {
     use gremlet_harness::confine::{Confinement, confine};
     use gremlet_harness::host::HostRuntime;
     use gremlet_harness::{
-        ContextSpec, LeadAgent, McpServer, Secret, TeamSnapshot, WorkspaceHandle,
+        CompactionSpec, ContextSpec, LeadAgent, McpServer, Secret, TeamSnapshot, WorkspaceHandle,
     };
 
     use super::*;
@@ -407,6 +412,26 @@ pub(crate) mod tests {
         assert_eq!(flag(&spec.args, "--resume"), Some("01a2"));
         assert!(spec.args.contains(&"--no-context-files".to_string()));
         assert!(spec.args.contains(&"--no-rules".to_string()));
+    }
+
+    /// The team's threshold goes to the per-run overlay, which spike S14 showed oh-my-pi honours.
+    #[test]
+    fn the_compaction_threshold_is_in_the_per_run_overlay() {
+        let dir = tempfile::tempdir().unwrap();
+        let plain = overlay(&cx(dir.path(), None, ContextSpec::default()));
+        assert!(!plain.contains("compaction"), "{plain}");
+        let context = ContextSpec {
+            compaction: CompactionSpec {
+                threshold_tokens: Some(120_000),
+                restore: None,
+            },
+            ..Default::default()
+        };
+        let set = overlay(&cx(dir.path(), None, context));
+        assert!(
+            set.ends_with("compaction:\n  thresholdTokens: 120000\n"),
+            "{set}"
+        );
     }
 
     #[test]

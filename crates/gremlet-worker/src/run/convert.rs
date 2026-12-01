@@ -3,8 +3,8 @@
 
 use gremlet_core::context::{AgentBundle, Bundle, LEAD};
 use gremlet_harness::{
-    AgentRef, ContextSpec, Delta, DeltaKind, EndReason, EndReport, EventKind, LeadAgent,
-    NativeFiles, RosterAgent, TeamSnapshot,
+    AgentRef, CompactionSpec, ContextRestore, ContextSpec, Delta, DeltaKind, EndReason, EndReport,
+    EventKind, LeadAgent, NativeFiles, RosterAgent, TeamSnapshot,
 };
 use gremlet_proto::v1;
 use serde_json::Value;
@@ -111,13 +111,40 @@ pub(crate) fn context(context: &v1::ContextBundle) -> Result<Bundle, String> {
 /// when the bundle admits them to the lead, hidden for the roster entries it does not admit them
 /// to, and hidden for the whole session otherwise. Without a bundle, an older platform's run is
 /// admitted as before.
-pub(crate) fn context_spec(context: Option<&Bundle>) -> ContextSpec {
+///
+/// After a compaction the lead receives its restore text again, named by the bundle's hash, and
+/// the harness compacts at the team's threshold when the team set one (D69).
+pub(crate) fn context_spec(assign: &v1::Assign, context: Option<&Bundle>) -> ContextSpec {
+    let threshold_tokens = assign
+        .team
+        .as_ref()
+        .map(|team| team.compaction_threshold_tokens)
+        .filter(|tokens| *tokens > 0);
     let Some(bundle) = context else {
-        return ContextSpec::default();
+        return ContextSpec {
+            compaction: CompactionSpec {
+                threshold_tokens,
+                restore: None,
+            },
+            ..ContextSpec::default()
+        };
+    };
+    let compaction = CompactionSpec {
+        threshold_tokens,
+        restore: bundle.agent(LEAD).map(|lead| ContextRestore {
+            hash: assign
+                .context
+                .iter()
+                .flat_map(|context| &context.hash)
+                .map(|byte| format!("{byte:02x}"))
+                .collect(),
+            text: lead.restore_text(),
+        }),
     };
     if !bundle.agent(LEAD).is_some_and(|lead| lead.native_files) {
         return ContextSpec {
             native_files: NativeFiles::Hide,
+            compaction,
             ..ContextSpec::default()
         };
     }
@@ -129,6 +156,7 @@ pub(crate) fn context_spec(context: Option<&Bundle>) -> ContextSpec {
             .filter(|agent| agent.handle != LEAD && !agent.native_files)
             .map(|agent| agent.handle.clone())
             .collect(),
+        compaction,
         ..ContextSpec::default()
     }
 }
@@ -227,6 +255,8 @@ mod tests {
 
     #[test]
     fn native_files_follow_the_bundle() {
+        let assign = v1::Assign::default();
+        let context_spec = |bundle: Option<&Bundle>| context_spec(&assign, bundle);
         assert_eq!(context_spec(None), ContextSpec::default());
         let all = context_spec(Some(&native_files_for(None)));
         assert_eq!(all.native_files, NativeFiles::Admit);
@@ -242,6 +272,38 @@ mod tests {
             !text.contains("native-instructions"),
             "the files are not text: {text}"
         );
+    }
+
+    /// D69 (US-20.5): the lead's restore text is named by the hash the assignment carried, and
+    /// the team's threshold reaches the adapter; 0 keeps the harness's own.
+    #[test]
+    fn a_compaction_restores_the_bundle_and_keeps_the_teams_threshold() {
+        let bundle = native_files_for(None);
+        let mut assign = v1::Assign {
+            team: Some(v1::TeamSnapshot {
+                compaction_threshold_tokens: 120_000,
+                ..Default::default()
+            }),
+            context: Some(v1::ContextBundle {
+                hash: vec![0xab, 0x01],
+                bundle_json: Vec::new(),
+            }),
+            ..Default::default()
+        };
+        let spec = context_spec(&assign, Some(&bundle));
+        assert_eq!(spec.compaction.threshold_tokens, Some(120_000));
+        let restore = spec.compaction.restore.unwrap();
+        assert_eq!(restore.hash, "ab01");
+        assert!(
+            restore
+                .text
+                .starts_with(gremlet_core::context::COMPACTED_NOTICE),
+            "{}",
+            restore.text
+        );
+        assign.team = None;
+        let spec = context_spec(&assign, None);
+        assert_eq!(spec.compaction, CompactionSpec::default());
     }
 
     #[test]

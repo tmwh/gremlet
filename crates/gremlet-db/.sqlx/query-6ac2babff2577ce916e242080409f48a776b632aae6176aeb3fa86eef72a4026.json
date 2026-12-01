@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at\n            FROM run WHERE issue_id = $1 AND state <> 'ended'\n            ",
+  "query": "\n            UPDATE run SET state = 'starting', current_attempt = current_attempt + 1, blocked_reason = NULL,\n                blocked_by_issue_id = NULL\n            WHERE id = $1 AND state = 'queued' AND stop_reason IS NULL\n            RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at\n            ",
   "describe": {
     "columns": [
       {
@@ -148,6 +148,17 @@
       },
       {
         "ordinal": 13,
+        "name": "compactions",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "run",
+            "name": "compactions"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
         "name": "started_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -158,7 +169,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "ended_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -189,8 +200,9 @@
       true,
       true,
       false,
+      false,
       true
     ]
   },
-  "hash": "715345b96fbd7fbb21c790265c20daa91e58fed9f39a8037c54991febae01f3d"
+  "hash": "6ac2babff2577ce916e242080409f48a776b632aae6176aeb3fa86eef72a4026"
 }

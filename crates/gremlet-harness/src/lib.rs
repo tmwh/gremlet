@@ -33,19 +33,20 @@ pub use account::{
     private_dir, standard_root,
 };
 pub use capabilities::{
-    Capabilities, HarnessDescriptor, LimitReport, NativeFilesHide, PathTriggerDelivery,
-    PermissionPrompts, Reasoning, Relocation, Sandbox, Steer, SubagentEvents, SubagentTools,
+    AlwaysTextAfterCompaction, Capabilities, CompactionSupport, CompactionThreshold,
+    HarnessDescriptor, LimitReport, NativeFilesHide, PathTriggerDelivery, PermissionPrompts,
+    Reasoning, Relocation, Sandbox, Steer, SubagentEvents, SubagentTools,
 };
 pub use contract::{HarnessAdapter, HarnessSession, Installation};
 pub use error::{Error, Result};
 pub use event::{
-    AdapterOutput, AgentRef, Brief, Delta, DeltaKind, EndReason, EndReport, Event, EventKind,
-    InputSource, NoticeLevel, PermissionDecision, PermissionId, PermissionRequest, ToolOrigin,
-    ToolStatus, Usage, UsageTotals,
+    AdapterOutput, AgentRef, Brief, CompactionTrigger, Delta, DeltaKind, EndReason, EndReport,
+    Event, EventKind, InputSource, NoticeLevel, PermissionDecision, PermissionId,
+    PermissionRequest, RestoreOutcome, RestoreVia, ToolOrigin, ToolStatus, Usage, UsageTotals,
 };
 pub use run::{
-    ContextSpec, DeliverMode, Delivery, Input, LeadAgent, McpServer, Message, NativeFiles,
-    PathTrigger, RosterAgent, RunCx, TeamSnapshot,
+    CompactionSpec, ContextRestore, ContextSpec, DeliverMode, Delivery, Input, LeadAgent,
+    McpServer, Message, NativeFiles, PathTrigger, RosterAgent, RunCx, TeamSnapshot,
 };
 pub use runtime::{
     ChildProcess, ExitStatus, IsolationLevel, ProcessSpec, Signal, WorkspaceHandle, WorkspacePaths,

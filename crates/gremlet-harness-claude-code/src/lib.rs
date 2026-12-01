@@ -23,12 +23,12 @@ use gremlet_harness::env_target::EnvTarget;
 use gremlet_harness::process::{JsonlProcess, JsonlWriter, NativeLine, output_stream};
 use gremlet_harness::suite::Models;
 use gremlet_harness::{
-    AccountHome, AccountStatus, AdapterOutput, Bundle, Capabilities, DeliverMode, Delivery,
-    EmittedIndex, EndReason, Error, Event, HarnessAdapter, HarnessDescriptor, HarnessSession,
-    ImportReport, Input, Installation, LimitReport, LoginMethod, Message, NativeFilesHide,
-    PathTriggerDelivery, PermissionDecision, PermissionId, PermissionPrompts, ProcessSpec,
-    Reasoning, Relocation, Result, RunCx, Sandbox, SessionCx, SessionLayout, Steer, SubagentEvents,
-    SubagentTools, WorkspaceRuntime,
+    AccountHome, AccountStatus, AdapterOutput, AlwaysTextAfterCompaction, Bundle, Capabilities,
+    CompactionSupport, CompactionThreshold, DeliverMode, Delivery, EmittedIndex, EndReason, Error,
+    Event, HarnessAdapter, HarnessDescriptor, HarnessSession, ImportReport, Input, Installation,
+    LimitReport, LoginMethod, Message, NativeFilesHide, PathTriggerDelivery, PermissionDecision,
+    PermissionId, PermissionPrompts, ProcessSpec, Reasoning, Relocation, Result, RunCx, Sandbox,
+    SessionCx, SessionLayout, Steer, SubagentEvents, SubagentTools, WorkspaceRuntime,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -118,6 +118,12 @@ impl HarnessAdapter for ClaudeCode {
                 context_index_native: false,
                 context_path_trigger: PathTriggerDelivery::Steer,
                 native_files_hide: NativeFilesHide::PerSubagent,
+                compaction: CompactionSupport {
+                    reported: true,
+                    on_demand: true,
+                    threshold: CompactionThreshold::Tokens,
+                    always_text: AlwaysTextAfterCompaction::Kept,
+                },
                 stated_limits: Vec::new(),
             },
         }
@@ -186,6 +192,12 @@ impl HarnessAdapter for ClaudeCode {
             launch.session_id,
             cx.session.harness_session_id.is_some(),
         );
+        mapper.restore_hash = cx
+            .context
+            .compaction
+            .restore
+            .as_ref()
+            .map(|restore| restore.hash.clone());
         tokio::spawn(async move {
             while let Some(line) = lines.recv().await {
                 match line {
@@ -290,6 +302,13 @@ impl HarnessSession for ClaudeSession {
     async fn interrupt(&mut self) -> Result<()> {
         if self.shared().turn_active {
             self.control(json!({"subtype": "interrupt"})).await?;
+        }
+        Ok(())
+    }
+
+    async fn compact(&mut self) -> Result<()> {
+        if self.shared().turn_active {
+            self.user("/compact", Some("next")).await?;
         }
         Ok(())
     }

@@ -70,6 +70,42 @@ pub struct ContextSpec {
     pub native_files: NativeFiles,
     /// Roster handles whose native instruction files are hidden with the per-subagent switch.
     pub hide_native_for: Vec<String>,
+    /// What the adapter does about a compaction (D69).
+    pub compaction: CompactionSpec,
+}
+
+/// A session's compaction settings and what goes to the lead again after a compaction (D69).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CompactionSpec {
+    /// The team's threshold: compact when the context reaches about this many tokens. None
+    /// keeps the harness's own.
+    pub threshold_tokens: Option<u32>,
+    /// Delivered to the lead after each compaction. None without a compiled bundle.
+    pub restore: Option<ContextRestore>,
+}
+
+/// The standing context delivered again after a compaction (AGT-22, RUN-18).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContextRestore {
+    /// The compiled bundle's hash, in hex.
+    pub hash: String,
+    /// Says the conversation was compacted and points the lead to the issue's plan and the
+    /// team's memory, then repeats the trigger rules the run opened with.
+    pub text: String,
+}
+
+impl ContextRestore {
+    /// What goes to the lead: the restore text, after the always text when the harness no longer
+    /// holds it or may not (`lost`).
+    pub fn delivery(&self, lost: Option<&str>) -> (String, crate::event::RestoreOutcome) {
+        match lost {
+            None => (self.text.clone(), crate::event::RestoreOutcome::InForce),
+            Some(always_text) => (
+                format!("{always_text}\n\n{}", self.text),
+                crate::event::RestoreOutcome::Redelivered,
+            ),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

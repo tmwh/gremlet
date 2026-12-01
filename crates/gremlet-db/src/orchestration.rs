@@ -23,6 +23,7 @@ pub struct RunRow {
     pub outcome: Option<String>,
     pub outcome_detail: Option<String>,
     pub note: Option<String>,
+    pub compactions: i32,
     pub started_at: OffsetDateTime,
     pub ended_at: Option<OffsetDateTime>,
 }
@@ -318,7 +319,7 @@ impl Tenant {
             INSERT INTO run (id, org_id, issue_id, team_id, responsible_member_id)
             VALUES ($1, $2, $3, $4, $5)
             RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at
             "#,
             id,
             org_id,
@@ -366,7 +367,7 @@ impl Tenant {
             RunRow,
             r#"
             SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at
             FROM run WHERE id = $1
             "#,
             id,
@@ -381,7 +382,7 @@ impl Tenant {
             RunRow,
             r#"
             SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at
             FROM run WHERE id = $1 FOR UPDATE
             "#,
             id,
@@ -396,7 +397,7 @@ impl Tenant {
             RunRow,
             r#"
             SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at
             FROM run WHERE issue_id = $1 AND state <> 'ended'
             "#,
             issue_id,
@@ -411,7 +412,7 @@ impl Tenant {
             RunRow,
             r#"
             SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at
             FROM run WHERE team_id = $1 AND state <> 'ended'
             "#,
             team_id,
@@ -431,7 +432,7 @@ impl Tenant {
             RunRow,
             r#"
             SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at
             FROM run
             WHERE ($1::uuid IS NULL OR issue_id = $1) AND ($2::uuid IS NULL OR team_id = $2)
             ORDER BY started_at DESC, id DESC
@@ -466,7 +467,7 @@ impl Tenant {
                 ended_at = CASE WHEN state = 'queued' THEN clock_timestamp() ELSE ended_at END
             WHERE id = $1 AND state <> 'ended'
             RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at
             "#,
             id,
             reason,
@@ -518,7 +519,7 @@ impl Tenant {
             RunRow,
             r#"
             SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at
             FROM run WHERE state = 'queued' AND stop_reason IS NULL
             ORDER BY started_at, id
             LIMIT $1
@@ -539,7 +540,7 @@ impl Tenant {
                 blocked_by_issue_id = NULL
             WHERE id = $1 AND state = 'queued' AND stop_reason IS NULL
             RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at
             "#,
             id,
         )
@@ -679,7 +680,7 @@ impl Tenant {
                 FOR UPDATE SKIP LOCKED
             )
             RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at
             "#,
             limit,
         )
@@ -702,7 +703,7 @@ impl Tenant {
                 ended_at = clock_timestamp()
             WHERE id = $1
             RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at
             "#,
             id,
             outcome,

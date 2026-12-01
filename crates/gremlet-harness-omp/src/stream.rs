@@ -17,9 +17,9 @@ use std::time::Instant;
 
 use gremlet_harness::process::JsonlWriter;
 use gremlet_harness::{
-    AdapterOutput, AgentRef, Brief, Delta, DeltaKind, EndReason, EndReport, Event, EventKind,
-    InputSource, NoticeLevel, PermissionId, PermissionRequest, ToolOrigin, ToolStatus, Usage,
-    UsageTotals,
+    AdapterOutput, AgentRef, Brief, CompactionTrigger, ContextRestore, Delta, DeltaKind, EndReason,
+    EndReport, Event, EventKind, InputSource, NoticeLevel, PermissionId, PermissionRequest,
+    RestoreVia, ToolOrigin, ToolStatus, Usage, UsageTotals,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -314,6 +314,9 @@ pub(crate) struct Mapper {
     settled: bool,
     prompts: u64,
     ended: bool,
+    /// Steered to the lead after each compaction (D69). oh-my-pi keeps the appended system
+    /// prompt through a compaction (spike S14), so the restore text alone goes again.
+    pub(crate) restore: Option<ContextRestore>,
 }
 
 impl Mapper {
@@ -340,6 +343,41 @@ impl Mapper {
             settled: false,
             prompts: 0,
             ended: false,
+            restore: None,
+        }
+    }
+
+    /// A compaction oh-my-pi committed: the event, then for the lead the restore text as a steer
+    /// (D69).
+    async fn compacted(&self, frame: &Value, agent: &AgentRef) {
+        let Some(kind) = compaction_of(frame) else {
+            return;
+        };
+        let committed = matches!(kind, EventKind::Compaction { .. });
+        self.event(agent.clone(), None, kind);
+        if !committed {
+            return;
+        }
+        let Some(restore) = self.restore.as_ref().filter(|_| agent.is_lead()) else {
+            return;
+        };
+        let (text, outcome) = restore.delivery(None);
+        lock(&self.shared).steers.push(text.clone());
+        if self
+            .writer
+            .send(&json!({"type": "steer", "message": text}))
+            .await
+            .is_ok()
+        {
+            self.event(
+                AgentRef::Lead,
+                None,
+                EventKind::ContextRestored {
+                    hash: restore.hash.clone(),
+                    outcome,
+                    via: RestoreVia::Steer,
+                },
+            );
         }
     }
 
@@ -422,7 +460,7 @@ impl Mapper {
     }
 
     /// One session event of the lead or of a subagent.
-    fn on_session_event(&mut self, frame: &Value, agent: &AgentRef) {
+    async fn on_session_event(&mut self, frame: &Value, agent: &AgentRef) {
         match frame["type"].as_str().unwrap_or_default() {
             "message_start" => {
                 if let (Some(id), Some(key)) =
@@ -511,7 +549,8 @@ impl Mapper {
                     },
                 );
             }
-            "auto_retry_start" | "auto_compaction_start" | "notice" => self.event(
+            "auto_compaction_end" | "manual_compaction_end" => self.compacted(frame, agent).await,
+            "auto_retry_start" | "notice" => self.event(
                 agent.clone(),
                 None,
                 EventKind::Notice {
@@ -528,7 +567,8 @@ impl Mapper {
             | "advisor_cost_changed"
             | "available_commands_update"
             | "auto_retry_end"
-            | "auto_compaction_end"
+            | "auto_compaction_start"
+            | "manual_compaction_start"
             | "queue_update" => {}
             other => self.event(
                 agent.clone(),
@@ -731,10 +771,10 @@ impl Mapper {
                 let payload = &frame["payload"];
                 let id = payload["id"].as_str().unwrap_or_default().to_string();
                 let agent = self.agent_of(&id, payload);
-                self.on_session_event(&payload["event"], &agent);
+                self.on_session_event(&payload["event"], &agent).await;
             }
             "extension_ui_request" => self.on_ui_request(&frame).await,
-            _ => self.on_session_event(&frame, &AgentRef::Lead),
+            _ => self.on_session_event(&frame, &AgentRef::Lead).await,
         }
     }
 }
@@ -761,9 +801,62 @@ pub(crate) fn prompt_result_reason(frame: &Value) -> EndReason {
     }
 }
 
+/// What a `*_compaction_end` frame reports: the compaction it committed, a warning when it
+/// failed, or nothing when there was nothing to compact.
+fn compaction_of(frame: &Value) -> Option<EventKind> {
+    let result = &frame["result"];
+    if !result.is_object() || frame["aborted"] == true {
+        let error = frame["errorMessage"]
+            .as_str()
+            .filter(|_| frame["skipped"] != true)?;
+        return Some(EventKind::Notice {
+            level: NoticeLevel::Warning,
+            code: "compaction_failed".into(),
+            text: error.into(),
+        });
+    }
+    Some(EventKind::Compaction {
+        trigger: if frame["type"] == "manual_compaction_end" {
+            CompactionTrigger::Manual
+        } else {
+            CompactionTrigger::Auto
+        },
+        tokens_before: result["tokensBefore"].as_u64(),
+        tokens_after: None,
+        summary: result["summary"].as_str().map(str::to_owned),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The frames the pinned oh-my-pi sent in spike S14: a manual and an automatic compaction,
+    /// one with nothing to compact, and one that failed.
+    #[test]
+    fn compaction_frames_map_to_the_compaction_or_a_warning() {
+        let manual = json!({"type": "manual_compaction_end", "aborted": false, "result": {"summary": "OK", "shortSummary": "OK", "firstKeptEntryId": "ae13f07f", "tokensBefore": 1007}});
+        assert!(matches!(
+            compaction_of(&manual),
+            Some(EventKind::Compaction { trigger: CompactionTrigger::Manual, tokens_before: Some(1007), tokens_after: None, summary: Some(s) }) if s == "OK"
+        ));
+        let auto = json!({"type": "auto_compaction_end", "action": "snapcompact", "aborted": false, "willRetry": false, "result": {"summary": "Resume prior conversation.", "tokensBefore": 60_007}});
+        assert!(matches!(
+            compaction_of(&auto),
+            Some(EventKind::Compaction {
+                trigger: CompactionTrigger::Auto,
+                tokens_before: Some(60_007),
+                ..
+            })
+        ));
+        let small = json!({"type": "manual_compaction_end", "skipped": true, "aborted": false, "errorMessage": "Nothing to compact (session too small)"});
+        assert!(compaction_of(&small).is_none());
+        let failed = json!({"type": "auto_compaction_end", "aborted": true, "errorMessage": "provider error"});
+        assert!(matches!(
+            compaction_of(&failed),
+            Some(EventKind::Notice { code, .. }) if code == "compaction_failed"
+        ));
+    }
 
     #[test]
     fn tool_origins_follow_the_attached_servers() {

@@ -87,6 +87,13 @@ const SCRIPT: &str = r#"{
       {"do": "tool", "name": "rule_read", "server": "gremlet", "input": {"key": "deploy"}},
       {"do": "say", "text": "{{canaries}}"}
     ]},
+    {"when": "compaction check", "steps": [
+      {"do": "say", "text": "before"},
+      {"do": "tool", "name": "shell", "input": {"command": "sleep 0.3"}},
+      {"do": "compact", "drop_system": true},
+      {"do": "tool", "name": "shell", "input": {"command": "sleep 1"}},
+      {"do": "say", "text": "{{steers}}"}
+    ]},
     {"when": "where am i", "steps": [
       {"do": "tool", "name": "shell", "input": {"command": "echo home=$HOME; echo pwd=$(pwd); test -e /var/run/docker.sock && echo docker-socket || echo no-docker-socket"}},
       {"do": "say", "text": "contained"}
@@ -1903,6 +1910,76 @@ async fn us_20_1_the_lead_receives_exactly_the_compiled_context() {
         said[1].contains("CANARY-INDEX-DEPLOY: deploy with care."),
         "rule_read served the index rule: {}",
         said[1]
+    );
+    drop(worker);
+    served.stop().await;
+    test.drop().await;
+}
+
+/// US-20.5 (D69, AGT-22, RUN-18), and the platform side of US-20.4: the stub harness compacts
+/// the session and drops the standing context. The transcript records the compaction with the
+/// sizes the harness reported and counts it on the run; the adapter finds the always text gone,
+/// steers it again with the restore text, and records `context.restored` naming the bundle's
+/// hash; the lead's next turn has both, and the restore text points it to the issue's plan and
+/// the team's memory.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_20_5_after_a_compaction_the_standing_context_is_delivered_again() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test, "omega", "OMG", "compaction check").await;
+    let platform = test.platform.clone();
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let worker = real_worker(&platform, &company.org, &format!("http://{addr}")).await;
+    connected(&test, &company, worker.id).await;
+
+    let run = start(&platform, &company, &AnyOnlineWorker).await;
+    ended(&platform, &company).await;
+    let mut tenant = test
+        .database()
+        .begin_tenant(company.org.id.uuid())
+        .await
+        .unwrap();
+    let recorded = gremlet_ops::context::recorded_context(&mut tenant, run, 1)
+        .await
+        .unwrap()
+        .expect("the attempt records its context");
+    drop(tenant);
+    let hash: String = recorded.hash.iter().map(|b| format!("{b:02x}")).collect();
+    let events = transcript(&platform, &company).await;
+    let compactions: Vec<&Value> = events
+        .iter()
+        .filter(|e| e["kind"] == "compaction")
+        .collect();
+    assert_eq!(compactions.len(), 1, "{events:#?}");
+    assert_eq!(compactions[0]["payload"]["trigger"], "auto");
+    assert!(compactions[0]["payload"]["tokens_before"].as_u64().unwrap() > 0);
+    let restored: Vec<&Value> = events
+        .iter()
+        .filter(|e| e["kind"] == "context.restored")
+        .collect();
+    assert_eq!(restored.len(), 1, "{events:#?}");
+    assert_eq!(restored[0]["payload"]["hash"], hash.as_str());
+    assert_eq!(restored[0]["payload"]["outcome"], "redelivered");
+    let said = said(&events);
+    let after = said.last().unwrap();
+    let lead = recorded.bundle.agent(LEAD).unwrap();
+    assert!(
+        after.contains(&lead.always_text),
+        "the always text is in force again: {after}"
+    );
+    assert!(
+        after.contains(gremlet_core::context::COMPACTED_NOTICE),
+        "the restore text points to the plan and the memory: {after}"
+    );
+    assert_eq!(
+        run_of(&platform, &company.org, &company.issue.to_string()).await["compactions"],
+        1
     );
     drop(worker);
     served.stop().await;

@@ -30,12 +30,13 @@ use gremlet_harness::env_target::EnvTarget;
 use gremlet_harness::process::{JsonlProcess, JsonlWriter, NativeLine, output_stream};
 use gremlet_harness::suite::Models;
 use gremlet_harness::{
-    AccountHome, AccountStatus, AdapterOutput, Bundle, Capabilities, Credential, DeliverMode,
-    Delivery, EmittedIndex, EndReason, Error, Event, HarnessAdapter, HarnessDescriptor,
-    HarnessSession, ImportReport, Input, Installation, LimitReport, LoginMethod, Message,
-    NativeFilesHide, PathTriggerDelivery, PermissionDecision, PermissionId, PermissionPrompts,
-    ProcessSpec, Reasoning, Relocation, Result, RunCx, Sandbox, SessionCx, SessionLayout, Steer,
-    SubagentEvents, SubagentTools, WorkspaceRuntime,
+    AccountHome, AccountStatus, AdapterOutput, AlwaysTextAfterCompaction, Bundle, Capabilities,
+    CompactionSupport, CompactionThreshold, Credential, DeliverMode, Delivery, EmittedIndex,
+    EndReason, Error, Event, HarnessAdapter, HarnessDescriptor, HarnessSession, ImportReport,
+    Input, Installation, LimitReport, LoginMethod, Message, NativeFilesHide, PathTriggerDelivery,
+    PermissionDecision, PermissionId, PermissionPrompts, ProcessSpec, Reasoning, Relocation,
+    Result, RunCx, Sandbox, SessionCx, SessionLayout, Steer, SubagentEvents, SubagentTools,
+    WorkspaceRuntime,
 };
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
@@ -117,6 +118,12 @@ impl HarnessAdapter for Omp {
                 context_index_native: false,
                 context_path_trigger: PathTriggerDelivery::Steer,
                 native_files_hide: NativeFilesHide::Session,
+                compaction: CompactionSupport {
+                    reported: true,
+                    on_demand: true,
+                    threshold: CompactionThreshold::Tokens,
+                    always_text: AlwaysTextAfterCompaction::Kept,
+                },
                 stated_limits: vec![
                     "oh-my-pi is not an official client of any provider: a subscription login is used at the member's own risk, and the provider may restrict the account (D28).".into(),
                     "Every tool call, reads included, of the lead and of every subagent is asked about through Gremlet's gate extension; a run whose gate does not announce itself ends before its first prompt.".into(),
@@ -219,6 +226,7 @@ impl HarnessAdapter for Omp {
             servers,
             cx.session.harness_session_id.clone(),
         );
+        mapper.restore = cx.context.compaction.restore.clone();
         let (ready_tx, ready_rx) = oneshot::channel::<()>();
         let Input::Prompt(prompt) = input;
         let expected_gate = gate_status(launch::credential_provider(cx));
@@ -357,6 +365,13 @@ impl HarnessSession for OmpSession {
     async fn interrupt(&mut self) -> Result<()> {
         if self.running() {
             self.command(json!({"type": "abort"})).await?;
+        }
+        Ok(())
+    }
+
+    async fn compact(&mut self) -> Result<()> {
+        if self.running() {
+            self.command(json!({"type": "compact"})).await?;
         }
         Ok(())
     }

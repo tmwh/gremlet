@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at\n            FROM run\n            WHERE ($1::uuid IS NULL OR issue_id = $1) AND ($2::uuid IS NULL OR team_id = $2)\n            ORDER BY started_at DESC, id DESC\n            LIMIT $3\n            ",
+  "query": "\n            UPDATE run SET cancel_sent_at = clock_timestamp()\n            WHERE id IN (\n                SELECT id FROM run\n                WHERE stop_reason IS NOT NULL AND state IN ('starting', 'running', 'ending')\n                  AND cancel_sent_at IS NULL AND current_attempt > 0\n                ORDER BY id LIMIT $1\n                FOR UPDATE SKIP LOCKED\n            )\n            RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at\n            ",
   "describe": {
     "columns": [
       {
@@ -148,6 +148,17 @@
       },
       {
         "ordinal": 13,
+        "name": "compactions",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "run",
+            "name": "compactions"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
         "name": "started_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -158,7 +169,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "ended_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -171,8 +182,6 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Uuid",
         "Int8"
       ]
     },
@@ -191,8 +200,9 @@
       true,
       true,
       false,
+      false,
       true
     ]
   },
-  "hash": "2eec6e8bda828c702671b4cd7ab6927b678e68a81755b04b62bf85d479a7c740"
+  "hash": "89c1ca9808074eb8074cc0f920863d6a4be78408522e17b315bebd5d4ef1a977"
 }
