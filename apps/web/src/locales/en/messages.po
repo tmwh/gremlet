@@ -758,6 +758,7 @@ msgid "A managing team with teams under it, from a template: it hires the teams 
 msgstr "A managing team with teams under it, from a template: it hires the teams it needs as work comes in."
 
 #: src/company/teams/context-editors.tsx:489
+#: src/inbox/inbox-page.tsx:466
 #: src/workers/organization-keys.tsx:65
 msgid "a member"
 msgstr "a member"
@@ -771,7 +772,7 @@ msgstr "a member"
 #: src/company/teams/team-context.tsx:453
 #: src/company/teams/team-settings.tsx:412
 #: src/drive/drive-people.tsx:19
-#: src/inbox/inbox-page.tsx:504
+#: src/inbox/inbox-page.tsx:528
 #: src/issue-view/issue-view.tsx:148
 #: src/workspace.tsx:483
 msgid "A member"
@@ -864,9 +865,20 @@ msgstr "A rule with the same key as a broader one replaces it for this team."
 msgid "A run ended needing you"
 msgstr "A run ended needing you"
 
+#: src/inbox/notification-title.ts:56
 #: src/inbox/notifications-api.ts:39
 msgid "A run failed"
 msgstr "A run failed"
+
+#. placeholder {0}: parts.said
+#: src/inbox/notification-title.ts:56
+msgid "A run failed: {0}"
+msgstr "A run failed: {0}"
+
+#. placeholder {0}: parts.reason
+#: src/inbox/notification-title.ts:58
+msgid "A run needs you: {0}"
+msgstr "A run needs you: {0}"
 
 #: src/company/orchestration/controls.tsx:338
 msgid "A run without a worker ends immediately. Otherwise, the worker is asked to stop. The team can take other work once this run ends, but this issue can’t start again until someone resumes it."
@@ -968,6 +980,11 @@ msgstr "A worker is a machine that runs your agents. Pair this computer or anoth
 #: src/inbox/notifications-api.ts:41
 msgid "A worker refused to start a run"
 msgstr "A worker refused to start a run"
+
+#. placeholder {0}: i18n._(blockedSentences[parts.reason])
+#: src/inbox/notification-title.ts:61
+msgid "A worker refused to start the run: {0}"
+msgstr "A worker refused to start the run: {0}"
 
 #: src/workers/organization-keys.tsx:120
 msgid "A worker that is not signed in to a harness uses the organization's key for it. Workers created on demand use only these. oh-my-pi takes a key per provider, and a run uses the one for the provider of its team lead's model."
@@ -1355,6 +1372,11 @@ msgstr "Answer"
 msgid "Answer the browser's question."
 msgstr "Answer the browser's question."
 
+#. placeholder {0}: parts.prompt
+#: src/inbox/notification-title.ts:44
+msgid "Answer: {0}"
+msgstr "Answer: {0}"
+
 #: src/inbox/push-settings.tsx:350
 msgid "Answer: Which cache should the service use?"
 msgstr "Answer: Which cache should the service use?"
@@ -1444,6 +1466,11 @@ msgstr "Approvals"
 msgid "Approve"
 msgstr "Approve"
 
+#. placeholder {0}: parts.summary
+#: src/inbox/notification-title.ts:46
+msgid "Approve or deny: {0}"
+msgstr "Approve or deny: {0}"
+
 #: src/issue-view/changes-view.tsx:407
 #: src/issue-view/deliverables-view.tsx:159
 #: src/issue-view/deliverables-view.tsx:163
@@ -1458,6 +1485,11 @@ msgstr "Approved, and the call ran."
 #: src/company/approvals/approvals-page.tsx:43
 msgid "Approved, but the call failed when it ran."
 msgstr "Approved, but the call failed when it ran."
+
+#. placeholder {0}: parts.deliverable
+#: src/inbox/notification-title.ts:51
+msgid "Approved: {0}"
+msgstr "Approved: {0}"
 
 #: src/company/approvals/approvals-page.tsx:39
 msgid "Approved. The call is about to run."
@@ -1780,6 +1812,13 @@ msgstr "Budget"
 msgid "Budget limit reached"
 msgstr "Budget limit reached"
 
+#. placeholder {0}: scope(parts.budget)
+#. placeholder {1}: parts.threshold
+#. placeholder {2}: limit(parts.budget)
+#: src/inbox/notification-title.ts:65
+msgid "Budget of {0} at {1}% of {2}"
+msgstr "Budget of {0} at {1}% of {2}"
+
 #: src/inbox/notifications-api.ts:24
 msgid "Budget used up"
 msgstr "Budget used up"
@@ -1965,6 +2004,11 @@ msgstr "Changes apply from the team’s next run."
 #: src/issue-view/document-view.tsx:185
 msgid "Changes requested"
 msgstr "Changes requested"
+
+#. placeholder {0}: parts.deliverable
+#: src/inbox/notification-title.ts:52
+msgid "Changes requested: {0}"
+msgstr "Changes requested: {0}"
 
 #: src/company/teams/team-line-dialogs.tsx:159
 msgid "Changing…"
@@ -2328,6 +2372,10 @@ msgstr "Copy the command"
 msgid "Copy token"
 msgstr "Copy token"
 
+#: src/inbox/notification-title.ts:13
+msgid "cost"
+msgstr "cost"
+
 #: src/usage/budgets-block.tsx:251
 #: src/usage/usage-page.tsx:77
 #: src/usage/usage-page.tsx:131
@@ -2385,7 +2433,7 @@ msgstr "Could not change the hold. Check the current state and try again."
 msgid "Could not change the message. Try again."
 msgstr "Could not change the message. Try again."
 
-#: src/inbox/inbox-page.tsx:470
+#: src/inbox/inbox-page.tsx:494
 msgid "Could not change the read mark. Try again."
 msgstr "Could not change the read mark. Try again."
 
@@ -2905,6 +2953,10 @@ msgstr "Current member (me)"
 msgid "Current status"
 msgstr "Current status"
 
+#: src/inbox/notification-title.ts:17
+msgid "daily"
+msgstr "daily"
+
 #: src/issues/command-palette.tsx:39
 #: src/theme-menu.tsx:21
 msgid "Dark"
@@ -3115,6 +3167,11 @@ msgstr "Dismisses {0} teams: {1}"
 #: src/company/staffing/staffing-dialogs.tsx:235
 msgid "Dismissing…"
 msgstr "Dismissing…"
+
+#. placeholder {0}: parts.prompt
+#: src/inbox/notification-title.ts:43
+msgid "Do a step: {0}"
+msgstr "Do a step: {0}"
 
 #: src/drive/drive-file.tsx:75
 #: src/issue-view/deliverables-view.tsx:154
@@ -4162,6 +4219,10 @@ msgstr "It hires without asking inside every limit, and asks beyond one."
 msgid "It holds their rules and agents. It never holds secrets, accounts, members or memory."
 msgstr "It holds their rules and agents. It never holds secrets, accounts, members or memory."
 
+#: src/inbox/inbox-page.tsx:339
+msgid "It no longer needs you."
+msgstr "It no longer needs you."
+
 #: src/issue-view/terminal-panel.tsx:414
 msgid "It opens in the workspace’s directory, as your own user on {worker}. It works during a run and between runs."
 msgstr "It opens in the workspace’s directory, as your own user on {worker}. It works during a run and between runs."
@@ -4186,6 +4247,12 @@ msgstr "It was approved, and the hire failed: {0}. Nothing was hired. {managingN
 #: src/company/staffing/on-demand-banner.tsx:98
 msgid "It was hired {when} by the team it reports to."
 msgstr "It was hired {when} by the team it reports to."
+
+#. placeholder {0}: i18n._(periods[budget.period])
+#. placeholder {1}: i18n._(metrics[budget.metric])
+#: src/inbox/notification-title.ts:37
+msgid "its {0} {1} limit"
+msgstr "its {0} {1} limit"
 
 #: src/issue-view/terminal-panel.tsx:296
 msgid "Its connection stayed away too long, so it ended. The workspace is as you left it."
@@ -4212,6 +4279,10 @@ msgstr "Its runs here wait until the organization has a key for it."
 #: src/company/teams/team-context.tsx:304
 msgid "Its selector cannot be evaluated: {0}"
 msgstr "Its selector cannot be evaluated: {0}"
+
+#: src/inbox/inbox-page.tsx:474
+msgid "its team"
+msgstr "its team"
 
 #: src/company/staffing/team-staffing.tsx:108
 msgid "Its template lists no kinds of team under it, so it has nothing to hire."
@@ -4643,11 +4714,11 @@ msgstr "Mark {key} as read"
 msgid "Mark all as read"
 msgstr "Mark all as read"
 
-#: src/inbox/inbox-page.tsx:459
+#: src/inbox/inbox-page.tsx:483
 msgid "Mark as read"
 msgstr "Mark as read"
 
-#: src/inbox/inbox-page.tsx:459
+#: src/inbox/inbox-page.tsx:483
 msgid "Mark as unread"
 msgstr "Mark as unread"
 
@@ -4706,6 +4777,11 @@ msgstr "Memory entry"
 msgid "Mention"
 msgstr "Mention"
 
+#. placeholder {0}: parts.comment
+#: src/inbox/notification-title.ts:54
+msgid "Mentioned: {0}"
+msgstr "Mentioned: {0}"
+
 #: src/issue-view/changes-view.tsx:402
 msgid "Merged. The change is in the base branch."
 msgstr "Merged. The change is in the base branch."
@@ -4761,6 +4837,10 @@ msgstr "Model prices"
 msgid "Month"
 msgstr "Month"
 
+#: src/inbox/notification-title.ts:19
+msgid "monthly"
+msgstr "monthly"
+
 #: src/phone/more-page.tsx:52
 #: src/surfaces.ts:73
 msgid "More"
@@ -4792,6 +4872,11 @@ msgstr "Move rule {0} down"
 #: src/company/projects/project-intake.tsx:181
 msgid "Move rule {0} up"
 msgstr "Move rule {0} up"
+
+#. placeholder {0}: member(notification.moved_to_member_id)
+#: src/inbox/inbox-page.tsx:468
+msgid "Moved to {0} at {at}, who answers it now."
+msgstr "Moved to {0} at {at}, who answers it now."
 
 #: src/company/teams/team-context.tsx:386
 msgid "Moved to the index: the always text is over its limit"
@@ -5686,7 +5771,7 @@ msgstr "Open Projects"
 msgid "Open Teams"
 msgstr "Open Teams"
 
-#: src/inbox/inbox-page.tsx:385
+#: src/inbox/inbox-page.tsx:381
 msgid "Open the issue"
 msgstr "Open the issue"
 
@@ -6110,6 +6195,11 @@ msgstr "Proposes each hire"
 msgid "Proposes each hire · the default"
 msgstr "Proposes each hire · the default"
 
+#. placeholder {0}: parts.prompt
+#: src/inbox/notification-title.ts:41
+msgid "Provide a secret: {0}"
+msgstr "Provide a secret: {0}"
+
 #: src/usage/prices-block.tsx:45
 #: src/workers/organization-keys.tsx:347
 #: src/workers/worker-logins.tsx:662
@@ -6217,7 +6307,13 @@ msgstr "Raise"
 msgid "Raise and resume"
 msgstr "Raise and resume"
 
-#: src/inbox/inbox-page.tsx:375
+#. placeholder {0}: scope(parts.budget)
+#. placeholder {1}: limit(parts.budget)
+#: src/inbox/notification-title.ts:69
+msgid "Raise the budget of {0}: {1} is used up"
+msgstr "Raise the budget of {0}: {1} is used up"
+
+#: src/inbox/inbox-page.tsx:371
 msgid "Raise the limit"
 msgstr "Raise the limit"
 
@@ -6613,6 +6709,11 @@ msgstr "Review decided"
 msgid "Review the release checklist"
 msgstr "Review the release checklist"
 
+#. placeholder {0}: parts.deliverable
+#: src/inbox/notification-title.ts:48
+msgid "Review: {0}"
+msgstr "Review: {0}"
+
 #: src/inbox/notifications-api.ts:26
 msgid "Reviewed"
 msgstr "Reviewed"
@@ -6785,11 +6886,16 @@ msgstr "Run time, h"
 msgid "Run time, in hours"
 msgstr "Run time, in hours"
 
+#: src/inbox/notification-title.ts:11
+msgid "run-time"
+msgstr "run-time"
+
 #: src/desktop/this-computer.tsx:26
 msgid "Running elsewhere"
 msgstr "Running elsewhere"
 
 #: src/company/staffing/hire-card.tsx:23
+#: src/inbox/notification-title.ts:12
 msgid "runs"
 msgstr "runs"
 
@@ -7120,15 +7226,16 @@ msgstr "Settings saved."
 msgid "Settings sections"
 msgstr "Settings sections"
 
-#. placeholder {0}: time(notification.resolved_at ?? notification.created_at)
-#: src/inbox/inbox-page.tsx:369
-msgid "Settled at {0}."
-msgstr "Settled at {0}."
+#: src/inbox/inbox-page.tsx:476
+msgid "Settled at {at}."
+msgstr "Settled at {at}."
 
-#. placeholder {0}: time(notification.resolved_at)
-#: src/inbox/inbox-page.tsx:339
-msgid "Settled at {0}. It no longer needs you."
-msgstr "Settled at {0}. It no longer needs you."
+#. placeholder {0}: member(notification.resolved_by_member_id)
+#. placeholder {0}: team?.name ?? t`its team`
+#: src/inbox/inbox-page.tsx:471
+#: src/inbox/inbox-page.tsx:474
+msgid "Settled by {0} at {at}."
+msgstr "Settled by {0} at {at}."
 
 #: src/routes/setup.tsx:71
 msgid "Setup code"
@@ -7600,7 +7707,7 @@ msgstr "Team instructions"
 #: src/company/teams/team-context.tsx:80
 #: src/company/templates/template-hire.tsx:250
 #: src/company/templates/templates-page.tsx:436
-#: src/inbox/inbox-page.tsx:497
+#: src/inbox/inbox-page.tsx:521
 #: src/issue-view/issue-view.tsx:134
 msgid "Team lead"
 msgstr "Team lead"
@@ -7917,6 +8024,22 @@ msgstr "The issue closed, and its terminal with it."
 msgid "The issue is closed, and so is its workspace."
 msgstr "The issue is closed, and so is its workspace."
 
+#: src/inbox/notification-title.ts:24
+msgid "The issue is held after a run was stopped: release the hold to resume it"
+msgstr "The issue is held after a run was stopped: release the hold to resume it"
+
+#: src/inbox/notification-title.ts:26
+msgid "The issue is held by a budget: raise it or release the hold to resume it"
+msgstr "The issue is held by a budget: raise it or release the hold to resume it"
+
+#: src/inbox/notification-title.ts:25
+msgid "The issue is held while it is paused: release the hold to resume it"
+msgstr "The issue is held while it is paused: release the hold to resume it"
+
+#: src/inbox/notification-title.ts:27
+msgid "The issue is held: its runs made no progress. Release the hold to resume it"
+msgstr "The issue is held: its runs made no progress. Release the hold to resume it"
+
 #. placeholder {0}: project.key
 #: src/issues/new-issue-dialog.tsx:284
 msgid "The issue key gets the {0} prefix when created."
@@ -8019,6 +8142,10 @@ msgstr "The new team reports to you."
 #: src/company/templates/save-team.tsx:95
 msgid "The next version of {0}"
 msgstr "The next version of {0}"
+
+#: src/inbox/notification-title.ts:35
+msgid "the organization"
+msgstr "the organization"
 
 #: src/usage/budgets-block.tsx:146
 #: src/usage/budgets-block.tsx:242
@@ -8130,7 +8257,7 @@ msgstr "the team"
 
 #: src/company/staffing/hire-card.tsx:336
 #: src/company/staffing/hire-card.tsx:340
-#: src/inbox/inbox-page.tsx:494
+#: src/inbox/inbox-page.tsx:518
 #: src/issue-view/issue-view.tsx:151
 #: src/issue-view/issue-view.tsx:433
 msgid "The team"
@@ -8505,6 +8632,7 @@ msgid "Token used. Waiting for the worker to appear…"
 msgstr "Token used. Waiting for the worker to appear…"
 
 #: src/company/staffing/hire-card.tsx:21
+#: src/inbox/notification-title.ts:10
 msgid "tokens"
 msgstr "tokens"
 
@@ -8551,6 +8679,10 @@ msgstr "Toolset: {0}"
 #: src/design-reference.tsx:281
 msgid "Tooltip"
 msgstr "Tooltip"
+
+#: src/inbox/notification-title.ts:20
+msgid "total"
+msgstr "total"
 
 #: src/usage/budgets-block.tsx:191
 msgid "Total"
@@ -8663,7 +8795,7 @@ msgid "Unofficial clients"
 msgstr "Unofficial clients"
 
 #: src/inbox/inbox-page.tsx:80
-#: src/inbox/inbox-page.tsx:405
+#: src/inbox/inbox-page.tsx:401
 msgid "Unread"
 msgstr "Unread"
 
@@ -8962,6 +9094,10 @@ msgstr "was {0} tokens"
 #: src/usage/budgets-block.tsx:189
 msgid "Week"
 msgstr "Week"
+
+#: src/inbox/notification-title.ts:18
+msgid "weekly"
+msgstr "weekly"
 
 #. placeholder {0}: team.name
 #: src/company/teams/team-context.tsx:719
@@ -9331,6 +9467,7 @@ msgstr "Written by a person"
 msgid "Written by another team"
 msgstr "Written by another team"
 
+#: src/inbox/inbox-page.tsx:465
 #: src/workers/organization-keys.tsx:64
 msgid "you"
 msgstr "you"
@@ -9339,7 +9476,7 @@ msgstr "you"
 #: src/company/rules/organization-rules.tsx:26
 #: src/company/teams/team-context.tsx:452
 #: src/drive/drive-people.tsx:18
-#: src/inbox/inbox-page.tsx:503
+#: src/inbox/inbox-page.tsx:527
 #: src/issue-view/issue-view.tsx:147
 #: src/workspace.tsx:482
 msgid "You"

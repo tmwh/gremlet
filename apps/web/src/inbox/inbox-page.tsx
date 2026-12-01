@@ -15,6 +15,7 @@ import { type Request, requestId, requestIssueId, useMyRequests } from "../issue
 import { SurfacePage } from "../surface-page";
 import { surfaces } from "../surfaces";
 import { useIssue } from "../use-issue-list";
+import { notificationTitle } from "./notification-title";
 import {
   kindLabels,
   type Notification,
@@ -42,8 +43,7 @@ export function InboxPage() {
   const { t } = useLingui();
   const search = useSearch({ from: "/_workspace/inbox" });
   const count = useNotificationCount().data;
-  const updates = useNotifications("all");
-  const unreadUpdate = rows(updates.data).some((row) => !needsYou(row) && !row.read_at);
+  const unreadUpdate = (count?.updates_unread ?? 0) > 0;
   return (
     <SurfacePage surface={surfaces.inbox}>
       <div className="space-y-4">
@@ -144,7 +144,7 @@ function NeedsYouList() {
 function UpdatesList({ unread }: { unread: boolean }) {
   const { t } = useLingui();
   const navigate = useNavigate();
-  const query = useNotifications(unread ? "unread" : "all");
+  const query = useNotifications(unread ? "unread" : "updates");
   const markAll = useMarkAllRead();
   const items = rows(query.data).filter((row) => !needsYou(row));
   const anyUnread = items.some((row) => !row.read_at);
@@ -286,16 +286,16 @@ function LoadFailed({ retry }: { retry: () => void }) {
   );
 }
 
-// The one request a card is about, while the notification does not name it: the member's
-// open request of the card's kind on the card's issue, when exactly one fits.
+// The request a card is about, among the member's open ones: the ask or approval its
+// reference names, while the card still needs the member.
 export function matchRequest(notification: Notification, requests: Request[]) {
-  const type =
-    notification.kind === "ask" || notification.kind === "approval" ? notification.kind : null;
-  if (!type || !notification.issue || !needsYou(notification)) return undefined;
-  const fits = requests.filter(
-    (request) => request.type === type && requestIssueId(request) === notification.issue?.id,
+  const { reference } = notification;
+  if (!needsYou(notification) || (reference.kind !== "ask" && reference.kind !== "approval")) {
+    return undefined;
+  }
+  return requests.find(
+    (request) => request.type === reference.kind && requestId(request) === reference.id,
   );
-  return fits.length === 1 ? fits[0] : undefined;
 }
 
 function useTime() {
@@ -319,25 +319,25 @@ function NotificationRow({
 }) {
   const { i18n } = useLingui();
   const time = useTime();
+  const settledLine = useSettledLine(notification);
+  const title = notificationTitle(notification, i18n);
   const requests = useMyRequests().requests;
   const request = matchRequest(notification, requests);
   const unread = !notification.read_at;
   const settled = notification.action_required && notification.resolved_at;
   const issue = notification.issue;
-  const budget =
-    notification.kind === "budget_threshold" || notification.kind === "budget_exhausted";
 
   if (folds && notification.resolved_at) {
     return (
       <article
         data-notification={notification.kind}
         data-settled
-        aria-label={notification.title}
+        aria-label={title}
         className="rounded-xl border bg-card px-4 py-2.5 text-sm text-muted-foreground"
       >
         <p className="truncate">
-          <Trans>Settled at {time(notification.resolved_at)}. It no longer needs you.</Trans>{" "}
-          <span className="text-foreground">{notification.title}</span>
+          {settledLine} <Trans>It no longer needs you.</Trans>{" "}
+          <span className="text-foreground">{title}</span>
         </p>
       </article>
     );
@@ -364,11 +364,7 @@ function NotificationRow({
 
   let offer: ReactNode = null;
   if (settled) {
-    offer = (
-      <p className="text-sm text-muted-foreground">
-        <Trans>Settled at {time(notification.resolved_at ?? notification.created_at)}.</Trans>
-      </p>
-    );
+    offer = <p className="text-sm text-muted-foreground">{settledLine}</p>;
   } else if (notification.kind === "budget_exhausted") {
     offer = (
       <Button size="sm" render={<Link to="/usage" />}>
@@ -392,11 +388,11 @@ function NotificationRow({
       data-notification={notification.kind}
       data-unread={unread || undefined}
       data-settled={settled ? true : undefined}
-      aria-label={notification.title}
+      aria-label={title}
       className="group rounded-xl border bg-card p-4"
     >
       <div className="flex items-start gap-3">
-        <RowAvatar notification={notification} budget={budget} />
+        <RowAvatar notification={notification} />
         <div className="min-w-0 flex-1 space-y-1.5">
           <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
             {unread && (
@@ -412,7 +408,7 @@ function NotificationRow({
             <time dateTime={notification.created_at}>{time(notification.created_at)}</time>
           </p>
           <p className={cn("wrap-anywhere min-[760px]:line-clamp-2", unread && "font-semibold")}>
-            {notification.title}
+            {title}
           </p>
           {!request && issueLink}
           {!request && notification.excerpt && (
@@ -420,22 +416,23 @@ function NotificationRow({
               {notification.excerpt}
             </p>
           )}
-          {request && issue ? (
-            <InboxItem request={request} issueLink={issueLink} />
-          ) : (
-            offer && <div className="pt-1">{offer}</div>
-          )}
+          {!(request && issue) && offer && <div className="pt-1">{offer}</div>}
         </div>
         <ReadToggle notification={notification} />
       </div>
+      {request && issue && (
+        <div className="mt-3 min-w-0">
+          <InboxItem request={request} issueLink={issueLink} />
+        </div>
+      )}
     </article>
   );
 }
 
-function RowAvatar({ notification, budget }: { notification: Notification; budget: boolean }) {
-  const issue = useIssue(notification.issue?.id ?? "").data;
-  const team = useTeam(issue?.assignee_team_id ?? "").data;
-  if (!notification.issue || (budget && !team)) {
+// The team that raised the card, or the gauge for what the platform raised, such as a budget.
+function RowAvatar({ notification }: { notification: Notification }) {
+  const team = useTeam(notification.team_id ?? "").data;
+  if (!notification.team_id) {
     return (
       <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-muted">
         <Gauge className="size-4 text-muted-foreground" />
@@ -445,11 +442,38 @@ function RowAvatar({ notification, budget }: { notification: Notification; budge
   return (
     <span
       aria-hidden
+      title={team?.name}
       className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold uppercase"
     >
       {team?.name.slice(0, 1) ?? "·"}
     </span>
   );
+}
+
+// How a card was settled: moved to the issue's new responsible member, settled by a member or a
+// team, or by the platform (a later run, an expired approval, a new budget period).
+function useSettledLine(notification: Notification) {
+  const { t } = useLingui();
+  const time = useTime();
+  const session = useContext(ApiSessionContext);
+  const members = useMembers().data ?? [];
+  const team = useTeam(notification.resolved_by_team_id ?? "").data;
+  if (!notification.resolved_at) return null;
+  const at = time(notification.resolved_at);
+  const member = (id: string) =>
+    id === session?.memberId
+      ? t`you`
+      : (members.find((entry) => entry.id === id)?.name ?? t`a member`);
+  if (notification.moved_to_member_id) {
+    return t`Moved to ${member(notification.moved_to_member_id)} at ${at}, who answers it now.`;
+  }
+  if (notification.resolved_by_member_id) {
+    return t`Settled by ${member(notification.resolved_by_member_id)} at ${at}.`;
+  }
+  if (notification.resolved_by_team_id) {
+    return t`Settled by ${team?.name ?? t`its team`} at ${at}.`;
+  }
+  return t`Settled at ${at}.`;
 }
 
 function ReadToggle({ notification }: { notification: Notification }) {

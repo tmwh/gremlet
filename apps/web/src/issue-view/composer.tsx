@@ -43,7 +43,7 @@ type Delivery = Schemas["CommentDelivery"];
 
 export const maxAttachmentBytes = 10 * 1024 * 1024;
 
-const blockedSentences = {
+export const blockedSentences = {
   no_worker: msg`No worker can take this team’s runs right now.`,
   worker_offline: msg`The team’s worker is offline. The run starts when it comes back.`,
   account_missing: msg`Nobody is signed in to the team’s harness on its worker.`,

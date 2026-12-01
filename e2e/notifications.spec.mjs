@@ -39,12 +39,12 @@ test("smoke/US-21.1 notifications: the badge counts what needs you, cards settle
     .toBe("ended");
   await expect
     .poll(async () => await api("/v1/notifications/count"))
-    .toEqual({ unread: 3, action_required: 2 });
+    .toEqual({ unread: 2, action_required: 1, updates_unread: 1 });
 
   await signIn(page, platform);
   const nav = page.getByRole("navigation", { name: "Workspace navigation" });
   const badge = nav.getByRole("link", { name: /^Inbox/ }).locator("[data-needs-count]");
-  await expect(badge).toHaveAttribute("data-needs-count", "2");
+  await expect(badge).toHaveAttribute("data-needs-count", "1");
 
   await page.goto(`${platform.origin}/inbox`);
   const needs = page.getByRole("list", { name: "Needs you" });
@@ -53,12 +53,8 @@ test("smoke/US-21.1 notifications: the badge counts what needs you, cards settle
   await expect(ask).toHaveAttribute("data-unread", "true");
   await expect(ask).toContainText("Question");
   await expect(ask.locator('[data-request="question"]')).toContainText("Which eviction policy?");
-  const ended = needs.locator('[data-notification="run_needs_you"]');
-  await expect(ended).toContainText("Needs you");
-  await expect(ended.getByRole("link", { name: "Open the issue" })).toHaveAttribute(
-    "href",
-    `/issues?issue=${issue.key}`,
-  );
+  await expect(ask).toContainText("Answer: Which eviction policy?");
+  await expect(needs.locator('[data-notification="run_needs_you"]')).toHaveCount(0);
   await expect(needs.locator('[data-notification="mention"]')).toHaveCount(0);
 
   const tabs = page.getByRole("navigation", { name: "Inbox lists" });
@@ -74,23 +70,28 @@ test("smoke/US-21.1 notifications: the badge counts what needs you, cards settle
   await mention.getByRole("button", { name: "Mark as read" }).click();
   await expect(mention).not.toHaveAttribute("data-unread", /.*/);
   await expect(tabs.locator("[data-unread-updates]")).toHaveCount(0);
-  await expect.poll(async () => (await api("/v1/notifications/count")).unread).toBe(2);
+  await expect.poll(async () => (await api("/v1/notifications/count")).unread).toBe(1);
   await mention.getByRole("button", { name: "Mark as unread" }).click();
   await expect(mention).toHaveAttribute("data-unread", "true");
   await page.getByRole("checkbox", { name: "Unread only" }).check();
   await expect(page).toHaveURL(/unread=true/);
   await expect(mention).toBeVisible();
   await page.getByRole("button", { name: "Mark all as read" }).click();
-  await expect(page.getByText("3 marked as read.")).toBeVisible();
+  await expect(page.getByText("2 marked as read.")).toBeVisible();
   await expect(updates).toHaveCount(0);
   await expect(page.getByText("Nothing unread.")).toBeVisible();
-  await expect(badge).toHaveAttribute("data-needs-count", "2");
-  expect(await api("/v1/notifications/count")).toEqual({ unread: 0, action_required: 2 });
+  await expect(badge).toHaveAttribute("data-needs-count", "1");
+  expect(await api("/v1/notifications/count")).toEqual({
+    unread: 0,
+    action_required: 1,
+    updates_unread: 0,
+  });
 
   await tabs.getByRole("link", { name: /^Needs you/ }).click();
   await ask.getByRole("button", { name: /LRU/ }).click();
   const settled = needs.locator("[data-settled]");
   await expect(settled).toContainText("It no longer needs you.");
+  await expect(settled).toContainText("Settled by you at");
   await expect(settled.first()).toBeVisible();
   await expect(settled.getByRole("button")).toHaveCount(0);
   await expect

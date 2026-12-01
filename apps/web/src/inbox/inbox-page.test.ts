@@ -15,6 +15,9 @@ const card = (patch: Partial<Notification> = {}): Notification => ({
   excerpt: null,
   read_at: null,
   resolved_at: null,
+  reference: { kind: "ask", id: "ask_1" },
+  team_id: null,
+  parts: null,
   ...patch,
 });
 const ask = (id: string, issueId: string) =>
@@ -22,23 +25,27 @@ const ask = (id: string, issueId: string) =>
 const approval = (id: string, issueId: string) =>
   ({ type: "approval", approval: { id, issue_id: issueId } }) as unknown as Request;
 
-test("a card draws a request's controls only when exactly one open request of its kind fits its issue", () => {
+test("a card draws the controls of the request its reference names, while it needs the member", () => {
   const one = ask("ask_1", "iss_1");
-  expect(matchRequest(card(), [one, approval("apr_1", "iss_1"), ask("ask_2", "iss_2")])).toBe(one);
-  expect(matchRequest(card(), [one, ask("ask_3", "iss_1")])).toBeUndefined();
-  expect(matchRequest(card(), [])).toBeUndefined();
-  expect(matchRequest(card({ kind: "approval" }), [one])).toBeUndefined();
-  expect(matchRequest(card({ kind: "approval" }), [approval("apr_1", "iss_1")])).toMatchObject({
-    type: "approval",
-  });
+  const other = ask("ask_2", "iss_1");
+  expect(matchRequest(card(), [other, one, approval("apr_1", "iss_1")])).toBe(one);
+  expect(matchRequest(card(), [other])).toBeUndefined();
+  expect(
+    matchRequest(card({ kind: "approval", reference: { kind: "approval", id: "apr_1" } }), [
+      one,
+      approval("apr_1", "iss_1"),
+    ]),
+  ).toMatchObject({ type: "approval" });
+  expect(
+    matchRequest(card({ reference: { kind: "approval", id: "ask_1" } }), [one]),
+  ).toBeUndefined();
 });
 
-test("a settled card, a card with no issue, and a kind with no request card offer no controls", () => {
+test("a settled card and a card about something else offer no request's controls", () => {
   const requests = [ask("ask_1", "iss_1")];
   expect(matchRequest(card({ resolved_at: "2026-12-01T10:05:00Z" }), requests)).toBeUndefined();
-  expect(matchRequest(card({ issue: null }), requests)).toBeUndefined();
-  for (const kind of ["review_requested", "run_failed", "hold", "mention"] as const) {
-    expect(matchRequest(card({ kind }), requests)).toBeUndefined();
+  for (const kind of ["run", "hold", "deliverable", "comment"] as const) {
+    expect(matchRequest(card({ reference: { kind, id: "ask_1" } }), requests)).toBeUndefined();
   }
 });
 

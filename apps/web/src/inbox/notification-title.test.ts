@@ -1,0 +1,66 @@
+import { setupI18n } from "@lingui/core";
+import { expect, test } from "vitest";
+import { notificationTitle } from "./notification-title";
+import type { Notification } from "./notifications-api";
+
+const i18n = setupI18n({ locale: "en", messages: { en: {} } });
+const card = (parts: Notification["parts"], title = "As the server wrote it") =>
+  ({
+    id: "ntf_1",
+    kind: parts?.kind ?? "ask",
+    title,
+    parts,
+    action_required: true,
+    created_at: "2026-12-01T10:00:00Z",
+    url: "/inbox",
+    reference: { kind: "ask", id: "ask_1" },
+  }) as Notification;
+const budget = {
+  id: "bdg_1",
+  scope: "team",
+  scope_name: "Core team",
+  metric: "run_seconds",
+  period: "week",
+  limit: 72000,
+} as const;
+
+test("a title is worded from its parts, kind by kind", () => {
+  const title = (parts: Notification["parts"]) => notificationTitle(card(parts), i18n);
+  expect(title({ kind: "ask", ask: "question", prompt: "Which cache?" })).toBe(
+    "Answer: Which cache?",
+  );
+  expect(title({ kind: "ask", ask: "secret", prompt: "The API key" })).toBe(
+    "Provide a secret: The API key",
+  );
+  expect(title({ kind: "ask", ask: "manual_step", prompt: "Plug it in" })).toBe(
+    "Do a step: Plug it in",
+  );
+  expect(title({ kind: "approval", summary: "Merge #12" })).toBe("Approve or deny: Merge #12");
+  expect(title({ kind: "review_requested", deliverable: "The plan" })).toBe("Review: The plan");
+  expect(title({ kind: "review_decided", decision: "approve", deliverable: "The plan" })).toBe(
+    "Approved: The plan",
+  );
+  expect(
+    title({ kind: "review_decided", decision: "request_changes", deliverable: "The plan" }),
+  ).toBe("Changes requested: The plan");
+  expect(title({ kind: "mention", comment: "Look here" })).toBe("Mentioned: Look here");
+  expect(title({ kind: "run_failed", said: null })).toBe("A run failed");
+  expect(title({ kind: "run_failed", said: "exit 1" })).toBe("A run failed: exit 1");
+  expect(title({ kind: "run_needs_you", reason: "It is stuck" })).toBe(
+    "A run needs you: It is stuck",
+  );
+  expect(title({ kind: "assignment_refused", reason: "disk_pressure" })).toBe(
+    "A worker refused to start the run: The worker is short on disk space.",
+  );
+  expect(title({ kind: "budget_threshold", budget, threshold: 80, used: 57600 })).toBe(
+    "Budget of Core team at 80% of its weekly run-time limit",
+  );
+  expect(title({ kind: "budget_exhausted", budget: { ...budget, scope_name: null } })).toBe(
+    "Raise the budget of the organization: its weekly run-time limit is used up",
+  );
+  expect(title({ kind: "hold", reason: "no_progress" })).toContain("no progress");
+});
+
+test("a card raised before cards had parts keeps the server's title", () => {
+  expect(notificationTitle(card(null, "Answer: an old one"), i18n)).toBe("Answer: an old one");
+});
