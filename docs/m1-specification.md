@@ -2,9 +2,9 @@
 
 | | |
 | - | - |
-| Status | Proposed v0.1 (2026-12-01), for the owner's approval. M1 building starts when the owner approves it. |
-| Implements | [Product requirements](product-requirements.md) v1.5, section 9 (the M1 demo) and section 14 (this is the second of the next documents) |
-| Builds on | [Architecture](architecture.md) v0.6, sections 17.4 (W1 to W7) and 17.5 (G1 to G7); the code on master at c75c326 |
+| Status | v0.2 (2026-12-01). The owner accepted the six decisions of section 8 at their recommendations (PRD D65); M1 builds from section 6.1. |
+| Implements | [Product requirements](product-requirements.md) v1.6, section 9 (the M1 demo) and section 14 (this is the second of the next documents) |
+| Builds on | [Architecture](architecture.md) v0.6, sections 17.4 (W1 to W7) and 17.5 (G1 to G7); the code on master at 2e7292f |
 | Design | [docs/design](design/README.md): ux.md, the prototype, handoff.md, themes.md |
 
 ## Contents
@@ -16,7 +16,7 @@
 5. Coverage of every P0 requirement
 6. The build plan
 7. The exit
-8. Decisions for the owner
+8. Decisions the owner made
 
 ## 1. How to read this document
 
@@ -29,13 +29,13 @@ Part one (sections 2 to 5) is the cut. Section 4 tells the fixed demo of PRD sec
 | [Mac] | Checked by a person on macOS, because CI has no macOS runner on pull requests: the desktop app, and write confinement without a container. |
 | [Manual] | Checked by a person, because it needs a provider's sign-in, a real domain, or a phone. |
 
-Section 5 maps every P0 requirement of PRD v1.5 to the stories that exercise it. Part two (section 6) is the build plan: work packages sized for one agent thread each, with their dependencies, estimates, and the tier of model each needs. Part three (section 7) is M1's acceptance and what it leaves unverified on purpose. Section 8 lists what needs the owner.
+Section 5 maps every P0 requirement of PRD v1.6 to the stories that exercise it. Part two (section 6) is the build plan: work packages sized for one agent thread each, with their dependencies, estimates, and the tier of model each needs. Part three (section 7) is M1's acceptance and what it leaves unverified on purpose. Section 8 records what the owner decided.
 
 Estimates use the architecture's unit: weeks of one engineer, or one agent thread, working steadily. M0 shows how to scale them: section 17.3 put Track B at two to three weeks, and B1 to B10 landed on master within about ten hours of wall-clock time, with several threads working in parallel. The ratios between packages are the useful part of the numbers; the calendar should be scaled by the pace M1's first packages actually show.
 
 ## 2. What M1 contains now
 
-PRD section 9 calls M1 "a thin vertical slice through every layer", around a fixed demo: teams of agents develop Gremlet itself, directed by several people. The owner's decisions since that paragraph was written make the slice wider in seven places, and M1 still ships every P0 requirement (156 rows in v1.5):
+PRD section 9 calls M1 "a thin vertical slice through every layer", around a fixed demo: teams of agents develop Gremlet itself, directed by several people. The owner's decisions since that paragraph was written make the slice wider in seven places, and M1 still ships every P0 requirement (156 rows in v1.6):
 
 | Decision | What it adds to the slice | Where it is no longer thin |
 | - | - | - |
@@ -44,14 +44,14 @@ PRD section 9 calls M1 "a thin vertical slice through every layer", around a fix
 | D57, the toolset | Pull requests and CI through the toolset, a floor of tools on every harness, tools per audience, the CLI generated from the registry | The toolset is close to a general agent environment, not a handful of issue tools |
 | D58, teams inside projects | Projects as containers; keys per project; moving issues between projects | Mostly model work; small |
 | D59, D60, the org chart and staffing | Templates as trees, instantiating a subtree, staffing within a hiring policy, carved budgets, hire requests, an import preview, the subtree authority rule, a read-only org chart (D62) | The demo's one hire becomes a governed hiring system with policy, budget carving, and dismissal and revival |
-| D61, large repositories | The workspace policy, blobless and sparse fetches, one copy per worker, parking, the shared checkout, reader copies with enforced read-only, fetching before a move, a large-repository fixture | A workspace manager that the paragraph did not need at all, with a spike (TMW-34) still open under it |
+| D61, large repositories | The workspace policy, blobless and sparse fetches, one copy per worker, parking, the shared checkout, reader copies with enforced read-only, fetching before a move, a large-repository fixture | A workspace manager that the paragraph did not need at all, on top of a spike (S12, S13) that has since passed on all three harnesses |
 | D63, guards and recovery | Caps, backoff, a no-progress hold, stuck causes along delegation, ending a run without the worker, accounting that never blocks | Small packages, but on the run state machine, which is the hardest code in M1 |
 
 The slice is still thin where the PRD keeps it thin: one deployment shape (Docker Compose on one host, plus the Railway image that already exists), three harnesses, GitHub as the only git host integration, the web app, the PWA and the macOS desktop app as the only interfaces, and only the default theme, Soot (the other built-in themes are CLI-3, P1).
 
 ## 3. What exists on master
 
-Sizes are lines of Rust or TypeScript on master at c75c326.
+Sizes are lines of Rust or TypeScript on master at 2e7292f.
 
 | Area | State | Where |
 | - | - | - |
@@ -96,7 +96,6 @@ Requirements: INS-2, IAM-1, IAM-2.
 1. [E2E stub] With the one-time code from the server log, the setup page creates the administrator (email and password) and the organization, then shows the empty-instance checklist with step 1 done (ux.md 6.9).
 2. [E2E stub] The setup page refuses a wrong or used code, and once setup is done it redirects to sign-in.
 3. [E2E stub] The checklist shows the worker install command and the model-provider step, and ticks each step when it is done from its normal place.
-4. [Manual] Signing in with GitHub works for a member whose email matches an invitation.
 
 ### US-03. Invite the other people
 
@@ -295,7 +294,7 @@ Requirements: WRK-23, WRK-24, WRK-25, WRK-26, WRK-27, TEAM-20.
 1. [E2E stub] On the large-repository fixture (W7), a ready workspace on a warm worker, a checkpoint, a lease hand-over, and a parked restore each meet the times W7 records.
 2. [E2E stub] Two read-access teams on the same revision share one read-only copy; neither sees a writer's half-done edits; a write into the tree fails as a tool error and the agent uses the scratch path.
 3. [E2E stub] With the shared-checkout mode, a second writing team waits while the first holds the lease; at release the first team's state is checkpointed and the tree cleaned; the second starts on its own branch.
-4. [Mac] On macOS without a container, a reader's writes into the tree are refused by every route the spike tested (S13), or the reader gets a private copy.
+4. [Mac] On macOS without a container, a reader runs under the OS sandbox around its harness: writes into the tree by the edit tool, the shell, a commit, a build tool's child process, and a subagent are refused as tool errors, the scratch path stays writable, and two readers of one revision share the copy (S13).
 
 ### US-20. Teams remember
 
@@ -315,7 +314,7 @@ Requirements: NTF-1, NTF-2, NTF-3, WEB-4, ISS-2, ISS-8, WEB-2.
 
 1. [E2E stub] The inbox lists the asks and approvals the member may answer, failed runs on their issues, and mentions; read state is per member and identical in every client.
 2. [Manual] On a phone the web app is fully usable (inbox, issue with live run, chat, comment and steer) and installs as a PWA; an ask raises a web push that opens the issue.
-3. [E2E stub] List and board views per team, project, and member, with filters and saved views, show the default statuses with their open or closed type.
+3. [E2E stub] List views per team, project, and member, with filters, show the default statuses with their open or closed type (the board and saved views are P1, D65).
 4. [E2E stub] Every surface WEB-2 lists exists and is reachable from the shell, including the diff viewer for a pull request and the terminal in a workspace.
 
 ### US-22. Move a team from the laptop to the server
@@ -391,7 +390,7 @@ Requirements: INS-4, RUN-3.
 
 ## 5. Coverage of every P0 requirement
 
-Every P0 row of PRD v1.5 maps to at least one story; the table was checked by script against the PRD. The last column says why the requirement is in the demo: the paragraph of PRD section 9 needs it, a later owner decision added it, or it is partly beyond what the demo needs (section 5.1).
+Every P0 row of PRD v1.6 maps to at least one story; the table was checked by script against the PRD. The last column says why the requirement is in the demo: the paragraph of PRD section 9 needs it, a later owner decision added it, or it is partly beyond what the demo needs (section 5.1).
 
 | Requirement | Priority | Stories | In the demo |
 | - | - | - | - |
@@ -399,8 +398,8 @@ Every P0 row of PRD v1.5 maps to at least one story; the table was checked by sc
 | INS-2 | P0 | US-02 | In the paragraph |
 | INS-3 | P0 | US-01 | In the paragraph |
 | INS-4 | P0 | US-01, US-28 | In the paragraph |
-| INS-9 | P0 | US-01 | Partly beyond the demo (4.3) |
-| INS-12 | P0 | US-01 | Partly beyond the demo (4.3) |
+| INS-9 | P0 | US-01 | Partly beyond the demo (5.1) |
+| INS-12 | P0 | US-01 | Partly beyond the demo (5.1) |
 | WRK-1 | P0 (CLI on Linux and macOS, desktop app on macOS), P1 (Windows; desktop app on Linux) | US-05, US-06 | In the paragraph |
 | WRK-2 | P0 | US-05 | In the paragraph |
 | WRK-3 | P0 | US-05, US-06 | In the paragraph |
@@ -433,8 +432,8 @@ Every P0 row of PRD v1.5 maps to at least one story; the table was checked by sc
 | AGT-17 | P0 | US-07, US-23 | In the paragraph |
 | AGT-18 | P0 | US-10 | In the paragraph |
 | AGT-19 | P0 | US-24 | Added by D63 |
-| ISS-1 | P0 | US-08, US-12 | Partly beyond the demo (4.3) |
-| ISS-2 | P0 (list, board, filters, saved views), P1 (pins, folders, bulk actions with undo) | US-21 | Partly beyond the demo (4.3) |
+| ISS-1 | P0 (every field but the goal), P1 (the goal, with ORG-5; D65) | US-08, US-12 | Partly beyond the demo (5.1) |
+| ISS-2 | P0 (list, filters), P1 (board, saved views, pins, folders, bulk actions with undo; D65) | US-21 | Partly beyond the demo (5.1) |
 | ISS-3 | P0 (comments, mentions, attachments, images in place), P1 (comment-level controls, replies, edits, inline visuals) | US-14 | In the paragraph |
 | ISS-4 | P0 | US-12 | In the paragraph |
 | ISS-5 | P0 | US-12 | In the paragraph |
@@ -490,18 +489,18 @@ Every P0 row of PRD v1.5 maps to at least one story; the table was checked by sc
 | ORG-14 | P0 | US-18 | Added by D60 |
 | ORG-15 | P0 | US-18 | Added by D60 |
 | ORG-16 | P0 | US-09 | Added by D60 |
-| GOV-1 | P0 | US-09, US-18, US-24 | Partly beyond the demo (4.3) |
+| GOV-1 | P0 | US-09, US-18, US-24 | Partly beyond the demo (5.1) |
 | GOV-2 | P0 | US-24 | In the paragraph |
 | GOV-3 | P0 | US-17, US-18 | In the paragraph |
 | GOV-5 | P0 | US-15 | In the paragraph |
 | GOV-7 | P0 (rule versions and rollback), P1 (diffs), P2 (rest) | US-11 | In the paragraph |
 | GOV-9 | P0 | US-25 | In the paragraph |
 | GOV-10 | P0 | US-17 | In the paragraph |
-| GOV-11 | P0 | US-07 | Partly beyond the demo (4.3) |
+| GOV-11 | P0 | US-07 | Partly beyond the demo (5.1) |
 | GIT-1 | P0 | US-04 | In the paragraph |
 | GIT-2 | P0 | US-15 | In the paragraph |
 | GIT-3 | P0 (CI results), P1 (rest) | US-15 | In the paragraph |
-| GIT-9 | P0 | US-08 | Partly beyond the demo (4.3) |
+| GIT-9 | P0 | US-08 | Partly beyond the demo (5.1) |
 | DRV-1 | P0 | US-16 | In the paragraph |
 | SEC-1 | P0 (precedence, notice), P1 (reveal) | US-08, US-17 | In the paragraph |
 | CLI-0 | P0 | US-03, US-27 | In the paragraph |
@@ -517,15 +516,15 @@ Every P0 row of PRD v1.5 maps to at least one story; the table was checked by sc
 | API-2 | P0 | US-13 | In the paragraph |
 | API-4 | P0 (comment and message send), P1 (the rest) | US-14 | In the paragraph |
 | API-5 | P0 | US-03, US-27 | In the paragraph |
-| IAM-1 | P0 (local, GitHub), P1 (Google) | US-02 | Partly beyond the demo (4.3) |
+| IAM-1 | P0 (local), P1 (GitHub, Google; D65) | US-02 | Partly beyond the demo (5.1) |
 | IAM-2 | P0 | US-02, US-03 | In the paragraph |
-| IAM-4 | P0 | US-03, US-09 | Partly beyond the demo (4.3) |
+| IAM-4 | P0 | US-03, US-09 | Partly beyond the demo (5.1) |
 | NTF-1 | P0 | US-21 | In the paragraph |
 | NTF-2 | P0 (in-app, web push), P1 (mobile push), P2 (email, chat) | US-21 | In the paragraph |
 | NTF-3 | P0 | US-14, US-21 | In the paragraph |
 | NCW-1 | P0 | US-08, US-16 | In the paragraph |
 | NCW-2 | P0 | US-15, US-16 | In the paragraph |
-| NCW-3 | P0 | US-17 | Partly beyond the demo (4.3) |
+| NCW-3 | P0 | US-17 | Partly beyond the demo (5.1) |
 | NCW-9 | P0 | US-16 | In the paragraph |
 | MCP-1 | P0 (projects, teams and rosters, issues and other issues' sessions, members, budgets, workers, rules, team memory), P1 (rest) | US-12, US-27 | In the paragraph |
 | MCP-2 | P0 | US-12 | In the paragraph |
@@ -554,22 +553,22 @@ Every P0 row of PRD v1.5 maps to at least one story; the table was checked by sc
 
 ### 5.1 Requirements partly beyond the demo
 
-These ten requirements have stories, but part of each is not needed for the demo itself. Moving a priority is the owner's decision, so each has a proposal, not a change.
+These ten requirements have stories, but part of each is not needed for the demo itself. The owner moved the three that were proposed for P1 (D65); the other seven stay P0.
 
 | Requirement | The part the demo does not need | Proposal |
 | - | - | - |
 | INS-9 | The Tailscale and LAN-only guides; the demo uses a public domain | Stays P0: they are documents, each checked once by hand (US-01) |
 | INS-12 | Railway; the demo runs on Docker Compose | Stays P0: it is already built (root Dockerfile, docs/deploy/railway.md) and keeps a test (US-01) |
 | GIT-9 | A plain git remote; the demo uses GitHub | Stays P0: the GitHub path is plain git underneath, so it costs one test (US-08) |
-| IAM-1 | Sign-in with GitHub; local accounts carry the demo | Ask the owner to move sign-in with GitHub to P1 |
+| IAM-1 | Sign-in with GitHub; local accounts carry the demo | Moved to P1 (D65) |
 | IAM-4 | Private projects and teams; the demo has one project | Stays P0: visibility is a filter on queries that row-level security already scopes, and it is a security property (US-03) |
-| ISS-1 | The goal field; goals themselves (ORG-5) are P1 | Ask the owner to move the goal field to P1 with goals |
-| ISS-2 | The board view and saved views; the list with filters carries the demo | Ask the owner to move the board and saved views to P1 |
+| ISS-1 | The goal field; goals themselves (ORG-5) are P1 | Moved to P1 with goals (D65) |
+| ISS-2 | The board view and saved views; the list with filters carries the demo | Moved to P1 (D65) |
 | GOV-1 | Budgets per agent and per issue, and in currency | Stays P0: the same table with another scope, tested in US-24 |
 | GOV-11 | The switch that forbids unofficial clients | Stays P0: one setting and one scheduler check (US-07) |
 | NCW-3 | Approval for external-facing actions; the demo performs none | Stays P0: it is the gate mechanism of GOV-3, tested in US-17 |
 
-One reading note: WEB-3 (P1 or P2) still lists the org chart among later surfaces, but TEAM-13 makes the read-only chart P0 (D62). This specification follows TEAM-13.
+D65 also fixed one inconsistency: WEB-3 (P1 or P2) listed the org chart among later surfaces while TEAM-13 makes the read-only chart P0 (D62). WEB-3 now lists only acting from the chart.
 
 ## 6. The build plan
 
@@ -629,7 +628,7 @@ Sixty packages, each sized for one agent thread (one pull request, or a short st
 | W2 | Checkpoints on a large tree | US-19, US-22 | W1 | 0.5 | hard | Rust |
 | W3 | Clone in a container | US-06, US-19 | W1, WP-09 | 0.5 | routine | Rust |
 | W4 | Shared and existing checkouts | US-19 | W1, WP-05 | 1.5 | hard | Rust |
-| W5 | Repository access and reader copies | US-15, US-19 | W4, WP-09, TMW-34 | 2 | hard | Rust |
+| W5 | Repository access and reader copies: no push credential for readers, reader copies per pinned revision, a read-only bind in containers (the overlay under rootless Docker and Podman verified or left off), one OS sandbox around every harness on macOS as S13 showed, and the private-copy fallback where neither confinement exists | US-15, US-19 | W4, WP-09 | 1.5 | hard | Rust |
 | W6 | Fetching before a move | US-22 | W2 | 1 | hard | Rust |
 | W7 | A large-repository fixture in CI | US-19 | nothing new (builds on master) | 0.5 | routine | Rust |
 | G1 | One runnable function for dispatcher, assignment result, and status line (architecture 17.5) | US-12, US-25 | WP-06, WP-17 | 0.6 | hard | Rust |
@@ -640,15 +639,14 @@ Sixty packages, each sized for one agent thread (one pull request, or a short st
 | G6 | Unknown usage and late reports | US-24 | WP-17 | 0.2 | routine | Rust |
 | G7 | A contract test with input larger than the argument limit, per adapter | US-15 | WP-10, WP-11, WP-12 | 0.6 | routine | Rust |
 
-Totals: 60 packages and about 78 weeks (78.2): 34 hard packages (46.4 weeks) and 26 routine ones (31.8 weeks).
+Totals: 60 packages and about 78 weeks (77.7): 34 hard packages (45.9 weeks) and 26 routine ones (31.8 weeks).
 
 ### 6.2 Dependencies
 
-The thick boxes are the critical path. Dashed arrows wait on the design unit TMW-35 (the hiring policy, hire requests, the import preview, and the workspace policy screens); W5 waits on the spike TMW-34 (S12 and S13).
+The thick boxes are the critical path. Dashed arrows wait on the design unit TMW-35 (the hiring policy, hire requests, the import preview, and the workspace policy screens). The spike TMW-34 (S12 and S13) has landed, so nothing waits on it.
 
 ```mermaid
 flowchart LR
-  TMW34{{TMW-34 spike S12, S13}}
   TMW35{{TMW-35 design}}
   WP01[WP-01 structure]
   WP02[WP-02 issues]
@@ -790,7 +788,6 @@ flowchart LR
   WP05 --> W4
   W4 --> W5
   WP09 --> W5
-  TMW34 --> W5
   W2 --> W6
   WP06 --> G1
   WP17 --> G1
@@ -837,11 +834,11 @@ Rust threads build the workspace on one Mac, each in its own worktree with its o
 | Weeks 9 to 12 | WP-43; web WP-35, WP-39, WP-41, WP-42 | 1 Rust and 2 TypeScript; Rust threads move to fixes and tests |
 | From week 12 | WP-46 | 1 to 3, on the rehearsal's findings |
 
-Things that only a Mac can check, and so are never green in CI alone: the desktop app (WP-43), the macOS sandbox settings for readers (W5, after TMW-34), and the oh-my-pi subscription logins. A thread that touches them runs its [Mac] tests on the owner's Mac and says so in its pull request.
+Things that only a Mac can check, and so are never green in CI alone: the desktop app (WP-43), the OS sandbox around the harness for readers on macOS (W5), and the oh-my-pi subscription logins. A thread that touches them runs its [Mac] tests on the owner's Mac and says so in its pull request.
 
 ### 6.5 What waits on others
 
-- **TMW-34 (S12 and S13).** W5 cannot start until the spike records, per harness, how a refused write reaches the model and whether the macOS sandbox confines writes. US-19's [Mac] test and the private-copy fallback depend on it.
+- **TMW-34 (S12 and S13), landed.** The spike passed on all three harnesses. Readers in a container share a read-only bind; readers on macOS share a copy under an OS sandbox around the harness; copy-on-write stays P1. W5 no longer waits, and it shrinks from two weeks to one and a half, because one sandbox wrapper serves all three harnesses instead of settings per harness. The overlay under rootless Docker and Podman is still unverified, so W5 verifies it or leaves it off.
 - **TMW-35 (design for D60 to D62).** WP-39 (hiring, templates, import preview, org chart), the workspace-policy step of WP-37's add-project dialog, and the staffing block in WP-41's settings wait for the drawn screens. The data and operations (WP-24, WP-25, W1) do not wait.
 - **The owner.** The GitHub App registration, the server and domain for the demo, and the accounts for the nightly real-harness job (section 8).
 
@@ -872,11 +869,11 @@ M1 is accepted when every line holds at one tagged release:
 - **Accessibility.** Automated checks and one keyboard pass of the core flows; no audit by assistive-technology users.
 - **Endurance.** One rehearsal day; no measurement of weeks of growth in transcripts, sessions, or checkpoints. Backup and restore are P1.
 - **GitHub beyond fixtures.** CI uses recorded GitHub responses; the real App is exercised only by hand and in the rehearsal.
-- **macOS write confinement** on harness versions other than those TMW-34 tested.
+- **Write confinement** on harness versions other than those the spike tested, and the overlay under rootless Docker and Podman if W5 leaves it off.
 
-## 8. Decisions for the owner
+## 8. Decisions the owner made
 
-Each has a recommendation; none is decided here.
+The owner accepted all six at their recommendations on 2026-12-01 ("Давай сделаем"), and PRD D65 records them. Each item keeps the recommendation it was decided on.
 
 1. **Three requirements to move from P0 to P1** (section 5.1): sign-in with GitHub (IAM-1), the goal field (ISS-1, with goals in ORG-5), and the board view and saved views (ISS-2). Recommendation: move all three; together they save about a week and the demo does not use them.
 2. **Parallelism.** Four Rust threads and two TypeScript threads on one Mac give about 17 weeks in the architecture's unit; a second machine for Rust builds (a Linux host that the threads build on) would allow five and three, which reaches the 14-week critical path. Recommendation: start with four and two, and decide on a second machine after the first two weeks show the real pace.

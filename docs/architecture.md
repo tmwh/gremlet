@@ -3,7 +3,7 @@
 | | |
 | - | - |
 | Status | Proposed v0.6 (2026-12-01), for the owner's approval. v0.6 follows PRD v1.5 (D63): section 5.9, guards on wakes and retries, stuck causes, and ending a run without the worker (ADR-0036); section 9.12, effective permissions and approvals bound to the call (ADR-0037); the price source of a usage row and the rule that a missing report never blocks (section 13); issue documents, connection tools, tool rules, participants, and teams' notes in section 8; and section 17.5, what D63 adds to M1; and section 12.1, built-in themes as token data, each with a light and a dark mode (D64). v0.5 places teams inside projects (D58): the data model of section 8 (`team.project_id`, an issue's project taken from its team, issue keys per project), visibility in section 10.2, and the toolset, budget, and context text that assumed teams at organization level; and it adds sections 9.7 to 9.10, the toolset by capability group, the worker-side tools, the floor across harnesses, and scripted calls (D57, ADR-0034); and section 9.11, the org chart and templates as trees, and staffing within limits (D59), with the hiring policy, carved budgets, hire requests, the import preview, and the subtree authority rule (D60); and section 7.7, a workspace policy for large repositories and repository access per team (D61, ADR-0035); D62 records the owner's answers, which sections 8.4 and 9.11 follow. v0.4 adds section 21, plugins as Agent Plugins 1.0.0 packages (D56). v0.2 took in the owner's decisions D28 to D39 on all nine questions v0.1 raised, and D40 to D43 (shadcn/ui on Base UI primitives, the spike test of oh-my-pi's subscription logins, the organization switch for unofficial clients). v0.3 adds section 20, the context compiler, for the context model of D44 to D51, and section 12.5, the worker's two variants, desktop app and CLI, both complete clients (D54). Sections 3 and 6 are revised after the M0 spike. |
-| Implements | [Product requirements](product-requirements.md) v1.5, decisions D1 to D64 |
+| Implements | [Product requirements](product-requirements.md) v1.6, decisions D1 to D65 |
 | Decisions | [Architecture decision records](adr/README.md), ADR-0001 to ADR-0037 |
 | Evidence | [Harness capabilities research](research/harness-capabilities.md) |
 | Audience | Engineers and agents who will build Gremlet from this document |
@@ -2479,7 +2479,7 @@ The workspace manager is M1 work, and D61 makes it larger. In build order, after
 2. **W2. Checkpoints on a large tree.** Changed paths from git's index, the untracked cache, and the filesystem monitor; the adaptive interval; a synchronous parking checkpoint.
 3. **W3. Clone in a container.** The workspace volume borrows from the mirror mounted read-only.
 4. **W4. Shared and existing checkouts.** The lease at dispatch, park and clean on release, background commands holding the lease, and the refusal over a member's own uncommitted work.
-5. **W5. Repository access and reader copies.** Access on team and agent; no push credential for readers; reader copies per pinned revision with their limit and queue; read-only mounts and overlays in containers, sandbox settings per harness on macOS from S12 and S13, and the private-copy fallback.
+5. **W5. Repository access and reader copies.** Access on team and agent; no push credential for readers; reader copies per pinned revision with their limit and queue; a read-only bind in containers, with the overlay under rootless Docker and Podman verified or left off; on macOS one OS sandbox around every harness, as S13 showed; and the private-copy fallback where neither confinement exists.
 6. **W6. Fetching before a move.** Prefetch on the target from the move's preflight, and the cut-over when the target is current.
 7. **W7. A large-repository fixture in CI.** A generated repository sized from the owner's answers, at least a million files and ten gigabytes of packed history. W1 to W6 are measured against it: time to a ready workspace, checkpoint cost, a lease hand-over, and a move.
 
@@ -2502,7 +2502,7 @@ The author's estimate is that D61's P0 adds about six engineer-weeks to M1:
 | W2 | Half a week |
 | W3 | Half a week |
 | W4 | One and a half weeks |
-| W5 | Two weeks |
+| W5 | One and a half weeks (two before S13 showed that one sandbox serves all three harnesses) |
 | W6 | One week |
 | W7 | Half a week |
 
