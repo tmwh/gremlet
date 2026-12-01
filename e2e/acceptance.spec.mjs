@@ -628,54 +628,54 @@ acceptance(
   },
 );
 
-acceptance(
-  "US-26.1",
-  "keeps a run working through a lost connection and replays its spool once",
-  async ({ platform, stub, scratch }) => {
-    const api = await platform.setup();
-    const script = resolve(scratch, "slow-script.json");
-    await writeFile(
-      script,
-      JSON.stringify({
-        lead: [
-          {
-            when: "slow",
-            steps: [
-              { do: "say", text: "one" },
-              { do: "tool", name: "shell", input: { command: "sleep 4" } },
-              { do: "say", text: "two" },
-              { do: "tool", name: "shell", input: { command: "sleep 0.3" } },
-              { do: "say", text: "three" },
-            ],
-          },
-        ],
-        subagents: [],
-      }),
-    );
-    await stubWorker(platform, api, "steady", "linux", stub, script);
-    const issue = await stubRun(api, { pool: "linux", title: "slow and steady" });
-    const transcript = async () => (await api(`/v1/issues/${issue.id}/transcript?limit=200`)).items;
-    const said = async () =>
-      (await transcript()).filter((e) => e.kind === "message").map((e) => e.payload.text);
-    await expect.poll(said, { timeout: 30_000 }).toContain("one");
+test("smoke/US-26.2 keeps a run and its events through a platform restart mid-run", async ({
+  platform,
+  stub,
+  scratch,
+}) => {
+  const api = await platform.setup();
+  const script = resolve(scratch, "slow-script.json");
+  await writeFile(
+    script,
+    JSON.stringify({
+      lead: [
+        {
+          when: "slow",
+          steps: [
+            { do: "say", text: "one" },
+            { do: "tool", name: "shell", input: { command: "sleep 4" } },
+            { do: "say", text: "two" },
+            { do: "tool", name: "shell", input: { command: "sleep 0.3" } },
+            { do: "say", text: "three" },
+          ],
+        },
+      ],
+      subagents: [],
+    }),
+  );
+  await stubWorker(platform, api, "steady", "linux", stub, script);
+  const issue = await stubRun(api, { pool: "linux", title: "slow and steady" });
+  const transcript = async () => (await api(`/v1/issues/${issue.id}/transcript?limit=200`)).items;
+  const said = async () =>
+    (await transcript()).filter((e) => e.kind === "message").map((e) => e.payload.text);
+  await expect.poll(said, { timeout: 30_000 }).toContain("one");
 
-    await platform.restart();
-    await expect
-      .poll(async () => (await api(`/v1/runs?issue=${issue.id}`)).items[0].state, {
-        timeout: 30_000,
-      })
-      .toBe("ended");
-    expect(await said()).toEqual(["one", "two", "three"]);
-    const seqs = (await transcript()).map((e) => e.seq);
-    expect(seqs).toEqual(seqs.map((_, i) => seqs[0] + i));
-  },
-);
+  await platform.restart();
+  await expect
+    .poll(async () => (await api(`/v1/runs?issue=${issue.id}`)).items[0].state, {
+      timeout: 30_000,
+    })
+    .toBe("ended");
+  expect(await said()).toEqual(["one", "two", "three"]);
+  const seqs = (await transcript()).map((e) => e.seq);
+  expect(seqs).toEqual(seqs.map((_, i) => seqs[0] + i));
+});
 
 assert.deepEqual(
   [...implemented].sort(),
   registry
-    .filter(({ tag, waitsFor }) => tag === "stub" && !waitsFor.length)
+    .filter(({ tag, waitsFor, rustTests }) => tag === "stub" && !waitsFor.length && !rustTests)
     .map(({ id }) => id)
     .sort(),
-  "Every unblocked stub acceptance ID must have exactly one test",
+  "Every unblocked stub acceptance ID must have exactly one test, here or in Rust",
 );

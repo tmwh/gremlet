@@ -23,13 +23,26 @@ for (const [, heading, number, tag] of stories.matchAll(
   else expected.set(`${story}.${number}`, tags.get(tag));
 }
 assert(expected.size > 0, "No acceptance tests found in the M1 specification");
-for (const { id, tag, waitsFor } of registry) {
+for (const { id, tag, waitsFor, rustTests } of registry) {
   assert(expected.has(id), `Unknown or duplicate acceptance id: ${id}`);
   assert.equal(tag, expected.get(id), `Wrong tag for ${id}`);
   assert(
     Array.isArray(waitsFor) && waitsFor.every((pkg) => packages.has(pkg)),
     `Unknown dependency for ${id}`,
   );
+  if (rustTests !== undefined) {
+    assert(
+      tag === "stub" && waitsFor.length === 0,
+      `${id}: only a ready stub case names Rust tests`,
+    );
+    assert(
+      Array.isArray(rustTests) &&
+        rustTests.length > 0 &&
+        rustTests.every((test) => /^[\w-]+(::[\w-]+)? \S+$/.test(test)) &&
+        new Set(rustTests).size === rustTests.length,
+      `${id}: rustTests names each test once as "<binary id> <test name>"`,
+    );
+  }
   expected.delete(id);
 }
 assert.equal(expected.size, 0, `Acceptance ids missing from registry: ${[...expected.keys()]}`);

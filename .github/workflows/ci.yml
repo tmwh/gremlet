@@ -36,6 +36,7 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgres://gremlet:gremlet@localhost:5432/gremlet
+      NEXTEST_PROFILE: ci
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
@@ -45,6 +46,64 @@ jobs:
       - run: just fmt-check
       - run: just clippy
       - run: just test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: rust-test-results
+          path: target/nextest/ci/junit.xml
+          retention-days: 7
+
+  stub:
+    name: M1 acceptance (browser)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@just
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: just e2e --with-deps
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: browser-acceptance-results
+          path: target/e2e/browser-results.json
+          retention-days: 7
+
+  acceptance:
+    name: M1 acceptance (stub)
+    needs: [rust, stub]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        continue-on-error: true
+        with:
+          name: rust-test-results
+          path: target/results
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        continue-on-error: true
+        with:
+          name: browser-acceptance-results
+          path: target/results
+      - run: node e2e/acceptance-gate.mjs target/results/browser-results.json target/results/junit.xml
+      - name: Require the Rust tests and the browser suite to pass
+        if: needs.rust.result != 'success' || needs.stub.result != 'success'
+        run: |
+          echo "::error::Rust tests: ${{ needs.rust.result }}; browser suite: ${{ needs.stub.result }}."
+          exit 1
 
   deny:
     name: Dependencies (cargo-deny, crate rules)

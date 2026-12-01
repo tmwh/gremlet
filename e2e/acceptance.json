@@ -6,7 +6,7 @@
   { "id": "US-01.5", "tag": "stub", "waitsFor": [] },
   { "id": "US-02.1", "tag": "stub", "waitsFor": ["WP-41"] },
   { "id": "US-02.2", "tag": "stub", "waitsFor": [] },
-  { "id": "US-02.3", "tag": "stub", "waitsFor": ["WP-15", "WP-40", "WP-41"] },
+  { "id": "US-02.3", "tag": "stub", "waitsFor": ["WP-41"] },
   { "id": "US-03.1", "tag": "stub", "waitsFor": ["WP-30", "WP-41"] },
   { "id": "US-03.2", "tag": "stub", "waitsFor": ["WP-30"] },
   { "id": "US-03.3", "tag": "stub", "waitsFor": ["WP-30", "WP-31"] },
@@ -14,7 +14,7 @@
   { "id": "US-04.1", "tag": "manual", "waitsFor": ["WP-26", "WP-41"] },
   { "id": "US-04.2", "tag": "stub", "waitsFor": ["WP-26"] },
   { "id": "US-05.1", "tag": "mac", "waitsFor": ["WP-33"] },
-  { "id": "US-05.2", "tag": "mac", "waitsFor": ["WP-40", "WP-43"] },
+  { "id": "US-05.2", "tag": "mac", "waitsFor": ["WP-43"] },
   { "id": "US-05.3", "tag": "stub", "waitsFor": ["WP-40"] },
   { "id": "US-05.4", "tag": "stub", "waitsFor": ["WP-30"] },
   { "id": "US-06.1", "tag": "stub", "waitsFor": [] },
@@ -26,18 +26,33 @@
   { "id": "US-07.3", "tag": "stub", "waitsFor": ["G1"] },
   { "id": "US-07.4", "tag": "stub", "waitsFor": [] },
   { "id": "US-08.1", "tag": "stub", "waitsFor": ["WP-26", "WP-28", "WP-37"] },
-  { "id": "US-08.2", "tag": "stub", "waitsFor": ["WP-07"] },
-  { "id": "US-08.3", "tag": "stub", "waitsFor": ["WP-07"] },
-  { "id": "US-08.4", "tag": "stub", "waitsFor": ["WP-07", "G1"] },
-  { "id": "US-08.5", "tag": "stub", "waitsFor": ["WP-04", "WP-08"] },
-  { "id": "US-08.6", "tag": "stub", "waitsFor": ["WP-04", "WP-21"] },
+  {
+    "id": "US-08.2",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::workspace_policy us_08_2_the_default_policy_is_a_worktree_with_a_blobless_fetch",
+      "gremlet-worker::workspace us_08_2_a_blobless_fetch_with_sparse_paths_materializes_only_those_directories"
+    ]
+  },
+  {
+    "id": "US-08.3",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-worker::workspace us_08_3_one_mirror_serves_every_workspace_of_a_repository"
+    ]
+  },
+  { "id": "US-08.4", "tag": "stub", "waitsFor": ["G1"] },
+  { "id": "US-08.5", "tag": "stub", "waitsFor": ["WP-18", "WP-44"] },
+  { "id": "US-08.6", "tag": "stub", "waitsFor": ["WP-21"] },
   { "id": "US-09.1", "tag": "stub", "waitsFor": ["WP-24", "WP-39"] },
   { "id": "US-09.2", "tag": "stub", "waitsFor": ["WP-19"] },
   { "id": "US-09.3", "tag": "stub", "waitsFor": [] },
   { "id": "US-09.4", "tag": "stub", "waitsFor": ["WP-24", "WP-39"] },
   { "id": "US-09.5", "tag": "stub", "waitsFor": ["WP-17"] },
   { "id": "US-10.1", "tag": "stub", "waitsFor": ["WP-18", "WP-37"] },
-  { "id": "US-10.2", "tag": "stub", "waitsFor": ["WP-15", "WP-36", "WP-37"] },
+  { "id": "US-10.2", "tag": "stub", "waitsFor": ["WP-37"] },
   { "id": "US-10.3", "tag": "real", "waitsFor": ["WP-07"] },
   { "id": "US-11.1", "tag": "stub", "waitsFor": ["WP-22", "WP-23"] },
   { "id": "US-11.2", "tag": "stub", "waitsFor": ["WP-22", "WP-38"] },
@@ -45,7 +60,7 @@
   { "id": "US-11.4", "tag": "stub", "waitsFor": ["WP-23"] },
   { "id": "US-11.5", "tag": "stub", "waitsFor": ["WP-19", "WP-20", "WP-38"] },
   { "id": "US-11.6", "tag": "stub", "waitsFor": ["WP-19", "WP-38"] },
-  { "id": "US-12.1", "tag": "stub", "waitsFor": ["WP-36"] },
+  { "id": "US-12.1", "tag": "stub", "waitsFor": ["WP-18"] },
   { "id": "US-12.2", "tag": "stub", "waitsFor": ["WP-18", "WP-37"] },
   { "id": "US-12.3", "tag": "stub", "waitsFor": [] },
   { "id": "US-12.4", "tag": "stub", "waitsFor": ["WP-18", "WP-34", "G1"] },
@@ -73,7 +88,7 @@
   { "id": "US-16.2", "tag": "stub", "waitsFor": ["WP-19", "WP-28"] },
   { "id": "US-16.3", "tag": "stub", "waitsFor": ["WP-21"] },
   { "id": "US-17.1", "tag": "stub", "waitsFor": ["WP-20", "WP-35"] },
-  { "id": "US-17.2", "tag": "stub", "waitsFor": ["WP-04", "WP-20", "WP-44"] },
+  { "id": "US-17.2", "tag": "stub", "waitsFor": ["WP-20", "WP-44"] },
   { "id": "US-17.3", "tag": "stub", "waitsFor": ["WP-20"] },
   { "id": "US-17.4", "tag": "stub", "waitsFor": ["WP-20"] },
   { "id": "US-18.1", "tag": "stub", "waitsFor": ["WP-25"] },
@@ -84,8 +99,18 @@
   { "id": "US-18.6", "tag": "stub", "waitsFor": ["WP-23", "WP-25"] },
   { "id": "US-18.7", "tag": "stub", "waitsFor": ["WP-25", "WP-39"] },
   { "id": "US-19.1", "tag": "stub", "waitsFor": ["W7"] },
-  { "id": "US-19.2", "tag": "stub", "waitsFor": ["W4", "W5"] },
-  { "id": "US-19.3", "tag": "stub", "waitsFor": ["W2", "WP-07"] },
+  { "id": "US-19.2", "tag": "stub", "waitsFor": ["W5"] },
+  {
+    "id": "US-19.3",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-gateway::runs us_19_3_writing_teams_take_turns_on_the_shared_checkout_through_the_gateway",
+      "gremlet-ops::checkout_lease us_19_3_a_second_writing_team_waits_for_the_shared_checkout",
+      "gremlet-worker::checkouts us_19_3_writing_teams_take_turns_on_one_shared_checkout",
+      "gremlet-worker::checkouts us_19_3_a_clean_hand_over_removes_ignored_files_and_a_closed_issue_leaves_nothing"
+    ]
+  },
   { "id": "US-19.4", "tag": "mac", "waitsFor": ["W5"] },
   { "id": "US-20.1", "tag": "stub", "waitsFor": ["WP-19", "WP-23"] },
   { "id": "US-20.2", "tag": "stub", "waitsFor": ["WP-23", "WP-38"] },
@@ -96,28 +121,47 @@
   {
     "id": "US-21.4",
     "tag": "stub",
-    "waitsFor": ["WP-35", "WP-36", "WP-37", "WP-38", "WP-39", "WP-40", "WP-41"]
+    "waitsFor": ["WP-35", "WP-37", "WP-38", "WP-39", "WP-41"]
   },
-  { "id": "US-22.1", "tag": "stub", "waitsFor": ["WP-14", "WP-15", "WP-37"] },
+  { "id": "US-22.1", "tag": "stub", "waitsFor": ["WP-14", "WP-37"] },
   { "id": "US-22.2", "tag": "stub", "waitsFor": ["WP-14", "W6"] },
   { "id": "US-22.3", "tag": "real", "waitsFor": ["WP-14", "WP-37"] },
-  { "id": "US-22.4", "tag": "stub", "waitsFor": ["W2"] },
+  {
+    "id": "US-22.4",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-gateway::sessions us_22_4_a_session_moves_to_another_worker_and_resumes_there",
+      "gremlet-gateway::sessions us_22_4_uploads_resume_and_incomplete_or_corrupt_copies_are_refused",
+      "gremlet-gateway::sessions us_22_4_a_lost_worker_loses_at_most_the_work_after_its_last_checkpoint"
+    ]
+  },
   { "id": "US-23.1", "tag": "stub", "waitsFor": ["WP-16", "WP-34"] },
   { "id": "US-23.2", "tag": "stub", "waitsFor": ["WP-16"] },
   { "id": "US-23.3", "tag": "stub", "waitsFor": ["WP-17", "WP-41"] },
-  { "id": "US-24.1", "tag": "stub", "waitsFor": ["WP-08", "WP-17", "WP-29"] },
+  { "id": "US-24.1", "tag": "stub", "waitsFor": ["WP-17", "WP-29"] },
   { "id": "US-24.2", "tag": "stub", "waitsFor": ["WP-17", "WP-41"] },
   { "id": "US-24.3", "tag": "stub", "waitsFor": ["WP-17", "WP-34", "G6"] },
   { "id": "US-25.1", "tag": "stub", "waitsFor": ["WP-29", "G2", "G3"] },
   { "id": "US-25.2", "tag": "stub", "waitsFor": ["G2"] },
   { "id": "US-25.3", "tag": "stub", "waitsFor": ["WP-29", "G5"] },
-  { "id": "US-25.4", "tag": "stub", "waitsFor": ["WP-13", "WP-34", "G4"] },
+  { "id": "US-25.4", "tag": "stub", "waitsFor": ["WP-34", "G4"] },
   { "id": "US-25.5", "tag": "stub", "waitsFor": ["WP-34", "WP-37", "WP-41"] },
-  { "id": "US-26.1", "tag": "stub", "waitsFor": [] },
-  { "id": "US-26.2", "tag": "stub", "waitsFor": ["WP-05"] },
+  {
+    "id": "US-26.1",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-gateway::runs us_26_1_a_worker_that_loses_the_platform_mid_run_replays_without_loss_or_duplicates",
+      "gremlet-gateway::runs us_26_1_a_replayed_batch_is_stored_once_and_a_gap_is_sent_again",
+      "gremlet-worker::supervisor us_26_1_a_disconnected_worker_keeps_working_and_replays_without_loss_or_duplicates",
+      "gremlet-worker::supervisor us_26_1_spooled_events_survive_a_worker_restart"
+    ]
+  },
+  { "id": "US-26.2", "tag": "stub", "waitsFor": ["WP-18"] },
   { "id": "US-27.1", "tag": "stub", "waitsFor": ["WP-25", "WP-31"] },
   { "id": "US-27.2", "tag": "stub", "waitsFor": ["WP-32"] },
   { "id": "US-27.3", "tag": "stub", "waitsFor": ["WP-18"] },
-  { "id": "US-28.1", "tag": "stub", "waitsFor": ["WP-07", "WP-33"] },
-  { "id": "US-28.2", "tag": "stub", "waitsFor": ["WP-07", "WP-33"] }
+  { "id": "US-28.1", "tag": "stub", "waitsFor": ["WP-33"] },
+  { "id": "US-28.2", "tag": "stub", "waitsFor": ["WP-33"] }
 ]
