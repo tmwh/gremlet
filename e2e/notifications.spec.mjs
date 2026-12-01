@@ -1,9 +1,10 @@
+import { createECDH, randomBytes } from "node:crypto";
 import { expect, test } from "./fixtures.mjs";
 import { createIssue, runs, signIn, startRunWorker } from "./runs.mjs";
 
 const gremlet = (name, input) => ({ do: "tool", server: "gremlet", name, input });
 
-test("smoke/US-21.1 notifications: the badge counts what needs you, cards settle in place, read marks are per card, and push rules save at once", async ({
+test("smoke/US-21.1 notifications: the badge counts what needs you, cards settle in place, read marks are per card, push rules save at once, and signing out removes this browser's push", async ({
   page,
   platform,
   stub,
@@ -141,4 +142,38 @@ test("smoke/US-21.1 notifications: the badge counts what needs you, cards settle
   }
   const bar = page.getByRole("navigation", { name: "Sections" });
   await expect(bar.locator("[data-needs-count]")).toHaveCount(0);
+
+  const organization = await api("/v1/organization");
+  const device = await api("/v1/push-subscriptions", {
+    method: "POST",
+    status: 201,
+    data: {
+      endpoint: "https://push.example.test/send/this-browser",
+      keys: {
+        p256dh: createECDH("prime256v1").generateKeys().toString("base64url"),
+        auth: randomBytes(16).toString("base64url"),
+      },
+      device: "Chrome on macOS",
+    },
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.evaluate(
+    ([key, id]) => localStorage.setItem(key, id),
+    [
+      `gremlet.push.${JSON.stringify(["company", platform.origin, organization.id, owner.id])}`,
+      device.id,
+    ],
+  );
+  await page.goto(`${platform.origin}/settings/notifications`);
+  const devices = page.getByRole("list", { name: "Your devices" });
+  await expect(devices.locator(`[data-device="${device.id}"]`)).toContainText("This device");
+  await expect(devices).toContainText("No push has reached it yet");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/sign-in/);
+  expect((await api("/v1/push-subscriptions")).items).toEqual([]);
+  expect(
+    await page.evaluate(() =>
+      Object.keys(localStorage).filter((key) => key.startsWith("gremlet.push.")),
+    ),
+  ).toEqual([]);
 });

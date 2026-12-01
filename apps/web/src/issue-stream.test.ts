@@ -353,6 +353,50 @@ test("the feed writes the member's counts in, patches a changed card in every li
   expect(options.queryClient.getQueryState(key)?.isInvalidated).toBe(false);
 });
 
+test("a project or team change, which carries the team's grants, refetches every notification query; rules and devices follow their own changes", async () => {
+  const options = setup();
+  const scope = companyKey(instance, session);
+  const keys = {
+    count: [...scope, "notifications", "count"],
+    list: [...scope, "notifications", "list", "all"],
+    rules: [...scope, "notification-rules"],
+    devices: [...scope, "push-subscriptions"],
+  };
+  const reset = () => {
+    for (const queryKey of Object.values(keys)) options.queryClient.setQueryData(queryKey, {});
+  };
+  const state = (queryKey: unknown[]) => options.queryClient.getQueryState(queryKey)?.isInvalidated;
+  const change = (entity_type: string) => ({
+    type: "change",
+    data: JSON.stringify({
+      topic: "org",
+      entity_type,
+      entity_id: "entity-1",
+      operation: "updated",
+    }),
+  });
+  const open: EventSourceFactory = async (_request, { onEvent }) => {
+    for (const entity_type of ["project", "team"]) {
+      reset();
+      await onEvent(change(entity_type));
+      await vi.waitFor(() => {
+        expect(state(keys.list)).toBe(true);
+        expect(state(keys.count)).toBe(true);
+      });
+    }
+    reset();
+    await onEvent(change("notification_rules"));
+    await vi.waitFor(() => expect(state(keys.rules)).toBe(true));
+    expect(state(keys.list)).toBe(false);
+    reset();
+    await onEvent(change("push_subscription"));
+    await vi.waitFor(() => expect(state(keys.devices)).toBe(true));
+    expect(state(keys.rules)).toBe(false);
+    return "stopped";
+  };
+  await runIssueStream({ ...options, open });
+});
+
 test("repeated failures back off to a bounded interval and cancellation stops retrying", async () => {
   vi.useFakeTimers();
   const options = setup();

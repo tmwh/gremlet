@@ -1,7 +1,42 @@
+import { createApiClient } from "@gremlet/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
+import type { ApiSession } from "../api-session";
 import { useCompany } from "../company/queries";
+import { companyKey } from "../company/scope";
 import { usePushSubscriptions } from "./notifications-api";
+
+// Where this browser keeps the id of the subscription it holds for one member.
+export const pushStorageKey = (scope: readonly unknown[] | null) =>
+  `gremlet.push.${JSON.stringify(scope)}`;
+
+async function browserSubscription() {
+  if (!("serviceWorker" in navigator)) return null;
+  const registration = await navigator.serviceWorker.getRegistration();
+  return (await registration?.pushManager?.getSubscription()) ?? null;
+}
+
+// Signing out ends push on this browser: the instance forgets the member's subscription for
+// it, and the browser drops its own, so whoever signs in next never gets the last member's
+// cards. Neither step stops the sign-out when it fails.
+export async function forgetThisDevice(
+  instance: URL,
+  session: ApiSession,
+  storage: Storage = localStorage,
+  subscription: () => Promise<{ unsubscribe(): Promise<boolean> } | null> = browserSubscription,
+) {
+  const key = pushStorageKey(companyKey(instance, session));
+  const id = storage.getItem(key);
+  storage.removeItem(key);
+  await Promise.allSettled([
+    id &&
+      createApiClient({ baseUrl: session.origin, credential: session.credential }).POST(
+        "/v1/push-subscriptions/delete",
+        { params: { header: { "Gremlet-Organization": session.organizationId } }, body: { id } },
+      ),
+    subscription().then((held) => held?.unsubscribe()),
+  ]);
+}
 
 // Why this browser can or cannot get push, before asking it anything.
 export type PushSupport = "available" | "insecure" | "iphone" | "unsupported" | "blocked";
@@ -99,7 +134,7 @@ async function registration() {
 export function useThisDevice() {
   const company = useCompany();
   const subscriptions = usePushSubscriptions();
-  const storageKey = `gremlet.push.${JSON.stringify(company.scope)}`;
+  const storageKey = pushStorageKey(company.scope);
   const [thisId, setThisId] = useState(() => localStorage.getItem(storageKey));
   const [busy, setBusy] = useState<PushState | null>(null);
   const support = pushSupport(browserEnvironment());

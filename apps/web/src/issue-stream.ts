@@ -129,6 +129,12 @@ export async function runIssueStream({
   const countKey = [...notifications, "count"];
   const invalidateNotifications = refresh({ queryKey: notifications });
   const invalidateCount = refresh({ queryKey: countKey });
+  const invalidateRules = refresh({
+    queryKey: [...companyKey(instance, session), "notification-rules"],
+  });
+  const invalidateSubscriptions = refresh({
+    queryKey: [...companyKey(instance, session), "push-subscriptions"],
+  });
   const storageKey = JSON.stringify([instance.origin, session.organizationId, session.memberId]);
   const url = new URL("/v1/stream?topics=org", instance.origin);
   let cursor = await cursors.read(storageKey).catch(() => undefined);
@@ -226,7 +232,11 @@ export async function runIssueStream({
                 ) {
                   void invalidateCompany();
                 }
-                if (payload.entity_type === "notification_count") {
+                if (payload.entity_type === "notification_rules") {
+                  void invalidateRules();
+                } else if (payload.entity_type === "push_subscription") {
+                  void invalidateSubscriptions();
+                } else if (payload.entity_type === "notification_count") {
                   if (isCount(payload.data)) queryClient.setQueryData(countKey, payload.data);
                 } else if (payload.entity_type === "notification") {
                   const changed = payload.data as Schemas["Notification"] | null;

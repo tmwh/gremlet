@@ -771,7 +771,7 @@ msgstr "a member"
 #: src/company/teams/team-context.tsx:453
 #: src/company/teams/team-settings.tsx:412
 #: src/drive/drive-people.tsx:19
-#: src/inbox/inbox-page.tsx:505
+#: src/inbox/inbox-page.tsx:504
 #: src/issue-view/issue-view.tsx:148
 #: src/workspace.tsx:483
 msgid "A member"
@@ -2385,7 +2385,7 @@ msgstr "Could not change the hold. Check the current state and try again."
 msgid "Could not change the message. Try again."
 msgstr "Could not change the message. Try again."
 
-#: src/inbox/inbox-page.tsx:471
+#: src/inbox/inbox-page.tsx:470
 msgid "Could not change the read mark. Try again."
 msgstr "Could not change the read mark. Try again."
 
@@ -7600,7 +7600,7 @@ msgstr "Team instructions"
 #: src/company/teams/team-context.tsx:80
 #: src/company/templates/template-hire.tsx:250
 #: src/company/templates/templates-page.tsx:436
-#: src/inbox/inbox-page.tsx:498
+#: src/inbox/inbox-page.tsx:497
 #: src/issue-view/issue-view.tsx:134
 msgid "Team lead"
 msgstr "Team lead"
@@ -8130,7 +8130,7 @@ msgstr "the team"
 
 #: src/company/staffing/hire-card.tsx:336
 #: src/company/staffing/hire-card.tsx:340
-#: src/inbox/inbox-page.tsx:495
+#: src/inbox/inbox-page.tsx:494
 #: src/issue-view/issue-view.tsx:151
 #: src/issue-view/issue-view.tsx:433
 msgid "The team"
@@ -9339,7 +9339,7 @@ msgstr "you"
 #: src/company/rules/organization-rules.tsx:26
 #: src/company/teams/team-context.tsx:452
 #: src/drive/drive-people.tsx:18
-#: src/inbox/inbox-page.tsx:504
+#: src/inbox/inbox-page.tsx:503
 #: src/issue-view/issue-view.tsx:147
 #: src/workspace.tsx:482
 msgid "You"
