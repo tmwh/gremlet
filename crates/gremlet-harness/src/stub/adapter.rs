@@ -269,12 +269,15 @@ impl HarnessAdapter for StubAdapter {
         if let Credential::ApiKey { key, .. } = &cx.session.account_home.credential {
             env.insert(API_KEY_ENV.to_string(), key.expose().to_string());
         }
-        let spec = ProcessSpec {
-            program: self.program.clone(),
-            args,
-            env,
-            cwd: Some(cx.session.workspace_root.clone()),
-        };
+        let spec = crate::confine::confine(
+            ProcessSpec {
+                program: self.program.clone(),
+                args,
+                env,
+                cwd: Some(cx.session.workspace_root.clone()),
+            },
+            cx.confinement.as_deref(),
+        )?;
         let mut child = cx
             .session
             .runtime

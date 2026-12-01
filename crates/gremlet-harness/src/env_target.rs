@@ -1,0 +1,145 @@
+//! A contract-suite [`Target`] for a real, pinned harness, configured from the environment. Each
+//! real adapter crate builds one in its `tests/contract.rs`; the suite runs it only when
+//! `GREMLET_CONTRACT_HARNESS` names it and `CI` is not set (see the crate's README).
+//!
+//! - `GREMLET_CONTRACT_BIN`: the pinned harness binary, passed to the adapter factory.
+//! - `GREMLET_CONTRACT_ACCOUNT_HOME`: an account home the member already signed in to.
+//! - `GREMLET_CONTRACT_MODEL`, `GREMLET_CONTRACT_MODEL_SMALL`, `GREMLET_CONTRACT_MODEL_LARGE`:
+//!   the lead's and the two roster models, overriding the target's defaults.
+//! - `GREMLET_CONTRACT_API_KEY`: an API key for S7's second half, when the run has one.
+//! - `GREMLET_CONTRACT_SHIM`: the `gremlet-stub-harness` binary that serves the logging MCP
+//!   server; by default the one beside the test binary's target directory.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::{Context, Result};
+use async_trait::async_trait;
+
+use crate::account::{AccountHome, Credential, Secret};
+use crate::contract::HarnessAdapter;
+use crate::run::McpServer;
+use crate::suite::{Models, Target};
+
+type Factory = dyn Fn(Option<PathBuf>) -> Arc<dyn HarnessAdapter> + Send + Sync;
+
+/// A real harness under the contract suite. Building one never fails, so that the suite's tests
+/// exist (and skip) where nothing is configured; a missing setting fails the selected run.
+pub struct EnvTarget {
+    name: String,
+    provider: String,
+    models: Models,
+    factory: Box<Factory>,
+    owner_config: Vec<PathBuf>,
+    run_timeout: Duration,
+}
+
+impl EnvTarget {
+    /// `name` is the adapter's name; `factory` builds the adapter from `GREMLET_CONTRACT_BIN`
+    /// when it is set; `owner_config` are the member's own configuration files of this
+    /// harness, relative to the home directory, which the runs must leave alone.
+    pub fn new(
+        name: &str,
+        provider: &str,
+        models: Models,
+        owner_config: &[&str],
+        factory: impl Fn(Option<PathBuf>) -> Arc<dyn HarnessAdapter> + Send + Sync + 'static,
+    ) -> Self {
+        let env = |key: &str, default: String| std::env::var(key).unwrap_or(default);
+        Self {
+            name: name.into(),
+            provider: provider.into(),
+            models: Models {
+                lead: env("GREMLET_CONTRACT_MODEL", models.lead),
+                small: env("GREMLET_CONTRACT_MODEL_SMALL", models.small),
+                large: env("GREMLET_CONTRACT_MODEL_LARGE", models.large),
+            },
+            factory: Box::new(factory),
+            owner_config: owner_config.iter().map(PathBuf::from).collect(),
+            run_timeout: Duration::from_secs(420),
+        }
+    }
+
+    fn shim_program() -> PathBuf {
+        if let Some(path) = std::env::var_os("GREMLET_CONTRACT_SHIM") {
+            return PathBuf::from(path);
+        }
+        std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent()?.parent().map(Path::to_path_buf))
+            .unwrap_or_default()
+            .join("gremlet-stub-harness")
+    }
+}
+
+#[async_trait]
+impl Target for EnvTarget {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn uses_models(&self) -> bool {
+        true
+    }
+
+    async fn adapter(&self, _scratch: &Path) -> Result<Arc<dyn HarnessAdapter>> {
+        Ok((self.factory)(
+            std::env::var_os("GREMLET_CONTRACT_BIN").map(PathBuf::from),
+        ))
+    }
+
+    fn provider(&self) -> String {
+        self.provider.clone()
+    }
+
+    fn models(&self) -> Models {
+        self.models.clone()
+    }
+
+    async fn member_home(&self, _scratch: &Path) -> Result<PathBuf> {
+        std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .context("HOME is not set")
+    }
+
+    fn owner_config(&self, member_home: &Path) -> Vec<PathBuf> {
+        self.owner_config
+            .iter()
+            .map(|rel| member_home.join(rel))
+            .collect()
+    }
+
+    async fn account_home(&self, slot: &str, _scratch: &Path) -> Result<AccountHome> {
+        let dir = std::env::var_os("GREMLET_CONTRACT_ACCOUNT_HOME")
+            .map(PathBuf::from)
+            .context("GREMLET_CONTRACT_ACCOUNT_HOME names no signed-in account home")?;
+        Ok(AccountHome {
+            label: format!("{slot}-sub"),
+            dir,
+            credential: Credential::Subscription {
+                provider: self.provider.clone(),
+            },
+        })
+    }
+
+    fn api_key(&self) -> Option<Secret> {
+        std::env::var("GREMLET_CONTRACT_API_KEY").ok().map(Secret::new)
+    }
+
+    fn logging_shim(&self, log: &Path) -> McpServer {
+        McpServer {
+            key: "gremlet".into(),
+            command: Self::shim_program(),
+            args: vec!["mcp-shim".into(), "--log".into(), log.display().to_string()],
+        }
+    }
+
+    fn login_input(&self) -> Option<String> {
+        None
+    }
+
+    fn run_timeout(&self) -> Duration {
+        self.run_timeout
+    }
+}

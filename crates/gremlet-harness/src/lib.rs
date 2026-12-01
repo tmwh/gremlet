@@ -5,6 +5,9 @@
 //! - [`Capabilities`] are the flags of section 3.4 and the context flags of section 20.6.
 //! - [`WorkspaceRuntime`] is the interface of section 7.1 through which an adapter starts its
 //!   harness; [`host::HostRuntime`] runs processes in plain directories on this machine.
+//! - [`confine`] is the seam through which a reader's run is confined (section 7.7), and
+//!   [`process`] the JSON-lines harness process the real adapters share.
+//! - [`env_target::EnvTarget`] runs the contract suite against a real, pinned harness.
 //! - [`stub`] is a scripted stand-in harness (the `gremlet-stub-harness` binary) and its adapter.
 //! - [`suite`] is the contract test suite, one test per spike scenario S1 to S11. It runs against
 //!   the stub in CI, and against a real pinned harness only when an environment variable selects
@@ -12,10 +15,13 @@
 
 mod account;
 mod capabilities;
+pub mod confine;
 mod contract;
+pub mod env_target;
 mod error;
 mod event;
 pub mod host;
+pub mod process;
 mod run;
 mod runtime;
 mod session;

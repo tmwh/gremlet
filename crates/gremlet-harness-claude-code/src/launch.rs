@@ -1,0 +1,373 @@
+//! The launch of one run attempt: the files the adapter writes into the run directory and the
+//! command line (sections 3.2, 3.5, 3.7, 3.8). Only bounded values go on the command line; the
+//! roster, the instructions, the settings, and the MCP configuration are files.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use gremlet_harness::confine::confine;
+use gremlet_harness::{Credential, Error, NativeFiles, ProcessSpec, Result, RunCx, SessionCx};
+use serde_json::{Map, Value, json};
+
+/// Claude Code's config root: the account home.
+pub(crate) const CONFIG_DIR_ENV: &str = "CLAUDE_CONFIG_DIR";
+
+/// The environment of every Claude Code process the adapter starts in an account home.
+pub(crate) fn home_env(cx_home: &Path, credential: &Credential) -> BTreeMap<String, String> {
+    let mut env = BTreeMap::from([
+        (CONFIG_DIR_ENV.to_string(), cx_home.display().to_string()),
+        ("DISABLE_AUTOUPDATER".to_string(), "1".to_string()),
+        ("CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS".to_string(), "1".to_string()),
+    ]);
+    if let Credential::ApiKey { key, .. } = credential {
+        env.insert("ANTHROPIC_API_KEY".into(), key.expose().to_string());
+    }
+    env
+}
+
+/// The project directory Claude Code keeps the session in, named by Gremlet's session key
+/// instead of the working directory, so that a moved workspace keeps its sessions.
+pub(crate) fn project_dir(cx: &SessionCx) -> PathBuf {
+    cx.account_home.dir.join("projects").join(&cx.session_key)
+}
+
+pub(crate) struct Launch {
+    pub spec: ProcessSpec,
+    pub session_id: String,
+}
+
+fn write(dir: &Path, name: &str, contents: &[u8]) -> Result<String> {
+    let path = dir.join(name);
+    std::fs::write(&path, contents).map_err(|source| Error::Io {
+        context: format!("write {}", path.display()),
+        source,
+    })?;
+    Ok(path.display().to_string())
+}
+
+/// The roster as Claude Code's agent definitions (section 3.5). Every subagent runs in the
+/// background: one the lead runs in the foreground streams none of its messages or usage.
+pub(crate) fn agents(cx: &RunCx) -> Value {
+    let hide_all = cx.context.native_files == NativeFiles::Hide;
+    let mut agents = Map::new();
+    for agent in &cx.team.roster {
+        let mut def = json!({
+            "description": agent.description,
+            "prompt": agent.instructions,
+            "background": true,
+        });
+        if let Some(model) = &agent.model {
+            def["model"] = json!(model);
+        }
+        if let Some(effort) = &agent.effort {
+            def["effort"] = json!(effort);
+        }
+        if let Some(tools) = &agent.tools {
+            def["tools"] = json!(tools);
+        }
+        if hide_all || cx.context.hide_native_for.contains(&agent.handle) {
+            def["omitClaudeMd"] = json!(true);
+        }
+        agents.insert(agent.handle.clone(), def);
+    }
+    Value::Object(agents)
+}
+
+/// The per-run settings file: native instruction files excluded when they are hidden, and
+/// Claude Code's own sandbox off when the run is confined from outside (section 7.7).
+pub(crate) fn settings(cx: &RunCx) -> Value {
+    let mut settings = Map::new();
+    if cx.context.native_files == NativeFiles::Hide {
+        settings.insert("claudeMdExcludes".into(), json!(["**"]));
+    }
+    if cx.confinement.is_some() {
+        settings.insert("sandbox".into(), json!({"enabled": false}));
+    }
+    Value::Object(settings)
+}
+
+pub(crate) fn mcp_config(cx: &RunCx) -> Value {
+    let servers: Map<String, Value> = cx
+        .mcp_servers
+        .iter()
+        .map(|s| {
+            (
+                s.key.clone(),
+                json!({"type": "stdio", "command": s.command, "args": s.args}),
+            )
+        })
+        .collect();
+    json!({ "mcpServers": servers })
+}
+
+/// Writes the run's files and returns the command that starts (or resumes) the session. A new
+/// session gets its id from the adapter (`--session-id`), so the id is known before the first
+/// line arrives.
+pub(crate) fn launch(program: &Path, cx: &RunCx, new_session_id: impl FnOnce() -> String) -> Result<Launch> {
+    std::fs::create_dir_all(&cx.run_dir).map_err(|source| Error::Io {
+        context: format!("create {}", cx.run_dir.display()),
+        source,
+    })?;
+    let dir = &cx.run_dir;
+    let system = write(dir, "append-system-prompt.md", cx.team.lead.instructions.as_bytes())?;
+    let agents = write(dir, "agents.json", &serde_json::to_vec_pretty(&agents(cx))?)?;
+    let settings = write(dir, "settings.json", &serde_json::to_vec_pretty(&settings(cx))?)?;
+    let sources = match cx.context.native_files {
+        NativeFiles::Admit => "user,project,local",
+        NativeFiles::Hide => "user",
+    };
+    let mut args: Vec<String> = [
+        "-p",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--include-partial-messages",
+        "--replay-user-messages",
+        "--strict-mcp-config",
+        "--system-prompt-snapshot",
+        "off",
+        "--permission-mode",
+        "default",
+        "--permission-prompt-tool",
+        "stdio",
+        "--setting-sources",
+        sources,
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    args.extend(["--settings".into(), settings]);
+    args.extend(["--model".into(), cx.team.lead.model.clone()]);
+    if let Some(effort) = &cx.team.lead.effort {
+        args.extend(["--effort".into(), effort.clone()]);
+    }
+    args.extend(["--append-system-prompt-file".into(), system]);
+    args.extend(["--agents".into(), agents]);
+    if !cx.mcp_servers.is_empty() {
+        let mcp = write(dir, "mcp.json", &serde_json::to_vec_pretty(&mcp_config(cx))?)?;
+        args.extend(["--mcp-config".into(), mcp, "--allowedTools".into()]);
+        args.push(
+            cx.mcp_servers
+                .iter()
+                .map(|s| format!("mcp__{}", s.key))
+                .collect::<Vec<_>>()
+                .join(","),
+        );
+    }
+    let session = &cx.session;
+    let session_id = match &session.harness_session_id {
+        Some(id) => {
+            args.extend(["--resume".into(), id.clone()]);
+            id.clone()
+        }
+        None => {
+            let id = new_session_id();
+            args.extend(["--session-id".into(), id.clone()]);
+            id
+        }
+    };
+    let mut env = home_env(&session.account_home.dir, &session.account_home.credential);
+    env.insert("CLAUDE_CODE_PROJECT_DIR_NAME".into(), session.session_key.clone());
+    let spec = confine(
+        ProcessSpec {
+            program: program.to_path_buf(),
+            args,
+            env,
+            cwd: Some(session.workspace_root.clone()),
+        },
+        cx.confinement.as_deref(),
+    )?;
+    Ok(Launch { spec, session_id })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use gremlet_harness::confine::Confinement;
+    use gremlet_harness::host::HostRuntime;
+    use gremlet_harness::{
+        AccountHome, ContextSpec, LeadAgent, McpServer, RosterAgent, TeamSnapshot,
+        WorkspaceHandle,
+    };
+
+    use super::*;
+
+    struct Recording(Vec<PathBuf>, PathBuf);
+
+    impl Confinement for Recording {
+        fn read_only(&self) -> &[PathBuf] {
+            &self.0
+        }
+        fn scratch(&self) -> &Path {
+            &self.1
+        }
+        fn wrap(&self, spec: ProcessSpec) -> Result<ProcessSpec> {
+            let mut args = vec![spec.program.display().to_string()];
+            args.extend(spec.args);
+            Ok(ProcessSpec {
+                program: PathBuf::from("/usr/bin/confined"),
+                args,
+                ..spec
+            })
+        }
+    }
+
+    const LONG: &str = "Follow the project's rules. ";
+
+    fn cx(dir: &Path, resume: Option<&str>, context: ContextSpec) -> RunCx {
+        RunCx {
+            session: SessionCx {
+                runtime: Arc::new(HostRuntime::new(dir, Default::default())),
+                workspace: WorkspaceHandle { key: "w".into() },
+                workspace_root: dir.join("ws/w"),
+                account_home: AccountHome {
+                    label: "sub".into(),
+                    dir: dir.join("home"),
+                    credential: Credential::Subscription {
+                        provider: "anthropic".into(),
+                    },
+                },
+                meta_dir: dir.join("meta"),
+                session_key: "issue-7".into(),
+                harness_session_id: resume.map(str::to_string),
+            },
+            run_dir: dir.join("meta/runs/1"),
+            team: TeamSnapshot {
+                lead: LeadAgent {
+                    instructions: LONG.repeat(500),
+                    model: "haiku".into(),
+                    effort: Some("low".into()),
+                },
+                roster: vec![
+                    RosterAgent {
+                        handle: "g-scout".into(),
+                        description: "Scout.".into(),
+                        instructions: "You are g-scout.".into(),
+                        model: Some("haiku".into()),
+                        effort: None,
+                        tools: Some(vec!["Read".into()]),
+                    },
+                    RosterAgent {
+                        handle: "g-scribe".into(),
+                        description: "Scribe.".into(),
+                        instructions: "You are g-scribe.".into(),
+                        model: None,
+                        effort: Some("high".into()),
+                        tools: None,
+                    },
+                ],
+            },
+            mcp_servers: vec![McpServer {
+                key: "gremlet".into(),
+                command: PathBuf::from("/opt/gremlet"),
+                args: vec!["mcp-shim".into()],
+            }],
+            context,
+            confinement: None,
+        }
+    }
+
+    fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
+        args.iter()
+            .position(|a| a == name)
+            .and_then(|i| args.get(i + 1))
+            .map(String::as_str)
+    }
+
+    #[test]
+    fn a_new_session_asks_for_every_tool_and_keeps_long_text_off_the_command_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let cx = cx(dir.path(), None, ContextSpec::default());
+        let launch = launch(Path::new("/opt/claude/2.1.286"), &cx, || "id-1".into()).unwrap();
+        let args = &launch.spec.args;
+        assert_eq!(launch.session_id, "id-1");
+        assert_eq!(flag(args, "--session-id"), Some("id-1"));
+        assert_eq!(flag(args, "--permission-mode"), Some("default"));
+        assert_eq!(flag(args, "--permission-prompt-tool"), Some("stdio"));
+        assert_eq!(flag(args, "--system-prompt-snapshot"), Some("off"));
+        assert_eq!(flag(args, "--setting-sources"), Some("user,project,local"));
+        assert_eq!(flag(args, "--model"), Some("haiku"));
+        assert_eq!(flag(args, "--effort"), Some("low"));
+        assert_eq!(flag(args, "--allowedTools"), Some("mcp__gremlet"));
+        assert!(args.contains(&"--strict-mcp-config".to_string()));
+        assert!(args.iter().all(|a| !a.contains(LONG)), "instructions on the command line");
+        let system = std::fs::read_to_string(flag(args, "--append-system-prompt-file").unwrap()).unwrap();
+        assert!(system.starts_with(LONG));
+        let agents: Value = serde_json::from_slice(&std::fs::read(flag(args, "--agents").unwrap()).unwrap()).unwrap();
+        assert_eq!(agents["g-scout"]["background"], true);
+        assert_eq!(agents["g-scout"]["tools"], json!(["Read"]));
+        assert_eq!(agents["g-scribe"]["effort"], "high");
+        assert!(agents["g-scout"].get("omitClaudeMd").is_none());
+        let mcp: Value = serde_json::from_slice(&std::fs::read(flag(args, "--mcp-config").unwrap()).unwrap()).unwrap();
+        assert_eq!(mcp["mcpServers"]["gremlet"]["command"], "/opt/gremlet");
+        let env = &launch.spec.env;
+        assert_eq!(env[CONFIG_DIR_ENV], dir.path().join("home").display().to_string());
+        assert_eq!(env["CLAUDE_CODE_PROJECT_DIR_NAME"], "issue-7");
+        assert_eq!(env["DISABLE_AUTOUPDATER"], "1");
+        assert!(!env.contains_key("ANTHROPIC_API_KEY"));
+        assert_eq!(launch.spec.cwd.as_deref(), Some(dir.path().join("ws/w").as_path()));
+    }
+
+    #[test]
+    fn a_resume_passes_the_id_and_hidden_native_files_are_excluded() {
+        let dir = tempfile::tempdir().unwrap();
+        let context = ContextSpec {
+            native_files: NativeFiles::Hide,
+            ..Default::default()
+        };
+        let launch = launch(Path::new("/opt/claude"), &cx(dir.path(), Some("id-9"), context), || unreachable!()).unwrap();
+        let args = &launch.spec.args;
+        assert_eq!(flag(args, "--resume"), Some("id-9"));
+        assert!(flag(args, "--session-id").is_none());
+        assert_eq!(flag(args, "--setting-sources"), Some("user"));
+        let settings: Value = serde_json::from_slice(&std::fs::read(flag(args, "--settings").unwrap()).unwrap()).unwrap();
+        assert_eq!(settings["claudeMdExcludes"], json!(["**"]));
+        let agents: Value = serde_json::from_slice(&std::fs::read(flag(args, "--agents").unwrap()).unwrap()).unwrap();
+        assert_eq!(agents["g-scout"]["omitClaudeMd"], true);
+    }
+
+    #[test]
+    fn native_files_can_be_hidden_from_one_subagent() {
+        let dir = tempfile::tempdir().unwrap();
+        let context = ContextSpec {
+            hide_native_for: vec!["g-scribe".into()],
+            ..Default::default()
+        };
+        let agents = agents(&cx(dir.path(), None, context));
+        assert!(agents["g-scout"].get("omitClaudeMd").is_none());
+        assert_eq!(agents["g-scribe"]["omitClaudeMd"], true);
+    }
+
+    #[test]
+    fn a_confined_run_is_wrapped_with_the_harness_sandbox_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut cx = cx(dir.path(), None, ContextSpec::default());
+        cx.confinement = Some(Arc::new(Recording(vec![dir.path().join("ws/w")], dir.path().join("scratch"))));
+        let launch = launch(Path::new("/opt/claude"), &cx, || "id".into()).unwrap();
+        assert_eq!(launch.spec.program, PathBuf::from("/usr/bin/confined"));
+        assert_eq!(launch.spec.args[0], "/opt/claude");
+        assert_eq!(launch.spec.env["TMPDIR"], dir.path().join("scratch").display().to_string());
+        let settings: Value = serde_json::from_slice(&std::fs::read(flag(&launch.spec.args, "--settings").unwrap()).unwrap()).unwrap();
+        assert_eq!(settings["sandbox"]["enabled"], false);
+    }
+
+    #[test]
+    fn an_api_key_reaches_the_process_environment_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut cx = cx(dir.path(), None, ContextSpec::default());
+        cx.session.account_home.credential = Credential::ApiKey {
+            provider: "anthropic".into(),
+            key: gremlet_harness::Secret::new("sk-test-123"),
+        };
+        let launch = launch(Path::new("/opt/claude"), &cx, || "id".into()).unwrap();
+        assert_eq!(launch.spec.env["ANTHROPIC_API_KEY"], "sk-test-123");
+        assert!(launch.spec.args.iter().all(|a| !a.contains("sk-test-123")));
+        for entry in std::fs::read_dir(&cx.run_dir).unwrap().flatten() {
+            let text = std::fs::read_to_string(entry.path()).unwrap();
+            assert!(!text.contains("sk-test-123"), "{}", entry.path().display());
+        }
+    }
+}

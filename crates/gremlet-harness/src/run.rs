@@ -1,11 +1,13 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use crate::confine::Confinement;
 use crate::session::SessionCx;
 
 /// One run attempt (section 3.3): the session, a per-attempt directory, the team, the MCP
-/// servers to attach, and the compiled context.
+/// servers to attach, the compiled context, and the write confinement of a reader's run.
 #[derive(Clone)]
 pub struct RunCx {
     pub session: SessionCx,
@@ -17,6 +19,9 @@ pub struct RunCx {
     /// (sections 3.7 and 21.7).
     pub mcp_servers: Vec<McpServer>,
     pub context: ContextSpec,
+    /// Set for a run that must not write to its checkout (section 7.7); the adapter applies it to
+    /// the harness launch with [`confine`](crate::confine::confine).
+    pub confinement: Option<Arc<dyn Confinement>>,
 }
 
 /// The team as it was when the run started (section 8.4).

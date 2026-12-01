@@ -438,6 +438,7 @@ impl<'a> Fixture<'a> {
             team,
             mcp_servers: vec![self.target.logging_shim(&self.shim_log)],
             context,
+            confinement: None,
         }
     }
 
@@ -456,8 +457,10 @@ impl<'a> Fixture<'a> {
         self.drive_with(cx, prompt, |_| Vec::new(), false).await
     }
 
-    /// Starts one run, reacts to its outputs, and waits for its one `Ended`. With
-    /// `probe_after_end`, a steer is delivered after the end, which must find nothing running.
+    /// Starts one run, reacts to its outputs, and waits for its one `Ended`. A permission prompt
+    /// that `react` does not answer is allowed, as the worker's policy allows work inside the
+    /// workspace (section 3.8). With `probe_after_end`, a steer is delivered after the end, which
+    /// must find nothing running.
     async fn drive_with(
         &self,
         cx: &RunCx,
@@ -483,7 +486,16 @@ impl<'a> Fixture<'a> {
             let Some(output) = next else {
                 bail!("the stream closed without an Ended")
             };
-            for action in react(&output) {
+            let mut actions = react(&output);
+            if let AdapterOutput::Permission(request) = &output {
+                let answered = actions
+                    .iter()
+                    .any(|a| matches!(a, Action::Answer(r, _) if r.id == request.id));
+                if !answered {
+                    actions.push(Action::Answer(request.clone(), PermissionDecision::Allow));
+                }
+            }
+            for action in actions {
                 match action {
                     Action::Steer(text) => run.deliveries.push(
                         session

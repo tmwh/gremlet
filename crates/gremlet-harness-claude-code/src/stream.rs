@@ -1,0 +1,757 @@
+//! Claude Code's stream-json output and its session files, mapped to the contract's outputs.
+//! The live stream and backfill share [`map_record`], so that both give an item the same id: a
+//! text or thinking block is `<message id>:<block index>`, a tool call and its result are the
+//! tool-use id.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex};
+
+use gremlet_harness::{
+    AdapterOutput, AgentRef, Brief, Delta, DeltaKind, EndReason, EndReport, Event, EventKind,
+    InputSource, LimitWindow, NoticeLevel, PermissionId, PermissionRequest, ToolOrigin, ToolStatus,
+    Usage, UsageTotals,
+};
+use serde_json::Value;
+use tokio::sync::mpsc;
+
+/// What the session and the stream reader both see.
+#[derive(Default)]
+pub(crate) struct Shared {
+    /// A turn is running, so a message is read by it rather than starting a new one.
+    pub turn_active: bool,
+    /// Tool inputs of pending permission prompts, which an allow answer must echo.
+    pub pending_inputs: BTreeMap<String, Value>,
+    /// Steer texts sent and not yet seen back in the stream.
+    pub steers: Vec<String>,
+    /// Interrupts that carried a message: the aborted turn is followed by the message's turn.
+    pub interrupts_with_message: usize,
+}
+
+pub(crate) fn tool_origin(name: &str) -> ToolOrigin {
+    let Some(rest) = name.strip_prefix("mcp__") else {
+        return ToolOrigin::Builtin;
+    };
+    match rest.split("__").next().unwrap_or_default() {
+        "gremlet" => ToolOrigin::Gremlet,
+        server => ToolOrigin::Mcp(server.to_string()),
+    }
+}
+
+pub(crate) fn text_of(content: &Value) -> String {
+    match content {
+        Value::String(s) => s.clone(),
+        Value::Array(items) => items
+            .iter()
+            .filter_map(|b| b.get("text").and_then(Value::as_str))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        Value::Null => String::new(),
+        other => other.to_string(),
+    }
+}
+
+fn string(v: &Value) -> Option<String> {
+    v.as_str().map(str::to_string)
+}
+
+/// One transcript-shaped record, a stream line or a session-file line, as events: the text,
+/// thinking, and tool calls of an assistant message, and the tool results of a user message.
+pub(crate) fn map_record(record: &Value, agent: &AgentRef, backfilled: bool) -> Vec<Event> {
+    let event = |item_id: Option<String>, kind: EventKind| Event {
+        agent: agent.clone(),
+        item_id,
+        backfilled,
+        kind,
+    };
+    let blocks = record["message"]["content"].as_array();
+    let mut out = Vec::new();
+    match record["type"].as_str() {
+        Some("assistant") => {
+            let id = record["message"]["id"].as_str().unwrap_or_default();
+            for (i, block) in blocks.into_iter().flatten().enumerate() {
+                let item = Some(format!("{id}:{i}"));
+                match block["type"].as_str() {
+                    Some("text") => out.push(event(
+                        item,
+                        EventKind::Message {
+                            text: block["text"].as_str().unwrap_or_default().into(),
+                            is_final: false,
+                        },
+                    )),
+                    Some("thinking") => {
+                        let text = block["thinking"].as_str().unwrap_or_default();
+                        if !text.is_empty() {
+                            out.push(event(item, EventKind::Reasoning { text: text.into() }));
+                        }
+                    }
+                    Some("tool_use") => {
+                        let name = block["name"].as_str().unwrap_or_default().to_string();
+                        out.push(event(
+                            string(&block["id"]),
+                            EventKind::ToolCall {
+                                origin: tool_origin(&name),
+                                name,
+                                input: block["input"].clone(),
+                            },
+                        ));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Some("user") => {
+            for block in blocks.into_iter().flatten() {
+                if block["type"] != "tool_result" {
+                    continue;
+                }
+                let status = if block["is_error"].as_bool().unwrap_or(false) {
+                    ToolStatus::Error
+                } else {
+                    ToolStatus::Ok
+                };
+                out.push(event(
+                    string(&block["tool_use_id"]),
+                    EventKind::ToolResult {
+                        status,
+                        output: text_of(&block["content"]),
+                        duration_ms: None,
+                    },
+                ));
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+fn usage_of(message: &Value) -> Usage {
+    let u = &message["usage"];
+    let n = |k: &str| u[k].as_u64().unwrap_or(0);
+    Usage {
+        model: string(&message["model"]),
+        input_tokens: n("input_tokens") + n("cache_creation_input_tokens"),
+        output_tokens: n("output_tokens"),
+        cached_input_tokens: n("cache_read_input_tokens"),
+        cost_usd: None,
+    }
+}
+
+fn is_tool_result(record: &Value) -> bool {
+    record["message"]["content"]
+        .as_array()
+        .is_some_and(|a| a.iter().any(|b| b["type"] == "tool_result"))
+}
+
+/// Turns the live stream into outputs and decides when the run is over: at a `result` with no
+/// background subagent left (section 3.5).
+pub(crate) struct Mapper {
+    shared: Arc<Mutex<Shared>>,
+    tx: mpsc::UnboundedSender<AdapterOutput>,
+    session_id: String,
+    /// Roster handle per tool-use id of an `Agent` call.
+    handles: BTreeMap<String, String>,
+    /// Tool-use id of the `Agent` call per subagent task id.
+    tasks: BTreeMap<String, String>,
+    background: BTreeSet<String>,
+    /// Usage per (agent, message id), emitted once the message is complete.
+    usage: BTreeMap<(String, String), (AgentRef, Usage)>,
+    emitted_usage: BTreeSet<(String, String)>,
+    totals: UsageTotals,
+    /// The lead's latest text, held until it is known whether it ends the run.
+    pending: Option<Event>,
+    ended: bool,
+}
+
+fn agent_key(agent: &AgentRef) -> String {
+    match agent {
+        AgentRef::Lead => "lead".into(),
+        AgentRef::Subagent { native_ref, .. } => native_ref.clone(),
+    }
+}
+
+impl Mapper {
+    pub(crate) fn new(
+        shared: Arc<Mutex<Shared>>,
+        tx: mpsc::UnboundedSender<AdapterOutput>,
+        session_id: String,
+    ) -> Self {
+        Self {
+            shared,
+            tx,
+            session_id,
+            handles: BTreeMap::new(),
+            tasks: BTreeMap::new(),
+            background: BTreeSet::new(),
+            usage: BTreeMap::new(),
+            emitted_usage: BTreeSet::new(),
+            totals: UsageTotals::default(),
+            pending: None,
+            ended: false,
+        }
+    }
+
+    fn shared(&self) -> std::sync::MutexGuard<'_, Shared> {
+        self.shared.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn agent(&self, line: &Value) -> AgentRef {
+        match line["parent_tool_use_id"].as_str() {
+            None => AgentRef::Lead,
+            Some(id) => AgentRef::Subagent {
+                native_ref: id.to_string(),
+                handle: string(&line["subagent_type"]).or_else(|| self.handles.get(id).cloned()),
+            },
+        }
+    }
+
+    fn flush_pending(&mut self, is_final: bool) {
+        if let Some(mut event) = self.pending.take() {
+            if let EventKind::Message { is_final: f, .. } = &mut event.kind {
+                *f = is_final;
+            }
+            let _ = self.tx.send(AdapterOutput::Event(event));
+        }
+    }
+
+    fn emit(&mut self, event: Event) {
+        let holds = matches!(event.kind, EventKind::Message { .. }) && event.agent.is_lead();
+        let continues = !matches!(
+            event.kind,
+            EventKind::Usage(_) | EventKind::Limit(_) | EventKind::Notice { .. } | EventKind::Raw { .. }
+        );
+        if continues {
+            self.flush_pending(false);
+        }
+        if holds {
+            self.pending = Some(event);
+        } else {
+            let _ = self.tx.send(AdapterOutput::Event(event));
+        }
+    }
+
+    fn event(&mut self, agent: AgentRef, item_id: Option<String>, kind: EventKind) {
+        self.emit(Event {
+            agent,
+            item_id,
+            backfilled: false,
+            kind,
+        });
+    }
+
+    fn flush_usage(&mut self, keep_open: Option<&(String, String)>) {
+        let ready: Vec<(String, String)> = self
+            .usage
+            .keys()
+            .filter(|k| Some(*k) != keep_open && !self.emitted_usage.contains(*k))
+            .cloned()
+            .collect();
+        for key in ready {
+            if let Some((agent, usage)) = self.usage.get(&key).cloned() {
+                self.emitted_usage.insert(key);
+                self.event(agent, None, EventKind::Usage(usage));
+            }
+        }
+    }
+
+    pub(crate) fn end(&mut self, reason: EndReason) {
+        if self.ended {
+            return;
+        }
+        self.flush_pending(reason == EndReason::Completed);
+        self.flush_usage(None);
+        self.ended = true;
+        self.shared().turn_active = false;
+        let _ = self.tx.send(AdapterOutput::Ended(EndReport {
+            reason,
+            harness_session_id: self.session_id.clone(),
+            usage: self.totals.clone(),
+        }));
+    }
+
+    pub(crate) fn on_text(&mut self, text: String) {
+        self.event(
+            AgentRef::Lead,
+            None,
+            EventKind::Raw {
+                native_type: "stdout_text".into(),
+                native: Value::String(text),
+            },
+        );
+    }
+
+    pub(crate) fn on_line(&mut self, line: Value) {
+        if self.ended {
+            return;
+        }
+        if let Some(id) = line["session_id"].as_str() {
+            self.session_id = id.to_string();
+        }
+        let kind = line["type"].as_str().unwrap_or_default().to_string();
+        let subtype = line["subtype"].as_str().unwrap_or_default().to_string();
+        match (kind.as_str(), subtype.as_str()) {
+            ("stream_event", _) => self.on_delta(&line),
+            ("assistant", _) => self.on_assistant(&line),
+            ("user", _) => self.on_user(&line),
+            ("system", "task_started") => {
+                let tool_use = line["tool_use_id"].as_str().unwrap_or_default().to_string();
+                let handle = string(&line["subagent_type"]);
+                if let Some(h) = &handle {
+                    self.handles.insert(tool_use.clone(), h.clone());
+                }
+                if let Some(task) = line["task_id"].as_str() {
+                    self.background.insert(task.into());
+                    self.tasks.insert(task.into(), tool_use.clone());
+                }
+                let brief = string(&line["prompt"])
+                    .or_else(|| string(&line["description"]))
+                    .map_or(Brief::Unavailable, Brief::Text);
+                self.event(
+                    AgentRef::Lead,
+                    Some(format!("task:{tool_use}")),
+                    EventKind::SubagentStarted {
+                        handle,
+                        native_ref: tool_use,
+                        brief,
+                    },
+                );
+            }
+            ("system", "task_notification") => {
+                let tool_use = line["tool_use_id"].as_str().unwrap_or_default().to_string();
+                if let Some(task) = line["task_id"].as_str() {
+                    self.background.remove(task);
+                }
+                self.event(
+                    AgentRef::Lead,
+                    Some(format!("task-end:{tool_use}")),
+                    EventKind::SubagentEnded {
+                        native_ref: tool_use,
+                        result: string(&line["summary"]),
+                        usage: None,
+                    },
+                );
+            }
+            ("system", "background_tasks_changed") => {
+                self.background = line["tasks"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|t| string(&t["task_id"]))
+                    .collect();
+            }
+            ("system", "init" | "status" | "thinking_tokens" | "task_progress" | "task_updated") => {}
+            ("system", "api_retry") => self.event(
+                AgentRef::Lead,
+                None,
+                EventKind::Notice {
+                    level: NoticeLevel::Warning,
+                    code: "api_retry".into(),
+                    text: line.to_string(),
+                },
+            ),
+            ("rate_limit_event", _) => {
+                let info = &line["rate_limit_info"];
+                self.event(
+                    AgentRef::Lead,
+                    None,
+                    EventKind::Limit(LimitWindow {
+                        name: info["rateLimitType"].as_str().unwrap_or("unknown").into(),
+                        used_fraction: info["utilization"].as_f64(),
+                        resets_at: info["resetsAt"].as_i64().map(|t| t.to_string()),
+                        status: string(&info["status"]),
+                    }),
+                );
+            }
+            ("result", _) => self.on_result(&line),
+            ("control_request", _) => self.on_control_request(&line),
+            ("control_response", _) => {}
+            _ => self.event(
+                AgentRef::Lead,
+                None,
+                EventKind::Raw {
+                    native_type: format!("{kind}:{subtype}"),
+                    native: line,
+                },
+            ),
+        }
+    }
+
+    fn on_delta(&mut self, line: &Value) {
+        let ev = &line["event"];
+        if ev["type"] != "content_block_delta" {
+            return;
+        }
+        let (kind, text) = match ev["delta"]["type"].as_str() {
+            Some("text_delta") => (DeltaKind::Text, ev["delta"]["text"].as_str()),
+            Some("thinking_delta") => (DeltaKind::Reasoning, ev["delta"]["thinking"].as_str()),
+            _ => return,
+        };
+        if let Some(text) = text {
+            let _ = self.tx.send(AdapterOutput::Delta(Delta {
+                agent: self.agent(line),
+                item_id: None,
+                kind,
+                text: text.into(),
+            }));
+        }
+    }
+
+    fn on_assistant(&mut self, line: &Value) {
+        let agent = self.agent(line);
+        let key = (
+            agent_key(&agent),
+            line["message"]["id"].as_str().unwrap_or_default().to_string(),
+        );
+        self.usage
+            .insert(key.clone(), (agent.clone(), usage_of(&line["message"])));
+        self.flush_usage(Some(&key));
+        for event in map_record(line, &agent, false) {
+            self.emit(event);
+        }
+        if let Some(code) = line["error"].as_str() {
+            self.event(
+                agent,
+                None,
+                EventKind::Notice {
+                    level: NoticeLevel::Error,
+                    code: code.into(),
+                    text: text_of(&line["message"]["content"]),
+                },
+            );
+        }
+    }
+
+    fn on_user(&mut self, line: &Value) {
+        let agent = self.agent(line);
+        if is_tool_result(line) {
+            for event in map_record(line, &agent, false) {
+                self.emit(event);
+            }
+            return;
+        }
+        if !agent.is_lead() {
+            return;
+        }
+        let text = text_of(&line["message"]["content"]);
+        let item = string(&line["uuid"]);
+        let steer = {
+            let mut shared = self.shared();
+            let found = shared.steers.iter().position(|s| text.contains(s.as_str()));
+            found.map(|pos| shared.steers.remove(pos))
+        };
+        if steer.is_some() {
+            self.event(AgentRef::Lead, item, EventKind::SteerAccepted { text });
+        } else if text.contains("[Request interrupted") {
+            self.event(
+                AgentRef::Lead,
+                None,
+                EventKind::Notice {
+                    level: NoticeLevel::Info,
+                    code: "interrupted".into(),
+                    text,
+                },
+            );
+        } else {
+            self.event(
+                AgentRef::Lead,
+                item,
+                EventKind::Input {
+                    source: InputSource::Trigger,
+                    text,
+                },
+            );
+        }
+    }
+
+    fn on_result(&mut self, line: &Value) {
+        let mut totals = UsageTotals {
+            model_requests: self.usage.len() as u64,
+            ..Default::default()
+        };
+        for usage in line["modelUsage"].as_object().into_iter().flat_map(|o| o.values()) {
+            let n = |k: &str| usage[k].as_u64().unwrap_or(0);
+            totals.input_tokens += n("inputTokens") + n("cacheCreationInputTokens");
+            totals.output_tokens += n("outputTokens");
+            totals.cached_input_tokens += n("cacheReadInputTokens");
+        }
+        totals.cost_usd = line["total_cost_usd"].as_f64();
+        self.totals = totals;
+        let terminal = line["terminal_reason"].as_str().unwrap_or_default();
+        if terminal.starts_with("aborted") {
+            let resume = {
+                let mut shared = self.shared();
+                let resume = shared.interrupts_with_message > 0;
+                if resume {
+                    shared.interrupts_with_message -= 1;
+                }
+                resume
+            };
+            if !resume {
+                self.end(EndReason::Interrupted);
+            }
+            return;
+        }
+        let is_error = line["is_error"].as_bool().unwrap_or(false) || line["subtype"] != "success";
+        if is_error {
+            let message = line["result"].as_str().unwrap_or_default().to_string();
+            let status = line["api_error_status"].as_i64();
+            let reason = match status {
+                Some(429) => EndReason::Limit { resets_at: None },
+                Some(401 | 403) => EndReason::AuthRequired,
+                _ if message.contains("prompt is too long") => EndReason::ContextOverflow,
+                _ => EndReason::HarnessError {
+                    code: format!("{}:{terminal}", line["subtype"].as_str().unwrap_or_default()),
+                    message,
+                    retryable: status.is_some_and(|s| s >= 500),
+                },
+            };
+            self.end(reason);
+            return;
+        }
+        if self.background.is_empty() {
+            self.end(EndReason::Completed);
+        } else {
+            self.flush_pending(false);
+        }
+    }
+
+    fn on_control_request(&mut self, line: &Value) {
+        let request = &line["request"];
+        if request["subtype"] != "can_use_tool" {
+            self.event(
+                AgentRef::Lead,
+                None,
+                EventKind::Raw {
+                    native_type: format!(
+                        "control_request:{}",
+                        request["subtype"].as_str().unwrap_or_default()
+                    ),
+                    native: line.clone(),
+                },
+            );
+            return;
+        }
+        let id = line["request_id"].as_str().unwrap_or_default().to_string();
+        let tool = request["tool_name"].as_str().unwrap_or_default().to_string();
+        let input = request["input"].clone();
+        self.shared().pending_inputs.insert(id.clone(), input.clone());
+        let agent = match request["agent_id"].as_str() {
+            Some(task) => {
+                let native_ref = self.tasks.get(task).cloned().unwrap_or_else(|| task.into());
+                AgentRef::Subagent {
+                    handle: self.handles.get(&native_ref).cloned(),
+                    native_ref,
+                }
+            }
+            None => AgentRef::Lead,
+        };
+        let id = PermissionId(id);
+        self.event(
+            agent.clone(),
+            string(&request["tool_use_id"]).map(|t| format!("permission:{t}")),
+            EventKind::PermissionRequested {
+                id: id.clone(),
+                tool: tool.clone(),
+                input: input.clone(),
+            },
+        );
+        let _ = self.tx.send(AdapterOutput::Permission(PermissionRequest {
+            id,
+            agent,
+            tool,
+            input,
+        }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn run(lines: Vec<Value>) -> (Vec<AdapterOutput>, Arc<Mutex<Shared>>) {
+        let shared = Arc::new(Mutex::new(Shared {
+            turn_active: true,
+            ..Default::default()
+        }));
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let mut mapper = Mapper::new(shared.clone(), tx, "s-1".into());
+        for line in lines {
+            mapper.on_line(line);
+        }
+        drop(mapper);
+        let mut out = Vec::new();
+        while let Ok(o) = rx.try_recv() {
+            out.push(o);
+        }
+        (out, shared)
+    }
+
+    fn events(out: &[AdapterOutput]) -> Vec<&Event> {
+        out.iter()
+            .filter_map(|o| match o {
+                AdapterOutput::Event(e) => Some(e),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn assistant(id: &str, parent: Option<&str>, content: Value) -> Value {
+        json!({"type": "assistant", "parent_tool_use_id": parent, "session_id": "s-1",
+            "message": {"id": id, "model": "claude-haiku", "content": content,
+                "usage": {"input_tokens": 10, "cache_creation_input_tokens": 5, "cache_read_input_tokens": 100, "output_tokens": 7}}})
+    }
+
+    fn result(cost: f64) -> Value {
+        json!({"type": "result", "subtype": "success", "is_error": false, "session_id": "s-1", "result": "done",
+            "total_cost_usd": cost, "modelUsage": {"claude-haiku": {"inputTokens": 20, "cacheCreationInputTokens": 10, "cacheReadInputTokens": 200, "outputTokens": 14}}})
+    }
+
+    #[test]
+    fn a_turn_maps_to_deltas_tool_pairs_usage_and_one_final_message() {
+        let (out, shared) = run(vec![
+            json!({"type": "system", "subtype": "init", "session_id": "s-1"}),
+            json!({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Run"}}}),
+            assistant("m1", None, json!([{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "ls"}}])),
+            json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "a.txt", "is_error": false}]}}),
+            assistant("m2", None, json!([{"type": "text", "text": "There is a.txt."}])),
+            result(0.0123),
+        ]);
+        assert!(matches!(&out[0], AdapterOutput::Delta(d) if d.text == "Run" && d.kind == DeltaKind::Text));
+        let evs = events(&out);
+        let call = evs.iter().find(|e| matches!(e.kind, EventKind::ToolCall { .. })).unwrap();
+        let res = evs.iter().find(|e| matches!(e.kind, EventKind::ToolResult { .. })).unwrap();
+        assert_eq!(call.item_id.as_deref(), Some("t1"));
+        assert_eq!(res.item_id.as_deref(), Some("t1"));
+        assert!(matches!(&call.kind, EventKind::ToolCall { origin: ToolOrigin::Builtin, .. }));
+        let finals: Vec<_> = evs
+            .iter()
+            .filter_map(|e| match &e.kind {
+                EventKind::Message { text, is_final } => Some((text.as_str(), *is_final)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(finals, [("There is a.txt.", true)]);
+        let usages = evs.iter().filter(|e| matches!(e.kind, EventKind::Usage(_))).count();
+        assert_eq!(usages, 2);
+        let AdapterOutput::Ended(end) = out.last().unwrap() else { panic!("no end") };
+        assert_eq!(end.reason, EndReason::Completed);
+        assert_eq!(end.harness_session_id, "s-1");
+        assert_eq!(end.usage.model_requests, 2);
+        assert_eq!(end.usage.input_tokens, 30);
+        assert_eq!(end.usage.cached_input_tokens, 200);
+        assert_eq!(end.usage.cost_usd, Some(0.0123));
+        assert!(!shared.lock().unwrap().turn_active);
+    }
+
+    #[test]
+    fn a_background_subagent_is_attributed_and_holds_the_end_until_it_reports() {
+        let (out, _) = run(vec![
+            assistant("m1", None, json!([{"type": "tool_use", "id": "a1", "name": "Agent", "input": {"subagent_type": "g-scout"}}])),
+            json!({"type": "system", "subtype": "task_started", "tool_use_id": "a1", "task_id": "k1", "subagent_type": "g-scout", "prompt": "Say your tag."}),
+            assistant("m2", None, json!([{"type": "text", "text": "Waiting for g-scout."}])),
+            result(0.01),
+            assistant("m3", Some("a1"), json!([{"type": "text", "text": "SCOUT-TAG"}])),
+            json!({"type": "system", "subtype": "task_notification", "tool_use_id": "a1", "task_id": "k1", "summary": "SCOUT-TAG"}),
+            assistant("m4", None, json!([{"type": "text", "text": "g-scout says SCOUT-TAG."}])),
+            result(0.02),
+        ]);
+        let evs = events(&out);
+        let started = evs.iter().find_map(|e| match &e.kind {
+            EventKind::SubagentStarted { handle, native_ref, brief } => Some((handle.clone(), native_ref.clone(), brief.clone())),
+            _ => None,
+        });
+        assert_eq!(started, Some((Some("g-scout".into()), "a1".into(), Brief::Text("Say your tag.".into()))));
+        let sub = evs
+            .iter()
+            .find(|e| matches!(&e.kind, EventKind::Message { text, .. } if text == "SCOUT-TAG"))
+            .unwrap();
+        assert_eq!(sub.agent.handle(), Some("g-scout"));
+        let ends = out.iter().filter(|o| matches!(o, AdapterOutput::Ended(_))).count();
+        assert_eq!(ends, 1);
+        let lead_messages: Vec<_> = evs
+            .iter()
+            .filter(|e| e.agent.is_lead())
+            .filter_map(|e| match &e.kind {
+                EventKind::Message { text, is_final } => Some((text.as_str(), *is_final)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(lead_messages, [("Waiting for g-scout.", false), ("g-scout says SCOUT-TAG.", true)]);
+    }
+
+    #[test]
+    fn a_permission_prompt_becomes_a_request_attributed_to_its_agent() {
+        let (out, shared) = run(vec![
+            json!({"type": "system", "subtype": "task_started", "tool_use_id": "a1", "task_id": "k1", "subagent_type": "g-scout"}),
+            json!({"type": "control_request", "request_id": "r1", "request": {"subtype": "can_use_tool", "tool_name": "Bash", "input": {"command": "touch x"}, "tool_use_id": "t9", "agent_id": "k1"}}),
+        ]);
+        let request = out
+            .iter()
+            .find_map(|o| match o {
+                AdapterOutput::Permission(p) => Some(p),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(request.id, PermissionId("r1".into()));
+        assert_eq!(request.tool, "Bash");
+        assert_eq!(request.agent.handle(), Some("g-scout"));
+        assert!(matches!(&request.agent, AgentRef::Subagent { native_ref, .. } if native_ref == "a1"));
+        assert_eq!(shared.lock().unwrap().pending_inputs["r1"], json!({"command": "touch x"}));
+    }
+
+    #[test]
+    fn a_steer_seen_back_is_acknowledged() {
+        let shared = Arc::new(Mutex::new(Shared {
+            turn_active: true,
+            steers: vec!["Also say PINEAPPLE.".into()],
+            ..Default::default()
+        }));
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let mut mapper = Mapper::new(shared.clone(), tx, "s".into());
+        mapper.on_line(json!({"type": "user", "uuid": "u1", "message": {"content": "Also say PINEAPPLE."}}));
+        let AdapterOutput::Event(e) = rx.try_recv().unwrap() else { panic!() };
+        assert!(matches!(e.kind, EventKind::SteerAccepted { .. }));
+        assert!(shared.lock().unwrap().steers.is_empty());
+    }
+
+    #[test]
+    fn an_aborted_turn_ends_interrupted_unless_a_message_follows_it() {
+        let aborted = json!({"type": "result", "subtype": "error_during_execution", "is_error": true, "terminal_reason": "aborted_tools"});
+        let (out, _) = run(vec![aborted.clone()]);
+        assert!(matches!(out.last(), Some(AdapterOutput::Ended(e)) if e.reason == EndReason::Interrupted));
+
+        let shared = Arc::new(Mutex::new(Shared {
+            turn_active: true,
+            interrupts_with_message: 1,
+            ..Default::default()
+        }));
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let mut mapper = Mapper::new(shared.clone(), tx, "s".into());
+        mapper.on_line(aborted);
+        assert!(rx.try_recv().is_err());
+        assert!(shared.lock().unwrap().turn_active);
+    }
+
+    #[test]
+    fn errors_map_to_end_reasons() {
+        let error = |status: i64, text: &str| {
+            json!({"type": "result", "subtype": "error_during_execution", "is_error": true, "api_error_status": status, "result": text})
+        };
+        for (line, reason) in [
+            (error(429, "rate limited"), EndReason::Limit { resets_at: None }),
+            (error(401, "unauthorized"), EndReason::AuthRequired),
+            (error(400, "prompt is too long"), EndReason::ContextOverflow),
+        ] {
+            let (out, _) = run(vec![line]);
+            assert!(matches!(out.last(), Some(AdapterOutput::Ended(e)) if e.reason == reason));
+        }
+    }
+
+    #[test]
+    fn mcp_tools_name_their_origin() {
+        assert_eq!(tool_origin("mcp__gremlet__issue_comment"), ToolOrigin::Gremlet);
+        assert_eq!(tool_origin("mcp__github__search"), ToolOrigin::Mcp("github".into()));
+        assert_eq!(tool_origin("Read"), ToolOrigin::Builtin);
+    }
+}
