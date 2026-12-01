@@ -166,3 +166,34 @@ test("smoke/US-14.4 a retried or double-clicked send adds the comment once", asy
     page.getByRole("log").getByText("Sent while the connection dropped.", { exact: true }),
   ).toHaveCount(1);
 });
+
+test("smoke/US-13.1 shows each permission decision on the run as its own quiet line", async ({
+  page,
+  platform,
+  stub,
+  scratch,
+}) => {
+  test.setTimeout(120_000);
+  const api = await platform.setup();
+  const { team } = await startRunWorker({ platform, api, stub, scratch }, [
+    {
+      when: "Permission check",
+      steps: [
+        { do: "tool", name: "shell", input: { command: "ls" }, ask: true },
+        { do: "say", text: "permission-done-mark" },
+      ],
+    },
+  ]);
+  const issue = await createIssue(api, { title: "Permission check", assignee_team_id: team.id });
+  await signIn(page, platform);
+  await page.goto(`${platform.origin}/issues?issue=${issue.key}`);
+  const log = page.getByRole("log", { name: "Conversation" });
+  await expect(log.getByText("permission-done-mark", { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  const line = log.locator("[data-permission]");
+  await expect(line).toHaveCount(1);
+  await expect(line).toHaveAttribute("data-permission", "denied");
+  await expect(line).toContainText("shell denied until a person approves it");
+  await expect(line).toContainText("ls");
+});

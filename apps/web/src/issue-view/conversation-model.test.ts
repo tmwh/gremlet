@@ -124,12 +124,14 @@ test("each permission decision is its own line, with what was asked when the eve
   const events = [
     event("run.started", 1, { inputs: ["comment"] }),
     event("tool.call", 2, { name: "shell", input: { command: "ls" } }, "t1"),
+    event("permission.requested", 3, { id: "p1", tool: "shell", input: { command: "ls" } }),
     event("permission.decided", 3, {
       id: "p1",
       decision: { decision: "allow" },
       decided_by: "rule",
       rule: "write_in_workspace",
     }),
+    event("permission.decided", 3, { id: "p1", decision: { decision: "allow" } }),
     event("permission.decided", 4, {
       id: "p2",
       decision: { decision: "deny", message: "A person must approve this." },
@@ -157,8 +159,8 @@ test("each permission decision is its own line, with what was asked when the eve
   const lines = entries.filter((entry) => entry.type === "permission");
   expect(lines).toEqual([
     expect.objectContaining({
-      tool: "",
-      target: "",
+      tool: "shell",
+      target: "ls",
       allowed: true,
       decidedBy: "rule",
       rule: "write_in_workspace",

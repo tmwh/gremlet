@@ -137,6 +137,8 @@ export function buildConversation({
     .filter((comment) => !referenced.has(comment.id))
     .sort((a, b) => a.created_at.localeCompare(b.created_at));
   let work: Extract<Entry, { type: "work" }> | undefined;
+  const requested = new Map<string, { tool: string; target: string }>();
+  const decided = new Map<string, Extract<Entry, { type: "permission" }>>();
   const tools = new Map<string, Step>();
 
   const placeComment = (comment: Comment, readAt?: { runId: string; source: string }) => {
@@ -286,6 +288,10 @@ export function buildConversation({
         break;
       }
       case "permission.requested":
+        requested.set(text(payload.id), {
+          tool: text(payload.tool),
+          target: stepTarget(payload.input),
+        });
         workFor(event, String(event.seq)).steps.push({
           id: `event-${event.seq}`,
           kind: "permission",
@@ -297,19 +303,26 @@ export function buildConversation({
         });
         break;
       case "permission.decided": {
-        const decision = record(payload.decision);
-        entries.push({
-          type: "permission",
+        const id = text(payload.id);
+        const asked = requested.get(id);
+        const line = {
+          type: "permission" as const,
           id: `event-${event.seq}`,
           agent: event.agent ?? null,
           agentLabel: text(payload.agent),
-          tool: text(payload.tool),
-          target: permissionTarget(payload.target),
-          allowed: (text(decision.decision) || text(payload.decision)) === "allow",
+          tool: text(payload.tool) || asked?.tool || "",
+          target: permissionTarget(payload.target) || asked?.target || "",
+          allowed: (text(record(payload.decision).decision) || text(payload.decision)) === "allow",
           decidedBy: text(payload.decided_by),
           rule: text(payload.rule),
           at: event.occurred_at,
-        });
+        };
+        const earlier = id ? decided.get(id) : undefined;
+        if (!earlier) {
+          entries.push(line);
+          if (id) decided.set(id, line);
+        } else if (!earlier.decidedBy && line.decidedBy)
+          Object.assign(earlier, line, { id: earlier.id });
         break;
       }
       case "notice":
