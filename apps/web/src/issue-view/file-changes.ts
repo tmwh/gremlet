@@ -117,7 +117,7 @@ function wholeFile(diff: string, mark: "+" | "-", kind: "add" | "del"): DiffHunk
   };
 }
 
-function codexChanges(input: unknown): FileChange[] {
+export function codexChanges(input: unknown): FileChange[] {
   const changes = Array.isArray(input) ? input : Object.values(record(input));
   const out: FileChange[] = [];
   for (const item of changes) {

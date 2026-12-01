@@ -1,5 +1,5 @@
 import type { components } from "@gremlet/api-client";
-import { type FileChange, fileChangesOf } from "./file-changes";
+import { codexChanges, type FileChange, fileChangesOf } from "./file-changes";
 import type { LiveItem, TranscriptEvent } from "./transcript-feed";
 
 type Schemas = components["schemas"];
@@ -264,6 +264,11 @@ export function buildConversation({
         step.status =
           status === "error" || status === "denied" || status === "interrupted" ? status : "ok";
         step.text = text(payload.output) || undefined;
+        const reported = Array.isArray(payload.changes) ? codexChanges(payload.changes) : [];
+        if (reported.length > 0) {
+          step.changes = reported;
+          step.target = reported.map((file) => file.path).join(", ");
+        }
         step.durationMs =
           typeof payload.duration_ms === "number"
             ? payload.duration_ms
