@@ -41,6 +41,8 @@ A new decision gets the next number. A decision that replaces an earlier one say
 | [0033](0033-agent-plugins.md) | Plugins are Agent Plugins 1.0.0 packages, pinned by digest, turned into rules and brokered connections |
 | [0034](0034-scripted-calls-through-workspace-cli.md) | Scripted toolset calls go through the workspace CLI over the shim's socket; no program tool |
 | [0035](0035-workspace-policy.md) | A workspace policy per project, with parking of waiting issues and an optional shared checkout under a lease |
+| [0036](0036-run-guards-and-recovery.md) | Guards on wakes and retries, stuck causes shown up the chain, and ending a run without the worker |
+| [0037](0037-permission-trace-and-call-bound-approvals.md) | One permission decision with a trace, and approvals bound to the exact call |
 
 ## Template
 

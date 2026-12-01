@@ -2,9 +2,9 @@
 
 | | |
 | - | - |
-| Status | Proposed v0.5 (2026-12-01), for the owner's approval. v0.5 places teams inside projects (D58): the data model of section 8 (`team.project_id`, an issue's project taken from its team, issue keys per project), visibility in section 10.2, and the toolset, budget, and context text that assumed teams at organization level; and it adds sections 9.7 to 9.10, the toolset by capability group, the worker-side tools, the floor across harnesses, and scripted calls (D57, ADR-0034); and section 9.11, the org chart and templates as trees, and staffing within limits (D59), with the hiring policy, carved budgets, hire requests, the import preview, and the subtree authority rule (D60); and section 7.7, a workspace policy for large repositories and repository access per team (D61, ADR-0035); D62 records the owner's answers, which sections 8.4 and 9.11 follow. v0.4 adds section 21, plugins as Agent Plugins 1.0.0 packages (D56). v0.2 took in the owner's decisions D28 to D39 on all nine questions v0.1 raised, and D40 to D43 (shadcn/ui on Base UI primitives, the spike test of oh-my-pi's subscription logins, the organization switch for unofficial clients). v0.3 adds section 20, the context compiler, for the context model of D44 to D51, and section 12.5, the worker's two variants, desktop app and CLI, both complete clients (D54). Sections 3 and 6 are revised after the M0 spike. |
-| Implements | [Product requirements](product-requirements.md) v1.4, decisions D1 to D62 |
-| Decisions | [Architecture decision records](adr/README.md), ADR-0001 to ADR-0035 |
+| Status | Proposed v0.6 (2026-12-01), for the owner's approval. v0.6 follows PRD v1.5 (D63): section 5.9, guards on wakes and retries, stuck causes, and ending a run without the worker (ADR-0036); section 9.12, effective permissions and approvals bound to the call (ADR-0037); the price source of a usage row and the rule that a missing report never blocks (section 13); issue documents, connection tools, tool rules, participants, and teams' notes in section 8; and section 17.5, what D63 adds to M1; and section 12.1, built-in themes as token data, each with a light and a dark mode (D64). v0.5 places teams inside projects (D58): the data model of section 8 (`team.project_id`, an issue's project taken from its team, issue keys per project), visibility in section 10.2, and the toolset, budget, and context text that assumed teams at organization level; and it adds sections 9.7 to 9.10, the toolset by capability group, the worker-side tools, the floor across harnesses, and scripted calls (D57, ADR-0034); and section 9.11, the org chart and templates as trees, and staffing within limits (D59), with the hiring policy, carved budgets, hire requests, the import preview, and the subtree authority rule (D60); and section 7.7, a workspace policy for large repositories and repository access per team (D61, ADR-0035); D62 records the owner's answers, which sections 8.4 and 9.11 follow. v0.4 adds section 21, plugins as Agent Plugins 1.0.0 packages (D56). v0.2 took in the owner's decisions D28 to D39 on all nine questions v0.1 raised, and D40 to D43 (shadcn/ui on Base UI primitives, the spike test of oh-my-pi's subscription logins, the organization switch for unofficial clients). v0.3 adds section 20, the context compiler, for the context model of D44 to D51, and section 12.5, the worker's two variants, desktop app and CLI, both complete clients (D54). Sections 3 and 6 are revised after the M0 spike. |
+| Implements | [Product requirements](product-requirements.md) v1.5, decisions D1 to D64 |
+| Decisions | [Architecture decision records](adr/README.md), ADR-0001 to ADR-0037 |
 | Evidence | [Harness capabilities research](research/harness-capabilities.md) |
 | Audience | Engineers and agents who will build Gremlet from this document |
 
@@ -301,7 +301,7 @@ The consequences for the design:
 - **The process runs inside the workspace runtime** (section 7.1), with the workspace root as its working directory and the account home as its config root. Its environment is built from nothing (section 7.6); provider variables such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` are present only when the selected account is an API key, because every harness lets an environment key override or sit beside a stored login.
 - **The harness runs at an exact, pinned version, from a directory the worker owns.** An account home does not pin a version: Claude Code keeps its versions per user (`~/.local/share/claude/versions`) and updated the member's install during a sign-in in an account home; oh-my-pi replaces its own binary in place; oh-my-pi's Google login downloads the newest `agy` at sign-in. The worker installs each supported version side by side, launches it by full path, and turns every updater off (`DISABLE_AUTOUPDATER=1` for Claude Code, `PI_SKIP_VERSION_CHECK=1` for oh-my-pi, a versioned path for Codex CLI). The member's own installs are never used or updated. A harness's helpers come with it: Codex CLI on Linux needs `codex-code-mode-host` and `codex-exec-server` beside `codex`, or its shell tool fails closed without telling the model.
 - **The member's own harness configuration is never used.** An account home is created by Gremlet with a minimal managed configuration: no user MCP servers, plugins, hooks, or agents other than what the adapter writes. This is the only way a team behaves the same on every worker, and it keeps Gremlet out of `~/.claude`, `~/.codex`, and `~/.omp`.
-- **Everything the adapter writes for a run** (roster files, MCP configuration, appended instructions, permission settings) goes into the run's meta directory outside the workspace, or is passed on the command line or in the protocol. Nothing is written into the repository unless a harness leaves no other way (section 3.7, oh-my-pi).
+- **Everything the adapter writes for a run** (roster files, MCP configuration, appended instructions, permission settings) goes into the run's meta directory outside the workspace, or is passed on the command line or in the protocol. Only bounded values go on the command line; the input message, the issue's history, and the compiled context never do (AGT-1, section 5.9). Nothing is written into the repository unless a harness leaves no other way (section 3.7, oh-my-pi).
 
 ### 3.3 The contract
 
@@ -670,7 +670,7 @@ The message set, grouped by purpose. Each frame carries a `run_id` and an `attem
 
 ## 5. Run lifecycle
 
-Requirements: RUN-1 to RUN-11, TEAM-7, TEAM-9, TEAM-14 to TEAM-16, ISS-3 to ISS-6, ISS-9, GOV-9, D22, D24, D25, and the reliability line of PRD section 10. Decisions: ADR-0013 (orchestration), ADR-0014 (queue and locks).
+Requirements: RUN-1 to RUN-11, RUN-16, RUN-17, TEAM-7, TEAM-9, TEAM-14 to TEAM-16, TEAM-21, TEAM-23, ISS-3 to ISS-6, ISS-9, ISS-15, GOV-9, D22, D24, D25, and the reliability line of PRD section 10. Decisions: ADR-0013 (orchestration), ADR-0014 (queue and locks), ADR-0036 (guards and recovery).
 
 ### 5.1 Vocabulary
 
@@ -711,7 +711,7 @@ CREATE UNIQUE INDEX run_one_active_per_team  ON run (team_id)  WHERE state <> 'e
 CREATE UNIQUE INDEX run_one_active_per_issue ON run (issue_id) WHERE state <> 'ended';
 ```
 
-There is no queue table. **The queue of a team is a query:** the issues assigned to the team that have at least one unconsumed trigger and no hold, ordered by priority and then by the age of their oldest pending trigger.
+There is no queue table. **The queue of a team is a query:** the issues assigned to the team that have at least one unconsumed trigger and no hold, ordered by priority and then by the age of their oldest pending trigger. Section 5.9 adds the caps of RUN-16 and, at P2, the fair start of TEAM-23.
 
 The dispatcher is a reconciler that runs whenever a trigger is inserted, a run ends, or a hold is released, and on a slow periodic sweep as a safety net. For one team it does this in one transaction:
 
@@ -756,7 +756,7 @@ stateDiagram-v2
 
 | Outcome | Rule | Effect on the issue |
 | - | - | - |
-| `stopped` | A person stopped the run, a hold was placed, or a budget cut it. | A hold is set (a person's stop holds until a person resumes, RUN-11). For a budget stop the hold is on the exhausted scope. |
+| `stopped` | A person stopped the run or ended it by force (section 5.9), a hold was placed, a guard held the issue, or a budget cut it. | A hold is set (a person's stop holds until a person resumes, RUN-11). For a budget stop the hold is on the exhausted scope. |
 | `failed` | The harness exited with an error that is not a limit, the start failed after retries, or the attempt limit was reached. | Status `blocked`; a "needs you" item for the responsible member with the error. |
 | `needs_you` | At least one ask or approval created in this run is still open (ISS-9). | Status `needs you`. The answer is a trigger. |
 | `waiting` | At least one wait is open: a timer, a background command, a sub-issue, a deliverable in review, a pull request event, a limit window. The run names them (RUN-8). | Status unchanged, or `in review` if a deliverable was submitted (ISS-7). |
@@ -782,7 +782,7 @@ The lead's final message of a turn is posted as the team's comment on the issue,
 
 When a run is given a new attempt while the old worker may still be alive but unreachable, two harness processes could act for one issue. The attempt number prevents the platform from accepting both:
 
-- Every frame about a run carries its attempt number. The gateway rejects events, toolset calls, session manifests, and checkpoints whose attempt is not the run's current one, and answers `fenced`.
+- Every frame about a run carries its attempt number. The gateway rejects events, toolset calls, session manifests, and checkpoints whose attempt is not the run's current one, and answers `fenced`. Usage reports are the exception: they are recorded, because the spending happened (section 5.9, AGT-19).
 - Credentials the platform brokers for a run (git tokens, section 14.2; secrets fetched on demand) are minted per attempt and refused for a stale one.
 - A fenced worker kills the process group and keeps the workspace and session files until the platform tells it to delete them, because they may be the only copy of work done while it was offline; a person can ask for them to be uploaded as a separate checkpoint.
 
@@ -810,6 +810,30 @@ Triggers other than comments that arrive for the issue with the active run (a su
 ### 5.8 Timers, waits, and background commands
 
 `wait` rows are created by toolset calls (`wait_timer`, `wait_command`, and implicitly by `issue_create` for another team, `deliverable_submit`, `ask_*`). A singleton sweep fires due timers every second by inserting triggers. A background command is started by the worker's supervisor outside the harness's process group, so it outlives the turn (RUN-9); its exit is a `Signal` frame that resolves the wait. If the worker restarts, running background commands are lost and each produces a `command_exit` trigger marked `lost`, so the team learns of it instead of waiting forever. Every wait has a maximum age (seven days by default) after which it resolves as timed out.
+
+### 5.9 Guards, stuck causes, and recovery without the worker (D63)
+
+Requirements: RUN-16, RUN-17, TEAM-21, TEAM-23, ISS-15, AGT-1, AGT-19. Decision: ADR-0036.
+
+The reconcilers of section 5.5 keep the platform's state consistent. They do not stop a team whose state is consistent but useless: one that wakes in a loop, retries a failing start forever, or waits on an issue that will never move. Five mechanisms do. Each lives in the dispatcher's transaction or in one shared function, so no client and no operation can go around it.
+
+**One function says whether a team can run.** `runnable(team, issue)` returns nothing or a cause: `team_held`, `scope_held` (the issue, the project, or the organization), `budget_exhausted` (naming the budget), `account_limited` (with the earliest reset), `account_missing`, `no_worker`, `worker_offline`, or `busy` (with the issue's place in the queue). It reads the rows that steps 2 to 4 of the dispatcher (section 5.3) and the scheduler's `blocked_reason` (section 5.4) read, and the dispatcher calls it instead of repeating those checks. Its other consumers:
+
+- **The assignment** (ISS-15). `issue.assign` and `issue.create` with an assignee return the cause with their result, in the interface, the API, and the toolset alike, and the issue's thread shows it as a derived status line, not a comment, so it goes away when the cause clears. Each cause maps to one action and the operation behind it (`hold.release`, `budget.raise`, the sign-in ask of AGT-4, worker pairing). The action is offered to a principal allowed to call that operation; everyone else sees who is.
+- **Stuck delegation** (TEAM-21). For every open `wait` on another issue (a sub-issue, or an issue filed for another team), a reconciler evaluates `runnable` for the waited-on issue and, when that issue is itself waiting on another, follows its waits, to a depth of 16 and refusing cycles. The cause it finds is stored on the waiting issue (`issue.stuck_cause` and `stuck_source_issue_id`). The reconciler runs when a hold, a budget, a limit, an account's presence, or a worker's state changes, and on the slow sweep. A cause that needs a person raises one `notification` per cause and member, keyed so that a second waiting issue joins the existing card instead of raising another. A cause that clears with time (`account_limited` with a known reset, `busy`) is shown and raises nothing.
+- **The team page and the org chart rollups** read the same function, so they never disagree with the dispatcher.
+
+**Caps and backoff** (RUN-16). Before the dispatcher inserts a run (section 5.3, step 6), it counts the runs started for the issue and for the team in the trailing window, using indexes on `run (issue_id, started_at)` and `run (team_id, started_at)`. At a cap it leaves the issue's triggers unconsumed and sets a timer for the moment the window allows another start, so the waiting triggers are delivered together then. A trigger whose actor is a member is never held by the cap. A start that fails, or a harness error the adapter classifies as transient (an overloaded or unreachable provider, a dropped connection), sets `run.not_before` by exponential backoff before the run returns to `queued`, and counts toward the attempt limit; the scheduler skips a run whose `not_before` is in the future. A limit with a reported reset stays the `limit` wait of section 13.4.
+
+**No progress** (RUN-16). When a run ends, the orchestrator sets `run.made_progress`. It is true when the run changed the issue's status, wrote a comment, submitted a deliverable, created an issue, an ask, or an approval, or when the run-end checkpoint's tree differs from the previous one (section 6.5). A `run_report` note and a renewed timer leave it false. When the issue's last N ended runs all have it false, the same transaction places a `hold` on the issue with reason `no_progress` and raises one card for the responsible member. Releasing the hold resets the count. Because a hold stops dispatch, the guard works while nobody is watching, and it is never silent.
+
+**No unbounded input on a command line** (AGT-1). The adapter contract (section 3.3) passes the trigger message, the issue's history, and the compiled context through the harness's protocol or a file in the run's meta directory, never as an argument or an environment variable. The contract test suite (AGT-14) includes a run whose input is larger than the operating system's argument limit.
+
+**Ending a run without the worker** (RUN-17). `run.force_end` is an operation on the platform, not a command the worker must carry out. In one transaction it marks the current attempt `lost`; increments `run.current_attempt` without a placement, so the gateway fences whatever the old attempt still sends (section 5.6); moves the run to `ended` with outcome `stopped` and `outcome_detail = forced`; releases any `checkout_lease` the run held; places the hold a stop places (RUN-11); and writes an `audit_event`. When the old worker next connects, it gets the fenced answer, kills what it still runs, and offers the workspace state it holds as a separate checkpoint (section 5.6). On a shared checkout (WRK-26) the next writer on that worker waits until that is done; other workers are not affected. Every `hold` likewise has `hold.release` whatever placed it, gated only by the right to release that scope. A reconciler marks an issue `needs_recovery` when its run has been `starting` or `ending` longer than that state's timeout, or `running` with `worker_link = offline` past the pool's grace period, and the issue shows one card that offers `run.force_end`. A forced end deletes nothing on the platform: the session copy and the checkpoints stay as they were at the last sync.
+
+**Accounting never blocks** (AGT-19). Budgets are incremented in the usage transaction (section 13.2), and nothing waits for a report. A run that ends without one has `run.usage_state = unknown`, and clients show its usage as unknown. A report that arrives later, from the worker's spool or after a forced end, is recorded with its original attempt and counted then; `(run_id, attempt, seq)` makes a replay harmless (section 4.5). Usage is the one kind of frame the gateway still accepts from a fenced attempt, because the spending it reports happened. No hold, dispatch, or resume reads `usage_state`.
+
+**Fair ordering** (TEAM-23, P2). The team row counts its starts. Every fourth start, the dispatcher takes the issue whose oldest pending trigger is the oldest, instead of the head of the priority order.
 
 ## 6. Sessions
 
@@ -1305,7 +1329,7 @@ erDiagram
 | `api_token` | `member_id`, `name`, `token_hash`, `scopes`, `expires_at`, `revoked_at` | Personal access tokens: the "API key" of MCP-3. |
 | `oauth_client`, `oauth_grant`, `oauth_token` | Standard OAuth 2.1 server state | For the remote MCP endpoint (section 9.4). |
 | `organization` | `id`, `slug`, `name`, `wrapped_data_key`, `settings` | The tenant. Issue keys and their counter belong to the project (section 8.4, D58). `settings` includes `unofficial_client_logins` (`allowed` by default, or `forbidden`), section 10.4 (D42). |
-| `member` | `org_id`, `user_id`, `role` (`owner`, `admin`, `member`), `account_rules`, `notification_rules`; unique (`org_id`, `user_id`) | A person in an organization (IAM-2). |
+| `member` | `org_id`, `user_id`, `role` (`owner`, `admin`, `member`), `account_rules`, `notification_rules`, `appearance` (theme and mode); unique (`org_id`, `user_id`) | A person in an organization (IAM-2). `appearance` syncs the member's theme to their clients; a device may override it (section 12.1, D64). |
 | `invitation` | `org_id`, `email`, `role`, `token_hash`, `expires_at`, `accepted_at` | |
 | `access_grant` | `resource_type` (`project`, `team`), `resource_id`, `member_id`, `level` | Who can see a private project or team (IAM-4). A grant on a team counts only for members who can see its project (section 10.2). |
 
@@ -1337,9 +1361,12 @@ erDiagram
 | `comment` | `issue_id`, `author_member_id` or `author_agent_id`, `body`, `delivery` (`trigger`, `steer`, `interrupt`, `queue`), `delivery_state` (`pending`, `delivered`, `accepted`, `converted`), `run_id`, `edited_at` | The conversation, and the chat (D24). An agent's comment records the run that wrote it. |
 | `attachment` | `issue_id`, `comment_id`, `blob_hash`, `filename`, `media_type`, `size` | |
 | `ask` | `issue_id`, `run_id`, `agent_id`, `kind` (`question`, `secret_request`, `manual_step`), `prompt`, `options`, `state`, `answer`, `answered_by`, `answered_at` | ISS-9. A secret answer is stored in `secret`, never here. |
-| `approval` | `issue_id`, `run_id`, `requested_by_team_id`, `gate`, `operation`, `arguments`, `summary`, `state` (`pending`, `approved`, `rejected`, `expired`, `executed`, `failed`), `decided_by_member_id`, `decided_at`, `result` | A deferred operation: the exact call that will run if a person approves (section 9.5). Harness permission prompts use the same table with `gate = 'harness_permission'` (section 3.8). |
+| `approval` | `issue_id`, `run_id`, `requested_by_team_id`, `gate`, `operation`, `arguments`, `arguments_hash`, `definition_hash`, `expires_at`, `document_revision_id`, `summary`, `state` (`pending`, `approved`, `rejected`, `expired`, `executed`, `failed`), `decided_by_member_id`, `decided_at`, `result` | A deferred operation: the exact call that will run if a person approves (section 9.5). Harness permission prompts use the same table with `gate = 'harness_permission'` (section 3.8). |
 | `deliverable` | `issue_id`, `run_id`, `submitted_by_agent_id`, `kind` (`pull_request`, `file`, `document`, `link`, `external_action`), `title`, `reference`, `state` (`submitted`, `approved`, `changes_requested`, `withdrawn`) | NCW-2. `reference` points at a pull request, a Drive file version, a repository path at a commit, or a URL. |
 | `deliverable_review` | `deliverable_id`, `reviewer_member_id` or `reviewer_team_id`, `decision`, `body` | A decision inserts a `review_decided` trigger. |
+| `issue_document` | `issue_id`, `key` (for example `plan`, `brief`, `report`), `current_revision_id`; unique (`issue_id`, `key`) | ISS-16 (P1). A named slot on the issue. |
+| `issue_document_revision` | `document_id`, `revision`, `blob_hash`, author columns (`member`, `agent`, `run`), `created_at` | Each write is a new revision. An `ask` or `approval` may name one in `document_revision_id`; a newer revision, or a person's comment after the card was raised, makes the card stale and its answer is refused. |
+| `issue_participant` | `issue_id`, `member_id`, `reasons` (`created`, `assigned`, `responsible`, `commented`, `mentioned`, `answerer`, `following`) | NTF-4 (P1). Kept in the transactions that cause each reason; the inbox query and its badge count read it with `notification`. |
 
 ### 8.6 Execution tables
 
@@ -1347,8 +1374,8 @@ erDiagram
 | - | - | - |
 | `trigger` | `issue_id`, `kind`, `payload`, actor columns, `dedupe_key` (unique per organization), `consumed_by_run_id`, `consumed_at` | Section 5.2. Partial index on unconsumed rows per issue: this index is the team queue. |
 | `wait` | `issue_id`, `created_by_run_id`, `kind`, `reference`, `due_at`, `resolved_at`, `resolution` | Section 5.8. |
-| `hold` | `scope_type` (`organization`, `project`, `team`, `issue`, `budget`), `scope_id`, `reason`, `set_by`, `released_by`, `released_at` | Section 5.7. |
-| `run` | `issue_id`, `team_id`, `session_id`, `responsible_member_id`, `state`, `blocked_reason`, `outcome`, `outcome_detail`, `current_attempt`, `team_revision`, `started_at`, `ended_at`, usage totals | Section 5.4. The two partial unique indexes of section 5.3 are on this table. |
+| `hold` | `scope_type` (`organization`, `project`, `team`, `issue`, `budget`), `scope_id`, `reason` (including `budget` and `no_progress`), `set_by`, `released_by`, `released_at` | Sections 5.7 and 5.9. Any hold can be released by a principal with the right to release its scope, whatever placed it. |
+| `run` | `issue_id`, `team_id`, `session_id`, `responsible_member_id`, `state`, `blocked_reason`, `outcome`, `outcome_detail`, `current_attempt`, `team_revision`, `not_before`, `made_progress`, `usage_state` (`reported`, `unknown`), `started_at`, `ended_at`, usage totals | Sections 5.4 and 5.9. Indexes on (`issue_id`, `started_at`) and (`team_id`, `started_at`) serve the caps of RUN-16. The two partial unique indexes of section 5.3 are on this table. |
 | `run_attempt` | `run_id`, `attempt`, `worker_id`, `account_id`, `workspace_id`, `phase`, `lease_expires_at`, `acked_seq`, `harness_version`, `end_reason`, `started_at`, `ended_at` | The fencing token is `attempt`. |
 | `session` | `issue_id`, `team_id`, `harness`, `harness_session_id`, `state` (`active`, `moving`, `archived`), `home_worker_id`, `recorded_root`, `manifest_version`; unique (`issue_id`, `team_id`) | The harness's memory of an issue (section 6). One per team that ever worked the issue. |
 | `session_agent` | `session_id`, `agent_id` (nullable), `kind` (`lead`, `subagent`), `native_ref`, `parent_id`, `label`, `first_run_id` | One row for the lead and one for each subagent instance the harness started. This is what makes "which subagent did what" (AGT-18) and the per-agent filter (RUN-14) queries rather than parsing. |
@@ -1377,7 +1404,7 @@ erDiagram
 | `account_routing_rule` | `member_id`, `harness`, `provider`, `same_provider_routing` (default false), `changed_at`; unique (`member_id`, `harness`, `provider`) | Whether a member's runs may move between that provider's subscription accounts (D31, section 13.4). |
 | `account_limit` | `account_id`, `window`, `used_fraction`, `resets_at`, `limited_until`, `observed_at`, `source` | Section 13.3. |
 | `secret` | `scope_type` (`organization`, `project`, `member`, `issue`), `scope_id`, `name`, `ciphertext`, `nonce`, `key_version`, `last_used_at`; unique (scope, `name`) | Section 10.5. No API returns `ciphertext` or plaintext to a client. |
-| `usage_record` | `run_id`, `attempt`, `issue_id`, `team_id`, `agent_id`, `session_agent_id`, `project_id`, `member_id`, `account_id`, `provider`, `model`, token columns (input, cached input, cache write, output, reasoning), `duration_ms`, `cost_reported`, `cost_estimated`, `occurred_at` | Append-only ledger (AGT-9). Denormalised on purpose: every attribution dimension of AGT-9 is a column. |
+| `usage_record` | `run_id`, `attempt`, `issue_id`, `team_id`, `agent_id`, `session_agent_id`, `project_id`, `member_id`, `account_id`, `provider`, `model`, token columns (input, cached input, cache write, output, reasoning), `duration_ms`, `cost_reported`, `cost_estimated`, `price_source` (`reported`, `price_table`, `operator`, `unknown`), `model_price_id`, `occurred_at` | Append-only ledger (AGT-9). `price_source` and `model_price_id` say where the cost came from (AGT-20, P2). Denormalised on purpose: every attribution dimension of AGT-9 is a column. |
 | `budget` | `scope_type`, `scope_id`, `metric` (`tokens`, `run_seconds`, `runs`, `cost`), `period`, `limit_value`, `thresholds`, `carved_from_budget_id` (nullable) | GOV-1. `scope_type = 'subtree'` with a team id is a usage ceiling on that team and every team below it; setting one checks that it fits inside the nearest ancestor's. A team budget with `carved_from_budget_id` was carved from its managing team's at hire; the carved limits of one parent's children never sum above the parent's (section 9.11, ORG-14). |
 | `budget_usage` | `budget_id`, `period_start`, `used_value`, `alerted_thresholds` | Counters updated in the transaction that inserts usage. |
 | `model_price` | `provider`, `model`, `effective_from`, prices per million tokens | For estimated cost. Shipped with releases, editable by an admin. |
@@ -1392,6 +1419,9 @@ erDiagram
 | `drive_file_version` | `file_id`, `version`, `blob_hash`, `size`, `media_type`, author columns (`member`, `agent`, `run`) | Versioned, outside git. |
 | `routine`, `routine_trigger`, `routine_firing` | Stored issue (its team; the project is the team's), run-as member, cron or webhook configuration, firing history | P1 (AUT-1 to AUT-4). |
 | `connection`, `team_connection` | External MCP servers and their per-team mode (`allowed`, `ask`, `off`); owner, source, and transport columns in section 21.7 | P1 (AGT-13, GOV-4). Plugin tables in section 21.5. |
+| `connection_tool` | `connection_id`, `name`, `definition_hash`, `state` (`on`, `off`), `first_seen_at`, `reviewed_by_member_id`, `reviewed_at` | GOV-14 (P1). A tool that appears after the connection was added or last reviewed is inserted `off` (section 9.12). |
+| `tool_rule` | `scope_type`, `scope_id`, `connection_id`, `tool`, `fixed_arguments`, `uses_left`, `expires_at`, `definition_hash`, `created_by_member_id` | GOV-14 (P1). "Save as rule"; stale when `definition_hash` no longer matches. |
+| `team_note` | `team_id`, `run_id`, `kind`, `body` (secrets removed), `dedupe_key` (unique per organization), `created_at` | MCP-14 (P2). Wakes no one; read beside `audit_event`. |
 | `github_app` | App id, slug, client id, references to the private key and webhook secret | One row per instance (GIT-1). |
 | `github_installation` | `org_id`, `installation_id`, `account_login` | |
 | `pull_request` | `issue_id`, `repository_id`, `number`, `head_ref`, `state`, `synced_at` | The ownership link of GIT-3. |
@@ -1675,7 +1705,20 @@ Secrets, accounts, members, and memory are never exported. Import has two steps:
 
 Instantiation records the defaults it applied in `team.settings.defaults_applied`, and the team page shows them as defaults. No code path fills in a limit, concurrency, budget, harness, model, or permission without listing it there. Nesting and composition are in the tables and the file from the first release. The editor for deep trees is P1.
 
-**Audit.** Every instantiation, request, refusal, approval, revival, carve, and dismissal writes an `audit_event` that names the template version, the policies and limits checked, and the budgets carved. The org chart view (TEAM-13) reads `parent_team_id`, `origin`, the child entries, and the budget rollup.
+**Audit.** Every instantiation, request, refusal, approval, revival, carve, and dismissal writes an `audit_event` that names the template version, the policies and limits checked, and the budgets carved. The org chart view (TEAM-13) reads `parent_team_id`, `origin`, the child entries, and the budget rollup. It loads one branch at a time, with each collapsed branch's rollup computed on the server, so a large tree costs no more to open than a small one (TEAM-22, P1).
+
+### 9.12 Effective permissions and approvals bound to the call (D63)
+
+Requirements: GOV-13, GOV-14, with GOV-4, AGT-11, and AGT-13. Decision: ADR-0037.
+
+**One decision function, and the view is its trace** (GOV-13). Every call already passes the registry's authorization step: the principal's grants intersected with the responsible member's permission (section 9.2), the gates of section 9.5, the team's mode for a connection (`team_connection`), and, for the harness's own tools, the permission policy of section 3.8. That step returns a decision together with its trace: each rule it consulted, with its scope and its source (a policy row, the template, the hire, the role, or a default), and the result. `permissions.effective` runs the step over every capability group, connection tool, repository, and gate for a team, a subagent, or a member and returns the traces; `permissions.explain` is the dry run of GOV-14, which runs it for one proposed call and returns the decision and the rule behind it without executing anything. The view calls the function that decides, so the two cannot drift. A permission that comes from code rather than from a row is listed as a default, and the test suite fails on any grant the trace cannot name. Where the team's harness cannot enforce a subagent's limit (D39), the trace says so.
+
+**Approvals bound to the call** (GOV-14). Section 9.5 already stores a guarded platform operation and executes it unchanged when a person approves. GOV-14 gives tools of external connections and harness permission prompts the same binding:
+
+- The `approval` row stores the tool, the exact arguments, `arguments_hash` (a hash of their canonical JSON), the tool's `definition_hash` when the request was made, and an `expires_at` the server sets. The card shows the arguments, and "approve once" approves that hash only. A harness prompt already names one call, and the answer goes back to it (section 3.8). A connection tool's call is deferred like a platform operation: the team is told to end its run, and on approval the worker executes the stored call unchanged at the start of the issue's next run, before the harness receives its input, whose first section carries the result.
+- "Save as rule" writes a `tool_rule`: its scope, the connection and tool, the arguments the person chose to fix (they must equal the stored values; the others are free), an optional `uses_left` and `expires_at`, and the `definition_hash`. A rule or a pending approval whose `definition_hash` no longer matches the tool's current definition is stale and decides nothing.
+- The worker reports each connection's tool list when it starts the server for a run. The platform keeps a `connection_tool` row per tool, with its definition hash and state. A tool not seen when the connection was added or last reviewed is inserted `off`, and a person turns such tools on one at a time from the connection's page. Plugin servers use the same rows; section 21.9 governs the server itself.
+- Expired requests are swept by the reconciler that handles other approvals, and each produces an `approval_decided` trigger with `expired`, so the team learns of it.
 
 ## 10. Identity and access
 
@@ -1947,11 +1990,11 @@ A single-page application in TypeScript, built to static assets and embedded in 
 - **Updates are deliberate.** There is no dependency to bump. The tool shows the difference between a copied component and its upstream version, and taking an upstream change is a reviewed pull request like any other. The runtime dependencies are the primitive library, Tailwind, and a few small helpers, all pinned in the lockfile.
 - **What stays Gremlet's job.** Accessibility of the composed screens (the primitives do the hard parts, not all of it), and every user-facing string going through the message catalogs, including the few inside copied components.
 
-**Theming: light and dark.** shadcn/ui themes through semantic tokens held as CSS variables (`background`, `foreground`, `primary`, `muted`, `border`, `ring`, and the rest of its set), with one value under `:root` for light and one under `.dark` for dark. Tailwind maps them to utilities such as `bg-background`, so no component names a colour directly.
+**Theming: built-in themes, each with a light and a dark mode (D64).** shadcn/ui themes through semantic tokens held as CSS variables (`background`, `foreground`, `primary`, `muted`, `border`, `ring`, and the rest of its set), and Tailwind maps them to utilities such as `bg-background`, so no component names a colour directly. A Gremlet theme is a set of values for those tokens and nothing else: every colour token once for light and once for dark, `radius` (every corner is a multiple of it), four font stacks (`font-sans`, `font-display`, `font-prose`, `font-mono`), and `label-case` and `label-tracking` for section labels. A theme never changes the layout, spacing, sizes, components and their states, the words, or the status a status token stands for. The mode is separate from the theme: a person chooses System, Light, or Dark once for all themes.
 
-- **One source.** The token values live in `packages/tokens` as data: shadcn/ui's token names plus the few Gremlet adds (issue status colours, the palette for agent avatars), each with a light and a dark value. A build step generates the `:root` and `.dark` blocks that `packages/ui/src/styles/globals.css` imports, and a typed module for React Native. The generated files are committed and covered by CI's generated-files check.
-- **Switching.** A theme provider in `packages/ui` puts the class `light` or `dark` on the root element from the member's choice of light, dark, or system (the operating system's setting, followed live). The choice is stored per instance on the device, and a small inline script applies it before first paint so that a dark-mode user never sees a white flash. The PWA's `theme-color` follows it.
-- **Brand.** Gremlet's identity (D13) is a set of values for these same tokens plus type and radius, not a fork of the components. Changing the look is a change in `packages/tokens`.
+- **One source.** The built-in themes live in `packages/tokens` as data: shadcn/ui's token names plus the few Gremlet adds (issue status colours, the palette for agent avatars). A theme states a few chosen colours per mode, and the build derives the rest (surfaces, muted text, borders, chart and diff colours) by one rule. The build checks every theme in both modes (4.5:1 for text, links, and status colours, 3:1 for the focus ring and field borders, 7:1 for text in the high-contrast theme) and fails on the first pair that misses. It generates one block of variables per theme and mode, selected by `data-theme` and the `dark` class on the root element, which `packages/ui/src/styles/globals.css` imports, and a typed module for React Native. The generated files are committed and covered by CI's generated-files check. The first set is the design's twelve themes, with Soot as the default.
+- **Switching.** A theme provider in `packages/ui` sets `data-theme` and the class `light` or `dark` on the root element from the member's theme and mode (System follows the operating system's setting live). By default the theme and the mode are a member preference stored on the platform (`member.appearance`) and synced to every client of the member, and a device can override them locally (a default in PRD section 13.2). A small inline script applies the last choice this device saw before first paint, so nobody sees a flash of the wrong theme, and the synced preference corrects it if it changed elsewhere. The PWA's `theme-color` follows the page colour of the active theme and mode.
+- **Brand.** Gremlet's identity (D13) does not depend on one theme: the gremlins keep their own hues in every theme. Adding or changing a theme is a change in `packages/tokens`. Members' own themes are not in the first release (a default in PRD section 13.2); the rule that derives and checks a theme's colours is what would accept them later.
 
 ### 12.2 The sync layer
 
@@ -2036,10 +2079,10 @@ flowchart LR
 
 **The CLI (`gremlet`, `crates/gremlet-cli`).**
 
-- **Worker.** `gremlet worker` runs the daemon (pair, enroll, run, doctor), as section 4 describes, and controls a running one (status, pause, resume, drain, stop). This is the variant for servers, containers, and autoscaled workers (WRK-18). `enroll` reads the token from a file or from `GREMLET_ENROLLMENT_TOKEN`, never from the command line, where other users could see it. `doctor` checks the state directory and its permissions, the registration, the key, whether a process runs the worker, that the server answers, the instance, the clock, protocol and version compatibility, and that the platform accepts the key, and prints one fix for each failure.
+- **Worker.** `gremlet worker` runs the daemon (pair, enroll, run, doctor), as section 4 describes, and controls a running one (status, pause, resume, drain, stop). This is the variant for servers, containers, and autoscaled workers (WRK-18). `enroll` reads the token from a file or from `GREMLET_ENROLLMENT_TOKEN`, never from the command line, where other users could see it. `doctor` checks the state directory and its permissions, the registration, the key, whether a process runs the worker, that the server answers, the instance, the clock, protocol and version compatibility, and that the platform accepts the key, and prints one fix for each failure. INS-13 (P1) adds the installed harness versions against the supported ones and free disk to the worker's checks, and a platform doctor with named checks of its own. A worker update (WRK-28, P1) drains first and reports the runs it is still waiting on after a deadline; a platform update needs no drain, because runs survive a platform restart (section 5.5).
 - **Pause, drain, and the control socket.** Both hosts control the worker through the library: pause stops new runs and keeps the current ones, resume undoes it, drain stops new runs and ends the worker once the current ones finish, and the platform's `Drain` frame drains it too. Availability is in the library's status, sent to the platform in `Hello` and the `Availability` frame, and shown in `worker.list`. It is held in memory, so a restarted worker accepts runs again. The process that holds the state directory's lock listens on `control.sock` in that directory, mode 0600 inside a 0700 directory, and closes any connection whose peer is not the directory's owner (`SO_PEERCRED` or `getpeereid`). The protocol is one JSON line per request (`status`, `pause`, `resume`, `drain`, `stop`) and one per answer, carrying the worker's state. This is how the desktop app shows and controls a worker that `gremlet worker run` started, and how `gremlet worker status` and `pause` reach a worker the desktop app runs. Windows has no control socket yet; a named pipe with the same protocol is the plan.
 - **A complete client (CMD-2, P0).** One subcommand per operation, `gremlet <resource> <action>` (`gremlet issue create`, `gremlet team list`), with flags from the operation's input schema and help from its descriptions, output as tables or with `--json`. The commands are generated at build time from the committed `api/tools.json` (section 9.6), not by linking the operation registry: the worker-side crates must not link `gremlet-ops` or the database driver (section 16.1). A new operation therefore becomes a command with no hand-written code, and CI's generated-files check keeps them in step.
-- **Beyond one call.** `gremlet login <instance>` signs in with the OAuth device flow or a personal access token, kept in the OS keychain; `gremlet issue follow <key>` streams a run's transcript from the SSE endpoint (section 11.5); `gremlet issue steer`, `interrupt`, and `queue` send messages with a delivery mode (RUN-5).
+- **Beyond one call.** `gremlet login <instance>` signs in with the OAuth device flow, whose short code the person approves in the browser within ten minutes so the CLI never handles a password (CMD-4), or with a personal access token, kept in the OS keychain; `gremlet issue follow <key>` streams a run's transcript from the SSE endpoint (section 11.5); `gremlet issue steer`, `interrupt`, and `queue` send messages with a delivery mode (RUN-5).
 - **Terminal UI (CMD-3, P1).** `gremlet tui`, built with `ratatui` over the same commands and stream.
 
 ## 13. Budgets, usage accounting, limits, and routing
@@ -2057,6 +2100,7 @@ What a row can contain depends on the harness and on the kind of account (the pe
 | Tokens: input, cached input, cache write, output, reasoning | The harness's usage report for each model request or turn. |
 | Run time | Measured by the worker: wall time of the attempt, and of each subagent where boundaries are reported. |
 | `cost_reported` | Only where the harness reports a cost itself. |
+| `price_source` | Where the cost came from: `reported`, `price_table` (with the `model_price` row), `operator`, or `unknown` (AGT-20, P2). |
 | `cost_estimated` | Tokens multiplied by `model_price`. For subscription accounts this is "what it would have cost on the API", the comparison figure AGT-9 asks for; it is labelled as an estimate everywhere it is shown. |
 | Limit window consumption | Not in the ledger. It is a property of the account (section 13.3). |
 
@@ -2070,6 +2114,7 @@ A budget is (scope, metric, period, limit): scope is an organization, team, proj
 - **Before a run** (section 5.3, step 4): if any applicable budget is exhausted, the issue is not dispatched; it shows "paused by budget", and whoever can raise that budget gets a "needs you" item.
 - **During a run**: when an increment crosses a threshold (50, 80, 100 percent by default) the orchestrator notifies. At 100 percent it places a `hold` with reason `budget` on the exhausted scope and cancels the active runs inside it with outcome `stopped` (GOV-2). The harness is interrupted at once; the session and workspace are synced as for any stop.
 - **Raise and resume.** Raising the limit is an operation that releases the hold and inserts a `resume` trigger for each issue it stopped. A team cannot raise a budget that applies to itself (section 9.5).
+- **Never waiting for a report** (AGT-19). No hold, dispatch, or resume waits for a usage report. A run without one shows its usage as unknown, and a late report is counted when it arrives (section 5.9).
 - **Overshoot** is bounded by the harness's reporting granularity: at most one model request, or one turn where a harness reports only per turn. Budgets in currency for subscription accounts use the estimated cost and are labelled so.
 
 The worker also receives the remaining allowance in `Assign` and enforces it locally, so a budget still stops a run on a worker that is disconnected from the platform.
@@ -2356,6 +2401,7 @@ Exact versions are pinned in `Cargo.lock` and `pnpm-lock.yaml` at M0 and updated
 - **CI** (GitHub Actions), on every pull request: `cargo fmt --check`, `cargo clippy -D warnings`, `cargo nextest` with a Postgres service container, `cargo deny` (licences compatible with MIT, advisories, the dependency rules above), `buf lint` and `buf breaking`, the generated-files check (`api/*.json` and sqlx offline metadata are up to date), `biome` for TypeScript lint and format, `tsc`, `vitest`, and a build of the web app. A second workflow runs the Playwright end-to-end suite against a real server and a real worker in host mode with a **stub harness** (a small program that speaks one adapter's protocol from a script), so the full path is tested without spending model tokens.
 - **Harness contract tests** (AGT-14) run nightly and on demand against the real, pinned harness versions with real accounts held as CI secrets, because that is the only way to learn that a harness update changed behaviour (PRD section 12, risk 2).
 - **Release**: tags build the server and worker for Linux (x64, arm64, musl) and macOS (Apple Silicon, Intel) with `cargo-dist`, multi-architecture container images with `docker buildx`, checksums and signatures with Sigstore `cosign`, and an SBOM. Windows worker builds join at P1 (WRK-1).
+- **Capability map** (MCP-13, P1): one list of capabilities, each with a stable id, a section for people and a recipe through the toolset, the CLI, or the API. End-to-end tests name the capability ids they cover, and a CI check fails on a capability without a test or a test naming an unknown id. The agents' guide to the toolset is generated from the same list.
 - **Versioning**: one version for the whole repository. The server, the worker, the API, the tool catalog, and the worker protocol are released together; compatibility across one minor is a tested promise (section 4.3), not a hope.
 
 ## 17. The M0 plan
@@ -2458,6 +2504,20 @@ The author's estimate is that D61's P0 adds about six engineer-weeks to M1:
 | W7 | Half a week |
 
 With three to four agents working in parallel along the arrows, it is about two to three weeks of calendar time.
+
+### 17.5 What D63 adds to M1: guards and recovery
+
+The P0 rows of D63 are orchestrator and adapter work, after B5 (the registry) and B7 (the adapter contract), in this order (section 5.9):
+
+1. **G1. `runnable` as one function.** The dispatcher, the assignment result, and the thread's status line use it (ISS-15).
+2. **G2. Caps, backoff, and the attempt limit** (RUN-16).
+3. **G3. Progress at the end of a run and the `no_progress` hold** (RUN-16).
+4. **G4. `run.force_end`, `needs_recovery`, and releasing any hold** (RUN-17), tested against a worker that never returns and one that returns after the forced end.
+5. **G5. Stuck causes along waits**, with one card per cause and member (TEAM-21).
+6. **G6. `usage_state` and late usage reports** (AGT-19), tested by withholding a report and resuming a team held by its budget.
+7. **G7. A contract test with input larger than the argument limit** on each adapter (AGT-1).
+
+The author's estimate is about three engineer-weeks: three days each for G1 and G4, two days each for G2, G3, and G5, one day for G6, and one day per harness, in parallel, for G7.
 
 ## 18. PRD notes: conflicts, gaps, and readings
 
@@ -2985,10 +3045,10 @@ Section 20 and section 3.7 otherwise fit as written: the compiler already handle
 | - | - | - |
 | 8.1 Installation | INS-1, INS-2, INS-3, INS-4, INS-9 | 2.4, 10.1, 16.2 |
 | 8.2 Workers | WRK-1 to WRK-7, WRK-9 to WRK-12, WRK-14, WRK-20 | 4, 5.5, 6, 7, 9.3, 12.5 |
-| 8.3 Agent runtime | AGT-1, AGT-2, AGT-4 to AGT-10, AGT-15, AGT-17, AGT-18 | 3, 6, 10.3, 10.4, 13 |
-| 8.4 Issues | ISS-1 to ISS-11 | 5, 8.5, 9 |
-| 8.5 Runs | RUN-1 to RUN-11 | 5, 6, 11 |
-| 8.6 Teams | TEAM-1 to TEAM-10, TEAM-14 to TEAM-18 | 3.5, 5.3, 5.7, 6.6, 8.4 |
+| 8.3 Agent runtime | AGT-1, AGT-2, AGT-4 to AGT-10, AGT-15, AGT-17 to AGT-19 | 3, 5.9, 6, 10.3, 10.4, 13 |
+| 8.4 Issues | ISS-1 to ISS-11, ISS-15 | 5, 5.9, 8.5, 9 |
+| 8.5 Runs | RUN-1 to RUN-11, RUN-16, RUN-17 | 5, 5.9, 6, 11 |
+| 8.6 Teams | TEAM-1 to TEAM-10, TEAM-14 to TEAM-18, TEAM-21 | 3.5, 5.3, 5.7, 5.9, 6.6, 8.4 |
 | 8.7 Hiring | ORG-1, ORG-2, ORG-4 | 8.4, 9.5 |
 | 8.8 Governance | GOV-1 to GOV-3, GOV-5, GOV-9 to GOV-11 | 3.8, 5.7, 9.5, 10.4, 13.2, 14.3 |
 | 8.9 Git | GIT-1, GIT-2, GIT-9 | 14 |
