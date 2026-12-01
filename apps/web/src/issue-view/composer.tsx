@@ -69,6 +69,7 @@ const holdWords = {
   stopped: msg`Stopped`,
   budget: msg`Held by a budget`,
   no_progress: msg`Held: no progress`,
+  moving: msg`Held: moving to another worker`,
 } satisfies Record<Schemas["HoldReason"], ReturnType<typeof msg>>;
 
 const holdScopes = {

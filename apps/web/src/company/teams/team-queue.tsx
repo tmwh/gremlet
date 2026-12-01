@@ -76,6 +76,7 @@ const holdReasonLabels = {
   paused: msg`Paused`,
   budget: msg`Budget limit reached`,
   no_progress: msg`No progress`,
+  moving: msg`Moving to another worker`,
 } satisfies Record<Schemas["HoldReason"], ReturnType<typeof msg>>;
 
 const waitLabels = {

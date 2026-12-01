@@ -25,6 +25,7 @@ const holds = {
   paused: msg`The issue is held while it is paused: release the hold to resume it`,
   budget: msg`The issue is held by a budget: raise it or release the hold to resume it`,
   no_progress: msg`The issue is held: its runs made no progress. Release the hold to resume it`,
+  moving: msg`The issue is held while its work moves to another worker; it resumes there once the move is done`,
 } satisfies Record<Extract<Parts, { kind: "hold" }>["reason"], ReturnType<typeof msg>>;
 
 // A card's title worded in the reader's language from its parts. A card raised before cards

@@ -51,6 +51,7 @@ const holdLabels = {
   stopped: msg`Stopped`,
   budget: msg`Held by a budget`,
   no_progress: msg`Held because runs made no progress`,
+  moving: msg`Moving to another worker`,
 };
 
 const runLabels = {
