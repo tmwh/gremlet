@@ -110,9 +110,22 @@ async fn the_generated_routes_serve_the_operations() {
     // The token whose id enrollment_token.revoke's example revokes.
     test.enrollment_token_fixture(alpha.id, "enr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30")
         .await;
+    // The projects, teams, and agents the structure operations' examples name.
+    test.structure_fixtures(&alpha).await;
     let registry = gremlet_ops::Registry::standard();
     for def in registry.definitions().filter(|def| def.exposure.api) {
-        let example: Value = serde_json::from_str(def.example).expect("example");
+        let mut example: Value = serde_json::from_str(def.example).expect("example");
+        let mut path = def.http.path.to_owned();
+        for name in def.http.path_parameters() {
+            let value = example
+                .as_object_mut()
+                .and_then(|object| object.remove(name))
+                .expect("the example names its path parameters");
+            path = path.replace(
+                &format!("{{{name}}}"),
+                value.as_str().expect("an identifier"),
+            );
+        }
         let reply = match def.http.method {
             HttpMethod::Get => {
                 let query: Vec<String> = example
@@ -129,13 +142,13 @@ async fn the_generated_routes_serve_the_operations() {
                 send(
                     &app,
                     Method::GET,
-                    &format!("{}?{}", def.http.path, query.join("&")),
+                    &format!("{path}?{}", query.join("&")),
                     auth,
                     None,
                 )
                 .await
             }
-            HttpMethod::Post => send(&app, Method::POST, def.http.path, auth, Some(example)).await,
+            HttpMethod::Post => send(&app, Method::POST, &path, auth, Some(example)).await,
         };
         assert_eq!(
             reply.status.as_u16(),
