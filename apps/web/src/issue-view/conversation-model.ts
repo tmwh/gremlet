@@ -1,4 +1,5 @@
 import type { components } from "@gremlet/api-client";
+import { type FileChange, fileChangesOf } from "./file-changes";
 import type { LiveItem, TranscriptEvent } from "./transcript-feed";
 
 type Schemas = components["schemas"];
@@ -11,6 +12,7 @@ export type Step = {
   name: string;
   target: string;
   text?: string;
+  changes?: FileChange[];
   status: "running" | "ok" | "error" | "denied" | "interrupted" | "done";
   durationMs?: number;
   at: string;
@@ -239,12 +241,15 @@ export function buildConversation({
         });
         break;
       case "tool.call": {
+        const name = text(payload.name) || "tool";
+        const changes = fileChangesOf(name, payload.input);
         const step: Step = {
           id: event.item_id || `event-${event.seq}`,
           kind: "tool",
           agent: event.agent ?? null,
-          name: text(payload.name) || "tool",
-          target: stepTarget(payload.input),
+          name,
+          target: changes ? changes.map((file) => file.path).join(", ") : stepTarget(payload.input),
+          changes,
           status: "running",
           at: event.occurred_at,
         };

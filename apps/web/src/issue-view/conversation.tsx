@@ -8,6 +8,7 @@ import {
   CircleAlert,
   Clock,
   CornerDownRight,
+  FilePen,
   FileText,
   Info,
   LoaderCircle,
@@ -23,6 +24,7 @@ import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useStat
 import { ApiSessionContext } from "../api-session";
 import { Gremlin } from "../company/teams/gremlin";
 import type { Comment, Entry, RunEntry, Step } from "./conversation-model";
+import { ChangeCounts, FileDiff } from "./diff-view";
 import { type Attachment, useAttachmentContent } from "./queries";
 
 export type Names = {
@@ -331,7 +333,9 @@ function StepRow({ step, names }: { step: Step; names: Names }) {
         ? UsersRound
         : step.kind === "permission"
           ? ShieldQuestion
-          : Terminal;
+          : step.changes
+            ? FilePen
+            : Terminal;
   const failed =
     step.status === "error" || step.status === "denied" || step.status === "interrupted";
   const label =
@@ -353,6 +357,7 @@ function StepRow({ step, names }: { step: Step; names: Names }) {
         {step.target && (
           <code className="font-mono text-xs break-all text-muted-foreground">{step.target}</code>
         )}
+        {step.changes && <ChangeCounts changes={step.changes} />}
         {agent && !agent.lead && (
           <span className="ms-2 text-xs text-muted-foreground">{agent.name}</span>
         )}
@@ -375,6 +380,27 @@ function StepRow({ step, names }: { step: Step; names: Names }) {
       </span>
     </>
   );
+  if (step.changes)
+    return (
+      <li className="text-sm" data-step-status={step.status}>
+        <div className="flex items-start gap-2">{body}</div>
+        <div className="mt-1 ms-6 space-y-2">
+          {step.changes.map((change, index) => (
+            <FileDiff
+              // biome-ignore lint/suspicious/noArrayIndexKey: a patch can name one path twice
+              key={index}
+              change={change}
+              applied={step.status !== "error" && step.status !== "denied"}
+            />
+          ))}
+        </div>
+        {step.text && step.status === "error" && (
+          <pre className="mt-1 ms-6 max-h-40 overflow-auto rounded-md bg-background p-2 font-mono text-xs whitespace-pre-wrap wrap-anywhere">
+            {step.text}
+          </pre>
+        )}
+      </li>
+    );
   if (!step.text)
     return (
       <li className="flex items-start gap-2 text-sm" data-step-status={step.status}>

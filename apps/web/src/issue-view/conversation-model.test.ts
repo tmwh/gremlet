@@ -188,3 +188,33 @@ test("each permission decision is its own line, with what was asked when the eve
     text: expect.stringContaining("reached its limit"),
   });
 });
+
+test("a file-writing tool call carries its changes, and a failed result keeps them", () => {
+  seq = 0;
+  const [work] = buildConversation({
+    events: [
+      event("run.started", 1, { inputs: [] }),
+      event(
+        "tool.call",
+        2,
+        {
+          name: "Edit",
+          input: { file_path: "/repo/a.ts", old_string: "one", new_string: "two" },
+        },
+        "t1",
+      ),
+      event("tool.result", 3, { status: "error", output: "no match" }, "t1"),
+      event("tool.call", 4, { name: "shell", input: { command: "ls" } }, "t2"),
+    ],
+    comments: [],
+    live: [],
+    hasTeam: true,
+  }).filter((entry) => entry.type === "work");
+  if (work?.type !== "work") throw new Error("expected work");
+  const [edit, shell] = work.steps;
+  expect(edit?.changes).toMatchObject([{ path: "/repo/a.ts", kind: "edit" }]);
+  expect(edit?.status).toBe("error");
+  expect(edit?.target).toBe("/repo/a.ts");
+  expect(shell?.changes).toBeUndefined();
+  expect(shell?.target).toBe("ls");
+});
