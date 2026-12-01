@@ -24,6 +24,7 @@ mod permissions;
 mod spool;
 pub mod sync;
 mod toolset;
+pub mod web_fetch;
 mod workspace;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
@@ -60,6 +61,7 @@ use checkpoint::{AutoCheckpoint, Checkpointer};
 use commands::Commands;
 use spool::Spool;
 use sync::{LiveSync, SessionRemote, Target};
+use web_fetch::{WebFetch, WebFetchSettings};
 
 /// The adapter contract version this worker implements (section 4.3, rule 4). An `Assign` that
 /// names another major version is rejected.
@@ -108,6 +110,8 @@ pub struct SupervisorConfig {
     /// The confinement from outside a harness's runs get, by harness name: in a container with
     /// Codex's own sandbox off, the container confines Codex (section 3.8).
     pub confinements: BTreeMap<String, Arc<dyn Confinement>>,
+    /// The worker's `web_fetch`, for teams whose harness has no fetch of its own (section 9.8).
+    pub web_fetch: Arc<WebFetch>,
 }
 
 impl SupervisorConfig {
@@ -127,6 +131,7 @@ impl SupervisorConfig {
             sessions: None,
             checkpoint_interval: CHECKPOINT_INTERVAL,
             confinements: BTreeMap::new(),
+            web_fetch: Arc::new(WebFetch::new(WebFetchSettings::default())),
             root,
         }
     }
@@ -163,6 +168,13 @@ impl SupervisorConfig {
     #[must_use]
     pub fn with_checkpoint_interval(mut self, interval: Duration) -> Self {
         self.checkpoint_interval = interval;
+        self
+    }
+
+    /// Fetch web pages for `web_fetch` with `settings`.
+    #[must_use]
+    pub fn with_web_fetch(mut self, settings: WebFetchSettings) -> Self {
+        self.web_fetch = Arc::new(WebFetch::new(settings));
         self
     }
 
@@ -331,6 +343,8 @@ struct Attempt {
     /// Secret values the attempt's events must not carry, each with the text that replaces it
     /// (section 10.5 rule 5).
     secrets: Mutex<Vec<(String, String)>>,
+    /// The worker answers `web_fetch`: the attempt's harness has no fetch of its own.
+    web_fetch: bool,
 }
 
 /// The shortest secret value scrubbed from events.
@@ -600,6 +614,7 @@ impl Supervisor {
                 context: None,
                 process_env: Mutex::new(BTreeMap::new()),
                 secrets: Mutex::new(Vec::new()),
+                web_fetch: false,
             });
             attempt.set_phase(
                 v1::RunPhase::Ended,
@@ -1135,6 +1150,11 @@ impl Inner {
             context,
             process_env: Mutex::new(BTreeMap::new()),
             secrets: Mutex::new(Vec::new()),
+            web_fetch: self
+                .config
+                .adapters
+                .get(&harness)
+                .is_some_and(|adapter| !adapter.descriptor().capabilities.native_fetch),
         });
         for (name, value) in &assign.environment {
             attempt.keep_secret(name, value);

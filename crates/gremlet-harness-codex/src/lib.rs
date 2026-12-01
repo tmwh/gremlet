@@ -137,6 +137,7 @@ impl HarnessAdapter for Codex {
                     threshold: CompactionThreshold::Tokens,
                     always_text: AlwaysTextAfterCompaction::Unverified,
                 },
+                native_fetch: false,
                 stated_limits: vec![
                     "The lead's brief to a subagent is not readable on Codex CLI: Codex stores and sends it only encrypted (D38).".into(),
                     "Per-subagent tool limits are enforced only in part: a subagent's shell and web search can be switched off, but its file edits, MCP servers, sandbox, and approvals are those of the whole session (D39).".into(),

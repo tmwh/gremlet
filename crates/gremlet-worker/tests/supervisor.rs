@@ -92,6 +92,10 @@ const SCRIPT: &str = r#"{
       {"do": "tool", "name": "Write", "input": {"file_path": "../outside.txt", "content": "x"}, "ask": true},
       {"do": "say", "text": "done"}
     ]},
+    {"when": "fetch", "steps": [
+      {"do": "tool", "name": "web_fetch", "server": "gremlet", "input": {"url": "http://127.0.0.1:9/"}},
+      {"do": "say", "text": "fetched"}
+    ]},
     {"when": "permission", "steps": [
       {"do": "tool", "name": "shell", "input": {"command": "echo permitted"}, "ask": true},
       {"do": "say", "text": "ran it"}
@@ -874,6 +878,53 @@ async fn us_15_5_a_background_command_outlives_the_run_and_its_exit_is_a_signal(
             "an acknowledged signal is not sent again"
         );
     }
+}
+
+/// MCP-10, section 9.9: for a harness without a fetch of its own, the worker lists and answers
+/// `web_fetch` itself, with its address checks; for a harness with one it lists none.
+#[tokio::test]
+async fn us_15_7_the_worker_answers_web_fetch_only_for_a_harness_without_one() {
+    let fixture = Fixture::new().await;
+    let mut platform = Platform::new(fixture.supervisor());
+    platform
+        .send(
+            "cmd-1",
+            platform_frame::Frame::Assign(assign("run-1", "ws-1", "fetch")),
+        )
+        .await;
+    platform
+        .event("run-1", |e, p| {
+            e.kind == "tool.result"
+                && p["output"]
+                    .as_str()
+                    .is_some_and(|o| o.contains("127.0.0.1 is a loopback address, and web_fetch does not reach private networks"))
+        })
+        .await;
+    assert_eq!(platform.ended("run-1").await.reason, "completed");
+
+    let native = SupervisorConfig {
+        adapters: BTreeMap::new(),
+        ..fixture.config()
+    }
+    .with_adapter(
+        "stub",
+        Arc::new(StubAdapter::new(stub_bin(), &fixture.script).with_native_fetch()),
+    );
+    let mut platform = Platform::new(Supervisor::new(native).unwrap());
+    platform
+        .send(
+            "cmd-2",
+            platform_frame::Frame::Assign(assign("run-2", "ws-2", "fetch")),
+        )
+        .await;
+    platform
+        .event("run-2", |e, p| {
+            e.kind == "tool.result"
+                && p["output"]
+                    .as_str()
+                    .is_some_and(|o| o.contains("There is no tool web_fetch for this team."))
+        })
+        .await;
 }
 
 /// RUN-9: a background command runs outside the harness's process group, so killing that group

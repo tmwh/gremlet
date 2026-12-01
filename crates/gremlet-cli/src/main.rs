@@ -22,10 +22,10 @@ use gremlet_harness_codex::Codex;
 use gremlet_harness_omp::Omp;
 use gremlet_worker::{
     Accounts, Api, ApiRemote, CodexSandbox, ContainerConfig, ContainerLimits, ControlClient,
-    ControlError, KeyStore, Outcome, RunError, RunOptions, SessionRemote, Snapshot, StateDir,
-    Status, Supervisor, SupervisorConfig, Worker, doctor, doctor_runtime, enroll,
-    git_credential_helper, mcp_shim, pair, probe_docker, register_checkout, registered_checkouts,
-    unregister_checkout,
+    ControlError, KeyStore, Outcome, PrivateAllowance, RunError, RunOptions, SessionRemote,
+    Snapshot, StateDir, Status, Supervisor, SupervisorConfig, WebFetchSettings, Worker, doctor,
+    doctor_runtime, enroll, git_credential_helper, mcp_shim, pair, probe_docker, register_checkout,
+    registered_checkouts, unregister_checkout,
 };
 
 #[derive(Parser)]
@@ -118,6 +118,14 @@ enum WorkerCommand {
         /// The script the stub harness plays instead of a model.
         #[arg(long, env = "GREMLET_WORKER_STUB_SCRIPT", hide = true)]
         stub_script: Option<PathBuf>,
+        /// Private networks, addresses, or host names web_fetch may reach on this machine's
+        /// network, such as 10.20.0.0/16 or docs.internal; none by default.
+        #[arg(
+            long = "web-fetch-allow-private",
+            env = "GREMLET_WORKER_WEB_FETCH_ALLOW_PRIVATE",
+            value_delimiter = ','
+        )]
+        web_fetch_allow_private: Vec<PrivateAllowance>,
         #[command(flatten)]
         runtime: RuntimeArgs,
     },
@@ -276,6 +284,7 @@ fn supervisor(
     stub: Option<(PathBuf, PathBuf)>,
     sessions: Option<Arc<dyn SessionRemote>>,
     container: Option<ContainerConfig>,
+    web_fetch: WebFetchSettings,
 ) -> Result<Supervisor, String> {
     let shim = std::env::current_exe().map_err(|e| format!("cannot find this program: {e}"))?;
     let base_env: BTreeMap<String, String> = [
@@ -313,6 +322,7 @@ fn supervisor(
     if let Some(remote) = sessions {
         config = config.with_sessions(remote);
     }
+    config = config.with_web_fetch(web_fetch);
     Supervisor::new(config).map_err(|e| e.to_string())
 }
 
@@ -448,6 +458,7 @@ async fn worker(args: WorkerArgs) -> ExitCode {
             max_attempts,
             stub_harness,
             stub_script,
+            web_fetch_allow_private,
             runtime,
         } => {
             let container = runtime.container();
@@ -466,7 +477,16 @@ async fn worker(args: WorkerArgs) -> ExitCode {
             let stub = stub_harness.zip(stub_script);
             let accounts = accounts(dir.path(), stub.clone());
             let sessions = session_remote(&dir);
-            let supervisor = match supervisor(dir.path(), stub, sessions, container) {
+            let web_fetch = WebFetchSettings {
+                allow_private: web_fetch_allow_private,
+                platform: dir
+                    .load()
+                    .ok()
+                    .flatten()
+                    .and_then(|state| state.server_url.parse().ok()),
+                ..WebFetchSettings::default()
+            };
+            let supervisor = match supervisor(dir.path(), stub, sessions, container, web_fetch) {
                 Ok(supervisor) => supervisor,
                 Err(error) => return fail(&error),
             };

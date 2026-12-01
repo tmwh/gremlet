@@ -260,6 +260,9 @@ fn tool_list(workspace: &Workspace) -> Vec<Value> {
                 },
             }));
         }
+        if attempt.web_fetch {
+            tools.push(super::web_fetch::definition());
+        }
         tools.extend(attempt.toolset.iter().map(|name| {
             match attempt
                 .tool_definitions
@@ -336,6 +339,9 @@ async fn call(inner: &Arc<Inner>, workspace: &Workspace, params: &Value) -> Valu
             true,
         );
     };
+    if name == super::web_fetch::TOOL && attempt.web_fetch {
+        return inner.config.web_fetch.call(&arguments).await;
+    }
     if !attempt.toolset.iter().any(|tool| tool == name) {
         return text_result(&format!("There is no tool {name} for this team."), true);
     }

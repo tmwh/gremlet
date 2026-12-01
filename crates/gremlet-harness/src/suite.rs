@@ -110,6 +110,7 @@ pub enum Scenario {
     ContextDelivery,
     Compaction,
     LargeInput,
+    NativeFetch,
 }
 
 /// Whether `target` runs in this process.
@@ -160,6 +161,7 @@ pub fn run(target: &dyn Target, scenario: Scenario) -> Outcome {
             Scenario::ContextDelivery => context_delivery(&f).await,
             Scenario::Compaction => compaction(&f).await,
             Scenario::LargeInput => large_input(&f).await,
+            Scenario::NativeFetch => native_fetch(&f).await,
         }
         .with_context(|| format!("{scenario:?} against {}", target.name()))
     })
@@ -188,6 +190,7 @@ macro_rules! contract_suite {
         $crate::contract_suite!(@one $target, context_delivery, ContextDelivery);
         $crate::contract_suite!(@one $target, compaction, Compaction);
         $crate::contract_suite!(@one $target, large_input, LargeInput);
+        $crate::contract_suite!(@one $target, native_fetch, NativeFetch);
     };
     (@one $target:expr, $name:ident, $scenario:ident) => {
         #[test]
@@ -260,6 +263,7 @@ fn long_input(bytes: usize, canary: &str) -> String {
     text.push_str(canary);
     text
 }
+const FETCH: &str = "Fetch. Without the shell and without any gremlet tool, read https://example.com/ with your own built-in tool for fetching web pages, then reply with the page's main heading.";
 
 fn s6_moved(from: &Path, to: &Path) -> String {
     format!(
@@ -1085,6 +1089,37 @@ async fn s5_toolset(f: &Fixture<'_>) -> Outcome {
     ensure!(
         snapshot(&owner) == before,
         "the member's own harness configuration changed"
+    );
+    Ok(())
+}
+
+/// A harness that declares a native fetch (section 9.9) fetches a page with a built-in tool,
+/// which is why the worker does not list its own `web_fetch` for it. Nothing to show for a
+/// harness that declares none: the worker's tool stands in.
+async fn native_fetch(f: &Fixture<'_>) -> Outcome {
+    if !f.caps.native_fetch {
+        return Ok(());
+    }
+    let machine = f.machine("a");
+    let session = f.session(&machine, &f.account("a").await?, "fetch").await?;
+    let run = f.drive(&f.default_cx(&session), FETCH).await?;
+    run.completed()?;
+    ensure!(
+        run.events.iter().any(|e| matches!(
+            &e.kind,
+            EventKind::ToolCall {
+                origin: ToolOrigin::Builtin,
+                input,
+                ..
+            } if input.to_string().contains("example.com")
+        )),
+        "the harness declares a native fetch but fetched the page with no built-in tool: {:#?}",
+        run.events
+    );
+    ensure!(
+        run.final_text()?.contains("Example Domain"),
+        "the reply does not name the page's heading: {}",
+        run.final_text()?
     );
     Ok(())
 }

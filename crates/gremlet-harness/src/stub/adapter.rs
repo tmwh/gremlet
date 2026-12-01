@@ -36,6 +36,7 @@ use crate::session::{
 pub struct StubAdapter {
     program: PathBuf,
     script: PathBuf,
+    native_fetch: bool,
 }
 
 impl StubAdapter {
@@ -43,7 +44,16 @@ impl StubAdapter {
         Self {
             program: program.into(),
             script: script.into(),
+            native_fetch: false,
         }
+    }
+
+    /// Declares a native fetch, as a harness with its own does, so the worker lists no
+    /// `web_fetch` for it.
+    #[must_use]
+    pub fn with_native_fetch(mut self) -> Self {
+        self.native_fetch = true;
+        self
     }
 
     fn sessions(home: &AccountHome) -> PathBuf {
@@ -80,6 +90,7 @@ impl HarnessAdapter for StubAdapter {
                     threshold: CompactionThreshold::Tokens,
                     always_text: AlwaysTextAfterCompaction::Unverified,
                 },
+                native_fetch: self.native_fetch,
                 stated_limits: Vec::new(),
             },
         }

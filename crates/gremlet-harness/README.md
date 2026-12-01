@@ -4,7 +4,7 @@ The harness adapter contract of [docs/architecture.md](../../docs/architecture.m
 
 - `HarnessAdapter` and `HarnessSession` (section 3.3), `Capabilities` (section 3.4 plus the context flags of section 20.6), the event vocabulary of section 11.1, the session bundle types of section 6, and the workspace runtime interface of section 7.1 through which an adapter starts its harness.
 - `stub`: `gremlet-stub-harness`, a small program that speaks one adapter's protocol (JSON lines on standard input and output) from a script instead of a model, and `StubAdapter` for it.
-- `suite`: the contract suite, one test per spike scenario S1 to S11 (section 17.1), one for a subagent's permission prompt, and one for context delivery, written against `HarnessAdapter` only.
+- `suite`: the contract suite, one test per spike scenario S1 to S11 (section 17.1), one for a subagent's permission prompt, one for context delivery, one for compaction, and one for a harness's native web fetch (`native_fetch`: a harness that declares one fetches a page with a built-in tool), written against `HarnessAdapter` only.
 
 Adapters for real harnesses live in the `gremlet-harness-*` crates and depend on this crate only (section 16.1).
 
@@ -14,11 +14,11 @@ Adapters for real harnesses live in the `gremlet-harness-*` crates and depend on
 cargo nextest run -p gremlet-harness
 ```
 
-`tests/contract.rs` runs the fourteen tests against the stub. They need no model, account, or network, and run in CI as part of `just test`.
+`tests/contract.rs` runs the fifteen tests against the stub. They need no model, account, or network, and run in CI as part of `just test`.
 
 ## Running the suite against a real harness
 
-The same fourteen tests run against a real, pinned harness when an environment variable selects it. They spend model turns on a signed-in account, so they never run in CI: a target that uses models is skipped whenever `CI` is set, and otherwise unless `GREMLET_CONTRACT_HARNESS` names it.
+The same fifteen tests run against a real, pinned harness when an environment variable selects it. They spend model turns on a signed-in account, so they never run in CI: a target that uses models is skipped whenever `CI` is set, and otherwise unless `GREMLET_CONTRACT_HARNESS` names it.
 
 An adapter crate opts in with an `EnvTarget` (`src/env_target.rs`) and one line in its own `tests/contract.rs`:
 

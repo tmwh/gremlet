@@ -124,6 +124,7 @@ impl HarnessAdapter for ClaudeCode {
                     threshold: CompactionThreshold::Tokens,
                     always_text: AlwaysTextAfterCompaction::Kept,
                 },
+                native_fetch: true,
                 stated_limits: Vec::new(),
             },
         }

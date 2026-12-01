@@ -64,7 +64,7 @@ pub struct Api {
 }
 
 /// TLS with the operating system's trust store and the ring provider.
-fn tls_config() -> Result<rustls::ClientConfig, ApiError> {
+pub(crate) fn tls_config() -> Result<rustls::ClientConfig, ApiError> {
     use rustls_platform_verifier::BuilderVerifierExt as _;
     let failed = |error: rustls::Error| ApiError::Transport(error.to_string());
     let provider = Arc::new(rustls::crypto::ring::default_provider());
