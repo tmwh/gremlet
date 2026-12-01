@@ -712,8 +712,8 @@ impl TestPlatform {
 
     /// The worker, logins, and key named in the login and key operations' examples: the
     /// organization's shared worker wkr_..6d30, enrolled and never connected, with a Claude Code
-    /// and a Codex login whose notices its owner acknowledged, and the organization's Claude
-    /// Code key.
+    /// and a Codex login and two oh-my-pi logins (xai-oauth, the chosen one, and openai-codex)
+    /// whose notices its owner acknowledged, and the organization's Claude Code key.
     pub async fn account_fixtures(&self, org: &TestOrganization) {
         let db = self.platform.db();
         let member_id = org.principal.member_id();
@@ -726,11 +726,13 @@ impl TestPlatform {
             .begin_tenant(org.id.uuid())
             .await
             .expect("a tenant transaction");
-        for harness in [
-            gremlet_core::model::Harness::ClaudeCode,
-            gremlet_core::model::Harness::Codex,
+        for (harness, provider) in [
+            (gremlet_core::model::Harness::ClaudeCode, None),
+            (gremlet_core::model::Harness::Codex, None),
+            (gremlet_core::model::Harness::OhMyPi, Some("xai-oauth")),
+            (gremlet_core::model::Harness::OhMyPi, Some("openai-codex")),
         ] {
-            let provider = crate::accounts::provider_for(harness, None).expect("a provider");
+            let provider = crate::accounts::provider_for(harness, provider).expect("a provider");
             let login = tenant
                 .insert_login(&gremlet_db::NewLogin {
                     id: uuid_v7(),

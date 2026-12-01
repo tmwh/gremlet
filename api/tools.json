@@ -14960,6 +14960,11 @@
                     "const": "provider_login_only",
                     "description": "The provider of the lead's model takes only a worker's login, and no worker the run\nmay use has a login that can serve it.",
                     "type": "string"
+                  },
+                  {
+                    "const": "login_provider_mismatch",
+                    "description": "A model the team names is of another provider than the worker's chosen oh-my-pi\nlogin, and no organization key serves the run instead. Nothing switches the chosen\nlogin by itself (D28 with D67).",
+                    "type": "string"
                   }
                 ]
               },
@@ -15317,6 +15322,11 @@
                         {
                           "const": "provider_login_only",
                           "description": "The provider of the lead's model takes only a worker's login, and no worker the run\nmay use has a login that can serve it.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "login_provider_mismatch",
+                          "description": "A model the team names is of another provider than the worker's chosen oh-my-pi\nlogin, and no organization key serves the run instead. Nothing switches the chosen\nlogin by itself (D28 with D67).",
                           "type": "string"
                         }
                       ]
@@ -15689,6 +15699,11 @@
                       {
                         "const": "provider_login_only",
                         "description": "The provider of the lead's model takes only a worker's login, and no worker the run\nmay use has a login that can serve it.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "login_provider_mismatch",
+                        "description": "A model the team names is of another provider than the worker's chosen oh-my-pi\nlogin, and no organization key serves the run instead. Nothing switches the chosen\nlogin by itself (D28 with D67).",
                         "type": "string"
                       }
                     ]
@@ -16163,6 +16178,11 @@
                       {
                         "const": "provider_login_only",
                         "description": "The provider of the lead's model takes only a worker's login, and no worker the run\nmay use has a login that can serve it.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "login_provider_mismatch",
+                        "description": "A model the team names is of another provider than the worker's chosen oh-my-pi\nlogin, and no organization key serves the run instead. Nothing switches the chosen\nlogin by itself (D28 with D67).",
                         "type": "string"
                       }
                     ]
@@ -19109,6 +19129,11 @@
                       {
                         "const": "provider_login_only",
                         "description": "The provider of the lead's model takes only a worker's login, and no worker the run\nmay use has a login that can serve it.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "login_provider_mismatch",
+                        "description": "A model the team names is of another provider than the worker's chosen oh-my-pi\nlogin, and no organization key serves the run instead. Nothing switches the chosen\nlogin by itself (D28 with D67).",
                         "type": "string"
                       }
                     ]

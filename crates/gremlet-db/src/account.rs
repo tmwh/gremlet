@@ -3,9 +3,10 @@ use uuid::Uuid;
 
 use crate::{Error, Tenant};
 
-/// A worker's login for one harness (D67). The login itself stays in the harness's own store
-/// in one account home on that worker; the platform keeps what the worker last reported about
-/// it.
+/// A worker's login for one harness and provider (D67). The login itself stays in the
+/// harness's own store in one account home on that worker; the platform keeps what the worker
+/// last reported about it. A worker's oh-my-pi holds a login per provider, of which Gremlet uses
+/// the chosen one (D28 with D67); a Claude Code or Codex login is always the chosen one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LoginRow {
     pub id: Uuid,
@@ -16,6 +17,7 @@ pub struct LoginRow {
     pub verified_at: Option<OffsetDateTime>,
     pub created_by_member_id: Option<Uuid>,
     pub created_at: OffsetDateTime,
+    pub chosen: bool,
 }
 
 pub struct NewLogin<'a> {
@@ -26,15 +28,43 @@ pub struct NewLogin<'a> {
     pub created_by_member_id: Uuid,
 }
 
-/// What a worker reports about its user's login to a harness that Gremlet does not use yet:
-/// no one has acknowledged its notice (D70).
+/// What a worker reports about its user's login to a harness and provider that Gremlet does not
+/// use yet: no one has acknowledged its notice (D70).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LoginStateRow {
     pub id: Uuid,
     pub worker_id: Uuid,
     pub harness: String,
+    pub provider: String,
     pub state: String,
     pub verified_at: OffsetDateTime,
+}
+
+/// What a worker reports about its operating-system user's logins (D70): a state per harness
+/// and provider, and, for a harness that lists its providers (oh-my-pi), the state of every
+/// provider it does not list.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ReportedLogins {
+    harnesses: Vec<String>,
+    providers: Vec<String>,
+    states: Vec<String>,
+    other_harnesses: Vec<String>,
+    other_states: Vec<String>,
+}
+
+impl ReportedLogins {
+    /// The state of a harness's login for one provider.
+    pub fn push(&mut self, harness: &str, provider: &str, state: &str) {
+        self.harnesses.push(harness.to_owned());
+        self.providers.push(provider.to_owned());
+        self.states.push(state.to_owned());
+    }
+
+    /// The state of every provider of the harness the report does not name.
+    pub fn otherwise(&mut self, harness: &str, state: &str) {
+        self.other_harnesses.push(harness.to_owned());
+        self.other_states.push(state.to_owned());
+    }
 }
 
 /// One member's acceptance of one version of a login's provider notice.
@@ -154,11 +184,12 @@ impl Tenant {
             r#"
             SELECT a.id, a.worker_id, a.harness, a.provider,
                 COALESCE(s.state, 'signed_out') AS "state!", s.verified_at AS "verified_at?",
-                a.created_by_member_id, a.created_at
+                a.created_by_member_id, a.created_at, a.chosen
             FROM harness_account a
-            LEFT JOIN worker_login_state s ON s.worker_id = a.worker_id AND s.harness = a.harness
+            LEFT JOIN worker_login_state s
+                ON s.worker_id = a.worker_id AND s.harness = a.harness AND s.provider = a.provider
             WHERE $1::uuid IS NULL OR a.worker_id = $1
-            ORDER BY a.worker_id, a.harness
+            ORDER BY a.worker_id, a.harness, a.provider
             "#,
             worker_id,
         )
@@ -166,8 +197,8 @@ impl Tenant {
         .await
     }
 
-    /// What workers report about harness logins Gremlet does not use yet, by worker and
-    /// harness: of one worker, or of every worker.
+    /// What workers report about harness logins Gremlet does not use yet, by worker, harness,
+    /// and provider: of one worker, or of every worker.
     pub async fn unused_login_states(
         &mut self,
         worker_id: Option<Uuid>,
@@ -175,14 +206,15 @@ impl Tenant {
         sqlx::query_as!(
             LoginStateRow,
             r#"
-            SELECT s.id, s.worker_id, s.harness, s.state, s.verified_at
+            SELECT s.id, s.worker_id, s.harness, s.provider, s.state, s.verified_at
             FROM worker_login_state s
             WHERE ($1::uuid IS NULL OR s.worker_id = $1)
                 AND NOT EXISTS (
                     SELECT 1 FROM harness_account a
                     WHERE a.worker_id = s.worker_id AND a.harness = s.harness
+                        AND a.provider = s.provider
                 )
-            ORDER BY s.worker_id, s.harness
+            ORDER BY s.worker_id, s.harness, s.provider
             "#,
             worker_id,
         )
@@ -190,7 +222,7 @@ impl Tenant {
         .await
     }
 
-    /// The logins for one harness on these workers.
+    /// The logins for one harness on these workers, chosen or not.
     pub async fn harness_logins(
         &mut self,
         harness: &str,
@@ -201,11 +233,12 @@ impl Tenant {
             r#"
             SELECT a.id, a.worker_id, a.harness, a.provider,
                 COALESCE(s.state, 'signed_out') AS "state!", s.verified_at AS "verified_at?",
-                a.created_by_member_id, a.created_at
+                a.created_by_member_id, a.created_at, a.chosen
             FROM harness_account a
-            LEFT JOIN worker_login_state s ON s.worker_id = a.worker_id AND s.harness = a.harness
+            LEFT JOIN worker_login_state s
+                ON s.worker_id = a.worker_id AND s.harness = a.harness AND s.provider = a.provider
             WHERE a.harness = $1 AND a.worker_id = ANY($2)
-            ORDER BY a.worker_id
+            ORDER BY a.worker_id, a.provider
             "#,
             harness,
             worker_ids,
@@ -220,9 +253,10 @@ impl Tenant {
             r#"
             SELECT a.id, a.worker_id, a.harness, a.provider,
                 COALESCE(s.state, 'signed_out') AS "state!", s.verified_at AS "verified_at?",
-                a.created_by_member_id, a.created_at
+                a.created_by_member_id, a.created_at, a.chosen
             FROM harness_account a
-            LEFT JOIN worker_login_state s ON s.worker_id = a.worker_id AND s.harness = a.harness
+            LEFT JOIN worker_login_state s
+                ON s.worker_id = a.worker_id AND s.harness = a.harness AND s.provider = a.provider
             WHERE a.id = $1
             "#,
             id,
@@ -231,21 +265,28 @@ impl Tenant {
         .await
     }
 
-    /// Adds a worker's login for a harness, or returns the one it already has. A login the
-    /// worker already reported keeps the id it was reported under.
+    /// Adds a worker's login for a harness and provider, or returns the one it already has. A
+    /// login the worker already reported keeps the id it was reported under. The worker's first
+    /// login for the harness is its chosen one.
     pub async fn insert_login(&mut self, login: &NewLogin<'_>) -> Result<LoginRow, Error> {
         let org = self.org_id;
         sqlx::query!(
             r#"
-            INSERT INTO harness_account (id, org_id, worker_id, harness, provider, created_by_member_id)
+            INSERT INTO harness_account
+                (id, org_id, worker_id, harness, provider, created_by_member_id, chosen)
             VALUES (
                 COALESCE(
-                    (SELECT id FROM worker_login_state WHERE worker_id = $3 AND harness = $4),
+                    (SELECT id FROM worker_login_state
+                     WHERE worker_id = $3 AND harness = $4 AND provider = $5),
                     $1
                 ),
-                $2, $3, $4, $5, $6
+                $2, $3, $4, $5, $6,
+                NOT EXISTS (
+                    SELECT 1 FROM harness_account
+                    WHERE worker_id = $3 AND harness = $4 AND chosen
+                )
             )
-            ON CONFLICT (worker_id, harness) DO NOTHING
+            ON CONFLICT (worker_id, harness, provider) DO NOTHING
             "#,
             login.id,
             org,
@@ -261,16 +302,43 @@ impl Tenant {
             r#"
             SELECT a.id, a.worker_id, a.harness, a.provider,
                 COALESCE(s.state, 'signed_out') AS "state!", s.verified_at AS "verified_at?",
-                a.created_by_member_id, a.created_at
+                a.created_by_member_id, a.created_at, a.chosen
             FROM harness_account a
-            LEFT JOIN worker_login_state s ON s.worker_id = a.worker_id AND s.harness = a.harness
-            WHERE a.worker_id = $1 AND a.harness = $2
+            LEFT JOIN worker_login_state s
+                ON s.worker_id = a.worker_id AND s.harness = a.harness AND s.provider = a.provider
+            WHERE a.worker_id = $1 AND a.harness = $2 AND a.provider = $3
             "#,
             login.worker_id,
             login.harness,
+            login.provider,
         )
         .fetch_one(self.conn())
         .await
+    }
+
+    /// Makes a login the one Gremlet uses of its worker's logins for its harness. Returns
+    /// whether it was not the chosen one before.
+    pub async fn choose_login(&mut self, id: Uuid) -> Result<bool, Error> {
+        let row = sqlx::query!(
+            r#"
+            UPDATE harness_account o SET chosen = false
+            FROM harness_account a
+            WHERE a.id = $1 AND o.worker_id = a.worker_id AND o.harness = a.harness
+                AND o.chosen AND o.id <> $1
+            RETURNING o.id
+            "#,
+            id,
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        let chosen = sqlx::query!(
+            "UPDATE harness_account SET chosen = true WHERE id = $1 AND NOT chosen",
+            id,
+        )
+        .execute(self.conn())
+        .await?
+        .rows_affected();
+        Ok(row.is_some() || chosen > 0)
     }
 
     /// Removes a login with its acknowledgements, limits, and sign-in terminals. What the
@@ -346,47 +414,57 @@ impl Tenant {
         .await
     }
 
-    /// Records what a worker reports about its operating-system user's login to each harness
-    /// (D70): the best state reported for a harness wins; a harness it reported before and no
-    /// longer reports is signed out; and a login that was signed in and now reports signed out
-    /// becomes expired. A harness reported for the first time takes the id of the worker's
-    /// login for it, or a new one.
+    /// Records what a worker reports about its operating-system user's logins (D70), per
+    /// harness and provider: the best state reported for one wins; one it reported before and
+    /// no longer names takes the state the report gives the harness's other providers, else
+    /// signed out; and a login that was signed in and now reports signed out becomes expired. A
+    /// provider reported for the first time takes the id of the worker's login for it, or a new
+    /// one.
     pub async fn replace_account_presence(
         &mut self,
         worker_id: Uuid,
-        harnesses: &[String],
-        states: &[String],
+        reported: &ReportedLogins,
         at: OffsetDateTime,
     ) -> Result<(), Error> {
         let org = self.org_id;
-        let ids: Vec<Uuid> = harnesses.iter().map(|_| Uuid::now_v7()).collect();
+        let ids: Vec<Uuid> = reported.harnesses.iter().map(|_| Uuid::now_v7()).collect();
         sqlx::query!(
             r#"
             WITH reported AS (
-                SELECT r.harness,
+                SELECT r.harness, r.provider,
                     (array_agg(r.state ORDER BY CASE r.state
                         WHEN 'signed_in' THEN 0 WHEN 'unknown' THEN 1 ELSE 2 END))[1] AS state,
                     (array_agg(r.id))[1] AS id
-                FROM unnest($3::text[], $4::text[], $6::uuid[]) AS r (harness, state, id)
+                FROM unnest($3::text[], $4::text[], $5::text[], $7::uuid[])
+                    AS r (harness, provider, state, id)
                 WHERE r.harness IN ('claude_code', 'codex', 'oh_my_pi')
-                GROUP BY r.harness
+                    AND r.provider ~ '^[a-z][a-z0-9-]{0,39}$'
+                GROUP BY r.harness, r.provider
+            ), others AS (
+                SELECT o.harness,
+                    (array_agg(o.state ORDER BY CASE o.state
+                        WHEN 'unknown' THEN 0 ELSE 1 END))[1] AS state
+                FROM unnest($8::text[], $9::text[]) AS o (harness, state)
+                GROUP BY o.harness
             ), known AS (
-                SELECT harness FROM reported
+                SELECT harness, provider FROM reported
                 UNION
-                SELECT harness FROM worker_login_state WHERE worker_id = $2
+                SELECT harness, provider FROM worker_login_state WHERE worker_id = $2
             )
-            INSERT INTO worker_login_state (id, org_id, worker_id, harness, state, verified_at)
+            INSERT INTO worker_login_state (id, org_id, worker_id, harness, provider, state, verified_at)
             SELECT
                 COALESCE(
                     (SELECT a.id FROM harness_account a
-                     WHERE a.worker_id = $2 AND a.harness = k.harness),
+                     WHERE a.worker_id = $2 AND a.harness = k.harness AND a.provider = k.provider),
                     (SELECT s.id FROM worker_login_state s
-                     WHERE s.worker_id = $2 AND s.harness = k.harness),
+                     WHERE s.worker_id = $2 AND s.harness = k.harness AND s.provider = k.provider),
                     r.id
                 ),
-                $1, $2, k.harness, COALESCE(r.state, 'signed_out'), $5
-            FROM known k LEFT JOIN reported r USING (harness)
-            ON CONFLICT (worker_id, harness) DO UPDATE SET
+                $1, $2, k.harness, k.provider, COALESCE(r.state, o.state, 'signed_out'), $6
+            FROM known k
+            LEFT JOIN reported r USING (harness, provider)
+            LEFT JOIN others o USING (harness)
+            ON CONFLICT (worker_id, harness, provider) DO UPDATE SET
                 state = CASE
                     WHEN EXCLUDED.state = 'signed_out'
                         AND worker_login_state.state IN ('signed_in', 'expired')
@@ -397,10 +475,13 @@ impl Tenant {
             "#,
             org,
             worker_id,
-            harnesses,
-            states,
+            &reported.harnesses,
+            &reported.providers,
+            &reported.states,
             at,
             &ids,
+            &reported.other_harnesses,
+            &reported.other_states,
         )
         .execute(self.conn())
         .await?;
@@ -432,6 +513,20 @@ impl Tenant {
             ORDER BY provider
             "#,
             harness,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    /// The models a team's agents name, the lead's included.
+    pub async fn team_models(&mut self, team_id: Uuid) -> Result<Vec<String>, Error> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT model AS "model!" FROM agent
+            WHERE team_id = $1 AND archived_at IS NULL AND model IS NOT NULL
+            ORDER BY model
+            "#,
+            team_id,
         )
         .fetch_all(self.conn())
         .await

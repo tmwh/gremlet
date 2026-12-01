@@ -59,6 +59,7 @@ const blockedSentences = {
   container_login_unsupported: msg`oh-my-pi cannot use the worker’s login in a container. Add an organization key for oh-my-pi, or run the team on a personal worker without a container.`,
   provider_key_missing: msg`The organization has no key for the provider of the lead’s model. Add an organization key for that provider, or sign the worker in.`,
   provider_login_only: msg`This model’s provider works only with a worker’s login. Give the lead a model of a provider that takes a key, or run on a worker whose login can be used.`,
+  login_provider_mismatch: msg`A model of this team is of another provider than the worker’s oh-my-pi login. Choose that provider’s login on the worker, or change the team’s models.`,
 } satisfies Record<Schemas["RunBlockedReason"], ReturnType<typeof msg>>;
 
 const holdWords = {

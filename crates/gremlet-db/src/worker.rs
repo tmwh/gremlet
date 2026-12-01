@@ -10,7 +10,7 @@ use std::time::SystemTime;
 
 use async_trait::async_trait;
 use gremlet_core::id::{AccountId, MemberId, OrganizationId, TerminalId, WorkerId};
-use gremlet_core::model::WorkerAvailability;
+use gremlet_core::model::{PresenceState, WorkerAvailability};
 use gremlet_core::worker::{
     AccountReport, Capabilities, ConfirmedPairing, Connection, Enrollment, NewPairing, Pairing,
     Presence, Registration, RepositoryHolding, SignInTerminal, StoreError, WorkerCredential,
@@ -770,16 +770,27 @@ impl WorkerStore for Db {
             Some(row) if row.revoked_at.is_some() => Presence::Revoked,
             Some(row) if row.connection_id != Some(connection_id) => Presence::Replaced,
             Some(_) => {
-                let harnesses: Vec<String> = accounts
-                    .iter()
-                    .map(|a| a.harness.as_str().to_owned())
-                    .collect();
-                let states: Vec<String> = accounts
-                    .iter()
-                    .map(|a| a.state.as_str().to_owned())
-                    .collect();
+                let mut reported = crate::ReportedLogins::default();
+                for account in &accounts {
+                    let harness = account.harness.as_str();
+                    if let Some(provider) = account.harness.login_provider() {
+                        reported.push(harness, provider, account.state.as_str());
+                        continue;
+                    }
+                    let listed =
+                        account.state == PresenceState::SignedIn && !account.providers.is_empty();
+                    for provider in account.providers.iter().filter(|_| listed) {
+                        reported.push(harness, provider, PresenceState::SignedIn.as_str());
+                    }
+                    let others = if listed || account.state == PresenceState::SignedOut {
+                        PresenceState::SignedOut
+                    } else {
+                        PresenceState::Unknown
+                    };
+                    reported.otherwise(harness, others.as_str());
+                }
                 tenant
-                    .replace_account_presence(worker.worker_id.uuid(), &harnesses, &states, at(now))
+                    .replace_account_presence(worker.worker_id.uuid(), &reported, at(now))
                     .await
                     .map_err(backend)?;
                 Presence::Current

@@ -152,8 +152,21 @@ fn account_id(login: &Value) -> AccountId {
         .expect("a login id")
 }
 
+/// oh-my-pi's report of a worker signed in to these providers.
+fn signed_in_to(providers: &[&str]) -> AccountReport {
+    AccountReport {
+        harness: Harness::OhMyPi,
+        state: PresenceState::SignedIn,
+        providers: providers.iter().map(|p| (*p).to_owned()).collect(),
+    }
+}
+
 fn state(harness: Harness, state: PresenceState) -> AccountReport {
-    AccountReport { harness, state }
+    AccountReport {
+        harness,
+        state,
+        providers: Vec::new(),
+    }
 }
 
 /// The logins of a worker, as listed.
@@ -464,6 +477,14 @@ async fn us_07_2_a_login_is_signed_in_only_after_its_notice_is_acknowledged() {
         owner,
         "worker_login.sign_in",
         json!({ "worker_id": worker, "harness": "oh_my_pi" }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    refused(
+        &test,
+        owner,
+        "worker_login.sign_in",
+        json!({ "worker_id": worker, "harness": "oh_my_pi", "provider": "anthropic" }),
         ErrorCode::NotFound,
     )
     .await;
@@ -531,7 +552,7 @@ async fn us_07_2_a_login_is_signed_in_only_after_its_notice_is_acknowledged() {
         &test,
         &admin,
         "worker_login.sign_in",
-        json!({ "worker_id": worker, "harness": "oh_my_pi" }),
+        json!({ "worker_id": worker, "harness": "oh_my_pi", "provider": "anthropic" }),
         ErrorCode::Forbidden,
     )
     .await;
@@ -543,19 +564,26 @@ async fn us_07_2_a_login_is_signed_in_only_after_its_notice_is_acknowledged() {
         &test,
         owner,
         "worker_login.sign_in",
-        json!({ "worker_id": worker, "harness": "oh_my_pi" }),
+        json!({ "worker_id": worker, "harness": "oh_my_pi", "provider": "anthropic" }),
     )
     .await;
-    let reason = refused(
+    let second = ok(
         &test,
         owner,
         "worker_login.acknowledge",
-        json!({ "worker_id": worker, "harness": "oh_my_pi", "provider": "google",
-            "notice_version": 1, "confirmation": "google" }),
-        ErrorCode::Conflict,
+        json!({ "worker_id": worker, "harness": "oh_my_pi", "provider": "google-gemini-cli",
+            "notice_version": 1, "confirmation": "google-gemini-cli" }),
     )
     .await;
-    assert!(reason.contains("sign it out"), "{reason}");
+    assert_eq!(
+        (&second["provider"], &second["chosen"]),
+        (&json!("google-gemini-cli"), &json!(false)),
+        "a second provider's login has its own notice and is not chosen by itself"
+    );
+    assert_eq!(
+        login["chosen"], true,
+        "the first acknowledged login is chosen"
+    );
     test.drop().await;
 }
 
@@ -881,7 +909,7 @@ async fn us_07_4_forbidding_unofficial_clients_blocks_oh_my_pi_logins() {
         &test,
         worker,
         vec![
-            state(Harness::OhMyPi, PresenceState::SignedIn),
+            signed_in_to(&["anthropic"]),
             state(Harness::ClaudeCode, PresenceState::SignedIn),
         ],
     )
@@ -934,7 +962,7 @@ async fn us_07_4_forbidding_unofficial_clients_blocks_oh_my_pi_logins() {
         &test,
         owner,
         "worker_login.sign_in",
-        json!({ "worker_id": worker, "harness": "oh_my_pi" }),
+        json!({ "worker_id": worker, "harness": "oh_my_pi", "provider": "anthropic" }),
         ErrorCode::Forbidden,
     )
     .await;
@@ -1207,5 +1235,160 @@ async fn oh_my_pi_holds_a_key_per_provider_and_claude_code_and_codex_one_each() 
         0,
         "each deleted or replaced key takes its secret with it"
     );
+    test.drop().await;
+}
+
+/// TMW-97 (D28 with D67; section 10.4): the oh-my-pi worker reports every provider it is signed
+/// in to; each one is listed with its own notice and acknowledgement, and exactly one is the
+/// login Gremlet uses: the first acknowledged, until someone who manages the worker chooses
+/// another. A provider the worker stops reporting expires, an unreadable report leaves the
+/// logins unknown, and signing out the chosen login leaves none until another is chosen.
+#[tokio::test]
+async fn an_oh_my_pi_worker_lists_each_provider_and_uses_the_chosen_one() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let owner = &org.principal;
+    let plain = member(&test, &org, "plain", Role::Member).await;
+    let worker = shared_worker(&test, &org, "office-box").await;
+    let codex = acknowledged(&test, owner, worker, "oh_my_pi", Some("openai-codex")).await;
+    let grok = acknowledged(&test, owner, worker, "oh_my_pi", Some("xai-oauth")).await;
+    report(
+        &test,
+        worker,
+        vec![signed_in_to(&["anthropic", "openai-codex", "xai-oauth"])],
+    )
+    .await;
+
+    let pi = |listed: Vec<Value>| -> Vec<(String, bool, bool, String)> {
+        listed
+            .into_iter()
+            .filter(|l| l["harness"] == "oh_my_pi")
+            .map(|l| {
+                (
+                    l["provider"].as_str().expect("provider").to_owned(),
+                    l["acknowledged"].as_bool().expect("acknowledged"),
+                    l["chosen"].as_bool().expect("chosen"),
+                    l["state"].as_str().expect("state").to_owned(),
+                )
+            })
+            .collect()
+    };
+    let row = |provider: &str, acknowledged: bool, chosen: bool, state: &str| {
+        (provider.to_owned(), acknowledged, chosen, state.to_owned())
+    };
+    let listed = logins(&test, owner, worker).await;
+    assert_eq!(
+        pi(listed.clone()),
+        [
+            row("anthropic", false, false, "signed_in"),
+            row("openai-codex", true, true, "signed_in"),
+            row("xai-oauth", true, false, "signed_in"),
+        ]
+    );
+    let anthropic = listed
+        .iter()
+        .find(|l| l["provider"] == "anthropic")
+        .expect("the anthropic login");
+    assert_eq!(anthropic["notice"]["confirmation"], "anthropic");
+    assert_eq!(anthropic["blocked"], "needs_acknowledgement");
+    assert!(matches!(
+        credential_on(&test, &org, Harness::OhMyPi, worker).await,
+        Some(Credential::Login(login)) if login.account_id == account_id(&codex)
+    ));
+
+    let choose = json!({ "worker_id": worker, "harness": "oh_my_pi", "provider": "xai-oauth" });
+    refused(
+        &test,
+        &plain,
+        "worker_login.choose",
+        choose.clone(),
+        ErrorCode::Forbidden,
+    )
+    .await;
+    refused(
+        &test,
+        owner,
+        "worker_login.choose",
+        json!({ "worker_id": worker, "harness": "oh_my_pi", "provider": "anthropic" }),
+        ErrorCode::NotFound,
+    )
+    .await;
+    let chosen = ok(&test, owner, "worker_login.choose", choose).await;
+    assert_eq!(
+        (&chosen["provider"], &chosen["chosen"]),
+        (&json!("xai-oauth"), &json!(true))
+    );
+    assert!(matches!(
+        credential_on(&test, &org, Harness::OhMyPi, worker).await,
+        Some(Credential::Login(login)) if login.account_id == account_id(&grok)
+    ));
+    assert_eq!(
+        count(
+            &test,
+            "SELECT count(*) FROM audit_event WHERE operation = 'worker_login.choose' AND decision = 'allowed'"
+        )
+        .await,
+        1,
+        "the choice is audited"
+    );
+
+    report(&test, worker, vec![signed_in_to(&["xai-oauth"])]).await;
+    assert_eq!(
+        pi(logins(&test, owner, worker).await),
+        [
+            row("anthropic", false, false, "expired"),
+            row("openai-codex", true, false, "expired"),
+            row("xai-oauth", true, true, "signed_in"),
+        ],
+        "a provider no longer reported was signed in, so it expired"
+    );
+    report(
+        &test,
+        worker,
+        vec![state(Harness::OhMyPi, PresenceState::Unknown)],
+    )
+    .await;
+    assert!(
+        pi(logins(&test, owner, worker).await)
+            .iter()
+            .all(|(_, _, _, state)| state == "unknown"),
+        "a report the worker could not read leaves every provider unknown"
+    );
+    assert_eq!(
+        credential_on(&test, &org, Harness::OhMyPi, worker).await,
+        None
+    );
+
+    report(
+        &test,
+        worker,
+        vec![signed_in_to(&["openai-codex", "xai-oauth"])],
+    )
+    .await;
+    ok(
+        &test,
+        owner,
+        "worker_login.sign_out",
+        json!({ "worker_id": worker, "harness": "oh_my_pi", "provider": "xai-oauth" }),
+    )
+    .await;
+    assert_eq!(
+        credential_on(&test, &org, Harness::OhMyPi, worker).await,
+        None,
+        "signing out the chosen login leaves none until another is chosen"
+    );
+    ok(
+        &test,
+        owner,
+        "worker_login.choose",
+        json!({ "worker_id": worker, "harness": "oh_my_pi", "provider": "openai-codex" }),
+    )
+    .await;
+    assert!(matches!(
+        credential_on(&test, &org, Harness::OhMyPi, worker).await,
+        Some(Credential::Login(login)) if login.account_id == account_id(&codex)
+    ));
     test.drop().await;
 }

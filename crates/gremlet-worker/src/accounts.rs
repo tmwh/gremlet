@@ -127,12 +127,16 @@ impl Accounts {
                 Ok(home) => adapter.account_status(&home).await,
                 Err(error) => Err(error),
             };
-            let state = match status {
-                Ok(status) if status.signed_in => "signed_in",
-                Ok(_) => "signed_out",
+            let (state, providers) = match status {
+                Ok(status) if status.unreadable => {
+                    tracing::warn!(%harness, notes = ?status.notes, "could not read a harness's logins");
+                    ("unknown", Vec::new())
+                }
+                Ok(status) if status.signed_in => ("signed_in", status.providers),
+                Ok(_) => ("signed_out", Vec::new()),
                 Err(error) => {
                     tracing::warn!(%harness, %error, "could not read a harness's login status");
-                    "unknown"
+                    ("unknown", Vec::new())
                 }
             };
             out.push(AccountPresence {
@@ -140,6 +144,7 @@ impl Accounts {
                 harness: harness.clone(),
                 signed_in: state == "signed_in",
                 state: state.to_owned(),
+                providers,
             });
         }
         out

@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO harness_account\n                (id, org_id, worker_id, harness, provider, created_by_member_id, chosen)\n            VALUES (\n                COALESCE(\n                    (SELECT id FROM worker_login_state\n                     WHERE worker_id = $3 AND harness = $4 AND provider = $5),\n                    $1\n                ),\n                $2, $3, $4, $5, $6,\n                NOT EXISTS (\n                    SELECT 1 FROM harness_account\n                    WHERE worker_id = $3 AND harness = $4 AND chosen\n                )\n            )\n            ON CONFLICT (worker_id, harness, provider) DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d44ffcda7bd48a79206e244a8850aba71c725bc4a58e66218473effe4989ae42"
+}

@@ -78,6 +78,7 @@ const blockingLabels = {
   container_login_unsupported: msg`oh-my-pi needs an organization key in a container`,
   provider_key_missing: msg`The lead model’s provider needs an organization key`,
   provider_login_only: msg`The lead model’s provider works only with a worker’s login`,
+  login_provider_mismatch: msg`A model’s provider is not the worker’s oh-my-pi login`,
 };
 
 export function IssueRunControls({ issue }: { issue: Issue }) {

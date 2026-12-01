@@ -31,11 +31,9 @@ export function SignInTerminal({
       ? "claude auth login"
       : harness === "codex"
         ? "codex login --device-auth"
-        : harness === "oh_my_pi" && provider === "anthropic"
-          ? "omp login anthropic"
-          : harness === "oh_my_pi" && provider === "openai"
-            ? "omp login openai-codex"
-            : null;
+        : harness === "oh_my_pi" && provider
+          ? `omp login ${provider}`
+          : null;
 
   useEffect(() => {
     if (attempt > 0) setState({ kind: "opening" });
@@ -91,7 +89,7 @@ export function SignInTerminal({
         const client = createApiClient({ baseUrl: session.origin, credential: session.credential });
         const { data, response } = await client.POST("/v1/workers/logins/sign-in", {
           params: { header: { "Gremlet-Organization": session.organizationId } },
-          body: { worker_id: workerId, harness },
+          body: { worker_id: workerId, harness, provider },
           cache: "no-store",
           signal,
         });
@@ -160,7 +158,7 @@ export function SignInTerminal({
       disposeTerminal?.();
       element.replaceChildren();
     };
-  }, [harness, workerId, attempt, session, cache]);
+  }, [harness, workerId, attempt, session, cache, provider]);
 
   const failed = state.kind === "error" || (state.kind === "exited" && state.code !== 0);
   return (

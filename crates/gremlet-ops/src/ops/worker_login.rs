@@ -1,6 +1,9 @@
 //! Worker login operations (D67, AGT-4, AGT-17, GOV-11; architecture section 10.4): list a
 //! worker's logins, read and acknowledge the provider notice of one, sign it in through the
-//! sign-in terminal, and sign it out. A worker has at most one login per harness. A personal
+//! sign-in terminal, sign it out, and choose which of a worker's oh-my-pi logins Gremlet uses. A
+//! worker has one login per harness and provider: one for Claude Code and Codex, which sign in
+//! to one provider each, and one per provider for oh-my-pi, of which Gremlet uses the chosen
+//! one at a time (D28 with D67); nothing changes the choice but a person. A personal
 //! worker's logins are managed by its owner, a shared worker's by an owner or admin of the
 //! organization; every member may list them. Nothing here reads, returns, or logs a
 //! credential: a login stays where the harness keeps it for the worker's operating-system user
@@ -56,9 +59,10 @@ pub struct AccountLimit {
     pub source: String,
 }
 
-/// A worker's login for one harness: the login of the worker's operating-system user, where
-/// the harness keeps it (D70). Listed once the worker reports it or someone acknowledges its
-/// notice; Gremlet uses it for runs only once acknowledged. Never a credential.
+/// A worker's login for one harness and provider: the login of the worker's operating-system
+/// user, where the harness keeps it (D70). Listed once the worker reports it or someone
+/// acknowledges its notice; Gremlet uses it for runs only once acknowledged, and of a worker's
+/// oh-my-pi logins only the chosen one. Never a credential.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct WorkerLogin {
     /// The login's identifier, the same before and after its notice is acknowledged.
@@ -67,13 +71,20 @@ pub struct WorkerLogin {
     pub worker_id: WorkerId,
     /// The harness it pays for.
     pub harness: Harness,
-    /// The provider it signs in to, such as anthropic. Null for an oh-my-pi login nobody has
-    /// acknowledged yet: oh-my-pi signs in to many providers, and acknowledging names one.
-    pub provider: Option<String>,
-    /// Whether someone acknowledged its notice, so Gremlet uses it for runs while it is not
-    /// blocked. False for a login present on the machine that Gremlet does not use yet:
-    /// acknowledge its notice with worker_login.acknowledge to start using it.
+    /// The provider it signs in to, in the harness's own names: anthropic for claude_code,
+    /// openai for codex, and for oh_my_pi the provider of its login there, such as anthropic,
+    /// openai-codex, or xai-oauth.
+    pub provider: String,
+    /// Whether someone acknowledged its notice, so Gremlet uses it for runs while it is chosen
+    /// and not blocked. False for a login present on the machine that Gremlet does not use
+    /// yet: acknowledge its notice with worker_login.acknowledge to start using it.
     pub acknowledged: bool,
+    /// Whether this is the worker's login Gremlet uses for the harness. An oh-my-pi worker
+    /// holds a login per provider and Gremlet uses one of them at a time: the first one
+    /// acknowledged, until worker_login.choose picks another. A run whose team names a model of
+    /// another provider waits with login_provider_mismatch. A Claude Code or Codex login is
+    /// chosen once acknowledged.
+    pub chosen: bool,
     /// What the worker last reported: signed_in, signed_out, expired (it was signed in and
     /// no longer is: sign in again), or unknown (the worker could not read it).
     pub state: PresenceState,
@@ -84,9 +95,8 @@ pub struct WorkerLogin {
     pub official_client: bool,
     /// Why the login cannot be used now; null when it can.
     pub blocked: Option<Blocked>,
-    /// The current provider notice for this login on this worker; null while its provider is
-    /// unknown (see provider).
-    pub notice: Option<Notice>,
+    /// The current provider notice for this login on this worker.
+    pub notice: Notice,
     /// The notice version last acknowledged for this login; null until someone does.
     pub acknowledged_version: Option<i32>,
     /// Who acknowledged it.
@@ -112,13 +122,10 @@ impl WorkerLogin {
             "harness_account",
             self.id.uuid(),
             kind,
-            match &self.provider {
-                Some(provider) => format!(
-                    "{} {provider} login on worker {}",
-                    self.harness, self.worker_id
-                ),
-                None => format!("{} login on worker {}", self.harness, self.worker_id),
-            },
+            format!(
+                "{} {} login on worker {}",
+                self.harness, self.provider, self.worker_id
+            ),
             self,
         )
     }
@@ -209,22 +216,23 @@ async fn views(tenant: &mut Tenant, rows: Vec<LoginRow>) -> Result<Vec<WorkerLog
                 worker_id: WorkerId::from_uuid(row.worker_id),
                 harness,
                 acknowledged: true,
+                chosen: row.chosen,
                 state: row.state.parse().map_err(internal)?,
                 verified_at: timestamp(row.verified_at),
                 official_client: accounts::official(harness, &row.provider),
                 blocked: accounts::blocked(&row, ack.map(|(version, _)| version), setting)?,
-                notice: Some(accounts::notice(
+                notice: accounts::notice(
                     harness,
                     &row.provider,
                     shared.get(&row.worker_id).copied().unwrap_or(false),
-                )),
+                ),
                 acknowledged_version: ack.map(|(version, _)| version),
                 acknowledged_by_member_id: ack.map(|(_, member)| MemberId::from_uuid(member)),
                 limited_until: timestamp(
                     limited.get(&row.id).copied().filter(|until| *until > now),
                 ),
                 limits: limits.remove(&row.id).unwrap_or_default(),
-                provider: Some(row.provider),
+                provider: row.provider,
                 created_by_member_id: row.created_by_member_id.map(MemberId::from_uuid),
                 created_at: Some(row.created_at.into()),
             })
@@ -255,31 +263,28 @@ async fn unused_views(tenant: &mut Tenant, rows: Vec<LoginStateRow>) -> Result<V
     rows.into_iter()
         .map(|row| {
             let harness: Harness = row.harness.parse().map_err(internal)?;
-            let provider = accounts::home_provider(harness);
-            let forbidden = setting == UnofficialClientLogins::Forbidden
-                && !provider.is_some_and(|provider| accounts::official(harness, provider));
+            let official = accounts::official(harness, &row.provider);
+            let forbidden = setting == UnofficialClientLogins::Forbidden && !official;
             Ok(WorkerLogin {
                 id: AccountId::from_uuid(row.id),
                 worker_id: WorkerId::from_uuid(row.worker_id),
                 harness,
-                provider: provider.map(str::to_owned),
                 acknowledged: false,
+                chosen: false,
                 state: row.state.parse().map_err(internal)?,
                 verified_at: Some(row.verified_at.into()),
-                official_client: provider
-                    .is_some_and(|provider| accounts::official(harness, provider)),
+                official_client: official,
                 blocked: Some(if forbidden {
                     Blocked::UnofficialClientForbidden
                 } else {
                     Blocked::NeedsAcknowledgement
                 }),
-                notice: provider.map(|provider| {
-                    accounts::notice(
-                        harness,
-                        provider,
-                        shared.get(&row.worker_id).copied().unwrap_or(false),
-                    )
-                }),
+                notice: accounts::notice(
+                    harness,
+                    &row.provider,
+                    shared.get(&row.worker_id).copied().unwrap_or(false),
+                ),
+                provider: row.provider,
                 acknowledged_version: None,
                 acknowledged_by_member_id: None,
                 limited_until: None,
@@ -291,8 +296,8 @@ async fn unused_views(tenant: &mut Tenant, rows: Vec<LoginStateRow>) -> Result<V
         .collect()
 }
 
-/// Every login of one worker, or of every worker, by worker and harness: those Gremlet uses and
-/// those the workers report that nobody has acknowledged yet.
+/// Every login of one worker, or of every worker, by worker, harness, and provider: those
+/// Gremlet uses and those the workers report that nobody has acknowledged yet.
 async fn listing(tenant: &mut Tenant, worker_id: Option<Uuid>) -> Result<Vec<WorkerLogin>> {
     let rows = tenant.worker_logins(worker_id).await.map_err(internal)?;
     let unused = tenant
@@ -301,7 +306,13 @@ async fn listing(tenant: &mut Tenant, worker_id: Option<Uuid>) -> Result<Vec<Wor
         .map_err(internal)?;
     let mut items = views(tenant, rows).await?;
     items.extend(unused_views(tenant, unused).await?);
-    items.sort_by_key(|login| (login.worker_id.uuid(), login.harness.as_str()));
+    items.sort_by(|a, b| {
+        (a.worker_id.uuid(), a.harness.as_str(), &a.provider).cmp(&(
+            b.worker_id.uuid(),
+            b.harness.as_str(),
+            &b.provider,
+        ))
+    });
     Ok(items)
 }
 
@@ -326,6 +337,7 @@ async fn find_login(
     cx: &mut Cx,
     worker_id: WorkerId,
     harness: Harness,
+    provider: &str,
 ) -> Result<Option<LoginRow>> {
     Ok(cx
         .tenant()
@@ -333,14 +345,21 @@ async fn find_login(
         .await
         .map_err(internal)?
         .into_iter()
-        .find(|row| row.harness == harness.as_str()))
+        .find(|row| row.harness == harness.as_str() && row.provider == provider))
 }
 
-/// The worker's login for a harness, or not found.
-async fn worker_login(cx: &mut Cx, worker_id: WorkerId, harness: Harness) -> Result<LoginRow> {
-    find_login(cx, worker_id, harness)
+/// The worker's login for a harness and provider, or not found.
+async fn worker_login(
+    cx: &mut Cx,
+    worker_id: WorkerId,
+    harness: Harness,
+    provider: &str,
+) -> Result<LoginRow> {
+    find_login(cx, worker_id, harness, provider)
         .await?
-        .ok_or_else(|| Error::not_found(format!("this worker has no {harness} login")))
+        .ok_or_else(|| {
+            Error::not_found(format!("this worker has no {harness} login for {provider}"))
+        })
 }
 
 /// Which logins to list.
@@ -354,7 +373,7 @@ pub struct WorkerLoginListInput {
 /// Workers' logins.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct WorkerLoginListing {
-    /// By worker, then harness.
+    /// By worker, then harness, then provider.
     pub items: Vec<WorkerLogin>,
 }
 
@@ -369,10 +388,11 @@ impl Operation for WorkerLoginList {
         summary: "List workers' harness logins",
         description: "Lists the harness logins of one worker, or of every worker: each one's \
             harness and provider, whether it is signed in as the worker last reported, whether \
-            and why it is blocked, its current provider notice and who acknowledged it, and \
-            until when it is at its limit. A worker has at most one login per harness; a run on \
-            a worker without a usable login uses the organization's key for the harness. Never \
-            returns a credential.",
+            it is the one Gremlet uses, whether and why it is blocked, its current provider \
+            notice and who acknowledged it, and until when it is at its limit. A worker has one \
+            login per harness and provider; oh-my-pi lists one per provider it is signed in to, \
+            of which Gremlet uses the chosen one. A run on a worker without a usable login uses \
+            the organization's key for the harness. Never returns a credential.",
         http: HttpBinding::get("/v1/workers/logins"),
         capability: Capability::Accounts,
         effect: Effect::Read,
@@ -468,9 +488,11 @@ impl Operation for WorkerLoginAcknowledge {
         name: "worker_login.acknowledge",
         summary: "Acknowledge the notice for a worker login",
         description: "Records that you read and accept the current provider notice for a \
-            worker's login to a harness, with the version and a hash of the exact text, and \
-            creates the login if the worker has none for the harness yet. You can then sign it \
-            in with worker_login.sign_in. A risk notice (every oh-my-pi login) also needs the \
+            worker's login to a harness and provider, with the version and a hash of the exact \
+            text, and creates the login if the worker has none for that provider yet. The \
+            worker's first acknowledged login for a harness is the one Gremlet uses; for \
+            oh-my-pi, choose another with worker_login.choose. You can then sign it in with \
+            worker_login.sign_in. A risk notice (every oh-my-pi login) also needs the \
             provider's name typed as confirmation. On a personal worker only its owner can do \
             this; on a shared worker, an owner or admin. Refused for oh-my-pi while the \
             organization forbids unofficial clients.",
@@ -515,7 +537,8 @@ impl Operation for WorkerLoginAcknowledge {
             }
         }
         let member = cx.principal().member_id();
-        let (row, created) = match find_login(cx, input.worker_id, input.harness).await? {
+        let (row, created) = match find_login(cx, input.worker_id, input.harness, &provider).await?
+        {
             Some(row) => (row, false),
             None => {
                 let row = cx
@@ -532,12 +555,6 @@ impl Operation for WorkerLoginAcknowledge {
                 (row, true)
             }
         };
-        if row.provider != provider {
-            return Err(Error::conflict(format!(
-                "this worker's {} login is for {}: sign it out before signing in to {provider}",
-                input.harness, row.provider
-            )));
-        }
         let ack = cx
             .tenant()
             .insert_acknowledgement(&NewAcknowledgement {
@@ -599,6 +616,9 @@ pub struct WorkerLoginSignInInput {
     pub worker_id: WorkerId,
     /// The harness.
     pub harness: Harness,
+    /// The provider, such as openai-codex. Leave it out for claude_code (anthropic) and codex
+    /// (openai); required for oh_my_pi.
+    pub provider: Option<String>,
 }
 
 /// A terminal on the worker that runs only the harness's sign-in command in the login's
@@ -641,21 +661,17 @@ impl Operation for WorkerLoginSignIn {
     };
 
     async fn authorize(cx: &mut Cx, input: &Self::Input) -> Result<Decision> {
+        let provider = accounts::provider_for(input.harness, input.provider.as_deref())?;
         let worker = live_worker(cx, input.worker_id).await?;
         if let Decision::Deny(reason) = may_manage(cx, &worker) {
             return Ok(Decision::Deny(reason));
         }
-        let row = worker_login(cx, input.worker_id, input.harness).await?;
-        let provider = row.provider.clone();
+        let row = worker_login(cx, input.worker_id, input.harness, &provider).await?;
         let login = view(cx, row).await?;
         if login.blocked == Some(Blocked::UnofficialClientForbidden) {
             return Ok(Decision::Deny(forbidden_reason(login.harness, &provider)));
         }
-        let version = login
-            .notice
-            .as_ref()
-            .ok_or_else(|| internal("a login Gremlet uses has a notice"))?
-            .version;
+        let version = login.notice.version;
         let member = cx.principal().member_id().uuid();
         let acknowledged = cx
             .tenant()
@@ -674,7 +690,8 @@ impl Operation for WorkerLoginSignIn {
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
-        let row = worker_login(cx, input.worker_id, input.harness).await?;
+        let provider = accounts::provider_for(input.harness, input.provider.as_deref())?;
+        let row = worker_login(cx, input.worker_id, input.harness, &provider).await?;
         let (org_id, member_id) = (cx.principal().org_id(), cx.principal().member_id());
         let mut secret = [0u8; 32];
         getrandom::fill(&mut secret).expect("the operating system provides randomness");
@@ -708,7 +725,7 @@ impl Operation for WorkerLoginSignIn {
             terminal_id.uuid(),
             ChangeKind::Created,
             format!(
-                "for the {} login {account_id} on worker {}",
+                "for the {} {provider} login {account_id} on worker {}",
                 input.harness, input.worker_id
             ),
             &Opened {
@@ -738,6 +755,9 @@ pub struct WorkerLoginSignOutInput {
     pub worker_id: WorkerId,
     /// The harness.
     pub harness: Harness,
+    /// The provider, such as openai-codex. Leave it out for claude_code (anthropic) and codex
+    /// (openai); required for oh_my_pi.
+    pub provider: Option<String>,
 }
 
 /// A login removed from Gremlet.
@@ -759,8 +779,10 @@ impl Operation for WorkerLoginSignOut {
     const DEF: OperationDef = OperationDef {
         name: "worker_login.sign_out",
         summary: "Sign a worker out of a harness",
-        description: "Removes a worker's login for a harness from Gremlet: no new run uses it, \
-            and runs on that worker use the organization's key for the harness if one is set. \
+        description: "Removes a worker's login for a harness and provider from Gremlet: no new \
+            run uses it, and runs on that worker use the organization's key for the harness if \
+            one is set. Signing out the oh-my-pi login Gremlet uses leaves the worker without \
+            one until someone chooses another with worker_login.choose. \
             Gremlet never runs the harness's logout: the login stays on the machine and usable \
             outside Gremlet, and the result says so in left_on_worker. On a personal worker \
             only its owner can do this; on a shared worker, an owner or admin.",
@@ -777,14 +799,18 @@ impl Operation for WorkerLoginSignOut {
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
-        let row = worker_login(cx, input.worker_id, input.harness).await?;
+        let provider = accounts::provider_for(input.harness, input.provider.as_deref())?;
+        let row = worker_login(cx, input.worker_id, input.harness, &provider).await?;
         let login = view(cx, row).await?;
         cx.tenant()
             .delete_login(login.id.uuid())
             .await
             .map_err(internal)?
             .ok_or_else(|| {
-                Error::not_found(format!("this worker has no {} login", input.harness))
+                Error::not_found(format!(
+                    "this worker has no {} login for {provider}",
+                    input.harness
+                ))
             })?;
         let still_reported = cx
             .tenant()
@@ -792,7 +818,7 @@ impl Operation for WorkerLoginSignOut {
             .await
             .map_err(internal)?
             .into_iter()
-            .filter(|row| row.harness == input.harness.as_str())
+            .filter(|row| row.harness == input.harness.as_str() && row.provider == provider)
             .collect::<Vec<_>>();
         match unused_views(cx.tenant(), still_reported).await?.pop() {
             Some(present) => present.changed(cx, ChangeKind::Updated)?,
@@ -802,6 +828,92 @@ impl Operation for WorkerLoginSignOut {
             login,
             left_on_worker: LEFT_ON_WORKER.to_owned(),
         })
+    }
+}
+
+/// The login to use.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerLoginChooseInput {
+    /// The worker.
+    pub worker_id: WorkerId,
+    /// The harness.
+    pub harness: Harness,
+    /// The provider of the login to use, such as xai-oauth.
+    pub provider: String,
+}
+
+pub struct WorkerLoginChoose;
+
+impl Operation for WorkerLoginChoose {
+    type Input = WorkerLoginChooseInput;
+    type Output = WorkerLogin;
+
+    const DEF: OperationDef = OperationDef {
+        name: "worker_login.choose",
+        summary: "Choose which of a worker's logins Gremlet uses",
+        description: "Makes one of a worker's acknowledged logins for a harness the one Gremlet \
+            uses for runs. oh-my-pi holds a login per provider and Gremlet uses one of them at a \
+            time: the first one acknowledged, until you choose another here. Nothing else \
+            changes the choice: a run whose team names a model of another provider waits with \
+            login_provider_mismatch until you choose that provider's login or change the team's \
+            models. On a personal worker only its owner can do this; on a shared worker, an \
+            owner or admin.",
+        http: HttpBinding::post("/v1/workers/logins/choose"),
+        capability: Capability::Accounts,
+        effect: Effect::Write,
+        exposure: MEMBERS_ONLY,
+        example: r#"{"worker_id": "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "harness": "oh_my_pi", "provider": "openai-codex"}"#,
+    };
+
+    async fn authorize(cx: &mut Cx, input: &Self::Input) -> Result<Decision> {
+        let provider = accounts::provider_for(input.harness, Some(&input.provider))?;
+        let worker = live_worker(cx, input.worker_id).await?;
+        if let Decision::Deny(reason) = may_manage(cx, &worker) {
+            return Ok(Decision::Deny(reason));
+        }
+        if !accounts::official(input.harness, &provider)
+            && accounts::unofficial_client_logins(cx.tenant()).await?
+                == UnofficialClientLogins::Forbidden
+        {
+            return Ok(Decision::Deny(forbidden_reason(input.harness, &provider)));
+        }
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let provider = accounts::provider_for(input.harness, Some(&input.provider))?;
+        let row = worker_login(cx, input.worker_id, input.harness, &provider).await?;
+        if !cx.tenant().choose_login(row.id).await.map_err(internal)? {
+            return view(cx, row).await;
+        }
+        let logins: Vec<LoginRow> = cx
+            .tenant()
+            .worker_logins(Some(input.worker_id.uuid()))
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .filter(|login| login.harness == input.harness.as_str())
+            .collect();
+        let mut chosen = None;
+        for login in views(cx.tenant(), logins).await? {
+            if login.chosen {
+                cx.changed(Change::new(
+                    "harness_account",
+                    login.id.uuid(),
+                    ChangeKind::Updated,
+                    format!(
+                        "worker_login.chosen {} {} on worker {}",
+                        login.harness, login.provider, login.worker_id
+                    ),
+                    &login,
+                )?);
+                chosen = Some(login);
+            } else {
+                login.changed(cx, ChangeKind::Updated)?;
+            }
+        }
+        chosen.ok_or_else(|| internal("the chosen login went missing"))
     }
 }
 

@@ -119,7 +119,9 @@ pub fn login_serves(harness: Harness, features: &[String]) -> bool {
 /// the issue to move to another login or to the key. A login that cannot serve a run on the
 /// worker (`login_serves` false) counts as none, except that without a key the cause is
 /// `container_login_unsupported`. When the cause is the provider of the lead's model rather than
-/// a missing key (`credentials.key_missing`), that is the cause instead.
+/// a missing key (`credentials.key_missing`), that is the cause instead. An oh-my-pi login whose
+/// provider is not that of every model the team names counts as none too, and without a key the
+/// cause is `login_provider_mismatch`: nothing switches the worker's chosen login by itself.
 pub fn credential(
     credentials: &Credentials,
     worker: WorkerId,
@@ -136,6 +138,11 @@ pub fn credential(
                     .key_missing
                     .unwrap_or(RunBlockedReason::ContainerLoginUnsupported),
             ),
+        Some(login) if credentials.mismatch(login).is_some() => credentials
+            .key
+            .clone()
+            .map(Credential::OrganizationKey)
+            .ok_or(RunBlockedReason::LoginProviderMismatch),
         Some(login) if login.limited_at(now) => Err(RunBlockedReason::AccountLimited),
         Some(login) => Ok(Credential::Login(login.clone())),
         None => credentials
@@ -443,6 +450,42 @@ mod tests {
     }
 
     #[test]
+    fn an_oh_my_pi_login_of_another_provider_than_a_teams_model_falls_through_to_the_key() {
+        let worker = WorkerId::new();
+        let now = OffsetDateTime::now_utc();
+        let chosen = login("openai-codex", None);
+        let mut credentials = Credentials {
+            logins: BTreeMap::from([(worker, chosen.clone())]),
+            model_providers: vec!["openai-codex".to_owned()],
+            ..Credentials::default()
+        };
+        assert_eq!(
+            credential(&credentials, worker, true, now),
+            Ok(Credential::Login(chosen.clone())),
+            "every model the team names is the login's provider"
+        );
+        credentials.model_providers = vec!["openai-codex".to_owned(), "xai-oauth".to_owned()];
+        assert_eq!(credentials.mismatch(&chosen), Some("xai-oauth"));
+        assert_eq!(
+            credential(&credentials, worker, true, now),
+            Err(RunBlockedReason::LoginProviderMismatch),
+            "an agent's model of another provider, and no key"
+        );
+        credentials.key_missing = Some(RunBlockedReason::ProviderLoginOnly);
+        assert_eq!(
+            credential(&credentials, worker, true, now),
+            Err(RunBlockedReason::LoginProviderMismatch),
+            "choosing the other login is what serves it, so that is the cause"
+        );
+        credentials.key = Some(key());
+        assert_eq!(
+            credential(&credentials, worker, true, now),
+            Ok(Credential::OrganizationKey(key_of(&credentials))),
+            "the organization's key serves the run instead"
+        );
+    }
+
+    #[test]
     fn the_cause_of_a_missing_key_follows_the_provider_on_every_worker() {
         let (signed_in, bare) = (WorkerId::new(), WorkerId::new());
         let now = OffsetDateTime::now_utc();
@@ -450,6 +493,7 @@ mod tests {
             logins: BTreeMap::from([(signed_in, login("openai-codex", None))]),
             key: None,
             key_missing: Some(RunBlockedReason::ProviderLoginOnly),
+            ..Credentials::default()
         };
         assert!(
             matches!(

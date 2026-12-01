@@ -1621,7 +1621,7 @@ export interface paths {
         };
         /**
          * List workers' harness logins
-         * @description Lists the harness logins of one worker, or of every worker: each one's harness and provider, whether it is signed in as the worker last reported, whether and why it is blocked, its current provider notice and who acknowledged it, and until when it is at its limit. A worker has at most one login per harness; a run on a worker without a usable login uses the organization's key for the harness. Never returns a credential.
+         * @description Lists the harness logins of one worker, or of every worker: each one's harness and provider, whether it is signed in as the worker last reported, whether it is the one Gremlet uses, whether and why it is blocked, its current provider notice and who acknowledged it, and until when it is at its limit. A worker has one login per harness and provider; oh-my-pi lists one per provider it is signed in to, of which Gremlet uses the chosen one. A run on a worker without a usable login uses the organization's key for the harness. Never returns a credential.
          */
         get: operations["worker_login_list"];
         put?: never;
@@ -1643,9 +1643,29 @@ export interface paths {
         put?: never;
         /**
          * Acknowledge the notice for a worker login
-         * @description Records that you read and accept the current provider notice for a worker's login to a harness, with the version and a hash of the exact text, and creates the login if the worker has none for the harness yet. You can then sign it in with worker_login.sign_in. A risk notice (every oh-my-pi login) also needs the provider's name typed as confirmation. On a personal worker only its owner can do this; on a shared worker, an owner or admin. Refused for oh-my-pi while the organization forbids unofficial clients.
+         * @description Records that you read and accept the current provider notice for a worker's login to a harness and provider, with the version and a hash of the exact text, and creates the login if the worker has none for that provider yet. The worker's first acknowledged login for a harness is the one Gremlet uses; for oh-my-pi, choose another with worker_login.choose. You can then sign it in with worker_login.sign_in. A risk notice (every oh-my-pi login) also needs the provider's name typed as confirmation. On a personal worker only its owner can do this; on a shared worker, an owner or admin. Refused for oh-my-pi while the organization forbids unofficial clients.
          */
         post: operations["worker_login_acknowledge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workers/logins/choose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Choose which of a worker's logins Gremlet uses
+         * @description Makes one of a worker's acknowledged logins for a harness the one Gremlet uses for runs. oh-my-pi holds a login per provider and Gremlet uses one of them at a time: the first one acknowledged, until you choose another here. Nothing else changes the choice: a run whose team names a model of another provider waits with login_provider_mismatch until you choose that provider's login or change the team's models. On a personal worker only its owner can do this; on a shared worker, an owner or admin.
+         */
+        post: operations["worker_login_choose"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1703,7 +1723,7 @@ export interface paths {
         put?: never;
         /**
          * Sign a worker out of a harness
-         * @description Removes a worker's login for a harness from Gremlet: no new run uses it, and runs on that worker use the organization's key for the harness if one is set. Gremlet never runs the harness's logout: the login stays on the machine and usable outside Gremlet, and the result says so in left_on_worker. On a personal worker only its owner can do this; on a shared worker, an owner or admin.
+         * @description Removes a worker's login for a harness and provider from Gremlet: no new run uses it, and runs on that worker use the organization's key for the harness if one is set. Signing out the oh-my-pi login Gremlet uses leaves the worker without one until someone chooses another with worker_login.choose. Gremlet never runs the harness's logout: the login stays on the machine and usable outside Gremlet, and the result says so in left_on_worker. On a personal worker only its owner can do this; on a shared worker, an owner or admin.
          */
         post: operations["worker_login_sign_out"];
         delete?: never;
@@ -3121,8 +3141,9 @@ export interface components {
         NativeInstructionsMode: "default" | "to" | "off";
         /**
          * @description A notice acknowledged before a worker's login is signed in or used (D28, D33, D67).
-         *     Notices ship with Gremlet, one per harness and provider; a material change raises the
-         *     version and asks again.
+         *     Notices ship with Gremlet, one per harness and provider, in the harness's own names of its
+         *     login providers (oh-my-pi's openai-codex, google-gemini-cli, ...); a material change raises
+         *     the version and asks again.
          */
         Notice: {
             /**
@@ -3891,7 +3912,7 @@ export interface components {
             worker_offline_since?: string | null;
         };
         /** @description Why a queued run has not started (section 5.4). */
-        RunBlockedReason: "no_worker" | "worker_offline" | "account_missing" | "account_limited" | "capacity" | "disk_pressure" | "workspace_limit" | "checkout_busy" | "checkout_dirty" | "checkout_unfinished" | "harness_missing" | "host_runtime_shared" | "container_runtime_missing" | "container_login_unsupported" | "provider_key_missing" | "provider_login_only";
+        RunBlockedReason: "no_worker" | "worker_offline" | "account_missing" | "account_limited" | "capacity" | "disk_pressure" | "workspace_limit" | "checkout_busy" | "checkout_dirty" | "checkout_unfinished" | "harness_missing" | "host_runtime_shared" | "container_runtime_missing" | "container_login_unsupported" | "provider_key_missing" | "provider_login_only" | "login_provider_mismatch";
         /** @description The run to read. */
         RunGetInput: {
             /** @description The run's identifier. */
@@ -4906,15 +4927,16 @@ export interface components {
             limit?: number | null;
         };
         /**
-         * @description A worker's login for one harness: the login of the worker's operating-system user, where
-         *     the harness keeps it (D70). Listed once the worker reports it or someone acknowledges its
-         *     notice; Gremlet uses it for runs only once acknowledged. Never a credential.
+         * @description A worker's login for one harness and provider: the login of the worker's operating-system
+         *     user, where the harness keeps it (D70). Listed once the worker reports it or someone
+         *     acknowledges its notice; Gremlet uses it for runs only once acknowledged, and of a worker's
+         *     oh-my-pi logins only the chosen one. Never a credential.
          */
         WorkerLogin: {
             /**
-             * @description Whether someone acknowledged its notice, so Gremlet uses it for runs while it is not
-             *     blocked. False for a login present on the machine that Gremlet does not use yet:
-             *     acknowledge its notice with worker_login.acknowledge to start using it.
+             * @description Whether someone acknowledged its notice, so Gremlet uses it for runs while it is chosen
+             *     and not blocked. False for a login present on the machine that Gremlet does not use
+             *     yet: acknowledge its notice with worker_login.acknowledge to start using it.
              */
             acknowledged: boolean;
             /** @description Who acknowledged it. */
@@ -4926,6 +4948,14 @@ export interface components {
             acknowledged_version?: number | null;
             /** @description Why the login cannot be used now; null when it can. */
             blocked?: components["schemas"]["Blocked"] | null;
+            /**
+             * @description Whether this is the worker's login Gremlet uses for the harness. An oh-my-pi worker
+             *     holds a login per provider and Gremlet uses one of them at a time: the first one
+             *     acknowledged, until worker_login.choose picks another. A run whose team names a model of
+             *     another provider waits with login_provider_mismatch. A Claude Code or Codex login is
+             *     chosen once acknowledged.
+             */
+            chosen: boolean;
             /**
              * Format: date-time
              * @description When its notice was first acknowledged; null until then.
@@ -4944,21 +4974,19 @@ export interface components {
             limited_until?: string | null;
             /** @description The limit windows observed on it. */
             limits: components["schemas"]["AccountLimit"][];
-            /**
-             * @description The current provider notice for this login on this worker; null while its provider is
-             *     unknown (see provider).
-             */
-            notice?: components["schemas"]["Notice"] | null;
+            /** @description The current provider notice for this login on this worker. */
+            notice: components["schemas"]["Notice"];
             /**
              * @description Whether the harness is the provider's official client. False for every oh-my-pi
              *     login, whose notice is a risk warning.
              */
             official_client: boolean;
             /**
-             * @description The provider it signs in to, such as anthropic. Null for an oh-my-pi login nobody has
-             *     acknowledged yet: oh-my-pi signs in to many providers, and acknowledging names one.
+             * @description The provider it signs in to, in the harness's own names: anthropic for claude_code,
+             *     openai for codex, and for oh_my_pi the provider of its login there, such as anthropic,
+             *     openai-codex, or xai-oauth.
              */
-            provider?: string | null;
+            provider: string;
             /**
              * @description What the worker last reported: signed_in, signed_out, expired (it was signed in and
              *     no longer is: sign in again), or unknown (the worker could not read it).
@@ -4994,6 +5022,15 @@ export interface components {
             /** @description The worker. */
             worker_id: components["schemas"]["WorkerId"];
         };
+        /** @description The login to use. */
+        WorkerLoginChooseInput: {
+            /** @description The harness. */
+            harness: components["schemas"]["Harness"];
+            /** @description The provider of the login to use, such as xai-oauth. */
+            provider: string;
+            /** @description The worker. */
+            worker_id: components["schemas"]["WorkerId"];
+        };
         /** @description Which logins to list. */
         WorkerLoginListInput: {
             /** @description Only this worker's logins. Leave it out for every worker's. */
@@ -5001,7 +5038,7 @@ export interface components {
         };
         /** @description Workers' logins. */
         WorkerLoginListing: {
-            /** @description By worker, then harness. */
+            /** @description By worker, then harness, then provider. */
             items: components["schemas"]["WorkerLogin"][];
         };
         /** @description The login whose notice to read. */
@@ -5020,6 +5057,11 @@ export interface components {
         WorkerLoginSignInInput: {
             /** @description The harness. */
             harness: components["schemas"]["Harness"];
+            /**
+             * @description The provider, such as openai-codex. Leave it out for claude_code (anthropic) and codex
+             *     (openai); required for oh_my_pi.
+             */
+            provider?: string | null;
             /** @description The worker. */
             worker_id: components["schemas"]["WorkerId"];
         };
@@ -5027,6 +5069,11 @@ export interface components {
         WorkerLoginSignOutInput: {
             /** @description The harness. */
             harness: components["schemas"]["Harness"];
+            /**
+             * @description The provider, such as openai-codex. Leave it out for claude_code (anthropic) and codex
+             *     (openai); required for oh_my_pi.
+             */
+            provider?: string | null;
             /** @description The worker. */
             worker_id: components["schemas"]["WorkerId"];
         };
@@ -8889,6 +8936,41 @@ export interface operations {
         };
         responses: {
             /** @description Acknowledge the notice for a worker login */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerLogin"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    worker_login_choose: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "harness": "oh_my_pi",
+                 *       "provider": "openai-codex",
+                 *       "worker_id": "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": components["schemas"]["WorkerLoginChooseInput"];
+            };
+        };
+        responses: {
+            /** @description Choose which of a worker's logins Gremlet uses */
             200: {
                 headers: {
                     [name: string]: unknown;

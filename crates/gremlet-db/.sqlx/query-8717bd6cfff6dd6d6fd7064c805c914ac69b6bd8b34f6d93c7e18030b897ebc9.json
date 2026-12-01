@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT s.id, s.worker_id, s.harness, s.state, s.verified_at\n            FROM worker_login_state s\n            WHERE ($1::uuid IS NULL OR s.worker_id = $1)\n                AND NOT EXISTS (\n                    SELECT 1 FROM harness_account a\n                    WHERE a.worker_id = s.worker_id AND a.harness = s.harness\n                )\n            ORDER BY s.worker_id, s.harness\n            ",
+  "query": "\n            SELECT s.id, s.worker_id, s.harness, s.provider, s.state, s.verified_at\n            FROM worker_login_state s\n            WHERE ($1::uuid IS NULL OR s.worker_id = $1)\n                AND NOT EXISTS (\n                    SELECT 1 FROM harness_account a\n                    WHERE a.worker_id = s.worker_id AND a.harness = s.harness\n                        AND a.provider = s.provider\n                )\n            ORDER BY s.worker_id, s.harness, s.provider\n            ",
   "describe": {
     "columns": [
       {
@@ -38,6 +38,17 @@
       },
       {
         "ordinal": 3,
+        "name": "provider",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "worker_login_state",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
         "name": "state",
         "type_info": "Text",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "verified_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -69,8 +80,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "fdef5aea062580951c921ef39c3e4c2223686543329125c67a57af0770e81805"
+  "hash": "8717bd6cfff6dd6d6fd7064c805c914ac69b6bd8b34f6d93c7e18030b897ebc9"
 }

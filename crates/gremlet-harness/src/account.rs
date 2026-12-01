@@ -118,6 +118,14 @@ pub struct AccountStatus {
     pub plan: Option<String>,
     pub limits: Vec<LimitWindow>,
     pub notes: Vec<String>,
+    /// The providers the login is signed in to, for a harness whose one login holds a login
+    /// per provider (oh-my-pi, D28 with D67); empty for a harness with one provider.
+    #[serde(default)]
+    pub providers: Vec<String>,
+    /// The harness reported its logins in a form the adapter does not recognise: whether it is
+    /// signed in is unknown, and the notes say why.
+    #[serde(default)]
+    pub unreadable: bool,
 }
 
 /// One limit window of an account (sections 3.9 and 13.3).

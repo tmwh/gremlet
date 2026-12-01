@@ -186,6 +186,9 @@ pub struct AccountReport {
     /// Signed in, signed out, or unknown as the worker read it; the store turns a signed-out
     /// login that was signed in into expired.
     pub state: PresenceState,
+    /// For a harness whose one login holds a login per provider (oh-my-pi): the providers it
+    /// is signed in to, in the harness's own names. Empty for the others.
+    pub providers: Vec<String>,
 }
 
 /// How many attempts a worker runs at once unless configured otherwise, and what the platform

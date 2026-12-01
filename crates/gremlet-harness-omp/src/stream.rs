@@ -28,9 +28,13 @@ use tokio::sync::mpsc;
 pub(crate) const STATE_REQUEST: &str = "gremlet-state";
 
 /// The version of the gate extension, which it announces in its status and puts in every request.
-pub(crate) const GATE_VERSION: u64 = 1;
+/// Version 2 also refuses a provider request for a model of another provider than the run's
+/// credential's, so a gate file of version 1 fails the handshake.
+pub(crate) const GATE_VERSION: u64 = 2;
 /// The status key under which the gate announces itself.
 pub(crate) const GATE_STATUS_KEY: &str = "gremlet-gate";
+/// The status key under which the gate reports a provider request it refused.
+pub(crate) const GATE_REFUSAL_KEY: &str = "gremlet-gate-refusal";
 
 /// The built-in tools of oh-my-pi 19.2.1 in a Gremlet run. A request for any other tool that is
 /// not an MCP tool is reported in the transcript; the worker's rules send it to the platform.
@@ -48,9 +52,41 @@ pub(crate) const KNOWN_TOOLS: [&str; 11] = [
     "write",
 ];
 
-/// The status text the gate announces itself with.
-pub(crate) fn gate_status() -> String {
-    json!({ "gate": GATE_VERSION }).to_string()
+/// The status text the gate announces itself with: its version and the provider of the run's
+/// credential, the only one whose models it lets oh-my-pi call.
+pub(crate) fn gate_status(provider: &str) -> String {
+    json!({ "gate": GATE_VERSION, "provider": provider }).to_string()
+}
+
+/// The end of a run whose gate refused a provider request, if this frame reports one: oh-my-pi
+/// moved to a model of another provider than the run's credential is for (a subagent's model,
+/// a task's model override, or a fallback), and the gate aborted the request before it was sent.
+pub(crate) fn gate_refusal(frame: &Value) -> Option<EndReason> {
+    if frame["type"] != "extension_ui_request"
+        || frame["method"] != "setStatus"
+        || frame["statusKey"] != GATE_REFUSAL_KEY
+    {
+        return None;
+    }
+    let refusal: Value =
+        serde_json::from_str(frame["statusText"].as_str().unwrap_or_default()).unwrap_or_default();
+    let text = |key: &str| {
+        refusal[key]
+            .as_str()
+            .unwrap_or("an unknown one")
+            .to_string()
+    };
+    Some(EndReason::HarnessError {
+        code: "provider_switch_refused".into(),
+        message: format!(
+            "oh-my-pi asked for {}, a model of {}, but this run's credential is for {}: the \
+             Gremlet permission gate refused the request and ended the run",
+            text("model"),
+            text("provider"),
+            text("expected"),
+        ),
+        retryable: false,
+    })
 }
 
 /// The status a gate announced in this frame, if it is the gate's `setStatus`.
@@ -571,6 +607,10 @@ impl Mapper {
     }
 
     async fn on_ui_request(&mut self, frame: &Value) {
+        if let Some(reason) = gate_refusal(frame) {
+            self.end(reason);
+            return;
+        }
         let id = frame["id"].as_str().unwrap_or_default().to_string();
         let method = frame["method"].as_str().unwrap_or_default();
         if method == "cancel" {
@@ -771,6 +811,33 @@ mod tests {
     }
 
     #[test]
+    fn a_refused_provider_request_ends_the_run_and_is_not_retried() {
+        let refusal = json!({
+            "type": "extension_ui_request", "id": "7", "method": "setStatus",
+            "statusKey": GATE_REFUSAL_KEY,
+            "statusText": json!({"provider": "xai-oauth", "model": "xai-oauth/grok-4.7", "expected": "openai-codex"}).to_string(),
+        });
+        match gate_refusal(&refusal) {
+            Some(EndReason::HarnessError {
+                code,
+                message,
+                retryable,
+            }) => {
+                assert_eq!(code, "provider_switch_refused");
+                assert!(!retryable);
+                assert!(message.contains("xai-oauth/grok-4.7"), "{message}");
+                assert!(
+                    message.contains("credential is for openai-codex"),
+                    "{message}"
+                );
+            }
+            other => panic!("not a refusal: {other:?}"),
+        }
+        let announcement = json!({"type": "extension_ui_request", "id": "1", "method": "setStatus", "statusKey": GATE_STATUS_KEY, "statusText": gate_status("openai-codex")});
+        assert_eq!(gate_refusal(&announcement), None);
+    }
+
+    #[test]
     fn a_gate_request_is_read_from_its_json_title_only() {
         let title = json!({
             "gremlet_gate": GATE_VERSION, "tool": "write", "tool_call_id": "call_1",
@@ -788,8 +855,11 @@ mod tests {
         assert_eq!(gate_request("Allow tool: write\nPath: a.txt"), None);
         let other = json!({"gremlet_gate": GATE_VERSION + 1, "tool": "write"}).to_string();
         assert_eq!(gate_request(&other), None);
-        let status = json!({"type": "extension_ui_request", "id": "1", "method": "setStatus", "statusKey": GATE_STATUS_KEY, "statusText": gate_status()});
-        assert_eq!(gate_announcement(&status), Some(r#"{"gate":1}"#));
+        let status = json!({"type": "extension_ui_request", "id": "1", "method": "setStatus", "statusKey": GATE_STATUS_KEY, "statusText": gate_status("openai-codex")});
+        assert_eq!(
+            gate_announcement(&status),
+            Some(r#"{"gate":2,"provider":"openai-codex"}"#)
+        );
         let other = json!({"type": "extension_ui_request", "id": "1", "method": "setStatus", "statusKey": "other", "statusText": "x"});
         assert_eq!(gate_announcement(&other), None);
     }

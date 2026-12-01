@@ -204,6 +204,10 @@ impl World {
                     .map(|a| AccountReport {
                         harness: a["harness"].as_str().unwrap().parse().unwrap(),
                         state: PresenceState::SignedIn,
+                        providers: a["provider"]
+                            .as_str()
+                            .map(|p| vec![p.to_owned()])
+                            .unwrap_or_default(),
                     })
                     .collect(),
                 SystemTime::now(),
@@ -314,12 +318,17 @@ impl World {
 
     /// The issue's `account_limited` notices, oldest first.
     async fn limit_notices(&self, issue: &str) -> Vec<Value> {
+        self.notices(issue, "account_limited").await
+    }
+
+    /// The issue's notices with this code, oldest first.
+    async fn notices(&self, issue: &str, code: &str) -> Vec<Value> {
         self.call(&self.admin(), "issue.transcript", json!({ "issue": issue }))
             .await["items"]
             .as_array()
             .unwrap()
             .iter()
-            .filter(|e| e["kind"] == "notice" && e["payload"]["code"] == "account_limited")
+            .filter(|e| e["kind"] == "notice" && e["payload"]["code"] == code)
             .map(|e| e["payload"].clone())
             .collect()
     }
@@ -1015,5 +1024,124 @@ async fn an_oh_my_pi_run_takes_the_key_of_its_leads_provider_or_names_the_provid
             }
         }
     }
+    w.test.drop().await;
+}
+
+/// TMW-97 (D28 with D67; section 10.4): a worker's oh-my-pi holds a login per provider and
+/// Gremlet uses the chosen one. A team whose models are all of that provider runs on it; a team
+/// that names a model of another provider waits with login_provider_mismatch and a notice that
+/// names both providers, unless the organization's key for its lead's model serves it instead.
+/// Nothing switches the chosen login: a person chooses another, and the run starts.
+#[tokio::test]
+async fn an_oh_my_pi_team_of_another_provider_than_the_chosen_login_waits_or_takes_the_key() {
+    let Some(w) = world(None, false).await else {
+        return;
+    };
+    let server = w.worker("server", None).await;
+    w.offer_harness(&server, Harness::OhMyPi, &["19.2.1"], Some(8))
+        .await;
+    w.sql(
+        &format!(
+            "UPDATE worker SET owner_member_id = '{}', features = '{{}}' WHERE id = $1",
+            member_uuid(&w.admin())
+        ),
+        server.id.uuid(),
+    )
+    .await;
+    let mut logins = Vec::new();
+    for provider in ["openai-codex", "xai-oauth"] {
+        logins.push(
+            w.call(
+                &w.admin(),
+                "worker_login.acknowledge",
+                json!({ "worker_id": server.id, "harness": "oh_my_pi", "provider": provider,
+                    "notice_version": 1, "confirmation": provider }),
+            )
+            .await,
+        );
+    }
+    assert_eq!(
+        (&logins[0]["chosen"], &logins[1]["chosen"]),
+        (&json!(true), &json!(false))
+    );
+    w.signed_in(&server, &logins.iter().collect::<Vec<_>>())
+        .await;
+
+    let codex = w
+        .team(json!({ "name": "Codex team", "harness": "oh_my_pi",
+            "lead": { "name": "Lead", "model": "openai-codex/gpt-6.1-terra" } }))
+        .await;
+    let issue = w.issue(&w.admin(), &codex).await;
+    assert_eq!(w.blocked(&issue).await, None);
+    assert_eq!(
+        w.placed_on(&issue),
+        Some(server.id),
+        "the chosen login's provider"
+    );
+
+    let grok = w
+        .team(json!({ "name": "Grok team", "harness": "oh_my_pi",
+            "lead": { "name": "Lead", "model": "xai-oauth/grok-4.7" } }))
+        .await;
+    let waiting = w.issue(&w.admin(), &grok).await;
+    assert_eq!(
+        w.blocked(&waiting).await.as_deref(),
+        Some("login_provider_mismatch"),
+        "the worker has an xai-oauth login, but it is not the chosen one"
+    );
+    assert_eq!(w.placed_on(&waiting), None);
+    let notices = w.notices(&waiting, "login_provider_mismatch").await;
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert_eq!(
+        notices[0]["text"],
+        "This team's model uses xai-oauth; this worker's oh-my-pi login is openai-codex. \
+         Choose xai-oauth as the worker's login, or change the team's models."
+    );
+    w.pass().await;
+    assert_eq!(
+        w.notices(&waiting, "login_provider_mismatch").await.len(),
+        1,
+        "the notice is given once while the run waits"
+    );
+
+    let claude = w
+        .team(json!({ "name": "Claude team", "harness": "oh_my_pi",
+            "lead": { "name": "Lead", "model": "anthropic/claude-haiku-5-5" } }))
+        .await;
+    let keyed = w.issue(&w.admin(), &claude).await;
+    assert_eq!(
+        w.blocked(&keyed).await.as_deref(),
+        Some("login_provider_mismatch")
+    );
+    w.call(
+        &w.admin(),
+        "organization_key.set",
+        json!({ "harness": "oh_my_pi", "provider": "anthropic", "api_key": FAKE_KEY }),
+    )
+    .await;
+    w.pass().await;
+    assert_eq!(
+        w.placed_on(&keyed),
+        Some(server.id),
+        "the organization's anthropic key serves the run the chosen login cannot"
+    );
+    assert_eq!(
+        w.blocked(&waiting).await.as_deref(),
+        Some("login_provider_mismatch"),
+        "no key serves xai-oauth, and the chosen login stays as it is"
+    );
+
+    w.call(
+        &w.admin(),
+        "worker_login.choose",
+        json!({ "worker_id": server.id, "harness": "oh_my_pi", "provider": "xai-oauth" }),
+    )
+    .await;
+    w.pass().await;
+    assert_eq!(
+        w.placed_on(&waiting),
+        Some(server.id),
+        "a person chose the xai-oauth login"
+    );
     w.test.drop().await;
 }

@@ -674,6 +674,7 @@ async fn a_worker_s_login_changes_reach_every_member_and_replay_on_reconnect() {
             vec![AccountReport {
                 harness: Harness::Codex,
                 state: PresenceState::SignedIn,
+                providers: Vec::new(),
             }],
             SystemTime::now(),
         )

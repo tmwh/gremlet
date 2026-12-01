@@ -14,8 +14,8 @@ use gremlet_core::id::{
     WorkerId,
 };
 use gremlet_core::model::{
-    IssueStatus, RunBlockedReason, RunOutcome, StatusType, StopReason, TriggerKind, WaitKind,
-    WaitResolution,
+    Harness, IssueStatus, RunBlockedReason, RunOutcome, StatusType, StopReason, TriggerKind,
+    WaitKind, WaitResolution,
 };
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
@@ -947,6 +947,9 @@ impl Platform {
                 Placement::Blocked(reason) => {
                     if run.blocked_reason.as_deref() != Some(reason.as_str()) {
                         self.block(org, run.id, None, reason, None).await?;
+                        if reason == RunBlockedReason::LoginProviderMismatch {
+                            self.notice_provider_mismatch(org, &run).await?;
+                        }
                     }
                     continue;
                 }
@@ -1024,6 +1027,64 @@ impl Platform {
         Ok(placed)
     }
 
+    /// Tells the issue why its run waits with `login_provider_mismatch` (D28 with D67): the
+    /// provider of the team's model, the worker's chosen oh-my-pi login, and what to change.
+    /// Gremlet never switches the chosen login by itself.
+    async fn notice_provider_mismatch(&self, org: OrganizationId, run: &RunRow) -> Result<()> {
+        let mut work = self.work(org.uuid()).await?;
+        let providers = accounts::model_providers(&mut work.tenant, run.team_id).await?;
+        let mut mismatch = None;
+        for login in work.tenant.worker_logins(None).await.map_err(internal)? {
+            if !login.chosen || login.harness != Harness::OhMyPi.as_str() {
+                continue;
+            }
+            let usable = work
+                .tenant
+                .sign_in_worker(login.worker_id)
+                .await
+                .map_err(internal)?
+                .is_some_and(|worker| {
+                    worker
+                        .owner_member_id
+                        .is_none_or(|owner| owner == run.responsible_member_id)
+                });
+            if let Some(model) = providers.iter().find(|p| **p != login.provider)
+                && usable
+            {
+                mismatch = Some((model.clone(), login.provider));
+                break;
+            }
+        }
+        let Some((model, login)) = mismatch else {
+            return Ok(());
+        };
+        let notice = NewEvent {
+            attempt: None,
+            session_agent_id: None,
+            kind: "notice".to_owned(),
+            item_id: String::new(),
+            payload: json!({
+                "level": "warning",
+                "code": RunBlockedReason::LoginProviderMismatch.as_str(),
+                "text": format!(
+                    "This team's model uses {model}; this worker's oh-my-pi login is {login}. \
+                     Choose {model} as the worker's login, or change the team's models."
+                ),
+                "model_provider": model,
+                "login_provider": login,
+            }),
+            occurred_at: OffsetDateTime::now_utc(),
+            backfilled: false,
+        };
+        work.tenant
+            .append_events(run.issue_id, run.id, &[notice])
+            .await
+            .map_err(internal)?;
+        self.commit(work).await?;
+        self.runs().stored();
+        Ok(())
+    }
+
     /// A run that only a limited worker login keeps from starting does not hold its team
     /// (D31, section 10.4): it ends as waiting, with a timer wait on the issue at the soonest
     /// moment a login of the team's harness lifts and a notice that names it, and the issue
@@ -1041,7 +1102,8 @@ impl Platform {
         };
         let mut logins = Vec::new();
         for login in work.tenant.worker_logins(None).await.map_err(internal)? {
-            let serves_this_run = login.harness == team.harness
+            let serves_this_run = login.chosen
+                && login.harness == team.harness
                 && work
                     .tenant
                     .sign_in_worker(login.worker_id)

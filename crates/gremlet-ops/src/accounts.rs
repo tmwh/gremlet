@@ -25,11 +25,7 @@ use crate::platform::{Platform, internal};
 /// The provider a harness signs in to when none is named, and whether it is the harness's
 /// only one. oh-my-pi signs in to many and has no default.
 pub(crate) fn home_provider(harness: Harness) -> Option<&'static str> {
-    match harness {
-        Harness::ClaudeCode => Some("anthropic"),
-        Harness::Codex => Some("openai"),
-        Harness::OhMyPi => None,
-    }
+    harness.login_provider()
 }
 
 /// The provider a login or key of this harness uses: the one named, or the harness's own.
@@ -73,8 +69,9 @@ pub(crate) fn official(harness: Harness, provider: &str) -> bool {
 }
 
 /// A notice acknowledged before a worker's login is signed in or used (D28, D33, D67).
-/// Notices ship with Gremlet, one per harness and provider; a material change raises the
-/// version and asks again.
+/// Notices ship with Gremlet, one per harness and provider, in the harness's own names of its
+/// login providers (oh-my-pi's openai-codex, google-gemini-cli, ...); a material change raises
+/// the version and asks again.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Notice {
     /// terms: the provider's terms for its own client. risk: the harness is not the
@@ -150,13 +147,13 @@ fn base_notice(harness: Harness, provider: &str) -> Notice {
              every use of it, not only Gremlet."
                 .to_owned(),
         ),
-        (Harness::OhMyPi, "google") => risk(
+        (Harness::OhMyPi, "google-gemini-cli" | "google-antigravity") => risk(
             "oh-my-pi is not Google's official client. Google's terms for Gemini CLI and \
              Antigravity logins prohibit access through third-party software. Google may \
              restrict or ban the account, and that affects every use of it, not only Gremlet."
                 .to_owned(),
         ),
-        (Harness::OhMyPi, "openai") => risk(
+        (Harness::OhMyPi, "openai-codex") => risk(
             "oh-my-pi is not OpenAI's official client. It signs in with Codex CLI's client \
              identifier, not through OpenAI's program for open-source tools. OpenAI may \
              restrict or ban the account, and that affects every use of it, not only Gremlet."
@@ -251,6 +248,16 @@ impl LoginCandidate {
     }
 }
 
+impl Credentials {
+    /// The first provider of the team's models that is not `login`'s, if any.
+    pub fn mismatch(&self, login: &LoginCandidate) -> Option<&str> {
+        self.model_providers
+            .iter()
+            .map(String::as_str)
+            .find(|provider| *provider != login.provider)
+    }
+}
+
 /// The organization's key for a harness.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyCandidate {
@@ -263,6 +270,10 @@ pub struct KeyCandidate {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Credentials {
     pub logins: BTreeMap<WorkerId, LoginCandidate>,
+    /// The providers of the models the team names (its lead's and its agents'), for an
+    /// oh-my-pi run: a worker's login serves the run only when every one is the login's
+    /// provider (D28 with D67). Empty for the other harnesses, whose logins have one provider.
+    pub model_providers: Vec<String>,
     /// The organization's key for the provider of the lead's model.
     pub key: Option<KeyCandidate>,
     /// Why no key serves the run, when the cause is the provider rather than a missing key:
@@ -314,9 +325,10 @@ pub enum Credential {
     OrganizationKey(KeyCandidate),
 }
 
-/// The credentials for a run of `team`, whose harness is `harness`, on `workers`: logins only
-/// where they are signed in, with the current notice acknowledged, and not through an unofficial
-/// client the organization forbids; and the key for the provider of the lead's model.
+/// The credentials for a run of `team`, whose harness is `harness`, on `workers`: the chosen
+/// login of each worker only where it is signed in, with the current notice acknowledged, and
+/// not through an unofficial client the organization forbids; the providers of the team's
+/// models a login must match; and the key for the provider of the lead's model.
 pub async fn credentials(
     tenant: &mut Tenant,
     harness: Harness,
@@ -334,7 +346,8 @@ pub async fn credentials(
     let limited = limited_until(&tenant.account_limits(&login_ids).await.map_err(internal)?);
     let mut out = Credentials::default();
     for login in logins {
-        if login.state != PresenceState::SignedIn.as_str()
+        if !login.chosen
+            || login.state != PresenceState::SignedIn.as_str()
             || blocked(&login, acknowledged.get(&login.id).copied(), setting)?.is_some()
         {
             continue;
@@ -354,6 +367,9 @@ pub async fn credentials(
         .map_err(internal)?
         .into_iter()
         .find_map(|(_, model)| model);
+    if harness.login_provider().is_none() {
+        out.model_providers = model_providers(tenant, team).await?;
+    }
     let keys = tenant
         .harness_keys_for(harness.as_str())
         .await
@@ -366,6 +382,21 @@ pub async fn credentials(
         .collect();
     (out.key, out.key_missing) = key_for(harness, lead_model.as_deref(), keys);
     Ok(out)
+}
+
+/// The providers the models of `team`'s agents name, each once, in order.
+pub(crate) async fn model_providers(tenant: &mut Tenant, team: Uuid) -> Result<Vec<String>> {
+    let mut providers: Vec<String> = tenant
+        .team_models(team)
+        .await
+        .map_err(internal)?
+        .iter()
+        .filter_map(|model| model_provider(model))
+        .map(str::to_owned)
+        .collect();
+    providers.sort();
+    providers.dedup();
+    Ok(providers)
 }
 
 impl Platform {
@@ -463,8 +494,8 @@ mod tests {
         assert!(provider_for(Harness::ClaudeCode, Some("openai")).is_err());
         assert!(provider_for(Harness::OhMyPi, None).is_err());
         assert_eq!(
-            provider_for(Harness::OhMyPi, Some("google")).unwrap(),
-            "google"
+            provider_for(Harness::OhMyPi, Some("openai-codex")).unwrap(),
+            "openai-codex"
         );
         assert!(provider_for(Harness::OhMyPi, Some("Google")).is_err());
     }
@@ -478,7 +509,13 @@ mod tests {
             notice(Harness::ClaudeCode, "anthropic", false).kind,
             NoticeKind::Terms
         );
-        for provider in ["anthropic", "google", "openai", "example"] {
+        for provider in [
+            "anthropic",
+            "google-gemini-cli",
+            "google-antigravity",
+            "openai-codex",
+            "xai-oauth",
+        ] {
             let notice = notice(Harness::OhMyPi, provider, false);
             assert_eq!(notice.kind, NoticeKind::Risk);
             assert_eq!(notice.confirmation.as_deref(), Some(provider));
@@ -491,7 +528,7 @@ mod tests {
     fn a_login_on_a_shared_worker_says_that_every_members_teams_use_it() {
         for (harness, provider) in [
             (Harness::ClaudeCode, "anthropic"),
-            (Harness::OhMyPi, "google"),
+            (Harness::OhMyPi, "google-gemini-cli"),
         ] {
             let personal = notice(harness, provider, false);
             let shared = notice(harness, provider, true);

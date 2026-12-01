@@ -14,7 +14,7 @@ use gremlet_db::{
     NewEvent, NewGatePolicy, NewHarnessKey, NewHold, NewIssue, NewLogin, NewManifest,
     NewOrganizationKey, NewProject, NewProjectRepository, NewRuleVersion, NewSecret,
     NewSignInTerminal, NewTeam, NewTrigger, NewWait, NewWorkspaceTerminal, PairingConfirmation,
-    RuleOwner, SecretScope, WorkerPlacement,
+    ReportedLogins, RuleOwner, SecretScope, WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{Duration, OffsetDateTime};
@@ -529,13 +529,39 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("acknowledgement");
+    for provider in ["xai-oauth", "openai-codex"] {
+        let login = tenant
+            .insert_login(&NewLogin {
+                id: Uuid::now_v7(),
+                worker_id,
+                harness: "oh_my_pi",
+                provider,
+                created_by_member_id: org.member_id,
+            })
+            .await
+            .expect("oh-my-pi login");
+        assert_eq!(
+            login.chosen,
+            provider == "xai-oauth",
+            "the first login is chosen"
+        );
+    }
+    let codex_login = tenant
+        .harness_logins("oh_my_pi", &[worker_id])
+        .await
+        .expect("oh-my-pi logins")
+        .into_iter()
+        .find(|login| login.provider == "openai-codex")
+        .expect("the openai-codex login");
+    assert!(tenant.choose_login(codex_login.id).await.expect("choose"));
+    let mut reported = ReportedLogins::default();
+    reported.push("claude_code", "anthropic", "signed_in");
+    for provider in ["xai-oauth", "openai-codex", "anthropic"] {
+        reported.push("oh_my_pi", provider, "signed_in");
+    }
+    reported.otherwise("oh_my_pi", "signed_out");
     tenant
-        .replace_account_presence(
-            worker_id,
-            &["claude_code".to_owned()],
-            &["signed_in".to_owned()],
-            OffsetDateTime::now_utc(),
-        )
+        .replace_account_presence(worker_id, &reported, OffsetDateTime::now_utc())
         .await
         .expect("login state");
     tenant
@@ -965,5 +991,128 @@ async fn the_terminals_migration_keeps_sign_in_terminals_down_and_up() {
         1,
         "the up keeps the sign-in terminal as one"
     );
+    test.drop().await;
+}
+
+/// The provider logins migration keeps a worker's oh-my-pi login: the openai login a member
+/// acknowledged comes out as oh-my-pi's own openai-codex, acknowledged and chosen, with what the
+/// worker reported about it; its down keeps only the chosen login of each harness and names it
+/// openai again. Every reason a run could wait with before stays one, and the new one goes back
+/// to account_missing on the down.
+#[tokio::test]
+async fn the_provider_logins_migration_keeps_the_acknowledged_login_chosen() {
+    const PROVIDER_LOGINS: i64 = 20261201290000;
+    const REASONS: [&str; 16] = [
+        "no_worker",
+        "worker_offline",
+        "account_missing",
+        "account_limited",
+        "capacity",
+        "disk_pressure",
+        "workspace_limit",
+        "checkout_busy",
+        "checkout_dirty",
+        "checkout_unfinished",
+        "harness_missing",
+        "host_runtime_shared",
+        "container_runtime_missing",
+        "container_login_unsupported",
+        "provider_key_missing",
+        "provider_login_only",
+    ];
+    let Some(test) = TestDatabase::migrated().await else {
+        return;
+    };
+    let db = &test.db;
+    let org = seed(db, "alpha", "ALP").await;
+    let mut tenant = db.begin_tenant(org.id).await.expect("tenant");
+    let run: Uuid = sqlx::query_scalar("SELECT id FROM run LIMIT 1")
+        .fetch_one(tenant.connection())
+        .await
+        .expect("the seed's run");
+    sqlx::query("UPDATE run SET blocked_reason = 'login_provider_mismatch' WHERE id = $1")
+        .bind(run)
+        .execute(tenant.connection())
+        .await
+        .expect("a run waits for its login's provider");
+    tenant.commit().await.expect("commit");
+
+    let before = gremlet_db::MIGRATOR
+        .iter()
+        .filter(|m| !m.migration_type.is_down_migration() && m.version < PROVIDER_LOGINS)
+        .map(|m| m.version)
+        .max()
+        .expect("a migration before it");
+    gremlet_db::MIGRATOR
+        .undo(db.pool(), before)
+        .await
+        .expect("the provider logins migration reverts with rows in its tables");
+    let mut tenant = db.begin_tenant(org.id).await.expect("tenant");
+    let (login, provider): (Uuid, String) =
+        sqlx::query_as("SELECT id, provider FROM harness_account WHERE harness = 'oh_my_pi'")
+            .fetch_one(tenant.connection())
+            .await
+            .expect("one oh-my-pi login, the chosen one");
+    assert_eq!(provider, "openai", "the down names it as before");
+    let reason: String = sqlx::query_scalar("SELECT blocked_reason FROM run WHERE id = $1")
+        .bind(run)
+        .fetch_one(tenant.connection())
+        .await
+        .expect("the run");
+    assert_eq!(reason, "account_missing");
+    sqlx::query(
+        "INSERT INTO account_acknowledgement (org_id, account_id, member_id, harness, provider, \
+         notice_kind, notice_version, text_hash) \
+         VALUES ($1, $2, $3, 'oh_my_pi', 'openai', 'risk', 1, $4)",
+    )
+    .bind(org.id)
+    .bind(login)
+    .bind(org.member_id)
+    .bind([7u8; 32].as_slice())
+    .execute(tenant.connection())
+    .await
+    .expect("the owner acknowledges the openai login");
+    let state: String = sqlx::query_scalar(
+        "SELECT state FROM worker_login_state WHERE harness = 'oh_my_pi' AND id = $1",
+    )
+    .bind(login)
+    .fetch_one(tenant.connection())
+    .await
+    .expect("what the worker reported about it");
+    assert_eq!(state, "signed_in");
+    tenant.commit().await.expect("commit");
+
+    gremlet_db::MIGRATOR
+        .run(db.pool())
+        .await
+        .expect("the migrations apply again");
+    let mut tenant = db.begin_tenant(org.id).await.expect("tenant");
+    let logins = tenant
+        .harness_logins("oh_my_pi", &[])
+        .await
+        .expect("logins");
+    assert!(logins.is_empty(), "no worker is named");
+    let row = tenant.login(login).await.expect("login").expect("it stays");
+    assert_eq!(
+        (row.provider.as_str(), row.chosen, row.state.as_str()),
+        ("openai-codex", true, "signed_in")
+    );
+    let acknowledged: Vec<(String, i32)> = tenant
+        .account_acknowledgements(&[login])
+        .await
+        .expect("acknowledgements")
+        .into_iter()
+        .map(|ack| (ack.provider, ack.notice_version))
+        .collect();
+    assert_eq!(acknowledged, [("openai-codex".to_owned(), 1)]);
+    for reason in REASONS.into_iter().chain(["login_provider_mismatch"]) {
+        sqlx::query("UPDATE run SET blocked_reason = $2 WHERE id = $1")
+            .bind(run)
+            .bind(reason)
+            .execute(tenant.connection())
+            .await
+            .unwrap_or_else(|error| panic!("{reason} stays a reason: {error}"));
+    }
+    drop(tenant);
     test.drop().await;
 }

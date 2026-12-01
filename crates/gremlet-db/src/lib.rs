@@ -40,7 +40,7 @@ use uuid::Uuid;
 pub use account::{
     AccountLimitRow, AcknowledgementRow, HarnessKeyRow, LoginRow, LoginStateRow, NewAccountLimit,
     NewAcknowledgement, NewHarnessKey, NewLogin, NewSignInTerminal, OpenedSignInTerminal,
-    SignInWorkerRow,
+    ReportedLogins, SignInWorkerRow,
 };
 pub use attachment::{AttachmentRow, NewAttachment};
 pub use blob::BlobRow;

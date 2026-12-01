@@ -57,6 +57,14 @@ pub(crate) fn home_env(home: &AccountHome) -> BTreeMap<String, String> {
     env
 }
 
+/// The provider of the run's credential: the worker's login or the organization's key. The gate
+/// lets oh-my-pi call only this provider's models (section 3.8).
+pub(crate) fn credential_provider(cx: &RunCx) -> &str {
+    let (Credential::Subscription { provider } | Credential::ApiKey { provider, .. }) =
+        &cx.session.account_home.credential;
+    provider
+}
+
 /// The session directory: Gremlet's, under the meta directory, so that no working directory
 /// decides where the session is kept (section 6.1).
 pub(crate) fn sessions_dir(cx: &SessionCx) -> PathBuf {
@@ -148,8 +156,11 @@ pub(crate) fn launch(program: &Path, cx: &RunCx) -> Result<ProcessSpec> {
     }
     let gate = write(
         &dir.join("gate").join("gremlet-gate.ts"),
-        GATE.replace("__GREMLET_GATE__", &crate::stream::gate_status())
-            .as_bytes(),
+        GATE.replace(
+            "__GREMLET_GATE__",
+            &crate::stream::gate_status(credential_provider(cx)),
+        )
+        .as_bytes(),
     )?;
     let overlay = write(&dir.join("overlay.yml"), overlay(cx).as_bytes())?;
     let system = write(
@@ -263,7 +274,7 @@ pub(crate) mod tests {
                     label: "sub".into(),
                     dir: dir.join("home"),
                     credential: Credential::Subscription {
-                        provider: "openai".into(),
+                        provider: "openai-codex".into(),
                     },
                 },
                 meta_dir: dir.join("meta"),
@@ -328,7 +339,10 @@ pub(crate) mod tests {
             .collect();
         assert_eq!(extensions.len(), 2, "{args:?}");
         let gate = std::fs::read_to_string(extensions[1]).unwrap();
-        assert!(gate.contains(r#"const GATE = {"gate":1};"#), "{gate}");
+        assert!(
+            gate.contains(r#"const GATE = {"gate":2,"provider":"openai-codex"};"#),
+            "{gate}"
+        );
         assert!(!gate.contains("__GREMLET_GATE__"));
         assert_eq!(flag(args, "--model"), Some("openai-codex/gpt-6-luna"));
         assert_eq!(flag(args, "--thinking"), Some("low"));

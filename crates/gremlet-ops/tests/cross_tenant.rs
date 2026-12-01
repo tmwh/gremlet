@@ -228,6 +228,19 @@ async fn no_operation_reads_or_changes_another_organization() {
         )
         .await
         .expect("bravo acknowledges a login");
+    // An oh-my-pi login of the provider worker_login.choose's example names, chosen on bravo's
+    // worker, so alpha's choice meets bravo's row.
+    let bravo_pi_login = platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "worker_login.acknowledge",
+            json!({ "worker_id": bravo_worker["id"], "harness": "oh_my_pi",
+                "provider": "openai-codex", "notice_version": 1, "confirmation": "openai-codex" }),
+        )
+        .await
+        .expect("bravo acknowledges an oh-my-pi login");
+    assert_eq!(bravo_pi_login["chosen"], true);
     // The pool that worker_pool.set's example names, so alpha's call meets bravo's row.
     let bravo_pool = platform
         .call(
@@ -260,6 +273,7 @@ async fn no_operation_reads_or_changes_another_organization() {
         bravo_provider_key["id"].as_str().expect("id").to_owned(),
         "bravo-provider-key-marker".to_owned(),
         bravo_login["id"].as_str().expect("id").to_owned(),
+        bravo_pi_login["id"].as_str().expect("id").to_owned(),
         bravo_pool["id"].as_str().expect("id").to_owned(),
         "bravo-api-key-marker".to_owned(),
         bravo_terminal.to_string(),

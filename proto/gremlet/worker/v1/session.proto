@@ -121,6 +121,10 @@ message AccountPresence {
   // "signed_in", "signed_out", or "unknown" when the worker could not read the
   // home's status. Empty from an older worker: signed_in decides.
   string state = 4;
+  // The providers the login is signed in to, in the harness's own names, for a
+  // harness whose one login holds a login per provider (oh-my-pi). Empty for
+  // the others, and from an older worker.
+  repeated string providers = 5;
 }
 
 // Worker to platform, every Limits.heartbeat_interval.

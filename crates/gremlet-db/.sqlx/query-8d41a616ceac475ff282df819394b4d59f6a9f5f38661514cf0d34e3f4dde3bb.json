@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT a.id, a.worker_id, a.harness, a.provider,\n                COALESCE(s.state, 'signed_out') AS \"state!\", s.verified_at AS \"verified_at?\",\n                a.created_by_member_id, a.created_at\n            FROM harness_account a\n            LEFT JOIN worker_login_state s ON s.worker_id = a.worker_id AND s.harness = a.harness\n            WHERE a.harness = $1 AND a.worker_id = ANY($2)\n            ORDER BY a.worker_id\n            ",
+  "query": "\n            SELECT a.id, a.worker_id, a.harness, a.provider,\n                COALESCE(s.state, 'signed_out') AS \"state!\", s.verified_at AS \"verified_at?\",\n                a.created_by_member_id, a.created_at, a.chosen\n            FROM harness_account a\n            LEFT JOIN worker_login_state s\n                ON s.worker_id = a.worker_id AND s.harness = a.harness AND s.provider = a.provider\n            WHERE $1::uuid IS NULL OR a.worker_id = $1\n            ORDER BY a.worker_id, a.harness, a.provider\n            ",
   "describe": {
     "columns": [
       {
@@ -85,12 +85,22 @@
             "name": "created_at"
           }
         }
+      },
+      {
+        "ordinal": 8,
+        "name": "chosen",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "harness_account",
+            "name": "chosen"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Text",
-        "UuidArray"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -99,10 +109,11 @@
       false,
       false,
       null,
+      false,
       true,
-      true,
+      false,
       false
     ]
   },
-  "hash": "82fa6a1bd671899546e69eb89ffc1a395a7ff0ccc5093e57f905883dce33a92f"
+  "hash": "8d41a616ceac475ff282df819394b4d59f6a9f5f38661514cf0d34e3f4dde3bb"
 }

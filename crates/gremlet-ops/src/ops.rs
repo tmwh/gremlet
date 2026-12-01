@@ -64,8 +64,8 @@ pub use worker::{
 pub(crate) use worker_login::login_changes;
 pub use worker_login::{
     AccountLimit, SIGN_IN_TERMINAL_PATH, SignInTerminal, SignedOutLogin, WorkerLogin,
-    WorkerLoginAcknowledge, WorkerLoginList, WorkerLoginNotice, WorkerLoginSignIn,
-    WorkerLoginSignOut,
+    WorkerLoginAcknowledge, WorkerLoginChoose, WorkerLoginList, WorkerLoginNotice,
+    WorkerLoginSignIn, WorkerLoginSignOut,
 };
 pub(crate) use workspace::placement_policies;
 pub(crate) use workspace::policy_for_run;

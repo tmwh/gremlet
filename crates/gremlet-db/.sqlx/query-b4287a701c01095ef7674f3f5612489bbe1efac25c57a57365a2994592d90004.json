@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH reported AS (\n                SELECT r.harness, r.provider,\n                    (array_agg(r.state ORDER BY CASE r.state\n                        WHEN 'signed_in' THEN 0 WHEN 'unknown' THEN 1 ELSE 2 END))[1] AS state,\n                    (array_agg(r.id))[1] AS id\n                FROM unnest($3::text[], $4::text[], $5::text[], $7::uuid[])\n                    AS r (harness, provider, state, id)\n                WHERE r.harness IN ('claude_code', 'codex', 'oh_my_pi')\n                    AND r.provider ~ '^[a-z][a-z0-9-]{0,39}$'\n                GROUP BY r.harness, r.provider\n            ), others AS (\n                SELECT o.harness,\n                    (array_agg(o.state ORDER BY CASE o.state\n                        WHEN 'unknown' THEN 0 ELSE 1 END))[1] AS state\n                FROM unnest($8::text[], $9::text[]) AS o (harness, state)\n                GROUP BY o.harness\n            ), known AS (\n                SELECT harness, provider FROM reported\n                UNION\n                SELECT harness, provider FROM worker_login_state WHERE worker_id = $2\n            )\n            INSERT INTO worker_login_state (id, org_id, worker_id, harness, provider, state, verified_at)\n            SELECT\n                COALESCE(\n                    (SELECT a.id FROM harness_account a\n                     WHERE a.worker_id = $2 AND a.harness = k.harness AND a.provider = k.provider),\n                    (SELECT s.id FROM worker_login_state s\n                     WHERE s.worker_id = $2 AND s.harness = k.harness AND s.provider = k.provider),\n                    r.id\n                ),\n                $1, $2, k.harness, k.provider, COALESCE(r.state, o.state, 'signed_out'), $6\n            FROM known k\n            LEFT JOIN reported r USING (harness, provider)\n            LEFT JOIN others o USING (harness)\n            ON CONFLICT (worker_id, harness, provider) DO UPDATE SET\n                state = CASE\n                    WHEN EXCLUDED.state = 'signed_out'\n                        AND worker_login_state.state IN ('signed_in', 'expired')\n                        THEN 'expired'\n                    ELSE EXCLUDED.state\n                END,\n                verified_at = EXCLUDED.verified_at\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "Timestamptz",
+        "UuidArray",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b4287a701c01095ef7674f3f5612489bbe1efac25c57a57365a2994592d90004"
+}

@@ -80,7 +80,7 @@ fn status() -> Result<()> {
                 resets_at: Some("2026-12-01T00:00:00Z".into()),
                 status: Some("allowed".into()),
             }],
-            notes: Vec::new(),
+            ..Default::default()
         },
         None => AccountStatus::default(),
     };

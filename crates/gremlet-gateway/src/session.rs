@@ -587,7 +587,11 @@ fn account_reports(accounts: &[AccountPresence]) -> Vec<AccountReport> {
                 "unknown" => PresenceState::Unknown,
                 _ => PresenceState::SignedOut,
             };
-            Some(AccountReport { harness, state })
+            Some(AccountReport {
+                harness,
+                state,
+                providers: account.providers.clone(),
+            })
         })
         .collect()
 }

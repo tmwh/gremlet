@@ -1,6 +1,8 @@
-//! Account status without a model turn (section 3.9): identity, plan, and limit windows from
-//! `omp usage --json`, which reads the agent directory's logins and asks each provider for its
-//! usage. It never prints a token.
+//! Account status without a model turn (section 3.9): the providers the agent directory holds a
+//! login for, identity, plan, and limit windows from `omp usage --json`, which reads the agent
+//! directory's logins and asks each provider for its usage. It never prints a token. oh-my-pi
+//! keeps one login per provider in one database; Gremlet uses one of them at a time (D28 with
+//! D67).
 
 use std::path::Path;
 
@@ -11,15 +13,24 @@ use serde_json::Value;
 use crate::launch::home_env;
 
 /// The status in a `usage --json` report: signed in when any login is listed, with or without
-/// usage data; a window's reset time in seconds since the epoch.
+/// usage data; a window's reset time in seconds since the epoch. The providers are those of the
+/// reports and of the logins without usage data; an API key the agent directory holds is not a
+/// login, and a disabled login is listed apart and is not one either. A report without the lists
+/// this reads is unreadable: the login's state is unknown, never signed out.
 pub(crate) fn from_usage(usage: &Value) -> AccountStatus {
+    let (Some(reports), Some(without_usage)) = (
+        usage["reports"].as_array(),
+        usage["accountsWithoutUsage"].as_array(),
+    ) else {
+        return unreadable("usage --json did not list reports and accounts without usage".into());
+    };
     let mut status = AccountStatus::default();
-    let reports = usage["reports"]
-        .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default();
+    let mut providers = std::collections::BTreeSet::new();
     for report in reports {
         let provider = report["provider"].as_str().unwrap_or_default();
+        if !provider.is_empty() {
+            providers.insert(provider.to_string());
+        }
         let md = &report["metadata"];
         if status.identity_hint.is_none() {
             status.identity_hint = md["email"]
@@ -44,14 +55,27 @@ pub(crate) fn from_usage(usage: &Value) -> AccountStatus {
             });
         }
     }
-    let without_usage = usage["accountsWithoutUsage"]
-        .as_array()
-        .is_some_and(|a| !a.is_empty());
-    status.signed_in = !reports.is_empty() || without_usage;
-    if without_usage && status.identity_hint.is_none() {
+    let logins_without_usage: Vec<&str> = without_usage
+        .iter()
+        .filter(|account| account["type"].as_str() != Some("api_key"))
+        .filter_map(|account| account["provider"].as_str())
+        .filter(|provider| !provider.is_empty())
+        .collect();
+    providers.extend(logins_without_usage.iter().map(|p| (*p).to_string()));
+    status.signed_in = !providers.is_empty();
+    if !logins_without_usage.is_empty() && status.identity_hint.is_none() {
         status.notes.push("a login without usage data".into());
     }
+    status.providers = providers.into_iter().collect();
     status
+}
+
+fn unreadable(note: String) -> AccountStatus {
+    AccountStatus {
+        unreadable: true,
+        notes: vec![note],
+        ..Default::default()
+    }
 }
 
 pub(crate) async fn status(program: &Path, home: &AccountHome) -> Result<AccountStatus> {
@@ -60,6 +84,7 @@ pub(crate) async fn status(program: &Path, home: &AccountHome) -> Result<Account
             signed_in: true,
             identity_hint: Some(format!("{provider} API key")),
             plan: Some("api_key".into()),
+            providers: vec![provider.clone()],
             notes: vec![format!(
                 "an API key for {provider}: no limit windows, only rate-limit errors"
             )],
@@ -80,13 +105,10 @@ pub(crate) async fn status(program: &Path, home: &AccountHome) -> Result<Account
         })?;
     let usage: Value = serde_json::from_slice(&output.stdout).unwrap_or(Value::Null);
     if usage.is_null() {
-        return Ok(AccountStatus {
-            notes: vec![format!(
-                "usage gave no JSON: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            )],
-            ..Default::default()
-        });
+        return Ok(unreadable(format!(
+            "usage gave no JSON: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        )));
     }
     Ok(from_usage(&usage))
 }
@@ -125,5 +147,57 @@ mod tests {
     fn an_empty_report_is_signed_out() {
         let status = from_usage(&json!({"reports": [], "accountsWithoutUsage": []}));
         assert!(!status.signed_in);
+        assert!(!status.unreadable);
+        assert!(status.providers.is_empty());
+    }
+
+    /// The shape `omp usage --json` 19.2.1 prints, with fake identities: three logins with usage
+    /// data, one without, an API key, and a disabled login.
+    #[test]
+    fn the_providers_are_the_logins_and_not_the_keys_or_the_disabled_ones() {
+        let usage = json!({
+            "generatedAt": 1796638355000_i64,
+            "capacity": {},
+            "reports": [
+                {"provider": "xai-oauth", "metadata": {}, "limits": []},
+                {"provider": "openai-codex", "metadata": {"email": "m@example.com"}, "limits": []},
+                {"provider": "openai-codex", "metadata": {"email": "n@example.com"}, "limits": []},
+                {"provider": "anthropic", "metadata": {}, "limits": []},
+            ],
+            "accountsWithoutUsage": [
+                {"provider": "litellm", "type": "api_key"},
+                {"provider": "google-gemini-cli", "type": "oauth"},
+            ],
+            "disabledCredentials": [
+                {"provider": "github-copilot", "type": "oauth", "cause": "refresh failed"},
+            ],
+        });
+        let status = from_usage(&usage);
+        assert!(status.signed_in);
+        assert!(!status.unreadable);
+        assert_eq!(
+            status.providers,
+            [
+                "anthropic",
+                "google-gemini-cli",
+                "openai-codex",
+                "xai-oauth"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_report_it_does_not_recognise_is_unknown_with_a_note() {
+        for usage in [
+            json!({"providers": ["openai-codex"]}),
+            json!({"reports": {"openai-codex": {}}, "accountsWithoutUsage": []}),
+            json!([]),
+        ] {
+            let status = from_usage(&usage);
+            assert!(status.unreadable, "{usage}");
+            assert!(!status.signed_in, "{usage}");
+            assert!(status.providers.is_empty(), "{usage}");
+            assert_eq!(status.notes.len(), 1, "{usage}");
+        }
     }
 }

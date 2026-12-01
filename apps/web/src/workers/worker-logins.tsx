@@ -488,7 +488,7 @@ function TermsStep({
                 {t`Choose a provider`}
               </option>
               <option value="anthropic">Anthropic</option>
-              <option value="openai">OpenAI</option>
+              <option value="openai-codex">OpenAI</option>
             </select>
           </label>
         )}

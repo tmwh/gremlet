@@ -177,10 +177,6 @@ impl HarnessAdapter for Omp {
     fn login_command(&self, home: &AccountHome, _method: LoginMethod) -> ProcessSpec {
         let (Credential::Subscription { provider } | Credential::ApiKey { provider, .. }) =
             &home.credential;
-        let provider = match provider.as_str() {
-            "openai" => "openai-codex",
-            other => other,
-        };
         ProcessSpec {
             program: self.program.clone(),
             args: vec!["login".into(), provider.into()],
@@ -225,6 +221,7 @@ impl HarnessAdapter for Omp {
         );
         let (ready_tx, ready_rx) = oneshot::channel::<()>();
         let Input::Prompt(prompt) = input;
+        let expected_gate = gate_status(launch::credential_provider(cx));
         tokio::spawn(async move {
             let mut start = Some((ready_tx, prompt));
             let mut ready = false;
@@ -258,10 +255,9 @@ impl HarnessAdapter for Omp {
                         gate_deadline = Some(tokio::time::Instant::now() + GATE_TIMEOUT);
                         mapper.configure().await;
                     } else if let Some(status) = gate_announcement(&frame) {
-                        if status != gate_status() {
+                        if status != expected_gate {
                             mapper.end(gate_missing(format!(
-                                "the permission gate announced {status}, not {}",
-                                gate_status()
+                                "the permission gate announced {status}, not {expected_gate}"
                             )));
                             start.take().map(|(tx, _)| tx.send(()));
                             break;
@@ -403,14 +399,21 @@ mod tests {
 
     use super::*;
 
-    /// A stand-in for oh-my-pi that sends `ready`, then `announce` if given, and keeps what it
-    /// receives in `stdin.log` in its working directory until its input closes.
-    async fn fake(dir: &Path, announce: Option<&str>) -> (RunCx, Result<Box<dyn HarnessSession>>) {
+    /// A stand-in for oh-my-pi that sends `ready`, then `announce` if given, then `after`, and
+    /// keeps what it receives in `stdin.log` in its working directory until its input closes.
+    async fn fake(
+        dir: &Path,
+        announce: Option<&str>,
+        after: &[Value],
+    ) -> (RunCx, Result<Box<dyn HarnessSession>>) {
         let program = dir.join("omp");
-        let status = announce.map_or(String::new(), |text| {
+        let mut status = announce.map_or(String::new(), |text| {
             let frame = json!({"type": "extension_ui_request", "id": "s1", "method": "setStatus", "statusKey": "gremlet-gate", "statusText": text});
             format!("echo '{frame}'\n")
         });
+        for frame in after {
+            status.push_str(&format!("sleep 0.2\necho '{frame}'\n"));
+        }
         std::fs::write(
             &program,
             format!("#!/bin/sh\necho '{{\"type\":\"ready\"}}'\n{status}cat > stdin.log\n"),
@@ -443,7 +446,7 @@ mod tests {
     #[tokio::test]
     async fn a_session_whose_gate_never_announces_itself_ends_without_a_prompt() {
         let dir = tempfile::tempdir().unwrap();
-        let (cx, session) = fake(dir.path(), None).await;
+        let (cx, session) = fake(dir.path(), None, &[]).await;
         let mut session = session.unwrap();
         let reason = end_of(&mut session).await;
         assert!(
@@ -454,24 +457,53 @@ mod tests {
         assert!(!sent(&cx).contains("S-gate"), "{}", sent(&cx));
     }
 
+    /// A gate file of version 1, which does not refuse a provider switch, fails the handshake;
+    /// so does a gate announcing another provider than the run's credential's.
     #[tokio::test]
-    async fn a_gate_of_another_version_ends_the_run_without_a_prompt() {
+    async fn a_gate_of_another_version_or_provider_ends_the_run_without_a_prompt() {
+        for announced in [r#"{"gate":1}"#, r#"{"gate":2,"provider":"xai-oauth"}"#] {
+            let dir = tempfile::tempdir().unwrap();
+            let (cx, session) = fake(dir.path(), Some(announced), &[]).await;
+            let mut session = session.unwrap();
+            let reason = end_of(&mut session).await;
+            assert!(
+                matches!(&reason, EndReason::HarnessError { code, .. } if code == "permission_gate_missing"),
+                "{announced}: {reason:?}"
+            );
+            session.shutdown(Duration::ZERO).await.unwrap();
+            assert!(!sent(&cx).contains("S-gate"), "{}", sent(&cx));
+        }
+    }
+
+    /// oh-my-pi moved to a model of another provider than the run's credential's: the gate
+    /// reports its refusal and the run ends, not to be retried on the same session.
+    #[tokio::test]
+    async fn a_refused_provider_switch_ends_the_run() {
         let dir = tempfile::tempdir().unwrap();
-        let (cx, session) = fake(dir.path(), Some(r#"{"gate":0}"#)).await;
+        let refusal = json!({
+            "type": "extension_ui_request", "id": "s2", "method": "setStatus",
+            "statusKey": stream::GATE_REFUSAL_KEY,
+            "statusText": json!({"provider": "xai-oauth", "model": "xai-oauth/grok-4.7", "expected": "openai-codex"}).to_string(),
+        });
+        let (_cx, session) = fake(
+            dir.path(),
+            Some(&stream::gate_status("openai-codex")),
+            &[refusal],
+        )
+        .await;
         let mut session = session.unwrap();
         let reason = end_of(&mut session).await;
         assert!(
-            matches!(&reason, EndReason::HarnessError { code, .. } if code == "permission_gate_missing"),
+            matches!(&reason, EndReason::HarnessError { code, retryable: false, .. } if code == "provider_switch_refused"),
             "{reason:?}"
         );
         session.shutdown(Duration::ZERO).await.unwrap();
-        assert!(!sent(&cx).contains("S-gate"), "{}", sent(&cx));
     }
 
     #[tokio::test]
     async fn the_prompt_follows_the_gate_announcement() {
         let dir = tempfile::tempdir().unwrap();
-        let (cx, session) = fake(dir.path(), Some(&stream::gate_status())).await;
+        let (cx, session) = fake(dir.path(), Some(&stream::gate_status("openai-codex")), &[]).await;
         let mut session = session.unwrap();
         for _ in 0..50 {
             if sent(&cx).contains("S-gate") {

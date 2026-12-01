@@ -227,7 +227,8 @@ async fn a_member_signs_in_through_a_terminal_that_runs_only_the_sign_in_command
         setup.store.accounts(setup.worker),
         [AccountReport {
             harness: Harness::ClaudeCode,
-            state: PresenceState::SignedOut
+            state: PresenceState::SignedOut,
+            providers: Vec::new(),
         }],
         "the worker reports each harness's login, signed out before any sign-in"
     );
@@ -305,7 +306,8 @@ async fn a_member_signs_in_through_a_terminal_that_runs_only_the_sign_in_command
         reported,
         [AccountReport {
             harness: Harness::ClaudeCode,
-            state: PresenceState::SignedIn
+            state: PresenceState::SignedIn,
+            providers: Vec::new(),
         }]
     );
 
@@ -363,7 +365,8 @@ async fn closing_the_client_ends_the_sign_in_command_and_a_ticket_opens_nothing_
         reported,
         [AccountReport {
             harness: Harness::ClaudeCode,
-            state: PresenceState::SignedOut
+            state: PresenceState::SignedOut,
+            providers: Vec::new(),
         }],
         "the sign-in command was ended before a login was stored"
     );
