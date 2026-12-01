@@ -1,4 +1,5 @@
 import { productName } from "@gremlet/domain";
+import { Button } from "@gremlet/ui/components/button";
 import {
   Sidebar,
   SidebarContent,
@@ -17,7 +18,14 @@ import {
 } from "@gremlet/ui/components/sidebar";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Link, Outlet, useRouterState } from "@tanstack/react-router";
+import {
+  Link,
+  Outlet,
+  useNavigate,
+  useParams,
+  useRouterState,
+  useSearch,
+} from "@tanstack/react-router";
 import {
   ChevronDown,
   ChevronRight,
@@ -27,12 +35,17 @@ import {
   Laptop,
   LogIn,
   LogOut,
+  Plus,
+  Search,
   Users,
 } from "lucide-react";
-import { useState } from "react";
+import { useContext, useEffect, useEffectEvent, useRef, useState } from "react";
+import { ApiSessionContext } from "./api-session";
 import { type Team, useProjects, useTeams } from "./company/queries";
 import { reportingOrder } from "./company/tree";
 import { hostBridge } from "./host-bridge";
+import { CommandPalette } from "./issues/command-palette";
+import { NewIssueDialog, type NewIssueDraft } from "./issues/new-issue-dialog";
 import { surfaces } from "./surfaces";
 import { ThemeMenu } from "./theme-menu";
 import { useWebAuth } from "./web-auth";
@@ -235,8 +248,71 @@ function ProjectNavigation({
 
 export function Workspace() {
   const auth = useWebAuth();
+  const session = useContext(ApiSessionContext);
+  const { t } = useLingui();
+  const navigate = useNavigate();
+  const { dialog } = useSearch({ from: "/_workspace" });
+  const { projectId, teamId } = useParams({ strict: false });
+  const [draft, setDraft] = useState<NewIssueDraft>({});
+  const opener = useRef<HTMLElement | null>(null);
   const organization =
     auth?.state.kind === "signed-in" ? auth.state.info.organizations[0] : undefined;
+
+  function show(next: "palette" | "new-issue", text?: string) {
+    if (!session) return;
+    if (!dialog)
+      opener.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (next === "new-issue") setDraft({ text, projectId, teamId });
+    void navigate({
+      to: ".",
+      search: (previous) => ({ ...previous, dialog: next }),
+      replace: true,
+    });
+  }
+
+  function closeDialog() {
+    setDraft({});
+    void navigate({
+      to: ".",
+      search: ({ dialog: _closed, ...previous }) => previous,
+      replace: true,
+    }).then(() => requestAnimationFrame(() => opener.current?.focus()));
+  }
+
+  const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (
+      !session ||
+      dialog ||
+      event.defaultPrevented ||
+      event.isComposing ||
+      event.repeat ||
+      document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')
+    )
+      return;
+    const key = event.key.toLowerCase();
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && key === "k") {
+      event.preventDefault();
+      show("palette");
+      return;
+    }
+    const target = event.target;
+    if (
+      target instanceof HTMLElement &&
+      (target.isContentEditable || target.closest("input, textarea, select, [role='textbox']"))
+    )
+      return;
+    if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && key === "c") {
+      event.preventDefault();
+      show("new-issue");
+    }
+  });
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => handleShortcut(event);
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   return (
     <SidebarProvider>
       <WorkspaceNavigation />
@@ -249,10 +325,46 @@ export function Workspace() {
               {organization?.name ?? <Trans>Workspace</Trans>}
             </span>
           </div>
-          <ThemeMenu />
+          <div className="flex shrink-0 items-center gap-2">
+            {session && (
+              <>
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  aria-label={t`Command palette`}
+                  aria-keyshortcuts="Meta+K Control+K"
+                  title={t`Command palette`}
+                  onClick={() => show("palette")}
+                >
+                  <Search aria-hidden />
+                </Button>
+                <Button size="sm" aria-keyshortcuts="C" onClick={() => show("new-issue")}>
+                  <Plus aria-hidden />
+                  <span>
+                    <Trans>New issue</Trans>
+                  </span>
+                </Button>
+              </>
+            )}
+            <ThemeMenu />
+          </div>
         </header>
         <Outlet />
       </SidebarInset>
+      {session && dialog === "palette" && (
+        <CommandPalette
+          onClose={closeDialog}
+          onNewIssue={(text) => show("new-issue", text)}
+          onSelectIssue={(issue) => void navigate({ to: "/issues", search: { issue: issue.key } })}
+        />
+      )}
+      {session && dialog === "new-issue" && (
+        <NewIssueDialog
+          draft={{ projectId, teamId, ...draft }}
+          onClose={closeDialog}
+          onCreated={(issue) => void navigate({ to: "/issues", search: { issue: issue.key } })}
+        />
+      )}
     </SidebarProvider>
   );
 }

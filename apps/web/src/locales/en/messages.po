@@ -7,9 +7,23 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: en\n"
 
+#. placeholder {0}: issue.unread_comments
+#: src/issues/list-rows.tsx:218
+msgid "{0, plural, one {# unread comment} other {# unread comments}}"
+msgstr "{0, plural, one {# unread comment} other {# unread comments}}"
+
+#. placeholder {0}: issue.unread_mentions
+#: src/issues/list-rows.tsx:226
+msgid "{0, plural, one {# unread mention} other {# unread mentions}}"
+msgstr "{0, plural, one {# unread mention} other {# unread mentions}}"
+
 #: src/company/projects/project-summary.tsx:46
 msgid "{teamCount, plural, one {# team} other {# teams}}"
 msgstr "{teamCount, plural, one {# team} other {# teams}}"
+
+#: src/issue-list-page.tsx:237
+msgid "<0>J</0> / <1>K</1> to move · <2>E</2> to mark read"
+msgstr "<0>J</0> / <1>K</1> to move · <2>E</2> to mark read"
 
 #: src/company/teams/team-settings.tsx:334
 msgid "A JSON object. Saving replaces all additional settings."
@@ -27,6 +41,13 @@ msgstr "About this issue"
 msgid "Account"
 msgstr "Account"
 
+#: src/issues/command-palette.tsx:140
+#: src/issues/command-palette.tsx:203
+#: src/issues/command-palette.tsx:209
+#: src/issues/list-rows.tsx:57
+msgid "Actions"
+msgstr "Actions"
+
 #: src/design-reference.tsx:410
 msgid "Activity"
 msgstr "Activity"
@@ -40,6 +61,10 @@ msgstr "Activity and costs will appear here after your teams run their first iss
 msgid "Add a project"
 msgstr "Add a project"
 
+#: src/issues/new-issue-dialog.tsx:239
+msgid "Add a project before creating an issue."
+msgstr "Add a project before creating an issue."
+
 #: src/company/teams/team-roster.tsx:54
 msgid "Add subagent"
 msgstr "Add subagent"
@@ -51,6 +76,10 @@ msgstr "Additional settings"
 #: src/routes/setup.tsx:53
 msgid "Administrator"
 msgstr "Administrator"
+
+#: src/issues/list-filters.tsx:117
+msgid "Advanced filters"
+msgstr "Advanced filters"
 
 #: src/company/teams/team-settings.tsx:309
 msgid "Advanced settings"
@@ -68,7 +97,7 @@ msgstr "Agent repository access"
 msgid "Agent saved."
 msgstr "Agent saved."
 
-#: src/workspace.tsx:72
+#: src/workspace.tsx:85
 msgid "Agent workspace"
 msgstr "Agent workspace"
 
@@ -80,6 +109,22 @@ msgstr "Agents"
 msgid "Agents that run on your own computer run as your operating-system user and are not confined to their workspaces. They can read and change anything you can."
 msgstr "Agents that run on your own computer run as your operating-system user and are not confined to their workspaces. They can read and change anything you can."
 
+#: src/issues/list-filters.tsx:202
+msgid "All priorities"
+msgstr "All priorities"
+
+#: src/issues/list-filters.tsx:58
+msgid "All projects"
+msgstr "All projects"
+
+#: src/issues/list-filters.tsx:102
+msgid "All statuses"
+msgstr "All statuses"
+
+#: src/issues/list-filters.tsx:75
+msgid "All teams"
+msgstr "All teams"
+
 #: src/company/teams/team-roster.tsx:368
 msgid "Allow no tools"
 msgstr "Allow no tools"
@@ -88,6 +133,14 @@ msgstr "Allow no tools"
 msgid "An agent can only have the team’s access or less."
 msgstr "An agent can only have the team’s access or less."
 
+#: src/issues/list-filters.tsx:262
+msgid "Another member by ID"
+msgstr "Another member by ID"
+
+#: src/issues/list-filters.tsx:260
+msgid "Any member"
+msgstr "Any member"
+
 #: src/company/projects/project-page.tsx:32
 msgid "Any worker pool"
 msgstr "Any worker pool"
@@ -95,6 +148,10 @@ msgstr "Any worker pool"
 #: src/theme-menu.tsx:38
 msgid "Appearance"
 msgstr "Appearance"
+
+#: src/issues/list-filters.tsx:229
+msgid "Apply filters"
+msgstr "Apply filters"
 
 #: src/company/teams/team-roster.tsx:496
 msgid "Archive"
@@ -110,8 +167,21 @@ msgid "Archive subagent"
 msgstr "Archive subagent"
 
 #: src/company/teams/teams-page.tsx:142
+#: src/issues/list-rows.tsx:210
 msgid "Archived"
 msgstr "Archived"
+
+#: src/issues/list-filters.tsx:181
+msgid "Assigned member"
+msgstr "Assigned member"
+
+#: src/issues/list-filters.tsx:182
+msgid "Assigned member ID"
+msgstr "Assigned member ID"
+
+#: src/issues/list-rows.tsx:187
+msgid "Assigned to me"
+msgstr "Assigned to me"
 
 #: src/design-reference.tsx:419
 msgid "Assigned to Operations."
@@ -121,11 +191,19 @@ msgstr "Assigned to Operations."
 msgid "Avatars and skeleton"
 msgstr "Avatars and skeleton"
 
-#: src/issue-list-page.tsx:27
+#: src/issue-list-page.tsx:198
+msgid "Back to all issues"
+msgstr "Back to all issues"
+
+#: src/issues/command-palette.tsx:144
+msgid "Back to search"
+msgstr "Back to search"
+
+#: src/issues/list-status.ts:18
 msgid "Backlog"
 msgstr "Backlog"
 
-#: src/issue-list-page.tsx:32
+#: src/issues/list-status.ts:23
 msgid "Blocked"
 msgstr "Blocked"
 
@@ -147,7 +225,7 @@ msgstr "Cancel"
 msgid "Cancel pairing"
 msgstr "Cancel pairing"
 
-#: src/issue-list-page.tsx:34
+#: src/issues/list-status.ts:25
 msgid "Canceled"
 msgstr "Canceled"
 
@@ -162,6 +240,10 @@ msgstr "Card, label, input, and button"
 #: src/design-reference.tsx:255
 msgid "Change status"
 msgstr "Change status"
+
+#: src/issues/command-palette.tsx:99
+msgid "Change the theme"
+msgstr "Change the theme"
 
 #: src/company/teams/team-roster.tsx:422
 #: src/company/teams/team-settings.tsx:351
@@ -184,6 +266,14 @@ msgstr "Check these details, then confirm. This computer becomes your personal w
 msgid "Checking your session"
 msgstr "Checking your session"
 
+#: src/issues/new-issue-dialog.tsx:179
+msgid "Choose a project"
+msgstr "Choose a project"
+
+#: src/issues/new-issue-dialog.tsx:274
+msgid "Choose a project."
+msgstr "Choose a project."
+
 #: src/company/projects/project-team-tree.tsx:11
 #: src/company/teams/fields.tsx:6
 msgid "Claude Code"
@@ -192,6 +282,10 @@ msgstr "Claude Code"
 #: src/company/teams/team-roster.tsx:373
 msgid "Claude Code supports enforcing native tool limits per subagent."
 msgstr "Claude Code supports enforcing native tool limits per subagent."
+
+#: src/issues/list-filters.tsx:133
+msgid "Clear filters"
+msgstr "Clear filters"
 
 #: ../../packages/ui/src/components/dialog.tsx:64
 #: ../../packages/ui/src/components/dialog.tsx:99
@@ -202,6 +296,10 @@ msgstr "Close"
 #: src/design-reference.tsx:323
 msgid "Close details"
 msgstr "Close details"
+
+#: src/issues/list-status.ts:28
+msgid "Closed"
+msgstr "Closed"
 
 #: src/company/projects/project-team-tree.tsx:12
 msgid "Codex"
@@ -215,9 +313,15 @@ msgstr "Codex CLI"
 msgid "Codex CLI only enforces some per-subagent tool limits. It can disable groups of tools, but does not support a per-subagent allowlist for every tool."
 msgstr "Codex CLI only enforces some per-subagent tool limits. It can disable groups of tools, but does not support a per-subagent allowlist for every tool."
 
-#: src/workspace.tsx:188
+#: src/workspace.tsx:201
 msgid "Collapse teams in {name}"
 msgstr "Collapse teams in {name}"
+
+#: src/issues/command-palette.tsx:269
+#: src/workspace.tsx:334
+#: src/workspace.tsx:336
+msgid "Command palette"
+msgstr "Command palette"
 
 #: src/design-reference.tsx:146
 msgid "Component reference"
@@ -235,7 +339,7 @@ msgstr "Confirm"
 msgid "Confirm pairing"
 msgstr "Confirm pairing"
 
-#: src/issue-list-page.tsx:63
+#: src/issue-list-page.tsx:55
 msgid "Connect to a Gremlet instance to view issues."
 msgstr "Connect to a Gremlet instance to view issues."
 
@@ -271,30 +375,49 @@ msgstr "Continue"
 msgid "Controls"
 msgstr "Controls"
 
+#: src/issues/new-issue-dialog.tsx:275
+msgid "Could not create the issue. Try again."
+msgstr "Could not create the issue. Try again."
+
 #: src/company/projects/add-project-dialog.tsx:181
 msgid "Could not create the project. Check the details and try again."
 msgstr "Could not create the project. Check the details and try again."
 
-#: src/issue-list-page.tsx:80
+#: src/issue-list-page.tsx:257
 msgid "Could not load issues."
 msgstr "Could not load issues."
 
-#: src/issue-list-page.tsx:143
+#: src/issue-list-page.tsx:285
 msgid "Could not load more issues."
 msgstr "Could not load more issues."
 
 #: src/company/projects/projects-page.tsx:94
+#: src/issues/new-issue-dialog.tsx:228
 msgid "Could not load projects."
 msgstr "Could not load projects."
 
+#: src/issue-list-page.tsx:220
+msgid "Could not load some project or team names."
+msgstr "Could not load some project or team names."
+
 #: src/company/projects/project-page.tsx:50
 #: src/company/projects/projects-page.tsx:76
+#: src/issues/new-issue-dialog.tsx:247
 msgid "Could not load teams."
 msgstr "Could not load teams."
+
+#: src/issue-list-page.tsx:257
+msgid "Could not load this issue."
+msgstr "Could not load this issue."
 
 #: src/company/projects/project-page.tsx:66
 msgid "Could not load this project."
 msgstr "Could not load this project."
+
+#. placeholder {0}: feedback.key
+#: src/issue-list-page.tsx:248
+msgid "Could not mark {0} as read."
+msgstr "Could not mark {0} as read."
 
 #: src/auth-page.tsx:51
 msgid "Could not reach the instance"
@@ -304,7 +427,7 @@ msgstr "Could not reach the instance"
 msgid "Could not reach the instance. Try again."
 msgstr "Could not reach the instance. Try again."
 
-#: src/workspace.tsx:286
+#: src/workspace.tsx:398
 msgid "Could not sign out. Try again."
 msgstr "Could not sign out. Try again."
 
@@ -332,6 +455,10 @@ msgstr "Couldn’t save these settings. Check the fields and try again."
 msgid "Couldn’t save this agent. Check the fields and try again."
 msgstr "Couldn’t save this agent. Check the fields and try again."
 
+#: src/issues/new-issue-dialog.tsx:287
+msgid "Create issue"
+msgstr "Create issue"
+
 #: src/company/projects/add-project-dialog.tsx:189
 msgid "Create project"
 msgstr "Create project"
@@ -340,14 +467,28 @@ msgstr "Create project"
 msgid "Create workspace"
 msgstr "Create workspace"
 
+#: src/issues/new-issue-dialog.tsx:287
+msgid "Creating issue…"
+msgstr "Creating issue…"
+
 #: src/company/projects/add-project-dialog.tsx:189
 msgid "Creating project…"
 msgstr "Creating project…"
+
+#: src/issues/command-palette.tsx:116
+#: src/issues/command-palette.tsx:131
+msgid "Current"
+msgstr "Current"
+
+#: src/issues/list-filters.tsx:261
+msgid "Current member (me)"
+msgstr "Current member (me)"
 
 #: src/design-reference.tsx:427
 msgid "Current status"
 msgstr "Current status"
 
+#: src/issues/command-palette.tsx:39
 #: src/theme-menu.tsx:21
 msgid "Dark"
 msgstr "Dark"
@@ -365,11 +506,11 @@ msgstr "Default branch"
 msgid "Default worker pool"
 msgstr "Default worker pool"
 
-#: src/workspace.tsx:115
+#: src/workspace.tsx:128
 msgid "Design system"
 msgstr "Design system"
 
-#: src/workspace.tsx:46
+#: src/workspace.tsx:59
 msgid "Desktop"
 msgstr "Desktop"
 
@@ -390,7 +531,7 @@ msgstr "Disciplines"
 msgid "Dismissed"
 msgstr "Dismissed"
 
-#: src/issue-list-page.tsx:33
+#: src/issues/list-status.ts:24
 msgid "Done"
 msgstr "Done"
 
@@ -440,7 +581,7 @@ msgstr "Enter up to 20 disciplines using lowercase letters, digits, and single h
 msgid "Example issue list"
 msgstr "Example issue list"
 
-#: src/workspace.tsx:188
+#: src/workspace.tsx:201
 msgid "Expand teams in {name}"
 msgstr "Expand teams in {name}"
 
@@ -448,9 +589,22 @@ msgstr "Expand teams in {name}"
 msgid "Find your teams and manage their rosters and settings."
 msgstr "Find your teams and manage their rosters and settings."
 
+#: src/issues/new-issue-dialog.tsx:243
+msgid "Finding the team’s project…"
+msgstr "Finding the team’s project…"
+
 #: src/routes/setup.tsx:57
 msgid "Full name"
 msgstr "Full name"
+
+#. placeholder {0}: team.name
+#: src/issues/new-issue-dialog.tsx:287
+msgid "Give to {0}"
+msgstr "Give to {0}"
+
+#: src/issues/command-palette.tsx:157
+msgid "Go to"
+msgstr "Go to"
 
 #: src/routes/__root.tsx:59
 #: src/routes/sign-in.tsx:19
@@ -479,23 +633,32 @@ msgstr "Harness default"
 msgid "Harness version pin"
 msgstr "Harness version pin"
 
+#: src/issues/list-filters.tsx:14
+#: src/issues/new-issue-dialog.tsx:23
+msgid "High"
+msgstr "High"
+
 #: src/design-reference.tsx:508
 msgid "Identity, fallback, and loading states."
 msgstr "Identity, fallback, and loading states."
 
 #: src/design-reference.tsx:113
-#: src/issue-list-page.tsx:29
+#: src/issues/list-status.ts:20
 msgid "In progress"
 msgstr "In progress"
 
 #: src/design-reference.tsx:114
-#: src/issue-list-page.tsx:30
+#: src/issues/list-status.ts:21
 msgid "In review"
 msgstr "In review"
 
 #: src/surfaces.ts:15
 msgid "Inbox"
 msgstr "Inbox"
+
+#: src/issues/list-filters.tsx:226
+msgid "Include archived"
+msgstr "Include archived"
 
 #: src/company/teams/team-roster.tsx:401
 msgid "Inherit team access"
@@ -518,10 +681,18 @@ msgstr "Instructions"
 msgid "Issue"
 msgstr "Issue"
 
+#: src/issues/list-filters.tsx:42
+msgid "Issue filters"
+msgstr "Issue filters"
+
 #: src/company/projects/add-project-dialog.tsx:111
 #: src/routes/setup.tsx:119
 msgid "Issue key prefix"
 msgstr "Issue key prefix"
+
+#: src/issue-list-page.tsx:301
+msgid "Issue not found"
+msgstr "Issue not found"
 
 #: src/design-reference.tsx:260
 msgid "Issue status"
@@ -536,11 +707,20 @@ msgid "Issue views"
 msgstr "Issue views"
 
 #: src/design-reference.tsx:365
+#: src/issues/command-palette.tsx:155
 #: src/surfaces.ts:23
 msgid "Issues"
 msgstr "Issues"
 
-#: src/issue-list-page.tsx:113
+#: src/issues/new-issue-dialog.tsx:272
+msgid "Keep the description to 100,000 characters or fewer."
+msgstr "Keep the description to 100,000 characters or fewer."
+
+#: src/issues/new-issue-dialog.tsx:270
+msgid "Keep the first line to 500 characters or fewer."
+msgstr "Keep the first line to 500 characters or fewer."
+
+#: src/issues/list-rows.tsx:51
 msgid "Key"
 msgstr "Key"
 
@@ -548,6 +728,10 @@ msgstr "Key"
 #: src/desktop/this-computer.tsx:156
 msgid "Key fingerprint"
 msgstr "Key fingerprint"
+
+#: src/issues/list-filters.tsx:210
+msgid "Label"
+msgstr "Label"
 
 #: src/company/teams/team-roster.tsx:83
 msgid "Lead"
@@ -561,19 +745,24 @@ msgstr "Leave blank to generate it from the name."
 msgid "Leave blank to use any worker pool."
 msgstr "Leave blank to use any worker pool."
 
+#: src/issues/command-palette.tsx:38
 #: src/theme-menu.tsx:20
 msgid "Light"
 msgstr "Light"
 
-#: src/issue-list-page.tsx:154
+#: src/issue-list-page.tsx:293
 msgid "Load more"
 msgstr "Load more"
 
-#: src/issue-list-page.tsx:92
+#: src/issue-list-page.tsx:316
+msgid "Loading issue"
+msgstr "Loading issue"
+
+#: src/issue-list-page.tsx:316
 msgid "Loading issues"
 msgstr "Loading issues"
 
-#: src/issue-list-page.tsx:152
+#: src/issue-list-page.tsx:293
 msgid "Loading more issues"
 msgstr "Loading more issues"
 
@@ -582,11 +771,17 @@ msgid "Loading project…"
 msgstr "Loading project…"
 
 #: src/company/projects/projects-page.tsx:106
+#: src/issues/new-issue-dialog.tsx:235
 msgid "Loading projects…"
 msgstr "Loading projects…"
 
+#: src/issues/command-palette.tsx:227
+msgid "Loading search results…"
+msgstr "Loading search results…"
+
 #: src/company/projects/project-page.tsx:58
 #: src/company/projects/projects-page.tsx:84
+#: src/issues/new-issue-dialog.tsx:254
 msgid "Loading teams…"
 msgstr "Loading teams…"
 
@@ -599,11 +794,20 @@ msgstr "Loading worker details"
 msgid "Loading…"
 msgstr "Loading…"
 
+#: src/issues/command-palette.tsx:225
+msgid "Looking up issue key…"
+msgstr "Looking up issue key…"
+
+#: src/issues/list-filters.tsx:12
+#: src/issues/new-issue-dialog.tsx:21
+msgid "Low"
+msgstr "Low"
+
 #: src/design-reference.tsx:141
 msgid "M0 · Foundations"
 msgstr "M0 · Foundations"
 
-#: src/workspace.tsx:42
+#: src/workspace.tsx:55
 msgid "Manage"
 msgstr "Manage"
 
@@ -615,10 +819,33 @@ msgstr "Manage the teams that take on work in this workspace."
 msgid "Manage your preferences and workspace configuration."
 msgstr "Manage your preferences and workspace configuration."
 
+#: src/issues/list-rows.tsx:240
+msgid "Mark {key} as read"
+msgstr "Mark {key} as read"
+
+#: src/issues/list-rows.tsx:241
+msgid "Mark read (E)"
+msgstr "Mark read (E)"
+
+#. placeholder {0}: feedback.key
+#: src/issue-list-page.tsx:249
+msgid "Marked {0} as read."
+msgstr "Marked {0} as read."
+
+#: src/issues/list-filters.tsx:13
+#: src/issues/new-issue-dialog.tsx:22
+msgid "Medium"
+msgstr "Medium"
+
 #: src/design-reference.tsx:520
 msgid "Member"
 msgstr "Member"
 
+#: src/issues/list-rows.tsx:190
+msgid "Member ID:"
+msgstr "Member ID:"
+
+#: src/issues/command-palette.tsx:125
 #: src/theme-menu.tsx:41
 #: src/theme-menu.tsx:43
 msgid "Mode"
@@ -636,9 +863,19 @@ msgstr "Name"
 msgid "Navigation"
 msgstr "Navigation"
 
-#: src/issue-list-page.tsx:31
+#: src/issues/list-status.ts:22
 msgid "Needs you"
 msgstr "Needs you"
+
+#: src/issues/command-palette.tsx:96
+#: src/issues/new-issue-dialog.tsx:133
+#: src/workspace.tsx:344
+msgid "New issue"
+msgstr "New issue"
+
+#: src/issues/command-palette.tsx:213
+msgid "New issue: {text}"
+msgstr "New issue: {text}"
 
 #: src/company/teams/team-roster.tsx:251
 msgid "New subagent"
@@ -653,13 +890,26 @@ msgstr "No agents in this roster."
 msgid "No checkout"
 msgstr "No checkout"
 
+#: src/issue-list-page.tsx:301
+msgid "No issues match these filters"
+msgstr "No issues match these filters"
+
 #: src/surfaces.ts:26
 msgid "No issues yet"
 msgstr "No issues yet"
 
+#: src/issues/command-palette.tsx:234
+msgid "No matches in recent issues, projects, or teams."
+msgstr "No matches in recent issues, projects, or teams."
+
 #: src/company/teams/team-settings.tsx:303
 msgid "No parent team"
 msgstr "No parent team"
+
+#: src/issues/list-filters.tsx:11
+#: src/issues/new-issue-dialog.tsx:20
+msgid "No priority"
+msgstr "No priority"
 
 #: src/surfaces.ts:50
 msgid "No projects yet"
@@ -681,6 +931,10 @@ msgstr "No teams yet. Issues in this project wait until a team is hired into it.
 #: src/surfaces.ts:58
 msgid "No usage recorded"
 msgstr "No usage recorded"
+
+#: src/issues/command-palette.tsx:232
+msgid "No visible issue has that key."
+msgstr "No visible issue has that key."
 
 #: src/surfaces.ts:42
 msgid "No workers connected"
@@ -720,9 +974,21 @@ msgstr "On demand"
 msgid "One capability per line. To limit its scope, use a colon followed by the scope."
 msgstr "One capability per line. To limit its scope, use a colon followed by the scope."
 
+#: src/issues/new-issue-dialog.tsx:151
+msgid "One sentence is enough."
+msgstr "One sentence is enough."
+
 #: src/desktop/this-computer.tsx:24
 msgid "Online"
 msgstr "Online"
+
+#: src/issues/list-status.ts:28
+msgid "Open"
+msgstr "Open"
+
+#: src/issues/list-filters.tsx:197
+msgid "Open or closed"
+msgstr "Open or closed"
 
 #: src/design-reference.tsx:117
 msgid "Operations"
@@ -745,7 +1011,7 @@ msgstr "Organization"
 msgid "Organization · By project"
 msgstr "Organization · By project"
 
-#: src/issue-list-page.tsx:109
+#: src/issues/list-rows.tsx:42
 msgid "Organization issues"
 msgstr "Organization issues"
 
@@ -782,6 +1048,10 @@ msgstr "Pair this computer"
 msgid "Pairing id"
 msgstr "Pairing id"
 
+#: src/issues/list-filters.tsx:214
+msgid "Parent issue key or ID"
+msgstr "Parent issue key or ID"
+
 #: src/company/teams/team-settings.tsx:397
 msgid "Parent team"
 msgstr "Parent team"
@@ -808,11 +1078,18 @@ msgstr "Pool name"
 msgid "Preview notification sent"
 msgstr "Preview notification sent"
 
+#: src/issues/list-filters.tsx:201
+#: src/issues/new-issue-dialog.tsx:209
+msgid "Priority"
+msgstr "Priority"
+
 #: src/company/teams/team-settings.tsx:243
 msgid "Private"
 msgstr "Private"
 
 #: src/company/teams/teams-page.tsx:119
+#: src/issues/list-filters.tsx:45
+#: src/issues/new-issue-dialog.tsx:163
 msgid "Project"
 msgstr "Project"
 
@@ -825,8 +1102,13 @@ msgstr "Project default pool"
 msgid "Project name"
 msgstr "Project name"
 
+#: src/issues/list-rows.tsx:172
+msgid "Project:"
+msgstr "Project:"
+
 #: src/company/projects/project-page.tsx:17
 #: src/company/projects/projects-page.tsx:31
+#: src/issues/command-palette.tsx:171
 #: src/surfaces.ts:47
 msgid "Projects"
 msgstr "Projects"
@@ -846,6 +1128,10 @@ msgstr "Read only"
 #: src/company/projects/project-team-tree.tsx:88
 msgid "Reads only"
 msgstr "Reads only"
+
+#: src/issues/command-palette.tsx:202
+msgid "Recent issues"
+msgstr "Recent issues"
 
 #: src/design-reference.tsx:542
 msgid "Release worker"
@@ -883,9 +1169,23 @@ msgstr "Research"
 msgid "Reset"
 msgstr "Reset"
 
+#: src/issues/list-filters.tsx:188
+msgid "Responsible member"
+msgstr "Responsible member"
+
 #: src/company/teams/team-settings.tsx:283
+#: src/issues/list-filters.tsx:189
 msgid "Responsible member ID"
 msgstr "Responsible member ID"
+
+#: src/issues/new-issue-dialog.tsx:230
+#: src/issues/new-issue-dialog.tsx:249
+msgid "Retry"
+msgstr "Retry"
+
+#: src/issue-list-page.tsx:229
+msgid "Retry loading names"
+msgstr "Retry loading names"
 
 #: src/surfaces.ts:57
 msgid "Review activity and spending across your teams."
@@ -927,6 +1227,18 @@ msgstr "Save settings"
 msgid "Save title"
 msgstr "Save title"
 
+#: src/issues/command-palette.tsx:255
+msgid "Search issues and teams, or type a command"
+msgstr "Search issues and teams, or type a command"
+
+#: src/issues/command-palette.tsx:297
+msgid "Search results"
+msgstr "Search results"
+
+#: src/issues/command-palette.tsx:254
+msgid "Search themes and modes"
+msgstr "Search themes and modes"
+
 #: src/surfaces.ts:41
 msgid "See the machines your teams can run on."
 msgstr "See the machines your teams can run on."
@@ -934,6 +1246,14 @@ msgstr "See the machines your teams can run on."
 #: src/company/projects/projects-page.tsx:34
 msgid "See where your teams work and who they report to."
 msgstr "See where your teams work and who they report to."
+
+#: src/issue-list-page.tsx:201
+msgid "Selected issue:"
+msgstr "Selected issue:"
+
+#: src/issues/new-issue-dialog.tsx:199
+msgid "Selected team"
+msgstr "Selected team"
 
 #: src/company/teams/team-settings.tsx:167
 msgid "Separate tags with commas. Rules can be addressed to these disciplines across the whole team."
@@ -984,13 +1304,13 @@ msgstr "Sidebar"
 msgid "Sidebar and separator"
 msgstr "Sidebar and separator"
 
-#: src/issue-list-page.tsx:58
+#: src/issue-list-page.tsx:50
 #: src/routes/desktop.sign-in.tsx:49
 #: src/routes/desktop.sign-in.tsx:104
 #: src/routes/sign-in.tsx:15
 #: src/routes/sign-in.tsx:31
 #: src/routes/sign-in.tsx:33
-#: src/workspace.tsx:129
+#: src/workspace.tsx:142
 msgid "Sign in"
 msgstr "Sign in"
 
@@ -998,12 +1318,12 @@ msgstr "Sign in"
 msgid "Sign in to {origin}."
 msgstr "Sign in to {origin}."
 
-#: src/issue-list-page.tsx:55
+#: src/issue-list-page.tsx:47
 msgid "Sign in to view issues for your organization."
 msgstr "Sign in to view issues for your organization."
 
 #: src/desktop/this-computer.tsx:212
-#: src/workspace.tsx:282
+#: src/workspace.tsx:394
 msgid "Sign out"
 msgstr "Sign out"
 
@@ -1012,13 +1332,17 @@ msgstr "Sign out"
 msgid "Signed in as {0}."
 msgstr "Signed in as {0}."
 
-#: src/workspace.tsx:282
+#: src/workspace.tsx:394
 msgid "Signing out…"
 msgstr "Signing out…"
 
 #: src/routes/__root.tsx:25
 msgid "Skip to content"
 msgstr "Skip to content"
+
+#: src/issues/command-palette.tsx:230
+msgid "Some results could not be loaded."
+msgstr "Some results could not be loaded."
 
 #: src/design-reference.tsx:294
 msgid "Sonner"
@@ -1037,9 +1361,13 @@ msgid "Start with a letter, up to 10 letters and digits. Leave blank to generate
 msgstr "Start with a letter, up to 10 letters and digits. Leave blank to generate one."
 
 #: src/design-reference.tsx:464
-#: src/issue-list-page.tsx:119
+#: src/issues/list-filters.tsx:90
 msgid "Status"
 msgstr "Status"
+
+#: src/issues/list-filters.tsx:193
+msgid "Status type"
+msgstr "Status type"
 
 #: src/auth-page.tsx:102
 msgid "Submitting…"
@@ -1053,6 +1381,7 @@ msgstr "Summarize provider updates"
 msgid "Switch views without leaving the issue."
 msgstr "Switch views without leaving the issue."
 
+#: src/issues/command-palette.tsx:37
 #: src/theme-menu.tsx:19
 msgid "System"
 msgstr "System"
@@ -1066,6 +1395,8 @@ msgid "Tabs"
 msgstr "Tabs"
 
 #: src/design-reference.tsx:461
+#: src/issues/list-filters.tsx:69
+#: src/issues/new-issue-dialog.tsx:189
 msgid "Team"
 msgstr "Team"
 
@@ -1085,9 +1416,14 @@ msgstr "Team sections"
 msgid "Team settings"
 msgstr "Team settings"
 
+#: src/issues/list-rows.tsx:182
+msgid "Team:"
+msgstr "Team:"
+
 #: src/company/projects/project-page.tsx:39
 #: src/company/teams/teams-page.tsx:22
 #: src/design-reference.tsx:375
+#: src/issues/command-palette.tsx:187
 #: src/surfaces.ts:31
 msgid "Teams"
 msgstr "Teams"
@@ -1100,6 +1436,15 @@ msgstr "Teams are listed in reporting order."
 msgid "The email or password is incorrect."
 msgstr "The email or password is incorrect."
 
+#: src/issues/new-issue-dialog.tsx:136
+msgid "The first line becomes the title. Add details on the lines below."
+msgstr "The first line becomes the title. Add details on the lines below."
+
+#. placeholder {0}: project.key
+#: src/issues/new-issue-dialog.tsx:280
+msgid "The issue key gets the {0} prefix when created."
+msgstr "The issue key gets the {0} prefix when created."
+
 #: src/company/teams/team-roster.tsx:293
 msgid "The lead reads this to decide when to call the subagent."
 msgstr "The lead reads this to decide when to call the subagent."
@@ -1108,17 +1453,22 @@ msgstr "The lead reads this to decide when to call the subagent."
 msgid "The request was rejected. For first-run setup, check the current setup code in the server log."
 msgstr "The request was rejected. For first-run setup, check the current setup code in the server log."
 
+#: src/issues/new-issue-dialog.tsx:259
+msgid "The selected team is unavailable. This issue will be unassigned."
+msgstr "The selected team is unavailable. This issue will be unassigned."
+
 #: src/desktop/this-computer.tsx:142
 msgid "The worker on this computer keeps running in the menu bar when you close the window."
 msgstr "The worker on this computer keeps running in the menu bar when you close the window."
 
+#: src/issues/command-palette.tsx:110
 #: src/theme-menu.tsx:32
 #: src/theme-menu.tsx:60
 #: src/theme-menu.tsx:62
 msgid "Theme"
 msgstr "Theme"
 
-#: src/issue-list-page.tsx:50
+#: src/issue-list-page.tsx:42
 msgid "This account does not belong to an organization yet."
 msgstr "This account does not belong to an organization yet."
 
@@ -1131,13 +1481,17 @@ msgid "This app is not connected to an instance."
 msgstr "This app is not connected to an instance."
 
 #: src/routes/_workspace.this-computer.tsx:12
-#: src/workspace.tsx:47
+#: src/workspace.tsx:60
 msgid "This computer"
 msgstr "This computer"
 
 #: src/auth-page.tsx:128
 msgid "This instance has already been set up."
 msgstr "This instance has already been set up."
+
+#: src/issues/new-issue-dialog.tsx:263
+msgid "This issue will be unassigned."
+msgstr "This issue will be unassigned."
 
 #: src/company/teams/team-settings.tsx:284
 msgid "This member’s accounts pay for the team’s runs."
@@ -1147,6 +1501,10 @@ msgstr "This member’s accounts pay for the team’s runs."
 msgid "This moves {title} to In review in the example table."
 msgstr "This moves {title} to In review in the example table."
 
+#: src/issues/new-issue-dialog.tsx:261
+msgid "This project has no teams. This issue will be unassigned."
+msgstr "This project has no teams. This issue will be unassigned."
+
 #: src/desktop/this-computer.tsx:127
 msgid "This screen is only available in the Gremlet desktop app."
 msgstr "This screen is only available in the Gremlet desktop app."
@@ -1155,12 +1513,12 @@ msgstr "This screen is only available in the Gremlet desktop app."
 msgid "This subagent will no longer be part of the team’s roster."
 msgstr "This subagent will no longer be part of the team’s roster."
 
-#: src/issue-list-page.tsx:116
+#: src/issues/list-rows.tsx:54
 msgid "Title"
 msgstr "Title"
 
 #: src/design-reference.tsx:112
-#: src/issue-list-page.tsx:28
+#: src/issues/list-status.ts:19
 msgid "To do"
 msgstr "To do"
 
@@ -1193,13 +1551,31 @@ msgstr "Track work from the first conversation to the final deliverable."
 #: src/company/projects/projects-page.tsx:97
 #: src/company/teams/team-roster.tsx:62
 #: src/company/teams/teams-page.tsx:184
-#: src/issue-list-page.tsx:83
+#: src/issue-list-page.tsx:260
 msgid "Try again"
 msgstr "Try again"
 
 #: src/design-reference.tsx:149
 msgid "Try the building blocks of the Gremlet workspace. Changes affect only this preview."
 msgstr "Try the building blocks of the Gremlet workspace. Changes affect only this preview."
+
+#: src/issues/list-rows.tsx:193
+#: src/issues/new-issue-dialog.tsx:198
+msgid "Unassigned"
+msgstr "Unassigned"
+
+#: src/issues/list-filters.tsx:223
+msgid "Unread only"
+msgstr "Unread only"
+
+#: src/issues/list-rows.tsx:204
+msgid "Updated:"
+msgstr "Updated:"
+
+#: src/issues/list-filters.tsx:15
+#: src/issues/new-issue-dialog.tsx:24
+msgid "Urgent"
+msgstr "Urgent"
 
 #: src/surfaces.ts:55
 msgid "Usage"
@@ -1241,11 +1617,15 @@ msgstr "Visibility"
 msgid "Waiting for confirmation"
 msgstr "Waiting for confirmation"
 
+#: src/issues/new-issue-dialog.tsx:143
+msgid "What needs doing?"
+msgstr "What needs doing?"
+
 #: src/surfaces.ts:19
 msgid "When a team needs your input or finishes work for you to review, it will appear here."
 msgstr "When a team needs your input or finishes work for you to review, it will appear here."
 
-#: src/workspace.tsx:41
+#: src/workspace.tsx:54
 msgid "Work"
 msgstr "Work"
 
@@ -1279,11 +1659,11 @@ msgstr "Workers"
 
 #: src/design-reference.tsx:355
 #: src/surface-page.tsx:20
-#: src/workspace.tsx:249
+#: src/workspace.tsx:325
 msgid "Workspace"
 msgstr "Workspace"
 
-#: src/workspace.tsx:78
+#: src/workspace.tsx:91
 msgid "Workspace navigation"
 msgstr "Workspace navigation"
 
@@ -1294,6 +1674,10 @@ msgstr "Workspace navigation on mobile."
 #: src/company/teams/fields.tsx:12
 msgid "Write"
 msgstr "Write"
+
+#: src/issues/new-issue-dialog.tsx:269
+msgid "Write what needs doing on the first line."
+msgstr "Write what needs doing on the first line."
 
 #: src/surfaces.ts:67
 msgid "You can already change your appearance from the theme menu in the header."

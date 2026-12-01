@@ -172,6 +172,89 @@ test("smoke/sign-in signs in and shows a seeded issue", async ({ page, platform 
   await expect(table.getByRole("cell", { name: "Acceptance fixture issue" })).toBeVisible();
 });
 
+acceptance(
+  "US-21.3",
+  "filters issue lists by project, team, member and status type",
+  async ({ page, platform }) => {
+    const api = await platform.setup();
+    const {
+      organizations: [{ member_id: memberId }],
+    } = await api("/v1/session");
+    const create = (path, data) => api(path, { method: "POST", status: 201, data });
+    const atlas = await create("/v1/projects", { name: "Atlas", key: "ATL" });
+    const editorial = await create("/v1/projects", { name: "Editorial", key: "EDIT" });
+    const core = await create("/v1/teams", {
+      project_id: atlas.id,
+      name: "Core team",
+      harness: "oh_my_pi",
+      lead: { name: "Morgan" },
+    });
+    const statuses = [
+      ["backlog", "Backlog", "open"],
+      ["todo", "To do", "open"],
+      ["in_progress", "In progress", "open"],
+      ["in_review", "In review", "open"],
+      ["needs_you", "Needs you", "open"],
+      ["blocked", "Blocked", "open"],
+      ["done", "Done", "closed"],
+      ["canceled", "Canceled", "closed"],
+    ];
+    const issues = [];
+    for (const [status, label, type] of statuses) {
+      const issue = await create("/v1/issues", {
+        project_id: atlas.id,
+        title: `${label} fixture issue`,
+        status,
+        ...(status === "todo" ? { assignee_member_id: memberId } : { assignee_team_id: core.id }),
+      });
+      issues.push({ ...issue, label, type });
+    }
+    const other = await create("/v1/issues", {
+      project_id: editorial.id,
+      title: "Edit the launch notes",
+    });
+
+    await page.goto(`${platform.origin}/sign-in`);
+    await page.getByLabel("Email").fill(admin.email);
+    await page.getByLabel("Password", { exact: true }).fill(admin.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    const main = page.getByRole("main");
+    const table = main.getByRole("table", { name: "Organization issues" });
+    const row = (issue) => table.getByRole("row").filter({ hasText: issue.title });
+    for (const issue of issues) {
+      await expect(row(issue)).toBeVisible();
+      await expect(
+        table.getByRole("row", { name: new RegExp(`^${issue.label}.*\\b${issue.type}\\b`, "i") }),
+      ).toBeVisible();
+    }
+    await expect(row(other)).toBeVisible();
+    const issueLinks = table.getByRole("link");
+    await issueLinks.first().focus();
+    await page.keyboard.press("j");
+    await expect(issueLinks.nth(1)).toBeFocused();
+    await page.keyboard.press("k");
+    await expect(issueLinks.first()).toBeFocused();
+    await main.getByRole("combobox", { name: "Project", exact: true }).selectOption(atlas.id);
+    await expect(row(other)).toHaveCount(0);
+    await main.getByRole("combobox", { name: "Team", exact: true }).selectOption(core.id);
+    await expect(row(issues[1])).toHaveCount(0);
+    await expect(row(issues[0])).toBeVisible();
+    await main.getByRole("combobox", { name: "Team", exact: true }).selectOption("");
+    await main.getByText("Advanced filters", { exact: true }).click();
+    const apply = main.getByRole("button", { name: "Apply filters", exact: true });
+    await main.getByRole("combobox", { name: "Assigned member", exact: true }).selectOption("me");
+    await apply.click();
+    await expect(row(issues[1])).toBeVisible();
+    await expect(row(issues[0])).toHaveCount(0);
+    await main.getByRole("combobox", { name: "Assigned member", exact: true }).selectOption("");
+    await main.getByRole("combobox", { name: "Status type", exact: true }).selectOption("closed");
+    await apply.click();
+    await expect(row(issues[6])).toBeVisible();
+    await expect(row(issues[7])).toBeVisible();
+    await expect(row(issues[0])).toHaveCount(0);
+  },
+);
+
 test("smoke/worker pairs, reconnects after restart and accepts control commands", async ({
   platform,
 }) => {

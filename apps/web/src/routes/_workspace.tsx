@@ -3,7 +3,11 @@ import { AuthStatus } from "../auth-page";
 import { useWebAuth } from "../web-auth";
 import { Workspace } from "../workspace";
 
-export const Route = createFileRoute("/_workspace")({ component: WorkspaceRoute });
+export const Route = createFileRoute("/_workspace")({
+  validateSearch: (search): { dialog?: "new-issue" | "palette" } =>
+    search.dialog === "new-issue" || search.dialog === "palette" ? { dialog: search.dialog } : {},
+  component: WorkspaceRoute,
+});
 
 function WorkspaceRoute() {
   const auth = useWebAuth();

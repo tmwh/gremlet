@@ -111,7 +111,7 @@ export async function runIssueStream({
   open?: EventSourceFactory;
   cursors?: CursorStore;
 }): Promise<void> {
-  const invalidateIssues = refresh({ queryKey: issueListKey(instance, session), exact: true });
+  const invalidateIssues = refresh({ queryKey: issueListKey(instance, session) });
   const invalidateCompany = refresh({ queryKey: companyKey(instance, session) });
   const storageKey = JSON.stringify([instance.origin, session.organizationId, session.memberId]);
   const url = new URL("/v1/stream?topics=org", instance.origin);
@@ -185,8 +185,17 @@ export async function runIssueStream({
                 typeof payload.entity_id === "string" &&
                 ["created", "updated", "deleted"].includes(payload.operation)
               ) {
-                if (payload.entity_type === "issue") void invalidateIssues();
-                else if (
+                if (
+                  payload.entity_type === "issue" ||
+                  payload.entity_type === "comment" ||
+                  (payload.entity_type === "issue_read_state" &&
+                    payload.data &&
+                    typeof payload.data === "object" &&
+                    "member_id" in payload.data &&
+                    payload.data.member_id === session.memberId)
+                ) {
+                  void invalidateIssues();
+                } else if (
                   ["project", "project_repository", "team", "agent"].includes(payload.entity_type)
                 ) {
                   void invalidateCompany();

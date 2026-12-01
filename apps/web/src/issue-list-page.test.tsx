@@ -3,6 +3,13 @@ import type { components } from "@gremlet/api-client";
 import { setupI18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { type ApiSession, ApiSessionContext } from "./api-session";
@@ -35,13 +42,30 @@ const issue = {
   updated_at: "2026-11-30T00:00:00Z",
 } satisfies components["schemas"]["Issue"];
 
-function showIssues(fetcher: typeof fetch) {
-  vi.stubGlobal("fetch", fetcher);
+async function showIssues(fetcher: typeof fetch) {
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+    const { pathname } = new URL(input instanceof Request ? input.url : String(input));
+    if (pathname === "/v1/projects" || pathname === "/v1/teams") {
+      return Promise.resolve(Response.json({ items: [], next_cursor: null }));
+    }
+    return fetcher(input, init);
+  });
+  const root = createRootRoute();
+  const route = createRoute({
+    getParentRoute: () => root,
+    path: "/issues",
+    component: IssueListPage,
+  });
+  const router = createRouter({
+    routeTree: root.addChildren([route]),
+    history: createMemoryHistory({ initialEntries: ["/issues"] }),
+  });
+  await router.load();
   render(
     <I18nProvider i18n={setupI18n({ locale: "en", messages: { en: messages } })}>
       <QueryClientProvider client={new QueryClient()}>
         <ApiSessionContext.Provider value={session}>
-          <IssueListPage />
+          <RouterProvider router={router} />
         </ApiSessionContext.Provider>
       </QueryClientProvider>
     </I18nProvider>,
@@ -61,7 +85,7 @@ test("the loading state gives way to the real empty state", async () => {
         finish = resolve;
       }),
   );
-  showIssues(fetcher);
+  await showIssues(fetcher);
   expect(screen.getByRole("status").textContent).toBe("Loading issues");
   await waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
   finish(Response.json({ items: [], next_cursor: null }));
@@ -74,7 +98,7 @@ test("an API problem shows a retry without exposing its details", async () => {
     .fn<typeof fetch>()
     .mockResolvedValueOnce(Response.json({ detail: "Internal fixture detail" }, { status: 503 }))
     .mockResolvedValueOnce(Response.json({ items: [issue], next_cursor: null }));
-  showIssues(fetcher);
+  await showIssues(fetcher);
   expect((await screen.findByRole("alert")).textContent).toBe("Could not load issues.");
   expect(screen.queryByText("Internal fixture detail")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -101,7 +125,7 @@ test("the list appends a server cursor page and preserves the first page", async
     }
     return Response.json({ items: [issue], next_cursor: "older-page" });
   });
-  showIssues(fetcher);
+  await showIssues(fetcher);
   expect(await screen.findByRole("cell", { name: "First issue" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Load more" }));
   expect(await screen.findByRole("cell", { name: "Older issue" })).toBeTruthy();

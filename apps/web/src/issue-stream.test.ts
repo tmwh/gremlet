@@ -107,7 +107,7 @@ test("ready replaces an in-flight initial REST snapshot and changes refetch only
     await vi.waitFor(() =>
       expect(observer.getCurrentResult().data?.pages).toEqual([["after change"]]),
     );
-    expect(invalidate).toHaveBeenCalledExactlyOnceWith({ queryKey: key, exact: true });
+    expect(invalidate).toHaveBeenCalledExactlyOnceWith({ queryKey: key });
     expect(queryFn).toHaveBeenCalledTimes(3);
   } finally {
     unsubscribe();
@@ -191,6 +191,50 @@ test("company changes refresh only company queries in the stream session", async
   for (const queryKey of [key, ...otherScopes]) {
     expect(options.queryClient.getQueryState(queryKey)?.isInvalidated).toBe(false);
   }
+});
+
+test("comments and the caller's read state invalidate filtered issue views", async () => {
+  const options = setup();
+  const scoped = [
+    [...key, { unread: true }],
+    [...key, "detail", "OPS-1"],
+  ];
+  const other = [
+    ...issueListKey(instance, { ...session, memberId: "mem_other" }),
+    { unread: true },
+  ];
+  for (const queryKey of [...scoped, other]) options.queryClient.setQueryData(queryKey, []);
+  const changed = (entity_type: string, data: unknown) => ({
+    type: "change",
+    data: JSON.stringify({
+      topic: "org",
+      entity_type,
+      entity_id: "entity-1",
+      operation: "updated",
+      data,
+    }),
+  });
+  const open: EventSourceFactory = async (_request, { onEvent }) => {
+    await onEvent(changed("issue_read_state", { member_id: "mem_other" }));
+    for (const queryKey of scoped) {
+      expect(options.queryClient.getQueryState(queryKey)?.isInvalidated).toBe(false);
+    }
+    for (const event of [
+      changed("comment", {}),
+      changed("issue_read_state", { member_id: session.memberId }),
+    ]) {
+      for (const queryKey of scoped) options.queryClient.setQueryData(queryKey, []);
+      await onEvent(event);
+      await vi.waitFor(() => {
+        for (const queryKey of scoped) {
+          expect(options.queryClient.getQueryState(queryKey)?.isInvalidated).toBe(true);
+        }
+      });
+    }
+    return "stopped";
+  };
+  await runIssueStream({ ...options, open });
+  expect(options.queryClient.getQueryState(other)?.isInvalidated).toBe(false);
 });
 
 test("repeated failures back off to a bounded interval and cancellation stops retrying", async () => {

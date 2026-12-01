@@ -15,8 +15,8 @@ export function SurfacePage({ surface, children }: { surface: Surface; children?
       className="mx-auto w-full max-w-6xl px-5 pt-9 pb-12 sm:px-9 sm:pt-12 lg:px-12"
     >
       <header className="mb-8 sm:mb-10">
-        <div className="mb-4 flex items-center gap-2.5 font-mono text-xs font-medium tracking-[0.16em] text-primary uppercase">
-          <span className="h-px w-5 bg-primary" aria-hidden />
+        <div className="mb-4 flex items-center gap-2.5 font-mono text-xs font-medium text-link section-label">
+          <span className="h-px w-5 bg-link" aria-hidden />
           <Trans>Workspace</Trans>
         </div>
         <h1
