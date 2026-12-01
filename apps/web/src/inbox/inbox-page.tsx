@@ -365,6 +365,16 @@ function NotificationRow({
   let offer: ReactNode = null;
   if (settled) {
     offer = <p className="text-sm text-muted-foreground">{settledLine}</p>;
+  } else if (notification.parts?.kind === "stuck") {
+    offer = (
+      <Button
+        variant="outline"
+        size="sm"
+        render={<Link to="/issues" search={{ issue: notification.parts.issue }} />}
+      >
+        <Trans>Open {notification.parts.issue}</Trans>
+      </Button>
+    );
   } else if (notification.kind === "budget_exhausted") {
     offer = (
       <Button size="sm" render={<Link to="/usage" />}>

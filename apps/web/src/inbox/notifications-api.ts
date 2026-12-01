@@ -23,6 +23,7 @@ export const kindLabels = {
   assignment_refused: msg`Could not start`,
   budget_exhausted: msg`Budget used up`,
   hold: msg`Held`,
+  stuck: msg`Stuck`,
   review_decided: msg`Reviewed`,
   mention: msg`Mention`,
   budget_threshold: msg`Budget`,
@@ -41,6 +42,7 @@ export const pushRules: { label: Label; kinds: [NotificationKind, Label][] }[] =
       ["assignment_refused", msg`A worker refused to start a run`],
       ["budget_exhausted", msg`A budget is used up`],
       ["hold", msg`An issue is held`],
+      ["stuck", msg`An issue yours waits on cannot run`],
     ],
   },
   {

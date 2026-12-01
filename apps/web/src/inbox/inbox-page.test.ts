@@ -70,6 +70,7 @@ test("every kind has one push rule row", () => {
       "budget_threshold",
       "budget_exhausted",
       "hold",
+      "stuck",
     ].sort(),
   );
 });

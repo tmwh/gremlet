@@ -70,5 +70,7 @@ export function notificationTitle(notification: Notification, i18n: I18n): strin
       );
     case "hold":
       return i18n._(holds[parts.reason]);
+    case "stuck":
+      return i18n._(msg`${parts.issue} cannot run, and your issue waits on it: ${parts.text}`);
   }
 }

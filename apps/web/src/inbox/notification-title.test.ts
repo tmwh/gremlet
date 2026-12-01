@@ -1,7 +1,7 @@
 import { setupI18n } from "@lingui/core";
 import { expect, test } from "vitest";
 import { notificationTitle } from "./notification-title";
-import type { Notification } from "./notifications-api";
+import { kindLabels, type Notification, notificationKinds } from "./notifications-api";
 
 const i18n = setupI18n({ locale: "en", messages: { en: {} } });
 const card = (parts: Notification["parts"], title = "As the server wrote it") =>
@@ -63,4 +63,20 @@ test("a title is worded from its parts, kind by kind", () => {
 
 test("a card raised before cards had parts keeps the server's title", () => {
   expect(notificationTitle(card(null, "Answer: an old one"), i18n)).toBe("Answer: an old one");
+});
+
+test("a stuck card names the issue that cannot run and why, has a word and a push rule", () => {
+  expect(
+    notificationTitle(
+      card({
+        kind: "stuck",
+        issue: "ATL-7",
+        cause: "no_worker",
+        text: "No worker can run its team.",
+      }),
+      i18n,
+    ),
+  ).toBe("ATL-7 cannot run, and your issue waits on it: No worker can run its team.");
+  expect(i18n._(kindLabels.stuck)).toBe("Stuck");
+  expect([...notificationKinds].sort()).toEqual(Object.keys(kindLabels).sort());
 });
