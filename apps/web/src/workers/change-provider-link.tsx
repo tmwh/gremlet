@@ -8,7 +8,8 @@ const linkClass = "text-sm text-link underline-offset-4 hover:underline";
 // The way out of login_provider_mismatch: the worker whose chosen oh-my-pi login is of another
 // provider than the team's models, where a person chooses another provider's login. The team's
 // pinned worker when it has one, the one worker with a chosen oh-my-pi login otherwise, and the
-// workers list when several could take the run.
+// workers list when several could take the run. On the worker it opens at the provider the
+// team's lead names, provider/model, so that line is marked.
 export function ChangeProviderLink({ teamId }: { teamId?: string | null }) {
   const team = useTeam(teamId ?? "").data;
   const query = useAllWorkerLogins();
@@ -26,12 +27,14 @@ export function ChangeProviderLink({ teamId }: { teamId?: string | null }) {
       : workers.length === 1
         ? workers[0]
         : undefined;
+  const model = team?.agents.find((agent) => agent.kind === "lead")?.model ?? "";
+  const provider = model.includes("/") ? model.split("/")[0] : "";
   if (query.isPending || (teamId && !team)) return null;
   return workerId ? (
     <Link
       to="/workers/$workerId"
       params={{ workerId }}
-      hash="logins"
+      hash={provider ? `provider-${provider}` : "logins"}
       className={linkClass}
       data-change-provider
     >

@@ -19,7 +19,8 @@ import {
   UsersRound,
   Zap,
 } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ApiSessionContext } from "../api-session";
 import { Gremlin } from "../company/teams/gremlin";
 import type { Comment, Entry, RunEntry, Step } from "./conversation-model";
 import { type Attachment, useAttachmentContent } from "./queries";
@@ -478,7 +479,7 @@ function Receipt({ comment, source }: { comment: Comment; source?: string }) {
   );
 }
 
-function PermissionLine({
+export function PermissionLine({
   entry,
   names,
 }: {
@@ -486,15 +487,18 @@ function PermissionLine({
   names: Names;
 }) {
   const { t } = useLingui();
+  const memberId = useContext(ApiSessionContext)?.memberId;
   const asked = entry.tool || t`A tool call`;
   const by =
     entry.decidedBy === "rule"
       ? t`by the rule ${entry.rule || "?"}`
       : entry.decidedBy === "gate"
         ? t`until a person approves it`
-        : entry.decidedBy
-          ? t`with ${names.member(entry.decidedBy)}'s approval`
-          : "";
+        : entry.decidedBy === memberId
+          ? t`with your approval`
+          : entry.decidedBy
+            ? t`with ${names.member(entry.decidedBy)}'s approval`
+            : "";
   const agent =
     entry.agentLabel && entry.agentLabel !== "lead"
       ? entry.agentLabel.startsWith("subagent:")

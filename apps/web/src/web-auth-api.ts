@@ -24,15 +24,16 @@ export function createWebAuthApi(instance: URL) {
 
   return {
     async load(signal?: AbortSignal): Promise<WebAuthState> {
+      const setup = await client.GET("/v1/setup", { signal, cache: "no-store" });
+      if (!setup.response.ok || !setup.data) throw new WebAuthError(setup.response.status);
+      if (setup.data.required) return { kind: "setup" };
+
       const session = await client.GET("/v1/session", { signal, cache: "no-store" });
       if (session.response.ok && session.data) {
         return { kind: "signed-in", info: session.data };
       }
       if (session.response.status !== 401) throw new WebAuthError(session.response.status);
-
-      const setup = await client.GET("/v1/setup", { signal, cache: "no-store" });
-      if (!setup.response.ok || !setup.data) throw new WebAuthError(setup.response.status);
-      return { kind: setup.data.required ? "setup" : "signed-out" };
+      return { kind: "signed-out" };
     },
     async signIn(fields: SignInFields): Promise<SessionInfo> {
       const { response, data } = await client.POST("/v1/sessions", {

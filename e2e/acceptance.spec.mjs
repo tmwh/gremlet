@@ -11,6 +11,8 @@ async function fillSetup(page, code) {
   await page.getByLabel("Email").fill(admin.email);
   await page.getByLabel("Password", { exact: true }).fill(admin.password);
   await page.getByLabel("Organization name").fill(admin.organization.name);
+  await expect(page.getByLabel("Organization slug")).toHaveValue("acceptance");
+  await expect(page.getByLabel("Issue key prefix")).toHaveValue("ACC");
   await page.getByLabel("Organization slug").fill(admin.organization.slug);
   await page.getByLabel("Issue key prefix").fill(admin.organization.issue_prefix);
 }
@@ -165,8 +167,13 @@ acceptance(
   "rejects a wrong or used setup code and redirects to sign-in",
   async ({ page, browser, platform }) => {
     const setup = `${platform.origin}/setup`;
+    const unauthorized = [];
+    page.on("response", (response) => {
+      if (response.status() === 401) unauthorized.push(response.url());
+    });
     await page.goto(setup);
     await fillSetup(page, "WRONG-SETUP-CODE");
+    expect(unauthorized).toEqual([]);
     await page.getByRole("button", { name: "Create workspace" }).click();
     await expect(page.getByRole("alert")).toContainText("check the current setup code");
     expect(await platform.call("/v1/setup")).toEqual({ required: true });
@@ -1696,7 +1703,10 @@ test("smoke/TMW-111 lists every oh-my-pi provider login of a worker, chooses one
   const status = page.getByRole("status").and(page.locator("[data-status]"));
   await expect(status).toContainText("another provider than the worker’s oh-my-pi login");
   await page.getByRole("link", { name: "Change provider" }).click();
-  await expect(page).toHaveURL(`${platform.origin}/workers/${workerId}#logins`);
+  await expect(page).toHaveURL(`${platform.origin}/workers/${workerId}#provider-openai-codex`);
+  await expect(line("openai-codex")).toBeInViewport();
+  await expect(line("openai-codex").locator("[data-needed]")).toHaveText("A waiting team needs it");
+  await expect(list.locator("[data-needed]")).toHaveCount(1);
 
   await readNotice("openai-codex");
   await expect(state("openai-codex")).toContainText("In use");

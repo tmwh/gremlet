@@ -12,8 +12,8 @@ import {
 import { Input } from "@gremlet/ui/components/input";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Link } from "@tanstack/react-router";
-import { useContext, useId, useRef, useState } from "react";
+import { Link, useRouterState } from "@tanstack/react-router";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { ApiSessionContext } from "../api-session";
 import type { Worker } from "../company/workspace/queries";
 import {
@@ -62,6 +62,15 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
     ? session?.role === "owner" || session?.role === "admin"
     : worker.owner_member_id === session?.memberId;
   const online = worker.status === "online" && !worker.revoked_at;
+  const target = useRouterState({ select: (state) => state.location.hash.replace(/^#/, "") });
+  const needed = target.startsWith("provider-") ? target.slice("provider-".length) : "";
+  const loaded = logins.isSuccess;
+  useEffect(() => {
+    if (!loaded || (target !== "logins" && !needed)) return;
+    (document.getElementById(target) ?? document.getElementById("logins"))?.scrollIntoView({
+      block: "start",
+    });
+  }, [loaded, target, needed]);
   const harnesses = [
     ...new Set<Harness>([
       ...worker.harnesses.map(({ harness }) => harness),
@@ -292,11 +301,17 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
                         {providers.map((entry) => (
                           <li
                             key={entry.provider}
+                            id={`provider-${entry.provider}`}
                             data-provider={entry.provider}
-                            className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5"
+                            className={`flex scroll-mt-4 flex-wrap items-center justify-between gap-2 px-2.5 py-1.5${entry.provider === needed ? " bg-accent" : ""}`}
                           >
                             <span className="min-w-0 text-sm wrap-anywhere">
                               <span className="font-mono">{entry.provider}</span>
+                              {entry.provider === needed && (
+                                <Badge variant="outline" className="ms-2" data-needed>
+                                  <Trans>A waiting team needs it</Trans>
+                                </Badge>
+                              )}
                               <span className="text-muted-foreground" data-provider-state>
                                 {" · "}
                                 {providerState(entry)}
@@ -362,6 +377,14 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
                           </li>
                         ))}
                       </ul>
+                      {needed && !providers.some((entry) => entry.provider === needed) && (
+                        <p className="text-xs text-muted-foreground" data-needed>
+                          <Trans>
+                            A waiting team needs <span className="font-mono">{needed}</span>, and{" "}
+                            {worker.hostname} has no login for it yet.
+                          </Trans>
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>

@@ -34,27 +34,43 @@ function configureTransport(responses: Response[]) {
 
 afterEach(() => vi.unstubAllGlobals());
 
-test("startup restores the cookie session without asking for first-run status", async () => {
-  const { api, requests } = configureTransport([Response.json(info)]);
+test("startup restores the cookie session once the instance is set up", async () => {
+  const { api, requests } = configureTransport([
+    Response.json({ required: false }),
+    Response.json(info),
+  ]);
   await expect(api.load()).resolves.toEqual({ kind: "signed-in", info });
   expect(requests.map(({ url, credentials }) => [url, credentials])).toEqual([
+    ["https://gremlet.example/v1/setup", "same-origin"],
     ["https://gremlet.example/v1/session", "same-origin"],
   ]);
 });
 
-test.each([true, false])(
-  "startup separates a signed-out instance from setup required (%s)",
-  async (required) => {
-    const { api, requests } = configureTransport([
-      new Response(null, { status: 401 }),
-      Response.json({ required }),
-    ]);
-    await expect(api.load()).resolves.toEqual({ kind: required ? "setup" : "signed-out" });
-    expect(requests.map(({ url }) => new URL(url).pathname)).toEqual(["/v1/session", "/v1/setup"]);
-  },
-);
+test("startup on an instance waiting for setup asks for no session, so the first open has no 401", async () => {
+  const { api, requests } = configureTransport([Response.json({ required: true })]);
+  await expect(api.load()).resolves.toEqual({ kind: "setup" });
+  expect(requests.map(({ url }) => new URL(url).pathname)).toEqual(["/v1/setup"]);
+});
 
-test("an unavailable session endpoint is not mistaken for setup", async () => {
+test("startup on a set-up instance without a session is signed out", async () => {
+  const { api, requests } = configureTransport([
+    Response.json({ required: false }),
+    new Response(null, { status: 401 }),
+  ]);
+  await expect(api.load()).resolves.toEqual({ kind: "signed-out" });
+  expect(requests.map(({ url }) => new URL(url).pathname)).toEqual(["/v1/setup", "/v1/session"]);
+});
+
+test("an unavailable session endpoint is not mistaken for signed out", async () => {
+  const { api, requests } = configureTransport([
+    Response.json({ required: false }),
+    new Response(null, { status: 503 }),
+  ]);
+  await expect(api.load()).rejects.toMatchObject({ status: 503 });
+  expect(requests).toHaveLength(2);
+});
+
+test("an unavailable setup endpoint is not mistaken for signed out", async () => {
   const { api, requests } = configureTransport([new Response(null, { status: 503 })]);
   await expect(api.load()).rejects.toMatchObject({ status: 503 });
   expect(requests).toHaveLength(1);

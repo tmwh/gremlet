@@ -2,13 +2,37 @@ import { Input } from "@gremlet/ui/components/input";
 import { Label } from "@gremlet/ui/components/label";
 import { Trans } from "@lingui/react/macro";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { useState } from "react";
 import { AuthForm, AuthPage, AuthStatus } from "../auth-page";
 import { useWebAuth } from "../web-auth";
 
 export const Route = createFileRoute("/setup")({ component: Setup });
 
+const words = (name: string) =>
+  name
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+
+const slugFrom = (name: string) => words(name).join("-");
+
+function prefixFrom(name: string) {
+  const parts = words(name);
+  const letters =
+    parts.length > 1 ? parts.map((part) => part[0]).join("") : (parts[0] ?? "").slice(0, 3);
+  return letters
+    .toUpperCase()
+    .replace(/^[0-9]+/, "")
+    .slice(0, 10);
+}
+
 function Setup() {
   const auth = useWebAuth();
+  const [organization, setOrganization] = useState("");
+  const [slug, setSlug] = useState<string>();
+  const [prefix, setPrefix] = useState<string>();
   if (!auth) return <Navigate to="/sign-in" replace />;
   if (auth.state.kind === "signed-in") return <Navigate to="/issues" replace />;
   if (auth.state.kind === "signed-out") return <Navigate to="/sign-in" replace />;
@@ -96,6 +120,8 @@ function Setup() {
               name="organization-name"
               autoComplete="organization"
               maxLength={200}
+              value={organization}
+              onChange={(event) => setOrganization(event.target.value)}
               required
             />
           </div>
@@ -107,6 +133,8 @@ function Setup() {
               id="organization-slug"
               name="organization-slug"
               pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+              value={slug ?? slugFrom(organization)}
+              onChange={(event) => setSlug(event.target.value)}
               aria-describedby="organization-slug-hint"
               required
             />
@@ -123,6 +151,8 @@ function Setup() {
               name="issue-prefix"
               pattern="[A-Z][A-Z0-9]{0,9}"
               maxLength={10}
+              value={prefix ?? prefixFrom(organization)}
+              onChange={(event) => setPrefix(event.target.value)}
               aria-describedby="issue-prefix-hint"
               required
             />

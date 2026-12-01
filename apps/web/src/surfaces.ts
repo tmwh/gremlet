@@ -56,8 +56,8 @@ export const surfaces = {
     label: msg`Usage`,
     icon: ChartNoAxesColumn,
     description: msg`Review activity and spending across your teams.`,
-    emptyTitle: msg`No usage recorded`,
-    emptyBody: msg`Activity and costs will appear here after your teams run their first issues.`,
+    emptyTitle: msg`Usage is not in this release`,
+    emptyBody: msg`Nothing is collected here yet. Each run shows its tokens in its issue's conversation.`,
   },
   more: {
     path: "/more",
