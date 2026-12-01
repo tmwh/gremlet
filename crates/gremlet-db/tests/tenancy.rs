@@ -274,6 +274,10 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
     .execute(tenant.connection())
     .await
     .expect("worker harness");
+    tenant
+        .set_worker_pool(Uuid::now_v7(), "linux", true, 600)
+        .await
+        .expect("worker pool");
     let new_issue = |id: Uuid, title: &'static str| NewIssue {
         id,
         project_id: project,

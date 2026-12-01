@@ -339,6 +339,13 @@ impl World {
                     "lead": { "name": "Lead" } }),
             )
             .await;
+        self.ok(
+            org,
+            "account.create",
+            json!({ "harness": "codex", "kind": "api_key", "label": "Sessions",
+                "api_key": "sk-test-not-a-real-key" }),
+        )
+        .await;
         let issue = self
             .ok(
                 org,
