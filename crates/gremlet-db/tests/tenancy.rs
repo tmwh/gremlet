@@ -14,9 +14,8 @@ use gremlet_db::{
     NewEnrollmentToken, NewEvent, NewGatePolicy, NewGitCredentialGrant, NewGitHubInstallation,
     NewHarnessKey, NewHold, NewIssue, NewLogin, NewManifest, NewModelPrice, NewOrganizationKey,
     NewProject, NewProjectRepository, NewRuleVersion, NewSecret, NewSignInTerminal, NewTeam,
-    NewTrigger, NewUsage, NewWait,
-    NewWorkspaceTerminal, PairingConfirmation, ReportedLogins, RuleOwner, SecretScope,
-    WorkerPlacement,
+    NewTrigger, NewUsage, NewWait, NewWorkspaceTerminal, PairingConfirmation, ReportedLogins,
+    RuleOwner, SecretScope, WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{Duration, OffsetDateTime};

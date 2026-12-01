@@ -297,7 +297,7 @@ async fn us_04_2_a_run_clones_and_pushes_through_the_brokered_token() {
     let Some(test) = TestPlatform::with_fake_github().await else {
         return;
     };
-    clones_and_pushes(test, None).await;
+    clones_and_pushes(test, None, "write").await;
 }
 
 /// The same run on a shared worker, whose every process runs in a container (section 7.3): git
@@ -327,10 +327,20 @@ async fn us_04_2_a_contained_run_clones_and_pushes_through_the_brokered_token() 
     let Some(test) = TestPlatform::with_fake_github_on(gateway).await else {
         return;
     };
-    clones_and_pushes(test, Some(config)).await;
+    clones_and_pushes(test, Some(config), "write").await;
 }
 
-async fn clones_and_pushes(test: TestPlatform, container: Option<ContainerConfig>) {
+/// US-15.3 on the worker: a reading team's run, in its reader copy, gets only a read token, so
+/// its push is refused and nothing reaches the repository.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_15_3_a_reading_team_s_run_gets_only_a_read_token_and_cannot_push() {
+    let Some(test) = TestPlatform::with_fake_github().await else {
+        return;
+    };
+    clones_and_pushes(test, None, "read").await;
+}
+
+async fn clones_and_pushes(test: TestPlatform, container: Option<ContainerConfig>, access: &str) {
     let org = test.organization("alpha", "ALP").await;
     test.github_fixtures(&org, None).await;
     let fake = test.fake_github();
@@ -357,7 +367,7 @@ async fn clones_and_pushes(test: TestPlatform, container: Option<ContainerConfig
         &org,
         "team.create",
         json!({ "project_id": project["id"], "name": "Builders", "harness": "codex",
-            "repo_access": "write", "lead": { "name": "Pip", "model": "stub-lead" } }),
+            "repo_access": access, "lead": { "name": "Pip", "model": "stub-lead" } }),
     )
     .await;
     let issue = call(
@@ -368,10 +378,14 @@ async fn clones_and_pushes(test: TestPlatform, container: Option<ContainerConfig
     )
     .await;
     let issue_id: IssueId = issue["id"].as_str().unwrap().parse().unwrap();
+    let command = if access == "write" {
+        "echo hello > hello.txt && git add hello.txt && git commit -q -m 'Say hello' && git push -q origin HEAD:refs/heads/from-the-run && echo pushed-ok"
+    } else {
+        "git push -q origin HEAD:refs/heads/from-the-reader 2>/dev/null && echo pushed-ok || echo push-refused"
+    };
     let script = json!({
         "lead": [{ "when": "Say hello", "steps": [
-            { "do": "tool", "name": "shell", "input": { "command":
-                "cd app && echo hello > hello.txt && git add hello.txt && git commit -q -m 'Say hello' && git push -q origin HEAD:refs/heads/from-the-run && echo pushed-ok" } },
+            { "do": "tool", "name": "shell", "input": { "command": command } },
             { "do": "say", "text": "done" },
         ]}],
         "subagents": [],
@@ -410,11 +424,56 @@ async fn clones_and_pushes(test: TestPlatform, container: Option<ContainerConfig
         "issue.transcript",
         json!({ "issue": issue_id.to_string(), "limit": 1000 }),
     )
-    .await
-    .to_string();
+    .await;
+    let output = transcript["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["kind"] == "tool.result")
+        .map(|item| {
+            item["payload"]["output"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        });
+    let transcript = transcript.to_string();
     assert_eq!(run["outcome"], "finished", "{run} {transcript}");
-    assert!(transcript.contains("pushed-ok"), "{transcript}");
+    assert_eq!(
+        output.as_deref(),
+        Some(if access == "write" {
+            "pushed-ok\n"
+        } else {
+            "push-refused\n"
+        }),
+        "{transcript}"
+    );
 
+    if access == "read" {
+        let refs = std::process::Command::new("git")
+            .args(["for-each-ref", "--format=%(refname)"])
+            .current_dir(&bare)
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&refs.stdout).trim(),
+            "refs/heads/main",
+            "nothing reached the repository"
+        );
+        let minted = fake.minted();
+        assert!(
+            minted.iter().all(|m| m.contents.as_deref() == Some("read")),
+            "only read tokens: {:?}",
+            minted
+                .iter()
+                .map(|m| m.contents.clone())
+                .collect::<Vec<_>>()
+        );
+        drop(worker);
+        drop(gateway);
+        task.abort();
+        test.drop().await;
+        return;
+    }
     let pushed = std::process::Command::new("git")
         .args(["log", "-1", "--format=%an|%ae|%s", "from-the-run"])
         .current_dir(&bare)
