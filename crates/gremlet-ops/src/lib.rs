@@ -8,6 +8,7 @@ mod blobs;
 mod budgets;
 pub mod context;
 pub mod feed;
+pub mod github;
 mod guardrails;
 mod keys;
 pub mod lease;

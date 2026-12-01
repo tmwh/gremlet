@@ -11,5 +11,29 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+testing = ["dep:axum", "dep:tempfile", "dep:tokio"]
+
 [dependencies]
+axum = { workspace = true, optional = true }
+base64.workspace = true
 gremlet-core.workspace = true
+reqwest.workspace = true
+ring.workspace = true
+rustls.workspace = true
+rustls-platform-verifier.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile = { workspace = true, optional = true }
+thiserror.workspace = true
+time.workspace = true
+tokio = { workspace = true, optional = true }
+url.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+
+[[test]]
+name = "github"
+required-features = ["testing"]

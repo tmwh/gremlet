@@ -3,6 +3,7 @@
 mod agent;
 mod attachment;
 mod enrollment;
+mod github;
 mod guardrail;
 mod issue;
 mod memory;
@@ -25,6 +26,10 @@ mod workspace_terminal;
 pub use agent::{Agent, AgentAdd, AgentArchive, AgentGet, AgentList, AgentUpdate};
 pub use attachment::{AttachmentAdd, AttachmentList, AttachmentRead};
 pub use enrollment::{EnrollmentTokenCreate, EnrollmentTokenList, EnrollmentTokenRevoke};
+pub use github::{
+    GitHubAppCreate, GitHubAppGet, GitHubInstallationConnect, GitHubInstallationList,
+    GitHubInstallationRepositories,
+};
 pub(crate) use guardrail::approval_change;
 pub use guardrail::{
     Approval, ApprovalDecide, ApprovalGet, ApprovalList, ApprovalRequired, Ask, AskAnswer,

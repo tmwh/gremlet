@@ -1,0 +1,112 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id, installation_id, account_login, account_type, repository_selection,\n                connected_by_member_id, suspended_at, created_at\n            FROM github_installation WHERE id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "github_installation",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "installation_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "github_installation",
+            "name": "installation_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "account_login",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "github_installation",
+            "name": "account_login"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "account_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "github_installation",
+            "name": "account_type"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "repository_selection",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "github_installation",
+            "name": "repository_selection"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "connected_by_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "github_installation",
+            "name": "connected_by_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "suspended_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "github_installation",
+            "name": "suspended_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "github_installation",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "39bef1b8b629a434acc8e18af82280500d522cff206553974c6019612e106849"
+}

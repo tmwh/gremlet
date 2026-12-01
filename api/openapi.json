@@ -2754,6 +2754,268 @@
           }
         ]
       },
+      "GitHubApp": {
+        "description": "The instance's GitHub App. Nothing in it is secret.",
+        "properties": {
+          "app_id": {
+            "description": "GitHub's id of the App.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "created_at": {
+            "description": "When it was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "html_url": {
+            "description": "The App's page on GitHub.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The App's name.",
+            "type": "string"
+          },
+          "owner_login": {
+            "description": "The account that owns the App.",
+            "type": "string"
+          },
+          "slug": {
+            "description": "The App's name in GitHub's URLs.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "app_id",
+          "slug",
+          "name",
+          "html_url",
+          "owner_login",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "GitHubAppCreateInput": {
+        "additionalProperties": false,
+        "description": "Where the App will be created.",
+        "properties": {
+          "organization": {
+            "description": "The GitHub organization that will own the App. Leave it out to create it on your own\nGitHub account.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "GitHubAppGetInput": {
+        "additionalProperties": false,
+        "description": "No input.",
+        "type": "object"
+      },
+      "GitHubAppManifestForm": {
+        "description": "What the browser posts to GitHub to create the App.",
+        "properties": {
+          "action_url": {
+            "description": "Where to post the form.",
+            "type": "string"
+          },
+          "manifest": {
+            "description": "The value of the form's `manifest` field: the App's settings as JSON.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action_url",
+          "manifest"
+        ],
+        "type": "object"
+      },
+      "GitHubAppState": {
+        "description": "Whether the instance has its GitHub App.",
+        "properties": {
+          "app": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GitHubApp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The App, once created."
+          },
+          "can_create": {
+            "description": "Whether an App can be created from here: the platform knows its public address.",
+            "type": "boolean"
+          },
+          "served": {
+            "description": "Whether the platform serves a GitHub App at all: false when it is not configured for\nGitHub.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "served",
+          "can_create"
+        ],
+        "type": "object"
+      },
+      "GitHubInstallation": {
+        "description": "An installation of the App that this organization connected.",
+        "properties": {
+          "account_login": {
+            "description": "The GitHub account it is installed on.",
+            "type": "string"
+          },
+          "account_type": {
+            "description": "User or Organization.",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "When it was connected.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/GitHubInstallationId",
+            "description": "The installation's identifier in Gremlet."
+          },
+          "installation_id": {
+            "description": "GitHub's id of the installation.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "repository_selection": {
+            "description": "all, or selected repositories only.",
+            "type": "string"
+          },
+          "suspended": {
+            "description": "Whether GitHub suspended it: nothing is minted for a suspended installation.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "installation_id",
+          "account_login",
+          "account_type",
+          "repository_selection",
+          "suspended",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "GitHubInstallationConnectInput": {
+        "additionalProperties": false,
+        "description": "No input.",
+        "type": "object"
+      },
+      "GitHubInstallationId": {
+        "description": "A GitHub installation's identifier.",
+        "examples": [
+          "ghin_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^ghin_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "GitHubInstallationLink": {
+        "description": "Where the browser goes to install the App.",
+        "properties": {
+          "install_url": {
+            "description": "GitHub's page that installs the App; valid for ten minutes and once.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "install_url"
+        ],
+        "type": "object"
+      },
+      "GitHubInstallationListInput": {
+        "additionalProperties": false,
+        "description": "No input: every installation of the organization.",
+        "type": "object"
+      },
+      "GitHubInstallationListing": {
+        "description": "The organization's installations.",
+        "properties": {
+          "items": {
+            "description": "Oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/GitHubInstallation"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "GitHubInstallationRepositoriesInput": {
+        "additionalProperties": false,
+        "description": "The installation whose repositories to list.",
+        "properties": {
+          "installation_id": {
+            "$ref": "#/components/schemas/GitHubInstallationId",
+            "description": "The installation's identifier in Gremlet."
+          }
+        },
+        "required": [
+          "installation_id"
+        ],
+        "type": "object"
+      },
+      "GitHubRepository": {
+        "description": "A repository an installation reaches.",
+        "properties": {
+          "default_branch": {
+            "description": "Its default branch.",
+            "type": "string"
+          },
+          "full_name": {
+            "description": "owner/name.",
+            "type": "string"
+          },
+          "github_repository_id": {
+            "description": "GitHub's id of the repository.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "private": {
+            "description": "Whether it is private.",
+            "type": "boolean"
+          },
+          "remote_url": {
+            "description": "The URL to attach it to a project with.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "github_repository_id",
+          "full_name",
+          "remote_url",
+          "default_branch",
+          "private"
+        ],
+        "type": "object"
+      },
+      "GitHubRepositoryListing": {
+        "description": "The repositories an installation reaches.",
+        "properties": {
+          "items": {
+            "description": "As GitHub lists them, at most a thousand.",
+            "items": {
+              "$ref": "#/components/schemas/GitHubRepository"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "GitProvider": {
         "description": "How a repository is reached.",
         "oneOf": [
@@ -12272,6 +12534,239 @@
         ],
         "x-gremlet-capability": "teams.manage",
         "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/github/app": {
+      "get": {
+        "description": "Shows whether the instance has its GitHub App, which every organization on the instance installs to reach GitHub repositories, and the App's name and page. No secret of the App is ever returned.",
+        "operationId": "github_app_get",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubAppState"
+                }
+              }
+            },
+            "description": "Show the instance's GitHub App"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Show the instance's GitHub App",
+        "tags": [
+          "github_app"
+        ],
+        "x-gremlet-capability": "projects.manage",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Starts GitHub's manifest flow for the instance's GitHub App: returns the form the browser posts to GitHub, which creates the App with the permissions Gremlet needs (contents and pull requests read and write; checks, commit statuses, and issues read) and sends the browser back to the instance, which stores the App's key encrypted. The form is valid for ten minutes and once. Only an owner or admin who administers the instance can start it. An instance has one App: when it already has one, the instance refuses the new App when GitHub sends the browser back, and the new App is to be deleted on GitHub.",
+        "operationId": "github_app_create",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "organization": "acme"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/GitHubAppCreateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubAppManifestForm"
+                }
+              }
+            },
+            "description": "Start creating the instance's GitHub App"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Start creating the instance's GitHub App",
+        "tags": [
+          "github_app"
+        ],
+        "x-gremlet-capability": "projects.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/github/installations": {
+      "get": {
+        "description": "Lists the installations of the instance's GitHub App that this organization connected: the GitHub account each is on, whether it covers all of the account's repositories or selected ones, and whether GitHub suspended it.",
+        "operationId": "github_installation_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubInstallationListing"
+                }
+              }
+            },
+            "description": "List the organization's GitHub installations"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List the organization's GitHub installations",
+        "tags": [
+          "github_installation"
+        ],
+        "x-gremlet-capability": "projects.manage",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/github/installations/connect": {
+      "post": {
+        "description": "Returns the link to GitHub's page that installs the instance's GitHub App on a GitHub account and the repositories chosen there. GitHub sends the browser back to the instance, which asks GitHub whether the person can see that installation and connects it to this organization. An installation another organization connected stays theirs. Only owners and admins can connect one.",
+        "operationId": "github_installation_connect",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {},
+              "schema": {
+                "$ref": "#/components/schemas/GitHubInstallationConnectInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubInstallationLink"
+                }
+              }
+            },
+            "description": "Start installing the GitHub App for the organization"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Start installing the GitHub App for the organization",
+        "tags": [
+          "github_installation"
+        ],
+        "x-gremlet-capability": "projects.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/github/installations/repositories": {
+      "get": {
+        "description": "Lists the repositories one of the organization's installations of the GitHub App reaches, with the URL to attach each to a project. Asks GitHub each time.",
+        "operationId": "github_installation_repositories",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The installation's identifier in Gremlet.",
+            "example": "ghin_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+            "in": "query",
+            "name": "installation_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/GitHubInstallationId",
+              "description": "The installation's identifier in Gremlet."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubRepositoryListing"
+                }
+              }
+            },
+            "description": "List the repositories a GitHub installation reaches"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List the repositories a GitHub installation reaches",
+        "tags": [
+          "github_installation"
+        ],
+        "x-gremlet-capability": "projects.manage",
+        "x-gremlet-effect": "read"
       }
     },
     "/v1/holds": {

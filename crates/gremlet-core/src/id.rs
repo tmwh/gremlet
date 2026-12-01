@@ -203,6 +203,12 @@ id_type!(
     "A worker login's identifier."
 );
 id_type!(
+    /// An installation of the instance's GitHub App that an organization connected (section 14.2).
+    GitHubInstallationId,
+    "ghin",
+    "A GitHub installation's identifier."
+);
+id_type!(
     /// The organization's API key for one harness (D67, section 10.4).
     OrganizationKeyId,
     "okey",

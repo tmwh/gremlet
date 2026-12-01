@@ -31,6 +31,7 @@ import { Route as WorkspaceProjectsIndexRouteImport } from "./routes/_workspace.
 import { Route as WorkspaceProjectsProjectIdRouteImport } from "./routes/_workspace.projects.$projectId";
 import { Route as WorkspaceSettingsIndexRouteImport } from "./routes/_workspace.settings.index";
 import { Route as WorkspaceSettingsApiKeysRouteImport } from "./routes/_workspace.settings.api-keys";
+import { Route as WorkspaceSettingsGithubRouteImport } from "./routes/_workspace.settings.github";
 import { Route as WorkspaceSettingsSecurityRouteImport } from "./routes/_workspace.settings.security";
 import { Route as WorkspaceTeamsIndexRouteImport } from "./routes/_workspace.teams.index";
 import { Route as WorkspaceTeamsTeamIdRouteImport } from "./routes/_workspace.teams.$teamId";
@@ -139,6 +140,11 @@ const WorkspaceSettingsApiKeysRoute =
     path: "/api-keys",
     getParentRoute: () => WorkspaceSettingsRoute,
   } as any);
+const WorkspaceSettingsGithubRoute = WorkspaceSettingsGithubRouteImport.update({
+  id: "/github",
+  path: "/github",
+  getParentRoute: () => WorkspaceSettingsRoute,
+} as any);
 const WorkspaceSettingsSecurityRoute =
   WorkspaceSettingsSecurityRouteImport.update({
     id: "/security",
@@ -190,6 +196,7 @@ export interface FileRoutesByFullPath {
   "/desktop/sign-in": typeof DesktopSignInRoute;
   "/projects/$projectId": typeof WorkspaceProjectsProjectIdRoute;
   "/settings/api-keys": typeof WorkspaceSettingsApiKeysRoute;
+  "/settings/github": typeof WorkspaceSettingsGithubRoute;
   "/settings/security": typeof WorkspaceSettingsSecurityRoute;
   "/teams/$teamId": typeof WorkspaceTeamsTeamIdRoute;
   "/workers/$workerId": typeof WorkspaceWorkersWorkerIdRoute;
@@ -213,6 +220,7 @@ export interface FileRoutesByTo {
   "/desktop/sign-in": typeof DesktopSignInRoute;
   "/projects/$projectId": typeof WorkspaceProjectsProjectIdRoute;
   "/settings/api-keys": typeof WorkspaceSettingsApiKeysRoute;
+  "/settings/github": typeof WorkspaceSettingsGithubRoute;
   "/settings/security": typeof WorkspaceSettingsSecurityRoute;
   "/teams/$teamId": typeof WorkspaceTeamsTeamIdRoute;
   "/workers/$workerId": typeof WorkspaceWorkersWorkerIdRoute;
@@ -242,6 +250,7 @@ export interface FileRoutesById {
   "/desktop/sign-in": typeof DesktopSignInRoute;
   "/_workspace/projects/$projectId": typeof WorkspaceProjectsProjectIdRoute;
   "/_workspace/settings/api-keys": typeof WorkspaceSettingsApiKeysRoute;
+  "/_workspace/settings/github": typeof WorkspaceSettingsGithubRoute;
   "/_workspace/settings/security": typeof WorkspaceSettingsSecurityRoute;
   "/_workspace/teams/$teamId": typeof WorkspaceTeamsTeamIdRoute;
   "/_workspace/workers/$workerId": typeof WorkspaceWorkersWorkerIdRoute;
@@ -271,6 +280,7 @@ export interface FileRouteTypes {
     | "/desktop/sign-in"
     | "/projects/$projectId"
     | "/settings/api-keys"
+    | "/settings/github"
     | "/settings/security"
     | "/teams/$teamId"
     | "/workers/$workerId"
@@ -294,6 +304,7 @@ export interface FileRouteTypes {
     | "/desktop/sign-in"
     | "/projects/$projectId"
     | "/settings/api-keys"
+    | "/settings/github"
     | "/settings/security"
     | "/teams/$teamId"
     | "/workers/$workerId"
@@ -322,6 +333,7 @@ export interface FileRouteTypes {
     | "/desktop/sign-in"
     | "/_workspace/projects/$projectId"
     | "/_workspace/settings/api-keys"
+    | "/_workspace/settings/github"
     | "/_workspace/settings/security"
     | "/_workspace/teams/$teamId"
     | "/_workspace/workers/$workerId"
@@ -483,6 +495,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof WorkspaceSettingsApiKeysRouteImport;
       parentRoute: typeof WorkspaceSettingsRoute;
     };
+    "/_workspace/settings/github": {
+      id: "/_workspace/settings/github";
+      path: "/github";
+      fullPath: "/settings/github";
+      preLoaderRoute: typeof WorkspaceSettingsGithubRouteImport;
+      parentRoute: typeof WorkspaceSettingsRoute;
+    };
     "/_workspace/settings/security": {
       id: "/_workspace/settings/security";
       path: "/security";
@@ -543,12 +562,14 @@ const WorkspaceProjectsRouteWithChildren =
 
 interface WorkspaceSettingsRouteChildren {
   WorkspaceSettingsApiKeysRoute: typeof WorkspaceSettingsApiKeysRoute;
+  WorkspaceSettingsGithubRoute: typeof WorkspaceSettingsGithubRoute;
   WorkspaceSettingsSecurityRoute: typeof WorkspaceSettingsSecurityRoute;
   WorkspaceSettingsIndexRoute: typeof WorkspaceSettingsIndexRoute;
 }
 
 const WorkspaceSettingsRouteChildren: WorkspaceSettingsRouteChildren = {
   WorkspaceSettingsApiKeysRoute: WorkspaceSettingsApiKeysRoute,
+  WorkspaceSettingsGithubRoute: WorkspaceSettingsGithubRoute,
   WorkspaceSettingsSecurityRoute: WorkspaceSettingsSecurityRoute,
   WorkspaceSettingsIndexRoute: WorkspaceSettingsIndexRoute,
 };

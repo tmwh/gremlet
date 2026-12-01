@@ -12,6 +12,7 @@ use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
 use crate::blobs::BlobService;
+use crate::github::GitHubService;
 use crate::terminals::TerminalSettings;
 
 /// One action on Gremlet, with one implementation behind every surface.
@@ -268,9 +269,17 @@ pub struct Cx {
     pub(crate) blobs: Option<BlobService>,
     pub(crate) terminals: TerminalSettings,
     pub(crate) pairing_lookups: std::sync::Arc<crate::ops::PairingLookups>,
+    pub(crate) github: Option<GitHubService>,
 }
 
 impl Cx {
+    /// The instance's GitHub App, for operations that call GitHub.
+    pub(crate) fn github(&self) -> Result<&GitHubService> {
+        self.github
+            .as_ref()
+            .ok_or_else(|| Error::invalid_input("this platform does not serve a GitHub App"))
+    }
+
     /// The content store, for operations that keep bytes.
     pub fn blobs(&self) -> Result<&BlobService> {
         self.blobs

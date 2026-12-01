@@ -11,9 +11,10 @@ use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::{
     Db, NewAccountLimit, NewAcknowledgement, NewAgent, NewApproval, NewAsk, NewAttachment,
     NewAuditEvent, NewBudget, NewChangeEvent, NewCheckpoint, NewCommand, NewComment,
-    NewEnrollmentToken, NewEvent, NewGatePolicy, NewHarnessKey, NewHold, NewIssue, NewLogin,
-    NewManifest, NewModelPrice, NewOrganizationKey, NewProject, NewProjectRepository,
-    NewRuleVersion, NewSecret, NewSignInTerminal, NewTeam, NewTrigger, NewUsage, NewWait,
+    NewEnrollmentToken, NewEvent, NewGatePolicy, NewGitCredentialGrant, NewGitHubInstallation,
+    NewHarnessKey, NewHold, NewIssue, NewLogin, NewManifest, NewModelPrice, NewOrganizationKey,
+    NewProject, NewProjectRepository, NewRuleVersion, NewSecret, NewSignInTerminal, NewTeam,
+    NewTrigger, NewUsage, NewWait,
     NewWorkspaceTerminal, PairingConfirmation, ReportedLogins, RuleOwner, SecretScope,
     WorkerPlacement,
 };
@@ -29,7 +30,10 @@ const NOT_TENANT_DATA: &[&str] = &[
     "client_session",
     // Instance-level worker authentication, read before an organization is
     // known (architecture section 4.2). The worker table is tenant data.
+    "github_app",
+    "github_setup_state",
     "instance",
+    "instance_secret",
     "instance_setup",
     // Which master key the database was set up with, checked at start (section 10.5).
     "master_key_check",
@@ -183,9 +187,10 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("project");
+    let repository = Uuid::now_v7();
     tenant
         .insert_project_repository(&NewProjectRepository {
-            id: Uuid::now_v7(),
+            id: repository,
             project_id: project,
             provider: "git",
             remote_url: "https://git.example.com/seed.git",
@@ -817,6 +822,30 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         .charge_budget(budget.id, time::OffsetDateTime::UNIX_EPOCH, 15.0)
         .await
         .expect("budget usage");
+    let installation = Uuid::now_v7();
+    tenant
+        .claim_github_installation(&NewGitHubInstallation {
+            id: installation,
+            installation_id: i64::from(prefix.as_bytes()[0]),
+            account_login: slug,
+            account_type: "Organization",
+            repository_selection: "all",
+            connected_by_member_id: org.member_id,
+            suspended: false,
+        })
+        .await
+        .expect("GitHub installation");
+    tenant
+        .insert_git_credential_grant(&NewGitCredentialGrant {
+            run_id: run.id,
+            attempt: 1,
+            repository_id: repository,
+            installation_id: installation,
+            permission: "write",
+            expires_at: OffsetDateTime::now_utc() + Duration::hours(1),
+        })
+        .await
+        .expect("git credential grant");
     tenant.commit().await.expect("commit");
     org
 }

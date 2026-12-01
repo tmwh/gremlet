@@ -11,6 +11,7 @@ mod attachment;
 mod blob;
 mod context;
 mod enrollment;
+mod github;
 mod guardrail;
 mod identity;
 mod issue;
@@ -47,6 +48,10 @@ pub use attachment::{AttachmentRow, NewAttachment};
 pub use blob::BlobRow;
 pub use context::{NewRuleVersion, RuleFilter, RuleOwner, RuleRow, RuleViewer};
 pub use enrollment::{EnrollmentTokenRow, NewEnrollmentToken};
+pub use github::{
+    GitCredentialGrantRow, GitHubAppRow, GitHubInstallationRow, InstallationClaim,
+    InstanceSecretRow, NewGitCredentialGrant, NewGitHubApp, NewGitHubInstallation, SetupStateRow,
+};
 pub use guardrail::{
     ApprovalRow, AskRow, GatePolicyRow, GuardFilter, NewApproval, NewAsk, NewGatePolicy,
 };

@@ -1684,6 +1684,11 @@ async fn run_git(
         .args(args)
         .current_dir(dir)
         .env("GIT_TERMINAL_PROMPT", "0")
+        .envs(
+            super::git::PREPARE_ENV
+                .try_with(Clone::clone)
+                .unwrap_or_default(),
+        )
         .envs(env.iter().copied())
         .stdin(if input.is_some() {
             Stdio::piped()

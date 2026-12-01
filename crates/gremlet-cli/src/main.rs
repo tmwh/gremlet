@@ -23,8 +23,9 @@ use gremlet_harness_omp::Omp;
 use gremlet_worker::{
     Accounts, Api, ApiRemote, CodexSandbox, ContainerConfig, ContainerLimits, ControlClient,
     ControlError, KeyStore, Outcome, RunError, RunOptions, SessionRemote, Snapshot, StateDir,
-    Status, Supervisor, SupervisorConfig, Worker, doctor, doctor_runtime, enroll, mcp_shim, pair,
-    probe_docker, register_checkout, registered_checkouts, unregister_checkout,
+    Status, Supervisor, SupervisorConfig, Worker, doctor, doctor_runtime, enroll,
+    git_credential_helper, mcp_shim, pair, probe_docker, register_checkout, registered_checkouts,
+    unregister_checkout,
 };
 
 #[derive(Parser)]
@@ -50,6 +51,14 @@ enum Command {
         /// Which server behind the socket: the toolset is `gremlet`.
         #[arg(long, default_value = "gremlet")]
         server: String,
+    },
+    /// git's credential helper for a repository the platform brokers, through the worker's
+    /// socket for one workspace. The worker configures it for git; people do not run it.
+    GitCredential {
+        /// The workspace's toolset socket.
+        socket: PathBuf,
+        /// What git asks: `get`, `store`, or `erase`.
+        operation: String,
     },
 }
 
@@ -250,6 +259,12 @@ fn main() -> ExitCode {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => fail(&format!("the toolset socket {}: {error}", socket.display())),
         },
+        Command::GitCredential { socket, operation } => {
+            match git_credential_helper(&socket, &operation) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => fail(&format!("the toolset socket {}: {error}", socket.display())),
+            }
+        }
     }
 }
 

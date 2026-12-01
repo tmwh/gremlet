@@ -19,7 +19,7 @@ use object_store::{ObjectStore, ObjectStoreExt, PutMode};
 
 pub use envelope::{
     EnvelopeError, FIRST_KEY_VERSION, KEY_BYTES, MasterKey, MasterKeyId, NONCE_BYTES,
-    OrganizationKey, OrganizationKeys, SealedValue, WrappedKey,
+    OrganizationKey, OrganizationKeys, SealedInstanceSecret, SealedValue, WrappedKey,
 };
 pub use s3::S3Config;
 

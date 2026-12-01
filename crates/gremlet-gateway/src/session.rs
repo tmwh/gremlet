@@ -505,6 +505,10 @@ async fn handle(
             gateway.terminal_output(worker_id, output);
             None
         }
+        worker_frame::Frame::GitCredentialRequest(request) => {
+            runs::git_credential(gateway.clone(), credential.clone(), request);
+            None
+        }
         worker_frame::Frame::CommandAck(_) if run_session.is_none() => None,
         frame @ (worker_frame::Frame::CommandAck(_)
         | worker_frame::Frame::EventBatch(_)

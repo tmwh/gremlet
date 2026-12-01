@@ -193,7 +193,7 @@ impl Gateway {
         self
     }
 
-    fn runs(&self) -> Option<&Arc<Platform>> {
+    pub(crate) fn runs(&self) -> Option<&Arc<Platform>> {
         self.inner.runs.get()
     }
 

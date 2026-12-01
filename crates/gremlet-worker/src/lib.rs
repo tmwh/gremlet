@@ -44,8 +44,8 @@ pub use run::sync;
 pub use run::sync::{ApiRemote, CHUNK_BYTES, SessionRemote, SyncError};
 pub use run::{
     ADAPTER_CONTRACT, PlainWorktrees, PrepareError, ReaderWorkspace, RegisteredCheckout,
-    Supervisor, SupervisorConfig, SupervisorError, WorkspacePreparer, WorkspaceReport, mcp_shim,
-    register_checkout, registered_checkouts, unregister_checkout,
+    Supervisor, SupervisorConfig, SupervisorError, WorkspacePreparer, WorkspaceReport,
+    git_credential_helper, mcp_shim, register_checkout, registered_checkouts, unregister_checkout,
 };
 pub use sandbox::{SANDBOX_EXEC, Seatbelt};
 pub use state::{KeyStore, StateDir, StateError, WorkerState, fingerprint};

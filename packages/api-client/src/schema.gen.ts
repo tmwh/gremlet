@@ -392,6 +392,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/github/app": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show the instance's GitHub App
+         * @description Shows whether the instance has its GitHub App, which every organization on the instance installs to reach GitHub repositories, and the App's name and page. No secret of the App is ever returned.
+         */
+        get: operations["github_app_get"];
+        put?: never;
+        /**
+         * Start creating the instance's GitHub App
+         * @description Starts GitHub's manifest flow for the instance's GitHub App: returns the form the browser posts to GitHub, which creates the App with the permissions Gremlet needs (contents and pull requests read and write; checks, commit statuses, and issues read) and sends the browser back to the instance, which stores the App's key encrypted. The form is valid for ten minutes and once. Only an owner or admin who administers the instance can start it. An instance has one App: when it already has one, the instance refuses the new App when GitHub sends the browser back, and the new App is to be deleted on GitHub.
+         */
+        post: operations["github_app_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/github/installations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the organization's GitHub installations
+         * @description Lists the installations of the instance's GitHub App that this organization connected: the GitHub account each is on, whether it covers all of the account's repositories or selected ones, and whether GitHub suspended it.
+         */
+        get: operations["github_installation_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/github/installations/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start installing the GitHub App for the organization
+         * @description Returns the link to GitHub's page that installs the instance's GitHub App on a GitHub account and the repositories chosen there. GitHub sends the browser back to the instance, which asks GitHub whether the person can see that installation and connects it to this organization. An installation another organization connected stays theirs. Only owners and admins can connect one.
+         */
+        post: operations["github_installation_connect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/github/installations/repositories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the repositories a GitHub installation reaches
+         * @description Lists the repositories one of the organization's installations of the GitHub App reaches, with the URL to attach each to a project. Asks GitHub each time.
+         */
+        get: operations["github_installation_repositories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/holds": {
         parameters: {
             query?: never;
@@ -2890,6 +2974,124 @@ export interface components {
         };
         /** @description Where a gate setting applies; the most specific one wins. */
         GateScope: "organization" | "project" | "team";
+        /** @description The instance's GitHub App. Nothing in it is secret. */
+        GitHubApp: {
+            /**
+             * Format: int64
+             * @description GitHub's id of the App.
+             */
+            app_id: number;
+            /**
+             * Format: date-time
+             * @description When it was created.
+             */
+            created_at: string;
+            /** @description The App's page on GitHub. */
+            html_url: string;
+            /** @description The App's name. */
+            name: string;
+            /** @description The account that owns the App. */
+            owner_login: string;
+            /** @description The App's name in GitHub's URLs. */
+            slug: string;
+        };
+        /** @description Where the App will be created. */
+        GitHubAppCreateInput: {
+            /**
+             * @description The GitHub organization that will own the App. Leave it out to create it on your own
+             *     GitHub account.
+             */
+            organization?: string | null;
+        };
+        /** @description No input. */
+        GitHubAppGetInput: Record<string, never>;
+        /** @description What the browser posts to GitHub to create the App. */
+        GitHubAppManifestForm: {
+            /** @description Where to post the form. */
+            action_url: string;
+            /** @description The value of the form's `manifest` field: the App's settings as JSON. */
+            manifest: string;
+        };
+        /** @description Whether the instance has its GitHub App. */
+        GitHubAppState: {
+            /** @description The App, once created. */
+            app?: components["schemas"]["GitHubApp"] | null;
+            /** @description Whether an App can be created from here: the platform knows its public address. */
+            can_create: boolean;
+            /**
+             * @description Whether the platform serves a GitHub App at all: false when it is not configured for
+             *     GitHub.
+             */
+            served: boolean;
+        };
+        /** @description An installation of the App that this organization connected. */
+        GitHubInstallation: {
+            /** @description The GitHub account it is installed on. */
+            account_login: string;
+            /** @description User or Organization. */
+            account_type: string;
+            /**
+             * Format: date-time
+             * @description When it was connected.
+             */
+            created_at: string;
+            /** @description The installation's identifier in Gremlet. */
+            id: components["schemas"]["GitHubInstallationId"];
+            /**
+             * Format: int64
+             * @description GitHub's id of the installation.
+             */
+            installation_id: number;
+            /** @description all, or selected repositories only. */
+            repository_selection: string;
+            /** @description Whether GitHub suspended it: nothing is minted for a suspended installation. */
+            suspended: boolean;
+        };
+        /** @description No input. */
+        GitHubInstallationConnectInput: Record<string, never>;
+        /**
+         * @description A GitHub installation's identifier.
+         * @example ghin_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        GitHubInstallationId: string;
+        /** @description Where the browser goes to install the App. */
+        GitHubInstallationLink: {
+            /** @description GitHub's page that installs the App; valid for ten minutes and once. */
+            install_url: string;
+        };
+        /** @description No input: every installation of the organization. */
+        GitHubInstallationListInput: Record<string, never>;
+        /** @description The organization's installations. */
+        GitHubInstallationListing: {
+            /** @description Oldest first. */
+            items: components["schemas"]["GitHubInstallation"][];
+        };
+        /** @description The installation whose repositories to list. */
+        GitHubInstallationRepositoriesInput: {
+            /** @description The installation's identifier in Gremlet. */
+            installation_id: components["schemas"]["GitHubInstallationId"];
+        };
+        /** @description A repository an installation reaches. */
+        GitHubRepository: {
+            /** @description Its default branch. */
+            default_branch: string;
+            /** @description owner/name. */
+            full_name: string;
+            /**
+             * Format: int64
+             * @description GitHub's id of the repository.
+             */
+            github_repository_id: number;
+            /** @description Whether it is private. */
+            private: boolean;
+            /** @description The URL to attach it to a project with. */
+            remote_url: string;
+        };
+        /** @description The repositories an installation reaches. */
+        GitHubRepositoryListing: {
+            /** @description As GitHub lists them, at most a thousand. */
+            items: components["schemas"]["GitHubRepository"][];
+        };
         /** @description How a repository is reached. */
         GitProvider: "github" | "git";
         /** @description The harness a team runs on: one per team (D17). */
@@ -6608,6 +6810,146 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GatePolicy"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    github_app_get: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Show the instance's GitHub App */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubAppState"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    github_app_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "organization": "acme"
+                 *     }
+                 */
+                "application/json": components["schemas"]["GitHubAppCreateInput"];
+            };
+        };
+        responses: {
+            /** @description Start creating the instance's GitHub App */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubAppManifestForm"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    github_installation_list: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List the organization's GitHub installations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubInstallationListing"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    github_installation_connect: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /** @example {} */
+                "application/json": components["schemas"]["GitHubInstallationConnectInput"];
+            };
+        };
+        responses: {
+            /** @description Start installing the GitHub App for the organization */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubInstallationLink"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    github_installation_repositories: {
+        parameters: {
+            query: {
+                /**
+                 * @description The installation's identifier in Gremlet.
+                 * @example ghin_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+                 */
+                installation_id: components["schemas"]["GitHubInstallationId"];
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List the repositories a GitHub installation reaches */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubRepositoryListing"];
                 };
             };
             default: components["responses"]["Problem"];

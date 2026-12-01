@@ -60,6 +60,16 @@ impl TestDatabase {
         })
     }
 
+    /// Makes a user an administrator of the instance, as the first-run setup makes its first
+    /// person.
+    pub async fn make_instance_admin(&self, user_id: Uuid) {
+        sqlx::query("UPDATE app_user SET is_instance_admin = true WHERE id = $1")
+            .bind(user_id)
+            .execute(self.db.pool())
+            .await
+            .expect("an instance administrator");
+    }
+
     /// The URL of this database, for a second connection pool or another process.
     pub fn url(&self) -> String {
         let url = std::env::var("DATABASE_URL").expect("DATABASE_URL is set");

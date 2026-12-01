@@ -1654,6 +1654,7 @@ dependencies = [
  "tokio",
  "tower",
  "tracing",
+ "url",
  "uuid",
 ]
 
@@ -1823,7 +1824,21 @@ dependencies = [
 name = "gremlet-integrations"
 version = "0.0.1"
 dependencies = [
+ "axum",
+ "base64 0.22.1",
  "gremlet-core",
+ "reqwest",
+ "ring",
+ "rustls",
+ "rustls-platform-verifier",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "url",
+ "zeroize",
 ]
 
 [[package]]
@@ -1837,6 +1852,7 @@ dependencies = [
  "getrandom 0.4.3",
  "gremlet-core",
  "gremlet-db",
+ "gremlet-integrations",
  "gremlet-store",
  "schemars 1.2.3",
  "serde",
@@ -1850,6 +1866,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "url",
  "uuid",
  "zeroize",
 ]
@@ -1896,6 +1913,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "url",
  "zeroize",
 ]
 
@@ -1950,6 +1968,7 @@ dependencies = [
  "tokio-tungstenite",
  "tokio-util",
  "tracing",
+ "url",
  "uuid",
 ]
 

@@ -1,0 +1,384 @@
+//! The git broker end to end (architecture sections 14.2 and 14.3, WP-26): a run placed
+//! through a gateway on the real worker clones its project's repository from a fake GitHub and
+//! pushes a commit, with git asking the worker's credential helper, the worker asking the
+//! platform, and the platform minting one installation token for the attempt. The commit names
+//! the team's lead, and the token is in no row, no transcript, and no file of the worker. Test
+//! names carry the story and acceptance test of docs/m1-specification.md section 4.
+#![allow(clippy::unwrap_used)]
+
+use std::collections::BTreeMap;
+use std::future::Future;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+use tokio_util::sync::CancellationToken;
+
+use gremlet_core::id::{IssueId, WorkerId};
+use gremlet_core::model::Via;
+use gremlet_gateway::{Gateway, GatewayConfig};
+use gremlet_harness::stub::StubAdapter;
+use gremlet_ops::testing::{TestOrganization, TestPlatform};
+use gremlet_ops::{AnyOnlineWorker, Platform};
+use gremlet_worker::{KeyStore, RunOptions, StateDir, Supervisor, SupervisorConfig, Worker, pair};
+
+/// How long any condition may take. Generous: CI runners are small and busy.
+const WAIT: Duration = Duration::from_secs(60);
+
+/// A binary of this workspace, built once. `env` names a prebuilt one.
+fn binary(package: &str, bin: &str, env: &str, cell: &'static OnceLock<PathBuf>) -> &'static Path {
+    cell.get_or_init(|| {
+        if let Some(path) = std::env::var_os(env) {
+            return PathBuf::from(path);
+        }
+        let output = std::process::Command::new(env!("CARGO"))
+            .args([
+                "build",
+                "--locked",
+                "-p",
+                package,
+                "--bin",
+                bin,
+                "--message-format=json",
+            ])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .stderr(Stdio::inherit())
+            .output()
+            .expect("cargo build runs");
+        assert!(output.status.success(), "cargo build -p {package} failed");
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .filter(|m| m["reason"] == "compiler-artifact" && m["target"]["name"] == bin)
+            .find_map(|m| m["executable"].as_str().map(PathBuf::from))
+            .expect("cargo reported the executable")
+    })
+}
+
+fn stub_bin() -> &'static Path {
+    static BIN: OnceLock<PathBuf> = OnceLock::new();
+    binary(
+        "gremlet-harness",
+        "gremlet-stub-harness",
+        "GREMLET_STUB_HARNESS_BIN",
+        &BIN,
+    )
+}
+
+fn gremlet_bin() -> &'static Path {
+    static BIN: OnceLock<PathBuf> = OnceLock::new();
+    binary("gremlet-cli", "gremlet", "GREMLET_BIN", &BIN)
+}
+
+async fn eventually<T, F, Fut>(what: &str, mut check: F) -> T
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Option<T>>,
+{
+    let deadline = Instant::now() + WAIT;
+    loop {
+        if let Some(value) = check().await {
+            return value;
+        }
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+async fn call(platform: &Platform, org: &TestOrganization, name: &str, input: Value) -> Value {
+    platform
+        .call(org.principal.clone(), Via::Api, name, input)
+        .await
+        .unwrap_or_else(|error| panic!("{name}: {error}"))
+}
+
+/// A gateway serving run frames on its own listener; its address.
+async fn serve(platform: &Arc<Platform>) -> (SocketAddr, Gateway, tokio::task::JoinHandle<()>) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let instance = platform.instance_id().await.unwrap().to_string();
+    let mut config = GatewayConfig::new(instance, Some(format!("http://{addr}")));
+    config.heartbeat_interval = Duration::from_millis(200);
+    config.command_poll_interval = Duration::from_millis(200);
+    config.pairing_poll_interval = Duration::from_millis(20);
+    let gateway = Gateway::new(config, platform.worker_store()).with_runs(platform.clone());
+    let router = gateway.router();
+    let task = tokio::spawn(async move {
+        let _ = axum::serve(listener, router).await;
+    });
+    (addr, gateway, task)
+}
+
+/// The real worker with its supervisor, running the stub harness with `script` for the codex
+/// harness, with the API key account the platform assigns.
+struct RealWorker {
+    dir: tempfile::TempDir,
+    id: WorkerId,
+    stop: CancellationToken,
+}
+
+impl Drop for RealWorker {
+    fn drop(&mut self) {
+        self.stop.cancel();
+    }
+}
+
+/// A personal worker of the organization's owner, paired and confirmed, running attempts on the
+/// host (a shared worker would run them only in containers, section 7.2).
+async fn real_worker(
+    platform: &Platform,
+    org: &TestOrganization,
+    origin: &str,
+    script: &str,
+) -> RealWorker {
+    let dir = tempfile::tempdir().unwrap();
+    let state = StateDir::new(dir.path().join("state"));
+    let (code_tx, code_rx) = tokio::sync::oneshot::channel();
+    let pairing = tokio::spawn({
+        let (origin, state) = (origin.to_owned(), state.clone());
+        async move {
+            pair(&origin, &state, KeyStore::File, |code| {
+                let _ = code_tx.send(code.code.clone());
+            })
+            .await
+        }
+    });
+    let code = code_rx.await.unwrap();
+    call(
+        platform,
+        org,
+        "worker_pairing.confirm",
+        json!({ "code": code }),
+    )
+    .await;
+    let registration = pairing.await.unwrap().unwrap();
+    let root = dir.path().join("runs");
+    let script_path = dir.path().join("script.json");
+    std::fs::write(&script_path, script).unwrap();
+    let path = std::env::var("PATH").unwrap_or_default();
+    let config = SupervisorConfig::host(
+        &root,
+        gremlet_bin(),
+        BTreeMap::from([("PATH".to_owned(), path)]),
+    )
+    .with_adapter(
+        "codex",
+        Arc::new(StubAdapter::new(stub_bin(), &script_path)),
+    );
+    let worker = Worker::load(
+        state,
+        RunOptions {
+            reconnect_min: Duration::from_millis(50),
+            reconnect_max: Duration::from_millis(300),
+        },
+    )
+    .unwrap()
+    .with_supervisor(Supervisor::new(config).unwrap());
+    let stop = CancellationToken::new();
+    tokio::spawn(worker.run(stop.clone()));
+    RealWorker {
+        dir,
+        id: registration.worker_id.parse().unwrap(),
+        stop,
+    }
+}
+
+async fn online(test: &TestPlatform, org: &TestOrganization, worker: WorkerId) {
+    eventually("the worker to be online", || async {
+        let mut tenant = test.database().begin_tenant(org.id.uuid()).await.unwrap();
+        let status: Option<String> = sqlx::query_scalar("SELECT status FROM worker WHERE id = $1")
+            .bind(worker.uuid())
+            .fetch_optional(tenant.connection())
+            .await
+            .unwrap();
+        (status.as_deref() == Some("online")).then_some(())
+    })
+    .await;
+}
+
+async fn runs(platform: &Platform, org: &TestOrganization, issue: IssueId) -> Vec<Value> {
+    call(
+        platform,
+        org,
+        "run.list",
+        json!({ "issue": issue.to_string() }),
+    )
+    .await["items"]
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+/// Every file under `dir` that holds `needle`.
+fn files_holding(dir: &Path, needle: &[u8]) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_dir() {
+                pending.push(path);
+            } else if kind.is_file()
+                && std::fs::read(&path)
+                    .is_ok_and(|bytes| bytes.windows(needle.len()).any(|window| window == needle))
+            {
+                found.push(path);
+            }
+        }
+    }
+    found
+}
+
+/// US-04.2 and US-15 through the real worker: the workspace is cloned from the fake GitHub
+/// with a token the platform minted for the attempt, the lead commits and pushes through the
+/// same token, the commit is the lead's, and the token is kept nowhere.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_04_2_a_run_clones_and_pushes_through_the_brokered_token() {
+    let Some(test) = TestPlatform::with_fake_github().await else {
+        return;
+    };
+    let org = test.organization("alpha", "ALP").await;
+    test.github_fixtures(&org, None).await;
+    let fake = test.fake_github();
+    let bare = fake.create_repository("acme", "app");
+    let url = fake.clone_url("acme", "app");
+    let platform = test.platform.clone();
+    let project = call(
+        &platform,
+        &org,
+        "project.create",
+        json!({ "name": "App", "key": "APP", "repository": {
+            "provider": "github", "remote_url": url, "default_branch": "main" } }),
+    )
+    .await;
+    call(
+        &platform,
+        &org,
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": "sk-test-not-a-real-key" }),
+    )
+    .await;
+    let team = call(
+        &platform,
+        &org,
+        "team.create",
+        json!({ "project_id": project["id"], "name": "Builders", "harness": "codex",
+            "repo_access": "write", "lead": { "name": "Pip", "model": "stub-lead" } }),
+    )
+    .await;
+    let issue = call(
+        &platform,
+        &org,
+        "issue.create",
+        json!({ "title": "Say hello", "project_id": project["id"] }),
+    )
+    .await;
+    let issue_id: IssueId = issue["id"].as_str().unwrap().parse().unwrap();
+    let script = json!({
+        "lead": [{ "when": "Say hello", "steps": [
+            { "do": "tool", "name": "shell", "input": { "command":
+                "cd app && echo hello > hello.txt && git add hello.txt && git commit -q -m 'Say hello' && git push -q origin HEAD:refs/heads/from-the-run && echo pushed-ok" } },
+            { "do": "say", "text": "done" },
+        ]}],
+        "subagents": [],
+    })
+    .to_string();
+
+    let (addr, gateway, task) = serve(&platform).await;
+    let worker = real_worker(&platform, &org, &format!("http://{addr}"), &script).await;
+    online(&test, &org, worker.id).await;
+    call(
+        &platform,
+        &org,
+        "issue.assign",
+        json!({ "issue": issue_id.to_string(), "team_id": team["id"] }),
+    )
+    .await;
+    platform
+        .orchestrate(org.id, &AnyOnlineWorker, platform.runs())
+        .await
+        .unwrap();
+    let run = eventually("the run to end", || async {
+        let runs = runs(&platform, &org, issue_id).await;
+        runs.first().filter(|run| run["state"] == "ended").cloned()
+    })
+    .await;
+    let transcript = call(
+        &platform,
+        &org,
+        "issue.transcript",
+        json!({ "issue": issue_id.to_string(), "limit": 1000 }),
+    )
+    .await
+    .to_string();
+    assert_eq!(run["outcome"], "finished", "{run} {transcript}");
+    assert!(transcript.contains("pushed-ok"), "{transcript}");
+
+    let pushed = std::process::Command::new("git")
+        .args(["log", "-1", "--format=%an|%ae|%s", "from-the-run"])
+        .current_dir(&bare)
+        .output()
+        .unwrap();
+    let pushed = String::from_utf8_lossy(&pushed.stdout).trim().to_owned();
+    let (author, rest) = pushed.split_once('|').expect("the pushed commit");
+    assert_eq!(author, "Pip", "{pushed}");
+    assert!(
+        rest.contains("@agents.noreply.gremlet.example.test|Say hello"),
+        "{pushed}"
+    );
+    let minted = fake.minted();
+    assert_eq!(
+        minted.len(),
+        1,
+        "the clone and the push share the attempt's token"
+    );
+    assert_eq!(minted[0].contents.as_deref(), Some("write"));
+    let token = minted[0].token.clone();
+    assert!(
+        fake.git_auth()
+            .iter()
+            .all(|outcome| outcome == "ok" || outcome == "no credential"),
+        "{:?}",
+        fake.git_auth()
+    );
+
+    assert!(
+        !transcript.contains(&token),
+        "the transcript holds the token"
+    );
+    let held = files_holding(worker.dir.path(), token.as_bytes());
+    assert!(
+        held.is_empty(),
+        "the worker's files hold the token: {held:?}"
+    );
+    let pool = test.database().pool();
+    let tables: Vec<String> =
+        sqlx::query_scalar("SELECT tablename::text FROM pg_tables WHERE schemaname = 'public'")
+            .fetch_all(pool)
+            .await
+            .unwrap();
+    for table in tables {
+        let found: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT EXISTS (SELECT 1 FROM {table} t WHERE t::text LIKE '%' || $1 || '%')"
+        )))
+        .bind(&token)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert!(!found, "{table} holds the token");
+    }
+
+    drop(worker);
+    drop(gateway);
+    task.abort();
+    test.drop().await;
+}

@@ -19,6 +19,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     files.sort();
 
     let descriptors = protox::compile(&files, [&root])?;
-    prost_build::Config::new().compile_fds(descriptors)?;
+    prost_build::Config::new()
+        .skip_debug([".gremlet.worker.v1.GitCredential"])
+        .compile_fds(descriptors)?;
     Ok(())
 }

@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package gremlet.worker.v1;
 
+import "google/protobuf/timestamp.proto";
+
 // Gremlet toolset calls proxied from the worker's local MCP server to the
 // operation registry (section 9.3).
 
@@ -26,4 +28,28 @@ message ToolResult {
   bytes content_json = 5;
   // With is_error: whether the agent should try again later.
   bool retryable = 6;
+}
+
+// git's credential for a remote of an attempt's workspace (section 14.2), asked
+// by the worker when git in the workspace calls "gremlet git-credential".
+// Worker to platform. Never a command: the answer is sent once, on the live
+// connection, and is not stored.
+message GitCredentialRequest {
+  // Unique per worker; GitCredential answers it.
+  string request_id = 1;
+  string run_id = 2;
+  uint32 attempt = 3;
+  // The remote's URL, as git names it.
+  string url = 4;
+}
+
+// Platform to worker: a short-lived credential for that one repository, or
+// why there is none. The worker hands it to git and keeps it nowhere.
+message GitCredential {
+  string request_id = 1;
+  string username = 2;
+  string password = 3;
+  google.protobuf.Timestamp expires_at = 4;
+  // Set instead of a credential: why there is none, for the agent.
+  string refused = 5;
 }

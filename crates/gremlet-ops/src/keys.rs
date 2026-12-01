@@ -4,11 +4,14 @@
 use std::sync::Arc;
 
 use gremlet_core::id::OrganizationId;
-use gremlet_db::{Db, MasterKeyCheck, NewOrganizationKey, OrganizationKeyRow, Tenant};
+use gremlet_db::{
+    Db, InstanceSecretRow, MasterKeyCheck, NewOrganizationKey, OrganizationKeyRow, Tenant,
+};
 use gremlet_store::{
     EnvelopeError, FIRST_KEY_VERSION, MasterKey, MasterKeyId, OrganizationKey, OrganizationKeys,
-    WrappedKey,
+    SealedInstanceSecret, WrappedKey,
 };
+use zeroize::Zeroizing;
 
 /// Why a data key could not be read, made, or used. Carries no key material.
 #[derive(Debug, thiserror::Error)]
@@ -24,6 +27,13 @@ pub enum KeyringError {
          with the master key this database was set up with"
     )]
     OtherMasterKey(i32),
+    #[error("the stored instance secret {0} is malformed")]
+    MalformedInstanceSecret(String),
+    #[error(
+        "the instance secret {0} was sealed under another master key; start the server with the \
+         master key this database was set up with"
+    )]
+    OtherMasterKeyInstance(String),
     #[error("another key version was added at the same time; try again")]
     Concurrent,
 }
@@ -51,6 +61,43 @@ impl Keyring {
 
     pub fn master_key_id(&self) -> MasterKeyId {
         self.master.id()
+    }
+
+    /// Seals one of the instance's own secrets for storage under `name`.
+    pub(crate) fn seal_instance(
+        &self,
+        name: &str,
+        plaintext: &[u8],
+    ) -> Result<InstanceSecretRow, KeyringError> {
+        let sealed = self.master.seal_instance_secret(name, plaintext)?;
+        Ok(InstanceSecretRow {
+            ciphertext: sealed.ciphertext,
+            nonce: sealed.nonce.to_vec(),
+            master_key_id: sealed.master_key_id.0.to_vec(),
+        })
+    }
+
+    /// Opens an instance secret stored under `name`.
+    pub(crate) fn open_instance(
+        &self,
+        name: &str,
+        row: &InstanceSecretRow,
+    ) -> Result<Zeroizing<Vec<u8>>, KeyringError> {
+        let malformed = || KeyringError::MalformedInstanceSecret(name.to_owned());
+        let sealed = SealedInstanceSecret {
+            nonce: row.nonce.as_slice().try_into().map_err(|_| malformed())?,
+            ciphertext: row.ciphertext.clone(),
+            master_key_id: MasterKeyId(
+                row.master_key_id
+                    .as_slice()
+                    .try_into()
+                    .map_err(|_| malformed())?,
+            ),
+        };
+        if sealed.master_key_id != self.master.id() {
+            return Err(KeyringError::OtherMasterKeyInstance(name.to_owned()));
+        }
+        Ok(self.master.open_instance_secret(name, &sealed)?)
     }
 
     /// Compares the master key with the one the database was set up with, recording it

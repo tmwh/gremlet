@@ -64,7 +64,7 @@ async fn send(
 
 #[tokio::test]
 async fn the_generated_routes_serve_the_operations() {
-    let Some(test) = TestPlatform::new().await else {
+    let Some(test) = TestPlatform::with_fake_github().await else {
         return;
     };
     let alpha = test.organization("alpha", "ALP").await;
@@ -124,6 +124,8 @@ async fn the_generated_routes_serve_the_operations() {
     test.terminal_fixtures(&alpha).await;
     // The worker worker.remove's example removes.
     test.worker_remove_fixture(&alpha).await;
+    // The instance's GitHub App and the installation the GitHub operations' examples name.
+    test.github_fixtures(&alpha, None).await;
     let registry = gremlet_ops::Registry::standard();
     for def in registry.definitions().filter(|def| def.exposure.api) {
         let mut example: Value = serde_json::from_str(def.example).expect("example");

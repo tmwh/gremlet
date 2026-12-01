@@ -682,6 +682,10 @@ msgstr "All priorities"
 msgid "All projects"
 msgstr "All projects"
 
+#: src/github/github-settings.tsx:218
+msgid "all repositories"
+msgstr "all repositories"
+
 #: src/issues/list-filters.tsx:102
 msgid "All statuses"
 msgstr "All statuses"
@@ -768,6 +772,10 @@ msgstr "An archived team takes no new work and leaves the sidebar and the tree. 
 msgid "An owner or admin can take the issue over."
 msgstr "An owner or admin can take the issue over."
 
+#: src/github/github-settings.tsx:185
+msgid "An owner or admin who administers the instance creates its GitHub App."
+msgstr "An owner or admin who administers the instance creates its GitHub App."
+
 #: src/issue-view/composer.tsx:83
 msgid "another issue"
 msgstr "another issue"
@@ -824,6 +832,12 @@ msgstr "API keys"
 #: src/workers/organization-keys.tsx:141
 msgid "API keys by harness"
 msgstr "API keys by harness"
+
+#. placeholder {0}: app.data.app.name
+#. placeholder {1}: app.data.app.owner_login
+#: src/github/github-settings.tsx:191
+msgid "App <0>{0}</0> on {1}"
+msgstr "App <0>{0}</0> on {1}"
 
 #: src/theme-menu.tsx:49
 msgid "Appearance"
@@ -1398,8 +1412,14 @@ msgid "Connect to your instance"
 msgstr "Connect to your instance"
 
 #: src/design-reference.tsx:548
+#: src/github/github-settings.tsx:229
 msgid "Connected"
 msgstr "Connected"
+
+#. placeholder {0}: date.format(new Date(installation.created_at))
+#: src/github/github-settings.tsx:221
+msgid "connected {0}"
+msgstr "connected {0}"
 
 #: src/workers/sign-in-terminal.tsx:188
 msgid "Connected to the worker."
@@ -1785,6 +1805,10 @@ msgstr "Create issue"
 #: src/company/projects/add-project-dialog.tsx:189
 msgid "Create project"
 msgstr "Create project"
+
+#: src/github/github-settings.tsx:180
+msgid "Create the GitHub App"
+msgstr "Create the GitHub App"
 
 #: src/routes/setup.tsx:54
 msgid "Create workspace"
@@ -2206,6 +2230,19 @@ msgstr "from"
 msgid "Full name"
 msgstr "Full name"
 
+#: src/github/github-settings.tsx:127
+#: src/routes/_workspace.settings.tsx:35
+msgid "GitHub"
+msgstr "GitHub"
+
+#: src/github/github-settings.tsx:169
+msgid "GitHub organization that owns the App"
+msgstr "GitHub organization that owns the App"
+
+#: src/github/github-settings.tsx:120
+msgid "GitHub setup did not finish."
+msgstr "GitHub setup did not finish."
+
 #: src/company/teams/team-chat.tsx:225
 msgid "Give {name} something to do"
 msgstr "Give {name} something to do"
@@ -2438,9 +2475,17 @@ msgstr "Input is not recorded. Closing the dialog ends the command."
 msgid "Install"
 msgstr "Install"
 
+#: src/github/github-settings.tsx:239
+msgid "Install on GitHub"
+msgstr "Install on GitHub"
+
 #: src/phone/more-page.tsx:172
 msgid "Install the app"
 msgstr "Install the app"
+
+#: src/github/github-settings.tsx:201
+msgid "Installations"
+msgstr "Installations"
 
 #: src/phone/more-page.tsx:175
 msgid "Installed on this device."
@@ -2677,6 +2722,10 @@ msgstr "Leave blank to generate it from the name."
 #: src/company/projects/add-project-dialog.tsx:139
 msgid "Leave blank to use any worker pool."
 msgstr "Leave blank to use any worker pool."
+
+#: src/github/github-settings.tsx:175
+msgid "Leave empty for your own account"
+msgstr "Leave empty for your own account"
 
 #: src/issues/command-palette.tsx:38
 #: src/theme-menu.tsx:20
@@ -3408,6 +3457,10 @@ msgstr "On the workers now"
 #: src/company/teams/team-settings.tsx:323
 msgid "One capability per line. To limit its scope, use a colon followed by the scope."
 msgstr "One capability per line. To limit its scope, use a colon followed by the scope."
+
+#: src/github/github-settings.tsx:130
+msgid "One GitHub App serves the whole instance. Teams clone and push through short-lived tokens the platform mints for each run; no token is stored."
+msgstr "One GitHub App serves the whole instance. Teams clone and push through short-lived tokens the platform mints for each run; no token is stored."
 
 #: src/company/teams/team-queue.tsx:125
 msgid "One issue at a time"
@@ -4342,7 +4395,7 @@ msgstr "Secrets"
 msgid "Sections"
 msgstr "Sections"
 
-#: src/routes/_workspace.settings.tsx:35
+#: src/routes/_workspace.settings.tsx:40
 msgid "Security"
 msgstr "Security"
 
@@ -4365,6 +4418,10 @@ msgstr "Select a worker"
 #: src/issue-list-page.tsx:217
 msgid "Selected issue:"
 msgstr "Selected issue:"
+
+#: src/github/github-settings.tsx:219
+msgid "selected repositories"
+msgstr "selected repositories"
 
 #: src/issues/new-issue-dialog.tsx:199
 msgid "Selected team"
@@ -4604,6 +4661,10 @@ msgstr "Some results could not be loaded."
 msgid "Someone"
 msgstr "Someone"
 
+#: src/github/github-settings.tsx:84
+msgid "Something went wrong."
+msgstr "Something went wrong."
+
 #: src/design-reference.tsx:294
 msgid "Sonner"
 msgstr "Sonner"
@@ -4722,6 +4783,10 @@ msgstr "Submitting…"
 #: src/design-reference.tsx:126
 msgid "Summarize provider updates"
 msgstr "Summarize provider updates"
+
+#: src/github/github-settings.tsx:225
+msgid "Suspended"
+msgstr "Suspended"
 
 #: src/company/teams/team-context.tsx:614
 msgid "Switch back on"
@@ -4912,6 +4977,14 @@ msgstr "The email or password is incorrect."
 msgid "The first line becomes the title. Add details on the lines below."
 msgstr "The first line becomes the title. Add details on the lines below."
 
+#: src/github/github-settings.tsx:98
+msgid "The GitHub App could not be started."
+msgstr "The GitHub App could not be started."
+
+#: src/github/github-settings.tsx:116
+msgid "The GitHub App was created. Install it on the repositories your teams work on."
+msgstr "The GitHub App was created. Install it on the repositories your teams work on."
+
 #: src/issue-view/diff-view.tsx:129
 msgid "The harness reported that this file changed, not what changed."
 msgstr "The harness reported that this file changed, not what changed."
@@ -4919,6 +4992,18 @@ msgstr "The harness reported that this file changed, not what changed."
 #: src/company/projects/team-tree.tsx:431
 msgid "the harness's model"
 msgstr "the harness's model"
+
+#: src/github/github-settings.tsx:109
+msgid "The installation could not be started."
+msgstr "The installation could not be started."
+
+#: src/github/github-settings.tsx:118
+msgid "The installation is connected to this organization."
+msgstr "The installation is connected to this organization."
+
+#: src/github/github-settings.tsx:160
+msgid "The instance needs its public address (GREMLET_PUBLIC_URL) before GitHub can send the browser back to it."
+msgstr "The instance needs its public address (GREMLET_PUBLIC_URL) before GitHub can send the browser back to it."
 
 #: src/issue-view/terminal-panel.tsx:298
 msgid "The issue closed, and its terminal with it."
@@ -5157,6 +5242,10 @@ msgstr "This device"
 msgid "This instance has already been set up."
 msgstr "This instance has already been set up."
 
+#: src/github/github-settings.tsx:155
+msgid "This instance is not configured for GitHub."
+msgstr "This instance is not configured for GitHub."
+
 #: src/issue-view/issue-view.tsx:175
 msgid "This issue has no workspace on a worker yet. It gets one at its first run."
 msgstr "This issue has no workspace on a worker yet. It gets one at its first run."
@@ -5184,6 +5273,10 @@ msgstr "This model’s provider works only with a worker’s login. Give the lea
 #: src/design-reference.tsx:235
 msgid "This moves {title} to In review in the example table."
 msgstr "This moves {title} to In review in the example table."
+
+#: src/github/github-settings.tsx:209
+msgid "This organization has not connected an installation yet."
+msgstr "This organization has not connected an installation yet."
 
 #: src/company/workspace/team-policy.tsx:39
 msgid "This project has no repository, so there’s no workspace policy to configure."

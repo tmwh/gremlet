@@ -31,6 +31,11 @@ function SettingsLayout() {
                 </Link>
               </li>
               <li>
+                <Link to="/settings/github" className={sectionClass}>
+                  <Trans>GitHub</Trans>
+                </Link>
+              </li>
+              <li>
                 <Link to="/settings/security" className={sectionClass}>
                   <Trans>Security</Trans>
                 </Link>

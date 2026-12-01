@@ -14,6 +14,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::blobs::BlobService;
+use crate::github::GitHubService;
 use crate::guardrails;
 use crate::keys::Keyring;
 use crate::operation::{
@@ -129,6 +130,7 @@ pub(crate) struct Services<'a> {
     pub limits: &'a WriteLimits,
     pub terminals: TerminalSettings,
     pub pairing_lookups: &'a std::sync::Arc<crate::ops::PairingLookups>,
+    pub github: Option<&'a GitHubService>,
 }
 
 /// The only way to run an operation. A call validates its input, opens a
@@ -234,6 +236,11 @@ impl Registry {
             .with::<crate::ops::ModelPriceList>()
             .with::<crate::ops::ModelPriceSet>()
             .with::<crate::ops::UsageSummaryGet>()
+            .with::<crate::ops::GitHubAppGet>()
+            .with::<crate::ops::GitHubAppCreate>()
+            .with::<crate::ops::GitHubInstallationConnect>()
+            .with::<crate::ops::GitHubInstallationList>()
+            .with::<crate::ops::GitHubInstallationRepositories>()
             .with::<crate::ops::TeamWaitsList>()
             .with::<crate::ops::RuleList>()
             .with::<crate::ops::RuleGet>()
@@ -369,6 +376,7 @@ impl Registry {
             blobs: services.blobs.cloned(),
             terminals: services.terminals,
             pairing_lookups: services.pairing_lookups.clone(),
+            github: services.github.cloned(),
         };
         let outcome = match cx.principal.team().cloned() {
             Some(caller) if def.effect == Effect::Write => {
@@ -675,6 +683,7 @@ impl Registry {
             blobs: services.blobs.cloned(),
             terminals: services.terminals,
             pairing_lookups: services.pairing_lookups.clone(),
+            github: services.github.cloned(),
         };
         Ok(match entry.run(&mut cx, row.arguments.clone()).await {
             Ok(Outcome::Done(output)) => Attempt::Ran {

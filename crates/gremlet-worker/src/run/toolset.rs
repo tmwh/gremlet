@@ -7,6 +7,11 @@
 //!
 //! The socket is the identity. No credential is in the workspace: a call is attributed to the run
 //! attempt that holds the workspace when the call arrives.
+//!
+//! The same socket answers git's credential helper, `gremlet git-credential` (section 14.2):
+//! the helper asks for `git-credential` and one remote URL, and the worker asks the platform
+//! for a short-lived credential for the attempt that holds the workspace. The credential passes
+//! through to git and is kept and logged nowhere.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -28,6 +33,10 @@ use super::{Attempt, Inner, Key, TOOLSET_SERVER, lock};
 const TOOL_CALL_TIMEOUT: Duration = Duration::from_secs(60);
 /// The MCP protocol version answered when the client names none.
 const MCP_VERSION: &str = "2025-06-18";
+/// What git's credential helper asks for on the socket, instead of an MCP server.
+const GIT_CREDENTIAL_SERVER: &str = "git-credential";
+/// How long git waits for the platform's credential.
+const GIT_CREDENTIAL_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// One workspace's toolset socket and the attempt that currently holds the workspace.
 pub(super) struct Workspace {
@@ -145,6 +154,28 @@ async fn connection(inner: Arc<Inner>, workspace: Arc<Workspace>, stream: tokio:
         .ok()
         .and_then(|v| v.get("server").and_then(Value::as_str).map(str::to_owned))
         .unwrap_or_default();
+    if server == GIT_CREDENTIAL_SERVER {
+        let request = lines
+            .next_line()
+            .await
+            .ok()
+            .flatten()
+            .and_then(|line| serde_json::from_str::<Value>(&line).ok());
+        let url = request
+            .as_ref()
+            .and_then(|request| request.get("url"))
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let reply = match workspace.current() {
+            Some(attempt) if !url.is_empty() => inner.git_credential(&attempt, url).await,
+            Some(_) => json!({"refused": "git asked for a credential without naming the remote"}),
+            None => {
+                json!({"refused": "no run is active in this workspace, so git gets no credential"})
+            }
+        };
+        write_line(&writer, &reply).await;
+        return;
+    }
     if server != TOOLSET_SERVER {
         tracing::warn!(%server, "no MCP server with this key on the toolset socket");
         return;
@@ -336,6 +367,122 @@ async fn call(inner: &Arc<Inner>, workspace: &Workspace, params: &Value) -> Valu
             )
         }
     }
+}
+
+impl Inner {
+    /// Ask the platform for a credential for `url` on behalf of `attempt`: what the helper
+    /// hands to git, or why there is none.
+    async fn git_credential(&self, attempt: &Attempt, url: &str) -> Value {
+        let request = v1::GitCredentialRequest {
+            request_id: uuid::Uuid::now_v7().to_string(),
+            run_id: attempt.key.0.clone(),
+            attempt: attempt.key.1,
+            url: url.to_owned(),
+        };
+        let id = request.request_id.clone();
+        let (reply, answer) = oneshot::channel();
+        lock(&self.state).git_credentials.insert(id.clone(), reply);
+        if !self
+            .send(worker_frame::Frame::GitCredentialRequest(request))
+            .await
+        {
+            lock(&self.state).git_credentials.remove(&id);
+            return json!({"refused": "the worker is not connected to the platform; try again in a minute"});
+        }
+        let answer = tokio::time::timeout(GIT_CREDENTIAL_TIMEOUT, answer).await;
+        lock(&self.state).git_credentials.remove(&id);
+        match answer {
+            Ok(Ok(credential))
+                if credential.refused.is_empty() && !credential.password.is_empty() =>
+            {
+                json!({
+                    "username": credential.username,
+                    "password": credential.password,
+                    "expires_at": credential.expires_at.map(|at| at.seconds),
+                })
+            }
+            Ok(Ok(credential)) if !credential.refused.is_empty() => {
+                json!({"refused": credential.refused})
+            }
+            Ok(Ok(_)) => json!({"refused": "the platform sent no credential"}),
+            _ => json!({"refused": "the platform did not answer; try again in a minute"}),
+        }
+    }
+
+    /// The platform's answer to a credential request, for the helper waiting on it.
+    pub(super) fn git_credential_answer(&self, credential: v1::GitCredential) {
+        if let Some(reply) = lock(&self.state)
+            .git_credentials
+            .remove(&credential.request_id)
+        {
+            let _ = reply.send(credential);
+        }
+    }
+}
+
+/// The `gremlet git-credential <socket> <operation>` command, git's credential helper for a
+/// repository the platform brokers (section 14.2). For `get` it reads git's request from
+/// standard input, asks the worker over the workspace's socket, and writes the credential, or
+/// `quit=1` with the reason on standard error so that git asks nobody else. `store` and
+/// `erase` do nothing: the credential is kept nowhere.
+#[cfg(unix)]
+pub fn git_credential_helper(socket: &Path, operation: &str) -> std::io::Result<()> {
+    use std::io::{BufRead as _, Write as _};
+
+    if operation != "get" {
+        return Ok(());
+    }
+    let mut fields = std::collections::HashMap::new();
+    for line in std::io::stdin().lock().lines() {
+        let line = line?;
+        if line.is_empty() {
+            break;
+        }
+        if let Some((key, value)) = line.split_once('=') {
+            fields.insert(key.to_owned(), value.to_owned());
+        }
+    }
+    let field = |key: &str| fields.get(key).map_or("", String::as_str);
+    let url = format!(
+        "{}://{}/{}",
+        field("protocol"),
+        field("host"),
+        field("path")
+    );
+    let mut stream = std::os::unix::net::UnixStream::connect(socket)?;
+    let request = format!(
+        "{}\n{}\n",
+        json!({"server": GIT_CREDENTIAL_SERVER}),
+        json!({"url": url})
+    );
+    stream.write_all(request.as_bytes())?;
+    let mut line = String::new();
+    std::io::BufReader::new(stream).read_line(&mut line)?;
+    let reply = serde_json::from_str::<Value>(&line).unwrap_or(Value::Null);
+    let text = |key: &str| reply.get(key).and_then(Value::as_str).unwrap_or_default();
+    let mut out = std::io::stdout().lock();
+    if text("password").is_empty() {
+        let reason = match text("refused") {
+            "" => "the worker did not answer",
+            reason => reason,
+        };
+        eprintln!("gremlet: no credential for {url}: {reason}");
+        return writeln!(out, "quit=1");
+    }
+    writeln!(out, "username={}", text("username"))?;
+    writeln!(out, "password={}", text("password"))?;
+    if let Some(expiry) = reply.get("expires_at").and_then(Value::as_i64) {
+        writeln!(out, "password_expiry_utc={expiry}")?;
+    }
+    out.flush()
+}
+
+#[cfg(not(unix))]
+pub fn git_credential_helper(_socket: &Path, _operation: &str) -> std::io::Result<()> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "the toolset socket needs Unix domain sockets",
+    ))
 }
 
 /// The `gremlet mcp-shim` command: connect to the workspace's toolset socket, ask for

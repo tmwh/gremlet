@@ -37,6 +37,9 @@ message RepositorySpec {
   // Cone-mode sparse checkout: the directories materialized. Empty means the
   // whole tree.
   repeated string sparse_paths = 8;
+  // git in the workspace asks the worker for this repository's credential,
+  // which the platform mints for the attempt (section 14.2).
+  bool brokered = 9;
 }
 
 // How an issue's workspace is made and how much a project may hold on one

@@ -21,7 +21,10 @@ const NOT_TENANT_DATA: &[&str] = &[
     "_sqlx_migrations",
     "app_user",
     "client_session",
+    "github_app",
+    "github_setup_state",
     "instance",
+    "instance_secret",
     "instance_setup",
     "master_key_check",
     "orchestration_due",
@@ -79,7 +82,7 @@ fn identifiers(principal: &Principal) -> Vec<String> {
 
 #[tokio::test]
 async fn no_operation_reads_or_changes_another_organization() {
-    let Some(test) = TestPlatform::new().await else {
+    let Some(test) = TestPlatform::with_fake_github().await else {
         return;
     };
     let alpha = test.organization("alpha", "ALP").await;
@@ -184,6 +187,9 @@ async fn no_operation_reads_or_changes_another_organization() {
     test.account_fixtures(&alpha).await;
     // The worker in worker.remove's example, for alpha to remove.
     test.worker_remove_fixture(&alpha).await;
+    // The instance's GitHub App, alpha's installation in the GitHub operations' examples, and
+    // one of bravo's that alpha never sees.
+    test.github_fixtures(&alpha, Some(&bravo)).await;
     // The workspace and terminal in the workspace terminal operations' examples, and one of
     // bravo's for alpha's calls to miss.
     test.terminal_fixtures(&alpha).await;
@@ -341,6 +347,7 @@ async fn no_operation_reads_or_changes_another_organization() {
         "Bravo Warden".to_owned(),
         "BRAVOVAULT".to_owned(),
         "bravo-tenant".to_owned(),
+        "bravo-gh".to_owned(),
     ]);
 
     let registry = Registry::standard();

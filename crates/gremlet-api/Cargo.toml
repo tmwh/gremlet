@@ -21,6 +21,7 @@ serde_json.workspace = true
 time.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 gremlet-ops = { workspace = true, features = ["testing"] }

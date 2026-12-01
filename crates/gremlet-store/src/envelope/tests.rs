@@ -173,3 +173,34 @@ fn objects_are_sealed_with_a_header_and_bound_to_tenant_and_hash() {
     zero[4..8].copy_from_slice(&0i32.to_be_bytes());
     assert_eq!(OrganizationKeys::object_version(&zero), None);
 }
+
+#[test]
+fn an_instance_secret_opens_only_under_its_name_and_master_key() {
+    let master = MasterKey::from_bytes(&MASTER);
+    let sealed = master
+        .seal_instance_secret("github_app.private_key", PLAINTEXT)
+        .expect("sealed");
+    assert!(!contains(&sealed.ciphertext, PLAINTEXT));
+    assert_eq!(
+        master
+            .open_instance_secret("github_app.private_key", &sealed)
+            .expect("opened")
+            .as_slice(),
+        PLAINTEXT
+    );
+    assert_eq!(
+        master.open_instance_secret("github_app.webhook_secret", &sealed),
+        Err(EnvelopeError::Authentication)
+    );
+    let other = MasterKey::from_bytes(&[8; KEY_BYTES]);
+    assert_eq!(
+        other.open_instance_secret("github_app.private_key", &sealed),
+        Err(EnvelopeError::Authentication)
+    );
+    let mut forged = sealed.clone();
+    forged.master_key_id = other.id();
+    assert_eq!(
+        other.open_instance_secret("github_app.private_key", &forged),
+        Err(EnvelopeError::Authentication)
+    );
+}

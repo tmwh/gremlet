@@ -15,11 +15,15 @@ use gremlet_core::id::{
     OrganizationKeyId, ProjectId, RunId, TeamId, TeamSessionId,
 };
 use gremlet_core::model::{
-    AccountKind, AttemptPhase, CommentDelivery, Harness, RunBlockedReason, TriggerKind, WaitKind,
+    AccountKind, AttemptPhase, CommentDelivery, GitProvider, Harness, RunBlockedReason,
+    TriggerKind, WaitKind,
 };
 use gremlet_core::worker::WorkerCredential;
 use gremlet_core::{Error, Result};
-use gremlet_db::{AttemptRow, CommentRow, Db, NewCommand, NewEvent, RunRow, Tenant};
+use gremlet_db::{
+    AttemptRow, CommentRow, Db, NewCommand, NewEvent, NewGitCredentialGrant, RunRow, Tenant,
+};
+use gremlet_integrations::github::{ContentsPermission, Secret};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use time::OffsetDateTime;
@@ -29,6 +33,7 @@ use uuid::Uuid;
 use crate::accounts::{self, Credential};
 use crate::budgets::{self, Allowance, ReportedUsage, UsageSource};
 use crate::context;
+use crate::github::{self, GitHubService};
 use crate::keys::Keyring;
 use crate::operation::Change;
 use crate::ops::{
@@ -115,6 +120,18 @@ pub struct AssignCommand {
     /// What the run may still use before a budget covering it runs out (section 13.2).
     #[serde(default)]
     pub allowance: Allowance,
+    /// Who the workspace's commits are by, as the project chose (GIT-2, section 14.3).
+    #[serde(default)]
+    pub git_identity: Option<GitIdentity>,
+}
+
+/// A commit's author, and a co-author for the co-authored choice (section 14.3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GitIdentity {
+    pub author_name: String,
+    pub author_email: String,
+    #[serde(default)]
+    pub co_author: Option<(String, String)>,
 }
 
 /// A compiled bundle as the worker receives it: the JSON text exactly as it was hashed.
@@ -183,6 +200,10 @@ pub struct RepositorySpec {
     pub fetch: FetchShape,
     pub depth: Option<u32>,
     pub sparse_paths: Vec<String>,
+    /// git asks the worker for this repository's credential, which the git broker mints
+    /// (section 14.2).
+    #[serde(default)]
+    pub brokered: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -462,6 +483,69 @@ pub struct ToolCallReport {
     pub arguments: Value,
 }
 
+/// A worker's request for git's credential, for an attempt's workspace (section 14.2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitCredentialRequest {
+    pub run_id: String,
+    pub attempt: u32,
+    /// The remote's URL, as git names it.
+    pub url: String,
+}
+
+/// The git broker's answer.
+#[derive(Debug)]
+pub enum GitCredentialAnswer {
+    Granted {
+        username: String,
+        password: Secret,
+        expires_at: OffsetDateTime,
+    },
+    /// No credential, and why, in words for the agent.
+    Refused(String),
+}
+
+/// Who the workspace's commits are by (GIT-2, section 14.3), from the project's
+/// `commit_authorship` setting: `agent` (the default) names the team's lead with a no-reply
+/// address, `member` names the run's responsible member, and `co_authored` names the lead with
+/// the member as co-author. Any other value is the default.
+async fn git_identity(
+    tenant: &mut Tenant,
+    settings: &Value,
+    lead: &gremlet_db::AgentRow,
+    member_id: Uuid,
+    domain: &str,
+) -> Result<GitIdentity> {
+    let agent = (lead.name.clone(), format!("{}@{domain}", lead.handle));
+    let choice = settings["commit_authorship"].as_str().unwrap_or("agent");
+    if choice != "member" && choice != "co_authored" {
+        return Ok(GitIdentity {
+            author_name: agent.0,
+            author_email: agent.1,
+            co_author: None,
+        });
+    }
+    let member = tenant
+        .member_identity(member_id)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| internal("the run's responsible member is missing"))?;
+    Ok(match choice {
+        "member" => GitIdentity {
+            author_name: member.0,
+            author_email: member.1,
+            co_author: None,
+        },
+        _ => GitIdentity {
+            author_name: agent.0,
+            author_email: agent.1,
+            co_author: Some(member),
+        },
+    })
+}
+
+/// The user name an installation token is used with over HTTPS.
+const GIT_USERNAME: &str = "x-access-token";
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct PermissionReport {
     pub run_id: String,
@@ -639,6 +723,8 @@ struct Inner {
     tools: RwLock<Arc<dyn ToolCallHandler>>,
     permissions: RwLock<Arc<dyn PermissionHandler>>,
     catalogue: Vec<CatalogueEntry>,
+    /// The git broker (section 14.2), when the platform serves a GitHub App.
+    github: RwLock<Option<GitHubService>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -723,6 +809,7 @@ impl RunService {
                 tools: RwLock::new(Arc::new(UnroutedTools)),
                 permissions: RwLock::new(Arc::new(DenyPermissions)),
                 catalogue,
+                github: RwLock::new(None),
             }),
         }
     }
@@ -734,6 +821,140 @@ impl RunService {
             .tools
             .write()
             .unwrap_or_else(PoisonError::into_inner) = handler;
+    }
+
+    /// The domain of the no-reply address an agent commits with: under the instance's public
+    /// address when the platform knows it.
+    fn agent_mail_domain(&self) -> String {
+        let host = read(&self.inner.github)
+            .and_then(|github| github.public_url()?.host_str().map(str::to_owned))
+            .unwrap_or_else(|| "gremlet.invalid".to_owned());
+        format!("agents.noreply.{host}")
+    }
+
+    /// Broker git credentials through the instance's GitHub App (section 14.2).
+    pub(crate) fn set_github(&self, github: GitHubService) {
+        *self
+            .inner
+            .github
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = Some(github);
+    }
+
+    /// The git broker (section 14.2): a credential for git in an attempt's workspace, for one
+    /// GitHub repository of the run's project. The attempt must be the run's live one on this
+    /// worker. A team with write access gets a token that may push, a team with read access one
+    /// that may only fetch, and a team without access none. The token is minted for that one
+    /// repository, reused by the same attempt while it has five minutes left, and recorded
+    /// without the token; it is never stored, logged, or queued.
+    pub async fn git_credential(
+        &self,
+        worker: &WorkerCredential,
+        request: &GitCredentialRequest,
+    ) -> Result<GitCredentialAnswer> {
+        let refused = |reason: String| Ok(GitCredentialAnswer::Refused(reason));
+        let Some(github) = read(&self.inner.github) else {
+            return refused("this platform does not serve a GitHub App".into());
+        };
+        let mut tenant = self.tenant(worker.organization_id).await?;
+        let Some((run, attempt)) = self
+            .worker_attempt(&mut tenant, worker, &request.run_id, request.attempt)
+            .await?
+        else {
+            return refused("this attempt is not one of this worker's".into());
+        };
+        if self.fenced(&mut tenant, worker, &run, &attempt).await? {
+            tenant.commit().await.map_err(internal)?;
+            self.wake();
+            self.changed();
+            return refused("a newer attempt of the run replaced this one".into());
+        }
+        if attempt.finished() || run.state == "ended" {
+            return refused("this attempt has ended".into());
+        }
+        let Some((owner, name)) = github::repository_of(&request.url, &github.urls().web) else {
+            return refused(format!(
+                "{} is not a repository on the instance's GitHub",
+                request.url
+            ));
+        };
+        let team = tenant
+            .get_team(run.team_id, true)
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| internal("the run's team is missing"))?;
+        let repositories = tenant
+            .list_project_repositories(&[team.project_id])
+            .await
+            .map_err(internal)?;
+        let Some(repository) = repositories.iter().find(|repository| {
+            repository.provider == "github"
+                && github::repository_of(&repository.remote_url, &github.urls().web).is_some_and(
+                    |(o, n)| o.eq_ignore_ascii_case(&owner) && n.eq_ignore_ascii_case(&name),
+                )
+        }) else {
+            return refused(format!(
+                "{owner}/{name} is not a GitHub repository of this run's project"
+            ));
+        };
+        let permission = match team.repo_access.as_str() {
+            "write" => ContentsPermission::Write,
+            "read" => ContentsPermission::Read,
+            _ => return refused("this team has no access to the project's repositories".into()),
+        };
+        let Some(installation) = tenant
+            .github_installation_for_account(&owner)
+            .await
+            .map_err(internal)?
+        else {
+            return refused(format!(
+                "the organization has not connected the GitHub App on {owner}"
+            ));
+        };
+        if installation.suspended_at.is_some() {
+            return refused(format!(
+                "the GitHub App's installation on {owner} is suspended"
+            ));
+        }
+        tenant.commit().await.map_err(internal)?;
+        let (token, expires_at, minted) = match github
+            .token_for_attempt(
+                (run.id, attempt.attempt, repository.id, permission),
+                installation.installation_id,
+                &name,
+            )
+            .await
+        {
+            Ok(minted) => minted,
+            Err(error) => return refused(error.message),
+        };
+        if minted {
+            let mut tenant = self.tenant(worker.organization_id).await?;
+            tenant
+                .insert_git_credential_grant(&NewGitCredentialGrant {
+                    run_id: run.id,
+                    attempt: attempt.attempt,
+                    repository_id: repository.id,
+                    installation_id: installation.id,
+                    permission: permission.as_str(),
+                    expires_at,
+                })
+                .await
+                .map_err(internal)?;
+            tenant.commit().await.map_err(internal)?;
+            tracing::info!(
+                run_id = %RunId::from_uuid(run.id),
+                attempt = attempt.attempt,
+                repository = %format!("{owner}/{name}"),
+                permission = permission.as_str(),
+                "minted a git credential"
+            );
+        }
+        Ok(GitCredentialAnswer::Granted {
+            username: GIT_USERNAME.to_owned(),
+            password: token,
+            expires_at,
+        })
     }
 
     /// Decide permission prompts with `handler` instead of [`DenyPermissions`].
@@ -950,6 +1171,7 @@ impl RunService {
             assignment.worker_id,
         )
         .await?;
+        let brokered = read(&self.inner.github).is_some();
         let workspace = WorkspaceSpec {
             checkpoint_id: checkpoint
                 .map(|id| CheckpointId::from_uuid(id).to_string())
@@ -970,7 +1192,7 @@ impl RunService {
             keep_warm: policy.keep_warm.value,
             ignored_files: policy.ignored_files.value,
             repositories: if compiled.without_checkout.is_none() {
-                repository_specs(&project, &policy)
+                repository_specs(&project, &policy, brokered)
             } else {
                 Vec::new()
             },
@@ -1001,6 +1223,14 @@ impl RunService {
             .append_events(run.issue_id, run.id, &[started])
             .await
             .map_err(internal)?;
+        let git_identity = git_identity(
+            &mut tenant,
+            &project.settings,
+            lead,
+            run.responsible_member_id,
+            &self.agent_mail_domain(),
+        )
+        .await?;
         let allowance = budgets::allowance(
             &mut tenant,
             run.issue_id,
@@ -1050,6 +1280,7 @@ impl RunService {
                 bundle_json: serde_json::to_string(&compiled.bundle).map_err(internal)?,
             }),
             allowance,
+            git_identity: Some(git_identity),
         }));
         queue(
             &mut tenant,
@@ -2293,6 +2524,7 @@ pub(crate) async fn release_workspace(tenant: &mut Tenant, issue_id: Uuid) -> Re
 pub(crate) fn repository_specs(
     project: &Project,
     policy: &ResolvedWorkspacePolicy,
+    brokered: bool,
 ) -> Vec<RepositorySpec> {
     policy
         .repositories
@@ -2314,6 +2546,11 @@ pub(crate) fn repository_specs(
                 .iter()
                 .map(|p| p.path.clone())
                 .collect(),
+            brokered: brokered
+                && project.repositories.iter().any(|repository| {
+                    repository.id == resolved.repository_id
+                        && repository.provider == GitProvider::Github
+                }),
         })
         .collect()
 }

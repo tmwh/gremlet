@@ -32,9 +32,11 @@ const WRAP_INFO: &[u8] = b"gremlet master key wrapping v1";
 const ID_INFO: &[u8] = b"gremlet master key id v1";
 const VALUE_INFO: &[u8] = b"gremlet secret value key v1";
 const OBJECT_INFO: &[u8] = b"gremlet object key v1";
+const INSTANCE_INFO: &[u8] = b"gremlet instance secret key v1";
 const WRAP_AAD: &[u8] = b"gremlet organization key v1";
 const VALUE_AAD: &[u8] = b"gremlet secret value v1";
 const OBJECT_AAD: &[u8] = b"gremlet object v1";
+const INSTANCE_AAD: &[u8] = b"gremlet instance secret v1";
 /// The first bytes of every sealed object.
 const OBJECT_MAGIC: &[u8; 4] = b"GRE1";
 const OBJECT_HEADER_BYTES: usize = OBJECT_MAGIC.len() + 4 + NONCE_BYTES;
@@ -144,6 +146,7 @@ impl fmt::Debug for MasterKeyId {
 /// The operator's 256-bit master key. Only keys derived from it are kept in memory.
 pub struct MasterKey {
     wrapping: Zeroizing<[u8; KEY_BYTES]>,
+    instance: Zeroizing<[u8; KEY_BYTES]>,
     id: MasterKeyId,
 }
 
@@ -159,6 +162,7 @@ impl MasterKey {
     pub fn from_bytes(bytes: &[u8; KEY_BYTES]) -> Self {
         Self {
             wrapping: derive(bytes, &[WRAP_INFO]),
+            instance: derive(bytes, &[INSTANCE_INFO]),
             id: MasterKeyId(*derive(bytes, &[ID_INFO])),
         }
     }
@@ -240,6 +244,44 @@ impl MasterKey {
         })
     }
 
+    /// Seals one of the instance's own secrets, such as the GitHub App's private key, under
+    /// a key derived from the master key. The name is bound as associated data, so a
+    /// ciphertext stored under another name fails to open.
+    pub fn seal_instance_secret(
+        &self,
+        name: &str,
+        plaintext: &[u8],
+    ) -> Result<SealedInstanceSecret, EnvelopeError> {
+        let nonce = random::<NONCE_BYTES>()?;
+        let ciphertext = seal(&self.instance, &nonce, &self.instance_aad(name), plaintext)?;
+        Ok(SealedInstanceSecret {
+            nonce,
+            ciphertext,
+            master_key_id: self.id,
+        })
+    }
+
+    /// Opens an instance secret sealed under this master key for the same name.
+    pub fn open_instance_secret(
+        &self,
+        name: &str,
+        sealed: &SealedInstanceSecret,
+    ) -> Result<Zeroizing<Vec<u8>>, EnvelopeError> {
+        if sealed.master_key_id != self.id {
+            return Err(EnvelopeError::Authentication);
+        }
+        open(
+            &self.instance,
+            &sealed.nonce,
+            &self.instance_aad(name),
+            &sealed.ciphertext,
+        )
+    }
+
+    fn instance_aad(&self, name: &str) -> Vec<u8> {
+        associated_data(&[INSTANCE_AAD, name.as_bytes(), &self.id.0])
+    }
+
     fn wrap_aad(&self, org: OrganizationId, version: i32) -> Vec<u8> {
         associated_data(&[
             WRAP_AAD,
@@ -276,6 +318,14 @@ impl OrganizationKey {
     pub fn version(&self) -> i32 {
         self.version
     }
+}
+
+/// An instance secret as stored: sealed under the master key it names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SealedInstanceSecret {
+    pub nonce: [u8; NONCE_BYTES],
+    pub ciphertext: Vec<u8>,
+    pub master_key_id: MasterKeyId,
 }
 
 /// A sealed secret value with the key version that opens it.

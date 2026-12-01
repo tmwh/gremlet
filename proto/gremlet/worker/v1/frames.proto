@@ -42,6 +42,8 @@ message WorkerFrame {
     // Sent when the host pauses, resumes, or drains the worker, with the
     // feature "availability.v1".
     Availability availability = 16;
+    // git in a workspace asks for its credential (section 14.2).
+    GitCredentialRequest git_credential_request = 17;
   }
 }
 
@@ -72,6 +74,8 @@ message PlatformFrame {
     TerminalOutput terminal_output = 16;
     Unsupported unsupported = 17;
     Close close = 18;
+    // The answer to GitCredentialRequest; not a command.
+    GitCredential git_credential = 19;
   }
 }
 

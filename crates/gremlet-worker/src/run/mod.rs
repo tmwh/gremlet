@@ -18,6 +18,7 @@
 pub mod checkpoint;
 mod commands;
 mod convert;
+mod git;
 mod permissions;
 mod spool;
 pub mod sync;
@@ -45,8 +46,8 @@ use serde_json::{Map, Value, json};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
-pub use toolset::mcp_shim;
 pub(crate) use toolset::socket_path as toolset_socket;
+pub use toolset::{git_credential_helper, mcp_shim};
 pub use workspace::{
     PlainWorktrees, PrepareError, ReaderWorkspace, RegisteredCheckout, WorkspacePreparer,
     WorkspaceReport, register_checkout, registered_checkouts, unregister_checkout,
@@ -217,6 +218,8 @@ struct Link {
 struct State {
     attempts: HashMap<Key, Arc<Attempt>>,
     workspaces: HashMap<String, Arc<toolset::Workspace>>,
+    /// Credential requests of git's helper waiting for the platform, by request id.
+    git_credentials: HashMap<String, oneshot::Sender<v1::GitCredential>>,
     applied: Applied,
     signals: Vec<v1::Signal>,
     epoch: u64,
@@ -320,6 +323,9 @@ struct Attempt {
     delivered: Mutex<VecDeque<(String, String, DeliverMode)>>,
     /// The compiled context the assignment carried, which `rule_read` answers from.
     context: Option<Arc<gremlet_core::context::Bundle>>,
+    /// The environment that gives git the attempt's credential helper and commit identity, for
+    /// background commands as well as the harness (sections 14.2 and 14.3).
+    git_env: Mutex<BTreeMap<String, String>>,
 }
 
 /// The key of the MCP server the worker creates for a run's injected toolset, reserved for it.
@@ -533,6 +539,7 @@ impl Supervisor {
                 permissions: Mutex::new(HashMap::new()),
                 delivered: Mutex::new(VecDeque::new()),
                 context: None,
+                git_env: Mutex::new(BTreeMap::new()),
             });
             attempt.set_phase(
                 v1::RunPhase::Ended,
@@ -548,6 +555,7 @@ impl Supervisor {
             state: Mutex::new(State {
                 attempts,
                 workspaces: HashMap::new(),
+                git_credentials: HashMap::new(),
                 applied: Applied::load(root.join("applied-commands")),
                 signals,
                 epoch: 0,
@@ -769,6 +777,10 @@ impl Supervisor {
                 self.inner.tool_result(result);
                 true
             }
+            platform_frame::Frame::GitCredential(credential) => {
+                self.inner.git_credential_answer(credential);
+                true
+            }
             platform_frame::Frame::WorkspaceCommand(command)
                 if command.action() == v1::WorkspaceAction::Prefetch =>
             {
@@ -802,6 +814,7 @@ pub(crate) fn is_run_frame(frame: &platform_frame::Frame) -> bool {
             | platform_frame::Frame::Cancel(_)
             | platform_frame::Frame::PermissionDecision(_)
             | platform_frame::Frame::ToolResult(_)
+            | platform_frame::Frame::GitCredential(_)
             | platform_frame::Frame::WorkspaceCommand(_)
             | platform_frame::Frame::Ack(_)
     )
@@ -1037,6 +1050,7 @@ impl Inner {
             permissions: Mutex::new(HashMap::new()),
             delivered: Mutex::new(VecDeque::new()),
             context,
+            git_env: Mutex::new(BTreeMap::new()),
         });
         attempt.save_record();
         {
@@ -1664,18 +1678,35 @@ async fn run(
         })
         .outside
         .is_dir();
+    let workspace = match inner.workspace(
+        &spec.workspace_id,
+        WorkspaceHandle {
+            key: spec.workspace_id.clone(),
+        },
+    ) {
+        Ok(workspace) => workspace,
+        Err(error) => {
+            return convert::worker_error(
+                "toolset",
+                &format!("the toolset socket could not be opened: {error}"),
+                true,
+            );
+        }
+    };
+    workspace.attach(attempt.clone());
+    let prepare_env = git::prepare_env(Some(&spec), &inner.config.shim_program, workspace.socket());
     let reader = team.repo_access == "read";
     let sandbox =
         reader && runtime.isolation() != IsolationLevel::Container && Seatbelt::available();
     let prepared = tokio::select! {
-        prepared = async {
+        prepared = git::PREPARE_ENV.scope(prepare_env, async {
             if reader {
                 inner.config.preparer.prepare_reader(runtime.as_ref(), &spec, sandbox).await
                     .map(|r| (r.handle.clone(), Some(r)))
             } else {
                 inner.config.preparer.prepare(runtime.as_ref(), &spec).await.map(|h| (h, None))
             }
-        } => prepared,
+        }) => prepared,
         () = attempt.cancelled.cancelled() => return cancelled(),
     };
     let (handle, readers) = match prepared {
@@ -1763,17 +1794,6 @@ async fn run(
         }
         tracing::info!(workspace_id = %spec.workspace_id, checkpoint_id = %spec.checkpoint_id, "restored the workspace from its checkpoint");
     }
-    let workspace = match inner.workspace(&spec.workspace_id, handle.clone()) {
-        Ok(workspace) => workspace,
-        Err(error) => {
-            return convert::worker_error(
-                "toolset",
-                &format!("the toolset socket could not be opened: {error}"),
-                true,
-            );
-        }
-    };
-    workspace.attach(attempt.clone());
     attempt.set_phase(v1::RunPhase::Launching, None);
 
     let session_ref = assign.session.clone().unwrap_or_default();
@@ -1781,10 +1801,37 @@ async fn run(
         Ok(home) => home,
         Err(error) => return convert::worker_error("account_home", &error.to_string(), true),
     };
+    let run_dir = meta_dir
+        .join("runs")
+        .join(format!("{}.{}", assign.run_id, assign.attempt));
+    let git_env = match git::attempt_env(
+        assign,
+        &inner.config.shim_program,
+        workspace.socket(),
+        &run_dir.join("git-hooks"),
+    ) {
+        Ok(env) => env,
+        Err(error) => {
+            return convert::worker_error(
+                "git",
+                &format!("the git hooks could not be written: {error}"),
+                true,
+            );
+        }
+    };
+    (*lock(&attempt.git_env)).clone_from(&git_env);
     let harness_runtime = runtime
         .clone()
         .for_attempt(&account_home, adapter.login_files())
         .unwrap_or_else(|| runtime.clone());
+    let harness_runtime: Arc<dyn WorkspaceRuntime> = if git_env.is_empty() {
+        harness_runtime
+    } else {
+        Arc::new(git::WithEnv {
+            inner: harness_runtime,
+            env: git_env,
+        })
+    };
     let mut session = SessionCx {
         runtime: harness_runtime,
         workspace: handle.clone(),
@@ -1907,9 +1954,7 @@ async fn run(
     }
     let cx = RunCx {
         session: session.clone(),
-        run_dir: meta_dir
-            .join("runs")
-            .join(format!("{}.{}", assign.run_id, assign.attempt)),
+        run_dir,
         team: team_cx,
         mcp_servers: vec![McpServer {
             key: TOOLSET_SERVER.into(),

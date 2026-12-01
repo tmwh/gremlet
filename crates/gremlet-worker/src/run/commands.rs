@@ -249,7 +249,10 @@ impl Commands {
         let spec = ProcessSpec {
             program: PathBuf::from("/bin/sh"),
             args: vec!["-c".into(), command.to_owned()],
-            env: BTreeMap::new(),
+            env: inner
+                .attempt(&starter.0, starter.1)
+                .map(|attempt| lock(&attempt.git_env).clone())
+                .unwrap_or_default(),
             cwd: None,
         };
         let confinement = lock(&inner.state).confined.get(workspace_id).cloned();

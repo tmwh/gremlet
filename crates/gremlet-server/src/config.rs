@@ -13,9 +13,12 @@ use anyhow::{Context, bail, ensure};
 use figment::error::Kind;
 use figment::providers::{Env, Format, Toml};
 use figment::{Error as FigmentError, Figment};
+use gremlet_integrations::github::GitHubUrls;
+use gremlet_ops::github::GitHubSettings;
 use gremlet_ops::terminals::TerminalSettings;
 use gremlet_ops::{BlobStore, MasterKey, S3Config};
 use serde::Deserialize;
+use url::Url;
 
 /// A platform role (section 2.2). One process runs any non-empty set of them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
@@ -161,6 +164,13 @@ pub struct Config {
     /// Open workspace terminals per worker.
     #[serde(default = "default_terminal_limit_per_worker")]
     pub terminal_limit_per_worker: u32,
+    /// The address people reach the instance at, such as `https://gremlet.example.com`: where
+    /// GitHub sends the browser back while the App is set up (section 14.2).
+    public_url: Option<String>,
+    /// The GitHub the instance's App lives on: `https://github.com` unless it is GitHub
+    /// Enterprise Server. `github_api_url` is its API.
+    github_url: Option<String>,
+    github_api_url: Option<String>,
 }
 
 fn default_host() -> IpAddr {
@@ -257,7 +267,40 @@ impl Config {
                 setting_form(key)
             );
         }
+        self.github_settings()?;
         Ok(())
+    }
+
+    /// Where GitHub is and where the instance is reachable.
+    pub fn github_settings(&self) -> anyhow::Result<GitHubSettings> {
+        let parse = |name: &str, value: &str| -> anyhow::Result<Url> {
+            let mut url = Url::parse(value)
+                .ok()
+                .filter(|url| matches!(url.scheme(), "https" | "http") && url.has_host())
+                .with_context(|| format!("{name} must be an http:// or https:// URL"))?;
+            if !url.path().ends_with('/') {
+                let path = format!("{}/", url.path());
+                url.set_path(&path);
+            }
+            Ok(url)
+        };
+        let mut urls = GitHubUrls::default();
+        match (&self.github_url, &self.github_api_url) {
+            (None, None) => {}
+            (Some(web), Some(api)) => {
+                urls.web = parse("github_url", web)?;
+                urls.api = parse("github_api_url", api)?;
+            }
+            _ => bail!("github_url and github_api_url are set together or not at all"),
+        }
+        Ok(GitHubSettings {
+            urls,
+            public_url: self
+                .public_url
+                .as_deref()
+                .map(|url| parse("public_url", url))
+                .transpose()?,
+        })
     }
 
     /// The limits on workspace terminals.
@@ -420,6 +463,43 @@ mod tests {
             assert_eq!(config.database_url, "postgres://from-file/db");
             assert_eq!(config.roles, Roles([Role::Orchestrator].into()));
             assert_eq!(config.log_format, LogFormat::Text);
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn github_is_github_com_unless_both_of_its_addresses_are_set() {
+        Jail::expect_with(|jail| {
+            jail.clear_env();
+            jail.set_env("DATABASE_URL", "postgres://db/gremlet");
+            let settings = load_in(jail, None, None)
+                .expect("loads")
+                .github_settings()
+                .expect("valid");
+            assert_eq!(settings.urls.web.as_str(), "https://github.com/");
+            assert_eq!(settings.urls.api.as_str(), "https://api.github.com/");
+            assert_eq!(settings.public_url, None);
+
+            jail.set_env("GREMLET_PUBLIC_URL", "https://gremlet.example.com");
+            jail.set_env("GREMLET_GITHUB_URL", "https://git.example.com");
+            jail.set_env("GREMLET_GITHUB_API_URL", "https://git.example.com/api/v3");
+            let settings = load_in(jail, None, None)
+                .expect("loads")
+                .github_settings()
+                .expect("valid");
+            assert_eq!(settings.urls.web.as_str(), "https://git.example.com/");
+            assert_eq!(
+                settings.urls.api.as_str(),
+                "https://git.example.com/api/v3/"
+            );
+            assert_eq!(
+                settings.public_url.map(String::from).as_deref(),
+                Some("https://gremlet.example.com/")
+            );
+
+            jail.set_env("GREMLET_GITHUB_API_URL", "ftp://git.example.com");
+            let error = load_in(jail, None, None).err().expect("refused");
+            assert!(format!("{error:#}").contains("github_api_url"), "{error:#}");
             Ok(())
         });
     }

@@ -112,12 +112,26 @@ pub fn unknown_field(mut encoded: &[u8], known: &[u32]) -> Option<u32> {
 }
 
 /// The field numbers of [`v1::WorkerFrame`] that this build knows.
-pub const WORKER_FRAME_FIELDS: &[u32] = &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+pub const WORKER_FRAME_FIELDS: &[u32] =
+    &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
 
 /// The field numbers of [`v1::PlatformFrame`] that this build knows.
 pub const PLATFORM_FRAME_FIELDS: &[u32] = &[
-    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
 ];
+
+/// A git credential prints without its password.
+impl std::fmt::Debug for v1::GitCredential {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GitCredential")
+            .field("request_id", &self.request_id)
+            .field("username", &self.username)
+            .field("password", &"..")
+            .field("expires_at", &self.expires_at)
+            .field("refused", &self.refused)
+            .finish()
+    }
+}
 
 impl v1::worker_frame::Frame {
     /// The frame's name in the .proto files, for logs and `Unsupported`.
@@ -140,6 +154,7 @@ impl v1::worker_frame::Frame {
             Frame::Unsupported(_) => "Unsupported",
             Frame::Close(_) => "Close",
             Frame::Availability(_) => "Availability",
+            Frame::GitCredentialRequest(_) => "GitCredentialRequest",
         }
     }
 }
@@ -166,6 +181,7 @@ impl v1::platform_frame::Frame {
             Frame::TerminalOutput(_) => "TerminalOutput",
             Frame::Unsupported(_) => "Unsupported",
             Frame::Close(_) => "Close",
+            Frame::GitCredential(_) => "GitCredential",
         }
     }
 }

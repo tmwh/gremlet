@@ -1182,7 +1182,7 @@ impl Operation for WorkerRepositoryPrefetch {
         }
         let rows = policies_of(cx, project.id).await?;
         let policy = resolve(&project, &rows, input.team_id, Some(input.worker_id));
-        let wanted = crate::runs::repository_specs(&project, &policy);
+        let wanted = crate::runs::repository_specs(&project, &policy, false);
         let project_key = project.id.to_string();
         let latest = cx
             .tenant()

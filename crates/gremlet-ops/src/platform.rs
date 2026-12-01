@@ -18,6 +18,7 @@ use crate::auth::{
 };
 use crate::blobs::BlobService;
 use crate::feed::{self, FeedBatch, FeedStart};
+use crate::github::{GitHubService, GitHubSettings};
 use crate::guardrails;
 use crate::keys::Keyring;
 use crate::operation::{Effect, Operation};
@@ -58,6 +59,7 @@ pub struct Platform {
     registry: Registry,
     limits: WriteLimits,
     pub(crate) terminals: TerminalSettings,
+    github: Option<GitHubService>,
     sign_in_failures: RateLimiter,
     pairing_lookups: std::sync::Arc<crate::ops::PairingLookups>,
     changes: watch::Sender<u64>,
@@ -81,6 +83,7 @@ impl Platform {
             registry,
             limits: WriteLimits::default(),
             terminals: TerminalSettings::default(),
+            github: None,
             sign_in_failures: RateLimiter::default(),
             pairing_lookups: std::sync::Arc::default(),
             changes,
@@ -101,6 +104,20 @@ impl Platform {
     pub fn with_write_limits(mut self, limits: WriteLimits) -> Self {
         self.limits = limits;
         self
+    }
+
+    /// Serve the instance's GitHub App: its setup, installations, and the git broker
+    /// (section 14.2).
+    pub fn with_github(mut self, settings: GitHubSettings) -> Result<Self> {
+        let github = GitHubService::new(settings, self.db.clone(), self.keys.clone())?;
+        self.runs.set_github(github.clone());
+        self.github = Some(github);
+        Ok(self)
+    }
+
+    /// The instance's GitHub App, when the platform serves one.
+    pub fn github(&self) -> Option<&GitHubService> {
+        self.github.as_ref()
     }
 
     /// Limit workspace terminals by `settings` instead of the defaults.
@@ -509,6 +526,7 @@ impl Platform {
             limits: &self.limits,
             terminals: self.terminals,
             pairing_lookups: &self.pairing_lookups,
+            github: self.github.as_ref(),
         }
     }
 

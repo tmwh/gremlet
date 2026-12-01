@@ -13,9 +13,10 @@ use uuid::Uuid;
 
 use gremlet_core::worker::WorkerCredential;
 use gremlet_ops::runs::{
-    BatchOutcome, CancelReason, Command, DeliverMode, EndReport, HeldAttempt, IncomingDelta,
-    IncomingEvent, PermissionReport, ReconcileAction, Reconciliation, ReportedPhase,
-    RepositorySpec, RunService, SignalReport, StatusReport, TOOLSET_VERSION, ToolCallReport,
+    BatchOutcome, CancelReason, Command, DeliverMode, EndReport, GitCredentialAnswer,
+    GitCredentialRequest, HeldAttempt, IncomingDelta, IncomingEvent, PermissionReport,
+    ReconcileAction, Reconciliation, ReportedPhase, RepositorySpec, RunService, SignalReport,
+    StatusReport, TOOLSET_VERSION, ToolCallReport,
 };
 use gremlet_ops::{AfterIssue, FetchShape, IgnoredFiles, Platform, WorkspaceMode};
 use gremlet_proto::v1::{
@@ -192,6 +193,59 @@ impl RunSession {
         }
         Ok(Reply::None)
     }
+}
+
+/// Answers git's credential request for an attempt's workspace (section 14.2) on the worker's
+/// live connection, without holding up its other frames. The answer is never a command, so the
+/// credential is not stored; a worker that is gone by then gets nothing, and git asks again.
+pub(crate) fn git_credential(
+    gateway: crate::Gateway,
+    worker: WorkerCredential,
+    request: v1::GitCredentialRequest,
+) {
+    tokio::spawn(async move {
+        let answer = match gateway.runs() {
+            None => GitCredentialAnswer::Refused("this gateway runs no runs".into()),
+            Some(platform) => {
+                let asked = GitCredentialRequest {
+                    run_id: request.run_id,
+                    attempt: request.attempt,
+                    url: request.url,
+                };
+                match platform.runs().git_credential(&worker, &asked).await {
+                    Ok(answer) => answer,
+                    Err(error) => {
+                        tracing::error!(%error, worker_id = %worker.worker_id, "could not answer a git credential request");
+                        GitCredentialAnswer::Refused(
+                            "the platform could not mint a credential; try again".into(),
+                        )
+                    }
+                }
+            }
+        };
+        let frame = match answer {
+            GitCredentialAnswer::Granted {
+                username,
+                password,
+                expires_at,
+            } => v1::GitCredential {
+                request_id: request.request_id,
+                username,
+                password: password.expose().to_owned(),
+                expires_at: Some(SystemTime::from(expires_at).into()),
+                refused: String::new(),
+            },
+            GitCredentialAnswer::Refused(reason) => v1::GitCredential {
+                request_id: request.request_id,
+                refused: reason,
+                ..Default::default()
+            },
+        };
+        gateway.send_to_worker(
+            worker.worker_id,
+            platform_frame::Frame::GitCredential(frame),
+        );
+    });
 }
 
 /// The attempts a worker lists in Hello.
@@ -458,6 +512,15 @@ fn encode(
                     tokens: assign.allowance.tokens,
                     run_seconds: assign.allowance.run_seconds,
                 }),
+                git_identity: assign.git_identity.map(|identity| {
+                    let (co_author_name, co_author_email) = identity.co_author.unwrap_or_default();
+                    v1::GitIdentity {
+                        author_name: identity.author_name,
+                        author_email: identity.author_email,
+                        co_author_name,
+                        co_author_email,
+                    }
+                }),
             })
         }
         Command::Deliver(deliver) => platform_frame::Frame::Deliver(v1::Deliver {
@@ -541,6 +604,7 @@ fn repository_spec(repository: RepositorySpec) -> v1::RepositorySpec {
         fetch: fetch_shape(repository.fetch).into(),
         depth: repository.depth.unwrap_or_default(),
         sparse_paths: repository.sparse_paths,
+        brokered: repository.brokered,
     }
 }
 

@@ -45,11 +45,22 @@ message Assign {
   // platform, which enforces budgets itself while it is connected. A missing
   // value means no budget limits that metric.
   Allowance allowance = 15;
+  // Who the commits made in the workspace are by, as the project chose
+  // (GIT-2, section 14.3). Unset from an older platform: git's own.
+  GitIdentity git_identity = 16;
 }
 
 message Allowance {
   optional uint64 tokens = 1;
   optional uint64 run_seconds = 2;
+}
+
+message GitIdentity {
+  string author_name = 1;
+  string author_email = 2;
+  // Set for a co-authored commit: a Co-authored-by trailer names them.
+  string co_author_name = 3;
+  string co_author_email = 4;
 }
 
 message ContextBundle {

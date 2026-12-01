@@ -457,6 +457,8 @@ impl Worker {
             .unwrap_or(DEFAULT_OFFLINE_AFTER);
         let mut heartbeat = tokio::time::interval(heartbeat_every);
         heartbeat.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let (beats_tx, mut beats) = mpsc::channel(1);
+        let mut beat_pending = false;
         let mut last_heard = Instant::now();
         let reports_availability = welcome
             .features
@@ -533,14 +535,27 @@ impl Worker {
                     }
                 }
                 _ = heartbeat.tick() => {
-                    let mut beat = inventory::heartbeat(self.dir.path());
-                    if let Some(supervisor) = &self.supervisor {
-                        let report = supervisor.report().await;
-                        beat.repositories = report.repositories;
-                        beat.projects = report.projects;
+                    if socket.send(Message::Ping(Vec::new().into())).await.is_err() {
+                        return lost;
                     }
-                    let frame = worker_frame::Frame::Heartbeat(beat);
-                    if send(socket, frame).await.is_err() || socket.send(Message::Ping(Vec::new().into())).await.is_err() {
+                    if !beat_pending {
+                        beat_pending = true;
+                        let (dir, supervisor, beats_tx) =
+                            (self.dir.path().to_path_buf(), self.supervisor.clone(), beats_tx.clone());
+                        tokio::spawn(async move {
+                            let mut beat = inventory::heartbeat(&dir);
+                            if let Some(supervisor) = supervisor {
+                                let report = supervisor.report().await;
+                                beat.repositories = report.repositories;
+                                beat.projects = report.projects;
+                            }
+                            let _ = beats_tx.send(beat).await;
+                        });
+                    }
+                }
+                Some(beat) = beats.recv() => {
+                    beat_pending = false;
+                    if send(socket, worker_frame::Frame::Heartbeat(beat)).await.is_err() {
                         return lost;
                     }
                 }

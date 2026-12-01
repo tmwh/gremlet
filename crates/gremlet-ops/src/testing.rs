@@ -2,7 +2,9 @@
 
 use std::sync::Arc;
 
-use gremlet_core::id::{EnrollmentTokenId, MemberId, OrganizationId, UserId, WorkerId};
+use gremlet_core::id::{
+    EnrollmentTokenId, GitHubInstallationId, MemberId, OrganizationId, UserId, WorkerId,
+};
 use gremlet_core::model::Role;
 use gremlet_core::model::WorkerAvailability;
 use gremlet_core::principal::Principal;
@@ -28,7 +30,11 @@ pub struct TestPlatform {
     pub platform: Arc<Platform>,
     database: TestDatabase,
     _blobs: tempfile::TempDir,
+    fake_github: Option<gremlet_integrations::testing::FakeGitHub>,
 }
+
+/// The installation github_installation.repositories' example names.
+const EXAMPLE_INSTALLATION: &str = "ghin_019ad6a0c3e47b2a9f1d5e8c4b7a6d30";
 
 /// An organization with one owner, signed in.
 pub struct TestOrganization {
@@ -46,18 +52,124 @@ impl TestPlatform {
     }
 
     pub async fn with_registry(registry: Registry) -> Option<Self> {
+        Self::build(registry, None).await
+    }
+
+    /// A platform that serves the instance's GitHub App against `settings`, such as a fake
+    /// GitHub's.
+    pub async fn with_github(settings: crate::github::GitHubSettings) -> Option<Self> {
+        Self::build(Registry::standard(), Some(settings)).await
+    }
+
+    /// A platform that serves the instance's GitHub App against a fake GitHub of its own, at
+    /// the public address `https://gremlet.example.test/`.
+    pub async fn with_fake_github() -> Option<Self> {
+        let fake = gremlet_integrations::testing::FakeGitHub::start().await;
+        let settings = crate::github::GitHubSettings {
+            urls: fake.urls(),
+            public_url: Some(
+                url::Url::parse("https://gremlet.example.test/").expect("a public address"),
+            ),
+        };
+        let mut test = Self::with_github(settings).await?;
+        test.fake_github = Some(fake);
+        Some(test)
+    }
+
+    /// The fake GitHub of [`TestPlatform::with_fake_github`].
+    pub fn fake_github(&self) -> &gremlet_integrations::testing::FakeGitHub {
+        self.fake_github
+            .as_ref()
+            .expect("a platform made with with_fake_github")
+    }
+
+    /// On a platform made with [`TestPlatform::with_fake_github`]: the instance's App, created
+    /// through the manifest flow by `org`'s owner, who becomes an administrator of the instance,
+    /// and an installation connected to `org` on the account `acme` with the id
+    /// github_installation.repositories' example names, and one to `other` on `bravo-gh`.
+    pub async fn github_fixtures(&self, org: &TestOrganization, other: Option<&TestOrganization>) {
+        use gremlet_integrations::testing::FakeInstallation;
+
+        let fake = self.fake_github();
+        let github = self.platform.github().expect("a platform with GitHub");
+        let Principal::Member {
+            member_id, user_id, ..
+        } = org.principal.clone()
+        else {
+            unreachable!("an organization's owner is a member")
+        };
+        self.database.make_instance_admin(user_id.uuid()).await;
+        let state = github
+            .issue_state(
+                crate::github::Flow::Manifest,
+                org.id.uuid(),
+                member_id.uuid(),
+                user_id.uuid(),
+            )
+            .await
+            .expect("a manifest state");
+        fake.manifest_code("fixturemanifest");
+        github
+            .app_created(&state, "fixturemanifest")
+            .await
+            .expect("the App is created");
+        let example: GitHubInstallationId = EXAMPLE_INSTALLATION.parse().expect("an id");
+        let mut installations = vec![(org, example, 7, "acme")];
+        if let Some(other) = other {
+            installations.push((other, GitHubInstallationId::new(), 8, "bravo-gh"));
+        }
+        for (owner, id, installation_id, account) in installations {
+            fake.add_installation(FakeInstallation {
+                id: installation_id,
+                account: account.to_owned(),
+                account_type: "Organization".to_owned(),
+                repositories: vec!["app".to_owned()],
+                users: vec!["octo".to_owned()],
+                suspended: false,
+            });
+            let mut tenant = self
+                .database
+                .db
+                .begin_tenant(owner.id.uuid())
+                .await
+                .expect("tenant");
+            tenant
+                .claim_github_installation(&gremlet_db::NewGitHubInstallation {
+                    id: id.uuid(),
+                    installation_id,
+                    account_login: account,
+                    account_type: "Organization",
+                    repository_selection: "selected",
+                    connected_by_member_id: owner.principal.member_id().uuid(),
+                    suspended: false,
+                })
+                .await
+                .expect("an installation is connected");
+            tenant.commit().await.expect("commit");
+        }
+    }
+
+    async fn build(
+        registry: Registry,
+        github: Option<crate::github::GitHubSettings>,
+    ) -> Option<Self> {
         let database = TestDatabase::migrated().await?;
         let blobs = tempfile::tempdir().expect("a scratch directory for content");
         let objects = BlobStore::local(blobs.path()).expect("a local content store");
-        let platform = Arc::new(
-            Platform::new(database.db.clone(), registry, Keyring::new(master_key()))
-                .with_blob_store(objects),
-        );
+        let mut platform = Platform::new(database.db.clone(), registry, Keyring::new(master_key()))
+            .with_blob_store(objects);
+        if let Some(settings) = github {
+            platform = platform
+                .with_github(settings)
+                .expect("the GitHub client starts");
+        }
+        let platform = Arc::new(platform);
         platform.serve_toolset();
         Some(Self {
             platform,
             database,
             _blobs: blobs,
+            fake_github: None,
         })
     }
 
