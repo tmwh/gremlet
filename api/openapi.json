@@ -1891,6 +1891,13 @@
           "team_id": {
             "$ref": "#/components/schemas/TeamId",
             "description": "The team."
+          },
+          "without_checkout": {
+            "description": "Set when the project's repository is not checked out for this team because it is\noutside the addressee of the native instruction files: why, in a sentence.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -3638,6 +3645,289 @@
         ],
         "type": "object"
       },
+      "MemoryDeleteInput": {
+        "additionalProperties": false,
+        "description": "The entry to delete.",
+        "properties": {
+          "key": {
+            "description": "The entry's key.",
+            "type": "string"
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team. A team's own call leaves it out; a person names it."
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "type": "object"
+      },
+      "MemoryEntry": {
+        "description": "One line of a team's memory: what an index shows, without the body.",
+        "properties": {
+          "archived_at": {
+            "description": "When the entry was deleted. Null while it is kept.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "current_version": {
+            "description": "The number of the current version.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "description": {
+            "description": "One line: the entry's line in the lead's index.",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/RuleId",
+            "description": "The entry's identifier."
+          },
+          "key": {
+            "description": "The key, unique in the team's memory.",
+            "type": "string"
+          },
+          "pinned": {
+            "description": "True when a person pinned the entry: its body is in the lead's standing context. False:\nthe lead's index lists it and the lead reads it when needed.",
+            "type": "boolean"
+          },
+          "size_bytes": {
+            "description": "The body's size in bytes.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The owning team."
+          },
+          "updated_at": {
+            "description": "When the entry last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "written_by_run_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run whose team wrote the current version. Null when a person wrote it."
+          }
+        },
+        "required": [
+          "id",
+          "team_id",
+          "key",
+          "description",
+          "pinned",
+          "size_bytes",
+          "current_version",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "MemoryGetInput": {
+        "additionalProperties": false,
+        "description": "The entry to read.",
+        "properties": {
+          "key": {
+            "description": "The entry's key.",
+            "type": "string"
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team. A team's own call leaves it out; a person names it."
+          },
+          "version": {
+            "description": "The version to read. Defaults to the current one.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "type": "object"
+      },
+      "MemoryListInput": {
+        "additionalProperties": false,
+        "description": "Whose memory to list.",
+        "properties": {
+          "cursor": {
+            "description": "The next_cursor of the previous page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "include_archived": {
+            "description": "Include deleted entries. Defaults to false.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "How many entries to return, 1 to 200. Defaults to 50.",
+            "format": "uint32",
+            "maximum": 200,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team. A team's own call leaves it out; a person names it."
+          }
+        },
+        "type": "object"
+      },
+      "MemoryPage": {
+        "description": "One page of a team's memory, newest first.",
+        "properties": {
+          "items": {
+            "description": "The entries on this page, without their bodies.",
+            "items": {
+              "$ref": "#/components/schemas/MemoryEntry"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass as cursor to get the next page. Null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "MemoryRestoreInput": {
+        "additionalProperties": false,
+        "description": "The entry to restore, and the version whose content becomes current.",
+        "properties": {
+          "key": {
+            "description": "The entry's key.",
+            "type": "string"
+          },
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team."
+          },
+          "version": {
+            "description": "The version to restore. Defaults to the current one, which brings a deleted entry back\nas it was.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "team_id",
+          "key"
+        ],
+        "type": "object"
+      },
+      "MemoryWriteInput": {
+        "additionalProperties": false,
+        "description": "An entry to create, or the next version of the entry with this key.",
+        "properties": {
+          "body": {
+            "description": "The text, at most 8 KiB. Markdown.",
+            "type": "string"
+          },
+          "description": {
+            "description": "One line of 1 to 200 characters: the entry's line in the lead's index.",
+            "type": "string"
+          },
+          "key": {
+            "description": "1 to 60 lowercase letters, digits, and single hyphens, unique in the team's memory.",
+            "type": "string"
+          },
+          "pinned": {
+            "description": "People only. True pins the entry: its body joins the lead's standing context. False\nunpins it. Left out, a person's edit keeps the entry as it was; a team's write always\nleaves the entry unpinned.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team. A team's own call leaves it out; a person names it."
+          }
+        },
+        "required": [
+          "key",
+          "description",
+          "body"
+        ],
+        "type": "object"
+      },
+      "NativeInstructionsMode": {
+        "description": "Who receives the repository's own instruction files.",
+        "oneOf": [
+          {
+            "const": "default",
+            "description": "The engineering discipline; a team without discipline tags counts as inside.",
+            "type": "string"
+          },
+          {
+            "const": "to",
+            "description": "The addressee in `to`, applied strictly.",
+            "type": "string"
+          },
+          {
+            "const": "off",
+            "description": "Nobody: every team in a checkout runs with the harness's switch that hides them.",
+            "type": "string"
+          }
+        ]
+      },
       "Notice": {
         "description": "A notice acknowledged before a worker's login is signed in or used (D28, D33, D67).\nNotices ship with Gremlet, one per harness and provider; a material change raises the\nversion and asks again.",
         "properties": {
@@ -4316,6 +4606,28 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "ProjectNativeInstructionsSetInput": {
+        "additionalProperties": false,
+        "description": "Who receives a project's native instruction files (section 20.8).",
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/NativeInstructionsMode",
+            "description": "`default`, `to`, or `off`."
+          },
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project's identifier."
+          },
+          "to": {
+            "description": "With `to`: the addressee, as a rule's selector without labels or paths."
+          }
+        },
+        "required": [
+          "project_id",
+          "mode"
+        ],
         "type": "object"
       },
       "ProjectPage": {
@@ -5205,6 +5517,11 @@
             "const": "roster",
             "description": "The instructions of a project, a team, or a roster entry, compiled as one rule each.",
             "type": "string"
+          },
+          {
+            "const": "native_file",
+            "description": "The repository's own instruction files, which the harness reads by itself (section 20.8).",
+            "type": "string"
           }
         ]
       },
@@ -5297,7 +5614,18 @@
                 "type": "null"
               }
             ],
-            "description": "The member who wrote this version."
+            "description": "The member who wrote this version, or for a team's write the run's responsible member."
+          },
+          "author_run_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run whose team wrote this version. Null when a person wrote it."
           },
           "body": {
             "description": "The rule's text. Markdown.",
@@ -12438,6 +12766,449 @@
         "x-gremlet-effect": "read"
       }
     },
+    "/v1/memory": {
+      "get": {
+        "description": "Lists a team's memory entries, newest first, with their keys and one-line descriptions and without their bodies; read a body with memory.get. An entry written during a run is listed at once. A team lists its own memory through its lead; a person lists the memory of a team they can see. Pages with next_cursor.",
+        "operationId": "memory_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The next_cursor of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "The next_cursor of the previous page.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Include deleted entries. Defaults to false.",
+            "in": "query",
+            "name": "include_archived",
+            "required": false,
+            "schema": {
+              "description": "Include deleted entries. Defaults to false.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "How many entries to return, 1 to 200. Defaults to 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "How many entries to return, 1 to 200. Defaults to 50.",
+              "format": "uint32",
+              "maximum": 200,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "The team. A team's own call leaves it out; a person names it.",
+            "example": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+            "in": "query",
+            "name": "team_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TeamId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The team. A team's own call leaves it out; a person names it."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryPage"
+                }
+              }
+            },
+            "description": "List team memory"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List team memory",
+        "tags": [
+          "memory"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/memory/{key}": {
+      "get": {
+        "description": "Returns a team's memory entry by key with its body, at its current version or the version asked for. A team reads its own entries through its lead, and a deleted entry is not found for it; a person reads the entries of a team they can see, deleted ones included.",
+        "operationId": "memory_get",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The entry's key.",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "The entry's key.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The team. A team's own call leaves it out; a person names it.",
+            "example": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+            "in": "query",
+            "name": "team_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TeamId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The team. A team's own call leaves it out; a person names it."
+            }
+          },
+          {
+            "description": "The version to read. Defaults to the current one.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "description": "The version to read. Defaults to the current one.",
+              "format": "int32",
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rule"
+                }
+              }
+            },
+            "description": "Read a memory entry"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Read a memory entry",
+        "tags": [
+          "memory"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Creates a team's memory entry, or adds the next version of the entry with the same key; a deleted entry comes back. No approval is needed (CTX-12). The entry reaches the lead's index from the next run, by its description, and its body is read with memory.get. A team keeps at most 200 entries of 8 KiB. A team writes its own memory through its lead, and its write always leaves the entry unpinned; only a person pins an entry into the lead's standing context. A person edits the memory of a team whose rules they may edit.",
+        "operationId": "memory_write",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "1 to 60 lowercase letters, digits, and single hyphens, unique in the team's memory.",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "1 to 60 lowercase letters, digits, and single hyphens, unique in the team's memory.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "body": "Errors are thiserror enums per crate.",
+                "description": "Decisions the team made and why",
+                "key": "decisions",
+                "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "An entry to create, or the next version of the entry with this key.",
+                "properties": {
+                  "body": {
+                    "description": "The text, at most 8 KiB. Markdown.",
+                    "type": "string"
+                  },
+                  "description": {
+                    "description": "One line of 1 to 200 characters: the entry's line in the lead's index.",
+                    "type": "string"
+                  },
+                  "pinned": {
+                    "description": "People only. True pins the entry: its body joins the lead's standing context. False\nunpins it. Left out, a person's edit keeps the entry as it was; a team's write always\nleaves the entry unpinned.",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "team_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/TeamId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The team. A team's own call leaves it out; a person names it."
+                  }
+                },
+                "required": [
+                  "description",
+                  "body"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rule"
+                }
+              }
+            },
+            "description": "Write a memory entry"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Write a memory entry",
+        "tags": [
+          "memory"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/memory/{key}/delete": {
+      "post": {
+        "description": "Archives a team's memory entry: it leaves the lead's index from the next run, and its versions stay for a person to restore. Deleting a deleted entry changes nothing. A team deletes its own entries through its lead; a person deletes the entries of a team whose rules they may edit.",
+        "operationId": "memory_delete",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The entry's key.",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "The entry's key.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "key": "decisions",
+                "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The entry to delete.",
+                "properties": {
+                  "team_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/TeamId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The team. A team's own call leaves it out; a person names it."
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rule"
+                }
+              }
+            },
+            "description": "Delete a memory entry"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Delete a memory entry",
+        "tags": [
+          "memory"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/memory/{key}/restore": {
+      "post": {
+        "description": "Adds a new version of a team's memory entry with the content of an earlier one, its pin included; nothing is rewritten, and a deleted entry comes back. People only, as they may edit the team's rules.",
+        "operationId": "memory_restore",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The entry's key.",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "The entry's key.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "key": "decisions",
+                "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The entry to restore, and the version whose content becomes current.",
+                "properties": {
+                  "team_id": {
+                    "$ref": "#/components/schemas/TeamId",
+                    "description": "The team."
+                  },
+                  "version": {
+                    "description": "The version to restore. Defaults to the current one, which brings a deleted entry back\nas it was.",
+                    "format": "int32",
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "team_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rule"
+                }
+              }
+            },
+            "description": "Restore a memory entry"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Restore a memory entry",
+        "tags": [
+          "memory"
+        ],
+        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
     "/v1/organization": {
       "get": {
         "description": "Returns the organization this call is made in: its name, its slug, and the prefix of its issue keys.",
@@ -12929,6 +13700,90 @@
         "summary": "Archive a project",
         "tags": [
           "project"
+        ],
+        "x-gremlet-capability": "projects.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/projects/{project_id}/native-instructions": {
+      "post": {
+        "description": "Sets who receives the instruction files a project's repository holds for harnesses (AGENTS.md, CLAUDE.md, and the like). A team inside the addressee works in a checkout and its harness reads the files itself; a team outside it works in a plain directory without a checkout, and the effective context and the run's start say so. `default` addresses the engineering discipline, and a team without discipline tags counts as inside; `to` sets an addressee that is applied strictly; `off` addresses nobody, so teams keep their checkouts and run with the files hidden. Owners and admins only.",
+        "operationId": "native_instructions_set",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The project's identifier.",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "mode": "to",
+                "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                "to": {
+                  "disciplines": [
+                    "engineering",
+                    "qa"
+                  ]
+                }
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "Who receives a project's native instruction files (section 20.8).",
+                "properties": {
+                  "mode": {
+                    "$ref": "#/components/schemas/NativeInstructionsMode",
+                    "description": "`default`, `to`, or `off`."
+                  },
+                  "to": {
+                    "description": "With `to`: the addressee, as a rule's selector without labels or paths."
+                  }
+                },
+                "required": [
+                  "mode"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            },
+            "description": "Choose who reads the repository's instruction files"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Choose who reads the repository's instruction files",
+        "tags": [
+          "native_instructions"
         ],
         "x-gremlet-capability": "projects.manage",
         "x-gremlet-effect": "write"

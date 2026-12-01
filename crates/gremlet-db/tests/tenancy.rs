@@ -372,6 +372,7 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
                 body: "Seed.",
                 restored_from_version: None,
                 author_member_id: org.member_id,
+                author_run_id: None,
             },
         )
         .await

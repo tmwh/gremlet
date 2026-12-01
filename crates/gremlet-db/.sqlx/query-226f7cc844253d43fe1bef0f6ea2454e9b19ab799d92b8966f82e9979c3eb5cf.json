@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT i.id, i.kind, i.owner_type, i.project_id, i.team_id, i.member_id, i.key,\n                i.source, i.current_version, i.created_at, i.updated_at, i.archived_at,\n                v.version, v.description, v.selector, v.load_mode, v.enabled, v.body,\n                v.restored_from_version, v.author_member_id, v.created_at AS version_created_at\n            FROM context_item i\n            JOIN context_item_version v ON v.item_id = i.id AND v.version = i.current_version\n            WHERE i.archived_at IS NULL\n              AND (i.owner_type = 'organization'\n                OR i.project_id = $1\n                OR i.team_id = $2\n                OR i.member_id = $3)\n            ORDER BY i.id\n            ",
+  "query": "\n            SELECT i.id, i.kind, i.owner_type, i.project_id, i.team_id, i.member_id, i.key,\n                i.source, i.current_version, i.created_at, i.updated_at, i.archived_at,\n                v.version, v.description, v.selector, v.load_mode, v.enabled, v.body,\n                v.restored_from_version, v.author_member_id, v.author_run_id,\n                v.created_at AS version_created_at\n            FROM context_item i\n            JOIN context_item_version v ON v.item_id = i.id AND v.version = coalesce($2, i.current_version)\n            WHERE i.id = $1\n              AND (i.owner_type = 'organization'\n                OR (i.owner_type = 'project' AND ($3 OR EXISTS (\n                    SELECT 1 FROM project p WHERE p.id = i.project_id AND p.visibility = 'organization')))\n                OR (i.owner_type = 'team' AND ($3 OR EXISTS (\n                    SELECT 1 FROM team t JOIN project p ON p.id = t.project_id\n                    WHERE t.id = i.team_id AND t.visibility = 'organization' AND p.visibility = 'organization')))\n                OR (i.owner_type = 'member' AND i.member_id = $4))\n            ",
   "describe": {
     "columns": [
       {
@@ -225,6 +225,17 @@
       },
       {
         "ordinal": 20,
+        "name": "author_run_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "context_item_version",
+            "name": "author_run_id"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
         "name": "version_created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -238,7 +249,8 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Uuid",
+        "Int4",
+        "Bool",
         "Uuid"
       ]
     },
@@ -263,8 +275,9 @@
       false,
       true,
       true,
+      true,
       false
     ]
   },
-  "hash": "4e993632bb822b847223cf3b05dd8b5435adcd4e8353e6dcefc1573afb77ca18"
+  "hash": "226f7cc844253d43fe1bef0f6ea2454e9b19ab799d92b8966f82e9979c3eb5cf"
 }

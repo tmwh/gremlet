@@ -5166,6 +5166,11 @@
                                 "const": "roster",
                                 "description": "The instructions of a project, a team, or a roster entry, compiled as one rule each.",
                                 "type": "string"
+                              },
+                              {
+                                "const": "native_file",
+                                "description": "The repository's own instruction files, which the harness reads by itself (section 20.8).",
+                                "type": "string"
                               }
                             ]
                           },
@@ -5427,6 +5432,11 @@
                                 "const": "roster",
                                 "description": "The instructions of a project, a team, or a roster entry, compiled as one rule each.",
                                 "type": "string"
+                              },
+                              {
+                                "const": "native_file",
+                                "description": "The repository's own instruction files, which the harness reads by itself (section 20.8).",
+                                "type": "string"
                               }
                             ]
                           },
@@ -5514,6 +5524,13 @@
             ],
             "pattern": "^team_[0-9a-f]{32}$",
             "type": "string"
+          },
+          "without_checkout": {
+            "description": "Set when the project's repository is not checked out for this team because it is\noutside the addressee of the native instruction files: why, in a sentence.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -9885,6 +9902,1574 @@
           "mcp_injected",
           "cli"
         ],
+        "gremlet/operation": "memory.delete"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Archives a team's memory entry: it leaves the lead's index from the next run, and its versions stay for a person to restore. Deleting a deleted entry changes nothing. A team deletes its own entries through its lead; a person deletes the entries of a team whose rules they may edit.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The entry to delete.",
+        "properties": {
+          "key": {
+            "description": "The entry's key.",
+            "type": "string"
+          },
+          "team_id": {
+            "description": "The team. A team's own call leaves it out; a person names it.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "type": "object"
+      },
+      "name": "memory_delete",
+      "outputSchema": {
+        "description": "A rule: an addressed piece of context with an owner, a selector, and a load mode.",
+        "properties": {
+          "archived_at": {
+            "description": "When the rule was archived. Null while it applies.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When the rule was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "current_version": {
+            "description": "The number of the current version.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "description": "The rule's identifier.",
+            "examples": [
+              "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^rule_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "key": {
+            "description": "The key, unique per owner and kind; a narrower owner's rule with the same key replaces it.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "`rule`, or `memory` for a memory entry.",
+            "oneOf": [
+              {
+                "const": "rule",
+                "description": "An instruction.",
+                "type": "string"
+              },
+              {
+                "const": "memory",
+                "description": "A team's, project's, or organization's memory entry, loaded by index (section 20.9).",
+                "type": "string"
+              }
+            ]
+          },
+          "member_id": {
+            "description": "The owning member, for a member's own rule.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner_type": {
+            "description": "Who owns the rule: organization, project, team, or member.",
+            "oneOf": [
+              {
+                "const": "organization",
+                "description": "The organization: owners and admins edit it.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "A project: whoever may change the project edits it.",
+                "type": "string"
+              },
+              {
+                "const": "team",
+                "description": "A team: its responsible member and admins edit it.",
+                "type": "string"
+              },
+              {
+                "const": "member",
+                "description": "A member: only that member edits it, and it applies to the runs they are responsible for.",
+                "type": "string"
+              }
+            ]
+          },
+          "project_id": {
+            "description": "The owning project, for a project rule.",
+            "examples": [
+              "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^prj_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "description": "Where the rule comes from.",
+            "oneOf": [
+              {
+                "const": "platform",
+                "description": "Written on the platform through the rule operations.",
+                "type": "string"
+              },
+              {
+                "const": "roster",
+                "description": "The instructions of a project, a team, or a roster entry, compiled as one rule each.",
+                "type": "string"
+              },
+              {
+                "const": "native_file",
+                "description": "The repository's own instruction files, which the harness reads by itself (section 20.8).",
+                "type": "string"
+              }
+            ]
+          },
+          "team_id": {
+            "description": "The owning team, for a team rule.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "When the rule last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version this response shows: the current one unless another was asked for.",
+            "properties": {
+              "author_member_id": {
+                "description": "The member who wrote this version, or for a team's write the run's responsible member.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "author_run_id": {
+                "description": "The run whose team wrote this version. Null when a person wrote it.",
+                "examples": [
+                  "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^run_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "body": {
+                "description": "The rule's text. Markdown.",
+                "type": "string"
+              },
+              "created_at": {
+                "description": "When this version was written.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "description": {
+                "description": "One line, at most 200 characters: the rule's line in an index.",
+                "type": "string"
+              },
+              "enabled": {
+                "description": "False: the rule switches off broader rules with its key in its owner's scope.",
+                "type": "boolean"
+              },
+              "load_mode": {
+                "description": "How the rule reaches an agent: always, index, or trigger.",
+                "oneOf": [
+                  {
+                    "const": "always",
+                    "description": "Its text is in the system text of every run.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "index",
+                    "description": "The agent sees a one-line description and loads the text when it becomes relevant.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "trigger",
+                    "description": "Its text is delivered when the issue has a matching label or files match its paths.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "restored_from_version": {
+                "description": "The version a rollback copied, if this version is one.",
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "selector": {
+                "description": "Who gets the rule: disciplines, teams, roles, labels, and paths."
+              },
+              "size_bytes": {
+                "description": "The body's size in bytes.",
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "version": {
+                "description": "The version number, from 1.",
+                "format": "int32",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "version",
+              "description",
+              "selector",
+              "load_mode",
+              "enabled",
+              "body",
+              "size_bytes",
+              "created_at"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "owner_type",
+          "key",
+          "source",
+          "current_version",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "title": "Delete a memory entry"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "memory.get"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Returns a team's memory entry by key with its body, at its current version or the version asked for. A team reads its own entries through its lead, and a deleted entry is not found for it; a person reads the entries of a team they can see, deleted ones included.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The entry to read.",
+        "properties": {
+          "key": {
+            "description": "The entry's key.",
+            "type": "string"
+          },
+          "team_id": {
+            "description": "The team. A team's own call leaves it out; a person names it.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "The version to read. Defaults to the current one.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "type": "object"
+      },
+      "name": "memory_get",
+      "outputSchema": {
+        "description": "A rule: an addressed piece of context with an owner, a selector, and a load mode.",
+        "properties": {
+          "archived_at": {
+            "description": "When the rule was archived. Null while it applies.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When the rule was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "current_version": {
+            "description": "The number of the current version.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "description": "The rule's identifier.",
+            "examples": [
+              "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^rule_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "key": {
+            "description": "The key, unique per owner and kind; a narrower owner's rule with the same key replaces it.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "`rule`, or `memory` for a memory entry.",
+            "oneOf": [
+              {
+                "const": "rule",
+                "description": "An instruction.",
+                "type": "string"
+              },
+              {
+                "const": "memory",
+                "description": "A team's, project's, or organization's memory entry, loaded by index (section 20.9).",
+                "type": "string"
+              }
+            ]
+          },
+          "member_id": {
+            "description": "The owning member, for a member's own rule.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner_type": {
+            "description": "Who owns the rule: organization, project, team, or member.",
+            "oneOf": [
+              {
+                "const": "organization",
+                "description": "The organization: owners and admins edit it.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "A project: whoever may change the project edits it.",
+                "type": "string"
+              },
+              {
+                "const": "team",
+                "description": "A team: its responsible member and admins edit it.",
+                "type": "string"
+              },
+              {
+                "const": "member",
+                "description": "A member: only that member edits it, and it applies to the runs they are responsible for.",
+                "type": "string"
+              }
+            ]
+          },
+          "project_id": {
+            "description": "The owning project, for a project rule.",
+            "examples": [
+              "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^prj_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "description": "Where the rule comes from.",
+            "oneOf": [
+              {
+                "const": "platform",
+                "description": "Written on the platform through the rule operations.",
+                "type": "string"
+              },
+              {
+                "const": "roster",
+                "description": "The instructions of a project, a team, or a roster entry, compiled as one rule each.",
+                "type": "string"
+              },
+              {
+                "const": "native_file",
+                "description": "The repository's own instruction files, which the harness reads by itself (section 20.8).",
+                "type": "string"
+              }
+            ]
+          },
+          "team_id": {
+            "description": "The owning team, for a team rule.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "When the rule last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version this response shows: the current one unless another was asked for.",
+            "properties": {
+              "author_member_id": {
+                "description": "The member who wrote this version, or for a team's write the run's responsible member.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "author_run_id": {
+                "description": "The run whose team wrote this version. Null when a person wrote it.",
+                "examples": [
+                  "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^run_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "body": {
+                "description": "The rule's text. Markdown.",
+                "type": "string"
+              },
+              "created_at": {
+                "description": "When this version was written.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "description": {
+                "description": "One line, at most 200 characters: the rule's line in an index.",
+                "type": "string"
+              },
+              "enabled": {
+                "description": "False: the rule switches off broader rules with its key in its owner's scope.",
+                "type": "boolean"
+              },
+              "load_mode": {
+                "description": "How the rule reaches an agent: always, index, or trigger.",
+                "oneOf": [
+                  {
+                    "const": "always",
+                    "description": "Its text is in the system text of every run.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "index",
+                    "description": "The agent sees a one-line description and loads the text when it becomes relevant.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "trigger",
+                    "description": "Its text is delivered when the issue has a matching label or files match its paths.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "restored_from_version": {
+                "description": "The version a rollback copied, if this version is one.",
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "selector": {
+                "description": "Who gets the rule: disciplines, teams, roles, labels, and paths."
+              },
+              "size_bytes": {
+                "description": "The body's size in bytes.",
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "version": {
+                "description": "The version number, from 1.",
+                "format": "int32",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "version",
+              "description",
+              "selector",
+              "load_mode",
+              "enabled",
+              "body",
+              "size_bytes",
+              "created_at"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "owner_type",
+          "key",
+          "source",
+          "current_version",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "title": "Read a memory entry"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "memory.list"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Lists a team's memory entries, newest first, with their keys and one-line descriptions and without their bodies; read a body with memory.get. An entry written during a run is listed at once. A team lists its own memory through its lead; a person lists the memory of a team they can see. Pages with next_cursor.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Whose memory to list.",
+        "properties": {
+          "cursor": {
+            "description": "The next_cursor of the previous page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "include_archived": {
+            "description": "Include deleted entries. Defaults to false.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "How many entries to return, 1 to 200. Defaults to 50.",
+            "format": "uint32",
+            "maximum": 200,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "team_id": {
+            "description": "The team. A team's own call leaves it out; a person names it.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "name": "memory_list",
+      "outputSchema": {
+        "description": "One page of a team's memory, newest first.",
+        "properties": {
+          "items": {
+            "description": "The entries on this page, without their bodies.",
+            "items": {
+              "description": "One line of a team's memory: what an index shows, without the body.",
+              "properties": {
+                "archived_at": {
+                  "description": "When the entry was deleted. Null while it is kept.",
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "current_version": {
+                  "description": "The number of the current version.",
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "description": {
+                  "description": "One line: the entry's line in the lead's index.",
+                  "type": "string"
+                },
+                "id": {
+                  "description": "The entry's identifier.",
+                  "examples": [
+                    "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^rule_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "key": {
+                  "description": "The key, unique in the team's memory.",
+                  "type": "string"
+                },
+                "pinned": {
+                  "description": "True when a person pinned the entry: its body is in the lead's standing context. False:\nthe lead's index lists it and the lead reads it when needed.",
+                  "type": "boolean"
+                },
+                "size_bytes": {
+                  "description": "The body's size in bytes.",
+                  "format": "uint",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "team_id": {
+                  "description": "The owning team.",
+                  "examples": [
+                    "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^team_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "updated_at": {
+                  "description": "When the entry last changed.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "written_by_run_id": {
+                  "description": "The run whose team wrote the current version. Null when a person wrote it.",
+                  "examples": [
+                    "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^run_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "team_id",
+                "key",
+                "description",
+                "pinned",
+                "size_bytes",
+                "current_version",
+                "updated_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass as cursor to get the next page. Null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "title": "List team memory"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "teams.manage",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "cli"
+        ],
+        "gremlet/operation": "memory.restore"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Adds a new version of a team's memory entry with the content of an earlier one, its pin included; nothing is rewritten, and a deleted entry comes back. People only, as they may edit the team's rules.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The entry to restore, and the version whose content becomes current.",
+        "properties": {
+          "key": {
+            "description": "The entry's key.",
+            "type": "string"
+          },
+          "team_id": {
+            "description": "The team.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version to restore. Defaults to the current one, which brings a deleted entry back\nas it was.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "team_id",
+          "key"
+        ],
+        "type": "object"
+      },
+      "name": "memory_restore",
+      "outputSchema": {
+        "description": "A rule: an addressed piece of context with an owner, a selector, and a load mode.",
+        "properties": {
+          "archived_at": {
+            "description": "When the rule was archived. Null while it applies.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When the rule was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "current_version": {
+            "description": "The number of the current version.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "description": "The rule's identifier.",
+            "examples": [
+              "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^rule_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "key": {
+            "description": "The key, unique per owner and kind; a narrower owner's rule with the same key replaces it.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "`rule`, or `memory` for a memory entry.",
+            "oneOf": [
+              {
+                "const": "rule",
+                "description": "An instruction.",
+                "type": "string"
+              },
+              {
+                "const": "memory",
+                "description": "A team's, project's, or organization's memory entry, loaded by index (section 20.9).",
+                "type": "string"
+              }
+            ]
+          },
+          "member_id": {
+            "description": "The owning member, for a member's own rule.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner_type": {
+            "description": "Who owns the rule: organization, project, team, or member.",
+            "oneOf": [
+              {
+                "const": "organization",
+                "description": "The organization: owners and admins edit it.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "A project: whoever may change the project edits it.",
+                "type": "string"
+              },
+              {
+                "const": "team",
+                "description": "A team: its responsible member and admins edit it.",
+                "type": "string"
+              },
+              {
+                "const": "member",
+                "description": "A member: only that member edits it, and it applies to the runs they are responsible for.",
+                "type": "string"
+              }
+            ]
+          },
+          "project_id": {
+            "description": "The owning project, for a project rule.",
+            "examples": [
+              "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^prj_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "description": "Where the rule comes from.",
+            "oneOf": [
+              {
+                "const": "platform",
+                "description": "Written on the platform through the rule operations.",
+                "type": "string"
+              },
+              {
+                "const": "roster",
+                "description": "The instructions of a project, a team, or a roster entry, compiled as one rule each.",
+                "type": "string"
+              },
+              {
+                "const": "native_file",
+                "description": "The repository's own instruction files, which the harness reads by itself (section 20.8).",
+                "type": "string"
+              }
+            ]
+          },
+          "team_id": {
+            "description": "The owning team, for a team rule.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "When the rule last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version this response shows: the current one unless another was asked for.",
+            "properties": {
+              "author_member_id": {
+                "description": "The member who wrote this version, or for a team's write the run's responsible member.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "author_run_id": {
+                "description": "The run whose team wrote this version. Null when a person wrote it.",
+                "examples": [
+                  "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^run_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "body": {
+                "description": "The rule's text. Markdown.",
+                "type": "string"
+              },
+              "created_at": {
+                "description": "When this version was written.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "description": {
+                "description": "One line, at most 200 characters: the rule's line in an index.",
+                "type": "string"
+              },
+              "enabled": {
+                "description": "False: the rule switches off broader rules with its key in its owner's scope.",
+                "type": "boolean"
+              },
+              "load_mode": {
+                "description": "How the rule reaches an agent: always, index, or trigger.",
+                "oneOf": [
+                  {
+                    "const": "always",
+                    "description": "Its text is in the system text of every run.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "index",
+                    "description": "The agent sees a one-line description and loads the text when it becomes relevant.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "trigger",
+                    "description": "Its text is delivered when the issue has a matching label or files match its paths.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "restored_from_version": {
+                "description": "The version a rollback copied, if this version is one.",
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "selector": {
+                "description": "Who gets the rule: disciplines, teams, roles, labels, and paths."
+              },
+              "size_bytes": {
+                "description": "The body's size in bytes.",
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "version": {
+                "description": "The version number, from 1.",
+                "format": "int32",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "version",
+              "description",
+              "selector",
+              "load_mode",
+              "enabled",
+              "body",
+              "size_bytes",
+              "created_at"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "owner_type",
+          "key",
+          "source",
+          "current_version",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "title": "Restore a memory entry"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "memory.write"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Creates a team's memory entry, or adds the next version of the entry with the same key; a deleted entry comes back. No approval is needed (CTX-12). The entry reaches the lead's index from the next run, by its description, and its body is read with memory.get. A team keeps at most 200 entries of 8 KiB. A team writes its own memory through its lead, and its write always leaves the entry unpinned; only a person pins an entry into the lead's standing context. A person edits the memory of a team whose rules they may edit.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "An entry to create, or the next version of the entry with this key.",
+        "properties": {
+          "body": {
+            "description": "The text, at most 8 KiB. Markdown.",
+            "type": "string"
+          },
+          "description": {
+            "description": "One line of 1 to 200 characters: the entry's line in the lead's index.",
+            "type": "string"
+          },
+          "key": {
+            "description": "1 to 60 lowercase letters, digits, and single hyphens, unique in the team's memory.",
+            "type": "string"
+          },
+          "pinned": {
+            "description": "People only. True pins the entry: its body joins the lead's standing context. False\nunpins it. Left out, a person's edit keeps the entry as it was; a team's write always\nleaves the entry unpinned.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "team_id": {
+            "description": "The team. A team's own call leaves it out; a person names it.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "description",
+          "body"
+        ],
+        "type": "object"
+      },
+      "name": "memory_write",
+      "outputSchema": {
+        "description": "A rule: an addressed piece of context with an owner, a selector, and a load mode.",
+        "properties": {
+          "archived_at": {
+            "description": "When the rule was archived. Null while it applies.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When the rule was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "current_version": {
+            "description": "The number of the current version.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "description": "The rule's identifier.",
+            "examples": [
+              "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^rule_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "key": {
+            "description": "The key, unique per owner and kind; a narrower owner's rule with the same key replaces it.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "`rule`, or `memory` for a memory entry.",
+            "oneOf": [
+              {
+                "const": "rule",
+                "description": "An instruction.",
+                "type": "string"
+              },
+              {
+                "const": "memory",
+                "description": "A team's, project's, or organization's memory entry, loaded by index (section 20.9).",
+                "type": "string"
+              }
+            ]
+          },
+          "member_id": {
+            "description": "The owning member, for a member's own rule.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner_type": {
+            "description": "Who owns the rule: organization, project, team, or member.",
+            "oneOf": [
+              {
+                "const": "organization",
+                "description": "The organization: owners and admins edit it.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "A project: whoever may change the project edits it.",
+                "type": "string"
+              },
+              {
+                "const": "team",
+                "description": "A team: its responsible member and admins edit it.",
+                "type": "string"
+              },
+              {
+                "const": "member",
+                "description": "A member: only that member edits it, and it applies to the runs they are responsible for.",
+                "type": "string"
+              }
+            ]
+          },
+          "project_id": {
+            "description": "The owning project, for a project rule.",
+            "examples": [
+              "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^prj_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "description": "Where the rule comes from.",
+            "oneOf": [
+              {
+                "const": "platform",
+                "description": "Written on the platform through the rule operations.",
+                "type": "string"
+              },
+              {
+                "const": "roster",
+                "description": "The instructions of a project, a team, or a roster entry, compiled as one rule each.",
+                "type": "string"
+              },
+              {
+                "const": "native_file",
+                "description": "The repository's own instruction files, which the harness reads by itself (section 20.8).",
+                "type": "string"
+              }
+            ]
+          },
+          "team_id": {
+            "description": "The owning team, for a team rule.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "When the rule last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version this response shows: the current one unless another was asked for.",
+            "properties": {
+              "author_member_id": {
+                "description": "The member who wrote this version, or for a team's write the run's responsible member.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "author_run_id": {
+                "description": "The run whose team wrote this version. Null when a person wrote it.",
+                "examples": [
+                  "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^run_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "body": {
+                "description": "The rule's text. Markdown.",
+                "type": "string"
+              },
+              "created_at": {
+                "description": "When this version was written.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "description": {
+                "description": "One line, at most 200 characters: the rule's line in an index.",
+                "type": "string"
+              },
+              "enabled": {
+                "description": "False: the rule switches off broader rules with its key in its owner's scope.",
+                "type": "boolean"
+              },
+              "load_mode": {
+                "description": "How the rule reaches an agent: always, index, or trigger.",
+                "oneOf": [
+                  {
+                    "const": "always",
+                    "description": "Its text is in the system text of every run.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "index",
+                    "description": "The agent sees a one-line description and loads the text when it becomes relevant.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "trigger",
+                    "description": "Its text is delivered when the issue has a matching label or files match its paths.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "restored_from_version": {
+                "description": "The version a rollback copied, if this version is one.",
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "selector": {
+                "description": "Who gets the rule: disciplines, teams, roles, labels, and paths."
+              },
+              "size_bytes": {
+                "description": "The body's size in bytes.",
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "version": {
+                "description": "The version number, from 1.",
+                "format": "int32",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "version",
+              "description",
+              "selector",
+              "load_mode",
+              "enabled",
+              "body",
+              "size_bytes",
+              "created_at"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "owner_type",
+          "key",
+          "source",
+          "current_version",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "title": "Write a memory entry"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "projects.manage",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "native_instructions.set"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Sets who receives the instruction files a project's repository holds for harnesses (AGENTS.md, CLAUDE.md, and the like). A team inside the addressee works in a checkout and its harness reads the files itself; a team outside it works in a plain directory without a checkout, and the effective context and the run's start say so. `default` addresses the engineering discipline, and a team without discipline tags counts as inside; `to` sets an addressee that is applied strictly; `off` addresses nobody, so teams keep their checkouts and run with the files hidden. Owners and admins only.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Who receives a project's native instruction files (section 20.8).",
+        "properties": {
+          "mode": {
+            "description": "`default`, `to`, or `off`.",
+            "oneOf": [
+              {
+                "const": "default",
+                "description": "The engineering discipline; a team without discipline tags counts as inside.",
+                "type": "string"
+              },
+              {
+                "const": "to",
+                "description": "The addressee in `to`, applied strictly.",
+                "type": "string"
+              },
+              {
+                "const": "off",
+                "description": "Nobody: every team in a checkout runs with the harness's switch that hides them.",
+                "type": "string"
+              }
+            ]
+          },
+          "project_id": {
+            "description": "The project's identifier.",
+            "examples": [
+              "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^prj_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "to": {
+            "description": "With `to`: the addressee, as a rule's selector without labels or paths."
+          }
+        },
+        "required": [
+          "project_id",
+          "mode"
+        ],
+        "type": "object"
+      },
+      "name": "native_instructions_set",
+      "outputSchema": {
+        "description": "A project: the unit that holds repositories, teams, and issues.",
+        "properties": {
+          "archived_at": {
+            "description": "When the project was archived. Null while it is active.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When the project was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by_member_id": {
+            "description": "The member who created the project.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default_pool": {
+            "description": "The pool of workers new teams run on unless they name another. Null: any worker.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "The project's identifier.",
+            "examples": [
+              "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^prj_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "instructions": {
+            "description": "Instructions every team in the project reads. Markdown.",
+            "type": "string"
+          },
+          "key": {
+            "description": "The prefix of the project's issue keys, as in `GRM`.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The display name.",
+            "type": "string"
+          },
+          "repositories": {
+            "description": "The repositories attached to the project. A project needs none.",
+            "items": {
+              "description": "A repository attached to a project.",
+              "properties": {
+                "created_at": {
+                  "description": "When the repository was attached.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "default_branch": {
+                  "description": "The branch work starts from and lands on.",
+                  "type": "string"
+                },
+                "github_repository_id": {
+                  "description": "GitHub's numeric identifier of the repository. Null for a plain git remote.",
+                  "format": "int64",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "The repository's identifier.",
+                  "examples": [
+                    "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^rep_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "project_id": {
+                  "description": "The project it belongs to.",
+                  "examples": [
+                    "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^prj_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "provider": {
+                  "description": "How the repository is reached: `github` through the GitHub App, or a plain `git` remote.",
+                  "oneOf": [
+                    {
+                      "const": "github",
+                      "description": "A GitHub repository through the GitHub App.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "git",
+                      "description": "A plain git remote.",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "remote_url": {
+                  "description": "The remote's URL.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "project_id",
+                "provider",
+                "remote_url",
+                "default_branch",
+                "created_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "settings": {
+            "description": "Settings: branch naming, commit authorship, merge policy, autonomy level, `accepts_hires`."
+          },
+          "updated_at": {
+            "description": "When the project last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "visibility": {
+            "description": "Who can see the project.",
+            "oneOf": [
+              {
+                "const": "organization",
+                "description": "Every member of the organization.",
+                "type": "string"
+              },
+              {
+                "const": "private",
+                "description": "Owners, admins, and members granted access.",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "name",
+          "instructions",
+          "visibility",
+          "settings",
+          "repositories",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "title": "Choose who reads the repository's instruction files"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
         "gremlet/operation": "organization.get"
       },
       "annotations": {
@@ -11641,6 +13226,11 @@
                 "const": "roster",
                 "description": "The instructions of a project, a team, or a roster entry, compiled as one rule each.",
                 "type": "string"
+              },
+              {
+                "const": "native_file",
+                "description": "The repository's own instruction files, which the harness reads by itself (section 20.8).",
+                "type": "string"
               }
             ]
           },
@@ -11664,11 +13254,22 @@
             "description": "The version this response shows: the current one unless another was asked for.",
             "properties": {
               "author_member_id": {
-                "description": "The member who wrote this version.",
+                "description": "The member who wrote this version, or for a team's write the run's responsible member.",
                 "examples": [
                   "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                 ],
                 "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "author_run_id": {
+                "description": "The run whose team wrote this version. Null when a person wrote it.",
+                "examples": [
+                  "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^run_[0-9a-f]{32}$",
                 "type": [
                   "string",
                   "null"
@@ -11914,6 +13515,11 @@
                 "const": "roster",
                 "description": "The instructions of a project, a team, or a roster entry, compiled as one rule each.",
                 "type": "string"
+              },
+              {
+                "const": "native_file",
+                "description": "The repository's own instruction files, which the harness reads by itself (section 20.8).",
+                "type": "string"
               }
             ]
           },
@@ -11937,11 +13543,22 @@
             "description": "The version this response shows: the current one unless another was asked for.",
             "properties": {
               "author_member_id": {
-                "description": "The member who wrote this version.",
+                "description": "The member who wrote this version, or for a team's write the run's responsible member.",
                 "examples": [
                   "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                 ],
                 "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "author_run_id": {
+                "description": "The run whose team wrote this version. Null when a person wrote it.",
+                "examples": [
+                  "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^run_[0-9a-f]{32}$",
                 "type": [
                   "string",
                   "null"
@@ -12286,6 +13903,11 @@
                       "const": "roster",
                       "description": "The instructions of a project, a team, or a roster entry, compiled as one rule each.",
                       "type": "string"
+                    },
+                    {
+                      "const": "native_file",
+                      "description": "The repository's own instruction files, which the harness reads by itself (section 20.8).",
+                      "type": "string"
                     }
                   ]
                 },
@@ -12309,11 +13931,22 @@
                   "description": "The version this response shows: the current one unless another was asked for.",
                   "properties": {
                     "author_member_id": {
-                      "description": "The member who wrote this version.",
+                      "description": "The member who wrote this version, or for a team's write the run's responsible member.",
                       "examples": [
                         "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                       ],
                       "pattern": "^mem_[0-9a-f]{32}$",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "author_run_id": {
+                      "description": "The run whose team wrote this version. Null when a person wrote it.",
+                      "examples": [
+                        "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^run_[0-9a-f]{32}$",
                       "type": [
                         "string",
                         "null"
@@ -12571,6 +14204,11 @@
                 "const": "roster",
                 "description": "The instructions of a project, a team, or a roster entry, compiled as one rule each.",
                 "type": "string"
+              },
+              {
+                "const": "native_file",
+                "description": "The repository's own instruction files, which the harness reads by itself (section 20.8).",
+                "type": "string"
               }
             ]
           },
@@ -12594,11 +14232,22 @@
             "description": "The version this response shows: the current one unless another was asked for.",
             "properties": {
               "author_member_id": {
-                "description": "The member who wrote this version.",
+                "description": "The member who wrote this version, or for a team's write the run's responsible member.",
                 "examples": [
                   "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                 ],
                 "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "author_run_id": {
+                "description": "The run whose team wrote this version. Null when a person wrote it.",
+                "examples": [
+                  "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^run_[0-9a-f]{32}$",
                 "type": [
                   "string",
                   "null"
@@ -12989,6 +14638,11 @@
                 "const": "roster",
                 "description": "The instructions of a project, a team, or a roster entry, compiled as one rule each.",
                 "type": "string"
+              },
+              {
+                "const": "native_file",
+                "description": "The repository's own instruction files, which the harness reads by itself (section 20.8).",
+                "type": "string"
               }
             ]
           },
@@ -13012,11 +14666,22 @@
             "description": "The version this response shows: the current one unless another was asked for.",
             "properties": {
               "author_member_id": {
-                "description": "The member who wrote this version.",
+                "description": "The member who wrote this version, or for a team's write the run's responsible member.",
                 "examples": [
                   "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                 ],
                 "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "author_run_id": {
+                "description": "The run whose team wrote this version. Null when a person wrote it.",
+                "examples": [
+                  "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^run_[0-9a-f]{32}$",
                 "type": [
                   "string",
                   "null"

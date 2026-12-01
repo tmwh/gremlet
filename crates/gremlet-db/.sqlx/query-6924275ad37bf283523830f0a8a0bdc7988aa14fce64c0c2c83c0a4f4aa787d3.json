@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT i.id, i.kind, i.owner_type, i.project_id, i.team_id, i.member_id, i.key,\n                i.source, i.current_version, i.created_at, i.updated_at, i.archived_at,\n                v.version, v.description, v.selector, v.load_mode, v.enabled, v.body,\n                v.restored_from_version, v.author_member_id, v.created_at AS version_created_at\n            FROM context_item i\n            JOIN context_item_version v ON v.item_id = i.id AND v.version = i.current_version\n            WHERE (i.owner_type = 'organization'\n                OR (i.owner_type = 'project' AND ($1 OR EXISTS (\n                    SELECT 1 FROM project p WHERE p.id = i.project_id AND p.visibility = 'organization')))\n                OR (i.owner_type = 'team' AND ($1 OR EXISTS (\n                    SELECT 1 FROM team t JOIN project p ON p.id = t.project_id\n                    WHERE t.id = i.team_id AND t.visibility = 'organization' AND p.visibility = 'organization')))\n                OR (i.owner_type = 'member' AND i.member_id = $2))\n              AND ($3::text IS NULL OR i.kind = $3)\n              AND ($4::text IS NULL OR i.owner_type = $4)\n              AND ($5::uuid IS NULL OR i.project_id = $5)\n              AND ($6::uuid IS NULL OR i.team_id = $6)\n              AND ($7::uuid IS NULL OR i.member_id = $7)\n              AND ($8 OR i.archived_at IS NULL)\n              AND ($9::uuid IS NULL OR i.id < $9)\n            ORDER BY i.id DESC\n            LIMIT $10\n            ",
+  "query": "\n            SELECT i.id, i.kind, i.owner_type, i.project_id, i.team_id, i.member_id, i.key,\n                i.source, i.current_version, i.created_at, i.updated_at, i.archived_at,\n                v.version, v.description, v.selector, v.load_mode, v.enabled, v.body,\n                v.restored_from_version, v.author_member_id, v.author_run_id,\n                v.created_at AS version_created_at\n            FROM context_item i\n            JOIN context_item_version v ON v.item_id = i.id AND v.version = i.current_version\n            WHERE i.owner_type = $1\n              AND i.project_id IS NOT DISTINCT FROM $2\n              AND i.team_id IS NOT DISTINCT FROM $3\n              AND i.member_id IS NOT DISTINCT FROM $4\n              AND i.kind = $5 AND i.key = $6\n            FOR UPDATE OF i\n            ",
   "describe": {
     "columns": [
       {
@@ -225,6 +225,17 @@
       },
       {
         "ordinal": 20,
+        "name": "author_run_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "context_item_version",
+            "name": "author_run_id"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
         "name": "version_created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -237,16 +248,12 @@
     ],
     "parameters": {
       "Left": [
-        "Bool",
-        "Uuid",
-        "Text",
         "Text",
         "Uuid",
         "Uuid",
         "Uuid",
-        "Bool",
-        "Uuid",
-        "Int8"
+        "Text",
+        "Text"
       ]
     },
     "nullable": [
@@ -270,8 +277,9 @@
       false,
       true,
       true,
+      true,
       false
     ]
   },
-  "hash": "43be7e74126ccda2f439de9e82aa6a2327657c50991c161c7940dc22907b55a0"
+  "hash": "6924275ad37bf283523830f0a8a0bdc7988aa14fce64c0c2c83c0a4f4aa787d3"
 }

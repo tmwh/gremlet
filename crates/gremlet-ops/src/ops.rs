@@ -5,6 +5,7 @@ mod attachment;
 mod enrollment;
 mod guardrail;
 mod issue;
+mod memory;
 mod orchestration;
 mod organization;
 mod organization_key;
@@ -34,6 +35,7 @@ pub use issue::{
     IssueCreate, IssueGet, IssueList, IssueMarkRead, IssueMove, IssueRelationAdd,
     IssueRelationRemove, IssueUpdate, LabelList,
 };
+pub use memory::{MemoryDelete, MemoryGet, MemoryList, MemoryRestore, MemoryWrite};
 pub use orchestration::{
     Hold, HoldList, HoldPlace, HoldRelease, QueueEntry, QueueState, Run, RunGet, RunList, RunStop,
     RunStopped, TeamQueue, TeamQueueGet, TeamWaitsList, Wait, WaitList,

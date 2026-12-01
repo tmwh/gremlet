@@ -653,7 +653,7 @@ impl Operation for ProjectNativeInstructionsSet {
     type Output = Project;
 
     const DEF: OperationDef = OperationDef {
-        name: "project.native_instructions.set",
+        name: "native_instructions.set",
         summary: "Choose who reads the repository's instruction files",
         description: "Sets who receives the instruction files a project's repository holds for \
             harnesses (AGENTS.md, CLAUDE.md, and the like). A team inside the addressee works in a \

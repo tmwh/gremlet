@@ -953,7 +953,7 @@ async fn us_11_3_native_instruction_files_reach_only_their_addressee() {
     ok(
         &test,
         owner,
-        "project.native_instructions.set",
+        "native_instructions.set",
         set(json!({ "mode": "to", "to": { "disciplines": ["management"] } })),
     )
     .await;
@@ -974,7 +974,7 @@ async fn us_11_3_native_instruction_files_reach_only_their_addressee() {
     let project = ok(
         &test,
         owner,
-        "project.native_instructions.set",
+        "native_instructions.set",
         set(json!({ "mode": "off" })),
     )
     .await;
@@ -988,7 +988,7 @@ async fn us_11_3_native_instruction_files_reach_only_their_addressee() {
     refused(
         &test,
         owner,
-        "project.native_instructions.set",
+        "native_instructions.set",
         set(json!({ "mode": "to" })),
         ErrorCode::InvalidInput,
     )
@@ -996,7 +996,7 @@ async fn us_11_3_native_instruction_files_reach_only_their_addressee() {
     refused(
         &test,
         owner,
-        "project.native_instructions.set",
+        "native_instructions.set",
         set(json!({ "mode": "to", "to": { "labels": ["bug"] } })),
         ErrorCode::InvalidInput,
     )
@@ -1004,7 +1004,7 @@ async fn us_11_3_native_instruction_files_reach_only_their_addressee() {
     let project = ok(
         &test,
         owner,
-        "project.native_instructions.set",
+        "native_instructions.set",
         set(json!({ "mode": "default" })),
     )
     .await;

@@ -34,6 +34,7 @@ pub struct RuleRow {
     pub body: String,
     pub restored_from_version: Option<i32>,
     pub author_member_id: Option<Uuid>,
+    pub author_run_id: Option<Uuid>,
     pub version_created_at: OffsetDateTime,
 }
 
@@ -62,7 +63,10 @@ pub struct NewRuleVersion<'a> {
     pub enabled: bool,
     pub body: &'a str,
     pub restored_from_version: Option<i32>,
+    /// The member who wrote it, or for a team's write the run's responsible member.
     pub author_member_id: Uuid,
+    /// The run whose team wrote it; none for a person's write.
+    pub author_run_id: Option<Uuid>,
 }
 
 /// Which rules a list returns, besides what the viewer may see.
@@ -90,7 +94,8 @@ impl Tenant {
             SELECT i.id, i.kind, i.owner_type, i.project_id, i.team_id, i.member_id, i.key,
                 i.source, i.current_version, i.created_at, i.updated_at, i.archived_at,
                 v.version, v.description, v.selector, v.load_mode, v.enabled, v.body,
-                v.restored_from_version, v.author_member_id, v.created_at AS version_created_at
+                v.restored_from_version, v.author_member_id, v.author_run_id,
+                v.created_at AS version_created_at
             FROM context_item i
             JOIN context_item_version v ON v.item_id = i.id AND v.version = coalesce($2, i.current_version)
             WHERE i.id = $1
@@ -125,7 +130,8 @@ impl Tenant {
             SELECT i.id, i.kind, i.owner_type, i.project_id, i.team_id, i.member_id, i.key,
                 i.source, i.current_version, i.created_at, i.updated_at, i.archived_at,
                 v.version, v.description, v.selector, v.load_mode, v.enabled, v.body,
-                v.restored_from_version, v.author_member_id, v.created_at AS version_created_at
+                v.restored_from_version, v.author_member_id, v.author_run_id,
+                v.created_at AS version_created_at
             FROM context_item i
             JOIN context_item_version v ON v.item_id = i.id AND v.version = i.current_version
             WHERE (i.owner_type = 'organization'
@@ -173,7 +179,8 @@ impl Tenant {
             SELECT i.id, i.kind, i.owner_type, i.project_id, i.team_id, i.member_id, i.key,
                 i.source, i.current_version, i.created_at, i.updated_at, i.archived_at,
                 v.version, v.description, v.selector, v.load_mode, v.enabled, v.body,
-                v.restored_from_version, v.author_member_id, v.created_at AS version_created_at
+                v.restored_from_version, v.author_member_id, v.author_run_id,
+                v.created_at AS version_created_at
             FROM context_item i
             JOIN context_item_version v ON v.item_id = i.id AND v.version = i.current_version
             WHERE i.owner_type = $1
@@ -194,6 +201,33 @@ impl Tenant {
         .await
     }
 
+    /// The item of a key at an owner, archived or not, without a lock.
+    pub async fn rule_id_by_key(
+        &mut self,
+        owner: RuleOwner<'_>,
+        kind: &str,
+        key: &str,
+    ) -> Result<Option<Uuid>, Error> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT id FROM context_item
+            WHERE owner_type = $1
+              AND project_id IS NOT DISTINCT FROM $2
+              AND team_id IS NOT DISTINCT FROM $3
+              AND member_id IS NOT DISTINCT FROM $4
+              AND kind = $5 AND key = $6
+            "#,
+            owner.owner_type,
+            owner.project_id,
+            owner.team_id,
+            owner.member_id,
+            kind,
+            key,
+        )
+        .fetch_optional(self.conn())
+        .await
+    }
+
     /// A rule with its current version, locked for a new version, whoever may see it.
     pub async fn lock_rule(&mut self, id: Uuid) -> Result<Option<RuleRow>, Error> {
         sqlx::query_as!(
@@ -202,7 +236,8 @@ impl Tenant {
             SELECT i.id, i.kind, i.owner_type, i.project_id, i.team_id, i.member_id, i.key,
                 i.source, i.current_version, i.created_at, i.updated_at, i.archived_at,
                 v.version, v.description, v.selector, v.load_mode, v.enabled, v.body,
-                v.restored_from_version, v.author_member_id, v.created_at AS version_created_at
+                v.restored_from_version, v.author_member_id, v.author_run_id,
+                v.created_at AS version_created_at
             FROM context_item i
             JOIN context_item_version v ON v.item_id = i.id AND v.version = i.current_version
             WHERE i.id = $1
@@ -273,8 +308,8 @@ impl Tenant {
         sqlx::query!(
             r#"
             INSERT INTO context_item_version (org_id, item_id, version, description, selector,
-                load_mode, enabled, body, restored_from_version, author_member_id)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                load_mode, enabled, body, restored_from_version, author_member_id, author_run_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
             "#,
             org_id,
             id,
@@ -286,10 +321,31 @@ impl Tenant {
             version.body,
             version.restored_from_version,
             version.author_member_id,
+            version.author_run_id,
         )
         .execute(self.conn())
         .await?;
         Ok(())
+    }
+
+    /// Locks a team against concurrent memory writes and counts its active memory entries,
+    /// for the limit on entries per team (section 20.9).
+    pub async fn lock_team_memory(&mut self, team_id: Uuid) -> Result<i64, Error> {
+        sqlx::query!(
+            "SELECT id FROM team WHERE id = $1 FOR NO KEY UPDATE",
+            team_id
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        sqlx::query_scalar!(
+            r#"
+            SELECT count(*) AS "count!" FROM context_item
+            WHERE team_id = $1 AND kind = 'memory' AND archived_at IS NULL
+            "#,
+            team_id,
+        )
+        .fetch_one(self.conn())
+        .await
     }
 
     /// Archives an item; its versions stay. Archiving an archived item changes nothing.
@@ -320,7 +376,8 @@ impl Tenant {
             SELECT i.id, i.kind, i.owner_type, i.project_id, i.team_id, i.member_id, i.key,
                 i.source, i.current_version, i.created_at, i.updated_at, i.archived_at,
                 v.version, v.description, v.selector, v.load_mode, v.enabled, v.body,
-                v.restored_from_version, v.author_member_id, v.created_at AS version_created_at
+                v.restored_from_version, v.author_member_id, v.author_run_id,
+                v.created_at AS version_created_at
             FROM context_item i
             JOIN context_item_version v ON v.item_id = i.id AND v.version = i.current_version
             WHERE i.archived_at IS NULL

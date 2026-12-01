@@ -965,3 +965,314 @@ async fn the_assignment_carries_the_tools_of_the_teams_groups() {
     );
     w.test.drop().await;
 }
+
+/// The lead lists, reads, writes, and deletes its team's memory through the toolset without
+/// approval; a subagent gets none of it, and a team's write never pins.
+#[tokio::test]
+async fn us_20_1_the_lead_keeps_team_memory_without_approval_and_a_subagent_does_not() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let run = w.run("Remember the plan", &w.management).await;
+    let written = w
+        .tool(&run, "lead", "mem-1", "memory_write",
+            json!({ "key": "plan", "description": "Where the plan stands", "body": "Step one is done." }))
+        .await
+        .unwrap();
+    assert_eq!(written["kind"], "memory");
+    assert_eq!(written["team_id"], w.management.as_str());
+    assert_eq!(written["version"]["load_mode"], "index");
+    assert_eq!(written["version"]["selector"], json!({ "roles": ["lead"] }));
+    assert_eq!(written["version"]["author_run_id"], json!(run.run));
+
+    let (code_, message) = code(
+        w.tool(
+            &run,
+            "lead",
+            "mem-2",
+            "memory_write",
+            json!({ "key": "plan", "description": "Pinned", "body": "Always.", "pinned": true }),
+        )
+        .await,
+    );
+    assert_eq!(code_, ErrorCode::Forbidden, "{message}");
+    let (code_, _) = code(
+        w.tool(
+            &run,
+            "lead",
+            "mem-3",
+            "memory_write",
+            json!({ "key": "big", "description": "Too big", "body": "x".repeat(8 * 1024 + 1) }),
+        )
+        .await,
+    );
+    assert_eq!(code_, ErrorCode::InvalidInput);
+
+    let listed = w
+        .tool(&run, "lead", "mem-4", "memory_list", json!({}))
+        .await
+        .unwrap();
+    let items = listed["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{listed}");
+    assert_eq!(items[0]["key"], "plan");
+    assert_eq!(items[0]["pinned"], false);
+    assert!(items[0].get("body").is_none(), "a list carries no bodies");
+    let read = w
+        .tool(
+            &run,
+            "lead",
+            "mem-5",
+            "memory_get",
+            json!({ "key": "plan" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(read["version"]["body"], "Step one is done.");
+    let (code_, _) = code(
+        w.tool(
+            &run,
+            "lead",
+            "mem-6",
+            "memory_list",
+            json!({ "team_id": w.development }),
+        )
+        .await,
+    );
+    assert_eq!(code_, ErrorCode::Forbidden, "another team's memory");
+
+    for (call, tool, arguments) in [
+        ("sub-1", "memory_get", json!({ "key": "plan" })),
+        ("sub-2", "memory_list", json!({})),
+        (
+            "sub-3",
+            "memory_write",
+            json!({ "key": "mine", "description": "Mine", "body": "Mine." }),
+        ),
+    ] {
+        let (code_, message) = code(w.tool(&run, "g-scout", call, tool, arguments).await);
+        assert_eq!(code_, ErrorCode::Forbidden, "{tool}: {message}");
+        assert!(message.contains("lead"), "{message}");
+    }
+    let (code_, _) = code(
+        w.tool(
+            &run,
+            "lead",
+            "mem-7",
+            "memory_restore",
+            json!({ "team_id": w.management, "key": "plan" }),
+        )
+        .await,
+    );
+    assert_eq!(code_, ErrorCode::NotFound, "restoring is not a team tool");
+
+    let deleted = w
+        .tool(
+            &run,
+            "lead",
+            "mem-8",
+            "memory_delete",
+            json!({ "key": "plan" }),
+        )
+        .await
+        .unwrap();
+    assert!(deleted["archived_at"].is_string());
+    let (code_, _) = code(
+        w.tool(
+            &run,
+            "lead",
+            "mem-9",
+            "memory_get",
+            json!({ "key": "plan" }),
+        )
+        .await,
+    );
+    assert_eq!(
+        code_,
+        ErrorCode::NotFound,
+        "a deleted entry is gone for the team"
+    );
+    let kept = w
+        .ok(
+            "memory.get",
+            json!({ "team_id": w.management, "key": "plan" }),
+        )
+        .await;
+    assert!(kept["archived_at"].is_string(), "a person still sees it");
+}
+
+fn effective_agent(effective: &Value, handle: &str) -> Value {
+    effective["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|agent| agent["handle"] == handle)
+        .unwrap()
+        .clone()
+}
+
+fn delivered_as(agent: &Value, key: &str) -> Option<String> {
+    agent["applied"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|applied| applied["rule"]["key"] == key)
+        .map(|applied| applied["delivered_as"].as_str().unwrap().to_owned())
+}
+
+/// A person edits, pins, deletes, and restores an entry; every change is a version, the next
+/// compilation follows it, and a team's later write unpins it again.
+#[tokio::test]
+async fn us_20_2_a_person_edits_and_pins_an_entry_and_the_next_run_sees_it() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let run = w.run("Remember", &w.management).await;
+    w.tool(
+        &run,
+        "lead",
+        "mem-1",
+        "memory_write",
+        json!({ "key": "plan", "description": "Where the plan stands", "body": "Step one." }),
+    )
+    .await
+    .unwrap();
+    w.end(&run).await;
+
+    let edited = w
+        .ok(
+            "memory.write",
+            json!({ "team_id": w.management, "key": "plan",
+            "description": "Where the plan stands", "body": "Step one, corrected." }),
+        )
+        .await;
+    assert_eq!(edited["current_version"], 2);
+    assert_eq!(
+        edited["version"]["load_mode"], "index",
+        "an edit keeps the pin as it was"
+    );
+    assert!(edited["version"]["author_run_id"].is_null());
+    let effective = w
+        .ok("context.effective", json!({ "team_id": w.management }))
+        .await;
+    let lead = effective_agent(&effective, "lead");
+    assert_eq!(delivered_as(&lead, "plan").as_deref(), Some("index"));
+    assert!(!lead["always_text"].as_str().unwrap().contains("Step one"));
+    assert_eq!(
+        delivered_as(&effective_agent(&effective, "g-scout"), "plan"),
+        None
+    );
+
+    let pinned = w
+        .ok("memory.write", json!({ "team_id": w.management, "key": "plan",
+            "description": "Where the plan stands", "body": "Step one, corrected.", "pinned": true }))
+        .await;
+    assert_eq!(pinned["version"]["load_mode"], "always");
+    let effective = w
+        .ok("context.effective", json!({ "team_id": w.management }))
+        .await;
+    let lead = effective_agent(&effective, "lead");
+    assert_eq!(delivered_as(&lead, "plan").as_deref(), Some("always"));
+    assert!(
+        lead["always_text"]
+            .as_str()
+            .unwrap()
+            .contains("## plan (team memory, platform)\n\nStep one, corrected.")
+    );
+
+    let run = w.run("Remember more", &w.management).await;
+    let rewritten = w
+        .tool(
+            &run,
+            "lead",
+            "mem-2",
+            "memory_write",
+            json!({ "key": "plan", "description": "Where the plan stands", "body": "Step two." }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        rewritten["version"]["load_mode"], "index",
+        "a team's write unpins"
+    );
+    w.end(&run).await;
+
+    w.ok(
+        "memory.delete",
+        json!({ "team_id": w.management, "key": "plan" }),
+    )
+    .await;
+    let listed = w
+        .ok("memory.list", json!({ "team_id": w.management }))
+        .await;
+    assert!(listed["items"].as_array().unwrap().is_empty());
+    let restored = w
+        .ok(
+            "memory.restore",
+            json!({ "team_id": w.management, "key": "plan", "version": 3 }),
+        )
+        .await;
+    assert!(restored["archived_at"].is_null());
+    assert_eq!(restored["current_version"], 5);
+    assert_eq!(restored["version"]["restored_from_version"], 3);
+    assert_eq!(restored["version"]["load_mode"], "always");
+    assert_eq!(restored["version"]["body"], "Step one, corrected.");
+    let first = w
+        .ok(
+            "memory.get",
+            json!({ "team_id": w.management, "key": "plan", "version": 1 }),
+        )
+        .await;
+    assert_eq!(first["version"]["body"], "Step one.");
+    assert!(first["version"]["author_run_id"].is_string());
+}
+
+/// A team keeps at most 200 entries; a deleted one makes room.
+#[tokio::test]
+async fn team_memory_holds_two_hundred_entries() {
+    let Some(w) = world().await else {
+        return;
+    };
+    for n in 0..200 {
+        w.ok(
+            "memory.write",
+            json!({ "team_id": w.development, "key": format!("entry-{n}"),
+            "description": "An entry", "body": "Kept." }),
+        )
+        .await;
+    }
+    let refused = w
+        .platform()
+        .call(w.org.principal.clone(), Via::Api, "memory.write",
+            json!({ "team_id": w.development, "key": "one-more", "description": "One more", "body": "No room." }))
+        .await
+        .expect_err("past the limit");
+    assert_eq!(refused.code, ErrorCode::Conflict, "{refused}");
+    w.ok(
+        "memory.write",
+        json!({ "team_id": w.development, "key": "entry-7",
+        "description": "An entry", "body": "Rewritten in place." }),
+    )
+    .await;
+    w.ok(
+        "memory.delete",
+        json!({ "team_id": w.development, "key": "entry-0" }),
+    )
+    .await;
+    w.ok(
+        "memory.write",
+        json!({ "team_id": w.development, "key": "one-more",
+        "description": "One more", "body": "Room now." }),
+    )
+    .await;
+    let refused = w
+        .platform()
+        .call(
+            w.org.principal.clone(),
+            Via::Api,
+            "memory.restore",
+            json!({ "team_id": w.development, "key": "entry-0" }),
+        )
+        .await
+        .expect_err("no room to restore");
+    assert_eq!(refused.code, ErrorCode::Conflict, "{refused}");
+}

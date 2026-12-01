@@ -2914,7 +2914,7 @@ A project can also address the native files to nobody (`native_instructions: off
 
 **As built (WP-23).**
 
-- **Setting.** `project.native_instructions.set` takes the mode `default`, `to` (with a selector of disciplines, teams, or roles), or `off`, and stores it in `project.settings.native_instructions`.
+- **Setting.** `native_instructions.set` takes the mode `default`, `to` (with a selector of disciplines, teams, or roles), or `off`, and stores it in `project.settings.native_instructions`.
 - **The implicit rule.** For a project with at least one repository, the compiler adds one implicit rule: key `native-instructions`, source `native_file`, owned by the project. It carries no text. Each agent's bundle records whether the rule reaches it (`native_files`). From that the worker admits the files, hides them from the roster entries outside the addressee, or hides them for the whole session.
 - **Teams without discipline tags.** Under the default addressee (engineering), a team without discipline tags counts as inside, and the rule's line in the effective-context view says so. An addressee the project sets is applied strictly.
 - **Never silently without a checkout.** A team outside the addressee works in a workspace without the project's repositories. The effective-context view (`without_checkout`) and the run's `run.started` event (`without_checkout`) state why, so a team never loses its checkout silently.
@@ -2935,9 +2935,19 @@ Memory is rules with `kind = memory`, owned by a team (P0), a project, or the or
 - **Harness memory is switched off.** Claude Code's auto memory (the `memory/` directory section 6.1 keeps in the session bundle) and Codex's memories feature (`[features] memories = false`) are turned off by the adapter where the switch exists (Claude Code: `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, present in 2.1.286), so the team's memory lives in one place, on the platform, and moves with the team.
 - **Project and organization memory** (P1) are written by people, and by a team only when it holds the capability `memory.project` or `memory.organization` (section 9.2).
 
+**As built (WP-23).**
+
+- **Operations.** `memory.list`, `memory.get`, `memory.write`, and `memory.delete` are served on every surface, the injected toolset included. The toolset names each tool after its operation, so the lead's tools are `memory_list`, `memory_get`, `memory_write`, and `memory_delete`, and the lead reads a body with `memory_get` (there is no separate `memory_read`). `memory.restore` is for people only: it writes a version with an earlier version's content, pin included, and brings a deleted entry back. A team's call needs no `team_id` and reaches only its own team's memory.
+- **Lead only.** The platform refuses every memory tool, reads included, to a subagent the worker attributes the call to, unless the roster grants that subagent the tool. A write counts against the run's and the team's write limits like any other writing call.
+- **Compiled.** An entry is stored with the selector `{roles: [lead]}`. The lead's delivered text lists memory entries under their own heading ("Team memory"; "Project memory" and "Organization memory" once those exist), after the rules index, and names `memory_get`. Memory bodies are not in the bundle: the lead reads them from the platform, so an entry written during the run is current.
+- **Who wrote it.** A version a team writes records its run (`author_run_id`) and the run's responsible member. A person's version records only the person.
+- **Pinning.** Only a person can set `pinned` on `memory.write`; the operation refuses it from a team. A team's write always stores the entry index-only, so it also unpins an entry a person had pinned. A person's edit that leaves out `pinned` keeps the entry's current pin.
+- **Limits.** A body is at most 8 KiB, and a team keeps at most 200 entries. The count is taken under a lock on the team's row. A deleted entry does not count, so writing a deleted key again or restoring it needs room.
+- **Not built yet.** Project and organization memory, and the `scope` argument of `memory_list` (P1). Switching off the harnesses' own memory belongs to the adapters.
+
 ### 20.10 Changes, approvals, and versions (D49, D50)
 
-Operations in the registry (section 9.1): `rule.list`, `rule.get`, `rule.upsert`, `rule.archive`, `rule.rollback`, `rule.lock` (P1), `skill.*` (P1), `memory.*`, `discipline.*`, `project.native_instructions.set`, `context.effective`, and `run.context`. Authorization follows the owner (CTX-2). For a team principal:
+Operations in the registry (section 9.1): `rule.list`, `rule.get`, `rule.upsert`, `rule.archive`, `rule.rollback`, `rule.lock` (P1), `skill.*` (P1), `memory.*`, `discipline.*`, `native_instructions.set`, `context.effective`, and `run.context`. Authorization follows the owner (CTX-2). For a team principal:
 
 - **Rules and skills: approval, always.** `rule.upsert`, `rule.archive`, and `rule.rollback` called by a team are `Guarded(context_change)`, and that gate cannot be switched off for team principals: a rule is part of what an agent is told, and changing it widens what agents do (D49). The tool `rule_propose` is `rule.upsert` under a team principal: it returns `approval_required`, the person sees the exact new text and selector next to the current version, and approval writes the version unchanged (section 9.5, rule 1).
 - **Repository rules: a pull request.** A team changes `.gremlet/rules/` like any file, on its branch; the change applies only once a person merges it into the default branch (section 20.3, GOV-5).

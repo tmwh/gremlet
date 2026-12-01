@@ -543,11 +543,40 @@ impl TestPlatform {
                         body: "Follow the fixture.",
                         restored_from_version: None,
                         author_member_id: member_id.uuid(),
+                        author_run_id: None,
                     },
                 )
                 .await
                 .expect("a rule is stored");
         }
+        let lead = serde_json::json!({ "roles": ["lead"] });
+        tenant
+            .insert_rule(
+                "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d32"
+                    .parse::<RuleId>()
+                    .expect("a rule id")
+                    .uuid(),
+                "memory",
+                RuleOwner {
+                    owner_type: "team",
+                    project_id: None,
+                    team_id: Some(team.uuid()),
+                    member_id: None,
+                },
+                "decisions",
+                &NewRuleVersion {
+                    description: "Decisions the team made and why",
+                    selector: &lead,
+                    load_mode: "index",
+                    enabled: true,
+                    body: "Keep the fixture.",
+                    restored_from_version: None,
+                    author_member_id: member_id.uuid(),
+                    author_run_id: None,
+                },
+            )
+            .await
+            .expect("a memory entry is stored");
         tenant.commit().await.expect("commit");
     }
 

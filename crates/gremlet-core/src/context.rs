@@ -408,18 +408,49 @@ impl Bundle {
 /// The toolset tool that returns an index rule's full text (section 20.6, index fallback).
 pub const RULE_READ_TOOL: &str = "rule_read";
 
+/// The toolset tool that reads a memory entry's body from the platform (section 20.9).
+pub const MEMORY_READ_TOOL: &str = "memory_get";
+
 impl AgentBundle {
     /// The agent's standing instructions as the harness receives them: the always text, then
     /// one line per index rule naming the tool that loads it (section 20.6).
     pub fn delivered_text(&self) -> String {
         let mut text = self.always_text.clone();
-        if !self.index.is_empty() {
+        let rules: Vec<&IndexEntry> = self
+            .index
+            .iter()
+            .filter(|entry| entry.kind == ContextKind::Rule)
+            .collect();
+        if !rules.is_empty() {
             text.push_str(&format!(
                 "\n## Rules to load when relevant\n\nEach line names a rule and what it covers. \
                  Before you work on what a rule covers, read its full text with the gremlet tool \
                  `{RULE_READ_TOOL}` and its key.\n\n"
             ));
-            for entry in &self.index {
+            for entry in rules {
+                text.push_str(&format!("- `{}`: {}\n", entry.key, entry.description));
+            }
+        }
+        for owner in [OwnerType::Organization, OwnerType::Project, OwnerType::Team] {
+            let entries: Vec<&IndexEntry> = self
+                .index
+                .iter()
+                .filter(|entry| entry.kind == ContextKind::Memory && entry.owner == owner)
+                .collect();
+            if entries.is_empty() {
+                continue;
+            }
+            let heading = match owner {
+                OwnerType::Organization => "Organization memory",
+                OwnerType::Project => "Project memory",
+                _ => "Team memory",
+            };
+            text.push_str(&format!(
+                "\n## {heading}\n\nEach line names an entry of memory and what it holds. Read \
+                 an entry with the gremlet tool `{MEMORY_READ_TOOL}` and its key when you need \
+                 it, and pass on to a subagent what its brief needs.\n\n"
+            ));
+            for entry in entries {
                 text.push_str(&format!("- `{}`: {}\n", entry.key, entry.description));
             }
         }
@@ -681,7 +712,7 @@ fn compile_agent(
                     paths: l.selector.paths.clone(),
                 }),
             }
-            if mode != LoadMode::Always {
+            if mode != LoadMode::Always && c.kind == ContextKind::Rule {
                 bundle.items.push(Item {
                     kind: c.kind,
                     owner: c.owner,
@@ -1221,5 +1252,63 @@ mod tests {
         let plain = plain.agent(LEAD).expect("the lead");
         assert_eq!(plain.delivered_text(), plain.always_text);
         assert_eq!(plain.opening_text(), None);
+    }
+
+    #[test]
+    fn team_memory_reaches_the_lead_by_index_under_its_own_heading() {
+        let memory = |n, key: &str, mode| Candidate {
+            kind: ContextKind::Memory,
+            ..rule(
+                n,
+                OwnerType::Team,
+                key,
+                mode,
+                json!({ "roles": [LEAD] }),
+                &format!("What {key} holds."),
+            )
+        };
+        let candidates = [
+            rule(
+                1,
+                OwnerType::Team,
+                "deploy",
+                LoadMode::Index,
+                json!({}),
+                "Deploy with care.",
+            ),
+            memory(2, "decisions", LoadMode::Index),
+            memory(3, "glossary", LoadMode::Always),
+        ];
+        let bundle = compile(&candidates, &facts(&[], None)).bundle;
+        let lead = bundle.agent(LEAD).expect("the lead");
+        let text = lead.delivered_text();
+        let rules = text.find("## Rules to load when relevant").expect("rules");
+        let memory = text.find("## Team memory").expect("team memory");
+        assert!(rules < memory);
+        assert!(text[memory..].contains(&format!("`{MEMORY_READ_TOOL}`")));
+        assert!(text[memory..].contains("- `decisions`: About decisions\n"));
+        assert!(!text[..memory].contains("decisions"));
+        assert!(
+            !text.contains("What decisions holds."),
+            "an entry's body is read on demand"
+        );
+        assert_eq!(
+            bundle.rule_text("decisions"),
+            None,
+            "memory bodies come from the platform, not the bundle"
+        );
+        assert!(
+            lead.always_text
+                .contains("## glossary (team memory, platform)\n\nWhat glossary holds."),
+            "a pinned entry is standing context"
+        );
+        let reviewer = bundle.agent("reviewer").expect("the reviewer");
+        assert!(
+            reviewer
+                .index
+                .iter()
+                .all(|entry| entry.kind == ContextKind::Rule)
+        );
+        assert!(!reviewer.always_text.contains("glossary"));
     }
 }

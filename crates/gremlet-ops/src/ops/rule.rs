@@ -5,7 +5,7 @@
 use gremlet_core::context::{
     AgentExplanation, BODY_LIMIT_BYTES, DESCRIPTION_LIMIT_CHARS, Selector,
 };
-use gremlet_core::id::{IssueId, MemberId, ProjectId, RuleId, TeamId};
+use gremlet_core::id::{IssueId, MemberId, ProjectId, RuleId, RunId, TeamId};
 use gremlet_core::model::{ContextKind, LoadMode, OwnerType, Role, RuleSource};
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
@@ -55,8 +55,10 @@ pub struct RuleVersion {
     pub size_bytes: usize,
     /// The version a rollback copied, if this version is one.
     pub restored_from_version: Option<i32>,
-    /// The member who wrote this version.
+    /// The member who wrote this version, or for a team's write the run's responsible member.
     pub author_member_id: Option<MemberId>,
+    /// The run whose team wrote this version. Null when a person wrote it.
+    pub author_run_id: Option<RunId>,
     /// When this version was written.
     pub created_at: Timestamp,
 }
@@ -93,7 +95,7 @@ pub struct Rule {
 }
 
 impl Rule {
-    fn from_row(row: RuleRow) -> Result<Self> {
+    pub(super) fn from_row(row: RuleRow) -> Result<Self> {
         Ok(Self {
             id: RuleId::from_uuid(row.id),
             kind: row.kind.parse().map_err(internal)?,
@@ -114,6 +116,7 @@ impl Rule {
                 body: row.body,
                 restored_from_version: row.restored_from_version,
                 author_member_id: row.author_member_id.map(MemberId::from_uuid),
+                author_run_id: row.author_run_id.map(RunId::from_uuid),
                 created_at: row.version_created_at.into(),
             },
             created_at: row.created_at.into(),
@@ -122,7 +125,7 @@ impl Rule {
         })
     }
 
-    fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
+    pub(super) fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
         cx.changed(Change::new(
             "rule",
             self.id.uuid(),
@@ -134,7 +137,7 @@ impl Rule {
     }
 }
 
-fn viewer(cx: &Cx) -> RuleViewer {
+pub(super) fn viewer(cx: &Cx) -> RuleViewer {
     RuleViewer {
         member_id: member_of(cx).uuid(),
         see_private: sees_private(cx),
@@ -143,11 +146,11 @@ fn viewer(cx: &Cx) -> RuleViewer {
 
 /// A rule's owner, as the caller named it or as it is stored.
 #[derive(Debug, Clone, Copy)]
-struct Owner {
-    owner_type: OwnerType,
-    project_id: Option<Uuid>,
-    team_id: Option<Uuid>,
-    member_id: Option<Uuid>,
+pub(super) struct Owner {
+    pub(super) owner_type: OwnerType,
+    pub(super) project_id: Option<Uuid>,
+    pub(super) team_id: Option<Uuid>,
+    pub(super) member_id: Option<Uuid>,
 }
 
 impl Owner {
@@ -160,7 +163,7 @@ impl Owner {
         })
     }
 
-    fn stored(&self) -> RuleOwner<'static> {
+    pub(super) fn stored(&self) -> RuleOwner<'static> {
         RuleOwner {
             owner_type: self.owner_type.as_str(),
             project_id: self.project_id,
@@ -179,7 +182,7 @@ fn allow_if(allowed: bool, reason: &str) -> Decision {
 }
 
 /// Who may edit a rule follows its owner (CTX-2). An owner the caller cannot see is not found.
-async fn may_edit(cx: &mut Cx, owner: Owner) -> Result<Decision> {
+pub(super) async fn may_edit(cx: &mut Cx, owner: Owner) -> Result<Decision> {
     if cx.principal().team().is_some() {
         return Ok(Decision::Deny(
             "a team changes rules only through a proposal a person approves".to_owned(),
@@ -235,7 +238,7 @@ async fn visible_rule(cx: &mut Cx, id: RuleId) -> Result<RuleRow> {
         .ok_or_else(|| Error::not_found("no rule has this id"))
 }
 
-async fn reload(cx: &mut Cx, id: Uuid) -> Result<Rule> {
+pub(super) async fn reload(cx: &mut Cx, id: Uuid) -> Result<Rule> {
     let row = cx
         .tenant()
         .lock_rule(id)
@@ -457,7 +460,21 @@ impl RuleUpsertInput {
     }
 }
 
-fn unchanged(row: &RuleRow, version: &NewRuleVersion<'_>) -> bool {
+/// One line of 1 to 200 characters: the line of a rule or memory entry in an index.
+pub(super) fn check_description(description: &str) -> Result<&str> {
+    let description = description.trim();
+    if description.is_empty()
+        || description.chars().count() > DESCRIPTION_LIMIT_CHARS
+        || description.contains('\n')
+    {
+        return Err(Error::invalid_input(format!(
+            "description must be one line of 1 to {DESCRIPTION_LIMIT_CHARS} characters"
+        )));
+    }
+    Ok(description)
+}
+
+pub(super) fn unchanged(row: &RuleRow, version: &NewRuleVersion<'_>) -> bool {
     row.archived_at.is_none()
         && row.description == version.description
         && &row.selector == version.selector
@@ -496,15 +513,7 @@ impl Operation for RuleUpsert {
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
         let owner = input.owner(cx)?;
         let key = check_slug("key", &input.key)?;
-        let description = input.description.trim();
-        if description.is_empty()
-            || description.chars().count() > DESCRIPTION_LIMIT_CHARS
-            || description.contains('\n')
-        {
-            return Err(Error::invalid_input(format!(
-                "description must be one line of 1 to {DESCRIPTION_LIMIT_CHARS} characters"
-            )));
-        }
+        let description = check_description(&input.description)?;
         input
             .selector
             .check(input.load_mode)
@@ -528,6 +537,7 @@ impl Operation for RuleUpsert {
             body: &input.body,
             restored_from_version: None,
             author_member_id: member_of(cx).uuid(),
+            author_run_id: None,
         };
         let existing = cx
             .tenant()
@@ -663,6 +673,7 @@ impl Operation for RuleRollback {
                     body: &earlier.body,
                     restored_from_version: Some(earlier.version),
                     author_member_id: viewer.member_id,
+                    author_run_id: None,
                 },
             )
             .await

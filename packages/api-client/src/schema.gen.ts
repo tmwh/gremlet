@@ -704,6 +704,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/memory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List team memory
+         * @description Lists a team's memory entries, newest first, with their keys and one-line descriptions and without their bodies; read a body with memory.get. An entry written during a run is listed at once. A team lists its own memory through its lead; a person lists the memory of a team they can see. Pages with next_cursor.
+         */
+        get: operations["memory_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/memory/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a memory entry
+         * @description Returns a team's memory entry by key with its body, at its current version or the version asked for. A team reads its own entries through its lead, and a deleted entry is not found for it; a person reads the entries of a team they can see, deleted ones included.
+         */
+        get: operations["memory_get"];
+        put?: never;
+        /**
+         * Write a memory entry
+         * @description Creates a team's memory entry, or adds the next version of the entry with the same key; a deleted entry comes back. No approval is needed (CTX-12). The entry reaches the lead's index from the next run, by its description, and its body is read with memory.get. A team keeps at most 200 entries of 8 KiB. A team writes its own memory through its lead, and its write always leaves the entry unpinned; only a person pins an entry into the lead's standing context. A person edits the memory of a team whose rules they may edit.
+         */
+        post: operations["memory_write"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/memory/{key}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete a memory entry
+         * @description Archives a team's memory entry: it leaves the lead's index from the next run, and its versions stay for a person to restore. Deleting a deleted entry changes nothing. A team deletes its own entries through its lead; a person deletes the entries of a team whose rules they may edit.
+         */
+        post: operations["memory_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/memory/{key}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a memory entry
+         * @description Adds a new version of a team's memory entry with the content of an earlier one, its pin included; nothing is rewritten, and a deleted entry comes back. People only, as they may edit the team's rules.
+         */
+        post: operations["memory_restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organization": {
         parameters: {
             query?: never;
@@ -846,6 +930,26 @@ export interface paths {
          * @description Archives a project: it leaves the lists but its key stays reserved. A project with teams that are not archived cannot be archived; archive the teams first. Archiving an archived project changes nothing. Owners and admins only.
          */
         post: operations["project_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{project_id}/native-instructions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Choose who reads the repository's instruction files
+         * @description Sets who receives the instruction files a project's repository holds for harnesses (AGENTS.md, CLAUDE.md, and the like). A team inside the addressee works in a checkout and its harness reads the files itself; a team outside it works in a plain directory without a checkout, and the effective context and the run's start say so. `default` addresses the engineering discipline, and a team without discipline tags counts as inside; `to` sets an addressee that is applied strictly; `off` addresses nobody, so teams keep their checkouts and run with the files hidden. Owners and admins only.
+         */
+        post: operations["native_instructions_set"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2274,6 +2378,11 @@ export interface components {
             responsible_member_id: components["schemas"]["MemberId"];
             /** @description The team. */
             team_id: components["schemas"]["TeamId"];
+            /**
+             * @description Set when the project's repository is not checked out for this team because it is
+             *     outside the addressee of the native instruction files: why, in a sentence.
+             */
+            without_checkout?: string | null;
         };
         /**
          * @description A token that registers machines as workers of the organization without a person, for servers
@@ -2815,6 +2924,116 @@ export interface components {
             /** @description The organization's URL-safe name. */
             slug: string;
         };
+        /** @description The entry to delete. */
+        MemoryDeleteInput: {
+            /** @description The entry's key. */
+            key: string;
+            /** @description The team. A team's own call leaves it out; a person names it. */
+            team_id?: components["schemas"]["TeamId"] | null;
+        };
+        /** @description One line of a team's memory: what an index shows, without the body. */
+        MemoryEntry: {
+            /**
+             * Format: date-time
+             * @description When the entry was deleted. Null while it is kept.
+             */
+            archived_at?: string | null;
+            /**
+             * Format: int32
+             * @description The number of the current version.
+             */
+            current_version: number;
+            /** @description One line: the entry's line in the lead's index. */
+            description: string;
+            /** @description The entry's identifier. */
+            id: components["schemas"]["RuleId"];
+            /** @description The key, unique in the team's memory. */
+            key: string;
+            /**
+             * @description True when a person pinned the entry: its body is in the lead's standing context. False:
+             *     the lead's index lists it and the lead reads it when needed.
+             */
+            pinned: boolean;
+            /**
+             * Format: uint
+             * @description The body's size in bytes.
+             */
+            size_bytes: number;
+            /** @description The owning team. */
+            team_id: components["schemas"]["TeamId"];
+            /**
+             * Format: date-time
+             * @description When the entry last changed.
+             */
+            updated_at: string;
+            /** @description The run whose team wrote the current version. Null when a person wrote it. */
+            written_by_run_id?: components["schemas"]["RunId"] | null;
+        };
+        /** @description The entry to read. */
+        MemoryGetInput: {
+            /** @description The entry's key. */
+            key: string;
+            /** @description The team. A team's own call leaves it out; a person names it. */
+            team_id?: components["schemas"]["TeamId"] | null;
+            /**
+             * Format: int32
+             * @description The version to read. Defaults to the current one.
+             */
+            version?: number | null;
+        };
+        /** @description Whose memory to list. */
+        MemoryListInput: {
+            /** @description The next_cursor of the previous page. */
+            cursor?: string | null;
+            /** @description Include deleted entries. Defaults to false. */
+            include_archived?: boolean | null;
+            /**
+             * Format: uint32
+             * @description How many entries to return, 1 to 200. Defaults to 50.
+             */
+            limit?: number | null;
+            /** @description The team. A team's own call leaves it out; a person names it. */
+            team_id?: components["schemas"]["TeamId"] | null;
+        };
+        /** @description One page of a team's memory, newest first. */
+        MemoryPage: {
+            /** @description The entries on this page, without their bodies. */
+            items: components["schemas"]["MemoryEntry"][];
+            /** @description Pass as cursor to get the next page. Null on the last page. */
+            next_cursor?: string | null;
+        };
+        /** @description The entry to restore, and the version whose content becomes current. */
+        MemoryRestoreInput: {
+            /** @description The entry's key. */
+            key: string;
+            /** @description The team. */
+            team_id: components["schemas"]["TeamId"];
+            /**
+             * Format: int32
+             * @description The version to restore. Defaults to the current one, which brings a deleted entry back
+             *     as it was.
+             */
+            version?: number | null;
+        };
+        /** @description An entry to create, or the next version of the entry with this key. */
+        MemoryWriteInput: {
+            /** @description The text, at most 8 KiB. Markdown. */
+            body: string;
+            /** @description One line of 1 to 200 characters: the entry's line in the lead's index. */
+            description: string;
+            /** @description 1 to 60 lowercase letters, digits, and single hyphens, unique in the team's memory. */
+            key: string;
+            /**
+             * @description People only. True pins the entry: its body joins the lead's standing context. False
+             *     unpins it. Left out, a person's edit keeps the entry as it was; a team's write always
+             *     leaves the entry unpinned.
+             */
+            pinned?: boolean | null;
+            /** @description The team. A team's own call leaves it out; a person names it. */
+            team_id?: components["schemas"]["TeamId"] | null;
+        };
+        /** @description Who receives the repository's own instruction files. */
+        NativeInstructionsMode: "default" | "to" | "off";
         /**
          * @description A notice acknowledged before a worker's login is signed in or used (D28, D33, D67).
          *     Notices ship with Gremlet, one per harness and provider; a material change raises the
@@ -3079,6 +3298,15 @@ export interface components {
              * @description How many projects to return, 1 to 200. Defaults to 50.
              */
             limit?: number | null;
+        };
+        /** @description Who receives a project's native instruction files (section 20.8). */
+        ProjectNativeInstructionsSetInput: {
+            /** @description `default`, `to`, or `off`. */
+            mode: components["schemas"]["NativeInstructionsMode"];
+            /** @description The project's identifier. */
+            project_id: components["schemas"]["ProjectId"];
+            /** @description With `to`: the addressee, as a rule's selector without labels or paths. */
+            to?: unknown;
         };
         /** @description One page of projects, newest first. */
         ProjectPage: {
@@ -3375,7 +3603,7 @@ export interface components {
             version: number;
         };
         /** @description Where a rule comes from (section 20.3). */
-        RuleSource: "platform" | "roster";
+        RuleSource: "platform" | "roster" | "native_file";
         /** @description A rule to create, or the next version of the rule with this owner and key. */
         RuleUpsertInput: {
             /**
@@ -3410,8 +3638,10 @@ export interface components {
         };
         /** @description One version of a rule. Versions never change; an edit or a rollback adds one. */
         RuleVersion: {
-            /** @description The member who wrote this version. */
+            /** @description The member who wrote this version, or for a team's write the run's responsible member. */
             author_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The run whose team wrote this version. Null when a person wrote it. */
+            author_run_id?: components["schemas"]["RunId"] | null;
             /** @description The rule's text. Markdown. */
             body: string;
             /**
@@ -6385,6 +6615,215 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    memory_list: {
+        parameters: {
+            query?: {
+                /** @description The next_cursor of the previous page. */
+                cursor?: string | null;
+                /** @description Include deleted entries. Defaults to false. */
+                include_archived?: boolean | null;
+                /** @description How many entries to return, 1 to 200. Defaults to 50. */
+                limit?: number | null;
+                /**
+                 * @description The team. A team's own call leaves it out; a person names it.
+                 * @example team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+                 */
+                team_id?: components["schemas"]["TeamId"] | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List team memory */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemoryPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    memory_get: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The team. A team's own call leaves it out; a person names it.
+                 * @example team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+                 */
+                team_id?: components["schemas"]["TeamId"] | null;
+                /** @description The version to read. Defaults to the current one. */
+                version?: number | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The entry's key. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read a memory entry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rule"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    memory_write: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description 1 to 60 lowercase letters, digits, and single hyphens, unique in the team's memory. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "body": "Errors are thiserror enums per crate.",
+                 *       "description": "Decisions the team made and why",
+                 *       "key": "decisions",
+                 *       "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description The text, at most 8 KiB. Markdown. */
+                    body: string;
+                    /** @description One line of 1 to 200 characters: the entry's line in the lead's index. */
+                    description: string;
+                    /**
+                     * @description People only. True pins the entry: its body joins the lead's standing context. False
+                     *     unpins it. Left out, a person's edit keeps the entry as it was; a team's write always
+                     *     leaves the entry unpinned.
+                     */
+                    pinned?: boolean | null;
+                    /** @description The team. A team's own call leaves it out; a person names it. */
+                    team_id?: components["schemas"]["TeamId"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Write a memory entry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rule"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    memory_delete: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The entry's key. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "key": "decisions",
+                 *       "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description The team. A team's own call leaves it out; a person names it. */
+                    team_id?: components["schemas"]["TeamId"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Delete a memory entry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rule"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    memory_restore: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The entry's key. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "key": "decisions",
+                 *       "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description The team. */
+                    team_id: components["schemas"]["TeamId"];
+                    /**
+                     * Format: int32
+                     * @description The version to restore. Defaults to the current one, which brings a deleted entry back
+                     *     as it was.
+                     */
+                    version?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Restore a memory entry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rule"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     organization_get: {
         parameters: {
             query?: never;
@@ -6659,6 +7098,54 @@ export interface operations {
         };
         responses: {
             /** @description Archive a project */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    native_instructions_set: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The project's identifier. */
+                project_id: components["schemas"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "mode": "to",
+                 *       "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "to": {
+                 *         "disciplines": [
+                 *           "engineering",
+                 *           "qa"
+                 *         ]
+                 *       }
+                 *     }
+                 */
+                "application/json": {
+                    /** @description `default`, `to`, or `off`. */
+                    mode: components["schemas"]["NativeInstructionsMode"];
+                    /** @description With `to`: the addressee, as a rule's selector without labels or paths. */
+                    to?: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Choose who reads the repository's instruction files */
             200: {
                 headers: {
                     [name: string]: unknown;
