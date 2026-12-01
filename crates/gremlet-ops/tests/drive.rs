@@ -497,6 +497,40 @@ async fn paths_are_checked_and_the_reserved_folders_are_refused() {
     )
     .await;
     assert_eq!(page["media_type"], "application/octet-stream");
+    for media_type in [
+        "text/plain,text/html",
+        "text/plain; charset=utf-8, text/html",
+    ] {
+        let (code, message) = refused(
+            call(
+                platform,
+                owner,
+                "drive.write",
+                json!({ "scope": "organization", "path": "list.txt", "text": "x",
+                    "media_type": media_type }),
+            )
+            .await,
+        );
+        assert_eq!(code, ErrorCode::InvalidInput, "{media_type}: {message}");
+    }
+    for path in [
+        "report\u{202E}lmth.txt",
+        "a/\u{2066}b.md",
+        "\u{200F}x.md",
+        "notes\u{061C}/x.md",
+    ] {
+        let (code, message) = refused(
+            call(
+                platform,
+                owner,
+                "drive.write",
+                json!({ "scope": "organization", "path": path, "text": "x" }),
+            )
+            .await,
+        );
+        assert_eq!(code, ErrorCode::InvalidInput, "{path:?}: {message}");
+        assert!(message.contains("bidirectional"), "{path:?}: {message}");
+    }
     test.drop().await;
 }
 

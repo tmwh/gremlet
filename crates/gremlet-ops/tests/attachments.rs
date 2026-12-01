@@ -140,6 +140,27 @@ async fn an_svg_is_kept_as_plain_bytes_so_it_can_never_be_opened_as_a_page() {
             svg
         );
     }
+    for media_type in ["text/plain,text/html", "text/plain, image/svg+xml", "text"] {
+        let error = call(
+            &test,
+            &org.principal,
+            "attachment.add",
+            json!({
+                "issue": issue["key"],
+                "filename": "notes.txt",
+                "media_type": media_type,
+                "content_base64": STANDARD.encode(b"x"),
+            }),
+        )
+        .await
+        .expect_err("a list of types is refused");
+        assert_eq!(
+            error.code,
+            ErrorCode::InvalidInput,
+            "{media_type}: {}",
+            error.message
+        );
+    }
     test.drop().await;
 }
 

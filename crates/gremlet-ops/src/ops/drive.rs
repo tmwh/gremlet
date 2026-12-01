@@ -259,6 +259,15 @@ fn default_ignorable(c: char) -> bool {
     )
 }
 
+/// Whether a character is Unicode's Bidi_Control: a direction mark, embedding, override, or
+/// isolate, which reorders how the rest of a name shows.
+fn bidi_control(c: char) -> bool {
+    matches!(
+        u32::from(c),
+        0x61C | 0x200E | 0x200F | 0x202A..=0x202E | 0x2066..=0x2069
+    )
+}
+
 /// A path segment as a reader and a case-insensitive file system tell it apart: NFKC,
 /// case-folded, without default-ignorable characters.
 fn segment_key(segment: &str) -> String {
@@ -277,6 +286,12 @@ fn check_path(path: &str) -> Result<&str> {
     }
     if path.contains('\\') || path.chars().any(char::is_control) {
         return invalid("must not contain a backslash or a control character");
+    }
+    if path.chars().any(bidi_control) {
+        return invalid(
+            "must not contain a bidirectional control character, which can make a name show \
+             another extension than it has",
+        );
     }
     let segments: Vec<&str> = path.split('/').collect();
     if segments.len() > 32 {
@@ -916,7 +931,7 @@ impl Operation for DriveWrite {
             ));
         }
         let media_type = match input.media_type.as_deref().map(str::trim) {
-            Some(given) if !given.is_empty() && given.len() <= 255 => storable_media_type(given),
+            Some(given) if !given.is_empty() && given.len() <= 255 => storable_media_type(given)?,
             Some(_) => {
                 return Err(Error::invalid_input(
                     "media_type must have 1 to 255 characters",

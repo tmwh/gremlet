@@ -77,11 +77,50 @@ impl Attachment {
     }
 }
 
-/// The media type a file is stored under. A browser runs a document of an SVG, HTML, XHTML, XML
-/// or script type as a page when it opens it, so those are stored as plain bytes: the file is
-/// kept and downloads, and nothing a team or a member attaches can become a page of the app.
-pub(super) fn storable_media_type(media_type: &str) -> String {
+/// Whether a media type is exactly one type/subtype with optional parameters (RFC 9110,
+/// section 8.3.1), so that no reader can take it as a list of types. A quoted parameter value
+/// may not hold a comma, a semicolon, a quote, or a backslash.
+fn single_media_type(value: &str) -> bool {
+    let token = |text: &str| {
+        !text.is_empty()
+            && text
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == 0x60 || b"!#$%&'*+-.^_|~".contains(&b))
+    };
+    let quoted = |text: &str| {
+        text.len() >= 2
+            && text.starts_with('"')
+            && text.ends_with('"')
+            && text[1..text.len() - 1].bytes().all(|b| {
+                (b == b'\t' || (0x20..0x7f).contains(&b)) && !matches!(b, b'"' | b'\\' | b',')
+            })
+    };
+    let mut parts = value.split(';');
+    let Some((kind, subtype)) = parts.next().unwrap_or_default().trim().split_once('/') else {
+        return false;
+    };
+    token(kind)
+        && token(subtype)
+        && parts.all(|parameter| {
+            parameter
+                .trim()
+                .split_once('=')
+                .is_some_and(|(name, value)| token(name) && (token(value) || quoted(value)))
+        })
+}
+
+/// The media type a file is stored under, once it is checked to be exactly one type. A browser
+/// runs a document of an SVG, HTML, XHTML, XML or script type as a page when it opens it, so
+/// those are stored as plain bytes: the file is kept and downloads, and nothing a team or a
+/// member attaches can become a page of the app.
+pub(super) fn storable_media_type(media_type: &str) -> Result<String> {
     let normal = media_type.trim().to_ascii_lowercase();
+    if !single_media_type(&normal) {
+        return Err(Error::invalid_input(
+            "media_type must be exactly one type/subtype with optional parameters, such as \
+             text/plain; charset=utf-8",
+        ));
+    }
     let essence = normal.split(';').next().unwrap_or_default().trim();
     let runs = essence.ends_with("+xml")
         || matches!(
@@ -91,11 +130,11 @@ pub(super) fn storable_media_type(media_type: &str) -> String {
         || ["javascript", "ecmascript", "jscript", "livescript"]
             .iter()
             .any(|script| essence.contains(script));
-    if runs {
+    Ok(if runs {
         "application/octet-stream".to_owned()
     } else {
         normal
-    }
+    })
 }
 
 #[cfg(test)]
@@ -117,7 +156,7 @@ mod tests {
             "application/rss+xml",
         ] {
             assert_eq!(
-                storable_media_type(unsafe_type),
+                storable_media_type(unsafe_type).unwrap(),
                 "application/octet-stream",
                 "{unsafe_type}"
             );
@@ -128,8 +167,32 @@ mod tests {
             "text/plain; charset=utf-8",
             "application/pdf",
         ] {
-            assert_eq!(storable_media_type(kept), kept.to_ascii_lowercase());
+            assert_eq!(
+                storable_media_type(kept).unwrap(),
+                kept.to_ascii_lowercase()
+            );
         }
+    }
+
+    #[test]
+    fn a_list_or_a_malformed_type_is_refused() {
+        for listed in [
+            "text/plain,text/html",
+            "text/plain, image/svg+xml",
+            "text/plain; charset=utf-8, text/html",
+            "text/plain; charset=\"a,b\"",
+            "text/plain;",
+            "text",
+            "text/",
+            "text /plain",
+            "text/plain html",
+        ] {
+            assert!(storable_media_type(listed).is_err(), "{listed}");
+        }
+        assert_eq!(
+            storable_media_type("text/plain; charset=\"utf-8\"").unwrap(),
+            "text/plain; charset=\"utf-8\""
+        );
     }
 }
 
@@ -186,7 +249,7 @@ impl Operation for AttachmentAdd {
                 "filename must be a file name, without a path",
             ));
         }
-        let media_type = storable_media_type(required("media_type", &input.media_type, 255)?);
+        let media_type = storable_media_type(required("media_type", &input.media_type, 255)?)?;
         let media_type = media_type.as_str();
         if input.content_base64.len() > ATTACHMENT_MAX_BYTES.div_ceil(3) * 4 {
             return Err(Error::invalid_input("the file is larger than 10 MiB"));
