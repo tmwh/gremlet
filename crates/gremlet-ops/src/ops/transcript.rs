@@ -22,8 +22,8 @@ use uuid::Uuid;
 use super::issue::{find_row, issue_view};
 use super::worker_login::{readable_logins, sees_credentials};
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
-    OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding,
+    Operation, OperationDef,
 };
 use crate::platform::internal;
 use crate::runs::{Command, RestoreWorkspaceCommand};
@@ -597,8 +597,8 @@ pub(crate) async fn session_run_change(tenant: &mut Tenant, run_id: Uuid) -> Res
         ChangeKind::Updated,
         format!("run {}", run.id),
         &run,
+        Audience::issue(run.issue_id),
     )
-    .map(|change| change.on_issue(run.issue_id))
 }
 
 fn run_of(run: RunRow, attempts: &[AttemptRow]) -> SessionRun {

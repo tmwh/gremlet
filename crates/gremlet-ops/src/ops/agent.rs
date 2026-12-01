@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use super::structure::{check_slug, managers_only, optional, patch, required, sight, slugify};
 use super::team::{load_team, record_revision};
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
-    OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding,
+    Operation, OperationDef,
 };
 use crate::platform::internal;
 
@@ -83,16 +83,14 @@ impl Agent {
     }
 
     fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
-        cx.changed(
-            Change::new(
-                "agent",
-                self.id.uuid(),
-                kind,
-                format!("{} {}", self.id, self.handle),
-                self,
-            )?
-            .in_team(self.team_id),
-        );
+        cx.changed(Change::new(
+            "agent",
+            self.id.uuid(),
+            kind,
+            format!("{} {}", self.id, self.handle),
+            self,
+            Audience::team(self.team_id),
+        )?);
         Ok(())
     }
 }

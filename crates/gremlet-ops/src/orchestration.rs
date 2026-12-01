@@ -32,7 +32,7 @@ use crate::budgets::{self, Charge};
 use crate::guards::{self, GuardSettings};
 use crate::isolation::Step;
 use crate::notifications::{self, NotificationParts, Raise, hold_reference};
-use crate::operation::{Change, ChangeKind};
+use crate::operation::{Audience, Change, ChangeKind};
 use crate::ops::workspace::{self, WorkspaceMode};
 use crate::ops::{Comment, Hold, Run, Wait, issue_view};
 use crate::platform::{Platform, internal};
@@ -441,8 +441,8 @@ pub(crate) async fn run_change(
         kind,
         format!("run on {}", run.issue_key),
         &run,
+        Audience::issue(run.issue_id),
     )
-    .map(|change| change.on_issue(run.issue_id))
 }
 
 /// How routing made an assignment (D68): `rule`, `intake`, or `send_back`, with the comment a
@@ -1704,16 +1704,14 @@ impl Platform {
             )
             .await?,
         )?;
-        work.changes.push(
-            Change::new(
-                "wait",
-                wait.id.uuid(),
-                ChangeKind::Created,
-                format!("{} wait", wait.kind),
-                &wait,
-            )?
-            .on_issue(wait.issue_id),
-        );
+        work.changes.push(Change::new(
+            "wait",
+            wait.id.uuid(),
+            ChangeKind::Created,
+            format!("{} wait", wait.kind),
+            &wait,
+            Audience::issue(wait.issue_id),
+        )?);
         end_run(&mut work.tenant, &mut work.changes, run, None, None).await?;
         Ok(true)
         })
@@ -1944,16 +1942,14 @@ impl Platform {
         self.in_work(org, async |work| {
             let row = insert_wait(&mut work.tenant, &spec).await?;
             let wait = Wait::from_row(row)?;
-            work.changes.push(
-                Change::new(
-                    "wait",
-                    wait.id.uuid(),
-                    ChangeKind::Created,
-                    format!("{} wait", wait.kind),
-                    &wait,
-                )?
-                .on_issue(wait.issue_id),
-            );
+            work.changes.push(Change::new(
+                "wait",
+                wait.id.uuid(),
+                ChangeKind::Created,
+                format!("{} wait", wait.kind),
+                &wait,
+                Audience::issue(wait.issue_id),
+            )?);
             Ok(wait)
         })
         .await

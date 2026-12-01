@@ -16,8 +16,8 @@ use super::structure::{decode_cursor, encode_cursor, required};
 use super::worker::limit;
 use crate::blobs::BlobServiceError;
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
-    OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding,
+    Operation, OperationDef,
 };
 use crate::platform::internal;
 
@@ -301,16 +301,14 @@ impl Operation for AttachmentAdd {
             .await
             .map_err(internal)?;
         let attachment = Attachment::from_row(stored)?;
-        cx.changed(
-            Change::new(
-                "attachment",
-                attachment.id.uuid(),
-                ChangeKind::Created,
-                attachment.id.to_string(),
-                &attachment,
-            )?
-            .on_issue(attachment.issue_id),
-        );
+        cx.changed(Change::new(
+            "attachment",
+            attachment.id.uuid(),
+            ChangeKind::Created,
+            attachment.id.to_string(),
+            &attachment,
+            Audience::issue(attachment.issue_id),
+        )?);
         Ok(attachment)
     }
 }

@@ -2,10 +2,12 @@
 //! running in this database holds the feed back, so nothing is released out of order, and a
 //! transaction running in another database on the same server does not.
 
+use gremlet_core::id::{IssueId, RunId};
 use gremlet_core::model::{ClientKind, Role, Via};
 use gremlet_core::principal::Principal;
 use gremlet_ops::AcceptInvitationInput;
-use gremlet_ops::testing::{TestOrganization, TestPlatform};
+use gremlet_ops::runs::ToolCallRequest;
+use gremlet_ops::testing::{OneWorker, TestOrganization, TestPlatform};
 use serde_json::{Value, json};
 use sqlx::{Connection, PgConnection};
 
@@ -327,5 +329,328 @@ async fn admin_only_changes_reach_owners_and_admins_only() {
         );
     }
     assert!(changes.iter().any(|(_, entity)| *entity == id(&issue)));
+    test.drop().await;
+}
+
+/// Who a kind of change reaches, by the API's read rule for its entity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reach {
+    /// What every member reads, such as workers, members, and templates.
+    Everyone,
+    /// What only owners and admins read.
+    Managers,
+    /// What only the member it belongs to reads.
+    ItsMember,
+    /// Whoever sees its project, team, or issue; a secret, rule, budget, hold, or policy by
+    /// its scope.
+    WhoSeesIt,
+}
+
+/// Every kind of change the platform writes, with who it reaches. A kind missing here fails
+/// `every_kind_of_change_reaches_only_who_may_read_it`, so a new kind is classified when it
+/// is added.
+const KINDS: &[(&str, Reach)] = &[
+    ("access_grant", Reach::WhoSeesIt),
+    ("account_acknowledgement", Reach::Everyone),
+    ("agent", Reach::WhoSeesIt),
+    ("approval", Reach::WhoSeesIt),
+    ("ask", Reach::WhoSeesIt),
+    ("attachment", Reach::WhoSeesIt),
+    ("budget", Reach::WhoSeesIt),
+    ("comment", Reach::WhoSeesIt),
+    ("deliverable", Reach::WhoSeesIt),
+    ("enrollment_token", Reach::Managers),
+    ("gate_policy", Reach::WhoSeesIt),
+    ("github_setup", Reach::ItsMember),
+    ("harness_account", Reach::Everyone),
+    ("hire_request", Reach::WhoSeesIt),
+    ("hiring_policy", Reach::WhoSeesIt),
+    ("hold", Reach::WhoSeesIt),
+    ("invitation", Reach::Managers),
+    ("issue", Reach::WhoSeesIt),
+    ("issue_read_state", Reach::ItsMember),
+    ("member", Reach::Everyone),
+    ("model_price", Reach::Everyone),
+    ("organization", Reach::Everyone),
+    ("organization_harness_key", Reach::Everyone),
+    ("project", Reach::WhoSeesIt),
+    ("project_intake", Reach::WhoSeesIt),
+    ("project_repository", Reach::WhoSeesIt),
+    ("pull_request", Reach::WhoSeesIt),
+    ("rule", Reach::WhoSeesIt),
+    ("run", Reach::WhoSeesIt),
+    ("secret", Reach::WhoSeesIt),
+    ("session_run", Reach::WhoSeesIt),
+    ("sign_in_terminal", Reach::ItsMember),
+    ("team", Reach::WhoSeesIt),
+    ("team_template", Reach::Everyone),
+    ("terminal", Reach::ItsMember),
+    ("wait", Reach::WhoSeesIt),
+    ("worker", Reach::Everyone),
+    ("worker_pool", Reach::Everyone),
+    ("workspace_policy", Reach::WhoSeesIt),
+];
+
+fn reach(kind: &str) -> Reach {
+    KINDS
+        .iter()
+        .find(|(name, _)| *name == kind)
+        .unwrap_or_else(|| panic!("classify the change kind {kind} in KINDS"))
+        .1
+}
+
+/// The kinds the platform's sources name as the first argument of `Change::new`.
+fn kinds_in_sources() -> Vec<String> {
+    let mut kinds = Vec::new();
+    let mut dirs = vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(dir).expect("the sources") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                dirs.push(path);
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).expect("a source");
+            for call in source.split("Change::new(").skip(1) {
+                let call = call.trim_start();
+                if let Some(kind) = call
+                    .strip_prefix('"')
+                    .and_then(|rest| rest.split('"').next())
+                {
+                    kinds.push(kind.to_owned());
+                }
+            }
+        }
+    }
+    kinds.sort();
+    kinds.dedup();
+    kinds
+}
+
+/// TMW-145: every kind of change reaches only who may read its entity through the API. The
+/// owner writes one of nearly every kind inside a private project and its private team, with
+/// a run, its asks, waits, and approval; a plain member without access receives only the kinds
+/// every member reads, and another member's grant and the owner's read state reach neither.
+#[tokio::test]
+async fn every_kind_of_change_reaches_only_who_may_read_it() {
+    for kind in kinds_in_sources() {
+        reach(&kind);
+    }
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("alpha", "ALP").await;
+    let owner = org.principal.clone();
+    let member = colleague(&test, &org, "dana", Role::Member).await;
+    let other = colleague(&test, &org, "erin", Role::Member).await;
+    let worker = test.online_worker(&org).await;
+    call(
+        &test,
+        &owner,
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": "sk-test-not-a-real-key" }),
+    )
+    .await;
+    let start = test
+        .platform
+        .feed_start(&owner, None)
+        .await
+        .expect("a start")
+        .position;
+
+    let write = |name: &'static str, input: Value| call(&test, &owner, name, input);
+    let closed = write(
+        "project.create",
+        json!({ "name": "Closed", "key": "SHUT", "visibility": "private" }),
+    )
+    .await;
+    let quiet = write(
+        "team.create",
+        json!({ "project_id": closed["id"], "name": "Quiet", "harness": "codex",
+            "visibility": "private", "lead": { "name": "Hush" } }),
+    )
+    .await;
+    write(
+        "agent.add",
+        json!({ "team_id": quiet["id"], "name": "Mute", "handle": "g-mute" }),
+    )
+    .await;
+    write(
+        "project_intake.set",
+        json!({ "project_id": closed["id"], "intake_team_id": quiet["id"], "rules": [] }),
+    )
+    .await;
+    write(
+        "project_repository.add",
+        json!({ "project_id": closed["id"], "provider": "git",
+            "remote_url": "https://git.example.com/closed.git" }),
+    )
+    .await;
+    let first = write(
+        "issue.create",
+        json!({ "title": "Closed work", "project_id": closed["id"] }),
+    )
+    .await;
+    let second = write(
+        "issue.create",
+        json!({ "title": "More closed work", "project_id": closed["id"] }),
+    )
+    .await;
+    write(
+        "issue_relation.add",
+        json!({ "issue": first["key"], "related_issue": second["key"], "kind": "blocks" }),
+    )
+    .await;
+    write(
+        "comment.add",
+        json!({ "issue": first["id"], "body": "closed-comment-marker" }),
+    )
+    .await;
+    write(
+        "attachment.add",
+        json!({ "issue": first["key"], "filename": "note.txt", "media_type": "text/plain",
+            "content_base64": "aGVsbG8=" }),
+    )
+    .await;
+    write(
+        "rule.upsert",
+        json!({ "owner_type": "project", "project_id": closed["id"], "key": "closed-style",
+            "description": "How closed work is written", "load_mode": "always",
+            "body": "Quietly." }),
+    )
+    .await;
+    write(
+        "secret.set",
+        json!({ "name": "CLOSED_TOKEN", "value": "v", "project_id": closed["id"] }),
+    )
+    .await;
+    write(
+        "budget.set",
+        json!({ "project_id": closed["id"], "metric": "run_seconds", "period": "week",
+            "limit": 72000 }),
+    )
+    .await;
+    write(
+        "gate_policy.set",
+        json!({ "scope": "project", "scope_id": closed["id"], "gate": "hire", "mode": "off" }),
+    )
+    .await;
+    write(
+        "hiring_policy.set",
+        json!({ "team_id": quiet["id"], "mode": "propose", "max_on_demand_teams": 3 }),
+    )
+    .await;
+    write(
+        "workspace_policy.set",
+        json!({ "project_id": closed["id"], "worker_id": worker.worker_id, "mode": "shared" }),
+    )
+    .await;
+    write(
+        "access_grant.add",
+        json!({ "project_id": closed["id"], "member_id": other.member_id() }),
+    )
+    .await;
+    write("issue.mark_read", json!({ "issue": first["id"] })).await;
+    write(
+        "issue.assign",
+        json!({ "issue": first["id"], "team_id": quiet["id"] }),
+    )
+    .await;
+    test.platform
+        .orchestrate(org.id, &OneWorker(worker.worker_id), test.platform.runs())
+        .await
+        .expect("orchestrated");
+    let runs = write("run.list", json!({ "issue": first["id"] })).await;
+    let run: RunId = runs["items"][0]["id"]
+        .as_str()
+        .expect("a run")
+        .parse()
+        .expect("a run id");
+    let issue: IssueId = id(&first).parse().expect("an issue id");
+    for (call_id, tool, arguments) in [
+        (
+            "k-1",
+            "ask_question",
+            json!({ "prompt": "Which database?", "options": [
+                { "label": "Postgres", "effect": "Postgres it is" },
+                { "label": "SQLite", "effect": "One file" }] }),
+        ),
+        ("k-2", "wait_timer", json!({ "after_seconds": 600 })),
+        (
+            "k-3",
+            "ask_approval",
+            json!({ "summary": "Post the plan", "tool": "comment_add",
+                "input": { "issue": first["id"], "body": "The plan" } }),
+        ),
+    ] {
+        test.platform
+            .route_tool_call(&ToolCallRequest {
+                org_id: org.id,
+                issue_id: issue,
+                run_id: run,
+                attempt: 1,
+                responsible_member_id: owner.member_id(),
+                call_id: call_id.to_owned(),
+                agent: "lead".to_owned(),
+                tool: tool.to_owned(),
+                arguments,
+            })
+            .await
+            .unwrap_or_else(|error| panic!("{tool}: {error}"));
+    }
+
+    let written = received(&test, &owner, start).await;
+    for kind in [
+        "project",
+        "team",
+        "agent",
+        "project_intake",
+        "project_repository",
+        "issue",
+        "comment",
+        "attachment",
+        "rule",
+        "secret",
+        "budget",
+        "gate_policy",
+        "hiring_policy",
+        "workspace_policy",
+        "access_grant",
+        "issue_read_state",
+        "run",
+        "ask",
+        "wait",
+        "approval",
+    ] {
+        assert!(
+            written.iter().any(|(entity_type, _)| entity_type == kind),
+            "the owner receives a {kind} change: {written:?}"
+        );
+    }
+    for (kind, _) in &written {
+        reach(kind);
+    }
+    for reader in [&member, &other] {
+        let changes = received(&test, reader, start).await;
+        for (kind, entity) in &changes {
+            let allowed = match reach(kind) {
+                Reach::Everyone => true,
+                Reach::WhoSeesIt => std::ptr::eq(reader, &other),
+                Reach::Managers | Reach::ItsMember => false,
+            };
+            assert!(
+                allowed,
+                "{kind} {entity} reaches {}: {changes:?}",
+                reader.member_id()
+            );
+        }
+    }
+    let members = received(&test, &member, start).await;
+    assert!(
+        members
+            .iter()
+            .all(|(kind, _)| reach(kind) == Reach::Everyone),
+        "{members:?}"
+    );
     test.drop().await;
 }

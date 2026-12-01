@@ -14,8 +14,8 @@ use time::{Duration, OffsetDateTime};
 use super::orchestration::{Run, Wait};
 use super::structure::optional;
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
-    OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding,
+    Operation, OperationDef,
 };
 use crate::orchestration::{WAIT_MAX_AGE, WaitSpec, cancel_wait, insert_wait, run_change};
 use crate::platform::internal;
@@ -59,16 +59,14 @@ pub(super) fn note(value: Option<&str>) -> Result<Option<String>> {
 async fn register(cx: &mut Cx, spec: WaitSpec) -> Result<Wait> {
     let row = insert_wait(cx.tenant(), &spec).await?;
     let wait = Wait::from_row(row)?;
-    cx.changed(
-        Change::new(
-            "wait",
-            wait.id.uuid(),
-            ChangeKind::Created,
-            format!("{} wait", wait.kind),
-            &wait,
-        )?
-        .on_issue(wait.issue_id),
-    );
+    cx.changed(Change::new(
+        "wait",
+        wait.id.uuid(),
+        ChangeKind::Created,
+        format!("{} wait", wait.kind),
+        &wait,
+        Audience::issue(wait.issue_id),
+    )?);
     Ok(wait)
 }
 
@@ -266,16 +264,14 @@ impl Operation for WaitCancel {
             .ok_or_else(|| Error::internal("a cancelled wait is gone"))?;
         let wait = Wait::from_row(row)?;
         debug_assert_eq!(wait.resolution, Some(WaitResolution::Canceled));
-        cx.changed(
-            Change::new(
-                "wait",
-                wait.id.uuid(),
-                ChangeKind::Updated,
-                format!("{} wait", wait.kind),
-                &wait,
-            )?
-            .on_issue(wait.issue_id),
-        );
+        cx.changed(Change::new(
+            "wait",
+            wait.id.uuid(),
+            ChangeKind::Updated,
+            format!("{} wait", wait.kind),
+            &wait,
+            Audience::issue(wait.issue_id),
+        )?);
         Ok(wait)
     }
 }

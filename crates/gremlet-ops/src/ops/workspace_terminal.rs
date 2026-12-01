@@ -18,7 +18,8 @@ use time::{Duration, OffsetDateTime};
 use super::issue::find_row;
 use super::worker::MEMBERS_ONLY;
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation, OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation,
+    OperationDef,
 };
 use crate::platform::internal;
 use crate::terminals::{self, CloseReason};
@@ -69,7 +70,7 @@ struct TerminalChange {
 
 fn terminal_change(row: &TerminalRow, kind: ChangeKind, label: String) -> Result<Change> {
     let member_id = MemberId::from_uuid(row.member_id);
-    Ok(Change::new(
+    Change::new(
         "terminal",
         row.id,
         kind,
@@ -83,8 +84,8 @@ fn terminal_change(row: &TerminalRow, kind: ChangeKind, label: String) -> Result
             closed_at: row.closed_at.map(Into::into),
             close_reason: row.close_reason.clone(),
         },
-    )?
-    .for_member(member_id))
+        Audience::member(member_id),
+    )
 }
 
 /// A fresh ticket and the SHA-256 the row keeps of it.

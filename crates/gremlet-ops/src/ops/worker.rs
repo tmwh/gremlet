@@ -17,8 +17,8 @@ use sha2::{Digest, Sha256};
 
 use super::workspace::WorkspaceMode;
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
-    OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding,
+    Operation, OperationDef,
 };
 use crate::platform::internal;
 use crate::scheduler::RUNTIME_CONTAINER;
@@ -274,6 +274,7 @@ impl Operation for WorkerPairingConfirm {
             ChangeKind::Created,
             label,
             &worker,
+            Audience::organization(),
         )?);
         Ok(worker)
     }
@@ -568,6 +569,7 @@ impl Operation for WorkerRemove {
             ChangeKind::Updated,
             label,
             &worker,
+            Audience::organization(),
         )?);
         Ok(worker)
     }
@@ -672,6 +674,7 @@ impl Operation for WorkerPoolSet {
             ChangeKind::Updated,
             pool.name.clone(),
             &pool,
+            Audience::organization(),
         )?);
         Ok(pool)
     }

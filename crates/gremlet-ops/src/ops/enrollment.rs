@@ -15,7 +15,8 @@ use time::OffsetDateTime;
 
 use super::worker::{MEMBERS_ONLY, labels, limit, pool};
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation, OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation,
+    OperationDef,
 };
 use crate::platform::internal;
 
@@ -65,16 +66,14 @@ impl EnrollmentToken {
     }
 
     fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
-        cx.changed(
-            Change::new(
-                "enrollment_token",
-                self.id.uuid(),
-                kind,
-                format!("{} {}", self.id, self.description),
-                self,
-            )?
-            .for_managers(),
-        );
+        cx.changed(Change::new(
+            "enrollment_token",
+            self.id.uuid(),
+            kind,
+            format!("{} {}", self.id, self.description),
+            self,
+            Audience::managers(),
+        )?);
         Ok(())
     }
 }

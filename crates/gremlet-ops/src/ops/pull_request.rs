@@ -24,8 +24,8 @@ use super::issue::issue_view;
 use super::toolset::{caller, team_only};
 use crate::github::{github_error, repository_of};
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
-    OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding,
+    Operation, OperationDef,
 };
 use crate::orchestration::status_changed;
 use crate::platform::internal;
@@ -101,8 +101,8 @@ impl PullRequest {
             kind,
             format!("{}#{}", self.repository, self.number),
             self,
-        )?
-        .on_issue(self.issue_id);
+            Audience::issue(self.issue_id),
+        )?;
         cx.changed(change);
         Ok(())
     }

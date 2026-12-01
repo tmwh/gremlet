@@ -17,8 +17,8 @@ use super::project::{Project, load_project, platform_project};
 use super::structure::managers_only;
 use super::team::load_team;
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
-    OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding,
+    Operation, OperationDef,
 };
 use crate::platform::internal;
 use gremlet_db::Sight;
@@ -847,19 +847,17 @@ impl Operation for WorkspacePolicySet {
             .map_err(internal)?;
         let id = row.id;
         let policy = WorkspacePolicy::from_row(row)?;
-        cx.changed(
-            Change::new(
-                "workspace_policy",
-                id,
-                if existed {
-                    ChangeKind::Updated
-                } else {
-                    ChangeKind::Created
-                },
-                policy.label(),
-                &policy,
-            )?
-            .within(
+        cx.changed(Change::new(
+            "workspace_policy",
+            id,
+            if existed {
+                ChangeKind::Updated
+            } else {
+                ChangeKind::Created
+            },
+            policy.label(),
+            &policy,
+            Audience::within(
                 if policy.team_id.is_some() {
                     "team"
                 } else {
@@ -869,7 +867,7 @@ impl Operation for WorkspacePolicySet {
                     .team_id
                     .map_or_else(|| policy.project_id.to_string(), |team| team.to_string()),
             ),
-        );
+        )?);
         Ok(policy)
     }
 }
@@ -930,15 +928,13 @@ impl Operation for WorkspacePolicyClear {
         };
         let id = row.id;
         let policy = WorkspacePolicy::from_row(row)?;
-        cx.changed(
-            Change::new(
-                "workspace_policy",
-                id,
-                ChangeKind::Deleted,
-                policy.label(),
-                &policy,
-            )?
-            .within(
+        cx.changed(Change::new(
+            "workspace_policy",
+            id,
+            ChangeKind::Deleted,
+            policy.label(),
+            &policy,
+            Audience::within(
                 if policy.team_id.is_some() {
                     "team"
                 } else {
@@ -948,7 +944,7 @@ impl Operation for WorkspacePolicyClear {
                     .team_id
                     .map_or_else(|| policy.project_id.to_string(), |team| team.to_string()),
             ),
-        );
+        )?);
         Ok(policy)
     }
 }
@@ -1304,6 +1300,7 @@ impl Operation for WorkerRepositoryPrefetch {
             ChangeKind::Updated,
             format!("{} {} {}", input.worker_id, worker.hostname, project.key),
             &prefetch,
+            Audience::organization(),
         )?);
         Ok(prefetch)
     }

@@ -20,8 +20,8 @@ use super::project::load_project;
 use super::structure::{managers_only, required};
 use crate::intake::{self, Actor, Routing};
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
-    OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding,
+    Operation, OperationDef,
 };
 use crate::orchestration::{self, Routed};
 use crate::platform::internal;
@@ -314,16 +314,14 @@ impl Operation for ProjectIntakeSet {
             .await
             .map_err(internal)?;
         let intake = load_intake(cx, input.project_id).await?;
-        cx.changed(
-            Change::new(
-                "project_intake",
-                project.id.uuid(),
-                ChangeKind::Updated,
-                format!("intake of {}", project.key),
-                &intake,
-            )?
-            .in_project(input.project_id),
-        );
+        cx.changed(Change::new(
+            "project_intake",
+            project.id.uuid(),
+            ChangeKind::Updated,
+            format!("intake of {}", project.key),
+            &intake,
+            Audience::project(input.project_id),
+        )?);
         Ok(intake)
     }
 }

@@ -18,7 +18,8 @@ use super::structure::managers_only;
 use super::worker::MEMBERS_ONLY;
 use crate::accounts;
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation, OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation,
+    OperationDef,
 };
 use crate::platform::internal;
 use crate::secrets;
@@ -56,6 +57,7 @@ impl OrganizationKey {
             kind,
             format!("{} key ({})", self.harness, self.provider),
             self,
+            Audience::organization(),
         )?;
         cx.changed(change);
         Ok(())

@@ -15,7 +15,8 @@ use super::structure::managers_only;
 use super::worker::MEMBERS_ONLY;
 use crate::github::Flow;
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation, OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation,
+    OperationDef,
 };
 use crate::platform::internal;
 use uuid::Uuid;
@@ -220,16 +221,14 @@ async fn issue(cx: &mut Cx, github: &crate::github::GitHubService, flow: Flow) -
     let state = github
         .issue_state(flow, org_id.uuid(), member_id.uuid(), user_id.uuid())
         .await?;
-    cx.changed(
-        Change::new(
-            "github_setup",
-            Uuid::now_v7(),
-            ChangeKind::Created,
-            format!("started GitHub's {} flow", flow.as_str()),
-            &serde_json::json!({ "flow": flow.as_str() }),
-        )?
-        .for_member(member_id),
-    );
+    cx.changed(Change::new(
+        "github_setup",
+        Uuid::now_v7(),
+        ChangeKind::Created,
+        format!("started GitHub's {} flow", flow.as_str()),
+        &serde_json::json!({ "flow": flow.as_str() }),
+        Audience::member(member_id),
+    )?);
     Ok(state)
 }
 

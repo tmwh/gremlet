@@ -27,8 +27,8 @@ use super::orchestration::Wait;
 use super::structure::{optional, required};
 use crate::notifications::{self, NotificationParts, Raise};
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
-    OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding,
+    Operation, OperationDef,
 };
 use crate::orchestration::{Source, WaitSpec, add_trigger, cancel_wait, insert_wait};
 use crate::platform::internal;
@@ -316,8 +316,8 @@ impl Deliverable {
             kind,
             format!("deliverable {}", self.title),
             self,
+            Audience::issue(self.issue_id),
         )
-        .map(|change| change.on_issue(self.issue_id))
     }
 }
 
@@ -790,16 +790,14 @@ impl Operation for DeliverableSubmit {
                 )
                 .await?;
                 let wait = Wait::from_row(wait)?;
-                cx.changed(
-                    Change::new(
-                        "wait",
-                        wait.id.uuid(),
-                        ChangeKind::Created,
-                        "deliverable wait",
-                        &wait,
-                    )?
-                    .on_issue(wait.issue_id),
-                );
+                cx.changed(Change::new(
+                    "wait",
+                    wait.id.uuid(),
+                    ChangeKind::Created,
+                    "deliverable wait",
+                    &wait,
+                    Audience::issue(wait.issue_id),
+                )?);
             }
             None if row.content.is_some() => {
                 let latest = cx

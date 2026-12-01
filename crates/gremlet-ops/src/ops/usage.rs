@@ -26,7 +26,8 @@ use super::worker::MEMBERS_ONLY;
 use super::worker_login::{readable_logins, sees_credentials};
 use crate::budgets::{self, DEFAULT_THRESHOLDS};
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation, OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation,
+    OperationDef,
 };
 use crate::platform::internal;
 use gremlet_db::Sight;
@@ -137,8 +138,8 @@ impl Budget {
             kind,
             format!("{} {} budget", self.scope, self.metric),
             self,
+            Audience::within(self.scope.as_str(), &self.scope_id),
         )
-        .map(|change| change.within(self.scope.as_str(), &self.scope_id))
     }
 }
 
@@ -682,6 +683,7 @@ impl Operation for ModelPriceSet {
             ChangeKind::Updated,
             format!("{}/{} price", price.provider, price.model),
             &price,
+            Audience::organization(),
         )?);
         Ok(price)
     }

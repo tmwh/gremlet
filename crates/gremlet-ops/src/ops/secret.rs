@@ -13,7 +13,8 @@ use uuid::Uuid;
 use super::structure::sight;
 use super::worker::MEMBERS_ONLY;
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation, OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation,
+    OperationDef,
 };
 use crate::platform::internal;
 use crate::secrets::{self, SecretValue, VALUE_MAX_BYTES};
@@ -62,19 +63,20 @@ impl Secret {
     }
 
     fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
-        let change = Change::new(
+        let audience = match (self.member_id, self.issue_id, self.project_id) {
+            (Some(member), _, _) => Audience::member(member),
+            (None, Some(issue), _) => Audience::issue(issue),
+            (None, None, Some(project)) => Audience::project(project),
+            (None, None, None) => Audience::organization(),
+        };
+        cx.changed(Change::new(
             "secret",
             self.id.uuid(),
             kind,
             format!("{} ({})", self.name, self.scope),
             self,
-        )?;
-        cx.changed(match (self.member_id, self.issue_id, self.project_id) {
-            (Some(member), _, _) => change.for_member(member),
-            (None, Some(issue), _) => change.on_issue(issue),
-            (None, None, Some(project)) => change.in_project(project),
-            (None, None, None) => change,
-        });
+            audience,
+        )?);
         Ok(())
     }
 }

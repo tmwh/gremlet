@@ -14,7 +14,8 @@ use super::structure::managers_only;
 use super::worker::MEMBERS_ONLY;
 use crate::auth;
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation, OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation,
+    OperationDef,
 };
 use crate::platform::internal;
 
@@ -154,16 +155,14 @@ impl Operation for InvitationCreate {
             .into_iter()
             .find(|invitation| invitation.id == id)
             .ok_or_else(|| internal("a new invitation is not pending"))?;
-        cx.changed(
-            Change::new(
-                "invitation",
-                id.uuid(),
-                ChangeKind::Created,
-                format!("{} invitation", invitation.role),
-                &invitation,
-            )?
-            .for_managers(),
-        );
+        cx.changed(Change::new(
+            "invitation",
+            id.uuid(),
+            ChangeKind::Created,
+            format!("{} invitation", invitation.role),
+            &invitation,
+            Audience::managers(),
+        )?);
         Ok(InvitationCreated {
             invitation,
             path: format!("/invite/{}", token.token),
@@ -264,16 +263,14 @@ impl Operation for InvitationRevoke {
         {
             return Err(not_found());
         }
-        cx.changed(
-            Change::new(
-                "invitation",
-                invitation.id.uuid(),
-                ChangeKind::Deleted,
-                format!("{} invitation", invitation.role),
-                &invitation,
-            )?
-            .for_managers(),
-        );
+        cx.changed(Change::new(
+            "invitation",
+            invitation.id.uuid(),
+            ChangeKind::Deleted,
+            format!("{} invitation", invitation.role),
+            &invitation,
+            Audience::managers(),
+        )?);
         Ok(invitation)
     }
 }

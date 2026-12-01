@@ -22,8 +22,8 @@ use super::structure::{optional, sight};
 use super::worker::limit;
 use crate::accounts::model_provider;
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
-    OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding,
+    Operation, OperationDef,
 };
 use crate::orchestration::{end_run, hold_released, run_change, stop_run};
 use crate::platform::internal;
@@ -327,8 +327,8 @@ impl Hold {
             kind,
             format!("{} {} hold", self.scope_type, self.reason),
             self,
+            Audience::within(self.scope_type.as_str(), &self.scope_id),
         )
-        .map(|change| change.within(self.scope_type.as_str(), &self.scope_id))
     }
 }
 

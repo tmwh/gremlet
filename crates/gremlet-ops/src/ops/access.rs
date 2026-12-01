@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 use super::structure::{managers_only, sight};
 use super::worker::MEMBERS_ONLY;
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation, OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation,
+    OperationDef,
 };
 use crate::platform::internal;
 
@@ -127,24 +128,23 @@ fn changed(cx: &mut Cx, target: AccessTarget, member: MemberId, kind: ChangeKind
         ChangeKind::Deleted => format!("access of {member} removed"),
         _ => format!("access given to {member}"),
     };
-    let change = |id| {
-        Change::new(
-            "access_grant",
-            id,
-            kind,
-            label,
-            &serde_json::json!({
-                "project_id": target.project_id,
-                "team_id": target.team_id,
-                "member_id": member,
-            }),
-        )
-    };
-    cx.changed(match (target.project_id, target.team_id) {
-        (Some(project), _) => change(project.uuid())?.in_project(project),
-        (None, Some(team)) => change(team.uuid())?.in_team(team),
+    let (id, audience) = match (target.project_id, target.team_id) {
+        (Some(project), _) => (project.uuid(), Audience::project(project)),
+        (None, Some(team)) => (team.uuid(), Audience::team(team)),
         (None, None) => return Err(internal("a grant names a project or a team")),
-    });
+    };
+    cx.changed(Change::new(
+        "access_grant",
+        id,
+        kind,
+        label,
+        &serde_json::json!({
+            "project_id": target.project_id,
+            "team_id": target.team_id,
+            "member_id": member,
+        }),
+        audience,
+    )?);
     Ok(())
 }
 

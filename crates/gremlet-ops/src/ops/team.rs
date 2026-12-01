@@ -21,8 +21,8 @@ use super::structure::{
 use super::worker::{limit, pool};
 use crate::guards;
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
-    OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding,
+    Operation, OperationDef,
 };
 use crate::orchestration::release_outlived_pauses;
 use crate::platform::internal;
@@ -227,16 +227,14 @@ impl Team {
     }
 
     fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
-        cx.changed(
-            Change::new(
-                "team",
-                self.id.uuid(),
-                kind,
-                format!("{} {}", self.key, self.name),
-                self,
-            )?
-            .in_team(self.id),
-        );
+        cx.changed(Change::new(
+            "team",
+            self.id.uuid(),
+            kind,
+            format!("{} {}", self.key, self.name),
+            self,
+            Audience::team(self.id),
+        )?);
         Ok(())
     }
 }

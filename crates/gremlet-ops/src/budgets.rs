@@ -18,7 +18,7 @@ use time::{Date, Duration, Month, OffsetDateTime, Time};
 use uuid::Uuid;
 
 use crate::notifications;
-use crate::operation::{Change, ChangeKind};
+use crate::operation::{Audience, Change, ChangeKind};
 use crate::ops::Hold;
 use crate::orchestration::{Source, add_trigger, stop_run};
 use crate::platform::internal;
@@ -190,8 +190,8 @@ fn budget_change(row: &BudgetRow, used: f64, crossed: &[i32]) -> Result<Change> 
             "used": used,
             "crossed_thresholds": crossed,
         }),
+        Audience::within(&row.scope_type, &row.scope_id.simple().to_string()),
     )
-    .map(|change| change.within(&row.scope_type, &row.scope_id.simple().to_string()))
 }
 
 /// Counts a charge against every budget that covers a run of this issue, team, and project,

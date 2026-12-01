@@ -11,8 +11,8 @@ use super::worker::MEMBERS_ONLY;
 use crate::accounts;
 use crate::guards::{GuardSettings, GuardSettingsInput, merge_guards};
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
-    OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding,
+    Operation, OperationDef,
 };
 use crate::platform::internal;
 
@@ -271,6 +271,7 @@ impl Operation for MemberUpdate {
             ChangeKind::Updated,
             format!("{} {was} to {}", member.name, member.role),
             &member,
+            Audience::organization(),
         )?);
         let email = manager(cx) && cx.session();
         super::people::view(cx, input.member_id, email).await
@@ -358,6 +359,7 @@ impl Operation for OrganizationSettingsUpdate {
                 organization.unofficial_client_logins
             ),
             &organization,
+            Audience::organization(),
         )?);
         Ok(organization)
     }

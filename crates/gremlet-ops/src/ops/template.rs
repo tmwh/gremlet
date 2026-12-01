@@ -35,8 +35,8 @@ use super::team::{
 };
 use super::worker::pool;
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
-    OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding,
+    Operation, OperationDef,
 };
 use crate::platform::internal;
 
@@ -1198,6 +1198,7 @@ fn changed(cx: &mut Cx, id: Uuid, kind: ChangeKind, template: &TemplateDetail) -
         kind,
         format!("{} {}", template.template.slug, template.template.name),
         template,
+        Audience::organization(),
     )?);
     Ok(())
 }

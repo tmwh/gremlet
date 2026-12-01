@@ -20,8 +20,8 @@ use super::structure::{
 use super::worker::{limit, pool};
 use crate::context::NATIVE_INSTRUCTIONS;
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
-    OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding,
+    Operation, OperationDef,
 };
 use crate::platform::internal;
 use gremlet_db::Sight;
@@ -112,16 +112,14 @@ impl Project {
     }
 
     fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
-        cx.changed(
-            Change::new(
-                "project",
-                self.id.uuid(),
-                kind,
-                format!("{} {}", self.key, self.name),
-                self,
-            )?
-            .in_project(self.id),
-        );
+        cx.changed(Change::new(
+            "project",
+            self.id.uuid(),
+            kind,
+            format!("{} {}", self.key, self.name),
+            self,
+            Audience::project(self.id),
+        )?);
         Ok(())
     }
 }
@@ -273,16 +271,14 @@ async fn attach_repository(
             _ => internal(error),
         })?;
     let repository = ProjectRepository::from_row(row)?;
-    cx.changed(
-        Change::new(
-            "project_repository",
-            repository.id.uuid(),
-            ChangeKind::Created,
-            format!("{} {}", repository.id, repository.remote_url),
-            &repository,
-        )?
-        .in_project(repository.project_id),
-    );
+    cx.changed(Change::new(
+        "project_repository",
+        repository.id.uuid(),
+        ChangeKind::Created,
+        format!("{} {}", repository.id, repository.remote_url),
+        &repository,
+        Audience::project(repository.project_id),
+    )?);
     Ok(repository)
 }
 
@@ -937,16 +933,14 @@ impl Operation for ProjectRepositoryRemove {
             })?
             .ok_or_else(|| Error::not_found("no repository has this id"))?;
         let repository = ProjectRepository::from_row(row)?;
-        cx.changed(
-            Change::new(
-                "project_repository",
-                repository.id.uuid(),
-                ChangeKind::Deleted,
-                format!("{} {}", repository.id, repository.remote_url),
-                &repository,
-            )?
-            .in_project(repository.project_id),
-        );
+        cx.changed(Change::new(
+            "project_repository",
+            repository.id.uuid(),
+            ChangeKind::Deleted,
+            format!("{} {}", repository.id, repository.remote_url),
+            &repository,
+            Audience::project(repository.project_id),
+        )?);
         Ok(repository)
     }
 }

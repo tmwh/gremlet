@@ -31,7 +31,8 @@ use uuid::Uuid;
 use super::worker::MEMBERS_ONLY;
 use crate::accounts::{self, Blocked, Notice};
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation, OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation,
+    OperationDef,
 };
 use crate::platform::internal;
 
@@ -129,6 +130,7 @@ impl WorkerLogin {
                 self.harness, self.provider, self.worker_id
             ),
             self,
+            Audience::organization(),
         )
     }
 }
@@ -694,6 +696,7 @@ impl Operation for WorkerLoginAcknowledge {
                     .map_err(internal)?,
             ),
             &login,
+            Audience::organization(),
         )?;
         cx.changed(change);
         Ok(login)
@@ -832,8 +835,8 @@ impl Operation for WorkerLoginSignIn {
                 member_id,
                 expires_at: expires_at.into(),
             },
-        )?
-        .for_member(member_id);
+            Audience::member(member_id),
+        )?;
         cx.changed(change);
         Ok(SignInTerminal {
             stream_path: format!("{SIGN_IN_TERMINAL_PATH}{terminal_id}"),
@@ -1024,6 +1027,7 @@ impl Operation for WorkerLoginChoose {
                         }
                     ),
                     &login,
+                    Audience::organization(),
                 )?);
                 chosen = Some(login);
             } else if changed {

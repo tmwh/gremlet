@@ -255,12 +255,15 @@ pub struct Change {
 }
 
 impl Change {
+    /// A change and who the feed shows it to. The audience is required, so no change kind
+    /// reaches the whole organization unless its call site says so.
     pub fn new(
         entity_type: &'static str,
         entity_id: Uuid,
         kind: ChangeKind,
         label: impl Into<String>,
         entity: &impl Serialize,
+        audience: Audience,
     ) -> Result<Self> {
         Ok(Self {
             entity_type,
@@ -269,66 +272,56 @@ impl Change {
             label: label.into(),
             data: serde_json::to_value(entity)
                 .map_err(|error| Error::internal(error.to_string()))?,
-            audience: "organization".to_owned(),
+            audience: audience.0,
         })
     }
+}
 
-    /// Shown in the change feed only to this member, such as a change to their own
-    /// harness accounts.
-    #[must_use]
-    pub fn for_member(mut self, member: MemberId) -> Self {
-        self.audience = format!("member:{member}");
-        self
+/// Who the change feed shows a change to: the people who may read its entity through the API.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Audience(String);
+
+impl Audience {
+    /// Every member, for what every member reads, such as workers, members, and templates.
+    pub fn organization() -> Self {
+        Self("organization".to_owned())
     }
 
-    /// Shown in no change feed, such as a change to a private project's Drive, until the feed
-    /// can show it to just the people who may see it. The audit log still records it.
-    #[must_use]
-    pub fn unannounced(mut self) -> Self {
-        self.audience = "none".to_owned();
-        self
+    /// Owners and admins only, such as an enrollment token or an invitation.
+    pub fn managers() -> Self {
+        Self("managers".to_owned())
     }
 
-    /// Shown only to owners and admins, such as an enrollment token or an invitation.
-    #[must_use]
-    pub fn for_managers(mut self) -> Self {
-        "managers".clone_into(&mut self.audience);
-        self
+    /// Only this member, such as a change to their own harness accounts.
+    pub fn member(member: MemberId) -> Self {
+        Self(format!("member:{member}"))
     }
 
-    /// Shown to whoever may see the project.
-    #[must_use]
-    pub fn in_project(mut self, project: ProjectId) -> Self {
-        self.audience = format!("project:{project}");
-        self
+    /// Whoever may see the project.
+    pub fn project(project: ProjectId) -> Self {
+        Self(format!("project:{project}"))
     }
 
-    /// Shown to whoever may see the team.
-    #[must_use]
-    pub fn in_team(mut self, team: TeamId) -> Self {
-        self.audience = format!("team:{team}");
-        self
+    /// Whoever may see the team.
+    pub fn team(team: TeamId) -> Self {
+        Self(format!("team:{team}"))
     }
 
-    /// Shown to whoever may see the issue, as everything about an issue is.
-    #[must_use]
-    pub fn on_issue(mut self, issue: IssueId) -> Self {
-        self.audience = format!("issue:{issue}");
-        self
+    /// Whoever may see the issue, as everything about an issue is.
+    pub fn issue(issue: IssueId) -> Self {
+        Self(format!("issue:{issue}"))
     }
 
-    /// Shown to whoever may read what a scope names, by the scope's kind as stored
-    /// (`organization`, `project`, `team` or `subtree`, `issue`, or `member`) and its id
-    /// as the API names it. Any other kind is shown to owners and admins only.
-    #[must_use]
-    pub fn within(mut self, kind: &str, id: &str) -> Self {
-        self.audience = match kind {
-            "organization" => return self,
-            "project" | "team" | "issue" | "member" => format!("{kind}:{id}"),
-            "subtree" => format!("team:{id}"),
-            _ => "managers".to_owned(),
-        };
-        self
+    /// Whoever may read what a scope names, by the scope's kind as stored (`organization`,
+    /// `project`, `team` or `subtree`, `issue`, or `member`) and its id as the API names
+    /// it. Any other kind is shown to owners and admins only.
+    pub fn within(kind: &str, id: &str) -> Self {
+        match kind {
+            "organization" => Self::organization(),
+            "project" | "team" | "issue" | "member" => Self(format!("{kind}:{id}")),
+            "subtree" => Self(format!("team:{id}")),
+            _ => Self::managers(),
+        }
     }
         self
     }

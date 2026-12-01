@@ -23,8 +23,8 @@ use super::structure::{check_slug, decode_cursor, encode_cursor, sight};
 use super::worker::limit;
 use crate::context::{TeamContext, compile_team};
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
-    OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding,
+    Operation, OperationDef,
 };
 use crate::platform::internal;
 use crate::runs::repository_name;
@@ -129,19 +129,20 @@ impl Rule {
     }
 
     pub(super) fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
-        let change = Change::new(
+        let audience = match (self.project_id, self.team_id, self.member_id) {
+            (_, Some(team), _) => Audience::team(team),
+            (Some(project), None, _) => Audience::project(project),
+            (None, None, Some(member)) => Audience::member(member),
+            (None, None, None) => Audience::organization(),
+        };
+        cx.changed(Change::new(
             "rule",
             self.id.uuid(),
             kind,
             format!("{} {} {}", self.id, self.owner_type, self.key),
             self,
-        )?;
-        cx.changed(match (self.project_id, self.team_id, self.member_id) {
-            (_, Some(team), _) => change.in_team(team),
-            (Some(project), None, _) => change.in_project(project),
-            (None, None, Some(member)) => change.for_member(member),
-            (None, None, None) => change,
-        });
+            audience,
+        )?);
         Ok(())
     }
 }
