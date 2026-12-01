@@ -309,24 +309,21 @@ async fn run(
     poll.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut heartbeat = interval_at(Instant::now() + HEARTBEAT, HEARTBEAT);
     loop {
-        while let Some(position) = topics.org {
-            let batch = match platform.feed(&principal, position).await {
+        // The feed is read before the transcripts and sent after them. Each read sees every
+        // transaction committed before it began, so a change sent here never precedes the
+        // transcript events its transaction stored, such as a run's end and its `run.ended`.
+        let mut changes = Vec::new();
+        let mut position = topics.org;
+        while let Some(after) = position {
+            let batch = match platform.feed(&principal, after).await {
                 Ok(batch) => batch,
                 Err(error) => {
                     tracing::warn!(%error, "the change stream cannot read the feed");
                     return;
                 }
             };
-            for change in batch.changes {
-                let mut message = event("change", &change.change);
-                if let Some(cursor) = change.cursor {
-                    message = message.id(cursor);
-                }
-                if events.send(message).await.is_err() {
-                    return;
-                }
-            }
-            topics.org = Some(batch.position);
+            changes.extend(batch.changes);
+            position = Some(batch.position);
             if !batch.more {
                 break;
             }
@@ -336,6 +333,16 @@ async fn run(
                 return;
             }
         }
+        for change in changes {
+            let mut message = event("change", &change.change);
+            if let Some(cursor) = change.cursor {
+                message = message.id(cursor);
+            }
+            if events.send(message).await.is_err() {
+                return;
+            }
+        }
+        topics.org = position;
         loop {
             tokio::select! {
                 () = events.closed() => return,

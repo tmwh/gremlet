@@ -19,7 +19,7 @@ use gremlet_core::worker::{AccountReport, Connection, WorkerCredential};
 use gremlet_ops::AnyOnlineWorker;
 use gremlet_ops::feed::format_cursor;
 use gremlet_ops::runs::{
-    BatchOutcome, HeldAttempt, IncomingDelta, IncomingEvent, ReportedPhase, StatusReport,
+    BatchOutcome, EndReport, HeldAttempt, IncomingDelta, IncomingEvent, ReportedPhase, StatusReport,
 };
 use gremlet_ops::testing::{TestOrganization, TestPlatform};
 use http_body_util::BodyExt;
@@ -513,6 +513,77 @@ async fn an_attempt_s_phase_and_its_worker_going_offline_reach_the_issue_s_follo
     )
     .await;
     assert_eq!(run["attempts"][0]["worker_offline_since"], Value::Null);
+    test.drop().await;
+}
+
+/// A follower of both topics never sees a run ended before its `run.ended` event: the run's end
+/// and the event are stored in one transaction, and the stream sends the event first.
+#[tokio::test]
+async fn a_run_s_end_reaches_a_follower_after_its_run_ended_event() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let app = gremlet_api::router(test.platform.clone());
+    let alpha = test.organization("alpha", "ALP").await;
+    let Running {
+        issue_id,
+        run_id,
+        credential,
+        ..
+    } = running(&test, &alpha).await;
+    let topic = format!("issue:{issue_id}");
+    let bearer = format!("Bearer {}", alpha.token);
+    let uri = format!("/v1/stream?organization={}&topics=org,{topic}", alpha.id);
+    let mut stream = open(&app, &uri, &[("Authorization", bearer.as_str())])
+        .await
+        .unwrap();
+    assert_eq!(stream.next_named().await.0, "ready");
+
+    test.platform
+        .worker_status(
+            &credential,
+            &StatusReport {
+                run_id: run_id.clone(),
+                attempt: 1,
+                phase: ReportedPhase::Ended,
+                end: Some(EndReport {
+                    reason: "completed".to_owned(),
+                    ..EndReport::default()
+                }),
+                reason: String::new(),
+                blocked_reason: None,
+                disk: Value::Null,
+            },
+        )
+        .await
+        .unwrap();
+    change_of(&mut stream, "session_run", |data| {
+        data["id"] == run_id.as_str()
+    })
+    .await;
+    test.platform
+        .orchestrate(alpha.id, &AnyOnlineWorker, test.platform.runs())
+        .await
+        .unwrap();
+
+    let mut ended_event = false;
+    loop {
+        let (name, _, data) = stream.next_named().await;
+        if name == "transcript" && data["kind"] == "run.ended" {
+            ended_event = true;
+        }
+        if name == "change"
+            && data["entity_type"] == "run"
+            && data["data"]["id"] == run_id.as_str()
+            && !data["data"]["outcome"].is_null()
+        {
+            assert!(
+                ended_event,
+                "the run ended before its run.ended event reached the stream"
+            );
+            break;
+        }
+    }
     test.drop().await;
 }
 
