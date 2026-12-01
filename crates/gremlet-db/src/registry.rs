@@ -145,34 +145,68 @@ impl Tenant {
         Ok(AuditLink { seq, hash })
     }
 
-    /// The change feed's position now: every transaction below it has finished, so
-    /// a reader that starts here misses nothing that commits later.
+    /// The change feed's position now: every transaction of this database below it has
+    /// finished, so a reader that starts here misses nothing that commits later.
     pub async fn change_feed_head(&mut self) -> Result<i64, Error> {
-        let head = sqlx::query_scalar!(
-            r#"SELECT pg_snapshot_xmin(pg_current_snapshot())::text AS "xmin!""#
+        Ok(self.change_feed_horizon().await? - 1)
+    }
+
+    /// The oldest transaction id this database may still be running (architecture section
+    /// 11.3): the oldest id of the current snapshot that is still in progress, leaving out
+    /// only those positively attributed to another database on the same server, through
+    /// `pg_stat_activity` (a backend's `backend_xid` and its database) or
+    /// `pg_prepared_xacts`. An id that cannot be attributed counts as this database's, so a
+    /// role that cannot read other backends' transaction ids gets the snapshot's xmin, as
+    /// before. With nothing in progress here, it is the snapshot's xmax.
+    async fn change_feed_horizon(&mut self) -> Result<i64, Error> {
+        let horizon = sqlx::query_scalar!(
+            r#"
+            SELECT coalesce(
+                (
+                    SELECT x
+                    FROM pg_snapshot_xip(s.snapshot) AS x
+                    WHERE NOT EXISTS (
+                        SELECT 1
+                        FROM pg_stat_activity a
+                        JOIN pg_database d ON d.oid = a.datid
+                        WHERE a.backend_xid = xid(x) AND d.datname <> current_database()
+                    )
+                    AND NOT EXISTS (
+                        SELECT 1
+                        FROM pg_prepared_xacts p
+                        WHERE p.transaction = xid(x) AND p.database <> current_database()
+                    )
+                    ORDER BY x
+                    LIMIT 1
+                ),
+                pg_snapshot_xmax(s.snapshot)
+            )::text AS "horizon!"
+            FROM (SELECT pg_current_snapshot() AS snapshot) s
+            "#
         )
         .fetch_one(self.conn())
         .await?;
-        Ok(parse_txid(&head)? - 1)
+        parse_txid(&horizon)
     }
 
     /// The change events of the next finished transactions after `after`, at most
     /// `transactions` of them, in transaction order. Only transactions below the
-    /// snapshot's xmin are returned, so no transaction that is still running can
-    /// later appear before them (architecture section 11.3). Every event of a
+    /// horizon are returned, so no transaction that is still running can later appear
+    /// before them (architecture section 11.3): every transaction below it had finished
+    /// when it was read, so this later statement sees all of them. Every event of a
     /// transaction comes in the same batch.
     pub async fn released_changes(
         &mut self,
         after: i64,
         transactions: i64,
     ) -> Result<Vec<ChangeRow>, Error> {
+        let horizon = self.change_feed_horizon().await?;
         let rows = sqlx::query!(
             r#"
-            WITH horizon AS (SELECT pg_snapshot_xmin(pg_current_snapshot()) AS xmin),
-            batch AS (
+            WITH batch AS (
                 SELECT DISTINCT c.txid
-                FROM change_event c, horizon h
-                WHERE c.txid > $1::text::xid8 AND c.txid < h.xmin
+                FROM change_event c
+                WHERE c.txid > $1::text::xid8 AND c.txid < $3::text::xid8
                 ORDER BY c.txid
                 LIMIT $2
             )
@@ -185,6 +219,7 @@ impl Tenant {
             "#,
             after.to_string(),
             transactions,
+            horizon.to_string(),
         )
         .fetch_all(self.conn())
         .await?;
