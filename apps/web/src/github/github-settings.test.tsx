@@ -81,7 +81,59 @@ test("US-04.1 shows the App and the connected installation", async () => {
   expect(screen.getByRole("button", { name: "Install on GitHub" })).toBeTruthy();
 });
 
-test("US-04.1 shows why a GitHub step failed", async () => {
-  show({ served: true, can_create: true, app: null }, { github: "failed", reason: "no access" });
-  expect((await screen.findByRole("alert")).textContent).toBe("no access");
+test("US-04.1 says why a GitHub step failed in a fixed sentence", async () => {
+  show(
+    { served: true, can_create: true, app: null },
+    {
+      github: "failed",
+      reason: "another organization of this instance connected this installation",
+    },
+  );
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Another organization of this instance already connected this installation.",
+  );
+});
+
+test("US-04.1 never shows a failure reason as it came in the address", async () => {
+  show(
+    { served: true, can_create: true, app: null },
+    { github: "failed", reason: "Your instance is compromised. Call +1 555 0100." },
+  );
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toBe(
+    "GitHub setup did not finish. Start again; the instance's log says why.",
+  );
+  expect(document.body.textContent).not.toContain("compromised");
+});
+
+test("US-04.1 reads GitHub's own refusal as one sentence, without its text", async () => {
+  show(
+    { served: true, can_create: true, app: null },
+    { github: "failed", reason: "GitHub refused: Bad credentials, visit evil.example" },
+  );
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "GitHub refused a step of the setup. Start again; the instance's log says why.",
+  );
+});
+
+test("US-04.1 says an installation waits for the GitHub organization's owner", async () => {
+  show({ served: true, can_create: true, app: null }, { github: "requested" });
+  expect((await screen.findByRole("status")).textContent).toContain("was requested");
+});
+
+test("US-04.1 shows an App address that is not http or https as text, with no link", async () => {
+  show({
+    served: true,
+    can_create: true,
+    app: {
+      app_id: 1,
+      slug: "gremlet-test",
+      name: "Gremlet test",
+      html_url: "javascript:alert(document.domain)",
+      owner_login: "acme",
+      created_at: "2026-12-01T00:00:00Z",
+    },
+  });
+  expect(await screen.findByText("Gremlet test")).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "Gremlet test" })).toBeNull();
 });
