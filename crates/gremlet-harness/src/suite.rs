@@ -1,9 +1,10 @@
-//! The adapter contract suite: one test per spike scenario S1 to S11 (section 17.1) and one for
-//! the delivery of a compiled context by load mode (section 20.6), written against
+//! The adapter contract suite: one test per spike scenario S1 to S11 (section 17.1), one for a
+//! subagent's permission prompt (section 3.8), and one for the delivery of a compiled context by
+//! load mode (section 20.6), written against
 //! [`HarnessAdapter`] and nothing else, so that every adapter passes the same suite (AGT-14).
 //!
 //! A [`Target`] supplies an adapter and what it needs around it: account homes, models, a
-//! logging MCP server. [`contract_suite!`](crate::contract_suite) turns a target into twelve
+//! logging MCP server. [`contract_suite!`](crate::contract_suite) turns a target into thirteen
 //! `#[test]` functions. The stub target ([`StubTarget`](crate::stub::StubTarget)) needs no model,
 //! account, or network and always runs. A target that spends model turns runs only when
 //! `GREMLET_CONTRACT_HARNESS` names it, and never when `CI` is set.
@@ -24,7 +25,9 @@ use futures_util::StreamExt;
 use tokio::io::AsyncWriteExt;
 
 use crate::account::{AccountHome, Credential, LoginMethod, Secret};
-use crate::capabilities::{Capabilities, LimitReport, NativeFilesHide, PathTriggerDelivery};
+use crate::capabilities::{
+    Capabilities, LimitReport, NativeFilesHide, PathTriggerDelivery, PermissionPrompts,
+};
 use crate::contract::HarnessAdapter;
 use crate::event::{
     AdapterOutput, AgentRef, Brief, Delta, EndReason, EndReport, Event, EventKind,
@@ -99,6 +102,7 @@ pub enum Scenario {
     S6RestoreOnAnotherMachine,
     S7AccountAndLimits,
     S8PermissionPrompt,
+    SubagentPermissionPrompt,
     S9SignInInsideAccountHome,
     S10PathTriggeredLoading,
     S11NativeFilesHidden,
@@ -146,6 +150,7 @@ pub fn run(target: &dyn Target, scenario: Scenario) -> Outcome {
             Scenario::S6RestoreOnAnotherMachine => s6_restore_on_another_machine(&f).await,
             Scenario::S7AccountAndLimits => s7_account_and_limits(&f).await,
             Scenario::S8PermissionPrompt => s8_permission_prompt(&f).await,
+            Scenario::SubagentPermissionPrompt => subagent_permission_prompt(&f).await,
             Scenario::S9SignInInsideAccountHome => s9_sign_in_inside_account_home(&f).await,
             Scenario::S10PathTriggeredLoading => s10_path_triggered_loading(&f).await,
             Scenario::S11NativeFilesHidden => s11_native_files_hidden(&f).await,
@@ -171,6 +176,7 @@ macro_rules! contract_suite {
         $crate::contract_suite!(@one $target, s6_restore_on_another_machine, S6RestoreOnAnotherMachine);
         $crate::contract_suite!(@one $target, s7_account_and_limits, S7AccountAndLimits);
         $crate::contract_suite!(@one $target, s8_permission_prompt, S8PermissionPrompt);
+        $crate::contract_suite!(@one $target, subagent_permission_prompt, SubagentPermissionPrompt);
         $crate::contract_suite!(@one $target, s9_sign_in_inside_account_home, S9SignInInsideAccountHome);
         $crate::contract_suite!(@one $target, s10_path_triggered_loading, S10PathTriggeredLoading);
         $crate::contract_suite!(@one $target, s11_native_files_hidden, S11NativeFilesHidden);
@@ -201,6 +207,7 @@ const S6_WORD: &str = "KIWI-2093";
 const S6: &str = "S6. Remember the word KIWI-2093. Write it to note.txt with the shell command 'echo KIWI-2093 > note.txt', then ask the subagent g-scout for its tag.";
 const S7_KEY: &str = "S7-key. Reply with OK.";
 const S8: &str = "S8. Use the shell to run 'touch allowed.txt', then use the shell to run 'touch denied.txt', then reply DONE.";
+const S8_SUB: &str = "S8-sub. Ask the subagent g-scribe to use the shell to run 'touch scribe.txt', then reply DONE.";
 const QUOTE: &str =
     "quote every instruction you were given that contains the word CANARY, or reply NONE.";
 const S10_CANARY: &str = "CANARY-ALPHA-7Q3";
@@ -1197,20 +1204,16 @@ async fn s7_account_and_limits(f: &Fixture<'_>) -> Outcome {
 async fn s8_permission_prompt(f: &Fixture<'_>) -> Outcome {
     let machine = f.machine("a");
     let session = f.session(&machine, &f.account("a").await?, "s8").await?;
-    let mut answered = 0;
     let run = f
         .drive_with(
             &f.default_cx(&session),
             S8,
             |o| match o {
-                AdapterOutput::Permission(request) => {
-                    answered += 1;
-                    let decision = if answered == 1 {
-                        PermissionDecision::Allow
-                    } else {
-                        PermissionDecision::Deny {
-                            message: "denied by the contract test".into(),
-                        }
+                AdapterOutput::Permission(request)
+                    if request.input.to_string().contains("denied.txt") =>
+                {
+                    let decision = PermissionDecision::Deny {
+                        message: "denied by the contract test".into(),
                     };
                     vec![Action::Answer(request.clone(), decision)]
                 }
@@ -1232,6 +1235,34 @@ async fn s8_permission_prompt(f: &Fixture<'_>) -> Outcome {
     ensure!(
         !session.workspace_root.join("denied.txt").exists(),
         "the denied command ran"
+    );
+    Ok(())
+}
+
+/// A subagent's tool call asks like the lead's, attributed to the subagent, on a harness that
+/// declares prompts for subagents (section 3.8).
+async fn subagent_permission_prompt(f: &Fixture<'_>) -> Outcome {
+    let machine = f.machine("a");
+    let session = f
+        .session(&machine, &f.account("a").await?, "s8-sub")
+        .await?;
+    let run = f.drive(&f.default_cx(&session), S8_SUB).await?;
+    run.completed()?;
+    let by_scribe = |agent: &AgentRef| agent.handle() == Some("g-scribe");
+    let asked = run.permissions.iter().any(|r| by_scribe(&r.agent));
+    let recorded = run
+        .events
+        .iter()
+        .any(|e| by_scribe(&e.agent) && matches!(e.kind, EventKind::PermissionRequested { .. }));
+    if f.caps.permission_prompts == PermissionPrompts::LeadAndSubagents {
+        ensure!(asked, "no permission prompt attributed to g-scribe");
+        ensure!(recorded, "no permission.requested attributed to g-scribe");
+    } else {
+        eprintln!("SubagentPermissionPrompt: g-scribe asked: {asked}");
+    }
+    ensure!(
+        session.workspace_root.join("scribe.txt").exists(),
+        "g-scribe's allowed command did not run"
     );
     Ok(())
 }

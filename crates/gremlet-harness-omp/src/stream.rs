@@ -3,11 +3,15 @@
 //! `subagent_event` once the adapter subscribes, and `subagent_lifecycle` names the subagent by
 //! its agent name and the lead's `task` call, whose arguments carry the brief.
 //!
+//! Tool calls are asked about through the Gremlet gate extension (`gate.ts`): a `select` UI
+//! request whose title is a JSON request naming the tool, its input, and the session file of the
+//! agent that called it. Its answer is `allow` or `deny:` and the text the agent reads.
+//!
 //! Durable events take their item ids from the message itself (role and timestamp, the tool call
 //! id), which the session files carry too, so that backfill returns only what the stream missed.
 //! RPC mode's own `messageId` exists only in the stream.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -23,6 +27,60 @@ use tokio::sync::mpsc;
 /// The id of the `get_state` request that reports the session id.
 pub(crate) const STATE_REQUEST: &str = "gremlet-state";
 
+/// The version of the gate extension, which it announces in its status and puts in every request.
+pub(crate) const GATE_VERSION: u64 = 1;
+/// The status key under which the gate announces itself.
+pub(crate) const GATE_STATUS_KEY: &str = "gremlet-gate";
+
+/// The built-in tools of oh-my-pi 19.2.1 in a Gremlet run. A request for any other tool that is
+/// not an MCP tool is reported in the transcript; the worker's rules send it to the platform.
+pub(crate) const KNOWN_TOOLS: [&str; 11] = [
+    "read",
+    "bash",
+    "edit",
+    "eval",
+    "glob",
+    "grep",
+    "task",
+    "wait",
+    "todo",
+    "web_search",
+    "write",
+];
+
+/// The status text the gate announces itself with.
+pub(crate) fn gate_status() -> String {
+    json!({ "gate": GATE_VERSION }).to_string()
+}
+
+/// The status a gate announced in this frame, if it is the gate's `setStatus`.
+pub(crate) fn gate_announcement(frame: &Value) -> Option<&str> {
+    (frame["type"] == "extension_ui_request"
+        && frame["method"] == "setStatus"
+        && frame["statusKey"] == GATE_STATUS_KEY)
+        .then(|| frame["statusText"].as_str().unwrap_or_default())
+}
+
+/// A gate request from a `select` title: the tool, its input, and the caller's session file.
+#[derive(Debug, PartialEq)]
+pub(crate) struct GateRequest {
+    pub(crate) tool: String,
+    pub(crate) input: Value,
+    pub(crate) session: Option<String>,
+}
+
+pub(crate) fn gate_request(title: &str) -> Option<GateRequest> {
+    let request: Value = serde_json::from_str(title).ok()?;
+    if request["gremlet_gate"].as_u64()? != GATE_VERSION {
+        return None;
+    }
+    Some(GateRequest {
+        tool: request["tool"].as_str()?.to_string(),
+        input: request["input"].clone(),
+        session: request["session"].as_str().map(str::to_string),
+    })
+}
+
 /// State the session and the mapper share.
 #[derive(Debug, Default)]
 pub(crate) struct Shared {
@@ -30,8 +88,8 @@ pub(crate) struct Shared {
     pub(crate) running: bool,
     /// The worker stopped the process; a run that had not ended is a harness error.
     pub(crate) stopped: bool,
-    /// Pending permission prompts: UI request id to the approve and deny option labels.
-    pub(crate) permissions: HashMap<String, (String, String)>,
+    /// Pending gate requests by UI request id.
+    pub(crate) permissions: HashSet<String>,
     /// Steer texts sent and not yet seen as a user message.
     pub(crate) steers: Vec<String>,
     /// The message to prompt with once the interrupted prompt has ended.
@@ -195,35 +253,6 @@ pub(crate) fn map_message(
     out
 }
 
-/// A permission prompt's tool name and details from its title, `Allow tool: <name>` followed by
-/// the tool's own detail lines.
-fn permission_subject(title: &str) -> Option<(String, String)> {
-    let mut lines = title.lines();
-    let tool = lines
-        .next()?
-        .strip_prefix("Allow tool:")?
-        .trim()
-        .to_string();
-    Some((tool, lines.collect::<Vec<_>>().join("\n")))
-}
-
-/// The approve-once and deny labels among a permission prompt's options.
-fn permission_options(options: &[String]) -> (String, String) {
-    let approve = ["Approve Once", "Approve", "Approve File"]
-        .into_iter()
-        .find_map(|label| options.iter().find(|o| o.as_str() == label))
-        .or_else(|| options.first())
-        .cloned()
-        .unwrap_or_else(|| "Approve".into());
-    let deny = options
-        .iter()
-        .find(|o| o.as_str() == "Deny")
-        .or_else(|| options.last())
-        .cloned()
-        .unwrap_or_else(|| "Deny".into());
-    (approve, deny)
-}
-
 #[derive(Debug, Default)]
 struct Child {
     handle: Option<String>,
@@ -243,6 +272,8 @@ pub(crate) struct Mapper {
     /// The lead's `task` calls by tool call id: their arguments hold the briefs.
     task_calls: HashMap<String, Value>,
     children: HashMap<String, Child>,
+    /// Subagent ids by their session files, which gate requests name.
+    session_files: HashMap<String, String>,
     pending: Option<EndReason>,
     settled: bool,
     prompts: u64,
@@ -268,6 +299,7 @@ impl Mapper {
             tools_started: HashMap::new(),
             task_calls: HashMap::new(),
             children: HashMap::new(),
+            session_files: HashMap::new(),
             pending: None,
             settled: false,
             prompts: 0,
@@ -494,6 +526,9 @@ impl Mapper {
         let Some(id) = payload["id"].as_str() else {
             return;
         };
+        if let Some(file) = payload["sessionFile"].as_str() {
+            self.session_files.insert(file.to_string(), id.to_string());
+        }
         match payload["status"].as_str().unwrap_or_default() {
             "started" | "running" => {
                 if self.children.get(id).is_some_and(|c| c.handle.is_some()) {
@@ -526,14 +561,29 @@ impl Mapper {
         }
     }
 
-    async fn on_permission(&mut self, frame: &Value) {
+    /// The agent a gate request came from, by its session file: a subagent's is announced in
+    /// its lifecycle frames, and any other is the lead's.
+    fn agent_of_session(&self, session: Option<&str>) -> AgentRef {
+        match session.and_then(|file| self.session_files.get(file)) {
+            Some(id) => self.agent_of(id, &Value::Null),
+            None => AgentRef::Lead,
+        }
+    }
+
+    async fn on_ui_request(&mut self, frame: &Value) {
         let id = frame["id"].as_str().unwrap_or_default().to_string();
         let method = frame["method"].as_str().unwrap_or_default();
-        let subject = (method == "select")
-            .then(|| permission_subject(frame["title"].as_str().unwrap_or_default()))
+        if method == "cancel" {
+            if let Some(target) = frame["targetId"].as_str() {
+                lock(&self.shared).permissions.remove(target);
+            }
+            return;
+        }
+        let request = (method == "select")
+            .then(|| gate_request(frame["title"].as_str().unwrap_or_default()))
             .flatten();
-        let Some((tool, details)) = subject else {
-            if matches!(method, "select" | "confirm" | "input" | "editor") {
+        let Some(request) = request else {
+            if matches!(method, "select" | "confirm" | "input" | "editor" | "form") {
                 let _ = self
                     .writer
                     .send(&json!({"type": "extension_ui_response", "id": id, "cancelled": true}))
@@ -549,30 +599,37 @@ impl Mapper {
             }
             return;
         };
-        let options: Vec<String> = frame["options"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|o| o.as_str().map(str::to_string))
-            .collect();
-        lock(&self.shared)
-            .permissions
-            .insert(id.clone(), permission_options(&options));
-        let input = json!({"details": details});
+        let agent = self.agent_of_session(request.session.as_deref());
+        if !request.tool.starts_with("mcp__") && !KNOWN_TOOLS.contains(&request.tool.as_str()) {
+            self.event(
+                agent.clone(),
+                None,
+                EventKind::Notice {
+                    level: NoticeLevel::Warning,
+                    code: "unknown_tool".into(),
+                    text: format!(
+                        "oh-my-pi asked to run {:?}, which is not a tool of oh-my-pi {}; the platform decides.",
+                        request.tool,
+                        crate::TESTED_VERSION
+                    ),
+                },
+            );
+        }
+        lock(&self.shared).permissions.insert(id.clone());
         self.event(
-            AgentRef::Lead,
+            agent.clone(),
             None,
             EventKind::PermissionRequested {
                 id: PermissionId(id.clone()),
-                tool: tool.clone(),
-                input: input.clone(),
+                tool: request.tool.clone(),
+                input: request.input.clone(),
             },
         );
         self.send(AdapterOutput::Permission(PermissionRequest {
             id: PermissionId(id),
-            agent: AgentRef::Lead,
-            tool,
-            input,
+            agent,
+            tool: request.tool,
+            input: request.input,
         }));
     }
 
@@ -636,7 +693,7 @@ impl Mapper {
                 let agent = self.agent_of(&id, payload);
                 self.on_session_event(&payload["event"], &agent);
             }
-            "extension_ui_request" => self.on_permission(&frame).await,
+            "extension_ui_request" => self.on_ui_request(&frame).await,
             _ => self.on_session_event(&frame, &AgentRef::Lead),
         }
     }
@@ -714,17 +771,27 @@ mod tests {
     }
 
     #[test]
-    fn a_permission_prompt_names_the_tool_and_its_answers() {
+    fn a_gate_request_is_read_from_its_json_title_only() {
+        let title = json!({
+            "gremlet_gate": GATE_VERSION, "tool": "write", "tool_call_id": "call_1",
+            "input": {"path": "a.txt", "content": "x"}, "session": "/s/1/sub1.jsonl",
+        })
+        .to_string();
         assert_eq!(
-            permission_subject("Allow tool: bash\ntouch allowed.txt"),
-            Some(("bash".into(), "touch allowed.txt".into()))
+            gate_request(&title),
+            Some(GateRequest {
+                tool: "write".into(),
+                input: json!({"path": "a.txt", "content": "x"}),
+                session: Some("/s/1/sub1.jsonl".into()),
+            })
         );
-        assert_eq!(permission_subject("Pick a theme"), None);
-        let options = ["Approve Once", "Approve bash for this session", "Deny"].map(String::from);
-        assert_eq!(
-            permission_options(&options),
-            ("Approve Once".to_string(), "Deny".to_string())
-        );
+        assert_eq!(gate_request("Allow tool: write\nPath: a.txt"), None);
+        let other = json!({"gremlet_gate": GATE_VERSION + 1, "tool": "write"}).to_string();
+        assert_eq!(gate_request(&other), None);
+        let status = json!({"type": "extension_ui_request", "id": "1", "method": "setStatus", "statusKey": GATE_STATUS_KEY, "statusText": gate_status()});
+        assert_eq!(gate_announcement(&status), Some(r#"{"gate":1}"#));
+        let other = json!({"type": "extension_ui_request", "id": "1", "method": "setStatus", "statusKey": "other", "statusText": "x"});
+        assert_eq!(gate_announcement(&other), None);
     }
 
     #[test]

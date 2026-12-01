@@ -1040,6 +1040,8 @@ async fn a_permission_prompt_is_answered_by_the_platform() {
                 && p["approval_id"] == "apr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                 && p["decision"]["decision"] == "allow"
                 && p.get("rule").is_none()
+                && p["tool"] == "shell"
+                && p["agent"] == "lead"
         })
         .await;
     platform
@@ -1131,6 +1133,9 @@ async fn the_workers_rules_answer_a_prompt_and_record_the_rule() {
                 && p["decided_by"] == "rule"
                 && p["rule"] == "shell_on_personal_worker"
                 && p["decision"]["decision"] == "allow"
+                && p["tool"] == "Bash"
+                && p["agent"] == "lead"
+                && p["target"] == json!({"command": "echo ruled"})
         })
         .await;
     platform
@@ -1139,6 +1144,7 @@ async fn the_workers_rules_answer_a_prompt_and_record_the_rule() {
                 && p["decided_by"] == "rule"
                 && p["rule"] == "outside_workspace"
                 && p["decision"]["decision"] == "deny"
+                && p["target"] == json!({"paths": ["../outside.txt"]})
         })
         .await;
     assert_eq!(platform.ended("run-1").await.reason, "completed");

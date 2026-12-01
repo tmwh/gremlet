@@ -22,35 +22,8 @@ pub(crate) fn standard_home() -> Option<PathBuf> {
 }
 
 /// Makes `dir` a Codex home of Gremlet's own whose login files are links to `standard`'s.
-/// Nothing is written in `standard`. A login file in `dir` that is not such a link is an error,
-/// never replaced.
 pub(crate) fn link_login(dir: &Path, standard: &Path) -> std::io::Result<()> {
-    gremlet_harness::private_dir(dir)?;
-    for name in LOGIN_FILES {
-        let link = dir.join(name);
-        let target = standard.join(name);
-        match std::fs::symlink_metadata(&link) {
-            Ok(meta) if meta.file_type().is_symlink() => {
-                if std::fs::read_link(&link)? == target {
-                    continue;
-                }
-                std::fs::remove_file(&link)?;
-            }
-            Ok(_) => {
-                return Err(std::io::Error::other(format!(
-                    "{} is not a link to the standard login",
-                    link.display()
-                )));
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error),
-        }
-        #[cfg(unix)]
-        std::os::unix::fs::symlink(&target, &link)?;
-        #[cfg(not(unix))]
-        return Err(std::io::Error::other("login links need a Unix worker"));
-    }
-    Ok(())
+    gremlet_harness::link_login(dir, standard, &LOGIN_FILES)
 }
 
 /// `codex app-server` for this account home. Settings are passed with `-c` so that nothing is

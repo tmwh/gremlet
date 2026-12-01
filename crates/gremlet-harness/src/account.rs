@@ -57,6 +57,38 @@ pub fn standard_root(env: &str, default: &str) -> Option<PathBuf> {
         })
 }
 
+/// Makes `dir` a config root of Gremlet's own whose login files, `files`, are links to the same
+/// files in `standard`. Nothing is written in `standard`. A login file in `dir` that is not such
+/// a link is an error, never replaced.
+pub fn link_login(dir: &Path, standard: &Path, files: &[&str]) -> std::io::Result<()> {
+    private_dir(dir)?;
+    for name in files {
+        let link = dir.join(name);
+        let target = standard.join(name);
+        match std::fs::symlink_metadata(&link) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                if std::fs::read_link(&link)? == target {
+                    continue;
+                }
+                std::fs::remove_file(&link)?;
+            }
+            Ok(_) => {
+                return Err(std::io::Error::other(format!(
+                    "{} is not a link to the standard login",
+                    link.display()
+                )));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&target, &link)?;
+        #[cfg(not(unix))]
+        return Err(std::io::Error::other("login links need a Unix worker"));
+    }
+    Ok(())
+}
+
 /// Creates `dir` if needed, readable by the worker's user alone: a config root of Gremlet's own.
 pub fn private_dir(dir: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;

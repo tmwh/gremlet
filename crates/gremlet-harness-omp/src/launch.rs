@@ -2,7 +2,8 @@
 //! command line (architecture sections 3.2, 3.5, 3.7, 3.8). The roster is an extension directory
 //! of agent files, the Gremlet toolset a private plugin directory, the lead's instructions an
 //! appended system prompt file, and the settings a configuration overlay. The session lives in
-//! a directory under the meta directory, given with `--session-dir`.
+//! a directory under the meta directory, given with `--session-dir`. The permission gate is an
+//! extension file of its own, rewritten at every launch.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -14,6 +15,18 @@ use serde_json::{Map, Value, json};
 
 /// oh-my-pi's agent directory: the account home.
 pub(crate) const HOME_ENV: &str = "PI_CODING_AGENT_DIR";
+
+/// The files of a login in an agent directory: the database that holds the credentials. SQLite
+/// follows the link, so its journal and lock files stay beside the standard one.
+pub(crate) const LOGIN_FILES: [&str; 1] = ["agent.db"];
+
+/// The gate extension, with `__GREMLET_GATE__` standing for its announcement.
+const GATE: &str = include_str!("gate.ts");
+
+/// The standard agent directory of the worker's user, where its login is (D70).
+pub(crate) fn standard_home() -> Option<PathBuf> {
+    gremlet_harness::standard_root(HOME_ENV, ".omp/agent")
+}
 
 /// The agents oh-my-pi bundles. They are disabled in every run unless a roster agent has the same
 /// name, so that the roster is the only set of subagents the lead can call.
@@ -115,7 +128,8 @@ fn write(path: &Path, contents: &[u8]) -> Result<String> {
 }
 
 /// Writes the run's files and returns the command that starts (or resumes) the session.
-/// Approvals are `always-ask`: reads run, and every write and command asks the worker.
+/// oh-my-pi's own approvals are off (`yolo`): the gate asks the worker about every tool call.
+/// Skills, extensions, and agents other than the run's own are not loaded.
 pub(crate) fn launch(program: &Path, cx: &RunCx) -> Result<ProcessSpec> {
     let dir = &cx.run_dir;
     let ext = dir.join("ext");
@@ -125,6 +139,11 @@ pub(crate) fn launch(program: &Path, cx: &RunCx) -> Result<ProcessSpec> {
             agent_file(agent).as_bytes(),
         )?;
     }
+    let gate = write(
+        &dir.join("gate").join("gremlet-gate.ts"),
+        GATE.replace("__GREMLET_GATE__", &crate::stream::gate_status())
+            .as_bytes(),
+    )?;
     let overlay = write(&dir.join("overlay.yml"), overlay(cx).as_bytes())?;
     let system = write(
         &dir.join("append-system-prompt.md"),
@@ -153,12 +172,15 @@ pub(crate) fn launch(program: &Path, cx: &RunCx) -> Result<ProcessSpec> {
         "--config".into(),
         overlay,
         "--no-extensions".into(),
+        "--no-skills".into(),
         "-e".into(),
         ext.display().to_string(),
+        "-e".into(),
+        gate,
         "--append-system-prompt".into(),
         system,
         "--approval-mode".into(),
-        "always-ask".into(),
+        "yolo".into(),
     ]);
     if cx.context.native_files == NativeFiles::Hide {
         args.extend(["--no-context-files".into(), "--no-rules".into()]);
@@ -191,7 +213,7 @@ pub(crate) fn launch(program: &Path, cx: &RunCx) -> Result<ProcessSpec> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::sync::Arc;
 
     use gremlet_harness::confine::{Confinement, confine};
@@ -224,7 +246,7 @@ mod tests {
 
     const LONG: &str = "Follow the project's rules. ";
 
-    fn cx(dir: &Path, resume: Option<&str>, context: ContextSpec) -> RunCx {
+    pub(crate) fn cx(dir: &Path, resume: Option<&str>, context: ContextSpec) -> RunCx {
         RunCx {
             session: SessionCx {
                 runtime: Arc::new(HostRuntime::new(dir, Default::default())),
@@ -283,13 +305,24 @@ mod tests {
     }
 
     #[test]
-    fn a_new_session_asks_for_writes_and_keeps_long_text_off_the_command_line() {
+    fn a_new_session_is_gated_and_keeps_long_text_off_the_command_line() {
         let dir = tempfile::tempdir().unwrap();
         let cx = cx(dir.path(), None, ContextSpec::default());
         let spec = launch(Path::new("/opt/omp"), &cx).unwrap();
         let args = &spec.args;
         assert_eq!(flag(args, "--mode"), Some("rpc"));
-        assert_eq!(flag(args, "--approval-mode"), Some("always-ask"));
+        assert_eq!(flag(args, "--approval-mode"), Some("yolo"));
+        assert!(args.contains(&"--no-skills".to_string()));
+        let extensions: Vec<&String> = args
+            .iter()
+            .zip(args.iter().skip(1))
+            .filter(|(flag, _)| *flag == "-e")
+            .map(|(_, value)| value)
+            .collect();
+        assert_eq!(extensions.len(), 2, "{args:?}");
+        let gate = std::fs::read_to_string(extensions[1]).unwrap();
+        assert!(gate.contains(r#"const GATE = {"gate":1};"#), "{gate}");
+        assert!(!gate.contains("__GREMLET_GATE__"));
         assert_eq!(flag(args, "--model"), Some("openai-codex/gpt-6-luna"));
         assert_eq!(flag(args, "--thinking"), Some("low"));
         assert_eq!(
@@ -312,7 +345,7 @@ mod tests {
         let system =
             std::fs::read_to_string(flag(args, "--append-system-prompt").unwrap()).unwrap();
         assert!(system.starts_with(LONG));
-        let ext = PathBuf::from(flag(args, "-e").unwrap());
+        let ext = PathBuf::from(extensions[0]);
         let scout = std::fs::read_to_string(ext.join("agents/g-scout.md")).unwrap();
         assert_eq!(
             scout,

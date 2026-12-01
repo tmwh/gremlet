@@ -29,8 +29,8 @@ pub mod stub;
 pub mod suite;
 
 pub use account::{
-    AccountHome, AccountStatus, Credential, LimitWindow, LoginMethod, Secret, private_dir,
-    standard_root,
+    AccountHome, AccountStatus, Credential, LimitWindow, LoginMethod, Secret, link_login,
+    private_dir, standard_root,
 };
 pub use capabilities::{
     Capabilities, HarnessDescriptor, LimitReport, NativeFilesHide, PathTriggerDelivery,

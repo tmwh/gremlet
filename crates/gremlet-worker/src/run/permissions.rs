@@ -5,16 +5,19 @@
 use std::path::{Component, Path, PathBuf};
 
 use gremlet_harness::{IsolationLevel, McpServer, PermissionDecision, WorkspacePaths};
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 
 /// What the agent reads when a rule denies a prompt.
 pub(crate) const OUTSIDE_WORKSPACE: &str =
     "The worker's rules deny this: it touches a path outside the issue's workspace.";
 
 /// Refuses MCP server keys the `toolset_server` rule could take for the toolset's: a second
-/// server keyed like the toolset, and any key with `__`, which Claude Code puts between a server
+/// server keyed like the toolset; any key with `__`, which Claude Code puts between a server
 /// key and a tool name (`mcp__<key>__<tool>`), so that a server keyed `gremlet__x` would name
-/// its tools `mcp__gremlet__x__<tool>`.
+/// its tools `mcp__gremlet__x__<tool>`; and any key that starts with the toolset's key and a
+/// character other than a letter or digit, because oh-my-pi joins them with one `_`
+/// (`mcp__<key>_<tool>`) and a server keyed `gremlet_x` would name its tools
+/// `mcp__gremlet_x_<tool>`.
 pub(crate) fn check_server_keys(servers: &[McpServer], toolset: &str) -> Result<(), String> {
     if let Some(server) = servers
         .iter()
@@ -25,6 +28,17 @@ pub(crate) fn check_server_keys(servers: &[McpServer], toolset: &str) -> Result<
             server.key
         ));
     }
+    if let Some(server) = servers.iter().find(|s| {
+        s.key.len() > toolset.len()
+            && s.key.is_char_boundary(toolset.len())
+            && s.key[..toolset.len()].eq_ignore_ascii_case(toolset)
+            && !s.key[toolset.len()..].starts_with(|c: char| c.is_ascii_alphanumeric())
+    }) {
+        return Err(format!(
+            "the MCP server key {:?} starts with the toolset's key {toolset:?}",
+            server.key
+        ));
+    }
     if servers.iter().filter(|s| s.key == toolset).count() != 1 {
         return Err(format!(
             "the MCP server key {toolset:?} is reserved for the worker's toolset"
@@ -32,6 +46,9 @@ pub(crate) fn check_server_keys(servers: &[McpServer], toolset: &str) -> Result<
     }
     Ok(())
 }
+
+/// The longest command line a decision records, in characters.
+pub(crate) const COMMAND_LIMIT: usize = 1000;
 
 /// A decision taken by a rule, and the rule's name.
 #[derive(Debug, Clone, PartialEq)]
@@ -101,6 +118,14 @@ impl Rules {
             {
                 toolset
             }
+            ("omp", tool)
+                if tool
+                    .strip_prefix("mcp__")
+                    .and_then(|rest| rest.strip_prefix(self.toolset.as_str()))
+                    .is_some_and(|rest| rest.len() > 1 && rest.starts_with('_')) =>
+            {
+                toolset
+            }
             ("codex", "shell") => {
                 if !input["networkApprovalContext"].is_null()
                     || !matches!(
@@ -138,13 +163,110 @@ impl Rules {
             ("claude-code", "Glob" | "Grep") => {
                 self.within("read_in_workspace", [input["path"].as_str().unwrap_or(".")])
             }
-            ("claude-code", "Bash") => Some(Ruling {
+            ("claude-code", "Bash") | ("omp", "bash" | "eval") => Some(Ruling {
                 rule: match self.isolation {
                     IsolationLevel::HostDir => "shell_on_personal_worker",
                     IsolationLevel::Container | IsolationLevel::MicroVm => "shell_in_container",
                 },
                 decision: PermissionDecision::Allow,
             }),
+            ("omp", "read") => {
+                self.within("read_in_workspace", &omp_paths(input["path"].as_str()?)?)
+            }
+            ("omp", "glob" | "grep") => self.within(
+                "read_in_workspace",
+                &omp_paths(input["path"].as_str().unwrap_or("."))?,
+            ),
+            ("omp", "write") => {
+                self.within("write_in_workspace", &omp_paths(input["path"].as_str()?)?)
+            }
+            ("omp", "edit") => self.within(
+                "write_in_workspace",
+                &omp_paths(&edit_targets(input["input"].as_str()?)?.join(";"))?,
+            ),
+            ("omp", "task" | "todo" | "wait") => Some(Ruling {
+                rule: "coordination_tool",
+                decision: PermissionDecision::Allow,
+            }),
+            _ => None,
+        }
+    }
+
+    /// What the rules judge in a prompt, for the decision record: the paths of a read or a
+    /// write, the command line and working directory of a shell call, the server and tool of an
+    /// MCP call. Never the rest of the input, such as a write's content. `None` for a prompt
+    /// whose subject the rules do not read.
+    pub(crate) fn target(&self, tool: &str, input: &Value) -> Option<Value> {
+        let paths = |paths: Vec<&str>| Some(json!({ "paths": paths }));
+        let command = |command: &str, cwd: Option<&str>| {
+            let mut target = Map::new();
+            let cut: String = command.chars().take(COMMAND_LIMIT).collect();
+            if cut.len() < command.len() {
+                target.insert("truncated".into(), json!(true));
+            }
+            target.insert("command".into(), json!(cut));
+            if let Some(cwd) = cwd {
+                target.insert("cwd".into(), json!(cwd));
+            }
+            Some(Value::Object(target))
+        };
+        let mcp = |server: &str, tool: Option<&str>| match tool {
+            Some(tool) => Some(json!({ "server": server, "tool": tool })),
+            None => Some(json!({ "server": server })),
+        };
+        match (self.harness.as_str(), tool) {
+            ("claude-code", "Edit" | "MultiEdit" | "Write" | "Read") => {
+                paths(vec![input["file_path"].as_str()?])
+            }
+            ("claude-code", "NotebookEdit") => paths(vec![input["notebook_path"].as_str()?]),
+            ("claude-code", "Glob" | "Grep") => paths(vec![input["path"].as_str().unwrap_or(".")]),
+            ("claude-code", "Bash") => command(input["command"].as_str()?, None),
+            ("claude-code", tool) => {
+                let (server, tool) = tool.strip_prefix("mcp__")?.split_once("__")?;
+                mcp(server, Some(tool))
+            }
+            ("codex", "shell") => {
+                let line = match &input["command"] {
+                    Value::String(line) => line.clone(),
+                    Value::Array(words) => words
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                    _ => return None,
+                };
+                command(&line, input["cwd"].as_str())
+            }
+            ("codex", "apply_patch") => paths(
+                input["paths"]
+                    .as_array()?
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect(),
+            ),
+            ("codex", tool) => mcp(tool.strip_prefix("mcp:")?, None),
+            ("omp", "read" | "write") => paths(vec![input["path"].as_str()?]),
+            ("omp", "glob" | "grep") => paths(
+                input["path"]
+                    .as_str()
+                    .unwrap_or(".")
+                    .split(';')
+                    .map(str::trim)
+                    .collect(),
+            ),
+            ("omp", "edit") => {
+                let targets = edit_targets(input["input"].as_str()?)?;
+                paths(targets.iter().map(String::as_str).collect())
+            }
+            ("omp", "bash") => command(input["command"].as_str()?, input["cwd"].as_str()),
+            ("omp", "eval") => command(input["code"].as_str()?, None),
+            ("omp", tool) => {
+                let rest = tool.strip_prefix("mcp__")?;
+                let tool = rest
+                    .strip_prefix(self.toolset.as_str())
+                    .and_then(|rest| rest.strip_prefix('_'))?;
+                mcp(&self.toolset, Some(tool))
+            }
             _ => None,
         }
     }
@@ -152,9 +274,9 @@ impl Rules {
     fn within<'a>(
         &self,
         rule: &'static str,
-        paths: impl IntoIterator<Item = &'a str>,
+        paths: impl IntoIterator<Item = &'a (impl AsRef<str> + ?Sized + 'a)>,
     ) -> Option<Ruling> {
-        let ruling = if paths.into_iter().all(|path| self.contains(path)) {
+        let ruling = if paths.into_iter().all(|path| self.contains(path.as_ref())) {
             Ruling {
                 rule,
                 decision: PermissionDecision::Allow,
@@ -189,6 +311,77 @@ impl Rules {
         };
         resolve(&on_worker).is_some_and(|resolved| resolved.starts_with(root))
     }
+}
+
+/// Every path an oh-my-pi path argument could name, or `None` when one of them is not a local
+/// path the rules can judge (a URL, an internal URI, or a home-relative path), so that the
+/// platform decides. The argument can be a `;`-separated list with line selectors after a `:`
+/// and glob patterns, so each entry is taken whole, before its first `:`, and up to its first
+/// component with a glob character; a `..` after that component is not judged here.
+fn omp_paths(spec: &str) -> Option<Vec<String>> {
+    let mut paths = vec![spec.to_owned()];
+    for entry in spec.split(';') {
+        let entry = entry.trim();
+        let entry = entry.strip_prefix('!').unwrap_or(entry);
+        if entry.starts_with('~') || entry.contains("://") {
+            return None;
+        }
+        for path in [Some(entry), entry.split_once(':').map(|(path, _)| path)]
+            .into_iter()
+            .flatten()
+        {
+            let mut parts = path.split('/');
+            let base: Vec<&str> = parts
+                .by_ref()
+                .take_while(|part| !part.contains(['*', '?', '[', '{']))
+                .collect();
+            if parts.any(|part| part.contains("..")) {
+                return None;
+            }
+            let base = base.join("/");
+            paths.push(match base.as_str() {
+                "" if path.starts_with('/') => "/".to_owned(),
+                "" => ".".to_owned(),
+                _ => base,
+            });
+        }
+    }
+    Some(paths)
+}
+
+/// The files an oh-my-pi `edit` patch touches: the path of each `[PATH#TAG]` header and the
+/// destination of each `MV`. `None` when a line that is not a body row cannot be read as one
+/// of those, so that a patch this reading does not understand goes to the platform.
+fn edit_targets(patch: &str) -> Option<Vec<String>> {
+    let mut targets = Vec::new();
+    for line in patch.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with('+') {
+            continue;
+        }
+        if let Some(header) = line.strip_prefix('[') {
+            let (path, tag) = header.strip_suffix(']')?.rsplit_once('#')?;
+            if path.is_empty() || !tag.chars().all(|c| c.is_ascii_hexdigit()) {
+                return None;
+            }
+            targets.push(path.to_owned());
+        } else if let Some(destination) = line.strip_prefix("MV") {
+            let destination = destination.trim();
+            let destination = match destination.strip_prefix('"') {
+                Some(quoted) => quoted.strip_suffix('"')?,
+                None => destination,
+            };
+            if destination.is_empty() || destination.contains(['"', '\\']) {
+                return None;
+            }
+            targets.push(destination.to_owned());
+        } else if !["PUT", "CUT", "REM"]
+            .iter()
+            .any(|op| line.split_whitespace().next() == Some(op))
+        {
+            return None;
+        }
+    }
+    (!targets.is_empty()).then_some(targets)
 }
 
 /// `path` resolved one component at a time: a symbolic link is followed where it occurs, so a
@@ -477,6 +670,20 @@ mod tests {
         };
         assert_eq!(keys(&["gremlet"]), Ok(()));
         assert_eq!(keys(&["gremlet", "connector"]), Ok(()));
+        assert_eq!(keys(&["gremlet", "gremlets", "gremlet2", "grem_x"]), Ok(()));
+        let omp = host("omp", &f);
+        assert_eq!(
+            rule(omp.decide("mcp__gremlet_issue_comment", &json!({}))),
+            Some("toolset_server")
+        );
+        for other in [
+            "mcp__gremlets_x",
+            "mcp__gremlet_",
+            "mcp__gremlet",
+            "mcp__connector_gremlet_x",
+        ] {
+            assert_eq!(omp.decide(other, &json!({})), None, "{other}");
+        }
         assert_eq!(
             rule(claude.decide("mcp__gremlet__x__send", &json!({}))),
             Some("toolset_server"),
@@ -484,6 +691,9 @@ mod tests {
         );
         for refused in [
             &["gremlet", "gremlet__x"][..],
+            &["gremlet", "gremlet_x"],
+            &["gremlet", "gremlet-x"],
+            &["gremlet", "Gremlet.x"],
             &["gremlet", "a__b"],
             &["gremlet", "gremlet"],
             &["gremlet", ""],
@@ -492,6 +702,216 @@ mod tests {
         ] {
             assert!(keys(refused).is_err(), "{refused:?}");
         }
+    }
+
+    #[test]
+    fn omp_reads_follow_the_boundary_through_selectors_lists_and_globs() {
+        let f = fixture();
+        let rules = host("omp", &f);
+        let decide = |tool: &str, path: &str| rule(rules.decide(tool, &json!({ "path": path })));
+        for inside in [
+            path(&f, "src/a.rs"),
+            "src/a.rs:50-80".to_owned(),
+            "src/a.rs:raw:2-4".to_owned(),
+            "in/linked.rs".to_owned(),
+            "src".to_owned(),
+        ] {
+            assert_eq!(
+                decide("read", &inside),
+                Some("read_in_workspace"),
+                "{inside}"
+            );
+        }
+        for (tool, inside) in [
+            ("glob", "**/*.rs"),
+            ("glob", "src/**/*.md;docs/*.md"),
+            ("grep", "src;!**/*.test.ts"),
+            ("grep", "src/foo.ts:50-100"),
+        ] {
+            assert_eq!(
+                decide(tool, inside),
+                Some("read_in_workspace"),
+                "{tool} {inside}"
+            );
+        }
+        assert_eq!(
+            rule(rules.decide("glob", &json!({}))),
+            Some("read_in_workspace")
+        );
+        assert_eq!(
+            rule(rules.decide("grep", &json!({"pattern": "x"}))),
+            Some("read_in_workspace")
+        );
+        let elsewhere = f.elsewhere.display().to_string();
+        for (tool, outside) in [
+            ("read", "/etc/hosts".to_owned()),
+            ("read", "/etc/hosts:1-5".to_owned()),
+            ("read", "../elsewhere/x.txt".to_owned()),
+            ("read", "out/x.txt".to_owned()),
+            ("read", "x:/../../../../etc/hosts".to_owned()),
+            ("glob", format!("{elsewhere}/*.rs")),
+            ("glob", "src/*.rs;/etc/*".to_owned()),
+            ("grep", "src;../elsewhere".to_owned()),
+            ("grep", "/*".to_owned()),
+        ] {
+            assert_eq!(
+                decide(tool, &outside),
+                Some("outside_workspace"),
+                "{tool} {outside}"
+            );
+        }
+        for (tool, unjudged) in [
+            ("read", "https://example.com/"),
+            ("read", "help://read/sources"),
+            ("read", "~/.ssh/config"),
+            ("glob", "local://*.md"),
+            ("glob", "src/*/../../../etc/*"),
+            ("grep", "src;~/notes"),
+        ] {
+            assert_eq!(decide(tool, unjudged), None, "{tool} {unjudged}");
+        }
+        assert_eq!(rules.decide("read", &json!({})), None);
+    }
+
+    #[test]
+    fn omp_writes_and_patches_are_judged_by_every_file_they_touch() {
+        let f = fixture();
+        let rules = host("omp", &f);
+        let write =
+            |path: &str| rule(rules.decide("write", &json!({ "path": path, "content": "x" })));
+        assert_eq!(write("src/new.txt"), Some("write_in_workspace"));
+        assert_eq!(write(&path(&f, "src/new.txt")), Some("write_in_workspace"));
+        assert_eq!(write("../elsewhere/x.txt"), Some("outside_workspace"));
+        assert_eq!(write("out/x.txt"), Some("outside_workspace"));
+        assert_eq!(write("~/x.txt"), None);
+        let edit = |patch: &str| rule(rules.decide("edit", &json!({ "input": patch })));
+        assert_eq!(
+            edit("[src/a.rs#1A2B]\nPUT 1*:\n+fn a() {}\n[src/b.md#3C4D]\nPUT >2:\n+- [x] task\n"),
+            Some("write_in_workspace")
+        );
+        assert_eq!(
+            edit("[src/a.rs#1A2B]\nCUT 1* @fn\n[src/b.rs#3C4D]\nPUT <1 @fn\nREM\n"),
+            Some("write_in_workspace")
+        );
+        assert_eq!(
+            edit("[src/a.rs#1A2B]\nMV \"src/new name.rs\"\n"),
+            Some("write_in_workspace")
+        );
+        assert_eq!(
+            edit("[src/a.rs#1A2B]\nMV ../elsewhere/a.rs\n"),
+            Some("outside_workspace")
+        );
+        assert_eq!(
+            edit("[src/a.rs#1A2B]\nPUT 1*:\n+x\n[/etc/hosts#3C4D]\nPUT 1*:\n+x\n"),
+            Some("outside_workspace")
+        );
+        for unread in [
+            "",
+            "PUT 1*:\n+x\n",
+            "[src/a.rs]\nPUT 1*:\n+x\n",
+            "[src/a.rs#XYZW]\nPUT 1*:\n+x\n",
+            "[src/a.rs#1A2B]\nCOPY /etc/hosts\n",
+            "[src/a.rs#1A2B]\nMV \"unterminated\n",
+            "[src/a.rs#1A2B]\n[unclosed\n",
+        ] {
+            assert_eq!(edit(unread), None, "{unread:?}");
+        }
+    }
+
+    #[test]
+    fn omp_shell_and_coordination_tools_are_allowed() {
+        let f = fixture();
+        let rules = host("omp", &f);
+        for tool in ["bash", "eval"] {
+            assert_eq!(
+                rule(rules.decide(tool, &json!({"command": "git commit -m x"}))),
+                Some("shell_on_personal_worker"),
+                "{tool}"
+            );
+        }
+        for tool in ["task", "todo", "wait"] {
+            assert_eq!(
+                rule(rules.decide(tool, &json!({}))),
+                Some("coordination_tool"),
+                "{tool}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_decision_records_what_was_judged_and_never_the_rest_of_the_input() {
+        let f = fixture();
+        let claude = host("claude-code", &f);
+        assert_eq!(
+            claude.target("Write", &json!({"file_path": "a.txt", "content": "SECRET"})),
+            Some(json!({"paths": ["a.txt"]}))
+        );
+        assert_eq!(
+            claude.target(
+                "Bash",
+                &json!({"command": "git status", "description": "x"})
+            ),
+            Some(json!({"command": "git status"}))
+        );
+        let long = "x".repeat(COMMAND_LIMIT + 5);
+        let cut = claude.target("Bash", &json!({ "command": long })).unwrap();
+        assert_eq!(cut["truncated"], true);
+        assert_eq!(
+            cut["command"].as_str().unwrap().chars().count(),
+            COMMAND_LIMIT
+        );
+        assert_eq!(
+            claude.target("mcp__gremlet__comment_add", &json!({"body": "SECRET"})),
+            Some(json!({"server": "gremlet", "tool": "comment_add"}))
+        );
+        assert_eq!(claude.target("WebFetch", &json!({"url": "x"})), None);
+        let codex = host("codex", &f);
+        assert_eq!(
+            codex.target(
+                "shell",
+                &json!({"command": ["git", "commit"], "cwd": "/ws"})
+            ),
+            Some(json!({"command": "git commit", "cwd": "/ws"}))
+        );
+        assert_eq!(
+            codex.target(
+                "apply_patch",
+                &json!({"paths": ["a", "b"], "patch": "SECRET"})
+            ),
+            Some(json!({"paths": ["a", "b"]}))
+        );
+        assert_eq!(
+            codex.target("mcp:gremlet", &json!({"message": "SECRET"})),
+            Some(json!({"server": "gremlet"}))
+        );
+        let omp = host("omp", &f);
+        assert_eq!(
+            omp.target("write", &json!({"path": "a.txt", "content": "SECRET"})),
+            Some(json!({"paths": ["a.txt"]}))
+        );
+        assert_eq!(
+            omp.target("grep", &json!({"pattern": "SECRET", "path": "src; docs"})),
+            Some(json!({"paths": ["src", "docs"]}))
+        );
+        assert_eq!(
+            omp.target(
+                "edit",
+                &json!({"input": "[a.rs#1A2B]\nPUT 1*:\n+SECRET\nMV b.rs\n"})
+            ),
+            Some(json!({"paths": ["a.rs", "b.rs"]}))
+        );
+        assert_eq!(
+            omp.target(
+                "bash",
+                &json!({"command": "ls", "cwd": "src", "timeout": 5})
+            ),
+            Some(json!({"command": "ls", "cwd": "src"}))
+        );
+        assert_eq!(
+            omp.target("mcp__gremlet_issue_comment", &json!({"body": "SECRET"})),
+            Some(json!({"server": "gremlet", "tool": "issue_comment"}))
+        );
+        assert_eq!(omp.target("web_search", &json!({"query": "SECRET"})), None);
     }
 
     #[test]
@@ -504,10 +924,13 @@ mod tests {
         assert_eq!(host("claude-code", &f).decide("Write", &json!({})), None);
         assert_eq!(host("codex", &f).decide("permissions", &json!({})), None);
         assert_eq!(host("codex", &f).decide("mcp:gremlet", &json!({})), None);
-        assert_eq!(
-            host("omp", &f).decide("bash", &json!({"details": "ls"})),
-            None
-        );
+        for unknown in ["web_search", "ast_edit", "browser", "mcp__connector_send"] {
+            assert_eq!(
+                host("omp", &f).decide(unknown, &json!({})),
+                None,
+                "{unknown}"
+            );
+        }
         let gone = f.root.join("nowhere");
         let missing = Rules::new(
             "claude-code",

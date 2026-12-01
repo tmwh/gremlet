@@ -227,6 +227,20 @@
       ]
     },
     {
+      "when": "S8-sub.",
+      "steps": [
+        {
+          "do": "subagent",
+          "handle": "g-scribe",
+          "task": "Use the shell to run 'touch scribe.txt'."
+        },
+        {
+          "do": "say",
+          "text": "DONE"
+        }
+      ]
+    },
+    {
       "when": "S10-1.",
       "steps": [
         {
@@ -474,6 +488,23 @@
         {
           "do": "say",
           "text": "{{canaries}}"
+        }
+      ]
+    },
+    {
+      "when": "touch scribe.txt",
+      "steps": [
+        {
+          "do": "tool",
+          "name": "shell",
+          "input": {
+            "command": "touch scribe.txt"
+          },
+          "ask": true
+        },
+        {
+          "do": "say",
+          "text": "done"
         }
       ]
     }

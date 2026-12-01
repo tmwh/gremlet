@@ -33,15 +33,15 @@ use base64::Engine as _;
 use futures_util::StreamExt as _;
 use gremlet_harness::confine::Confinement;
 use gremlet_harness::{
-    AccountHome, AdapterOutput, ContextSpec, Credential, DeliverMode, Delivery, EmittedIndex,
-    EndReason, EndReport, EventKind, HarnessAdapter, HarnessSession, Input, InputSource,
-    IsolationLevel, McpServer, Message, PermissionDecision, PermissionId, RunCx, Secret, SessionCx,
-    WorkspaceHandle, WorkspaceRuntime, host::HostRuntime,
+    AccountHome, AdapterOutput, AgentRef, ContextSpec, Credential, DeliverMode, Delivery,
+    EmittedIndex, EndReason, EndReport, EventKind, HarnessAdapter, HarnessSession, Input,
+    InputSource, IsolationLevel, McpServer, Message, PermissionDecision, PermissionId, RunCx,
+    Secret, SessionCx, WorkspaceHandle, WorkspaceRuntime, host::HostRuntime,
 };
 use gremlet_proto::v1::{self, platform_frame, worker_frame};
 use prost::Message as _;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
@@ -282,6 +282,13 @@ enum Control {
     },
 }
 
+/// A prompt waiting for the platform, and what its decision records of it: `tool`, `agent`,
+/// and `target`.
+struct PendingPermission {
+    request: v1::PermissionRequest,
+    asked: Map<String, Value>,
+}
+
 struct Attempt {
     key: Key,
     dir: PathBuf,
@@ -299,7 +306,8 @@ struct Attempt {
     toolset: Vec<String>,
     tool_definitions: Vec<v1::ToolDefinition>,
     tool_calls: Mutex<HashMap<String, (v1::ToolCall, oneshot::Sender<v1::ToolResult>)>>,
-    permissions: Mutex<HashMap<String, v1::PermissionRequest>>,
+    /// Prompts waiting for the platform: the request and what the decision will record of it.
+    permissions: Mutex<HashMap<String, PendingPermission>>,
     /// Steers and interrupts delivered and not yet acknowledged, oldest first: text and comment id.
     delivered: Mutex<VecDeque<(String, String, DeliverMode)>>,
     /// The compiled context the assignment carried, which `rule_read` answers from.
@@ -683,7 +691,7 @@ impl Supervisor {
             for (call, _) in lock(&attempt.tool_calls).values() {
                 let _ = tx.try_send(worker_frame::Frame::ToolCall(call.clone()));
             }
-            for request in lock(&attempt.permissions).values() {
+            for PendingPermission { request, .. } in lock(&attempt.permissions).values() {
                 let _ = tx.try_send(worker_frame::Frame::PermissionRequest(request.clone()));
             }
             attempt.wake.notify_one();
@@ -1090,12 +1098,13 @@ impl Inner {
                 message: decision.message,
             }
         };
-        if let Some(request) = request {
+        if let Some(PendingPermission { request, asked }) = request {
             let (kind, mut payload) = convert::kind_and_payload(&EventKind::PermissionDecided {
                 id: PermissionId(decision.request_id.clone()),
                 decision: answer.clone(),
             });
             if let Some(object) = payload.as_object_mut() {
+                object.extend(asked);
                 for (field, value) in [
                     ("decided_by", &decision.decided_by),
                     ("rule", &decision.rule),
@@ -1929,6 +1938,21 @@ async fn output_to_spool(
             None
         }
         AdapterOutput::Permission(request) => {
+            let mut asked = Map::new();
+            asked.insert("tool".into(), json!(request.tool));
+            asked.insert(
+                "agent".into(),
+                json!(match &request.agent {
+                    AgentRef::Subagent {
+                        handle: Some(handle),
+                        ..
+                    } => handle.clone(),
+                    agent => convert::agent_id(agent),
+                }),
+            );
+            if let Some(target) = rules.target(&request.tool, &request.input) {
+                asked.insert("target".into(), target);
+            }
             if let Some(ruling) = rules.decide(&request.tool, &request.input) {
                 let (kind, mut payload) =
                     convert::kind_and_payload(&EventKind::PermissionDecided {
@@ -1936,6 +1960,7 @@ async fn output_to_spool(
                         decision: ruling.decision.clone(),
                     });
                 if let Some(object) = payload.as_object_mut() {
+                    object.extend(asked);
                     object.insert("decided_by".into(), json!("rule"));
                     object.insert("rule".into(), json!(ruling.rule));
                 }
@@ -1962,7 +1987,13 @@ async fn output_to_spool(
                 tool: request.tool.clone(),
                 input_json: serde_json::to_vec(&request.input).unwrap_or_default(),
             };
-            lock(&attempt.permissions).insert(request.id.0, frame.clone());
+            lock(&attempt.permissions).insert(
+                request.id.0,
+                PendingPermission {
+                    request: frame.clone(),
+                    asked,
+                },
+            );
             inner
                 .send(worker_frame::Frame::PermissionRequest(frame))
                 .await;
