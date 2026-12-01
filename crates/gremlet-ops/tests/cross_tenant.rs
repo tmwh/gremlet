@@ -83,7 +83,7 @@ async fn no_operation_reads_or_changes_another_organization() {
         return;
     };
     let alpha = test.organization("alpha", "ALP").await;
-    let bravo = test.organization("bravo", "BRV").await;
+    let bravo = test.organization("bravo-tenant", "BRAVOVAULT").await;
     let platform = &test.platform;
 
     platform
@@ -267,8 +267,8 @@ async fn no_operation_reads_or_changes_another_organization() {
         "bravo-rule-body-marker".to_owned(),
         "bravo-ask-marker".to_owned(),
         "Bravo Warden".to_owned(),
-        "BRV".to_owned(),
-        "bravo".to_owned(),
+        "BRAVOVAULT".to_owned(),
+        "bravo-tenant".to_owned(),
     ]);
 
     let registry = Registry::standard();
