@@ -112,6 +112,9 @@ message AccountPresence {
   string account_id = 1;
   string harness = 2;
   bool signed_in = 3;
+  // "signed_in", "signed_out", or "unknown" when the worker could not read the
+  // home's status. Empty from an older worker: signed_in decides.
+  string state = 4;
 }
 
 // Worker to platform, every Limits.heartbeat_interval.

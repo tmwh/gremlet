@@ -6,6 +6,7 @@
 //! a person's own memberships), which run before an organization is known, and [`System`], the named
 //! module for work that is not a request.
 
+mod account;
 mod attachment;
 mod blob;
 mod enrollment;
@@ -29,6 +30,10 @@ use sqlx::postgres::PgPoolOptions;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
+pub use account::{
+    AccountRow, AcknowledgementRow, NewAccount, NewAcknowledgement, NewSignInTerminal,
+    OpenedSignInTerminal, PresenceRow, SignInWorkerRow,
+};
 pub use attachment::{AttachmentRow, NewAttachment};
 pub use blob::BlobRow;
 pub use enrollment::{EnrollmentTokenRow, NewEnrollmentToken};

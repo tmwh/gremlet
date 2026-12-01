@@ -1,5 +1,6 @@
 use std::future::Future;
 
+use gremlet_core::id::MemberId;
 use gremlet_core::principal::Principal;
 use gremlet_core::{Error, Result};
 use gremlet_db::Tenant;
@@ -125,6 +126,9 @@ pub enum Capability {
     Teams,
     /// Set, list, and delete secrets. Never read their values.
     Secrets,
+    /// Add, sign in, and remove one's own harness accounts, and set the organization's
+    /// rule for unofficial clients. Never read a credential.
+    Accounts,
 }
 
 impl Capability {
@@ -135,6 +139,7 @@ impl Capability {
             Self::Projects => "projects.manage",
             Self::Teams => "teams.manage",
             Self::Secrets => "secrets.manage",
+            Self::Accounts => "accounts.manage",
         }
     }
 }
@@ -214,6 +219,9 @@ pub struct Change {
     /// A short human description for the audit log, such as the issue key and title.
     pub label: String,
     pub data: serde_json::Value,
+    /// Who the change feed shows it to: "organization", or "member:<member id>" for what
+    /// only that member may see, which the organization's stream leaves out.
+    pub audience: String,
 }
 
 impl Change {
@@ -231,7 +239,16 @@ impl Change {
             label: label.into(),
             data: serde_json::to_value(entity)
                 .map_err(|error| Error::internal(error.to_string()))?,
+            audience: "organization".to_owned(),
         })
+    }
+
+    /// Shown in the change feed only to this member, such as a change to their own
+    /// harness accounts.
+    #[must_use]
+    pub fn for_member(mut self, member: MemberId) -> Self {
+        self.audience = format!("member:{member}");
+        self
     }
 }
 

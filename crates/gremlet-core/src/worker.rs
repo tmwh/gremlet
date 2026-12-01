@@ -10,8 +10,8 @@ use std::time::SystemTime;
 use async_trait::async_trait;
 use uuid::Uuid;
 
-use crate::id::{OrganizationId, WorkerId};
-use crate::model::WorkerAvailability;
+use crate::id::{AccountId, MemberId, OrganizationId, TerminalId, WorkerId};
+use crate::model::{PresenceState, WorkerAvailability};
 
 /// A storage failure.
 #[derive(Debug, thiserror::Error)]
@@ -170,6 +170,52 @@ pub struct RepositoryHolding {
     pub warm_checkout: bool,
 }
 
+/// What a worker reports about one account home it has (WRK-5, section 10.4). Never
+/// credential material.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccountReport {
+    pub account_id: AccountId,
+    /// Signed in, signed out, or unknown as the worker read it; the store turns a signed-out
+    /// home that was signed in into expired.
+    pub state: PresenceState,
+}
+
+/// A sign-in terminal's ticket: `gst_<organization id as 32 hex digits>_<secret>`. It names its
+/// organization in clear so that the gateway looks the terminal up inside that organization;
+/// only its SHA-256 is stored, so editing the organization part finds nothing.
+pub fn sign_in_ticket(organization: OrganizationId, secret: &str) -> String {
+    format!("gst_{}_{secret}", organization.uuid().simple())
+}
+
+/// The organization a sign-in ticket names, and the SHA-256 of the whole ticket.
+pub fn parse_sign_in_ticket(ticket: &str) -> Option<(OrganizationId, [u8; 32])> {
+    use sha2::{Digest as _, Sha256};
+    let (org, secret) = ticket.strip_prefix("gst_")?.split_once('_')?;
+    if org.len() != 32 || secret.is_empty() {
+        return None;
+    }
+    let org = Uuid::try_parse(org).ok()?;
+    Some((
+        OrganizationId::from_uuid(org),
+        Sha256::digest(ticket.as_bytes()).into(),
+    ))
+}
+
+/// A sign-in terminal whose single-use ticket was just accepted: the worker to open it on,
+/// and the account whose sign-in command it runs (section 10.4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignInTerminal {
+    pub terminal_id: TerminalId,
+    pub organization_id: OrganizationId,
+    pub worker_id: WorkerId,
+    pub account_id: AccountId,
+    /// The member who owns the account and asked for the terminal.
+    pub member_id: MemberId,
+    /// The account's harness, as a team names it.
+    pub harness: String,
+    pub provider: String,
+}
+
 /// Persistence for pairing, authentication, and liveness. Confirming a
 /// pairing and revoking a worker are operations of the registry, not of this
 /// store.
@@ -254,6 +300,25 @@ pub trait WorkerStore: Send + Sync + 'static {
         holdings: Vec<RepositoryHolding>,
         now: SystemTime,
     ) -> Result<Presence, StoreError>;
+
+    /// Replace what a worker reports about its account homes, sent on a connection.
+    async fn set_accounts(
+        &self,
+        worker: &WorkerCredential,
+        connection_id: Uuid,
+        accounts: Vec<AccountReport>,
+        now: SystemTime,
+    ) -> Result<Presence, StoreError>;
+
+    /// Use a sign-in terminal's ticket: once, before it expires. None when the ticket is
+    /// wrong, used, or expired, or the terminal does not exist in the organization.
+    async fn open_sign_in_terminal(
+        &self,
+        organization_id: OrganizationId,
+        terminal_id: TerminalId,
+        ticket_hash: [u8; 32],
+        now: SystemTime,
+    ) -> Result<Option<SignInTerminal>, StoreError>;
 
     /// Record a worker's availability, sent on a connection.
     async fn set_availability(

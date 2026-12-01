@@ -9,11 +9,11 @@ use std::time::SystemTime;
 use async_trait::async_trait;
 use uuid::Uuid;
 
-use gremlet_core::id::{OrganizationId, WorkerId};
+use gremlet_core::id::{OrganizationId, TerminalId, WorkerId};
 use gremlet_core::model::WorkerAvailability;
 use gremlet_core::worker::{
-    ConfirmedPairing, Connection, Enrollment, NewPairing, Pairing, Presence, Registration,
-    RepositoryHolding, StoreError, WorkerCredential, WorkerStore,
+    AccountReport, ConfirmedPairing, Connection, Enrollment, NewPairing, Pairing, Presence,
+    Registration, RepositoryHolding, SignInTerminal, StoreError, WorkerCredential, WorkerStore,
 };
 
 /// Why a pairing code could not be confirmed.
@@ -70,6 +70,8 @@ struct MemoryState {
     tokens: HashMap<[u8; 32], (WorkerId, SystemTime)>,
     enrollment_tokens: HashMap<[u8; 32], EnrollmentToken>,
     repositories: HashMap<WorkerId, Vec<RepositoryHolding>>,
+    accounts: HashMap<WorkerId, Vec<AccountReport>>,
+    sign_in_terminals: HashMap<TerminalId, (SignInTerminal, [u8; 32], SystemTime)>,
 }
 
 impl MemoryStore {
@@ -174,6 +176,25 @@ impl MemoryStore {
     }
 
     /// A worker's connection state.
+    /// The account homes a worker last reported.
+    pub fn accounts(&self, id: WorkerId) -> Vec<AccountReport> {
+        self.state().accounts.get(&id).cloned().unwrap_or_default()
+    }
+
+    /// Add a sign-in terminal whose ticket hashes to `ticket_hash`, usable once until
+    /// `expires_at`, as the account operation does in the database.
+    pub fn add_sign_in_terminal(
+        &self,
+        terminal: SignInTerminal,
+        ticket_hash: [u8; 32],
+        expires_at: SystemTime,
+    ) {
+        self.state().sign_in_terminals.insert(
+            terminal.terminal_id,
+            (terminal, ticket_hash, expires_at),
+        );
+    }
+
     pub fn liveness(&self, id: WorkerId) -> Option<Liveness> {
         self.state().liveness.get(&id).cloned()
     }
@@ -370,6 +391,53 @@ impl WorkerStore for MemoryStore {
         }
         state.repositories.insert(worker.worker_id, holdings);
         Ok(Presence::Current)
+    }
+
+    async fn set_accounts(
+        &self,
+        worker: &WorkerCredential,
+        connection_id: Uuid,
+        accounts: Vec<AccountReport>,
+        _now: SystemTime,
+    ) -> Result<Presence, StoreError> {
+        let mut state = self.state();
+        match state.credentials.get(&worker.worker_id) {
+            None => return Ok(Presence::Unknown),
+            Some(credential) if credential.revoked_at.is_some() => return Ok(Presence::Revoked),
+            Some(_) => {}
+        }
+        if state
+            .liveness
+            .get(&worker.worker_id)
+            .and_then(|l| l.connection_id)
+            != Some(connection_id)
+        {
+            return Ok(Presence::Replaced);
+        }
+        state.accounts.insert(worker.worker_id, accounts);
+        Ok(Presence::Current)
+    }
+
+    async fn open_sign_in_terminal(
+        &self,
+        organization_id: OrganizationId,
+        terminal_id: TerminalId,
+        ticket_hash: [u8; 32],
+        now: SystemTime,
+    ) -> Result<Option<SignInTerminal>, StoreError> {
+        let mut state = self.state();
+        let usable = state
+            .sign_in_terminals
+            .get(&terminal_id)
+            .is_some_and(|(terminal, hash, expires_at)| {
+                terminal.organization_id == organization_id
+                    && *hash == ticket_hash
+                    && now < *expires_at
+            });
+        Ok(usable
+            .then(|| state.sign_in_terminals.remove(&terminal_id))
+            .flatten()
+            .map(|(terminal, _, _)| terminal))
     }
 
     async fn set_availability(

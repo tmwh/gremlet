@@ -76,7 +76,7 @@ impl Secret {
 
 /// A secret value in input. It deserializes only from a JSON string, and a value of
 /// another type is refused without being repeated in the error.
-pub struct SecretValueInput(SecretValue);
+pub struct SecretValueInput(pub(super) SecretValue);
 
 impl std::fmt::Debug for SecretValueInput {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

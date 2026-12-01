@@ -1,5 +1,6 @@
 //! Every operation definition.
 
+mod account;
 mod agent;
 mod attachment;
 mod enrollment;
@@ -13,6 +14,10 @@ mod team;
 mod worker;
 mod workspace;
 
+pub use account::{
+    Account, AccountAcknowledge, AccountCreate, AccountDelete, AccountList, AccountPresence,
+    AccountSignIn, SIGN_IN_TERMINAL_PATH, SignInTerminal,
+};
 pub use agent::{Agent, AgentAdd, AgentArchive, AgentGet, AgentList, AgentUpdate};
 pub use attachment::{AttachmentAdd, AttachmentList, AttachmentRead};
 pub use enrollment::{EnrollmentTokenCreate, EnrollmentTokenList, EnrollmentTokenRevoke};
@@ -26,7 +31,7 @@ pub use orchestration::{
     Hold, HoldList, HoldPlace, HoldRelease, QueueEntry, QueueState, Run, RunGet, RunList, RunStop,
     RunStopped, TeamQueue, TeamQueueGet, Wait, WaitList,
 };
-pub use organization::{Organization, OrganizationGet};
+pub use organization::{Organization, OrganizationGet, OrganizationSettingsUpdate};
 pub use project::{
     Project, ProjectArchive, ProjectCreate, ProjectGet, ProjectList, ProjectRepository,
     ProjectRepositoryAdd, ProjectRepositoryList, ProjectRepositoryRemove, ProjectUpdate,

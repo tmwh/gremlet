@@ -178,6 +178,18 @@ id_type!(
     "agt",
     "An agent's identifier."
 );
+id_type!(
+    /// One way a member pays for one harness: a subscription login or an API key (section 10.4).
+    AccountId,
+    "acct",
+    "A harness account's identifier."
+);
+id_type!(
+    /// A terminal on a worker restricted to one account's sign-in command (section 10.4).
+    TerminalId,
+    "term",
+    "A sign-in terminal's identifier."
+);
 
 id_type!(
     /// One execution of a team on an issue (section 5.1).

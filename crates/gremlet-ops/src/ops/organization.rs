@@ -1,11 +1,16 @@
 use gremlet_core::Result;
 use gremlet_core::id::OrganizationId;
+use gremlet_core::model::{Role, UnofficialClientLogins};
+use gremlet_core::principal::Principal;
 use gremlet_core::timestamp::Timestamp;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::worker::MEMBERS_ONLY;
+use crate::accounts;
 use crate::operation::{
-    Capability, Cx, Decision, Effect, Exposure, HttpBinding, Operation, OperationDef,
+    Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
+    OperationDef,
 };
 use crate::platform::internal;
 
@@ -22,6 +27,26 @@ pub struct Organization {
     pub issue_prefix: String,
     /// When the organization was created.
     pub created_at: Timestamp,
+    /// Whether subscription logins through a client that is not the provider's official
+    /// one, such as oh-my-pi, may be used: allowed (the default) or forbidden (GOV-11).
+    pub unofficial_client_logins: UnofficialClientLogins,
+}
+
+async fn current(cx: &mut Cx) -> Result<Organization> {
+    let row = cx
+        .tenant()
+        .organization()
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| internal("the tenant's organization row is not visible"))?;
+    Ok(Organization {
+        id: OrganizationId::from_uuid(row.id),
+        slug: row.slug,
+        name: row.name,
+        issue_prefix: row.issue_prefix,
+        created_at: row.created_at.into(),
+        unofficial_client_logins: accounts::unofficial_client_logins(cx.tenant()).await?,
+    })
 }
 
 /// No input: the organization is the one the call is made in.
@@ -51,18 +76,66 @@ impl Operation for OrganizationGet {
     }
 
     async fn execute(cx: &mut Cx, _: Self::Input) -> Result<Self::Output> {
-        let row = cx
-            .tenant()
-            .organization()
-            .await
-            .map_err(internal)?
-            .ok_or_else(|| internal("the tenant's organization row is not visible"))?;
-        Ok(Organization {
-            id: OrganizationId::from_uuid(row.id),
-            slug: row.slug,
-            name: row.name,
-            issue_prefix: row.issue_prefix,
-            created_at: row.created_at.into(),
+        current(cx).await
+    }
+}
+
+/// The settings to change.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OrganizationSettingsUpdateInput {
+    /// allowed or forbidden: whether members may add, sign in, and use subscription
+    /// accounts through a client that is not the provider's official one, such as oh-my-pi.
+    pub unofficial_client_logins: UnofficialClientLogins,
+}
+
+pub struct OrganizationSettingsUpdate;
+
+impl Operation for OrganizationSettingsUpdate {
+    type Input = OrganizationSettingsUpdateInput;
+    type Output = Organization;
+
+    const DEF: OperationDef = OperationDef {
+        name: "organization.settings.update",
+        summary: "Change the organization's settings",
+        description: "Changes the organization's settings. unofficial_client_logins forbidden \
+            stops members adding or signing in subscription accounts through a client that is \
+            not the provider's official one (every oh-my-pi subscription), and stops existing \
+            ones being used for new runs; a run already under way finishes. Logins already on \
+            workers are left untouched. API-key accounts are unaffected. Owners and admins \
+            only; the change is in the audit log.",
+        http: HttpBinding::post("/v1/organization/settings"),
+        capability: Capability::Accounts,
+        effect: Effect::Write,
+        exposure: MEMBERS_ONLY,
+        example: r#"{"unofficial_client_logins": "allowed"}"#,
+    };
+
+    async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        let Principal::Member { role, .. } = cx.principal();
+        Ok(if matches!(role, Role::Owner | Role::Admin) {
+            Decision::Allow
+        } else {
+            Decision::Deny("only owners and admins change the organization's settings".to_owned())
         })
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        cx.tenant()
+            .set_unofficial_client_logins(input.unofficial_client_logins.as_str())
+            .await
+            .map_err(internal)?;
+        let organization = current(cx).await?;
+        cx.changed(Change::new(
+            "organization",
+            organization.id.uuid(),
+            ChangeKind::Updated,
+            format!(
+                "unofficial_client_logins {}",
+                organization.unofficial_client_logins
+            ),
+            &organization,
+        )?);
+        Ok(organization)
     }
 }

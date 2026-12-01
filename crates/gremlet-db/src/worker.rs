@@ -9,11 +9,11 @@
 use std::time::SystemTime;
 
 use async_trait::async_trait;
-use gremlet_core::id::{OrganizationId, WorkerId};
+use gremlet_core::id::{AccountId, MemberId, OrganizationId, TerminalId, WorkerId};
 use gremlet_core::model::WorkerAvailability;
 use gremlet_core::worker::{
-    ConfirmedPairing, Connection, Enrollment, NewPairing, Pairing, Presence, Registration,
-    RepositoryHolding, StoreError, WorkerCredential, WorkerStore,
+    AccountReport, ConfirmedPairing, Connection, Enrollment, NewPairing, Pairing, Presence,
+    Registration, RepositoryHolding, SignInTerminal, StoreError, WorkerCredential, WorkerStore,
 };
 use sqlx::{Postgres, Transaction};
 use time::OffsetDateTime;
@@ -636,6 +636,75 @@ impl WorkerStore for Db {
         };
         tenant.commit().await.map_err(backend)?;
         Ok(presence)
+    }
+
+    async fn set_accounts(
+        &self,
+        worker: &WorkerCredential,
+        connection_id: Uuid,
+        accounts: Vec<AccountReport>,
+        now: SystemTime,
+    ) -> Result<Presence, StoreError> {
+        let mut tenant = self
+            .begin_tenant(worker.organization_id.uuid())
+            .await
+            .map_err(backend)?;
+        let row = sqlx::query!(
+            r#"
+            SELECT k.revoked_at, w.connection_id
+            FROM worker w
+            JOIN worker_key k ON k.worker_id = w.id
+            WHERE w.id = $1
+            "#,
+            worker.worker_id.uuid(),
+        )
+        .fetch_optional(tenant.conn())
+        .await
+        .map_err(backend)?;
+        let presence = match row {
+            None => Presence::Unknown,
+            Some(row) if row.revoked_at.is_some() => Presence::Revoked,
+            Some(row) if row.connection_id != Some(connection_id) => Presence::Replaced,
+            Some(_) => {
+                let ids: Vec<Uuid> = accounts.iter().map(|a| a.account_id.uuid()).collect();
+                let states: Vec<String> =
+                    accounts.iter().map(|a| a.state.as_str().to_owned()).collect();
+                tenant
+                    .replace_account_presence(worker.worker_id.uuid(), &ids, &states, at(now))
+                    .await
+                    .map_err(backend)?;
+                Presence::Current
+            }
+        };
+        tenant.commit().await.map_err(backend)?;
+        Ok(presence)
+    }
+
+    async fn open_sign_in_terminal(
+        &self,
+        organization_id: OrganizationId,
+        terminal_id: TerminalId,
+        ticket_hash: [u8; 32],
+        now: SystemTime,
+    ) -> Result<Option<SignInTerminal>, StoreError> {
+        let mut tenant = self
+            .begin_tenant(organization_id.uuid())
+            .await
+            .map_err(backend)?;
+        let opened = tenant
+            .open_sign_in_terminal(terminal_id.uuid(), &ticket_hash, at(now))
+            .await
+            .map_err(backend)?;
+        tenant.commit().await.map_err(backend)?;
+        Ok(opened.map(|t| SignInTerminal {
+            terminal_id: TerminalId::from_uuid(t.id),
+            organization_id,
+            worker_id: WorkerId::from_uuid(t.worker_id),
+            account_id: AccountId::from_uuid(t.account_id),
+            member_id: MemberId::from_uuid(t.member_id),
+            harness: t.harness,
+            provider: t.provider,
+        }))
     }
 
     async fn set_availability(

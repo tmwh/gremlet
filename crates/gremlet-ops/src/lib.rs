@@ -2,6 +2,7 @@
 //! ADR-0005). Every action on Gremlet is an [`Operation`]; the REST routes, the
 //! OpenAPI document, and the MCP tool catalog are generated from the [`Registry`].
 
+pub mod accounts;
 mod auth;
 mod blobs;
 pub mod feed;
@@ -34,6 +35,7 @@ pub use ops::{
     RepositoryPolicy, ResolvedRepository, ResolvedWorkspacePolicy, Sourced, SourcedPath,
     WorkerRepository, WorkspaceMode, WorkspacePolicies, WorkspacePolicy, resolve,
 };
+pub use ops::{Account, AccountPresence, SIGN_IN_TERMINAL_PATH, SignInTerminal};
 pub use ops::{
     Agent, Comment, Issue, IssueCreate, IssueList, Organization, OrganizationGet, Project,
     ProjectRepository, Secret, Team, TeamGrant, Worker, WorkerList, WorkerOwner,

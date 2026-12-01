@@ -445,6 +445,53 @@ vocabulary!(
     }
 );
 
+vocabulary!(
+    /// How a harness account pays (section 10.4).
+    AccountKind, "account kind" {
+        /// A login the member creates with the harness's own sign-in, in an account home on
+        /// each worker where they sign in.
+        Subscription => "subscription",
+        /// A provider API key, kept encrypted as the member's secret and usable on any worker.
+        ApiKey => "api_key",
+    }
+);
+
+vocabulary!(
+    /// What a worker last reported about an account home (WRK-5, section 10.4).
+    PresenceState, "presence state" {
+        /// The harness reports the home signed in.
+        SignedIn => "signed_in",
+        /// The home exists and is not signed in.
+        SignedOut => "signed_out",
+        /// The home was signed in and no longer is: the member must sign in again.
+        Expired => "expired",
+        /// The worker could not read the home's status.
+        Unknown => "unknown",
+    }
+);
+
+vocabulary!(
+    /// What a provider notice asks the member to accept (D28, D33).
+    NoticeKind, "notice kind" {
+        /// The provider's terms for its own official client.
+        Terms => "terms",
+        /// A warning that the harness is not the provider's official client and the provider
+        /// may restrict or ban the account.
+        Risk => "risk",
+    }
+);
+
+vocabulary!(
+    /// Whether subscription logins through a client that is not the provider's official
+    /// one may be used in an organization (D42, GOV-11).
+    UnofficialClientLogins, "unofficial client logins setting" {
+        /// The default: allowed, at the account owner's risk after a warning.
+        Allowed => "allowed",
+        /// Such accounts cannot be added or signed in and are not used for new runs.
+        Forbidden => "forbidden",
+    }
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;

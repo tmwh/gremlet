@@ -251,6 +251,7 @@ impl Tenant {
               AND project_id IS NOT DISTINCT FROM $3
               AND member_id IS NOT DISTINCT FROM $4
               AND issue_id IS NOT DISTINCT FROM $5
+              AND NOT EXISTS (SELECT 1 FROM harness_account a WHERE a.secret_id = secret.id)
             ORDER BY name
             "#,
             org,
@@ -278,6 +279,7 @@ impl Tenant {
               AND project_id IS NOT DISTINCT FROM $4
               AND member_id IS NOT DISTINCT FROM $5
               AND issue_id IS NOT DISTINCT FROM $6
+              AND NOT EXISTS (SELECT 1 FROM harness_account a WHERE a.secret_id = secret.id)
             RETURNING id, scope, project_id, member_id, issue_id, name, key_version,
                 created_by_member_id, created_at, updated_at, last_used_at
             "#,
@@ -293,7 +295,8 @@ impl Tenant {
     }
 
     /// The sealed secrets an attempt may receive: the organization's, the project's, the
-    /// responsible member's, and the issue's. Marks them used.
+    /// responsible member's, and the issue's. Marks them used. The key of an API-key
+    /// account is not among them: it reaches a run only as that account's credential.
     pub async fn secrets_in_scope(
         &mut self,
         project_id: Uuid,
@@ -311,6 +314,7 @@ impl Tenant {
                 OR (scope = 'member' AND member_id = $3)
                 OR (scope = 'issue' AND issue_id = $4)
             )
+            AND NOT EXISTS (SELECT 1 FROM harness_account a WHERE a.secret_id = secret.id)
             RETURNING id, scope, project_id, member_id, issue_id, name, ciphertext, nonce,
                 key_version
             "#,

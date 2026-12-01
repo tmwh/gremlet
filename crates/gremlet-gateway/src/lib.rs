@@ -10,21 +10,25 @@ mod credentials;
 mod http;
 mod session;
 pub mod store;
+mod terminal;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use axum::Router;
+use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use gremlet_core::id::WorkerId;
+use gremlet_proto::v1::{TerminalOutput, platform_frame};
 use gremlet_ops::BlobService;
 
 pub use credentials::{display_code, fingerprint, normalize_code};
 pub use gremlet_core::worker::WorkerStore;
 pub use store::{ConfirmError, Liveness, MemoryStore};
+pub use terminal::TERMINAL_PROTOCOL;
 
 /// How the gateway behaves. [`GatewayConfig::new`] gives the values of
 /// section 4; tests shorten the intervals.
@@ -102,7 +106,18 @@ struct Inner {
     store: Arc<dyn WorkerStore>,
     blobs: Option<BlobService>,
     shutdown: CancellationToken,
-    connections: Mutex<HashMap<WorkerId, (Uuid, CancellationToken)>>,
+    connections: Mutex<HashMap<WorkerId, LiveConnection>>,
+    /// The sign-in terminals relayed through this replica, by terminal id: the worker that
+    /// runs each one and where its output goes.
+    terminals: Mutex<HashMap<String, (WorkerId, mpsc::UnboundedSender<TerminalOutput>)>>,
+}
+
+/// A worker's connection to this replica.
+struct LiveConnection {
+    id: Uuid,
+    replaced: CancellationToken,
+    /// Frames for the session to send to the worker.
+    frames: mpsc::UnboundedSender<platform_frame::Frame>,
 }
 
 impl Gateway {
@@ -132,6 +147,7 @@ impl Gateway {
                 blobs,
                 shutdown: CancellationToken::new(),
                 connections: Mutex::new(HashMap::new()),
+                terminals: Mutex::new(HashMap::new()),
             }),
         }
     }
@@ -162,33 +178,78 @@ impl Gateway {
         self.inner.shutdown.is_cancelled()
     }
 
-    fn connections(&self) -> MutexGuard<'_, HashMap<WorkerId, (Uuid, CancellationToken)>> {
+    fn connections(&self) -> MutexGuard<'_, HashMap<WorkerId, LiveConnection>> {
         self.inner
             .connections
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn terminals(
+        &self,
+    ) -> MutexGuard<'_, HashMap<String, (WorkerId, mpsc::UnboundedSender<TerminalOutput>)>> {
+        self.inner
+            .terminals
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Register a connection on this replica, replacing (and cancelling) an
-    /// older connection of the same worker.
-    fn register(&self, worker_id: WorkerId, connection_id: Uuid) -> CancellationToken {
-        let token = CancellationToken::new();
-        if let Some((_, older)) = self
-            .connections()
-            .insert(worker_id, (connection_id, token.clone()))
-        {
-            older.cancel();
+    /// older connection of the same worker. Returns the token cancelled when a
+    /// newer connection takes over, and the frames to send on this one.
+    fn register(
+        &self,
+        worker_id: WorkerId,
+        connection_id: Uuid,
+    ) -> (
+        CancellationToken,
+        mpsc::UnboundedReceiver<platform_frame::Frame>,
+    ) {
+        let replaced = CancellationToken::new();
+        let (frames, outbound) = mpsc::unbounded_channel();
+        let live = LiveConnection {
+            id: connection_id,
+            replaced: replaced.clone(),
+            frames,
+        };
+        if let Some(older) = self.connections().insert(worker_id, live) {
+            older.replaced.cancel();
         }
-        token
+        (replaced, outbound)
     }
 
     fn unregister(&self, worker_id: WorkerId, connection_id: Uuid) {
         let mut connections = self.connections();
         if connections
             .get(&worker_id)
-            .is_some_and(|(current, _)| *current == connection_id)
+            .is_some_and(|live| live.id == connection_id)
         {
             connections.remove(&worker_id);
+            self.terminals().retain(|_, (worker, _)| *worker != worker_id);
+        }
+    }
+
+    /// Send a frame to a worker connected to this replica. False when it is not.
+    pub fn send_to_worker(&self, worker_id: WorkerId, frame: platform_frame::Frame) -> bool {
+        self.connections()
+            .get(&worker_id)
+            .is_some_and(|live| live.frames.send(frame).is_ok())
+    }
+
+    /// Route a worker's terminal output to the client relaying that terminal. Output for a
+    /// terminal this replica does not relay, or from another worker, is dropped.
+    fn terminal_output(&self, worker_id: WorkerId, output: TerminalOutput) {
+        let mut terminals = self.terminals();
+        let Some((worker, client)) = terminals.get(&output.terminal_id) else {
+            return;
+        };
+        if *worker != worker_id {
+            return;
+        }
+        let terminal_id = output.terminal_id.clone();
+        let closed = output.closed;
+        if client.send(output).is_err() || closed {
+            terminals.remove(&terminal_id);
         }
     }
 }

@@ -9,7 +9,7 @@ use tokio::time::{Instant, sleep_until, timeout};
 use uuid::Uuid;
 
 use gremlet_proto::v1::{
-    AvailabilityState, Close, CloseCode, FetchShape, Hello, Limits, PlatformFrame,
+    AccountPresence, AvailabilityState, Close, CloseCode, FetchShape, Hello, Limits, PlatformFrame,
     RepositoryHolding, RunReconcile, RunReconcileAction, TokenRefresh, Unsupported, Welcome,
     WorkerFrame, platform_frame, worker_frame,
 };
@@ -17,8 +17,8 @@ use gremlet_proto::{PROTOCOL_VERSION, WORKER_FRAME_FIELDS, negotiate, unknown_fi
 
 use crate::{Gateway, http};
 use gremlet_core::id::WorkerId;
-use gremlet_core::model::WorkerAvailability;
-use gremlet_core::worker::{Connection, Presence, WorkerCredential};
+use gremlet_core::model::{PresenceState, WorkerAvailability};
+use gremlet_core::worker::{AccountReport, Connection, Presence, WorkerCredential};
 
 /// How long a closing side waits for the other to close.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -109,7 +109,20 @@ pub(crate) async fn run(
         close(&mut socket, CloseCode::GoingAway, "storage failed").await;
         return;
     }
-    let replaced = gateway.register(worker_id, connection_id);
+    let (replaced, mut outbound) = gateway.register(worker_id, connection_id);
+    if let Some(inventory) = &hello.inventory
+        && let Err(error) = gateway
+            .store()
+            .set_accounts(
+                &credential,
+                connection_id,
+                account_reports(&inventory.accounts),
+                SystemTime::now(),
+            )
+            .await
+    {
+        tracing::error!(%error, %worker_id, "could not record the account homes");
+    }
     tracing::info!(
         %worker_id,
         %connection_id,
@@ -131,6 +144,7 @@ pub(crate) async fn run(
                 connection_id,
                 token_expires_at,
                 &replaced,
+                &mut outbound,
                 &mut socket,
             )
             .await
@@ -223,6 +237,7 @@ async fn serve(
     connection_id: Uuid,
     token_expires_at: SystemTime,
     replaced: &tokio_util::sync::CancellationToken,
+    outbound: &mut tokio::sync::mpsc::UnboundedReceiver<platform_frame::Frame>,
     socket: &mut WebSocket,
 ) -> End {
     let config = gateway.config();
@@ -236,6 +251,11 @@ async fn serve(
             }
             () = replaced.cancelled() => {
                 return End::Close(CloseCode::Replaced, "a newer connection took over");
+            }
+            Some(frame) = outbound.recv() => {
+                if send(socket, frame).await.is_err() {
+                    return End::Gone;
+                }
             }
             () = sleep_until(last_heard + config.offline_after) => {
                 tracing::warn!(%worker_id, "no frame within the offline limit");
@@ -353,7 +373,24 @@ async fn handle(
             tracing::warn!(%worker_id, field = unsupported.frame_field, kind = %unsupported.frame_kind, "worker does not support a frame");
             None
         }
-        worker_frame::Frame::Inventory(_) | worker_frame::Frame::CommandAck(_) => None,
+        worker_frame::Frame::Inventory(inventory) => presence(
+            gateway
+                .store()
+                .set_accounts(
+                    credential,
+                    connection_id,
+                    account_reports(&inventory.accounts),
+                    SystemTime::now(),
+                )
+                .await,
+            worker_id,
+            "account homes",
+        ),
+        worker_frame::Frame::TerminalOutput(output) => {
+            gateway.terminal_output(worker_id, output);
+            None
+        }
+        worker_frame::Frame::CommandAck(_) => None,
         other => {
             // Run frames arrive with the run lifecycle; until then they are
             // answered as unsupported so that a newer worker learns it.
@@ -367,6 +404,26 @@ async fn handle(
                 .map(|()| End::Gone)
         }
     }
+}
+
+/// The account homes a worker reports, as the store keeps them. A home named by something
+/// that is not an account id is left out; a worker reports signed in, signed out, or unknown,
+/// and the store decides when signed out means expired.
+fn account_reports(accounts: &[AccountPresence]) -> Vec<AccountReport> {
+    accounts
+        .iter()
+        .filter_map(|account| {
+            let account_id = account.account_id.parse().ok()?;
+            let state = match account.state.as_str() {
+                "" if account.signed_in => PresenceState::SignedIn,
+                "" => PresenceState::SignedOut,
+                "signed_in" => PresenceState::SignedIn,
+                "unknown" => PresenceState::Unknown,
+                _ => PresenceState::SignedOut,
+            };
+            Some(AccountReport { account_id, state })
+        })
+        .collect()
 }
 
 /// How a session goes on after the store recorded a frame.

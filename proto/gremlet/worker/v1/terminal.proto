@@ -10,9 +10,16 @@ message TerminalOpen {
   // Exactly one of workspace_id and account_id.
   string workspace_id = 2;
   string account_id = 3;
+  // For a workspace terminal. Empty for an account's sign-in terminal: the worker runs
+  // the adapter's sign-in command and nothing else, and refuses a TerminalOpen that names
+  // a command for an account.
   repeated string argv = 4;
   uint32 cols = 5;
   uint32 rows = 6;
+  // For an account's sign-in terminal: the account's harness, as a team names it
+  // ("claude_code", "codex", "oh_my_pi"), and the provider it signs in to.
+  string harness = 7;
+  string provider = 8;
 }
 
 // Platform to worker.

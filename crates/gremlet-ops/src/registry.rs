@@ -184,6 +184,12 @@ impl Registry {
             .with::<crate::ops::HoldRelease>()
             .with::<crate::ops::HoldList>()
             .with::<crate::ops::WaitList>()
+            .with::<crate::ops::OrganizationSettingsUpdate>()
+            .with::<crate::ops::AccountCreate>()
+            .with::<crate::ops::AccountList>()
+            .with::<crate::ops::AccountAcknowledge>()
+            .with::<crate::ops::AccountSignIn>()
+            .with::<crate::ops::AccountDelete>()
     }
 
     /// Adds an operation. Panics on a duplicate name, which is a programming error.
@@ -289,7 +295,7 @@ impl Registry {
                                     entity_id: change.entity_id,
                                     operation: change.kind.as_str(),
                                     data: change.data.clone(),
-                                    audience: "organization",
+                                    audience: &change.audience,
                                 })
                                 .await
                                 .map_err(internal)?;
