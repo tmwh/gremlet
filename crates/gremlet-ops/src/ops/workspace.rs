@@ -211,7 +211,11 @@ impl WorkspacePolicy {
                 repositories,
                 max_workspaces: count(row.max_workspaces),
                 disk_budget_bytes: row.disk_budget_bytes.and_then(|v| u64::try_from(v).ok()),
-                after_issue: row.after_issue.as_deref().map(AfterIssue::parse).transpose()?,
+                after_issue: row
+                    .after_issue
+                    .as_deref()
+                    .map(AfterIssue::parse)
+                    .transpose()?,
                 keep_warm: count(row.keep_warm),
                 ignored_files: row
                     .ignored_files
@@ -315,7 +319,11 @@ impl Layers<'_> {
     fn pick<T>(&self, field: impl Fn(&PolicyFields) -> Option<T>, default: T) -> Sourced<T> {
         self.specific_first()
             .into_iter()
-            .find_map(|(source, fields)| fields.and_then(&field).map(|value| Sourced { value, source }))
+            .find_map(|(source, fields)| {
+                fields
+                    .and_then(&field)
+                    .map(|value| Sourced { value, source })
+            })
             .unwrap_or(Sourced {
                 value: default,
                 source: PolicySource::Default,
@@ -422,10 +430,8 @@ pub fn resolve(
         after_issue,
         keep_warm,
         ignored_files: layers.pick(|f| f.ignored_files, IgnoredFiles::Keep),
-        max_cold_wait_seconds: layers.pick(
-            |f| f.max_cold_wait_seconds,
-            DEFAULT_MAX_COLD_WAIT_SECONDS,
-        ),
+        max_cold_wait_seconds: layers
+            .pick(|f| f.max_cold_wait_seconds, DEFAULT_MAX_COLD_WAIT_SECONDS),
     }
 }
 
@@ -522,7 +528,11 @@ fn check_fields(project: &Project, mut fields: PolicyFields) -> Result<PolicyFie
     fields.sparse_paths = check_paths("sparse_paths", &fields.sparse_paths)?;
     let mut seen = BTreeSet::new();
     for repository in &mut fields.repositories {
-        if !project.repositories.iter().any(|r| r.id == repository.repository_id) {
+        if !project
+            .repositories
+            .iter()
+            .any(|r| r.id == repository.repository_id)
+        {
             return Err(Error::invalid_input(format!(
                 "repository {} is not attached to this project",
                 repository.repository_id
@@ -535,7 +545,8 @@ fn check_fields(project: &Project, mut fields: PolicyFields) -> Result<PolicyFie
             )));
         }
         check_fetch("repositories", repository.fetch, repository.fetch_depth)?;
-        repository.sparse_paths = check_paths("repositories.sparse_paths", &repository.sparse_paths)?;
+        repository.sparse_paths =
+            check_paths("repositories.sparse_paths", &repository.sparse_paths)?;
     }
     if fields.max_workspaces.is_some_and(|n| n == 0 || n > 10_000) {
         return Err(Error::invalid_input("max_workspaces must be 1 to 10000"));
@@ -701,9 +712,10 @@ impl Operation for WorkspacePolicySet {
                 max_cold_wait_seconds: input.max_cold_wait_seconds,
             },
         )?;
-        let existed = policies_of(cx, project.id).await?.iter().any(|row| {
-            row.team_id == input.team_id && row.worker_id == input.worker_id
-        });
+        let existed = policies_of(cx, project.id)
+            .await?
+            .iter()
+            .any(|row| row.team_id == input.team_id && row.worker_id == input.worker_id);
         let Principal::Member { member_id, .. } = cx.principal();
         let member_id = *member_id;
         let repositories = serde_json::to_value(&fields.repositories).map_err(internal)?;

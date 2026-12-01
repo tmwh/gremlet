@@ -1163,7 +1163,6 @@ async fn assignments_are_applied_once_and_rejected_when_they_cannot_run() {
         .await;
 }
 
-
 /// US-08.4, worker side: with a limit of one workspace for the project and that workspace
 /// running, a second issue's assignment is refused with a named blocked reason and the running
 /// workspace is left alone.
@@ -1210,7 +1209,11 @@ async fn us_08_4_a_project_at_its_limit_refuses_with_a_named_cause() {
         })
         .await;
     assert_eq!(refused.blocked_reason(), v1::BlockedReason::WorkspaceLimit);
-    assert!(refused.reason.contains("workspace_limit"), "{}", refused.reason);
+    assert!(
+        refused.reason.contains("workspace_limit"),
+        "{}",
+        refused.reason
+    );
     assert!(fixture.root.join("ws").join("ws-1").exists());
     assert!(!fixture.root.join("ws").join("ws-2").exists());
     platform

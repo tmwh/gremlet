@@ -1108,7 +1108,7 @@ A project can choose how its repositories reach a worker: how workspaces share a
 
 Container workspaces are a named volume whose contents section 7.3 does not specify.
 
-**The policy.** `workspace_policy` rows exist at project scope, and a worker or a team can override fields (most specific wins). The fields:
+**The policy.** `workspace_policy` rows exist at project scope, and within a project a worker or a team can override fields. The most specific setting wins, field by field: **a team's over a worker's, and a worker's over the project's**. The team is the more specific of the two because its setting describes the work (which paths it touches, how much history it needs), chosen by the people who direct that team, while a worker's override describes a machine's default for every team of the project that runs there; when a team's setting cannot be met on a machine, that is placement's concern (section 7.5), not a reason for the machine to override the team. The fields:
 
 - `mode`: `worktree`, `shared`, `existing`, or `clone`;
 - `fetch` per repository: `full`, `blobless`, or `shallow` with a depth;
@@ -1118,7 +1118,7 @@ Container workspaces are a named volume whose contents section 7.3 does not spec
 - `after_issue`: `remove`, or `keep_warm` with a count;
 - `ignored_files` in `shared` mode: `keep` or `clean`.
 
-A team template version can add `sparse_paths` (section 9.11), and a team's sparse set is the project's paths plus its own. The worker receives the resolved policy in `Assign`, and the workspace row records the policy it was created with.
+A team template version can add `sparse_paths` (section 9.11). Sparse paths add up instead of overriding: a workspace's set is the project's paths plus the worker's and the team's, each per repository plus the scope's paths for every repository. A shallow `fetch_depth` comes from the scope that chose the shallow fetch. The worker receives the resolved policy in `Assign` (`WorkspaceSpec.policy`, and per repository `RepositorySpec.fetch`, `depth`, and `sparse_paths`), and the workspace row records the policy it was created with. `workspace_policy.resolve` returns the same resolution with the scope each value comes from, and `workspace_policy.get`, `set`, and `clear` manage the rows.
 
 **Modes.** The unit is still the issue's workspace (RUN-7). What changes is whether that workspace owns a directory.
 
@@ -1156,7 +1156,9 @@ The mirror itself follows the most complete shape any workspace on the worker ne
 2. warm checkouts beyond `keep_warm`;
 3. parked waiting issues, after their checkpoint is acknowledged.
 
-It never touches a running workspace. If space cannot be found, the run stays queued with `blocked_reason = 'disk_pressure'`, and the issue and the worker page show what holds the space. `after_issue = remove` deletes a closed issue's directory at once; `keep_warm` keeps the last few as seeds for copy-on-write.
+It never touches a running workspace, nor one with a live background command. If space cannot be found, the worker refuses the assignment with `RunStatus.blocked_reason = DISK_PRESSURE` and the parts that hold the project's space (`DiskPart`), the run stays queued with `blocked_reason = 'disk_pressure'`, and the issue and the worker page show what holds the space. When `max_workspaces` is reached and every workspace of the project on the worker is in use, the refusal is `WORKSPACE_LIMIT` and the run stays queued with `blocked_reason = 'workspace_limit'`. `after_issue = remove` deletes a closed issue's directory at once; `keep_warm` keeps the last few as seeds for copy-on-write, and those are the "leftovers of closed issues" freed first. Every heartbeat carries the worker's repositories (`RepositoryHolding`) and each project's disk use and parts (`ProjectDisk`).
+
+**Parking before checkpoints are uploaded.** Until the checkpointer of section 6.5 uploads workspace checkpoints (W2), the parking checkpoint is local: the tracked and untracked files of every checkout are committed with a separate index on top of the branch's head and kept under `refs/gremlet/parked/<workspace>/` in the worker's mirror, which the restore applies to a fresh worktree of the same branch. A parked workspace can therefore be restored only on the worker that parked it; once checkpoints are uploaded, the parking checkpoint is the uploaded one and "after their checkpoint is acknowledged" applies. The mirror is a bare repository with remote-tracking refs (`refs/remotes/origin/*`), not a `--mirror` clone, so fetching never prunes the workspaces' own branches or the parked refs.
 
 **Placement.** The worker reports, per repository, whether it holds a mirror, its size, the time of its last fetch, and whether a warm checkout exists (`worker_repository`, refreshed in heartbeats). Placement adds two rules to section 7.5:
 
@@ -1387,10 +1389,10 @@ erDiagram
 | `session_manifest` | `session_id`, `version`, `attempt`, `files` (path, size, mode, ordered chunk hashes), `harness_version`, `created_at` | Section 6.2. The last few versions are kept. |
 | `transcript_event` | `issue_id`, `seq` (primary key together), `run_id`, `attempt`, `attempt_seq`, `session_agent_id`, `kind`, `item_id`, `payload`, `payload_blob_hash`, `occurred_at` | Section 11. Hash-partitioned by `issue_id` from the first migration. |
 | `workspace` | `issue_id`, `worker_id`, `kind`, `mode` (`worktree`, `clone`, `shared`, `existing`), `state` (`absent`, `ready`, `suspended`, `parked`, `moving`, `destroyed`), `path_inside`, `branch`, `base_ref`, `last_checkpoint_id`, `policy` (the resolved workspace policy it was created with), `released_at` | One live workspace per issue. `parked`: its files are a checkpoint and its directory is gone or belongs to another lessee (section 7.7). |
-| `workspace_policy` | `scope_type` (`project`, `worker`, `team`), `scope_id`, `mode`, `fetch` (per repository: `full`, `blobless`, `shallow` with depth), `sparse_paths` (per repository), `max_workspaces`, `disk_budget_bytes`, `after_issue`, `keep_warm`, `ignored_files`, `max_cold_wait_seconds`, `max_reader_copies`, `reader_overlay`; unique (`scope_type`, `scope_id`) | WRK-22 to WRK-25, WRK-27, D61. The most specific scope wins per field (section 7.7). |
+| `workspace_policy` | `project_id`, `team_id` or `worker_id` (neither for the project's own row), `mode`, `fetch_shape`, `fetch_depth`, `sparse_paths`, `repositories` (per repository: fetch shape, depth, sparse paths), `max_workspaces`, `disk_budget_bytes`, `after_issue`, `keep_warm`, `ignored_files`, `max_cold_wait_seconds`, `set_by_member_id`; one row per project, per (project, team), and per (project, worker) | WRK-22 to WRK-25, D61. A worker's override applies within one project. The most specific scope wins per field, a team's over a worker's (section 7.7). `max_reader_copies` and `reader_overlay` arrive with reader copies (W5). |
 | `checkout_lease` | `worker_id`, `project_id`, `issue_id`, `run_id`, `acquired_at`; unique (`worker_id`, `project_id`) | WRK-26. Taken at dispatch in the run's transaction; held while the run or a background command of the issue lives. |
 | `reader_copy` | `worker_id`, `project_repository_id`, `commit`, `sparse_paths`, `path`, `references`, `last_used_at` | WRK-27. A read-only copy at one commit, shared by the runs of read-access teams that pinned it (section 7.7). |
-| `worker_repository` | `worker_id`, `project_repository_id`, `mirror_bytes`, `fetch_shape`, `last_fetched_at`, `warm_checkout`, `median_clone_seconds` | Reported in heartbeats; used by placement (section 7.7). |
+| `worker_repository` | `worker_id`, `remote_url`, `fetch_shape`, `size_bytes`, `last_fetch_at`, `clone_millis`, `warm_checkout` | Replaced from each heartbeat; used by placement (section 7.7). Keyed by the URL the worker fetches, so one mirror serves every project with that remote; it joins `project_repository` on `remote_url`, which dispatch must therefore send unchanged as `RepositorySpec.url`. |
 | `workspace_checkpoint` | `workspace_id`, `seq`, `kind` (`auto`, `run_end`, `move`, `manual`), `base`, `tree_id`, `bundle_blob_hash`, `size`, `skipped` | Section 6.5. |
 
 ### 8.7 Fleet, accounts, secrets, usage

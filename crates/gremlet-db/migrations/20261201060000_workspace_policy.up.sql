@@ -1,8 +1,6 @@
 -- The workspace policy (architecture section 7.7, ADR-0035): set on a project, with
 -- overrides per worker and per team. A team's setting wins over a worker's, and a
 -- worker's over the project's; null fields inherit. Sparse paths add up instead.
-ALTER TABLE worker ADD CONSTRAINT worker_org_id_id_key UNIQUE (org_id, id);
-
 CREATE TABLE workspace_policy (
     id uuid PRIMARY KEY,
     org_id uuid NOT NULL REFERENCES organization (id),

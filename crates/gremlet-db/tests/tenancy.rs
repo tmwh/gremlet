@@ -222,23 +222,6 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         .insert_team_revision(team, 1, &serde_json::json!({}), Some(org.member_id))
         .await
         .expect("team revision");
-<<<<<<< HEAD
-    let new_issue = |id: Uuid, title: &'static str| NewIssue {
-        id,
-        project_id: project,
-        title,
-        description: "",
-        status: "todo",
-        closed: false,
-        priority: "none",
-        assignee_team_id: None,
-        assignee_member_id: None,
-        parent_issue_id: None,
-        due_date: None,
-        responsible_member_id: org.member_id,
-        created_by_member_id: Some(org.member_id),
-    };
-=======
     tenant
         .put_workspace_policy(&gremlet_db::NewWorkspacePolicy {
             id: Uuid::now_v7(),
@@ -266,7 +249,21 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
     .execute(tenant.connection())
     .await
     .expect("worker repository");
->>>>>>> 7bb80e3 (Add the workspace policy and the worktree mode with parking)
+    let new_issue = |id: Uuid, title: &'static str| NewIssue {
+        id,
+        project_id: project,
+        title,
+        description: "",
+        status: "todo",
+        closed: false,
+        priority: "none",
+        assignee_team_id: None,
+        assignee_member_id: None,
+        parent_issue_id: None,
+        due_date: None,
+        responsible_member_id: org.member_id,
+        created_by_member_id: Some(org.member_id),
+    };
     let issue = tenant
         .insert_issue(&new_issue(Uuid::now_v7(), "Seed"))
         .await

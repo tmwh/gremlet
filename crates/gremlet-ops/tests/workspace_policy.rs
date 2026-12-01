@@ -2,6 +2,8 @@
 //! project's policy, worker and team overrides, resolution with each value's source, and what
 //! workers hold (stories US-08 and US-19; their end-to-end parts wait for dispatch).
 
+#![allow(clippy::unwrap_used)]
+
 use gremlet_core::ErrorCode;
 use gremlet_core::model::{Role, Via};
 use gremlet_core::principal::Principal;
@@ -101,7 +103,10 @@ async fn us_08_2_the_default_policy_is_a_worktree_with_a_blobless_fetch() {
     assert_eq!(policy["project"], Value::Null);
     assert_eq!(policy["overrides"], json!([]));
     let resolved = &policy["resolved"];
-    assert_eq!(resolved["mode"], json!({ "value": "worktree", "source": "default" }));
+    assert_eq!(
+        resolved["mode"],
+        json!({ "value": "worktree", "source": "default" })
+    );
     assert_eq!(
         resolved["repositories"][0]["fetch"],
         json!({ "value": "blobless", "source": "default" })
@@ -130,7 +135,10 @@ async fn us_08_2_the_default_policy_is_a_worktree_with_a_blobless_fetch() {
         json!([{ "path": "apps/web", "source": "project" }]),
         "paths are normalized and named once"
     );
-    assert_eq!(resolved["repositories"][0]["remote_url"], c.repository["remote_url"]);
+    assert_eq!(
+        resolved["repositories"][0]["remote_url"],
+        c.repository["remote_url"]
+    );
 }
 
 /// The most specific setting wins, a team's over a worker's and a worker's over the project's;
@@ -182,16 +190,31 @@ async fn overrides_resolve_team_over_worker_over_project_and_paths_add_up() {
         json!({ "project_id": project_id, "team_id": c.team["id"], "worker_id": c.worker["id"] }),
     )
     .await;
-    assert_eq!(both["max_workspaces"], json!({ "value": 2, "source": "team" }));
-    assert_eq!(both["mode"], json!({ "value": "shared", "source": "worker" }));
+    assert_eq!(
+        both["max_workspaces"],
+        json!({ "value": 2, "source": "team" })
+    );
+    assert_eq!(
+        both["mode"],
+        json!({ "value": "shared", "source": "worker" })
+    );
     assert_eq!(
         both["disk_budget_bytes"],
         json!({ "value": 128_849_018_880_u64, "source": "project" })
     );
-    assert_eq!(both["after_issue"], json!({ "value": "keep_warm", "source": "project" }));
-    assert_eq!(both["keep_warm"], json!({ "value": 1, "source": "default" }));
+    assert_eq!(
+        both["after_issue"],
+        json!({ "value": "keep_warm", "source": "project" })
+    );
+    assert_eq!(
+        both["keep_warm"],
+        json!({ "value": 1, "source": "default" })
+    );
     let repository = &both["repositories"][0];
-    assert_eq!(repository["fetch"], json!({ "value": "full", "source": "project" }));
+    assert_eq!(
+        repository["fetch"],
+        json!({ "value": "full", "source": "project" })
+    );
     assert_eq!(
         repository["sparse_paths"],
         json!([
@@ -208,7 +231,10 @@ async fn overrides_resolve_team_over_worker_over_project_and_paths_add_up() {
         json!({ "project_id": project_id, "worker_id": c.worker["id"] }),
     )
     .await;
-    assert_eq!(worker_only["max_workspaces"], json!({ "value": 1, "source": "worker" }));
+    assert_eq!(
+        worker_only["max_workspaces"],
+        json!({ "value": 1, "source": "worker" })
+    );
 
     let all = ok(
         &test,
@@ -253,8 +279,14 @@ async fn overrides_resolve_team_over_worker_over_project_and_paths_add_up() {
         json!({ "project_id": project_id, "team_id": c.team["id"], "worker_id": c.worker["id"] }),
     )
     .await;
-    assert_eq!(after["mode"], json!({ "value": "worktree", "source": "team" }));
-    assert_eq!(after["max_workspaces"], json!({ "value": 3, "source": "project" }));
+    assert_eq!(
+        after["mode"],
+        json!({ "value": "worktree", "source": "team" })
+    );
+    assert_eq!(
+        after["max_workspaces"],
+        json!({ "value": 3, "source": "project" })
+    );
     test.drop().await;
 }
 
@@ -277,7 +309,10 @@ async fn invalid_settings_and_members_are_refused() {
     for (input, needle) in [
         (json!({ "fetch": "shallow" }), "fetch_depth"),
         (json!({ "fetch": "blobless", "fetch_depth": 10 }), "shallow"),
-        (json!({ "sparse_paths": ["../outside"] }), "inside the repository"),
+        (
+            json!({ "sparse_paths": ["../outside"] }),
+            "inside the repository",
+        ),
         (json!({ "sparse_paths": ["/abs"] }), "inside the repository"),
         (json!({ "max_workspaces": 0 }), "max_workspaces"),
         (json!({ "disk_budget_bytes": 0 }), "disk_budget_bytes"),
@@ -365,15 +400,13 @@ async fn worker_repositories_list_what_workers_hold_of_a_project() {
     };
     let org = test.organization("acme", "ACM").await;
     let c = company(&test, &org).await;
-    let worker_id: gremlet_core::id::WorkerId =
-        c.worker["id"].as_str().unwrap().parse().unwrap();
-    let mut tenant = test
-        .database()
-        .begin_tenant(org.id.uuid())
-        .await
-        .unwrap();
+    let worker_id: gremlet_core::id::WorkerId = c.worker["id"].as_str().unwrap().parse().unwrap();
+    let mut tenant = test.database().begin_tenant(org.id.uuid()).await.unwrap();
     for (url, size) in [
-        ("https://git.example.com/acme/gremlet.git", 6_200_000_000_i64),
+        (
+            "https://git.example.com/acme/gremlet.git",
+            6_200_000_000_i64,
+        ),
         ("https://git.example.com/acme/unrelated.git", 10_i64),
     ] {
         sqlx::query(

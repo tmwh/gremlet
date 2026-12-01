@@ -24,6 +24,21 @@
       }
     },
     "schemas": {
+      "AfterIssue": {
+        "description": "What happens to a workspace when its issue closes.",
+        "oneOf": [
+          {
+            "const": "remove",
+            "description": "Remove it at once. The default.",
+            "type": "string"
+          },
+          {
+            "const": "keep_warm",
+            "description": "Keep the last `keep_warm` closed workspaces of the project on each worker.",
+            "type": "string"
+          }
+        ]
+      },
       "Agent": {
         "description": "A lead or a subagent: one entry of a team's roster.",
         "properties": {
@@ -1211,6 +1226,26 @@
         ],
         "type": "object"
       },
+      "FetchShape": {
+        "description": "How much of a repository is fetched.",
+        "oneOf": [
+          {
+            "const": "full",
+            "description": "Every commit and every file's contents.",
+            "type": "string"
+          },
+          {
+            "const": "blobless",
+            "description": "Every commit, and file contents only when something asks for them. The default.",
+            "type": "string"
+          },
+          {
+            "const": "shallow",
+            "description": "Only recent history, with `fetch_depth` commits. Never a default.",
+            "type": "string"
+          }
+        ]
+      },
       "GitProvider": {
         "description": "How a repository is reached.",
         "oneOf": [
@@ -1242,6 +1277,21 @@
           {
             "const": "oh_my_pi",
             "description": "oh-my-pi.",
+            "type": "string"
+          }
+        ]
+      },
+      "IgnoredFiles": {
+        "description": "Ignored files when a shared checkout passes to the next team.",
+        "oneOf": [
+          {
+            "const": "keep",
+            "description": "Keep build output for the next team, which is told what was left. The default.",
+            "type": "string"
+          },
+          {
+            "const": "clean",
+            "description": "Remove them, so every team starts from a tree with nothing ignored in it.",
             "type": "string"
           }
         ]
@@ -2089,6 +2139,164 @@
         "pattern": "^org_[0-9a-f]{32}$",
         "type": "string"
       },
+      "PolicyFields": {
+        "description": "The settings of one policy row. A null field is not set here and comes from a less specific\nscope or the default.",
+        "properties": {
+          "after_issue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AfterIssue"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What happens to a workspace when its issue closes."
+          },
+          "disk_budget_bytes": {
+            "description": "The most disk the project may use on one worker, in bytes: its mirrors, workspaces, and\nparked work. Null: no budget.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "fetch": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FetchShape"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How much of each repository is fetched."
+          },
+          "fetch_depth": {
+            "description": "With `shallow`: the number of commits kept.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ignored_files": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IgnoredFiles"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ignored files when a shared checkout passes to the next team."
+          },
+          "keep_warm": {
+            "description": "With `keep_warm`: how many closed workspaces are kept.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "max_cold_wait_seconds": {
+            "description": "How long a run waits for a worker that already holds the repository before one that\nmust fetch it is used, in seconds.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "max_workspaces": {
+            "description": "The most workspaces of the project on one worker. Null: no limit.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How an issue's workspace is made."
+          },
+          "repositories": {
+            "description": "Per-repository fetch shape and paths.",
+            "items": {
+              "$ref": "#/components/schemas/RepositoryPolicy"
+            },
+            "type": "array"
+          },
+          "sparse_paths": {
+            "description": "Directories to materialize in every repository (cone-mode sparse checkout). Empty here\nand everywhere else means the whole tree.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sparse_paths",
+          "repositories"
+        ],
+        "type": "object"
+      },
+      "PolicyScope": {
+        "description": "Where a policy row applies.",
+        "oneOf": [
+          {
+            "const": "project",
+            "description": "The project's own policy.",
+            "type": "string"
+          },
+          {
+            "const": "worker",
+            "description": "An override for one worker.",
+            "type": "string"
+          },
+          {
+            "const": "team",
+            "description": "An override for one team.",
+            "type": "string"
+          }
+        ]
+      },
+      "PolicySource": {
+        "description": "Where a resolved value comes from.",
+        "oneOf": [
+          {
+            "const": "default",
+            "description": "Nothing sets it.",
+            "type": "string"
+          },
+          {
+            "const": "project",
+            "description": "The project's policy.",
+            "type": "string"
+          },
+          {
+            "const": "worker",
+            "description": "The worker's override.",
+            "type": "string"
+          },
+          {
+            "const": "team",
+            "description": "The team's override.",
+            "type": "string"
+          }
+        ]
+      },
       "Problem": {
         "description": "An RFC 9457 problem document with a stable error code.",
         "properties": {
@@ -2646,6 +2854,166 @@
         ],
         "type": "object"
       },
+      "RepositoryPolicy": {
+        "additionalProperties": false,
+        "description": "Fetch shape and paths for one of the project's repositories, where it differs from the\npolicy's own.",
+        "properties": {
+          "fetch": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FetchShape"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How much of this repository is fetched."
+          },
+          "fetch_depth": {
+            "description": "With `shallow`: the number of commits kept.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "repository_id": {
+            "$ref": "#/components/schemas/ProjectRepositoryId",
+            "description": "One of the project's repositories."
+          },
+          "sparse_paths": {
+            "default": [],
+            "description": "Directories of this repository to materialize, added to the policy's paths.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "repository_id"
+        ],
+        "type": "object"
+      },
+      "ResolvedRepository": {
+        "description": "How one repository reaches the worker.",
+        "properties": {
+          "fetch": {
+            "$ref": "#/components/schemas/Sourced2",
+            "description": "How much of it is fetched."
+          },
+          "fetch_depth": {
+            "description": "With `shallow`: the number of commits kept.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "remote_url": {
+            "description": "Its remote's URL.",
+            "type": "string"
+          },
+          "repository_id": {
+            "$ref": "#/components/schemas/ProjectRepositoryId",
+            "description": "The repository."
+          },
+          "sparse_paths": {
+            "description": "The directories materialized; empty means the whole tree.",
+            "items": {
+              "$ref": "#/components/schemas/SourcedPath"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "repository_id",
+          "remote_url",
+          "fetch",
+          "sparse_paths"
+        ],
+        "type": "object"
+      },
+      "ResolvedWorkspacePolicy": {
+        "description": "The policy that applies to one team on one worker, each value with its source: what a run\ndispatched there receives in its workspace specification.",
+        "properties": {
+          "after_issue": {
+            "$ref": "#/components/schemas/Sourced5",
+            "description": "What happens when an issue closes."
+          },
+          "disk_budget_bytes": {
+            "$ref": "#/components/schemas/Sourced4",
+            "description": "The project's disk budget on the worker in bytes; null for none."
+          },
+          "ignored_files": {
+            "$ref": "#/components/schemas/Sourced7",
+            "description": "Ignored files when a shared checkout passes on."
+          },
+          "keep_warm": {
+            "$ref": "#/components/schemas/Sourced6",
+            "description": "With `keep_warm`: how many closed workspaces are kept."
+          },
+          "max_cold_wait_seconds": {
+            "$ref": "#/components/schemas/Sourced6",
+            "description": "How long to wait for a worker that holds the repository, in seconds."
+          },
+          "max_workspaces": {
+            "$ref": "#/components/schemas/Sourced3",
+            "description": "The most workspaces of the project on the worker; null for no limit."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Sourced",
+            "description": "How an issue's workspace is made."
+          },
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project."
+          },
+          "repositories": {
+            "description": "Each of the project's repositories.",
+            "items": {
+              "$ref": "#/components/schemas/ResolvedRepository"
+            },
+            "type": "array"
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team, when one was named."
+          },
+          "worker_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkerId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worker, when one was named."
+          }
+        },
+        "required": [
+          "project_id",
+          "mode",
+          "repositories",
+          "max_workspaces",
+          "disk_budget_bytes",
+          "after_issue",
+          "keep_warm",
+          "ignored_files",
+          "max_cold_wait_seconds"
+        ],
+        "type": "object"
+      },
       "Role": {
         "description": "A member's role in an organization.",
         "oneOf": [
@@ -2881,6 +3249,160 @@
           "session",
           "user",
           "organizations"
+        ],
+        "type": "object"
+      },
+      "Sourced": {
+        "description": "A resolved value and where it comes from.",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/PolicySource",
+            "description": "The scope that set it."
+          },
+          "value": {
+            "$ref": "#/components/schemas/WorkspaceMode",
+            "description": "The value that applies."
+          }
+        },
+        "required": [
+          "value",
+          "source"
+        ],
+        "type": "object"
+      },
+      "Sourced2": {
+        "description": "A resolved value and where it comes from.",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/PolicySource",
+            "description": "The scope that set it."
+          },
+          "value": {
+            "$ref": "#/components/schemas/FetchShape",
+            "description": "The value that applies."
+          }
+        },
+        "required": [
+          "value",
+          "source"
+        ],
+        "type": "object"
+      },
+      "Sourced3": {
+        "description": "A resolved value and where it comes from.",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/PolicySource",
+            "description": "The scope that set it."
+          },
+          "value": {
+            "description": "The value that applies.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "type": "object"
+      },
+      "Sourced4": {
+        "description": "A resolved value and where it comes from.",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/PolicySource",
+            "description": "The scope that set it."
+          },
+          "value": {
+            "description": "The value that applies.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "type": "object"
+      },
+      "Sourced5": {
+        "description": "A resolved value and where it comes from.",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/PolicySource",
+            "description": "The scope that set it."
+          },
+          "value": {
+            "$ref": "#/components/schemas/AfterIssue",
+            "description": "The value that applies."
+          }
+        },
+        "required": [
+          "value",
+          "source"
+        ],
+        "type": "object"
+      },
+      "Sourced6": {
+        "description": "A resolved value and where it comes from.",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/PolicySource",
+            "description": "The scope that set it."
+          },
+          "value": {
+            "description": "The value that applies.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "value",
+          "source"
+        ],
+        "type": "object"
+      },
+      "Sourced7": {
+        "description": "A resolved value and where it comes from.",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/PolicySource",
+            "description": "The scope that set it."
+          },
+          "value": {
+            "$ref": "#/components/schemas/IgnoredFiles",
+            "description": "The value that applies."
+          }
+        },
+        "required": [
+          "value",
+          "source"
+        ],
+        "type": "object"
+      },
+      "SourcedPath": {
+        "description": "A sparse path and the scope that added it.",
+        "properties": {
+          "path": {
+            "description": "A directory of the repository.",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/PolicySource",
+            "description": "The scope that added it."
+          }
+        },
+        "required": [
+          "path",
+          "source"
         ],
         "type": "object"
       },
@@ -3920,6 +4442,108 @@
         ],
         "type": "object"
       },
+      "WorkerRepository": {
+        "description": "A project repository a worker holds, as its heartbeats report it.",
+        "properties": {
+          "clone_millis": {
+            "description": "How long the mirror's first fetch took, in milliseconds: the estimate for a worker that\nmust fetch it.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fetch": {
+            "$ref": "#/components/schemas/FetchShape",
+            "description": "How much of it the worker's mirror holds."
+          },
+          "last_fetch_at": {
+            "description": "When the worker last fetched it.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "remote_url": {
+            "description": "Its remote's URL.",
+            "type": "string"
+          },
+          "repository_id": {
+            "$ref": "#/components/schemas/ProjectRepositoryId",
+            "description": "The project's repository."
+          },
+          "size_bytes": {
+            "description": "The mirror's size on disk.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "updated_at": {
+            "description": "When the worker last reported it.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "warm_checkout": {
+            "description": "Whether the worker keeps a checkout of the default branch for copy-on-write copies.",
+            "type": "boolean"
+          },
+          "worker_id": {
+            "$ref": "#/components/schemas/WorkerId",
+            "description": "The worker."
+          }
+        },
+        "required": [
+          "worker_id",
+          "repository_id",
+          "remote_url",
+          "fetch",
+          "size_bytes",
+          "clone_millis",
+          "warm_checkout",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "WorkerRepositoryListInput": {
+        "additionalProperties": false,
+        "description": "The project, and optionally one worker.",
+        "properties": {
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project's identifier."
+          },
+          "worker_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkerId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only this worker."
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "WorkerRepositoryPage": {
+        "description": "The workers that hold a project's repositories.",
+        "properties": {
+          "items": {
+            "description": "One row per worker and repository, in the order the repositories were attached.",
+            "items": {
+              "$ref": "#/components/schemas/WorkerRepository"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "WorkerStatus": {
         "description": "Whether a worker can take work (architecture section 4.6).",
         "oneOf": [
@@ -3939,6 +4563,357 @@
             "type": "string"
           }
         ]
+      },
+      "WorkspaceMode": {
+        "description": "How an issue's workspace is made.",
+        "oneOf": [
+          {
+            "const": "worktree",
+            "description": "A git worktree per issue from the worker's one mirror of the repository. The default.",
+            "type": "string"
+          },
+          {
+            "const": "clone",
+            "description": "A clone per issue in a container that borrows the worker's objects.",
+            "type": "string"
+          },
+          {
+            "const": "shared",
+            "description": "One checkout per project and worker, taken by one writing team at a time.",
+            "type": "string"
+          },
+          {
+            "const": "existing",
+            "description": "A member's own checkout on a personal worker, used like the shared one.",
+            "type": "string"
+          }
+        ]
+      },
+      "WorkspacePolicies": {
+        "description": "A project's workspace policy and its overrides.",
+        "properties": {
+          "overrides": {
+            "description": "The overrides for workers and teams, workers first.",
+            "items": {
+              "$ref": "#/components/schemas/WorkspacePolicy"
+            },
+            "type": "array"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkspacePolicy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The project's own policy. Null when nothing is set and every value is the default."
+          },
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project."
+          },
+          "resolved": {
+            "$ref": "#/components/schemas/ResolvedWorkspacePolicy",
+            "description": "The project's policy resolved with no override: what applies where nothing differs."
+          }
+        },
+        "required": [
+          "project_id",
+          "overrides",
+          "resolved"
+        ],
+        "type": "object"
+      },
+      "WorkspacePolicy": {
+        "description": "One stored policy: the project's, or a worker's or team's override.",
+        "properties": {
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/PolicyScope",
+            "description": "Where it applies."
+          },
+          "set_by_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who set it last."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/PolicyFields",
+            "description": "The settings made here."
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With the `team` scope."
+          },
+          "updated_at": {
+            "description": "When it last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "worker_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkerId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With the `worker` scope."
+          }
+        },
+        "required": [
+          "project_id",
+          "scope",
+          "settings",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "WorkspacePolicyClearInput": {
+        "additionalProperties": false,
+        "description": "The scope whose policy to clear.",
+        "properties": {
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project's identifier."
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Clear the override for this team."
+          },
+          "worker_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkerId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Clear the override for this worker."
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "WorkspacePolicyGetInput": {
+        "additionalProperties": false,
+        "description": "The project whose workspace policy to read.",
+        "properties": {
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project's identifier."
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "WorkspacePolicyResolveInput": {
+        "additionalProperties": false,
+        "description": "The team and worker to resolve the policy for.",
+        "properties": {
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project's identifier."
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A team of the project."
+          },
+          "worker_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkerId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A worker."
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "WorkspacePolicySetInput": {
+        "additionalProperties": false,
+        "description": "A scope's workspace policy. Every setting not given is cleared at this scope and comes from a\nless specific one.",
+        "properties": {
+          "after_issue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AfterIssue"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What happens to a workspace when its issue closes: remove or keep_warm."
+          },
+          "disk_budget_bytes": {
+            "description": "The most disk the project may use on one worker, in bytes.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "fetch": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FetchShape"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How much of each repository is fetched: full, blobless, or shallow."
+          },
+          "fetch_depth": {
+            "description": "With a shallow fetch: the number of commits kept.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ignored_files": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IgnoredFiles"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ignored files when a shared checkout passes on: keep or clean."
+          },
+          "keep_warm": {
+            "description": "With keep_warm: how many closed workspaces are kept, 0 to 100.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "max_cold_wait_seconds": {
+            "description": "How long to wait for a worker that already holds the repository, in seconds.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "max_workspaces": {
+            "description": "The most workspaces of the project on one worker, 1 to 10000.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How an issue's workspace is made: worktree, clone, shared, or existing."
+          },
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project's identifier."
+          },
+          "repositories": {
+            "default": [],
+            "description": "Per-repository fetch shape and paths.",
+            "items": {
+              "$ref": "#/components/schemas/RepositoryPolicy"
+            },
+            "type": "array"
+          },
+          "sparse_paths": {
+            "default": [],
+            "description": "Directories to materialize, such as apps/web. At most 200.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set an override for this team of the project."
+          },
+          "worker_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkerId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set an override for this worker."
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -6429,6 +7404,500 @@
         ],
         "x-gremlet-capability": "projects.manage",
         "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/projects/{project_id}/worker-repositories": {
+      "get": {
+        "description": "Lists, per worker, the project's repositories it holds a copy of, with the copy's size, its fetch shape, when it was last fetched, and how long the first fetch took. Placement prefers these workers to one that would have to fetch.",
+        "operationId": "worker_repository_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The project's identifier.",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project's identifier."
+            }
+          },
+          {
+            "description": "Only this worker.",
+            "in": "query",
+            "name": "worker_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/WorkerId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this worker."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkerRepositoryPage"
+                }
+              }
+            },
+            "description": "List the workers that hold a project's repositories"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List the workers that hold a project's repositories",
+        "tags": [
+          "worker_repository"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/projects/{project_id}/workspace-policy": {
+      "get": {
+        "description": "Returns how the project's repositories reach workers: the project's own policy, the overrides for workers and teams, and the policy that applies where no override does.",
+        "operationId": "workspace_policy_get",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The project's identifier.",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project's identifier."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspacePolicies"
+                }
+              }
+            },
+            "description": "Read a project's workspace policy"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Read a project's workspace policy",
+        "tags": [
+          "workspace_policy"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Sets the project's workspace policy, or with team_id or worker_id an override for that team or worker, replacing what that scope had. A setting left out comes from a less specific scope: a team's setting wins over a worker's, and a worker's over the project's. Sparse paths add up across scopes. A new mode applies to workspaces made from then on. Owners and admins only.",
+        "operationId": "workspace_policy_set",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The project's identifier.",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "disk_budget_bytes": 128849018880,
+                "fetch": "blobless",
+                "max_workspaces": 3,
+                "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                "sparse_paths": [
+                  "apps/web",
+                  "packages/ui"
+                ],
+                "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "A scope's workspace policy. Every setting not given is cleared at this scope and comes from a\nless specific one.",
+                "properties": {
+                  "after_issue": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/AfterIssue"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "What happens to a workspace when its issue closes: remove or keep_warm."
+                  },
+                  "disk_budget_bytes": {
+                    "description": "The most disk the project may use on one worker, in bytes.",
+                    "format": "uint64",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "fetch": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/FetchShape"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "How much of each repository is fetched: full, blobless, or shallow."
+                  },
+                  "fetch_depth": {
+                    "description": "With a shallow fetch: the number of commits kept.",
+                    "format": "uint32",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "ignored_files": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/IgnoredFiles"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Ignored files when a shared checkout passes on: keep or clean."
+                  },
+                  "keep_warm": {
+                    "description": "With keep_warm: how many closed workspaces are kept, 0 to 100.",
+                    "format": "uint32",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "max_cold_wait_seconds": {
+                    "description": "How long to wait for a worker that already holds the repository, in seconds.",
+                    "format": "uint32",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "max_workspaces": {
+                    "description": "The most workspaces of the project on one worker, 1 to 10000.",
+                    "format": "uint32",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "mode": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/WorkspaceMode"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "How an issue's workspace is made: worktree, clone, shared, or existing."
+                  },
+                  "repositories": {
+                    "default": [],
+                    "description": "Per-repository fetch shape and paths.",
+                    "items": {
+                      "$ref": "#/components/schemas/RepositoryPolicy"
+                    },
+                    "type": "array"
+                  },
+                  "sparse_paths": {
+                    "default": [],
+                    "description": "Directories to materialize, such as apps/web. At most 200.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "team_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/TeamId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Set an override for this team of the project."
+                  },
+                  "worker_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/WorkerId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Set an override for this worker."
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspacePolicy"
+                }
+              }
+            },
+            "description": "Set a project's workspace policy or an override"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Set a project's workspace policy or an override",
+        "tags": [
+          "workspace_policy"
+        ],
+        "x-gremlet-capability": "projects.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/projects/{project_id}/workspace-policy/clear": {
+      "post": {
+        "description": "Removes the override for a team or a worker, or without either the project's own policy, and returns what was removed. Its settings then come from the less specific scope or the defaults. Owners and admins only.",
+        "operationId": "workspace_policy_clear",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The project's identifier.",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The scope whose policy to clear.",
+                "properties": {
+                  "team_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/TeamId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Clear the override for this team."
+                  },
+                  "worker_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/WorkerId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Clear the override for this worker."
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspacePolicy"
+                }
+              }
+            },
+            "description": "Clear a workspace policy or an override"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Clear a workspace policy or an override",
+        "tags": [
+          "workspace_policy"
+        ],
+        "x-gremlet-capability": "projects.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/projects/{project_id}/workspace-policy/resolved": {
+      "get": {
+        "description": "Returns the workspace policy that applies to a team of the project on a worker, each value with the scope it comes from: the team, the worker, the project, or the default. This is what a run of that team on that worker receives.",
+        "operationId": "workspace_policy_resolve",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The project's identifier.",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project's identifier."
+            }
+          },
+          {
+            "description": "A team of the project.",
+            "example": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+            "in": "query",
+            "name": "team_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TeamId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A team of the project."
+            }
+          },
+          {
+            "description": "A worker.",
+            "in": "query",
+            "name": "worker_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/WorkerId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A worker."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolvedWorkspacePolicy"
+                }
+              }
+            },
+            "description": "Resolve the workspace policy for a team on a worker"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Resolve the workspace policy for a team on a worker",
+        "tags": [
+          "workspace_policy"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
       }
     },
     "/v1/repositories/{repository_id}/remove": {

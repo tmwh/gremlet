@@ -10,7 +10,7 @@ The owner plans to run Gremlet on very large repositories, where several checkou
 
 ## Decision
 
-A project sets a workspace policy that a worker or a team can override:
+A project sets a workspace policy that a worker or a team can override, field by field; a team's setting wins over a worker's, and a worker's over the project's, while sparse paths add up:
 
 - **Mode:** a worktree per issue (the default), a clone per issue in a container that borrows the worker's objects, one shared checkout per project and worker under a lease, or a member's existing checkout used the same way.
 - **Fetch shape:** full, blobless, or shallow, with sparse paths from the project and the team template.

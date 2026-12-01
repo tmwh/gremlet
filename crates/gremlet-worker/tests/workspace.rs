@@ -4,6 +4,8 @@
 //! The acceptance tests of US-08 that need a platform run end to end wait for dispatch; these are
 //! their worker halves.
 
+#![allow(clippy::unwrap_used)]
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -47,7 +49,10 @@ impl Fixture {
         std::fs::create_dir_all(&source).unwrap();
         git(&source, &["init", "--quiet", "-b", "main"]);
         git(&source, &["config", "uploadpack.allowFilter", "true"]);
-        git(&source, &["config", "uploadpack.allowAnySHA1InWant", "true"]);
+        git(
+            &source,
+            &["config", "uploadpack.allowAnySHA1InWant", "true"],
+        );
         for (path, text) in [
             ("README.md", "readme\n"),
             ("apps/web/index.ts", "web\n"),
@@ -157,7 +162,10 @@ async fn us_08_2_a_blobless_fetch_with_sparse_paths_materializes_only_those_dire
         files(&checkout),
         ["README.md", "apps/web/index.ts", "apps/web/keep.txt"]
     );
-    assert_eq!(git(&checkout, &["branch", "--show-current"]), "gremlet/ws-1");
+    assert_eq!(
+        git(&checkout, &["branch", "--show-current"]),
+        "gremlet/ws-1"
+    );
 
     let mirrors = fixture.mirrors();
     assert_eq!(mirrors.len(), 1);
@@ -166,8 +174,14 @@ async fn us_08_2_a_blobless_fetch_with_sparse_paths_materializes_only_those_dire
         git(mirror, &["config", "remote.origin.partialclonefilter"]),
         "blob:none"
     );
-    let outside = git(&fixture.source, &["rev-parse", "HEAD:packages/ui/button.ts"]);
-    let missing = git(mirror, &["rev-list", "--objects", "--all", "--missing=print"]);
+    let outside = git(
+        &fixture.source,
+        &["rev-parse", "HEAD:packages/ui/button.ts"],
+    );
+    let missing = git(
+        mirror,
+        &["rev-list", "--objects", "--all", "--missing=print"],
+    );
     assert!(
         missing.lines().any(|l| l == format!("?{outside}")),
         "a blob outside the sparse paths was fetched: {missing}"
@@ -225,7 +239,9 @@ async fn us_08_4_the_least_recently_used_waiting_workspace_is_parked_and_restore
     let head = git(&two, &["rev-parse", "HEAD"]);
 
     // ws-1 is the oldest, but it is in use, so ws-2 is parked.
-    fixture.ready(&fixture.spec("ws-3", policy), &["ws-1"]).await;
+    fixture
+        .ready(&fixture.spec("ws-3", policy), &["ws-1"])
+        .await;
     assert!(fixture.checkout("ws-1").exists());
     assert!(fixture.checkout("ws-3").exists());
     assert!(!fixture.root.join("ws").join("ws-2").exists());
@@ -240,11 +256,16 @@ async fn us_08_4_the_least_recently_used_waiting_workspace_is_parked_and_restore
     assert!(parked[0].parked_at.is_some());
 
     // ws-2 comes back: ws-1 is now the least recently used waiting workspace.
-    fixture.ready(&fixture.spec("ws-2", policy), &["ws-3"]).await;
+    fixture
+        .ready(&fixture.spec("ws-2", policy), &["ws-3"])
+        .await;
     assert!(!fixture.root.join("ws").join("ws-1").exists());
     assert_eq!(git(&two, &["rev-parse", "HEAD"]), head);
     assert_eq!(git(&two, &["branch", "--show-current"]), "gremlet/ws-2");
-    assert_eq!(std::fs::read_to_string(two.join("README.md")).unwrap(), "changed\n");
+    assert_eq!(
+        std::fs::read_to_string(two.join("README.md")).unwrap(),
+        "changed\n"
+    );
     assert_eq!(
         std::fs::read_to_string(two.join("untracked.txt")).unwrap(),
         "scratch\n"
@@ -279,15 +300,18 @@ async fn us_08_4_disk_pressure_and_the_workspace_limit_are_named_causes() {
         .await
         .expect_err("no room");
     assert_eq!(error.blocked_reason(), v1::BlockedReason::DiskPressure);
-    let PrepareError::DiskPressure { parts, used_bytes, .. } = &error else {
+    let PrepareError::DiskPressure {
+        parts, used_bytes, ..
+    } = &error
+    else {
         panic!("{error}");
     };
     assert!(*used_bytes > 0);
     assert!(parts.iter().any(|p| p.kind() == v1::DiskPartKind::Mirror));
     assert!(
-        parts
-            .iter()
-            .any(|p| p.kind() == v1::DiskPartKind::Workspace && p.workspace_id == "ws-1" && p.in_use)
+        parts.iter().any(|p| p.kind() == v1::DiskPartKind::Workspace
+            && p.workspace_id == "ws-1"
+            && p.in_use)
     );
     assert!(error.to_string().starts_with("disk_pressure"), "{error}");
     assert!(fixture.checkout("ws-1").exists());
@@ -352,7 +376,11 @@ async fn closed_workspaces_are_removed_or_kept_warm() {
     };
     let error = fixture
         .preparer
-        .admit(&fixture.runtime, &fixture.spec("ws-4", budget), &BTreeSet::new())
+        .admit(
+            &fixture.runtime,
+            &fixture.spec("ws-4", budget),
+            &BTreeSet::new(),
+        )
         .await
         .expect_err("the mirror alone passes a one-byte budget");
     assert_eq!(error.blocked_reason(), v1::BlockedReason::DiskPressure);
@@ -374,7 +402,10 @@ async fn a_full_fetch_completes_a_blobless_mirror() {
     full.repositories[0].fetch = v1::FetchShape::Full.into();
     fixture.ready(&full, &[]).await;
     let mirror = &fixture.mirrors()[0];
-    let missing = git(mirror, &["rev-list", "--objects", "--all", "--missing=print"]);
+    let missing = git(
+        mirror,
+        &["rev-list", "--objects", "--all", "--missing=print"],
+    );
     assert!(
         !missing.lines().any(|l| l.starts_with('?')),
         "objects still missing: {missing}"
@@ -396,5 +427,8 @@ async fn an_unsupported_mode_is_refused() {
         .prepare(&fixture.runtime, &fixture.spec("ws-1", shared))
         .await
         .expect_err("shared is W4");
-    assert!(error.to_string().contains("WORKSPACE_MODE_SHARED"), "{error}");
+    assert!(
+        error.to_string().contains("WORKSPACE_MODE_SHARED"),
+        "{error}"
+    );
 }

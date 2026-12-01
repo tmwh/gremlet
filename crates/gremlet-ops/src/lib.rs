@@ -25,13 +25,13 @@ pub use operation::{
     Operation, OperationDef,
 };
 pub use ops::{
-    Agent, Comment, Issue, IssueCreate, IssueList, Organization, OrganizationGet, Project,
-    ProjectRepository, Team, TeamGrant, Worker, WorkerList, WorkerOwner, WorkerPairingConfirm,
-};
-pub use ops::{
     AfterIssue, FetchShape, IgnoredFiles, PolicyFields, PolicyScope, PolicySource,
     RepositoryPolicy, ResolvedRepository, ResolvedWorkspacePolicy, Sourced, SourcedPath,
     WorkerRepository, WorkspaceMode, WorkspacePolicies, WorkspacePolicy, resolve,
+};
+pub use ops::{
+    Agent, Comment, Issue, IssueCreate, IssueList, Organization, OrganizationGet, Project,
+    ProjectRepository, Team, TeamGrant, Worker, WorkerList, WorkerOwner, WorkerPairingConfirm,
 };
 pub use platform::{Platform, StartupError};
 pub use registry::Registry;
