@@ -43,6 +43,10 @@ jobs:
           else
             echo "available=true" >> "$GITHUB_OUTPUT"
           fi
+      - name: Build the adapter contract targets
+        if: steps.plan.outputs.ready == 'true' && steps.keys.outputs.available == 'true'
+        shell: bash
+        run: node e2e/real-cases/US-15.8.mjs --build
       - name: Install pinned harness binaries and Just
         if: steps.plan.outputs.ready == 'true' && steps.keys.outputs.available == 'true'
         shell: bash

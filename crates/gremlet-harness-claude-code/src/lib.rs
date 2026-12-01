@@ -28,8 +28,8 @@ use gremlet_harness::{
     EmittedIndex, EndReason, Error, Event, HarnessAdapter, HarnessDescriptor, HarnessSession,
     ImportReport, Input, Installation, LimitReport, LoginMethod, Message, NativeFilesHide,
     PathTriggerDelivery, PermissionDecision, PermissionId, PermissionPrompts, ProcessSpec,
-    Reasoning, Relocation, Result, RunCx, Sandbox, SessionCx, SessionLayout, Steer,
-    SubagentEvents, SubagentTools, WorkspaceRuntime, WorkspaceSpec,
+    Reasoning, Relocation, Result, RunCx, Sandbox, SessionCx, SessionLayout, Steer, SubagentEvents,
+    SubagentTools, WorkspaceRuntime, WorkspaceSpec,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -167,7 +167,10 @@ impl HarnessAdapter for ClaudeCode {
             program: self.program.clone(),
             args: vec!["auth".into(), "login".into()],
             env: [
-                (launch::CONFIG_DIR_ENV.to_string(), home.dir.display().to_string()),
+                (
+                    launch::CONFIG_DIR_ENV.to_string(),
+                    home.dir.display().to_string(),
+                ),
                 ("DISABLE_AUTOUPDATER".to_string(), "1".to_string()),
             ]
             .into(),

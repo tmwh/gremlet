@@ -41,6 +41,10 @@ use crate::session::{Bundle, BundleRoot, EmittedIndex, Origin, SessionCx};
 /// Names the one target that spends model turns to run, such as `claude-code`.
 pub const SELECT_ENV: &str = "GREMLET_CONTRACT_HARNESS";
 
+/// When set, a test whose target is not selected fails instead of skipping, so that a scheduled
+/// job cannot pass on a suite that never ran.
+pub const REQUIRE_ENV: &str = "GREMLET_CONTRACT_REQUIRE";
+
 /// When set, each test keeps its directory (run logs, session files) and prints where it is.
 pub const KEEP_ENV: &str = "GREMLET_CONTRACT_KEEP";
 
@@ -113,6 +117,13 @@ pub fn selected(target: &dyn Target) -> bool {
 /// Runs one scenario against `target`, or skips it when the target is not selected.
 pub fn run(target: &dyn Target, scenario: Scenario) -> Outcome {
     if !selected(target) {
+        if std::env::var_os(REQUIRE_ENV).is_some() {
+            bail!(
+                "{scenario:?}: {REQUIRE_ENV} is set but {} is not selected ({SELECT_ENV}={}, CI unset)",
+                target.name(),
+                target.name()
+            );
+        }
         eprintln!(
             "{scenario:?} skipped: set {SELECT_ENV}={} outside CI to run it against the real harness",
             target.name()
@@ -545,13 +556,13 @@ impl<'a> Fixture<'a> {
             );
         }
         session.shutdown(Duration::from_secs(5)).await?;
-        if self.target.uses_models() {
-            if let Some(end) = &run.end {
-                eprintln!(
-                    "run ended {:?}: {} model requests, cost {:?} USD",
-                    end.reason, end.usage.model_requests, end.usage.cost_usd
-                );
-            }
+        if self.target.uses_models()
+            && let Some(end) = &run.end
+        {
+            eprintln!(
+                "run ended {:?}: {} model requests, cost {:?} USD",
+                end.reason, end.usage.model_requests, end.usage.cost_usd
+            );
         }
         Ok(run)
     }
@@ -1069,7 +1080,9 @@ async fn s7_account_and_limits(f: &Fixture<'_>) -> Outcome {
         status.identity_hint.is_some(),
         "no identity for a signed-in account home"
     );
-    if f.caps.limit_report == LimitReport::OnDemand {
+    if f.caps.limit_report == LimitReport::OnDemand
+        && matches!(account.credential, Credential::Subscription { .. })
+    {
         ensure!(
             !status.limits.is_empty(),
             "the harness declares on-demand limits but reported none"

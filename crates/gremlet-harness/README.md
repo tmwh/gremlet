@@ -20,22 +20,36 @@ cargo nextest run -p gremlet-harness
 
 The same eleven tests run against a real, pinned harness when an environment variable selects it. They spend model turns on a signed-in account, so they never run in CI: a target that uses models is skipped whenever `CI` is set, and otherwise unless `GREMLET_CONTRACT_HARNESS` names it.
 
-An adapter crate opts in with a `Target` and one line in its own `tests/contract.rs`:
+An adapter crate opts in with an `EnvTarget` (`src/env_target.rs`) and one line in its own `tests/contract.rs`:
 
 ```rust
-gremlet_harness::contract_suite!(my_adapter::contract::RealTarget::from_env());
+gremlet_harness::contract_suite!(gremlet_harness_claude_code::contract_target());
 ```
 
-`Target` supplies the adapter, the models to use (the cheapest the harness offers), the account home to run in, the member's own configuration to compare before and after, a logging MCP server for the toolset (`gremlet-stub-harness mcp-shim --log <file>` serves), and optionally an API key for S7. A target reads its settings from the environment; the suggested names are `GREMLET_CONTRACT_BIN` (the pinned harness binary), `GREMLET_CONTRACT_ACCOUNT_HOME` (an account home the member already signed in to), `GREMLET_CONTRACT_MODEL`, and `GREMLET_CONTRACT_API_KEY`. Then, on a machine where that account is signed in:
+`EnvTarget` reads its settings from the environment:
+
+| Variable | Meaning |
+| --- | --- |
+| `GREMLET_CONTRACT_BIN` | The pinned harness binary; each adapter has a default. |
+| `GREMLET_CONTRACT_ACCOUNT_HOME` | An account home the member already signed in to. Without it, every run uses an API-key account in a fresh home under the test's directory. |
+| `GREMLET_CONTRACT_API_KEY` | An API key: for S7's second half, and for every run when no account home is given. It reaches the harness only as the adapter's credential. |
+| `GREMLET_CONTRACT_MODEL`, `_MODEL_SMALL`, `_MODEL_LARGE` | The lead's and the two roster models, overriding the adapter's cheapest defaults. |
+| `GREMLET_CONTRACT_SHIM` | The `gremlet-stub-harness` binary that serves the logging MCP server; by default the nearest one above the test binary. |
+| `GREMLET_CONTRACT_REQUIRE` | Fail a test whose target is not selected instead of skipping it, so that a scheduled job cannot pass on a suite that never ran. |
+| `GREMLET_CONTRACT_KEEP` | Keep each test's directory (run logs, session files) and print where it is. |
+
+On a machine where that account is signed in:
 
 ```sh
+cargo build -p gremlet-harness --bin gremlet-stub-harness
 GREMLET_CONTRACT_HARNESS=claude-code \
-GREMLET_CONTRACT_BIN=/path/to/claude-2.1.286 \
 GREMLET_CONTRACT_ACCOUNT_HOME=/path/to/account-home \
-cargo nextest run -p gremlet-harness-claude-code --test contract
+cargo test -p gremlet-harness-claude-code --test contract -- --test-threads=1
 ```
 
-The value of `GREMLET_CONTRACT_HARNESS` is the target's `name()`, which is the adapter's name: `claude-code`, `codex`, or `omp`. The three real adapters are M1 work; until they are ported from `spikes/harness`, the stub is the only target in the workspace.
+The value of `GREMLET_CONTRACT_HARNESS` is the target's `name()`, which is the adapter's name: `claude-code`, `codex`, or `omp`. A real target prints each run's model requests and reported cost.
+
+The nightly job runs the same suite as acceptance test US-15.8 through `e2e/real-cases/US-15.8.mjs`, on an API key and the pinned model of `e2e/real-readme.md`; the entry is ready once all three adapters have a contract target.
 
 Against a real harness, S6 moves the session between two workspace roots on one machine and account home, because an account home is never copied; S9 checks the configured account home instead of signing in, because sign-in needs a person; and cases that only record a result (S10.5, S10.6, S11.4 without a per-subagent switch) print it instead of failing.
 

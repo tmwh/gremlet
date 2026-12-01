@@ -44,6 +44,8 @@ pub(crate) async fn status(program: &Path, home: &AccountHome) -> Result<Account
     if let Credential::ApiKey { provider, .. } = &home.credential {
         return Ok(AccountStatus {
             signed_in: true,
+            identity_hint: Some(format!("{provider} API key")),
+            plan: Some("api_key".into()),
             notes: vec![format!(
                 "an API key for {provider}: no limit windows, only rate-limit errors"
             )],

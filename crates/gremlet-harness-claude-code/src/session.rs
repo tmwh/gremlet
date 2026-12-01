@@ -45,10 +45,12 @@ fn is_jsonl(path: &Path) -> bool {
 
 pub(crate) fn layout(cx: &SessionCx) -> Result<SessionLayout> {
     let left_out = vec![
-        "file-history/: file-edit checkpoints; Gremlet checkpoints the workspace itself".to_string(),
+        "file-history/: file-edit checkpoints; Gremlet checkpoints the workspace itself"
+            .to_string(),
         "background-task output under the temporary directory".to_string(),
         "MCP logs under the user cache directory".to_string(),
-        ".claude.json and backups/ in the account home: per-home state, not per-session".to_string(),
+        ".claude.json and backups/ in the account home: per-home state, not per-session"
+            .to_string(),
     ];
     let Some(id) = cx.harness_session_id.as_deref() else {
         return Ok(SessionLayout {
@@ -144,7 +146,12 @@ pub(crate) fn backfill(cx: &SessionCx, emitted: &EmittedIndex) -> Result<Vec<Eve
             .unwrap_or(Value::Null);
         let agent = AgentRef::Subagent {
             native_ref: meta["toolUseId"].as_str().map_or_else(
-                || path.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
+                || {
+                    path.file_stem()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned()
+                },
                 str::to_string,
             ),
             handle: meta["agentType"].as_str().map(str::to_string),
@@ -214,7 +221,11 @@ mod tests {
             line(json!({"type": "assistant", "message": {"id": "m3", "content": [{"type": "text", "text": "TAG"}]}})),
         )
         .unwrap();
-        std::fs::write(subs.join("agent-k1.meta.json"), json!({"toolUseId": "a1", "agentType": "g-scout"}).to_string()).unwrap();
+        std::fs::write(
+            subs.join("agent-k1.meta.json"),
+            json!({"toolUseId": "a1", "agentType": "g-scout"}).to_string(),
+        )
+        .unwrap();
         std::fs::write(project.join("memory/MEMORY.md"), "notes\n").unwrap();
     }
 
@@ -233,13 +244,29 @@ mod tests {
             rels,
             [
                 ("projects/issue-7/s-1.jsonl".to_string(), true),
-                ("projects/issue-7/s-1/subagents/agent-k1.jsonl".to_string(), true),
-                ("projects/issue-7/s-1/subagents/agent-k1.meta.json".to_string(), false),
+                (
+                    "projects/issue-7/s-1/subagents/agent-k1.jsonl".to_string(),
+                    true
+                ),
+                (
+                    "projects/issue-7/s-1/subagents/agent-k1.meta.json".to_string(),
+                    false
+                ),
                 ("projects/issue-7/memory/MEMORY.md".to_string(), false),
             ]
         );
-        assert!(layout.files.iter().all(|f| f.root == BundleRoot::AccountHome));
-        assert!(super::layout(&cx_none(dir.path())).unwrap().files.is_empty());
+        assert!(
+            layout
+                .files
+                .iter()
+                .all(|f| f.root == BundleRoot::AccountHome)
+        );
+        assert!(
+            super::layout(&cx_none(dir.path()))
+                .unwrap()
+                .files
+                .is_empty()
+        );
     }
 
     #[test]
@@ -287,7 +314,13 @@ mod tests {
             .iter()
             .map(|e| (e.agent.handle(), e.item_id.clone()))
             .collect();
-        assert_eq!(items, [(None, Some("m2:0".into())), (Some("g-scout"), Some("m3:0".into()))]);
+        assert_eq!(
+            items,
+            [
+                (None, Some("m2:0".into())),
+                (Some("g-scout"), Some("m3:0".into()))
+            ]
+        );
         assert!(events.iter().all(|e| e.backfilled));
     }
 }

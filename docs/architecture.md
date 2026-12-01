@@ -376,7 +376,7 @@ pub struct EndReport {
 }
 ```
 
-`RunCx` carries the workspace paths, the account home, the session reference, the team snapshot (lead instructions, roster, model and effort for each agent, permission policy), the toolset shim's socket path, and the instruction layers of AGT-7.
+`RunCx` carries the workspace paths, the account home, the session reference, the team snapshot (lead instructions, roster, model and effort for each agent, permission policy), the toolset shim's socket path, the instruction layers of AGT-7, and an optional confinement: the OS sandbox of section 7.7 as a `Confinement` (the paths it keeps read-only, the scratch path, and how it wraps a launch). Every adapter passes its launch through the shared `confine` function, which points temporary files at the scratch path and applies the wrapper; the worker sets it, and leaves it empty where no reader copy is shared.
 
 The M0 spike implemented this contract for all three harnesses and for a generic ACP adapter (`spikes/harness/crates/core/src/contract.rs`). The changes above are what it needed: a fallible, resolved `session_layout`; an `import_session` that reports what was rewritten; and an owned event stream, because a stream that borrows the session mutably makes steering and answering permissions during a run impossible. An adapter's event mapper also keeps the account home and run directory, because some mappings need a file the harness has just written (section 3.5, Codex CLI). The end reasons were sufficient: a killed process ends as `HarnessError{code: "process_exited", retryable: true}`.
 

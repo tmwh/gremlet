@@ -21,14 +21,15 @@ pub trait Confinement: Send + Sync {
 
 /// The harness launch for a run: unchanged without a confinement; otherwise with temporary files
 /// in the scratch directory and wrapped by the confinement.
-pub fn confine(mut spec: ProcessSpec, confinement: Option<&dyn Confinement>) -> Result<ProcessSpec> {
+pub fn confine(
+    mut spec: ProcessSpec,
+    confinement: Option<&dyn Confinement>,
+) -> Result<ProcessSpec> {
     let Some(confinement) = confinement else {
         return Ok(spec);
     };
-    spec.env.insert(
-        "TMPDIR".into(),
-        confinement.scratch().display().to_string(),
-    );
+    spec.env
+        .insert("TMPDIR".into(), confinement.scratch().display().to_string());
     confinement.wrap(spec)
 }
 
@@ -51,7 +52,10 @@ mod tests {
         }
 
         fn wrap(&self, spec: ProcessSpec) -> Result<ProcessSpec> {
-            let mut args = vec![self.read_only[0].display().to_string(), spec.program.display().to_string()];
+            let mut args = vec![
+                self.read_only[0].display().to_string(),
+                spec.program.display().to_string(),
+            ];
             args.extend(spec.args);
             Ok(ProcessSpec {
                 program: PathBuf::from("/opt/confine"),
@@ -85,6 +89,9 @@ mod tests {
         let out = confine(spec, Some(&c)).unwrap();
         assert_eq!(out.program, PathBuf::from("/opt/confine"));
         assert_eq!(out.args, ["/copies/r1", "/opt/h", "run"]);
-        assert_eq!(out.env.get("TMPDIR").map(String::as_str), Some("/scratch/r1"));
+        assert_eq!(
+            out.env.get("TMPDIR").map(String::as_str),
+            Some("/scratch/r1")
+        );
     }
 }

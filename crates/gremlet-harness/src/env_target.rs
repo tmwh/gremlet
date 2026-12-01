@@ -3,10 +3,13 @@
 //! `GREMLET_CONTRACT_HARNESS` names it and `CI` is not set (see the crate's README).
 //!
 //! - `GREMLET_CONTRACT_BIN`: the pinned harness binary, passed to the adapter factory.
-//! - `GREMLET_CONTRACT_ACCOUNT_HOME`: an account home the member already signed in to.
+//! - `GREMLET_CONTRACT_ACCOUNT_HOME`: an account home the member already signed in to. Without it,
+//!   every run uses an API-key account in a fresh home under the test's directory, which needs
+//!   `GREMLET_CONTRACT_API_KEY` (the scheduled job's way).
 //! - `GREMLET_CONTRACT_MODEL`, `GREMLET_CONTRACT_MODEL_SMALL`, `GREMLET_CONTRACT_MODEL_LARGE`:
 //!   the lead's and the two roster models, overriding the target's defaults.
-//! - `GREMLET_CONTRACT_API_KEY`: an API key for S7's second half, when the run has one.
+//! - `GREMLET_CONTRACT_API_KEY`: an API key for S7's second half, and for every run when no
+//!   account home is given.
 //! - `GREMLET_CONTRACT_SHIM`: the `gremlet-stub-harness` binary that serves the logging MCP
 //!   server; by default the nearest one in a directory above the test binary (build it first with
 //!   `cargo build -p gremlet-harness --bin gremlet-stub-harness`).
@@ -111,10 +114,22 @@ impl Target for EnvTarget {
             .collect()
     }
 
-    async fn account_home(&self, slot: &str, _scratch: &Path) -> Result<AccountHome> {
-        let dir = std::env::var_os("GREMLET_CONTRACT_ACCOUNT_HOME")
-            .map(PathBuf::from)
-            .context("GREMLET_CONTRACT_ACCOUNT_HOME names no signed-in account home")?;
+    async fn account_home(&self, slot: &str, scratch: &Path) -> Result<AccountHome> {
+        let Some(dir) = std::env::var_os("GREMLET_CONTRACT_ACCOUNT_HOME").map(PathBuf::from) else {
+            let key = self.api_key().context(
+                "set GREMLET_CONTRACT_ACCOUNT_HOME to a signed-in account home or GREMLET_CONTRACT_API_KEY to a key",
+            )?;
+            let dir = scratch.join("api-key-account");
+            tokio::fs::create_dir_all(&dir).await?;
+            return Ok(AccountHome {
+                label: format!("{slot}-api-key"),
+                dir,
+                credential: Credential::ApiKey {
+                    provider: self.provider.clone(),
+                    key,
+                },
+            });
+        };
         Ok(AccountHome {
             label: format!("{slot}-sub"),
             dir,
@@ -125,7 +140,9 @@ impl Target for EnvTarget {
     }
 
     fn api_key(&self) -> Option<Secret> {
-        std::env::var("GREMLET_CONTRACT_API_KEY").ok().map(Secret::new)
+        std::env::var("GREMLET_CONTRACT_API_KEY")
+            .ok()
+            .map(Secret::new)
     }
 
     fn logging_shim(&self, log: &Path) -> McpServer {

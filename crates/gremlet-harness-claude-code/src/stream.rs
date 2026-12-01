@@ -217,7 +217,10 @@ impl Mapper {
         let holds = matches!(event.kind, EventKind::Message { .. }) && event.agent.is_lead();
         let continues = !matches!(
             event.kind,
-            EventKind::Usage(_) | EventKind::Limit(_) | EventKind::Notice { .. } | EventKind::Raw { .. }
+            EventKind::Usage(_)
+                | EventKind::Limit(_)
+                | EventKind::Notice { .. }
+                | EventKind::Raw { .. }
         );
         if continues {
             self.flush_pending(false);
@@ -338,7 +341,10 @@ impl Mapper {
                     .filter_map(|t| string(&t["task_id"]))
                     .collect();
             }
-            ("system", "init" | "status" | "thinking_tokens" | "task_progress" | "task_updated") => {}
+            (
+                "system",
+                "init" | "status" | "thinking_tokens" | "task_progress" | "task_updated",
+            ) => {}
             ("system", "api_retry") => self.event(
                 AgentRef::Lead,
                 None,
@@ -399,7 +405,10 @@ impl Mapper {
         let agent = self.agent(line);
         let key = (
             agent_key(&agent),
-            line["message"]["id"].as_str().unwrap_or_default().to_string(),
+            line["message"]["id"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string(),
         );
         self.usage
             .insert(key.clone(), (agent.clone(), usage_of(&line["message"])));
@@ -467,7 +476,11 @@ impl Mapper {
             model_requests: self.usage.len() as u64,
             ..Default::default()
         };
-        for usage in line["modelUsage"].as_object().into_iter().flat_map(|o| o.values()) {
+        for usage in line["modelUsage"]
+            .as_object()
+            .into_iter()
+            .flat_map(|o| o.values())
+        {
             let n = |k: &str| usage[k].as_u64().unwrap_or(0);
             totals.input_tokens += n("inputTokens") + n("cacheCreationInputTokens");
             totals.output_tokens += n("outputTokens");
@@ -500,7 +513,10 @@ impl Mapper {
                 _ if message.contains("Not logged in") => EndReason::AuthRequired,
                 _ if message.contains("prompt is too long") => EndReason::ContextOverflow,
                 _ => EndReason::HarnessError {
-                    code: format!("{}:{terminal}", line["subtype"].as_str().unwrap_or_default()),
+                    code: format!(
+                        "{}:{terminal}",
+                        line["subtype"].as_str().unwrap_or_default()
+                    ),
                     message,
                     retryable: status.is_some_and(|s| s >= 500),
                 },
@@ -532,9 +548,14 @@ impl Mapper {
             return;
         }
         let id = line["request_id"].as_str().unwrap_or_default().to_string();
-        let tool = request["tool_name"].as_str().unwrap_or_default().to_string();
+        let tool = request["tool_name"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
         let input = request["input"].clone();
-        self.shared().pending_inputs.insert(id.clone(), input.clone());
+        self.shared()
+            .pending_inputs
+            .insert(id.clone(), input.clone());
         let agent = match request["agent_id"].as_str() {
             Some(task) => {
                 let native_ref = self.tasks.get(task).cloned().unwrap_or_else(|| task.into());
@@ -613,18 +634,40 @@ mod tests {
         let (out, shared) = run(vec![
             json!({"type": "system", "subtype": "init", "session_id": "s-1"}),
             json!({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Run"}}}),
-            assistant("m1", None, json!([{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "ls"}}])),
+            assistant(
+                "m1",
+                None,
+                json!([{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "ls"}}]),
+            ),
             json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "a.txt", "is_error": false}]}}),
-            assistant("m2", None, json!([{"type": "text", "text": "There is a.txt."}])),
+            assistant(
+                "m2",
+                None,
+                json!([{"type": "text", "text": "There is a.txt."}]),
+            ),
             result(0.0123),
         ]);
-        assert!(matches!(&out[0], AdapterOutput::Delta(d) if d.text == "Run" && d.kind == DeltaKind::Text));
+        assert!(
+            matches!(&out[0], AdapterOutput::Delta(d) if d.text == "Run" && d.kind == DeltaKind::Text)
+        );
         let evs = events(&out);
-        let call = evs.iter().find(|e| matches!(e.kind, EventKind::ToolCall { .. })).unwrap();
-        let res = evs.iter().find(|e| matches!(e.kind, EventKind::ToolResult { .. })).unwrap();
+        let call = evs
+            .iter()
+            .find(|e| matches!(e.kind, EventKind::ToolCall { .. }))
+            .unwrap();
+        let res = evs
+            .iter()
+            .find(|e| matches!(e.kind, EventKind::ToolResult { .. }))
+            .unwrap();
         assert_eq!(call.item_id.as_deref(), Some("t1"));
         assert_eq!(res.item_id.as_deref(), Some("t1"));
-        assert!(matches!(&call.kind, EventKind::ToolCall { origin: ToolOrigin::Builtin, .. }));
+        assert!(matches!(
+            &call.kind,
+            EventKind::ToolCall {
+                origin: ToolOrigin::Builtin,
+                ..
+            }
+        ));
         let finals: Vec<_> = evs
             .iter()
             .filter_map(|e| match &e.kind {
@@ -633,9 +676,14 @@ mod tests {
             })
             .collect();
         assert_eq!(finals, [("There is a.txt.", true)]);
-        let usages = evs.iter().filter(|e| matches!(e.kind, EventKind::Usage(_))).count();
+        let usages = evs
+            .iter()
+            .filter(|e| matches!(e.kind, EventKind::Usage(_)))
+            .count();
         assert_eq!(usages, 2);
-        let AdapterOutput::Ended(end) = out.last().unwrap() else { panic!("no end") };
+        let AdapterOutput::Ended(end) = out.last().unwrap() else {
+            panic!("no end")
+        };
         assert_eq!(end.reason, EndReason::Completed);
         assert_eq!(end.harness_session_id, "s-1");
         assert_eq!(end.usage.model_requests, 2);
@@ -648,27 +696,57 @@ mod tests {
     #[test]
     fn a_background_subagent_is_attributed_and_holds_the_end_until_it_reports() {
         let (out, _) = run(vec![
-            assistant("m1", None, json!([{"type": "tool_use", "id": "a1", "name": "Agent", "input": {"subagent_type": "g-scout"}}])),
+            assistant(
+                "m1",
+                None,
+                json!([{"type": "tool_use", "id": "a1", "name": "Agent", "input": {"subagent_type": "g-scout"}}]),
+            ),
             json!({"type": "system", "subtype": "task_started", "tool_use_id": "a1", "task_id": "k1", "subagent_type": "g-scout", "prompt": "Say your tag."}),
-            assistant("m2", None, json!([{"type": "text", "text": "Waiting for g-scout."}])),
+            assistant(
+                "m2",
+                None,
+                json!([{"type": "text", "text": "Waiting for g-scout."}]),
+            ),
             result(0.01),
-            assistant("m3", Some("a1"), json!([{"type": "text", "text": "SCOUT-TAG"}])),
+            assistant(
+                "m3",
+                Some("a1"),
+                json!([{"type": "text", "text": "SCOUT-TAG"}]),
+            ),
             json!({"type": "system", "subtype": "task_notification", "tool_use_id": "a1", "task_id": "k1", "summary": "SCOUT-TAG"}),
-            assistant("m4", None, json!([{"type": "text", "text": "g-scout says SCOUT-TAG."}])),
+            assistant(
+                "m4",
+                None,
+                json!([{"type": "text", "text": "g-scout says SCOUT-TAG."}]),
+            ),
             result(0.02),
         ]);
         let evs = events(&out);
         let started = evs.iter().find_map(|e| match &e.kind {
-            EventKind::SubagentStarted { handle, native_ref, brief } => Some((handle.clone(), native_ref.clone(), brief.clone())),
+            EventKind::SubagentStarted {
+                handle,
+                native_ref,
+                brief,
+            } => Some((handle.clone(), native_ref.clone(), brief.clone())),
             _ => None,
         });
-        assert_eq!(started, Some((Some("g-scout".into()), "a1".into(), Brief::Text("Say your tag.".into()))));
+        assert_eq!(
+            started,
+            Some((
+                Some("g-scout".into()),
+                "a1".into(),
+                Brief::Text("Say your tag.".into())
+            ))
+        );
         let sub = evs
             .iter()
             .find(|e| matches!(&e.kind, EventKind::Message { text, .. } if text == "SCOUT-TAG"))
             .unwrap();
         assert_eq!(sub.agent.handle(), Some("g-scout"));
-        let ends = out.iter().filter(|o| matches!(o, AdapterOutput::Ended(_))).count();
+        let ends = out
+            .iter()
+            .filter(|o| matches!(o, AdapterOutput::Ended(_)))
+            .count();
         assert_eq!(ends, 1);
         let lead_messages: Vec<_> = evs
             .iter()
@@ -678,7 +756,13 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(lead_messages, [("Waiting for g-scout.", false), ("g-scout says SCOUT-TAG.", true)]);
+        assert_eq!(
+            lead_messages,
+            [
+                ("Waiting for g-scout.", false),
+                ("g-scout says SCOUT-TAG.", true)
+            ]
+        );
     }
 
     #[test]
@@ -697,8 +781,13 @@ mod tests {
         assert_eq!(request.id, PermissionId("r1".into()));
         assert_eq!(request.tool, "Bash");
         assert_eq!(request.agent.handle(), Some("g-scout"));
-        assert!(matches!(&request.agent, AgentRef::Subagent { native_ref, .. } if native_ref == "a1"));
-        assert_eq!(shared.lock().unwrap().pending_inputs["r1"], json!({"command": "touch x"}));
+        assert!(
+            matches!(&request.agent, AgentRef::Subagent { native_ref, .. } if native_ref == "a1")
+        );
+        assert_eq!(
+            shared.lock().unwrap().pending_inputs["r1"],
+            json!({"command": "touch x"})
+        );
     }
 
     #[test]
@@ -710,8 +799,12 @@ mod tests {
         }));
         let (tx, mut rx) = mpsc::unbounded_channel();
         let mut mapper = Mapper::new(shared.clone(), tx, "s".into());
-        mapper.on_line(json!({"type": "user", "uuid": "u1", "message": {"content": "Also say PINEAPPLE."}}));
-        let AdapterOutput::Event(e) = rx.try_recv().unwrap() else { panic!() };
+        mapper.on_line(
+            json!({"type": "user", "uuid": "u1", "message": {"content": "Also say PINEAPPLE."}}),
+        );
+        let AdapterOutput::Event(e) = rx.try_recv().unwrap() else {
+            panic!()
+        };
         assert!(matches!(e.kind, EventKind::SteerAccepted { .. }));
         assert!(shared.lock().unwrap().steers.is_empty());
     }
@@ -720,7 +813,9 @@ mod tests {
     fn an_aborted_turn_ends_interrupted_unless_a_message_follows_it() {
         let aborted = json!({"type": "result", "subtype": "error_during_execution", "is_error": true, "terminal_reason": "aborted_tools"});
         let (out, _) = run(vec![aborted.clone()]);
-        assert!(matches!(out.last(), Some(AdapterOutput::Ended(e)) if e.reason == EndReason::Interrupted));
+        assert!(
+            matches!(out.last(), Some(AdapterOutput::Ended(e)) if e.reason == EndReason::Interrupted)
+        );
 
         let shared = Arc::new(Mutex::new(Shared {
             turn_active: true,
@@ -736,14 +831,18 @@ mod tests {
 
     #[test]
     fn errors_map_to_end_reasons() {
-        let error = |status: i64, text: &str| {
-            json!({"type": "result", "subtype": "error_during_execution", "is_error": true, "api_error_status": status, "result": text})
-        };
+        let error = |status: i64, text: &str| json!({"type": "result", "subtype": "error_during_execution", "is_error": true, "api_error_status": status, "result": text});
         for (line, reason) in [
-            (error(429, "rate limited"), EndReason::Limit { resets_at: None }),
+            (
+                error(429, "rate limited"),
+                EndReason::Limit { resets_at: None },
+            ),
             (error(401, "unauthorized"), EndReason::AuthRequired),
             (error(400, "prompt is too long"), EndReason::ContextOverflow),
-            (error(0, "Not logged in · Please run /login"), EndReason::AuthRequired),
+            (
+                error(0, "Not logged in · Please run /login"),
+                EndReason::AuthRequired,
+            ),
         ] {
             let (out, _) = run(vec![line]);
             assert!(matches!(out.last(), Some(AdapterOutput::Ended(e)) if e.reason == reason));
@@ -752,8 +851,14 @@ mod tests {
 
     #[test]
     fn mcp_tools_name_their_origin() {
-        assert_eq!(tool_origin("mcp__gremlet__issue_comment"), ToolOrigin::Gremlet);
-        assert_eq!(tool_origin("mcp__github__search"), ToolOrigin::Mcp("github".into()));
+        assert_eq!(
+            tool_origin("mcp__gremlet__issue_comment"),
+            ToolOrigin::Gremlet
+        );
+        assert_eq!(
+            tool_origin("mcp__github__search"),
+            ToolOrigin::Mcp("github".into())
+        );
         assert_eq!(tool_origin("Read"), ToolOrigin::Builtin);
     }
 }

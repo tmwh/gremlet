@@ -53,8 +53,11 @@ impl JsonlProcess {
             .await
             .context(|| format!("create {}", run_dir.display()))?;
         let log = NativeLog::open(&run_dir.join("native.jsonl")).await?;
-        log.write('#', &format!("spawn {} {}", spec.program.display(), spec.args.join(" ")))
-            .await;
+        log.write(
+            '#',
+            &format!("spawn {} {}", spec.program.display(), spec.args.join(" ")),
+        )
+        .await;
         let child = runtime.spawn(workspace, spec).await?;
         Self::attach(child, log, run_dir).await
     }
@@ -207,7 +210,10 @@ mod tests {
     #[tokio::test]
     async fn lines_go_both_ways_and_into_the_native_log() {
         let dir = tempfile::tempdir().unwrap();
-        let env = BTreeMap::from([("PATH".to_string(), std::env::var("PATH").unwrap_or_default())]);
+        let env = BTreeMap::from([(
+            "PATH".to_string(),
+            std::env::var("PATH").unwrap_or_default(),
+        )]);
         let rt = HostRuntime::new(dir.path(), env);
         let ws = rt.ensure(&WorkspaceSpec { key: "w".into() }).await.unwrap();
         let spec = ProcessSpec {
