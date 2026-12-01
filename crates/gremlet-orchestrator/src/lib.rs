@@ -9,8 +9,7 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
-use async_trait::async_trait;
-use gremlet_ops::{ChannelError, Platform, RunAssignment, RunCancel, RunChannel, WorkerChooser};
+use gremlet_ops::{Platform, RunChannel, WorkerChooser};
 
 /// The timer sweep's period (section 5.8).
 const TICK: Duration = Duration::from_secs(1);
@@ -74,20 +73,5 @@ impl Orchestrator {
                 () = tokio::time::sleep(TICK) => {}
             }
         }
-    }
-}
-
-/// The run channel until the gateway's run frames exist: no worker is ever connected, so runs
-/// wait in the queue as `worker_offline`.
-pub struct NoWorkerConnection;
-
-#[async_trait]
-impl RunChannel for NoWorkerConnection {
-    async fn assign(&self, _: RunAssignment) -> Result<(), ChannelError> {
-        Err(ChannelError::NotConnected)
-    }
-
-    async fn cancel(&self, _: RunCancel) -> Result<(), ChannelError> {
-        Err(ChannelError::NotConnected)
     }
 }

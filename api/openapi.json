@@ -2445,6 +2445,44 @@
         ],
         "type": "object"
       },
+      "IssueSession": {
+        "description": "The sessions and runs of an issue.",
+        "properties": {
+          "runs": {
+            "description": "Oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/SessionRun"
+            },
+            "type": "array"
+          },
+          "sessions": {
+            "description": "One per team that worked the issue, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/TeamSession"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sessions",
+          "runs"
+        ],
+        "type": "object"
+      },
+      "IssueSessionInput": {
+        "additionalProperties": false,
+        "description": "The issue whose session to read.",
+        "properties": {
+          "issue": {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue"
+        ],
+        "type": "object"
+      },
       "IssueStatus": {
         "description": "Where an issue is in its life (ISS-8).",
         "oneOf": [
@@ -3838,6 +3876,82 @@
         ],
         "type": "object"
       },
+      "RunAttempt": {
+        "description": "One attempt of a run on a worker.",
+        "properties": {
+          "acked_seq": {
+            "description": "The highest sequence number of the attempt stored without a gap.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "attempt": {
+            "description": "The attempt's number within its run, from 1.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "created_at": {
+            "description": "When it was assigned.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "end_reason": {
+            "description": "How the harness turn ended, as the worker reported it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ended_at": {
+            "description": "When it finished.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phase": {
+            "description": "assigned, preparing, restoring_session, launching, running, ending, ended, rejected,\nfenced, or lost.",
+            "type": "string"
+          },
+          "reject_reason": {
+            "description": "Why the worker refused the assignment.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "session_id": {
+            "$ref": "#/components/schemas/TeamSessionId",
+            "description": "The team session it continued."
+          },
+          "worker_id": {
+            "$ref": "#/components/schemas/WorkerId",
+            "description": "The worker it was assigned to."
+          },
+          "worker_link": {
+            "description": "\"online\", or \"offline\" while its worker is not connected.",
+            "type": "string"
+          },
+          "worker_offline_since": {
+            "description": "Since when its worker has not been connected.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "attempt",
+          "worker_id",
+          "session_id",
+          "worker_link",
+          "phase",
+          "acked_seq",
+          "created_at"
+        ],
+        "type": "object"
+      },
       "RunBlockedReason": {
         "description": "Why a queued run has not started (section 5.4).",
         "oneOf": [
@@ -4332,6 +4446,69 @@
         "type": "string",
         "writeOnly": true
       },
+      "SessionAgent": {
+        "description": "An agent of a team session: the lead, or one instance of a subagent.",
+        "properties": {
+          "agent_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The roster agent it is. Null for an agent the harness started that is not on the roster."
+          },
+          "first_run_id": {
+            "$ref": "#/components/schemas/RunId",
+            "description": "The run in which it first appeared."
+          },
+          "id": {
+            "$ref": "#/components/schemas/SessionAgentId",
+            "description": "The agent's identifier in the session."
+          },
+          "kind": {
+            "description": "\"lead\" or \"subagent\".",
+            "type": "string"
+          },
+          "label": {
+            "description": "A name to show for it.",
+            "type": "string"
+          },
+          "native_ref": {
+            "description": "The harness's own reference to it.",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionAgentId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The agent that started it. Null for the lead."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "native_ref",
+          "label",
+          "first_run_id"
+        ],
+        "type": "object"
+      },
+      "SessionAgentId": {
+        "description": "A session agent's identifier.",
+        "examples": [
+          "sga_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^sga_[0-9a-f]{32}$",
+        "type": "string"
+      },
       "SessionId": {
         "description": "A session's identifier.",
         "examples": [
@@ -4363,6 +4540,86 @@
           "session",
           "user",
           "organizations"
+        ],
+        "type": "object"
+      },
+      "SessionRun": {
+        "description": "One execution of a team on the issue.",
+        "properties": {
+          "attempts": {
+            "description": "Its attempts, oldest first: a run gets another when its worker was lost or refused it.",
+            "items": {
+              "$ref": "#/components/schemas/RunAttempt"
+            },
+            "type": "array"
+          },
+          "blocked_reason": {
+            "description": "Why a queued run cannot be placed now.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ended_at": {
+            "description": "When it ended.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/RunId",
+            "description": "The run's identifier."
+          },
+          "note": {
+            "description": "The run's one-line note.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "description": "finished, waiting, needs_you, failed, or stopped, once it ended.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome_detail": {
+            "description": "What the outcome waits on or why it failed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "started_at": {
+            "description": "When it was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "description": "queued, starting, running, ending, or ended.",
+            "type": "string"
+          },
+          "stop_reason": {
+            "description": "Why the run was asked to stop, if it was.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team that ran."
+          }
+        },
+        "required": [
+          "id",
+          "team_id",
+          "state",
+          "started_at",
+          "attempts"
         ],
         "type": "object"
       },
@@ -4811,6 +5068,44 @@
         ],
         "type": "object"
       },
+      "StreamDelta": {
+        "description": "The `data` of a `delta` event, the next text of an item still being produced, and of a\n`snapshot` event, an item's whole text so far. Neither is stored or has an `id`: the\n`transcript` event that completes the item carries its full text.",
+        "properties": {
+          "agent": {
+            "description": "The agent of the session producing it, as the worker names it.",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "Groups the deltas and the completing event of one item.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "`message` or `reasoning`.",
+            "type": "string"
+          },
+          "run_id": {
+            "$ref": "#/components/schemas/RunId",
+            "description": "The run producing it."
+          },
+          "text": {
+            "description": "The text: the next part in a `delta`, everything so far in a `snapshot`.",
+            "type": "string"
+          },
+          "topic": {
+            "description": "The topic the event belongs to: `issue:<id>`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic",
+          "run_id",
+          "agent",
+          "item_id",
+          "kind",
+          "text"
+        ],
+        "type": "object"
+      },
       "StreamHeartbeat": {
         "description": "The `data` of a `heartbeat` event, sent every 15 seconds.",
         "type": "object"
@@ -4841,6 +5136,82 @@
         },
         "required": [
           "topic"
+        ],
+        "type": "object"
+      },
+      "StreamTranscript": {
+        "description": "The `data` of a `transcript` event: one durable event of an issue's transcript.",
+        "properties": {
+          "agent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionAgentId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The agent of the session it belongs to. Null for an event of the run as a whole."
+          },
+          "attempt": {
+            "description": "The attempt that reported it. Null for an event the platform wrote.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "attempt_seq": {
+            "description": "The attempt's own sequence number. Null for an event the platform wrote.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "backfilled": {
+            "description": "Recovered from the harness's session files after the run rather than from its stream.",
+            "type": "boolean"
+          },
+          "item_id": {
+            "description": "Groups the events of one item, and pairs a tool call with its result.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "`run.started`, `input`, `message`, `reasoning`, `tool.call`, `tool.result`,\n`steer.accepted`, `permission.requested`, `notice`, `run.ended`, and the others of\nsection 11.1.",
+            "type": "string"
+          },
+          "occurred_at": {
+            "description": "When it happened: the harness's time if it gave one, else the worker's.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "payload": {
+            "description": "Kind-specific."
+          },
+          "run_id": {
+            "$ref": "#/components/schemas/RunId",
+            "description": "The run it belongs to."
+          },
+          "seq": {
+            "description": "Gapless per issue across all runs: the cursor, and a stable link to this moment.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "topic": {
+            "description": "The topic the event belongs to: `issue:<id>`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic",
+          "seq",
+          "run_id",
+          "kind",
+          "item_id",
+          "payload",
+          "occurred_at",
+          "backfilled"
         ],
         "type": "object"
       },
@@ -5436,6 +5807,56 @@
         ],
         "type": "object"
       },
+      "TeamSession": {
+        "description": "One team's session on the issue. An issue worked by several teams has one each.",
+        "properties": {
+          "agents": {
+            "description": "The lead first, then each subagent instance in the order it appeared.",
+            "items": {
+              "$ref": "#/components/schemas/SessionAgent"
+            },
+            "type": "array"
+          },
+          "created_at": {
+            "description": "When the team first worked the issue.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "harness": {
+            "description": "The harness the session belongs to.",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/TeamSessionId",
+            "description": "The session's identifier."
+          },
+          "state": {
+            "description": "active, moving, or archived.",
+            "type": "string"
+          },
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team whose session it is."
+          }
+        },
+        "required": [
+          "id",
+          "team_id",
+          "harness",
+          "state",
+          "created_at",
+          "agents"
+        ],
+        "type": "object"
+      },
+      "TeamSessionId": {
+        "description": "A team session's identifier.",
+        "examples": [
+          "tsn_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^tsn_[0-9a-f]{32}$",
+        "type": "string"
+      },
       "TeamUpdateInput": {
         "additionalProperties": false,
         "description": "Changes to a team. Fields left out stay as they are.",
@@ -5570,6 +5991,156 @@
         ],
         "pattern": "^term_[0-9a-f]{32}$",
         "type": "string"
+      },
+      "TranscriptEvent": {
+        "description": "One durable event of an issue's transcript.",
+        "properties": {
+          "agent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionAgentId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The agent of the session it belongs to. Null for an event of the run as a whole."
+          },
+          "attempt": {
+            "description": "The attempt that reported it. Null for an event the platform wrote.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "attempt_seq": {
+            "description": "The attempt's own sequence number. Null for an event the platform wrote.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "backfilled": {
+            "description": "Recovered from the harness's session files after the run rather than from its stream.",
+            "type": "boolean"
+          },
+          "item_id": {
+            "description": "Groups the events of one item, and pairs a tool call with its result.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "`run.started`, `input`, `message`, `reasoning`, `tool.call`, `tool.result`,\n`steer.accepted`, `permission.requested`, `notice`, `run.ended`, and the others of\nsection 11.1.",
+            "type": "string"
+          },
+          "occurred_at": {
+            "description": "When it happened: the harness's time if it gave one, else the worker's.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "payload": {
+            "description": "Kind-specific."
+          },
+          "run_id": {
+            "$ref": "#/components/schemas/RunId",
+            "description": "The run it belongs to."
+          },
+          "seq": {
+            "description": "Gapless per issue across all runs: the cursor, and a stable link to this moment.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "run_id",
+          "kind",
+          "item_id",
+          "payload",
+          "occurred_at",
+          "backfilled"
+        ],
+        "type": "object"
+      },
+      "TranscriptListInput": {
+        "additionalProperties": false,
+        "description": "Which events of an issue's transcript to read.",
+        "properties": {
+          "after": {
+            "description": "Return events after this sequence number. Defaults to 0, the start.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "agent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionAgentId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the events of this agent of the session: the lead or one subagent instance."
+          },
+          "issue": {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "type": "string"
+          },
+          "limit": {
+            "description": "How many events to return, 1 to 1000. Defaults to 200.",
+            "format": "uint32",
+            "maximum": 1000,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the events of this run."
+          }
+        },
+        "required": [
+          "issue"
+        ],
+        "type": "object"
+      },
+      "TranscriptPage": {
+        "description": "One page of an issue's transcript, in order.",
+        "properties": {
+          "items": {
+            "description": "The events of this page, by sequence number.",
+            "items": {
+              "$ref": "#/components/schemas/TranscriptEvent"
+            },
+            "type": "array"
+          },
+          "next_after": {
+            "description": "Pass as `after` to read on. Null when this page reached the newest event.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
       },
       "TriggerKind": {
         "description": "What happened, as a trigger records it (section 5.2).",
@@ -8860,6 +9431,173 @@
         "x-gremlet-effect": "write"
       }
     },
+    "/v1/issues/{issue}/session": {
+      "get": {
+        "description": "Returns the team sessions of an issue with their agents (the lead and each subagent instance, and who started whom) and every run with its attempts, state, and outcome. Read the events themselves with issue.transcript.",
+        "operationId": "issue_session",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "in": "path",
+            "name": "issue",
+            "required": true,
+            "schema": {
+              "description": "The issue's identifier (iss_…) or a key it has had.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueSession"
+                }
+              }
+            },
+            "description": "Read an issue's session tree and runs"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Read an issue's session tree and runs",
+        "tags": [
+          "issue"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/issues/{issue}/transcript": {
+      "get": {
+        "description": "Returns the durable events of an issue in order, across every run and every agent: what each agent was told, said, reasoned, and did, and what the platform noted. Filter by agent or run; page with next_after. The sequence number of an event is a stable link to that moment.",
+        "operationId": "issue_transcript",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "in": "path",
+            "name": "issue",
+            "required": true,
+            "schema": {
+              "description": "The issue's identifier (iss_…) or a key it has had.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Return events after this sequence number. Defaults to 0, the start.",
+            "example": 0,
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "Return events after this sequence number. Defaults to 0, the start.",
+              "format": "int64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only the events of this agent of the session: the lead or one subagent instance.",
+            "in": "query",
+            "name": "agent",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SessionAgentId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the events of this agent of the session: the lead or one subagent instance."
+            }
+          },
+          {
+            "description": "How many events to return, 1 to 1000. Defaults to 200.",
+            "example": 100,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "How many events to return, 1 to 1000. Defaults to 200.",
+              "format": "uint32",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only the events of this run.",
+            "in": "query",
+            "name": "run",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RunId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the events of this run."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptPage"
+                }
+              }
+            },
+            "description": "Read an issue's transcript"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Read an issue's transcript",
+        "tags": [
+          "issue"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
     "/v1/issues/{issue}/update": {
       "post": {
         "description": "Changes an issue's title, description, status, priority, parent, due date, or labels and returns it. Fields left out stay as they are; a null parent_issue or due_date clears it. Moving the issue to a closed status closes it, and to an open one reopens it. Use issue.assign to change the assignee and issue.move to change the project.",
@@ -10892,7 +11630,7 @@
     },
     "/v1/stream": {
       "get": {
-        "description": "Server-Sent Events (architecture section 11.5). The topic `org` is the organization's change feed: every entity a committed operation created, updated, or deleted, in transaction order, never skipped. Events: `ready` first, with the cursor the stream continues after; `change` for each entity change, whose `id` is the topic's cursor (only the last change of a transaction carries one); `heartbeat` every 15 seconds; `reset` when the requested cursor cannot be continued from, after which the client refetches through REST and keeps reading. Resume with the `Last-Event-ID` header, which browsers send on reconnect, or the `cursors` parameter; without either the stream starts at the current head. The stream ends when the session is revoked. Every event's `data` is one JSON object: see `x-gremlet-events`.",
+        "description": "Server-Sent Events (architecture section 11.5). The topic `org` is the organization's change feed: every entity a committed operation created, updated, or deleted, in transaction order, never skipped. The topic `issue:<id>` is that issue's transcript: every durable event in order, never skipped and never repeated, then the text of items still being produced. Events: `ready` first, with each topic's cursor; `change` for each entity change (only the last change of a transaction carries an `id`); `transcript` for each durable event of an issue; `snapshot` once per item still being produced, after an issue's replay, with its text so far; `delta` for the next text of such an item, without an `id`; `heartbeat` every 15 seconds; `reset` when the requested `org` cursor cannot be continued from, after which the client refetches through REST and keeps reading. An event's `id` holds the cursor of every topic of the stream, so resuming with the `Last-Event-ID` header, which browsers send on reconnect, or with the `cursors` parameter continues each topic where it stopped. Without a cursor, `org` starts at the current head and an issue topic at its first event. An issue the member may not see is not found. The stream ends when the session is revoked or an issue can no longer be read. Every event's `data` is one JSON object: see `x-gremlet-events`.",
         "operationId": "stream_open",
         "parameters": [
           {
@@ -10905,7 +11643,7 @@
             }
           },
           {
-            "description": "The topics to stream, comma-separated. Only `org` exists today, and it is the default.",
+            "description": "The topics to stream, comma-separated: `org`, and `issue:<id>` for each issue whose transcript to stream, at most 20. Defaults to `org`.",
             "in": "query",
             "name": "topics",
             "required": false,
@@ -10915,7 +11653,7 @@
             }
           },
           {
-            "description": "Where to resume each topic, comma-separated, such as `org:9123`: an event `id` the client received.",
+            "description": "Where to resume each topic, comma-separated, such as `org:9123,issue:iss_…:41`: an event `id` the client received.",
             "in": "query",
             "name": "cursors",
             "required": false,
@@ -10965,13 +11703,16 @@
             "cookie": []
           }
         ],
-        "summary": "Stream the organization's changes",
+        "summary": "Stream the organization's changes and issues' transcripts",
         "tags": [
           "stream"
         ],
         "x-gremlet-events": {
           "change": {
             "$ref": "#/components/schemas/StreamChange"
+          },
+          "delta": {
+            "$ref": "#/components/schemas/StreamDelta"
           },
           "heartbeat": {
             "$ref": "#/components/schemas/StreamHeartbeat"
@@ -10981,6 +11722,12 @@
           },
           "reset": {
             "$ref": "#/components/schemas/StreamReset"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/StreamDelta"
+          },
+          "transcript": {
+            "$ref": "#/components/schemas/StreamTranscript"
           }
         }
       }

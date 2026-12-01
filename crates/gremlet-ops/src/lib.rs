@@ -12,6 +12,7 @@ mod ops;
 pub mod orchestration;
 mod platform;
 mod registry;
+pub mod runs;
 pub mod schema;
 mod secrets;
 #[cfg(feature = "testing")]
@@ -38,8 +39,8 @@ pub use ops::{
 };
 pub use ops::{
     Agent, Comment, Issue, IssueCreate, IssueList, Organization, OrganizationGet, Project,
-    ProjectRepository, Secret, Team, TeamGrant, Worker, WorkerList, WorkerOwner,
-    WorkerPairingConfirm,
+    ProjectRepository, Secret, Team, TeamGrant, TranscriptEvent, TranscriptPage, Worker,
+    WorkerList, WorkerOwner, WorkerPairingConfirm,
 };
 pub use ops::{Hold, QueueEntry, QueueState, Run, RunStopped, TeamQueue, Wait};
 pub use orchestration::{

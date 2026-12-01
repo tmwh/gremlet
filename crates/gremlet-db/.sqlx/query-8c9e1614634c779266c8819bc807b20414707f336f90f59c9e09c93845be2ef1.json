@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO run_signal (org_id, run_id, attempt, signal_id, kind, payload, occurred_at)\n            VALUES ($1, $2, $3, $4, $5, $6, $7)\n            ON CONFLICT (run_id, signal_id) DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8c9e1614634c779266c8819bc807b20414707f336f90f59c9e09c93845be2ef1"
+}

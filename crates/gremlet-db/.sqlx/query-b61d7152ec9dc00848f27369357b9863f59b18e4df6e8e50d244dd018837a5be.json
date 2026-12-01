@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO run_tool_call (org_id, run_id, attempt, call_id, agent, tool, arguments)\n            VALUES ($1, $2, $3, $4, $5, $6, $7)\n            ON CONFLICT (run_id, attempt, call_id) DO UPDATE SET state = run_tool_call.state\n            RETURNING state\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "run_tool_call",
+            "name": "state"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Text",
+        "Text",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b61d7152ec9dc00848f27369357b9863f59b18e4df6e8e50d244dd018837a5be"
+}

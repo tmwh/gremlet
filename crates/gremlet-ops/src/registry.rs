@@ -143,6 +143,8 @@ impl Registry {
             .with::<crate::ops::CommentCancel>()
             .with::<crate::ops::AttachmentAdd>()
             .with::<crate::ops::AttachmentList>()
+            .with::<crate::ops::TranscriptList>()
+            .with::<crate::ops::IssueSessionGet>()
             .with::<crate::ops::AttachmentRead>()
             .with::<crate::ops::WorkerPairingConfirm>()
             .with::<crate::ops::WorkerList>()

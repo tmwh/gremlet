@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE run_attempt SET phase = 'rejected', reject_reason = $3,\n                ended_at = COALESCE(ended_at, now())\n            WHERE run_id = $1 AND attempt = $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0377aa311cc4ae5a67f1666ccdb768250ea92ad051ec8e2a9cebe6d7d1e234c4"
+}

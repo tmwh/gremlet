@@ -8,12 +8,13 @@
 mod blobs;
 mod credentials;
 mod http;
+mod runs;
 mod session;
 pub mod store;
 mod terminal;
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use axum::Router;
@@ -23,6 +24,7 @@ use uuid::Uuid;
 
 use gremlet_core::id::WorkerId;
 use gremlet_ops::BlobService;
+use gremlet_ops::Platform;
 use gremlet_proto::v1::{TerminalOutput, platform_frame};
 
 pub use credentials::{display_code, fingerprint, normalize_code};
@@ -60,6 +62,9 @@ pub struct GatewayConfig {
     pub heartbeat_interval: Duration,
     /// Silence after which a connection is closed and the worker is offline.
     pub offline_after: Duration,
+    /// How often a connection looks at its worker's outbox even without a notification:
+    /// commands queued on another replica reach the worker within this interval.
+    pub command_poll_interval: Duration,
     /// The largest WebSocket message accepted.
     pub max_frame_bytes: u32,
     /// The oldest worker version the platform serves.
@@ -87,6 +92,7 @@ impl GatewayConfig {
             hello_timeout: Duration::from_secs(10),
             heartbeat_interval: Duration::from_secs(15),
             offline_after: Duration::from_secs(45),
+            command_poll_interval: Duration::from_secs(2),
             max_frame_bytes: 4 * 1024 * 1024,
             min_worker_version: version.clone(),
             recommended_worker_version: version,
@@ -105,6 +111,7 @@ struct Inner {
     config: GatewayConfig,
     store: Arc<dyn WorkerStore>,
     blobs: Option<BlobService>,
+    runs: OnceLock<Arc<Platform>>,
     shutdown: CancellationToken,
     connections: Mutex<HashMap<WorkerId, LiveConnection>>,
     /// The sign-in terminals relayed through this replica, by terminal id: the worker that
@@ -145,11 +152,25 @@ impl Gateway {
                 config,
                 store,
                 blobs,
+                runs: OnceLock::new(),
                 shutdown: CancellationToken::new(),
                 connections: Mutex::new(HashMap::new()),
                 terminals: Mutex::new(HashMap::new()),
             }),
         }
+    }
+
+    /// Serve run frames for `platform`: the assignments and other commands of its run outbox
+    /// go to workers, and what workers report about their attempts is stored by it and reported
+    /// to its orchestrator. Without it the gateway answers run frames as unsupported.
+    #[must_use]
+    pub fn with_runs(self, platform: Arc<Platform>) -> Self {
+        let _ = self.inner.runs.set(platform);
+        self
+    }
+
+    fn runs(&self) -> Option<&Arc<Platform>> {
+        self.inner.runs.get()
     }
 
     /// The routes of the worker protocol under /worker/v1.

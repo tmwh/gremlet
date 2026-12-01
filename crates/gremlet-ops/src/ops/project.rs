@@ -48,7 +48,7 @@ pub struct ProjectRepository {
 }
 
 impl ProjectRepository {
-    fn from_row(row: ProjectRepositoryRow) -> Result<Self> {
+    pub(super) fn from_row(row: ProjectRepositoryRow) -> Result<Self> {
         Ok(Self {
             id: ProjectRepositoryId::from_uuid(row.id),
             project_id: ProjectId::from_uuid(row.project_id),
@@ -91,7 +91,7 @@ pub struct Project {
 }
 
 impl Project {
-    fn from_row(row: ProjectRow, repositories: Vec<ProjectRepository>) -> Result<Self> {
+    pub(super) fn from_row(row: ProjectRow, repositories: Vec<ProjectRepository>) -> Result<Self> {
         Ok(Self {
             id: ProjectId::from_uuid(row.id),
             key: row.key,

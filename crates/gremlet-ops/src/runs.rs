@@ -1,0 +1,2071 @@
+//! The platform side of runs (architecture sections 4.4 to 4.6, 5, and 11): assigning an
+//! attempt to a worker, the outbox of commands to workers, storing what workers report, and
+//! the live bus of the transcript. The gateway speaks the wire protocol and calls this; the
+//! orchestrator decides when and where a run starts and reaches workers through this service's
+//! [`RunChannel`]. What workers say about their attempts goes back to the orchestrator through
+//! [`Platform::report_run`].
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use gremlet_core::id::{
+    AgentId, CommentId, IssueId, MemberId, OrganizationId, ProjectId, RunId, TeamId, TeamSessionId,
+};
+use gremlet_core::model::{AttemptPhase, CommentDelivery, RunBlockedReason, TriggerKind, WaitKind};
+use gremlet_core::worker::WorkerCredential;
+use gremlet_core::{Error, Result};
+use gremlet_db::{AttemptRow, CommentRow, Db, NewCommand, NewEvent, RunRow, Tenant};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use time::OffsetDateTime;
+use tokio::sync::{broadcast, watch};
+use uuid::Uuid;
+
+use crate::keys::Keyring;
+use crate::ops::{AfterIssue, FetchShape, IgnoredFiles, WorkspaceMode, policy_for_run};
+use crate::orchestration::{
+    ChannelError, RunAssignment, RunCancel, RunChannel, RunReport, RunTrigger, WaitSpec,
+};
+use crate::platform::{Platform, internal};
+use crate::secrets::resolve_for_attempt;
+
+/// The adapter contract an assignment asks for (section 4.3, rule 4).
+pub const ADAPTER_CONTRACT: &str = "1";
+
+/// The version of the Gremlet toolset catalog sent with an assignment (section 9.6).
+pub const TOOLSET_VERSION: &str = "1";
+
+/// How many commands one read of a worker's outbox returns.
+const OUTBOX_BATCH: i64 = 100;
+
+/// The workspace runtime an assignment asks for until pools choose isolation (section 7.5).
+const HOST_RUNTIME: &str = "host_dir";
+
+/// How long a stopped harness may take to exit before its process group is killed.
+pub const DEFAULT_CANCEL_GRACE: Duration = Duration::from_secs(10);
+
+// ---------------------------------------------------------------------------------------------
+// Commands to workers, as they are stored in the outbox. The gateway encodes them as frames.
+// ---------------------------------------------------------------------------------------------
+
+/// A command to a worker (section 4.5): stored in `worker_command` and sent on every
+/// connection of the worker until the worker acknowledges it by id.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Command {
+    Assign(Box<AssignCommand>),
+    Deliver(DeliverCommand),
+    Cancel(CancelCommand),
+    PermissionDecision(PermissionDecisionCommand),
+    ToolResult(ToolResultCommand),
+}
+
+impl Command {
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::Assign(_) => "assign",
+            Self::Deliver(_) => "deliver",
+            Self::Cancel(_) => "cancel",
+            Self::PermissionDecision(_) => "permission_decision",
+            Self::ToolResult(_) => "tool_result",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AssignCommand {
+    pub run_id: RunIdText,
+    pub attempt: u32,
+    pub issue_id: String,
+    pub adapter_contract: String,
+    pub responsible_member_id: String,
+    pub team: TeamSnapshot,
+    pub workspace: WorkspaceSpec,
+    pub session: SessionReference,
+    pub accounts: Vec<AccountChoice>,
+    pub input: Vec<InputItem>,
+    pub toolset: Vec<String>,
+}
+
+/// A run id as text on the wire.
+pub type RunIdText = String;
+
+/// The team as the run sees it, from the roster at assignment.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TeamSnapshot {
+    pub team_id: String,
+    /// The harness's wire name: "claude-code", "codex", or "omp".
+    pub harness: String,
+    pub lead: AgentSnapshot,
+    pub roster: Vec<AgentSnapshot>,
+    /// Instruction layers in order: (scope, text).
+    pub instructions: Vec<(String, String)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AgentSnapshot {
+    pub agent_id: String,
+    pub handle: String,
+    pub description: String,
+    pub instructions: String,
+    pub model: String,
+    pub effort: String,
+    pub tools: Vec<String>,
+}
+
+/// The workspace an assignment names: one per issue, its project, and the workspace policy
+/// resolved for the team on the worker (section 7.7).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkspaceSpec {
+    pub workspace_id: String,
+    pub runtime: String,
+    pub project_id: String,
+    pub mode: WorkspaceMode,
+    pub max_workspaces: Option<u32>,
+    pub disk_budget_bytes: Option<u64>,
+    pub after_issue: AfterIssue,
+    pub keep_warm: u32,
+    pub ignored_files: IgnoredFiles,
+    pub repositories: Vec<RepositorySpec>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepositorySpec {
+    pub repository_id: String,
+    pub url: String,
+    pub base_ref: String,
+    /// Relative to the workspace root.
+    pub path: String,
+    pub fetch: FetchShape,
+    pub depth: Option<u32>,
+    pub sparse_paths: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionReference {
+    pub session_id: String,
+    /// The harness's own session id; empty for a new session.
+    pub harness_session_id: String,
+}
+
+/// An account the run may use, in order of preference: decided by placement.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountChoice {
+    pub account_id: String,
+    pub harness: String,
+}
+
+/// One part of what the harness is told when the run starts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InputItem {
+    /// "trigger", "steer", "interrupt", or "system".
+    pub source: String,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trigger_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeliverCommand {
+    pub run_id: RunIdText,
+    pub attempt: u32,
+    pub mode: DeliverMode,
+    pub text: String,
+    pub comment_id: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeliverMode {
+    Steer,
+    Interrupt,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CancelCommand {
+    pub run_id: RunIdText,
+    pub attempt: u32,
+    pub reason: CancelReason,
+    pub grace_ms: u64,
+}
+
+/// Why an attempt is stopped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CancelReason {
+    /// A person stopped it.
+    Stopped,
+    /// A budget it counts against is exhausted.
+    Budget,
+    /// A newer attempt replaced it: discard it without an end report.
+    Fenced,
+    /// It moves to another worker.
+    Migrating,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PermissionDecisionCommand {
+    pub run_id: RunIdText,
+    pub attempt: u32,
+    pub request_id: String,
+    pub allow: bool,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ToolResultCommand {
+    pub run_id: RunIdText,
+    pub attempt: u32,
+    pub call_id: String,
+    pub is_error: bool,
+    pub content: Value,
+    pub retryable: bool,
+}
+
+/// A command read from a worker's outbox, with the id the worker acknowledges. Its Debug output
+/// names the environment's variables, never their values.
+#[derive(Clone, PartialEq)]
+pub struct OutgoingCommand {
+    pub id: Uuid,
+    pub command: Command,
+    /// With an assignment: the secret environment of the attempt, resolved as it is sent and
+    /// never stored with the command.
+    pub environment: BTreeMap<String, String>,
+}
+
+impl std::fmt::Debug for OutgoingCommand {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OutgoingCommand")
+            .field("id", &self.id)
+            .field("command", &self.command)
+            .field("environment", &self.environment.keys().collect::<Vec<_>>())
+            .finish()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// What a worker reports, as the gateway decodes it.
+// ---------------------------------------------------------------------------------------------
+
+/// An attempt a worker still has, from `Hello.runs`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeldAttempt {
+    pub run_id: String,
+    pub attempt: u32,
+    pub last_seq: u64,
+}
+
+/// The platform's answer for one attempt a worker still has (section 4.6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReconcileAction {
+    /// Keep running and send events from this sequence number.
+    Continue { resume_from_seq: u64 },
+    /// The run moved on without this attempt.
+    Fenced,
+    /// The platform does not know the attempt.
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reconciled {
+    pub run_id: String,
+    pub attempt: u32,
+    pub action: ReconcileAction,
+}
+
+/// The answer to a worker's list of attempts at Welcome.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Reconciliation {
+    pub runs: Vec<Reconciled>,
+    /// Runs the platform placed on the worker that it did not list.
+    pub lost_runs: Vec<String>,
+    /// What the orchestrator hears about those lost attempts.
+    pub reports: Vec<AttemptReport>,
+}
+
+/// What a worker said about an attempt that the orchestrator hears through
+/// [`Platform::report_run`] (section 5.6).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttemptReport {
+    pub issue_id: IssueId,
+    pub run_id: RunId,
+    pub attempt: u32,
+    pub report: RunReport,
+    /// The attempt ended at an account's limit: the run waits for the window to reset.
+    pub wait_until: Option<OffsetDateTime>,
+}
+
+/// One durable event of an attempt.
+#[derive(Debug, Clone, PartialEq)]
+pub struct IncomingEvent {
+    pub seq: u64,
+    pub agent: String,
+    pub kind: String,
+    pub item_id: String,
+    pub occurred_at: Option<OffsetDateTime>,
+    pub payload: Value,
+    pub backfilled: bool,
+}
+
+/// What became of an event batch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BatchOutcome {
+    /// Stored up to here, without a gap. Acknowledge it.
+    Stored { acked_seq: u64 },
+    /// The batch starts after a gap. Nothing past the gap was stored: acknowledge the mark
+    /// and have the worker send again from the mark.
+    Gap { acked_seq: u64 },
+    /// A newer attempt replaced this one. Nothing was stored; a fenced cancel is queued.
+    Fenced,
+    /// No such attempt of this worker.
+    Unknown,
+}
+
+/// A phase change an attempt reports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReportedPhase {
+    Preparing,
+    RestoringSession,
+    Launching,
+    Running,
+    Ending,
+    Ended,
+    Rejected,
+}
+
+/// How an attempt ended (section 3.3).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct EndReport {
+    /// "completed", "interrupted", "limit", "auth_required", "context_overflow", or
+    /// "harness_error".
+    pub reason: String,
+    pub harness_session_id: String,
+    pub resets_at: Option<OffsetDateTime>,
+    pub error_code: String,
+    pub error_message: String,
+    pub retryable: bool,
+    pub usage: Value,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct StatusReport {
+    pub run_id: String,
+    pub attempt: u32,
+    pub phase: ReportedPhase,
+    pub end: Option<EndReport>,
+    pub reason: String,
+    /// With a rejection the worker expects to pass: "disk_pressure" or "workspace_limit".
+    pub blocked_reason: Option<String>,
+    /// With "disk_pressure": what holds the project's space, as JSON.
+    pub disk: Value,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SignalReport {
+    pub run_id: String,
+    pub attempt: u32,
+    pub signal_id: String,
+    pub kind: String,
+    pub occurred_at: Option<OffsetDateTime>,
+    pub payload: Value,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolCallReport {
+    pub run_id: String,
+    pub attempt: u32,
+    pub call_id: String,
+    pub agent: String,
+    pub tool: String,
+    pub arguments: Value,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PermissionReport {
+    pub run_id: String,
+    pub attempt: u32,
+    pub request_id: String,
+    pub agent: String,
+    pub tool: String,
+    pub input: Value,
+}
+
+/// An increment of an item still being produced: never stored, may be dropped.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IncomingDelta {
+    pub agent: String,
+    pub item_id: String,
+    pub kind: String,
+    pub text: String,
+}
+
+// ---------------------------------------------------------------------------------------------
+// The narrow interfaces the toolset (WP-18) and asks and approvals (WP-20) implement.
+// ---------------------------------------------------------------------------------------------
+
+/// A toolset call to answer, with what the answer may depend on.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolCallRequest {
+    pub org_id: OrganizationId,
+    pub issue_id: IssueId,
+    pub run_id: RunId,
+    pub attempt: u32,
+    pub responsible_member_id: MemberId,
+    pub call_id: String,
+    pub agent: String,
+    pub tool: String,
+    pub arguments: Value,
+}
+
+/// The answer to a toolset call: an MCP tool result.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolAnswer {
+    pub is_error: bool,
+    /// The MCP content array.
+    pub content: Value,
+    /// With `is_error`: whether the agent should try again later.
+    pub retryable: bool,
+}
+
+/// Answers toolset calls. The tool routing of the toolset implements it.
+#[async_trait]
+pub trait ToolCallHandler: Send + Sync {
+    async fn answer(&self, call: &ToolCallRequest) -> ToolAnswer;
+}
+
+/// The answer until tool routing exists: every call fails, not retryable, saying so.
+pub struct UnroutedTools;
+
+#[async_trait]
+impl ToolCallHandler for UnroutedTools {
+    async fn answer(&self, call: &ToolCallRequest) -> ToolAnswer {
+        ToolAnswer {
+            is_error: true,
+            content: json!([{
+                "type": "text",
+                "text": format!("The Gremlet tool {} is not available on this platform yet.", call.tool),
+            }]),
+            retryable: false,
+        }
+    }
+}
+
+/// A harness permission prompt to decide.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PermissionPrompt {
+    pub org_id: OrganizationId,
+    pub issue_id: IssueId,
+    pub run_id: RunId,
+    pub attempt: u32,
+    pub responsible_member_id: MemberId,
+    pub request_id: String,
+    pub agent: String,
+    pub tool: String,
+    pub input: Value,
+}
+
+/// A decision on a permission prompt, and who made it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PermissionAnswer {
+    pub allow: bool,
+    pub message: String,
+    /// "default", "rule", or a member id.
+    pub decided_by: String,
+}
+
+/// Decides permission prompts. Asks and approvals implement it.
+#[async_trait]
+pub trait PermissionHandler: Send + Sync {
+    async fn decide(&self, prompt: &PermissionPrompt) -> PermissionAnswer;
+}
+
+/// The decision until approvals exist (architecture section 3.8): deny, and tell the agent
+/// how to ask a person instead.
+pub struct DenyPermissions;
+
+/// What the agent reads when [`DenyPermissions`] denies a prompt.
+pub const DENIED_MESSAGE: &str = "This action needs a person's approval, which cannot be asked \
+    from a harness prompt yet. Use the ask_approval tool to ask for it.";
+
+#[async_trait]
+impl PermissionHandler for DenyPermissions {
+    async fn decide(&self, _: &PermissionPrompt) -> PermissionAnswer {
+        PermissionAnswer {
+            allow: false,
+            message: DENIED_MESSAGE.to_owned(),
+            decided_by: "default".to_owned(),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The live bus.
+// ---------------------------------------------------------------------------------------------
+
+/// A delta for watching clients, with where it belongs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LiveDelta {
+    pub org_id: OrganizationId,
+    pub issue_id: IssueId,
+    pub run_id: RunId,
+    pub agent: String,
+    pub item_id: String,
+    pub kind: String,
+    pub text: String,
+}
+
+/// The text so far of an item still being produced.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LiveItem {
+    pub run_id: RunId,
+    pub agent: String,
+    pub item_id: String,
+    pub kind: String,
+    pub text: String,
+}
+
+// ---------------------------------------------------------------------------------------------
+// The service.
+// ---------------------------------------------------------------------------------------------
+
+/// Runs on the platform. Cheap to clone; every clone is the same service.
+#[derive(Clone)]
+pub struct RunService {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    db: Db,
+    keys: Keyring,
+    wake: watch::Sender<u64>,
+    transcript: watch::Sender<u64>,
+    live: broadcast::Sender<LiveDelta>,
+    items: Mutex<HashMap<(OrganizationId, IssueId), BTreeMap<String, LiveItem>>>,
+    issues: Mutex<HashMap<Uuid, (OrganizationId, IssueId)>>,
+    in_flight: Mutex<HashSet<(Uuid, i32, String)>>,
+    tools: RwLock<Arc<dyn ToolCallHandler>>,
+    permissions: RwLock<Arc<dyn PermissionHandler>>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn read<T: Clone>(lock: &RwLock<T>) -> T {
+    lock.read().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
+fn attempt_number(attempt: u32) -> Option<i32> {
+    i32::try_from(attempt).ok().filter(|attempt| *attempt >= 1)
+}
+
+fn wire_attempt(attempt: i32) -> u32 {
+    u32::try_from(attempt).unwrap_or_default()
+}
+
+fn wire_seq(seq: i64) -> u64 {
+    u64::try_from(seq).unwrap_or_default()
+}
+
+/// The harness's wire name for a team's harness.
+fn wire_harness(harness: &str) -> &str {
+    match harness {
+        "claude_code" => "claude-code",
+        "oh_my_pi" => "omp",
+        other => other,
+    }
+}
+
+fn phase_text(phase: ReportedPhase) -> &'static str {
+    match phase {
+        ReportedPhase::Preparing => AttemptPhase::Preparing.as_str(),
+        ReportedPhase::RestoringSession => AttemptPhase::RestoringSession.as_str(),
+        ReportedPhase::Launching => AttemptPhase::Launching.as_str(),
+        ReportedPhase::Running => AttemptPhase::Running.as_str(),
+        ReportedPhase::Ending => AttemptPhase::Ending.as_str(),
+        ReportedPhase::Ended => AttemptPhase::Ended.as_str(),
+        ReportedPhase::Rejected => AttemptPhase::Rejected.as_str(),
+    }
+}
+
+/// What failed, from an end report: nothing when the turn completed or when the run waits out
+/// an account's limit. The orchestrator decides the outcome (section 5.4).
+fn end_failure(end: &EndReport, waits: bool) -> Option<String> {
+    if end.reason == "completed" || waits {
+        return None;
+    }
+    let reason = if end.reason.is_empty() {
+        "harness_error"
+    } else {
+        end.reason.as_str()
+    };
+    Some(if end.error_message.is_empty() {
+        reason.to_owned()
+    } else {
+        format!("{reason}: {}", end.error_message)
+    })
+}
+
+impl RunService {
+    pub(crate) fn new(db: Db, keys: Keyring) -> Self {
+        let (live, _) = broadcast::channel(1024);
+        Self {
+            inner: Arc::new(Inner {
+                db,
+                keys,
+                wake: watch::Sender::new(0),
+                transcript: watch::Sender::new(0),
+                live,
+                items: Mutex::new(HashMap::new()),
+                issues: Mutex::new(HashMap::new()),
+                in_flight: Mutex::new(HashSet::new()),
+                tools: RwLock::new(Arc::new(UnroutedTools)),
+                permissions: RwLock::new(Arc::new(DenyPermissions)),
+            }),
+        }
+    }
+
+    /// Answer toolset calls with `handler` instead of [`UnroutedTools`].
+    pub fn set_tool_handler(&self, handler: Arc<dyn ToolCallHandler>) {
+        *self
+            .inner
+            .tools
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = handler;
+    }
+
+    /// Decide permission prompts with `handler` instead of [`DenyPermissions`].
+    pub fn set_permission_handler(&self, handler: Arc<dyn PermissionHandler>) {
+        *self
+            .inner
+            .permissions
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = handler;
+    }
+
+    /// Changes whenever a command may be waiting in an outbox.
+    pub fn command_notifications(&self) -> watch::Receiver<u64> {
+        self.inner.wake.subscribe()
+    }
+
+    /// Changes whenever events were stored in a transcript.
+    pub fn transcript_notifications(&self) -> watch::Receiver<u64> {
+        self.inner.transcript.subscribe()
+    }
+
+    /// Every delta that arrives on this replica.
+    pub fn live(&self) -> broadcast::Receiver<LiveDelta> {
+        self.inner.live.subscribe()
+    }
+
+    /// The text so far of the items of an issue that are still being produced.
+    pub fn live_items(&self, org_id: OrganizationId, issue_id: IssueId) -> Vec<LiveItem> {
+        lock(&self.inner.items)
+            .get(&(org_id, issue_id))
+            .map(|items| items.values().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn wake(&self) {
+        self.inner.wake.send_modify(|n| *n = n.wrapping_add(1));
+    }
+
+    fn stored(&self) {
+        self.inner
+            .transcript
+            .send_modify(|n| *n = n.wrapping_add(1));
+    }
+
+    async fn tenant(&self, org_id: OrganizationId) -> Result<Tenant> {
+        self.inner
+            .db
+            .begin_tenant(org_id.uuid())
+            .await
+            .map_err(internal)
+    }
+
+    /// Sends an attempt the orchestrator started to its worker: records the attempt, fences the
+    /// attempts it replaces, writes `run.started`, and puts the assignment in the worker's
+    /// outbox. False when the worker is not connected: nothing is written and the run goes back
+    /// to the queue.
+    async fn send_assignment(&self, assignment: &RunAssignment) -> Result<bool> {
+        let mut tenant = self.tenant(assignment.org_id).await?;
+        if !tenant
+            .worker_online(assignment.worker_id.uuid())
+            .await
+            .map_err(internal)?
+        {
+            return Ok(false);
+        }
+        let number = attempt_number(assignment.attempt)
+            .ok_or_else(|| Error::invalid_input("attempt numbers start at 1"))?;
+        let run = tenant
+            .lock_run(assignment.run_id.uuid())
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| Error::not_found("no run has this id"))?;
+        if run.state != "starting" || run.current_attempt != number {
+            return Err(Error::conflict("the run is not starting this attempt"));
+        }
+        let team = tenant
+            .get_team(run.team_id, true)
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| Error::not_found("no team has this id"))?;
+        let agents = tenant
+            .list_agents(&[team.id], false)
+            .await
+            .map_err(internal)?;
+        let snapshot = |agent: &gremlet_db::AgentRow| AgentSnapshot {
+            agent_id: AgentId::from_uuid(agent.id).to_string(),
+            handle: agent.handle.clone(),
+            description: agent.role_description.clone(),
+            instructions: agent.instructions.clone(),
+            model: agent.model.clone().unwrap_or_default(),
+            effort: agent.effort.clone().unwrap_or_default(),
+            tools: agent.tools.clone().unwrap_or_default(),
+        };
+        let lead = agents
+            .iter()
+            .find(|agent| agent.kind == "lead")
+            .ok_or_else(|| Error::conflict("the team has no lead"))?;
+        let session = tenant
+            .session_for(run.issue_id, team.id, &team.harness)
+            .await
+            .map_err(internal)?;
+        for older in tenant
+            .live_attempts_of_run(run.id)
+            .await
+            .map_err(internal)?
+        {
+            tenant
+                .set_attempt_phase(run.id, older.attempt, AttemptPhase::Fenced.as_str())
+                .await
+                .map_err(internal)?;
+            queue(
+                &mut tenant,
+                older.worker_id,
+                Some((run.id, older.attempt)),
+                None,
+                &Command::Cancel(CancelCommand {
+                    run_id: RunId::from_uuid(run.id).to_string(),
+                    attempt: wire_attempt(older.attempt),
+                    reason: CancelReason::Fenced,
+                    grace_ms: 0,
+                }),
+            )
+            .await?;
+        }
+        let workspace_id = assignment.issue_id.to_string();
+        tenant
+            .insert_attempt(
+                run.id,
+                number,
+                assignment.worker_id.uuid(),
+                session.id,
+                &workspace_id,
+            )
+            .await
+            .map_err(internal)?;
+        let (project, policy) = policy_for_run(
+            &mut tenant,
+            ProjectId::from_uuid(team.project_id),
+            TeamId::from_uuid(team.id),
+            assignment.worker_id,
+        )
+        .await?;
+        let workspace = WorkspaceSpec {
+            workspace_id,
+            runtime: HOST_RUNTIME.to_owned(),
+            project_id: project.id.to_string(),
+            mode: policy.mode.value,
+            max_workspaces: policy.max_workspaces.value,
+            disk_budget_bytes: policy.disk_budget_bytes.value,
+            after_issue: policy.after_issue.value,
+            keep_warm: policy.keep_warm.value,
+            ignored_files: policy.ignored_files.value,
+            repositories: policy
+                .repositories
+                .iter()
+                .map(|resolved| RepositorySpec {
+                    repository_id: resolved.repository_id.to_string(),
+                    url: resolved.remote_url.clone(),
+                    base_ref: project
+                        .repositories
+                        .iter()
+                        .find(|repository| repository.id == resolved.repository_id)
+                        .map(|repository| repository.default_branch.clone())
+                        .unwrap_or_default(),
+                    path: String::new(),
+                    fetch: resolved.fetch.value,
+                    depth: resolved.fetch_depth,
+                    sparse_paths: resolved
+                        .sparse_paths
+                        .iter()
+                        .map(|p| p.path.clone())
+                        .collect(),
+                })
+                .collect(),
+        };
+        let input = input_items(&mut tenant, &run, &assignment.triggers).await?;
+        let lead_agent = tenant
+            .session_agent(session.id, "lead", Some(lead.id), run.id)
+            .await
+            .map_err(internal)?;
+        let started = NewEvent {
+            attempt: None,
+            session_agent_id: Some(lead_agent),
+            kind: "run.started".to_owned(),
+            item_id: String::new(),
+            payload: json!({
+                "attempt": number,
+                "worker_id": assignment.worker_id.to_string(),
+                "harness": team.harness,
+                "inputs": input.iter().map(|item| &item.source).collect::<Vec<_>>(),
+            }),
+            occurred_at: OffsetDateTime::now_utc(),
+            backfilled: false,
+        };
+        tenant
+            .append_events(run.issue_id, run.id, &[started])
+            .await
+            .map_err(internal)?;
+        let command = Command::Assign(Box::new(AssignCommand {
+            run_id: assignment.run_id.to_string(),
+            attempt: assignment.attempt,
+            issue_id: assignment.issue_id.to_string(),
+            adapter_contract: ADAPTER_CONTRACT.to_owned(),
+            responsible_member_id: assignment.responsible_member_id.to_string(),
+            team: TeamSnapshot {
+                team_id: TeamId::from_uuid(team.id).to_string(),
+                harness: wire_harness(&team.harness).to_owned(),
+                lead: snapshot(lead),
+                roster: agents
+                    .iter()
+                    .filter(|agent| agent.kind != "lead")
+                    .map(snapshot)
+                    .collect(),
+                instructions: [("team".to_owned(), team.instructions.clone())]
+                    .into_iter()
+                    .filter(|(_, text)| !text.is_empty())
+                    .collect(),
+            },
+            workspace,
+            session: SessionReference {
+                session_id: TeamSessionId::from_uuid(session.id).to_string(),
+                harness_session_id: session.harness_session_id.clone().unwrap_or_default(),
+            },
+            accounts: Vec::new(),
+            input,
+            toolset: Vec::new(),
+        }));
+        queue(
+            &mut tenant,
+            assignment.worker_id.uuid(),
+            Some((run.id, number)),
+            None,
+            &command,
+        )
+        .await?;
+        tenant.commit().await.map_err(internal)?;
+        lock(&self.inner.issues).insert(run.id, (assignment.org_id, assignment.issue_id));
+        self.wake();
+        self.stored();
+        Ok(true)
+    }
+
+    /// Stop an attempt. Idempotent: a second call queues nothing and returns false, as does a
+    /// call for an attempt that is not the run's current one or that already finished.
+    pub async fn cancel_attempt(
+        &self,
+        org_id: OrganizationId,
+        run_id: RunId,
+        attempt: u32,
+        reason: CancelReason,
+        grace: Duration,
+    ) -> Result<bool> {
+        let Some(number) = attempt_number(attempt) else {
+            return Ok(false);
+        };
+        let mut tenant = self.tenant(org_id).await?;
+        let run = tenant
+            .lock_run(run_id.uuid())
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| Error::not_found("no run has this id"))?;
+        if run.state == "ended" || run.current_attempt != number {
+            return Ok(false);
+        }
+        let attempt = tenant
+            .lock_attempt(run.id, number)
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| Error::not_found("the attempt never reached a worker"))?;
+        if attempt.finished()
+            || tenant
+                .attempt_has_command(run.id, attempt.attempt, "cancel")
+                .await
+                .map_err(internal)?
+        {
+            return Ok(false);
+        }
+        queue(
+            &mut tenant,
+            attempt.worker_id,
+            Some((run.id, attempt.attempt)),
+            None,
+            &Command::Cancel(CancelCommand {
+                run_id: run_id.to_string(),
+                attempt: wire_attempt(attempt.attempt),
+                reason,
+                grace_ms: u64::try_from(grace.as_millis()).unwrap_or(u64::MAX),
+            }),
+        )
+        .await?;
+        tenant.commit().await.map_err(internal)?;
+        self.wake();
+        Ok(true)
+    }
+
+    /// Writes `run.ended` once the orchestrator has ended the run.
+    pub(crate) async fn run_ended(&self, org_id: OrganizationId, run_id: RunId) -> Result<()> {
+        let mut tenant = self.tenant(org_id).await?;
+        let Some(run) = tenant.get_run(run_id.uuid()).await.map_err(internal)? else {
+            return Ok(());
+        };
+        let Some(ended_at) = run.ended_at else {
+            return Ok(());
+        };
+        let ended = NewEvent {
+            attempt: None,
+            session_agent_id: None,
+            kind: "run.ended".to_owned(),
+            item_id: String::new(),
+            payload: json!({
+                "outcome": run.outcome,
+                "outcome_detail": run.outcome_detail,
+                "note": run.note,
+                "duration_ms": (ended_at - run.started_at).whole_milliseconds(),
+            }),
+            occurred_at: ended_at,
+            backfilled: false,
+        };
+        tenant
+            .append_events(run.issue_id, run.id, &[ended])
+            .await
+            .map_err(internal)?;
+        tenant.commit().await.map_err(internal)?;
+        self.stored();
+        Ok(())
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // The worker side, called by the gateway with the worker's credential.
+    // -----------------------------------------------------------------------------------------
+
+    /// Answer the attempts a worker lists in Hello (section 4.6), mark the attempts it forgot
+    /// as lost, and bring its runs' link online. [`Platform::reconcile_worker`] reports the lost
+    /// attempts.
+    pub(crate) async fn reconcile(
+        &self,
+        worker: &WorkerCredential,
+        held: &[HeldAttempt],
+    ) -> Result<Reconciliation> {
+        let mut tenant = self.tenant(worker.organization_id).await?;
+        let mut answer = Reconciliation::default();
+        let mut listed = HashSet::new();
+        for report in held {
+            let action = match self
+                .worker_attempt(&mut tenant, worker, &report.run_id, report.attempt)
+                .await?
+            {
+                None => ReconcileAction::Unknown,
+                Some((run, attempt)) => {
+                    listed.insert((run.id, attempt.attempt));
+                    if run.current_attempt != attempt.attempt
+                        || matches!(attempt.phase.as_str(), "fenced" | "lost")
+                    {
+                        if !attempt.finished() {
+                            tenant
+                                .set_attempt_phase(run.id, attempt.attempt, "fenced")
+                                .await
+                                .map_err(internal)?;
+                        }
+                        ReconcileAction::Fenced
+                    } else if attempt.phase == "rejected" {
+                        ReconcileAction::Unknown
+                    } else {
+                        ReconcileAction::Continue {
+                            resume_from_seq: wire_seq(attempt.acked_seq) + 1,
+                        }
+                    }
+                }
+            };
+            answer.runs.push(Reconciled {
+                run_id: report.run_id.clone(),
+                attempt: report.attempt,
+                action,
+            });
+        }
+        for attempt in tenant
+            .live_attempts_on_worker(worker.worker_id.uuid())
+            .await
+            .map_err(internal)?
+        {
+            if listed.contains(&(attempt.run_id, attempt.attempt)) {
+                continue;
+            }
+            if attempt.phase == "assigned"
+                && !tenant
+                    .assignment_acked(attempt.run_id, attempt.attempt)
+                    .await
+                    .map_err(internal)?
+            {
+                continue;
+            }
+            tenant
+                .set_attempt_phase(attempt.run_id, attempt.attempt, "lost")
+                .await
+                .map_err(internal)?;
+            if let Some(run) = tenant.lock_run(attempt.run_id).await.map_err(internal)?
+                && run.current_attempt == attempt.attempt
+                && run.state != "ended"
+            {
+                notice(
+                    &mut tenant,
+                    &run,
+                    "warning",
+                    "attempt_lost",
+                    "The worker restarted and lost this attempt.",
+                )
+                .await?;
+                let started = matches!(attempt.phase.as_str(), "running" | "ending");
+                answer.reports.push(AttemptReport {
+                    issue_id: IssueId::from_uuid(run.issue_id),
+                    run_id: RunId::from_uuid(run.id),
+                    attempt: wire_attempt(attempt.attempt),
+                    report: if started {
+                        RunReport::Ended {
+                            failure: Some(
+                                "lost: the worker restarted without this attempt".to_owned(),
+                            ),
+                            note: None,
+                        }
+                    } else {
+                        RunReport::Refused {
+                            reason: RunBlockedReason::WorkerOffline,
+                        }
+                    },
+                    wait_until: None,
+                });
+            }
+            answer
+                .lost_runs
+                .push(RunId::from_uuid(attempt.run_id).to_string());
+        }
+        self.link(&mut tenant, worker, true).await?;
+        tenant.commit().await.map_err(internal)?;
+        self.stored();
+        Ok(answer)
+    }
+
+    /// The worker's connection ended: its runs keep their state with the link offline, for
+    /// the scheduler to act on (section 5.5).
+    pub async fn disconnected(&self, worker: &WorkerCredential) -> Result<()> {
+        let mut tenant = self.tenant(worker.organization_id).await?;
+        self.link(&mut tenant, worker, false).await?;
+        tenant.commit().await.map_err(internal)?;
+        self.stored();
+        Ok(())
+    }
+
+    async fn link(
+        &self,
+        tenant: &mut Tenant,
+        worker: &WorkerCredential,
+        online: bool,
+    ) -> Result<()> {
+        for run_id in tenant
+            .set_worker_link(worker.worker_id.uuid(), online)
+            .await
+            .map_err(internal)?
+        {
+            if let Some(run) = tenant.lock_run(run_id).await.map_err(internal)? {
+                let (level, code, text) = if online {
+                    ("info", "worker_online", "The worker is back.")
+                } else {
+                    (
+                        "warning",
+                        "worker_offline",
+                        "The worker went offline; the run continues there and its events arrive when it returns.",
+                    )
+                };
+                notice(tenant, &run, level, code, text).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The commands a worker has not acknowledged, oldest first.
+    pub async fn outbox(&self, worker: &WorkerCredential) -> Result<Vec<OutgoingCommand>> {
+        let mut tenant = self.tenant(worker.organization_id).await?;
+        let rows = tenant
+            .worker_outbox(worker.worker_id.uuid(), OUTBOX_BATCH)
+            .await
+            .map_err(internal)?;
+        let mut commands = Vec::with_capacity(rows.len());
+        for row in rows {
+            let command: Command = serde_json::from_value(row.payload).map_err(internal)?;
+            let environment = match &command {
+                Command::Assign(assign) => {
+                    assignment_environment(&self.inner.keys, &mut tenant, assign).await?
+                }
+                _ => BTreeMap::new(),
+            };
+            commands.push(OutgoingCommand {
+                id: row.id,
+                command,
+                environment,
+            });
+        }
+        tenant.commit().await.map_err(internal)?;
+        Ok(commands)
+    }
+
+    /// Record that commands were sent on a connection.
+    pub async fn delivered(&self, worker: &WorkerCredential, ids: &[Uuid]) -> Result<()> {
+        let mut tenant = self.tenant(worker.organization_id).await?;
+        tenant
+            .mark_commands_delivered(ids)
+            .await
+            .map_err(internal)?;
+        tenant.commit().await.map_err(internal)
+    }
+
+    /// Record the worker's acknowledgements: a delivered steer or interrupt marks its comment.
+    pub async fn acknowledged(&self, worker: &WorkerCredential, ids: &[String]) -> Result<()> {
+        let ids: Vec<Uuid> = ids.iter().filter_map(|id| id.parse().ok()).collect();
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let mut tenant = self.tenant(worker.organization_id).await?;
+        for command in tenant
+            .ack_commands(worker.worker_id.uuid(), &ids)
+            .await
+            .map_err(internal)?
+        {
+            if let (Some(comment_id), Some(run_id)) = (command.comment_id, command.run_id) {
+                tenant
+                    .mark_comment_delivered(comment_id, run_id)
+                    .await
+                    .map_err(internal)?;
+            }
+        }
+        tenant.commit().await.map_err(internal)?;
+        Ok(())
+    }
+
+    /// Store an event batch (section 4.5): drop what is already stored, stop at a gap, and
+    /// assign issue sequence numbers in the same transaction as the new mark.
+    pub async fn store_events(
+        &self,
+        worker: &WorkerCredential,
+        run_id: &str,
+        attempt: u32,
+        events: &[IncomingEvent],
+    ) -> Result<BatchOutcome> {
+        let mut tenant = self.tenant(worker.organization_id).await?;
+        let Some((run, attempt)) = self
+            .worker_attempt(&mut tenant, worker, run_id, attempt)
+            .await?
+        else {
+            return Ok(BatchOutcome::Unknown);
+        };
+        if self.fenced(&mut tenant, worker, &run, &attempt).await? {
+            tenant.commit().await.map_err(internal)?;
+            self.wake();
+            return Ok(BatchOutcome::Fenced);
+        }
+        let mut next = attempt.acked_seq + 1;
+        let mut gap = false;
+        let mut fresh = Vec::new();
+        for event in events {
+            let Ok(seq) = i64::try_from(event.seq) else {
+                gap = true;
+                break;
+            };
+            if seq < next {
+                continue;
+            }
+            if seq > next {
+                gap = true;
+                break;
+            }
+            fresh.push(event);
+            next += 1;
+        }
+        let acked = next - 1;
+        if !fresh.is_empty() {
+            let mut agents: HashMap<&str, Uuid> = HashMap::new();
+            let mut new = Vec::with_capacity(fresh.len());
+            for event in &fresh {
+                let agent = match agents.get(event.agent.as_str()) {
+                    Some(agent) => *agent,
+                    None => {
+                        let native = if event.agent.is_empty() {
+                            "lead"
+                        } else {
+                            event.agent.as_str()
+                        };
+                        let agent = tenant
+                            .session_agent(attempt.session_id, native, None, run.id)
+                            .await
+                            .map_err(internal)?;
+                        agents.insert(event.agent.as_str(), agent);
+                        agent
+                    }
+                };
+                new.push(NewEvent {
+                    attempt: Some((attempt.attempt, i64::try_from(event.seq).map_err(internal)?)),
+                    session_agent_id: Some(agent),
+                    kind: event.kind.clone(),
+                    item_id: event.item_id.clone(),
+                    payload: event.payload.clone(),
+                    occurred_at: event.occurred_at.unwrap_or_else(OffsetDateTime::now_utc),
+                    backfilled: event.backfilled,
+                });
+                if let Some(comment) = taken_comment(event) {
+                    tenant
+                        .mark_comment_accepted(comment.uuid(), run.id)
+                        .await
+                        .map_err(internal)?;
+                }
+            }
+            tenant
+                .append_events(run.issue_id, run.id, &new)
+                .await
+                .map_err(internal)?;
+            tenant
+                .set_attempt_acked(run.id, attempt.attempt, acked)
+                .await
+                .map_err(internal)?;
+        }
+        tenant.commit().await.map_err(internal)?;
+        if !fresh.is_empty() {
+            let key = (worker.organization_id, IssueId::from_uuid(run.issue_id));
+            lock(&self.inner.issues).insert(run.id, key);
+            if let Some(items) = lock(&self.inner.items).get_mut(&key) {
+                for event in &fresh {
+                    items.remove(&event.item_id);
+                }
+            }
+            self.stored();
+        }
+        let acked_seq = wire_seq(acked);
+        Ok(if gap {
+            BatchOutcome::Gap { acked_seq }
+        } else {
+            BatchOutcome::Stored { acked_seq }
+        })
+    }
+
+    /// Record a phase change, and say what the orchestrator must hear: the harness running, a
+    /// refusal, or the end. [`Platform::worker_status`] reports it.
+    pub(crate) async fn status(
+        &self,
+        worker: &WorkerCredential,
+        report: &StatusReport,
+    ) -> Result<Option<AttemptReport>> {
+        let mut tenant = self.tenant(worker.organization_id).await?;
+        let Some((run, attempt)) = self
+            .worker_attempt(&mut tenant, worker, &report.run_id, report.attempt)
+            .await?
+        else {
+            return Ok(None);
+        };
+        if attempt.finished() {
+            return Ok(None);
+        }
+        if self.fenced(&mut tenant, worker, &run, &attempt).await? {
+            tenant.commit().await.map_err(internal)?;
+            self.wake();
+            return Ok(None);
+        }
+        let reported = match report.phase {
+            ReportedPhase::Ended => {
+                let end = report.end.clone().unwrap_or_default();
+                let end_json = json!({
+                    "reason": end.reason,
+                    "harness_session_id": end.harness_session_id,
+                    "resets_at": end.resets_at.map(|at| at.unix_timestamp()),
+                    "error_code": end.error_code,
+                    "error_message": end.error_message,
+                    "retryable": end.retryable,
+                    "usage": end.usage,
+                });
+                let harness_session =
+                    Some(end.harness_session_id.as_str()).filter(|id| !id.is_empty());
+                tenant
+                    .end_attempt(
+                        run.id,
+                        attempt.attempt,
+                        &end.reason,
+                        &end_json,
+                        harness_session,
+                    )
+                    .await
+                    .map_err(internal)?;
+                if let Some(id) = harness_session {
+                    tenant
+                        .set_session_harness_id(attempt.session_id, id, worker.worker_id.uuid())
+                        .await
+                        .map_err(internal)?;
+                }
+                tenant
+                    .withdraw_unsent_deliveries(run.id, attempt.attempt)
+                    .await
+                    .map_err(internal)?;
+                let wait_until = end.resets_at.filter(|_| end.reason == "limit");
+                Some((
+                    RunReport::Ended {
+                        failure: end_failure(&end, wait_until.is_some()),
+                        note: None,
+                    },
+                    wait_until,
+                ))
+            }
+            ReportedPhase::Rejected => {
+                tenant
+                    .reject_attempt(run.id, attempt.attempt, &report.reason)
+                    .await
+                    .map_err(internal)?;
+                let event = NewEvent {
+                    attempt: None,
+                    session_agent_id: None,
+                    kind: "notice".to_owned(),
+                    item_id: String::new(),
+                    payload: json!({
+                        "level": "warning",
+                        "code": "attempt_rejected",
+                        "text": format!("The worker refused the assignment: {}", report.reason),
+                        "blocked_reason": report.blocked_reason,
+                        "disk": report.disk,
+                    }),
+                    occurred_at: OffsetDateTime::now_utc(),
+                    backfilled: false,
+                };
+                tenant
+                    .append_events(run.issue_id, run.id, &[event])
+                    .await
+                    .map_err(internal)?;
+                let reason = report
+                    .blocked_reason
+                    .as_deref()
+                    .and_then(|reason| reason.parse().ok())
+                    .unwrap_or(RunBlockedReason::Capacity);
+                Some((RunReport::Refused { reason }, None))
+            }
+            phase => {
+                tenant
+                    .set_attempt_phase(run.id, attempt.attempt, phase_text(phase))
+                    .await
+                    .map_err(internal)?;
+                (phase == ReportedPhase::Running).then_some((RunReport::Running, None))
+            }
+        };
+        tenant.commit().await.map_err(internal)?;
+        self.stored();
+        Ok(reported.map(|(report, wait_until)| AttemptReport {
+            issue_id: IssueId::from_uuid(run.issue_id),
+            run_id: RunId::from_uuid(run.id),
+            attempt: wire_attempt(attempt.attempt),
+            report,
+            wait_until,
+        }))
+    }
+
+    /// Store a signal once. Returns the payload of a background command's exit the first time
+    /// it arrives, for [`Platform::worker_signal`] to resolve the waits on it. A signal of an
+    /// attempt this worker never had is stored nowhere.
+    pub(crate) async fn signal(
+        &self,
+        worker: &WorkerCredential,
+        signal: &SignalReport,
+    ) -> Result<Option<Value>> {
+        let mut tenant = self.tenant(worker.organization_id).await?;
+        let mut exited = None;
+        if let Some((run, attempt)) = self
+            .worker_attempt(&mut tenant, worker, &signal.run_id, signal.attempt)
+            .await?
+        {
+            let fresh = tenant
+                .insert_signal(
+                    run.id,
+                    attempt.attempt,
+                    &signal.signal_id,
+                    &signal.kind,
+                    &signal.payload,
+                    signal.occurred_at.unwrap_or_else(OffsetDateTime::now_utc),
+                )
+                .await
+                .map_err(internal)?;
+            if fresh && signal.kind == TriggerKind::CommandExit.as_str() {
+                exited = Some(signal.payload.clone());
+            }
+        } else {
+            tracing::warn!(run_id = %signal.run_id, signal_id = %signal.signal_id, "a signal of an unknown attempt");
+        }
+        tenant.commit().await.map_err(internal)?;
+        Ok(exited)
+    }
+
+    /// Store a toolset call and answer it with the tool handler. A call seen again while its
+    /// answer is in the outbox is not answered twice.
+    pub async fn tool_call(&self, worker: &WorkerCredential, call: ToolCallReport) -> Result<()> {
+        let mut tenant = self.tenant(worker.organization_id).await?;
+        let Some((run, attempt)) = self
+            .worker_attempt(&mut tenant, worker, &call.run_id, call.attempt)
+            .await?
+        else {
+            return Ok(());
+        };
+        if self.fenced(&mut tenant, worker, &run, &attempt).await? {
+            tenant.commit().await.map_err(internal)?;
+            self.wake();
+            return Ok(());
+        }
+        let state = tenant
+            .insert_tool_call(
+                run.id,
+                attempt.attempt,
+                &call.call_id,
+                &call.agent,
+                &call.tool,
+                &call.arguments,
+            )
+            .await
+            .map_err(internal)?;
+        tenant.commit().await.map_err(internal)?;
+        let key = (run.id, attempt.attempt, call.call_id.clone());
+        if state != "pending" || !lock(&self.inner.in_flight).insert(key.clone()) {
+            return Ok(());
+        }
+        let request = ToolCallRequest {
+            org_id: worker.organization_id,
+            issue_id: IssueId::from_uuid(run.issue_id),
+            run_id: RunId::from_uuid(run.id),
+            attempt: wire_attempt(attempt.attempt),
+            responsible_member_id: MemberId::from_uuid(run.responsible_member_id),
+            call_id: call.call_id,
+            agent: call.agent,
+            tool: call.tool,
+            arguments: call.arguments,
+        };
+        let service = self.clone();
+        let worker = worker.clone();
+        tokio::spawn(async move {
+            let answer = read(&service.inner.tools).answer(&request).await;
+            if let Err(error) = service.answer_tool_call(&worker, &request, &answer).await {
+                tracing::error!(%error, call_id = %request.call_id, "could not answer a toolset call");
+            }
+            lock(&service.inner.in_flight).remove(&key);
+        });
+        Ok(())
+    }
+
+    async fn answer_tool_call(
+        &self,
+        worker: &WorkerCredential,
+        call: &ToolCallRequest,
+        answer: &ToolAnswer,
+    ) -> Result<()> {
+        let attempt = attempt_number(call.attempt).ok_or_else(|| internal("attempt zero"))?;
+        let mut tenant = self.tenant(worker.organization_id).await?;
+        if tenant
+            .answer_tool_call(
+                call.run_id.uuid(),
+                attempt,
+                &call.call_id,
+                answer.is_error,
+                answer.retryable,
+                &answer.content,
+            )
+            .await
+            .map_err(internal)?
+        {
+            queue(
+                &mut tenant,
+                worker.worker_id.uuid(),
+                Some((call.run_id.uuid(), attempt)),
+                None,
+                &Command::ToolResult(ToolResultCommand {
+                    run_id: call.run_id.to_string(),
+                    attempt: call.attempt,
+                    call_id: call.call_id.clone(),
+                    is_error: answer.is_error,
+                    content: answer.content.clone(),
+                    retryable: answer.retryable,
+                }),
+            )
+            .await?;
+        }
+        tenant.commit().await.map_err(internal)?;
+        self.wake();
+        Ok(())
+    }
+
+    /// Store a permission prompt and decide it with the permission handler.
+    pub async fn permission(
+        &self,
+        worker: &WorkerCredential,
+        prompt: PermissionReport,
+    ) -> Result<()> {
+        let mut tenant = self.tenant(worker.organization_id).await?;
+        let Some((run, attempt)) = self
+            .worker_attempt(&mut tenant, worker, &prompt.run_id, prompt.attempt)
+            .await?
+        else {
+            return Ok(());
+        };
+        if self.fenced(&mut tenant, worker, &run, &attempt).await? {
+            tenant.commit().await.map_err(internal)?;
+            self.wake();
+            return Ok(());
+        }
+        let state = tenant
+            .insert_permission_request(
+                run.id,
+                attempt.attempt,
+                &prompt.request_id,
+                &prompt.agent,
+                &prompt.tool,
+                &prompt.input,
+            )
+            .await
+            .map_err(internal)?;
+        tenant.commit().await.map_err(internal)?;
+        let key = (
+            run.id,
+            attempt.attempt,
+            format!("permission:{}", prompt.request_id),
+        );
+        if state != "pending" || !lock(&self.inner.in_flight).insert(key.clone()) {
+            return Ok(());
+        }
+        let request = PermissionPrompt {
+            org_id: worker.organization_id,
+            issue_id: IssueId::from_uuid(run.issue_id),
+            run_id: RunId::from_uuid(run.id),
+            attempt: wire_attempt(attempt.attempt),
+            responsible_member_id: MemberId::from_uuid(run.responsible_member_id),
+            request_id: prompt.request_id,
+            agent: prompt.agent,
+            tool: prompt.tool,
+            input: prompt.input,
+        };
+        let service = self.clone();
+        let worker = worker.clone();
+        tokio::spawn(async move {
+            let answer = read(&service.inner.permissions).decide(&request).await;
+            if let Err(error) = service.decide_permission(&worker, &request, &answer).await {
+                tracing::error!(%error, request_id = %request.request_id, "could not answer a permission prompt");
+            }
+            lock(&service.inner.in_flight).remove(&key);
+        });
+        Ok(())
+    }
+
+    async fn decide_permission(
+        &self,
+        worker: &WorkerCredential,
+        prompt: &PermissionPrompt,
+        answer: &PermissionAnswer,
+    ) -> Result<()> {
+        let attempt = attempt_number(prompt.attempt).ok_or_else(|| internal("attempt zero"))?;
+        let mut tenant = self.tenant(worker.organization_id).await?;
+        if tenant
+            .decide_permission_request(
+                prompt.run_id.uuid(),
+                attempt,
+                &prompt.request_id,
+                answer.allow,
+                &answer.message,
+                &answer.decided_by,
+            )
+            .await
+            .map_err(internal)?
+        {
+            queue(
+                &mut tenant,
+                worker.worker_id.uuid(),
+                Some((prompt.run_id.uuid(), attempt)),
+                None,
+                &Command::PermissionDecision(PermissionDecisionCommand {
+                    run_id: prompt.run_id.to_string(),
+                    attempt: prompt.attempt,
+                    request_id: prompt.request_id.clone(),
+                    allow: answer.allow,
+                    message: answer.message.clone(),
+                }),
+            )
+            .await?;
+        }
+        tenant.commit().await.map_err(internal)?;
+        self.wake();
+        Ok(())
+    }
+
+    /// Hand deltas to watching clients on this replica, and keep each item's text so far.
+    pub async fn deltas(
+        &self,
+        worker: &WorkerCredential,
+        run_id: &str,
+        deltas: &[IncomingDelta],
+    ) -> Result<()> {
+        let Ok(run) = run_id.parse::<RunId>() else {
+            return Ok(());
+        };
+        let known = lock(&self.inner.issues).get(&run.uuid()).copied();
+        let (org_id, issue_id) = match known {
+            Some(key) => key,
+            None => {
+                let mut tenant = self.tenant(worker.organization_id).await?;
+                let Some(row) = tenant.lock_run(run.uuid()).await.map_err(internal)? else {
+                    return Ok(());
+                };
+                tenant.commit().await.map_err(internal)?;
+                let key = (worker.organization_id, IssueId::from_uuid(row.issue_id));
+                lock(&self.inner.issues).insert(run.uuid(), key);
+                key
+            }
+        };
+        if org_id != worker.organization_id {
+            return Ok(());
+        }
+        let mut items = lock(&self.inner.items);
+        let items = items.entry((org_id, issue_id)).or_default();
+        for delta in deltas {
+            items
+                .entry(delta.item_id.clone())
+                .or_insert_with(|| LiveItem {
+                    run_id: run,
+                    agent: delta.agent.clone(),
+                    item_id: delta.item_id.clone(),
+                    kind: delta.kind.clone(),
+                    text: String::new(),
+                })
+                .text
+                .push_str(&delta.text);
+            let _ = self.inner.live.send(LiveDelta {
+                org_id,
+                issue_id,
+                run_id: run,
+                agent: delta.agent.clone(),
+                item_id: delta.item_id.clone(),
+                kind: delta.kind.clone(),
+                text: delta.text.clone(),
+            });
+        }
+        Ok(())
+    }
+
+    /// The run and attempt a worker names, if they exist and the attempt is placed on it.
+    async fn worker_attempt(
+        &self,
+        tenant: &mut Tenant,
+        worker: &WorkerCredential,
+        run_id: &str,
+        attempt: u32,
+    ) -> Result<Option<(RunRow, AttemptRow)>> {
+        let (Ok(run_id), Some(attempt)) = (run_id.parse::<RunId>(), attempt_number(attempt)) else {
+            return Ok(None);
+        };
+        let Some(run) = tenant.lock_run(run_id.uuid()).await.map_err(internal)? else {
+            return Ok(None);
+        };
+        let Some(attempt) = tenant
+            .lock_attempt(run.id, attempt)
+            .await
+            .map_err(internal)?
+        else {
+            return Ok(None);
+        };
+        Ok((attempt.worker_id == worker.worker_id.uuid()).then_some((run, attempt)))
+    }
+
+    /// Whether an attempt was replaced. A replaced attempt still sending gets a fenced cancel,
+    /// once (section 5.6).
+    async fn fenced(
+        &self,
+        tenant: &mut Tenant,
+        worker: &WorkerCredential,
+        run: &RunRow,
+        attempt: &AttemptRow,
+    ) -> Result<bool> {
+        if run.current_attempt == attempt.attempt
+            && !matches!(attempt.phase.as_str(), "fenced" | "lost")
+        {
+            return Ok(false);
+        }
+        if !attempt.finished() {
+            tenant
+                .set_attempt_phase(run.id, attempt.attempt, "fenced")
+                .await
+                .map_err(internal)?;
+        }
+        if !tenant
+            .attempt_has_command(run.id, attempt.attempt, "cancel")
+            .await
+            .map_err(internal)?
+        {
+            queue(
+                tenant,
+                worker.worker_id.uuid(),
+                Some((run.id, attempt.attempt)),
+                None,
+                &Command::Cancel(CancelCommand {
+                    run_id: RunId::from_uuid(run.id).to_string(),
+                    attempt: wire_attempt(attempt.attempt),
+                    reason: CancelReason::Fenced,
+                    grace_ms: 0,
+                }),
+            )
+            .await?;
+        }
+        Ok(true)
+    }
+}
+
+/// The comment a steer or interrupt came from, when this event says the run took it: a
+/// `steer.accepted`, or the `input` of an interrupt.
+fn taken_comment(event: &IncomingEvent) -> Option<CommentId> {
+    let taken = match event.kind.as_str() {
+        "steer.accepted" => true,
+        "input" => event.payload.get("source").and_then(Value::as_str) == Some("interrupt"),
+        _ => false,
+    };
+    if !taken {
+        return None;
+    }
+    event.payload.get("comment_id")?.as_str()?.parse().ok()
+}
+
+#[async_trait]
+impl RunChannel for RunService {
+    async fn assign(&self, assignment: RunAssignment) -> Result<(), ChannelError> {
+        match self.send_assignment(&assignment).await {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(ChannelError::NotConnected),
+            Err(error) => Err(ChannelError::Failed(error.to_string())),
+        }
+    }
+
+    /// Every stop reason stops the harness the same way; the run's stop reason says why.
+    async fn cancel(&self, cancel: RunCancel) -> Result<(), ChannelError> {
+        self.cancel_attempt(
+            cancel.org_id,
+            cancel.run_id,
+            cancel.attempt,
+            CancelReason::Stopped,
+            DEFAULT_CANCEL_GRACE,
+        )
+        .await
+        .map(drop)
+        .map_err(|error| ChannelError::Failed(error.to_string()))
+    }
+}
+
+impl Platform {
+    /// A worker's Hello: the answer for Welcome, with every attempt the worker lost reported
+    /// to the orchestrator.
+    pub async fn reconcile_worker(
+        &self,
+        worker: &WorkerCredential,
+        held: &[HeldAttempt],
+    ) -> Result<Reconciliation> {
+        let reconciliation = self.runs().reconcile(worker, held).await?;
+        for report in &reconciliation.reports {
+            self.forward_report(worker.organization_id, report.clone())
+                .await?;
+        }
+        Ok(reconciliation)
+    }
+
+    /// A worker's run status frame: recorded on the attempt, then reported to the orchestrator.
+    pub async fn worker_status(
+        &self,
+        worker: &WorkerCredential,
+        report: &StatusReport,
+    ) -> Result<()> {
+        if let Some(report) = self.runs().status(worker, report).await? {
+            self.forward_report(worker.organization_id, report).await?;
+        }
+        Ok(())
+    }
+
+    /// A worker's signal: stored once, and a background command's exit resolves the waits on
+    /// that command (section 5.8). Returns whether to acknowledge it, which is always.
+    pub async fn worker_signal(
+        &self,
+        worker: &WorkerCredential,
+        signal: &SignalReport,
+    ) -> Result<bool> {
+        if let Some(payload) = self.runs().signal(worker, signal).await?
+            && let Some(command) = payload.get("command_id").and_then(Value::as_str)
+        {
+            self.resolve_waits(
+                worker.organization_id,
+                WaitKind::Command,
+                command,
+                payload.clone(),
+            )
+            .await?;
+        }
+        Ok(true)
+    }
+
+    async fn forward_report(&self, org_id: OrganizationId, report: AttemptReport) -> Result<()> {
+        if let Some(due_at) = report.wait_until {
+            self.add_wait(
+                org_id,
+                WaitSpec {
+                    issue_id: report.issue_id,
+                    kind: WaitKind::Timer,
+                    created_by_run_id: Some(report.run_id),
+                    waited_issue_id: None,
+                    reference: None,
+                    note: Some("the account's limit window resets".to_owned()),
+                    due_at: Some(due_at),
+                    max_age: None,
+                },
+            )
+            .await?;
+        }
+        let ended = matches!(report.report, RunReport::Ended { .. });
+        self.report_run(org_id, report.run_id, report.attempt, report.report)
+            .await?;
+        if ended {
+            self.runs().run_ended(org_id, report.run_id).await?;
+        }
+        Ok(())
+    }
+}
+
+/// The input of an attempt: one section per trigger it consumed, oldest first (section 5.2).
+/// A comment's section is its text, an assignment's the issue's title and description, and any
+/// other trigger's its payload.
+async fn input_items(
+    tenant: &mut Tenant,
+    run: &RunRow,
+    triggers: &[RunTrigger],
+) -> Result<Vec<InputItem>> {
+    let mut items = Vec::with_capacity(triggers.len());
+    for trigger in triggers {
+        let text = match (trigger.kind, trigger.comment_id) {
+            (_, Some(comment)) => tenant
+                .get_comment(comment.uuid())
+                .await
+                .map_err(internal)?
+                .map(|comment| comment.body)
+                .unwrap_or_default(),
+            (TriggerKind::Assignment, None) => tenant
+                .get_issue(run.issue_id, run.responsible_member_id, true)
+                .await
+                .map_err(internal)?
+                .map(|issue| format!("{}\n\n{}", issue.title, issue.description))
+                .unwrap_or_default(),
+            _ => trigger.payload.to_string(),
+        };
+        items.push(InputItem {
+            source: trigger.kind.as_str().to_owned(),
+            text: text.trim_end().to_owned(),
+            comment_id: trigger.comment_id.map(|id| id.to_string()),
+            trigger_id: Some(trigger.id.to_string()),
+        });
+    }
+    Ok(items)
+}
+
+/// The secret environment an assignment carries, resolved each time it is sent so that no value
+/// rests in the outbox, and recorded on the attempt by secret id (architecture section 10.5).
+async fn assignment_environment(
+    keys: &Keyring,
+    tenant: &mut Tenant,
+    assign: &AssignCommand,
+) -> Result<BTreeMap<String, String>> {
+    let issue_id: IssueId = assign.issue_id.parse().map_err(internal)?;
+    let run_id: RunId = assign.run_id.parse().map_err(internal)?;
+    let attempt = attempt_number(assign.attempt)
+        .ok_or_else(|| Error::internal("an assignment without an attempt number"))?;
+    let secrets = resolve_for_attempt(keys, tenant, issue_id).await?;
+    let ids: Vec<Uuid> = secrets.secret_ids().map(|id| id.uuid()).collect();
+    tenant
+        .set_attempt_secrets(run_id.uuid(), attempt, &ids)
+        .await
+        .map_err(internal)?;
+    Ok(secrets
+        .environment()
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .collect())
+}
+
+async fn queue(
+    tenant: &mut Tenant,
+    worker_id: Uuid,
+    run: Option<(Uuid, i32)>,
+    comment_id: Option<Uuid>,
+    command: &Command,
+) -> Result<Uuid> {
+    let id = Uuid::now_v7();
+    let payload = serde_json::to_value(command).map_err(internal)?;
+    tenant
+        .insert_worker_command(&NewCommand {
+            id,
+            worker_id,
+            kind: command.kind(),
+            run,
+            comment_id,
+            payload: &payload,
+        })
+        .await
+        .map_err(internal)?;
+    Ok(id)
+}
+
+async fn notice(
+    tenant: &mut Tenant,
+    run: &RunRow,
+    level: &str,
+    code: &str,
+    text: &str,
+) -> Result<()> {
+    let event = NewEvent {
+        attempt: None,
+        session_agent_id: None,
+        kind: "notice".to_owned(),
+        item_id: String::new(),
+        payload: json!({ "level": level, "code": code, "text": text }),
+        occurred_at: OffsetDateTime::now_utc(),
+        backfilled: false,
+    };
+    tenant
+        .append_events(run.issue_id, run.id, &[event])
+        .await
+        .map_err(internal)?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Comments to a working run: called by the comment operations in their transaction.
+// ---------------------------------------------------------------------------------------------
+
+/// Queue a new steer or interrupt for the issue's working run. Returns whether it was queued;
+/// with no working run the comment waits, and the next run gets it.
+pub(crate) async fn deliver_comment(tenant: &mut Tenant, comment: &CommentRow) -> Result<bool> {
+    let mode = match comment
+        .delivery
+        .parse::<CommentDelivery>()
+        .map_err(internal)?
+    {
+        CommentDelivery::Steer => DeliverMode::Steer,
+        CommentDelivery::Interrupt => DeliverMode::Interrupt,
+        CommentDelivery::Trigger | CommentDelivery::Queue => return Ok(false),
+    };
+    let Some(run) = tenant
+        .active_run_of_issue(comment.issue_id)
+        .await
+        .map_err(internal)?
+    else {
+        return Ok(false);
+    };
+    if !matches!(run.state.as_str(), "starting" | "running") || run.current_attempt == 0 {
+        return Ok(false);
+    }
+    let Some(attempt) = tenant.current_attempt(run.id).await.map_err(internal)? else {
+        return Ok(false);
+    };
+    if attempt.finished() {
+        return Ok(false);
+    }
+    let command = Command::Deliver(DeliverCommand {
+        run_id: RunId::from_uuid(run.id).to_string(),
+        attempt: wire_attempt(attempt.attempt),
+        mode,
+        text: comment.body.clone(),
+        comment_id: CommentId::from_uuid(comment.id).to_string(),
+    });
+    queue(
+        tenant,
+        attempt.worker_id,
+        Some((run.id, attempt.attempt)),
+        Some(comment.id),
+        &command,
+    )
+    .await?;
+    Ok(true)
+}
+
+/// Whether a pending comment may still change: true when no worker has received it. An
+/// edited comment's queued delivery carries the new text and mode, and one edited from queue
+/// to steer is queued now; a canceled one is withdrawn. A comment a worker already received
+/// is too late to change.
+pub(crate) async fn revise_delivery(
+    tenant: &mut Tenant,
+    comment_id: Uuid,
+    revised: Option<&CommentRow>,
+) -> Result<bool> {
+    let Some(command) = tenant
+        .command_for_comment(comment_id)
+        .await
+        .map_err(internal)?
+    else {
+        if let Some(comment) = revised {
+            deliver_comment(tenant, comment).await?;
+        }
+        return Ok(true);
+    };
+    if command.delivered_at.is_some() {
+        return Ok(false);
+    }
+    match revised {
+        None => {
+            tenant
+                .withdraw_command(command.id)
+                .await
+                .map_err(internal)?;
+        }
+        Some(comment) => {
+            let Command::Deliver(mut deliver) =
+                serde_json::from_value::<Command>(command.payload).map_err(internal)?
+            else {
+                return Ok(true);
+            };
+            match comment
+                .delivery
+                .parse::<CommentDelivery>()
+                .map_err(internal)?
+            {
+                CommentDelivery::Steer => deliver.mode = DeliverMode::Steer,
+                CommentDelivery::Interrupt => deliver.mode = DeliverMode::Interrupt,
+                CommentDelivery::Trigger | CommentDelivery::Queue => {
+                    tenant
+                        .withdraw_command(command.id)
+                        .await
+                        .map_err(internal)?;
+                    return Ok(true);
+                }
+            }
+            deliver.text.clone_from(&comment.body);
+            let payload = serde_json::to_value(Command::Deliver(deliver)).map_err(internal)?;
+            tenant
+                .rewrite_command(command.id, &payload)
+                .await
+                .map_err(internal)?;
+        }
+    }
+    Ok(true)
+}

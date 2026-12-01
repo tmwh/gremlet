@@ -435,6 +435,38 @@ pub fn resolve(
     }
 }
 
+/// The policy a run of a team receives on a worker, and the project it belongs to, read in
+/// the assignment's transaction.
+pub(crate) async fn policy_for_run(
+    tenant: &mut gremlet_db::Tenant,
+    project_id: ProjectId,
+    team_id: TeamId,
+    worker_id: WorkerId,
+) -> Result<(Project, ResolvedWorkspacePolicy)> {
+    let row = tenant
+        .get_project(project_id.uuid(), true)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| Error::not_found("no project has this id"))?;
+    let repositories = tenant
+        .list_project_repositories(&[row.id])
+        .await
+        .map_err(internal)?
+        .into_iter()
+        .map(super::project::ProjectRepository::from_row)
+        .collect::<Result<Vec<_>>>()?;
+    let project = Project::from_row(row, repositories)?;
+    let rows = tenant
+        .list_workspace_policies(project_id.uuid())
+        .await
+        .map_err(internal)?
+        .into_iter()
+        .map(WorkspacePolicy::from_row)
+        .collect::<Result<Vec<_>>>()?;
+    let resolved = resolve(&project, &rows, Some(team_id), Some(worker_id));
+    Ok((project, resolved))
+}
+
 async fn policies_of(cx: &mut Cx, project_id: ProjectId) -> Result<Vec<WorkspacePolicy>> {
     cx.tenant()
         .list_workspace_policies(project_id.uuid())

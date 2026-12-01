@@ -492,6 +492,32 @@ vocabulary!(
     }
 );
 
+vocabulary!(
+    /// Where one attempt of a run is (sections 4.4 and 5.4).
+    AttemptPhase, "attempt phase" {
+        /// Sent to its worker, not reported on yet.
+        Assigned => "assigned",
+        /// The worker prepares the workspace.
+        Preparing => "preparing",
+        /// The worker restores the session.
+        RestoringSession => "restoring_session",
+        /// The worker starts the harness.
+        Launching => "launching",
+        /// The harness is working.
+        Running => "running",
+        /// The turn is over; the worker is finishing.
+        Ending => "ending",
+        /// The worker reported its end.
+        Ended => "ended",
+        /// The worker refused the assignment.
+        Rejected => "rejected",
+        /// A newer attempt replaced it.
+        Fenced => "fenced",
+        /// Its worker came back without it.
+        Lost => "lost",
+    }
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;

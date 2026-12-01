@@ -1,0 +1,9 @@
+DROP TABLE run_permission_request;
+DROP TABLE run_tool_call;
+DROP TABLE run_signal;
+DROP TABLE transcript_event;
+DROP TABLE transcript_stream;
+DROP TABLE worker_command;
+DROP TABLE session_agent;
+DROP TABLE run_attempt;
+DROP TABLE session;

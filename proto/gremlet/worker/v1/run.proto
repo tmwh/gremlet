@@ -29,6 +29,12 @@ message Assign {
   RunInput input = 10;
   ToolsetManifest toolset = 11;
   LocalCaps caps = 12;
+  // The attempt's secrets as environment variables, one value per name. The
+  // platform resolves them each time it sends the assignment and never stores
+  // them with it. The worker holds them in memory only, adds them last to the
+  // harness's environment and to its background commands, and drops them when
+  // the attempt ends (section 10.5).
+  map<string, string> environment = 13;
 }
 
 message TeamSnapshot {

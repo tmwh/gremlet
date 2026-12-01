@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE comment SET delivery_state = 'accepted', run_id = $2\n            WHERE id = $1 AND delivery_state IN ('pending', 'delivered')\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "636237d36e4d343ede4ab4750d5107427ca7559e796c8b1d319389aa5241fbb3"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM worker_command\n            WHERE run_id = $1 AND attempt = $2 AND kind = 'deliver' AND delivered_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1ce56e6a5c6e9691cee836b859dd15c7e72b4648d426f116f45940394b2ca1fc"
+}

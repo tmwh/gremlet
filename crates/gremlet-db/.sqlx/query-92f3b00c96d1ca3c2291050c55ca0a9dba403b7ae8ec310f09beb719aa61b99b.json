@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE run_attempt a SET\n                worker_link = CASE WHEN $2 THEN 'online' ELSE 'offline' END,\n                worker_offline_since = CASE WHEN $2 THEN NULL ELSE now() END\n            FROM run r\n            WHERE a.run_id = r.id AND a.attempt = r.current_attempt AND a.worker_id = $1\n                AND a.phase NOT IN ('ended', 'rejected', 'fenced', 'lost')\n                AND r.state <> 'ended'\n                AND a.worker_link <> CASE WHEN $2 THEN 'online' ELSE 'offline' END\n            RETURNING a.run_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "run_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "run_attempt",
+            "name": "run_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "92f3b00c96d1ca3c2291050c55ca0a9dba403b7ae8ec310f09beb719aa61b99b"
+}

@@ -488,6 +488,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/issues/{issue}/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read an issue's session tree and runs
+         * @description Returns the team sessions of an issue with their agents (the lead and each subagent instance, and who started whom) and every run with its attempts, state, and outcome. Read the events themselves with issue.transcript.
+         */
+        get: operations["issue_session"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/issues/{issue}/transcript": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read an issue's transcript
+         * @description Returns the durable events of an issue in order, across every run and every agent: what each agent was told, said, reasoned, and did, and what the platform noted. Filter by agent or run; page with next_after. The sequence number of an event is a stable link to that moment.
+         */
+        get: operations["issue_transcript"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/issues/{issue}/update": {
         parameters: {
             query?: never;
@@ -980,8 +1020,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Stream the organization's changes
-         * @description Server-Sent Events (architecture section 11.5). The topic `org` is the organization's change feed: every entity a committed operation created, updated, or deleted, in transaction order, never skipped. Events: `ready` first, with the cursor the stream continues after; `change` for each entity change, whose `id` is the topic's cursor (only the last change of a transaction carries one); `heartbeat` every 15 seconds; `reset` when the requested cursor cannot be continued from, after which the client refetches through REST and keeps reading. Resume with the `Last-Event-ID` header, which browsers send on reconnect, or the `cursors` parameter; without either the stream starts at the current head. The stream ends when the session is revoked. Every event's `data` is one JSON object: see `x-gremlet-events`.
+         * Stream the organization's changes and issues' transcripts
+         * @description Server-Sent Events (architecture section 11.5). The topic `org` is the organization's change feed: every entity a committed operation created, updated, or deleted, in transaction order, never skipped. The topic `issue:<id>` is that issue's transcript: every durable event in order, never skipped and never repeated, then the text of items still being produced. Events: `ready` first, with each topic's cursor; `change` for each entity change (only the last change of a transaction carries an `id`); `transcript` for each durable event of an issue; `snapshot` once per item still being produced, after an issue's replay, with its text so far; `delta` for the next text of such an item, without an `id`; `heartbeat` every 15 seconds; `reset` when the requested `org` cursor cannot be continued from, after which the client refetches through REST and keeps reading. An event's `id` holds the cursor of every topic of the stream, so resuming with the `Last-Event-ID` header, which browsers send on reconnect, or with the `cursors` parameter continues each topic where it stopped. Without a cursor, `org` starts at the current head and an issue topic at its first event. An issue the member may not see is not found. The stream ends when the session is revoked or an issue can no longer be read. Every event's `data` is one JSON object: see `x-gremlet-events`.
          */
         get: operations["stream_open"];
         put?: never;
@@ -2017,6 +2057,18 @@ export interface components {
             /** @description The other issue: an id or a key. */
             related_issue: string;
         };
+        /** @description The sessions and runs of an issue. */
+        IssueSession: {
+            /** @description Oldest first. */
+            runs: components["schemas"]["SessionRun"][];
+            /** @description One per team that worked the issue, oldest first. */
+            sessions: components["schemas"]["TeamSession"][];
+        };
+        /** @description The issue whose session to read. */
+        IssueSessionInput: {
+            /** @description The issue's identifier (iss_…) or a key it has had. */
+            issue: string;
+        };
         /** @description Where an issue is in its life (ISS-8). */
         IssueStatus: "backlog" | "todo" | "in_progress" | "in_review" | "needs_you" | "blocked" | "done" | "canceled";
         /** @description Changes to an issue. Fields left out stay as they are. */
@@ -2515,6 +2567,49 @@ export interface components {
             /** @description The team that runs. */
             team_id: components["schemas"]["TeamId"];
         };
+        /** @description One attempt of a run on a worker. */
+        RunAttempt: {
+            /**
+             * Format: int64
+             * @description The highest sequence number of the attempt stored without a gap.
+             */
+            acked_seq: number;
+            /**
+             * Format: int32
+             * @description The attempt's number within its run, from 1.
+             */
+            attempt: number;
+            /**
+             * Format: date-time
+             * @description When it was assigned.
+             */
+            created_at: string;
+            /** @description How the harness turn ended, as the worker reported it. */
+            end_reason?: string | null;
+            /**
+             * Format: date-time
+             * @description When it finished.
+             */
+            ended_at?: string | null;
+            /**
+             * @description assigned, preparing, restoring_session, launching, running, ending, ended, rejected,
+             *     fenced, or lost.
+             */
+            phase: string;
+            /** @description Why the worker refused the assignment. */
+            reject_reason?: string | null;
+            /** @description The team session it continued. */
+            session_id: components["schemas"]["TeamSessionId"];
+            /** @description The worker it was assigned to. */
+            worker_id: components["schemas"]["WorkerId"];
+            /** @description "online", or "offline" while its worker is not connected. */
+            worker_link: string;
+            /**
+             * Format: date-time
+             * @description Since when its worker has not been connected.
+             */
+            worker_offline_since?: string | null;
+        };
         /** @description Why a queued run has not started (section 5.4). */
         RunBlockedReason: "no_worker" | "worker_offline" | "account_missing" | "account_limited" | "capacity" | "disk_pressure" | "workspace_limit";
         /** @description The run to read. */
@@ -2654,6 +2749,28 @@ export interface components {
         };
         /** @description The value, 1 to 65536 bytes of text without NUL characters. Write-only: no operation returns it. */
         SecretValue: string;
+        /** @description An agent of a team session: the lead, or one instance of a subagent. */
+        SessionAgent: {
+            /** @description The roster agent it is. Null for an agent the harness started that is not on the roster. */
+            agent_id?: components["schemas"]["AgentId"] | null;
+            /** @description The run in which it first appeared. */
+            first_run_id: components["schemas"]["RunId"];
+            /** @description The agent's identifier in the session. */
+            id: components["schemas"]["SessionAgentId"];
+            /** @description "lead" or "subagent". */
+            kind: string;
+            /** @description A name to show for it. */
+            label: string;
+            /** @description The harness's own reference to it. */
+            native_ref: string;
+            /** @description The agent that started it. Null for the lead. */
+            parent_id?: components["schemas"]["SessionAgentId"] | null;
+        };
+        /**
+         * @description A session agent's identifier.
+         * @example sga_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        SessionAgentId: string;
         /**
          * @description A session's identifier.
          * @example ses_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
@@ -2667,6 +2784,37 @@ export interface components {
             session: components["schemas"]["SessionView"];
             /** @description The signed-in person. */
             user: components["schemas"]["UserView"];
+        };
+        /** @description One execution of a team on the issue. */
+        SessionRun: {
+            /** @description Its attempts, oldest first: a run gets another when its worker was lost or refused it. */
+            attempts: components["schemas"]["RunAttempt"][];
+            /** @description Why a queued run cannot be placed now. */
+            blocked_reason?: string | null;
+            /**
+             * Format: date-time
+             * @description When it ended.
+             */
+            ended_at?: string | null;
+            /** @description The run's identifier. */
+            id: components["schemas"]["RunId"];
+            /** @description The run's one-line note. */
+            note?: string | null;
+            /** @description finished, waiting, needs_you, failed, or stopped, once it ended. */
+            outcome?: string | null;
+            /** @description What the outcome waits on or why it failed. */
+            outcome_detail?: string | null;
+            /**
+             * Format: date-time
+             * @description When it was created.
+             */
+            started_at: string;
+            /** @description queued, starting, running, ending, or ended. */
+            state: string;
+            /** @description Why the run was asked to stop, if it was. */
+            stop_reason?: string | null;
+            /** @description The team that ran. */
+            team_id: components["schemas"]["TeamId"];
         };
         /** @description A signed-in client session. */
         SessionView: {
@@ -2850,6 +2998,25 @@ export interface components {
             /** @description The topic the event belongs to: `org`. */
             topic: string;
         };
+        /**
+         * @description The `data` of a `delta` event, the next text of an item still being produced, and of a
+         *     `snapshot` event, an item's whole text so far. Neither is stored or has an `id`: the
+         *     `transcript` event that completes the item carries its full text.
+         */
+        StreamDelta: {
+            /** @description The agent of the session producing it, as the worker names it. */
+            agent: string;
+            /** @description Groups the deltas and the completing event of one item. */
+            item_id: string;
+            /** @description `message` or `reasoning`. */
+            kind: string;
+            /** @description The run producing it. */
+            run_id: components["schemas"]["RunId"];
+            /** @description The text: the next part in a `delta`, everything so far in a `snapshot`. */
+            text: string;
+            /** @description The topic the event belongs to: `issue:<id>`. */
+            topic: string;
+        };
         /** @description The `data` of a `heartbeat` event, sent every 15 seconds. */
         StreamHeartbeat: Record<string, never>;
         /** @description The `data` of the `ready` event, sent first on every connection. */
@@ -2862,6 +3029,47 @@ export interface components {
         /** @description The `data` of a `reset` event: the topic's cursor is unknown or older than the feed keeps. */
         StreamReset: {
             /** @description The topic to refetch through REST. The stream continues from the topic's current head. */
+            topic: string;
+        };
+        /** @description The `data` of a `transcript` event: one durable event of an issue's transcript. */
+        StreamTranscript: {
+            /** @description The agent of the session it belongs to. Null for an event of the run as a whole. */
+            agent?: components["schemas"]["SessionAgentId"] | null;
+            /**
+             * Format: int32
+             * @description The attempt that reported it. Null for an event the platform wrote.
+             */
+            attempt?: number | null;
+            /**
+             * Format: int64
+             * @description The attempt's own sequence number. Null for an event the platform wrote.
+             */
+            attempt_seq?: number | null;
+            /** @description Recovered from the harness's session files after the run rather than from its stream. */
+            backfilled: boolean;
+            /** @description Groups the events of one item, and pairs a tool call with its result. */
+            item_id: string;
+            /**
+             * @description `run.started`, `input`, `message`, `reasoning`, `tool.call`, `tool.result`,
+             *     `steer.accepted`, `permission.requested`, `notice`, `run.ended`, and the others of
+             *     section 11.1.
+             */
+            kind: string;
+            /**
+             * Format: date-time
+             * @description When it happened: the harness's time if it gave one, else the worker's.
+             */
+            occurred_at: string;
+            /** @description Kind-specific. */
+            payload: unknown;
+            /** @description The run it belongs to. */
+            run_id: components["schemas"]["RunId"];
+            /**
+             * Format: int64
+             * @description Gapless per issue across all runs: the cursor, and a stable link to this moment.
+             */
+            seq: number;
+            /** @description The topic the event belongs to: `issue:<id>`. */
             topic: string;
         };
         /** @description A team: a lead and a roster on one harness, in one project. */
@@ -3067,6 +3275,29 @@ export interface components {
             /** @description The team's identifier. */
             team_id: components["schemas"]["TeamId"];
         };
+        /** @description One team's session on the issue. An issue worked by several teams has one each. */
+        TeamSession: {
+            /** @description The lead first, then each subagent instance in the order it appeared. */
+            agents: components["schemas"]["SessionAgent"][];
+            /**
+             * Format: date-time
+             * @description When the team first worked the issue.
+             */
+            created_at: string;
+            /** @description The harness the session belongs to. */
+            harness: string;
+            /** @description The session's identifier. */
+            id: components["schemas"]["TeamSessionId"];
+            /** @description active, moving, or archived. */
+            state: string;
+            /** @description The team whose session it is. */
+            team_id: components["schemas"]["TeamId"];
+        };
+        /**
+         * @description A team session's identifier.
+         * @example tsn_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        TeamSessionId: string;
         /** @description Changes to a team. Fields left out stay as they are. */
         TeamUpdateInput: {
             /** @description The disciplines the team works in. Replaces the list. */
@@ -3103,6 +3334,74 @@ export interface components {
          * @example term_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
          */
         TerminalId: string;
+        /** @description One durable event of an issue's transcript. */
+        TranscriptEvent: {
+            /** @description The agent of the session it belongs to. Null for an event of the run as a whole. */
+            agent?: components["schemas"]["SessionAgentId"] | null;
+            /**
+             * Format: int32
+             * @description The attempt that reported it. Null for an event the platform wrote.
+             */
+            attempt?: number | null;
+            /**
+             * Format: int64
+             * @description The attempt's own sequence number. Null for an event the platform wrote.
+             */
+            attempt_seq?: number | null;
+            /** @description Recovered from the harness's session files after the run rather than from its stream. */
+            backfilled: boolean;
+            /** @description Groups the events of one item, and pairs a tool call with its result. */
+            item_id: string;
+            /**
+             * @description `run.started`, `input`, `message`, `reasoning`, `tool.call`, `tool.result`,
+             *     `steer.accepted`, `permission.requested`, `notice`, `run.ended`, and the others of
+             *     section 11.1.
+             */
+            kind: string;
+            /**
+             * Format: date-time
+             * @description When it happened: the harness's time if it gave one, else the worker's.
+             */
+            occurred_at: string;
+            /** @description Kind-specific. */
+            payload: unknown;
+            /** @description The run it belongs to. */
+            run_id: components["schemas"]["RunId"];
+            /**
+             * Format: int64
+             * @description Gapless per issue across all runs: the cursor, and a stable link to this moment.
+             */
+            seq: number;
+        };
+        /** @description Which events of an issue's transcript to read. */
+        TranscriptListInput: {
+            /**
+             * Format: int64
+             * @description Return events after this sequence number. Defaults to 0, the start.
+             */
+            after?: number | null;
+            /** @description Only the events of this agent of the session: the lead or one subagent instance. */
+            agent?: components["schemas"]["SessionAgentId"] | null;
+            /** @description The issue's identifier (iss_…) or a key it has had. */
+            issue: string;
+            /**
+             * Format: uint32
+             * @description How many events to return, 1 to 1000. Defaults to 200.
+             */
+            limit?: number | null;
+            /** @description Only the events of this run. */
+            run?: components["schemas"]["RunId"] | null;
+        };
+        /** @description One page of an issue's transcript, in order. */
+        TranscriptPage: {
+            /** @description The events of this page, by sequence number. */
+            items: components["schemas"]["TranscriptEvent"][];
+            /**
+             * Format: int64
+             * @description Pass as `after` to read on. Null when this page reached the newest event.
+             */
+            next_after?: number | null;
+        };
         /** @description What happened, as a trigger records it (section 5.2). */
         TriggerKind: "assignment" | "comment" | "ask_answered" | "approval_decided" | "review_decided" | "sub_issue" | "timer" | "command_exit" | "resume";
         /**
@@ -4550,6 +4849,75 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    issue_session: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The issue's identifier (iss_…) or a key it has had. */
+                issue: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read an issue's session tree and runs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueSession"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    issue_transcript: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Return events after this sequence number. Defaults to 0, the start.
+                 * @example 0
+                 */
+                after?: number | null;
+                /** @description Only the events of this agent of the session: the lead or one subagent instance. */
+                agent?: components["schemas"]["SessionAgentId"] | null;
+                /**
+                 * @description How many events to return, 1 to 1000. Defaults to 200.
+                 * @example 100
+                 */
+                limit?: number | null;
+                /** @description Only the events of this run. */
+                run?: components["schemas"]["RunId"] | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The issue's identifier (iss_…) or a key it has had. */
+                issue: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read an issue's transcript */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscriptPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     issue_update: {
         parameters: {
             query?: never;
@@ -5581,9 +5949,9 @@ export interface operations {
             query?: {
                 /** @description The organization to stream, as its identifier. Required unless the Gremlet-Organization header names it; a browser's EventSource cannot set headers. */
                 organization?: components["schemas"]["OrganizationId"];
-                /** @description The topics to stream, comma-separated. Only `org` exists today, and it is the default. */
+                /** @description The topics to stream, comma-separated: `org`, and `issue:<id>` for each issue whose transcript to stream, at most 20. Defaults to `org`. */
                 topics?: string;
-                /** @description Where to resume each topic, comma-separated, such as `org:9123`: an event `id` the client received. */
+                /** @description Where to resume each topic, comma-separated, such as `org:9123,issue:iss_…:41`: an event `id` the client received. */
                 cursors?: string;
             };
             header?: {

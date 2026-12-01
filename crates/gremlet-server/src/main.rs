@@ -104,7 +104,8 @@ async fn run(config: Config, keys: Keyring, objects: BlobStore) -> anyhow::Resul
                     config,
                     platform.worker_store(),
                     blobs.clone(),
-                );
+                )
+                .with_runs(platform.clone());
                 app = app.merge(gateway.router());
                 // Workers get going_away and are marked offline before the process exits.
                 tokio::spawn(async move {
@@ -113,12 +114,12 @@ async fn run(config: Config, keys: Keyring, objects: BlobStore) -> anyhow::Resul
                 });
             }
             Role::Orchestrator => {
-                // The stand-in scheduler and no run channel until placement (WP-06) and the
-                // gateway's run frames (WP-07) replace them.
+                // The stand-in scheduler until placement (WP-06) replaces it. Runs reach
+                // workers through the run outbox, which every gateway replica sends.
                 let orchestrator = gremlet_orchestrator::Orchestrator::new(
                     platform.clone(),
                     Arc::new(gremlet_ops::AnyOnlineWorker),
-                    Arc::new(gremlet_orchestrator::NoWorkerConnection),
+                    Arc::new(platform.runs().clone()),
                 );
                 tokio::spawn(orchestrator.run(shutdown()));
             }

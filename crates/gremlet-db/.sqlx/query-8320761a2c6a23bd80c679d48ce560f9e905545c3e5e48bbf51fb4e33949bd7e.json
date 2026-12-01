@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE run_permission_request SET state = 'decided', allow = $4, message = $5,\n                decided_by = $6, decided_at = now()\n            WHERE run_id = $1 AND attempt = $2 AND request_id = $3 AND state = 'pending'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Text",
+        "Bool",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8320761a2c6a23bd80c679d48ce560f9e905545c3e5e48bbf51fb4e33949bd7e"
+}

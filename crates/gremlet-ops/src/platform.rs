@@ -21,6 +21,7 @@ use crate::feed::{self, FeedBatch, FeedStart};
 use crate::keys::Keyring;
 use crate::operation::Effect;
 use crate::registry::{Registry, Services};
+use crate::runs::RunService;
 
 /// Logs an internal failure and turns it into an error that tells the caller nothing more.
 pub(crate) fn internal(error: impl Display) -> Error {
@@ -47,6 +48,7 @@ pub struct Platform {
     db: Db,
     keys: Keyring,
     blobs: Option<BlobService>,
+    runs: RunService,
     registry: Registry,
     sign_in_failures: RateLimiter,
     changes: watch::Sender<u64>,
@@ -56,6 +58,7 @@ impl Platform {
     /// A platform whose secrets and objects are sealed under the keyring's master key.
     pub fn new(db: Db, registry: Registry, keys: Keyring) -> Self {
         Self {
+            runs: RunService::new(db.clone(), keys.clone()),
             db,
             keys,
             blobs: None,
@@ -73,6 +76,11 @@ impl Platform {
             self.keys.clone(),
         ));
         self
+    }
+
+    /// Runs: assignment, the outbox of commands to workers, and what workers report.
+    pub fn runs(&self) -> &RunService {
+        &self.runs
     }
 
     /// The content-addressed store, when configured.
@@ -417,6 +425,7 @@ impl Platform {
         {
             self.changes
                 .send_modify(|count| *count = count.wrapping_add(1));
+            self.runs.wake();
         }
         Ok(output)
     }

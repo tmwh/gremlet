@@ -15,6 +15,7 @@ mod issue;
 mod orchestration;
 mod organization;
 mod registry;
+mod run;
 mod secret;
 mod structure;
 mod system;
@@ -48,6 +49,10 @@ pub use orchestration::{
 };
 pub use organization::{MemberRow, OrganizationRow};
 pub use registry::{AuditLink, ChangeRow, NewAuditEvent, NewChangeEvent, audit_hash};
+pub use run::{
+    AttemptRow, CommandRow, FINISHED_PHASES, NewCommand, NewEvent, PendingAnswer, SessionAgentRow,
+    TeamSessionRow, TranscriptFilter, TranscriptRow,
+};
 pub use secret::{
     MasterKeyCheck, NewOrganizationKey, NewSecret, OrganizationKeyRow, SealedSecretRow, SecretRow,
     SecretScope,

@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO session_agent (id, org_id, session_id, agent_id, kind, native_ref, parent_id,\n                label, first_run_id)\n            VALUES ($1, $2, $3, $4, $5, $6,\n                CASE WHEN $5 = 'subagent' THEN\n                    (SELECT id FROM session_agent WHERE session_id = $3 AND native_ref = 'lead')\n                END,\n                $7, $8)\n            ON CONFLICT (session_id, native_ref)\n                DO UPDATE SET agent_id = COALESCE(session_agent.agent_id, excluded.agent_id)\n            RETURNING id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "session_agent",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8927563b1422dd5a383a409e04ed1dc8c9f37eed46f69401814d220aa5db1e98"
+}

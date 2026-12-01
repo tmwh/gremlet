@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO transcript_stream (issue_id, org_id) VALUES ($1, $2)\n            ON CONFLICT (issue_id) DO UPDATE SET last_seq = transcript_stream.last_seq\n            RETURNING last_seq\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "last_seq",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "transcript_stream",
+            "name": "last_seq"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e89f31f8abfc78020981935c640f499423ee50db2f2a371cd673248a52420776"
+}

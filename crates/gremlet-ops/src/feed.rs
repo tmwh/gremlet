@@ -4,12 +4,15 @@
 
 use std::collections::BTreeMap;
 
+use gremlet_core::id::{IssueId, RunId};
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::ChangeRow;
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
+
+use crate::ops::TranscriptEvent;
 
 /// The organization's change feed: every entity change the member may see.
 pub const ORG_TOPIC: &str = "org";
@@ -32,6 +35,64 @@ pub fn parse_cursor(cursor: &str) -> Result<i64> {
         .ok_or_else(|| {
             Error::invalid_input(format!("{cursor:?} is not a cursor of the form org:<n>"))
         })
+}
+
+/// The topic of an issue's transcript: `issue:<id>`.
+pub fn issue_topic(issue_id: IssueId) -> String {
+    format!("issue:{issue_id}")
+}
+
+/// An issue topic's position: `issue:<id>:<seq>`, the sequence number of the last event sent.
+pub fn format_issue_cursor(issue_id: IssueId, seq: i64) -> String {
+    format!("issue:{issue_id}:{seq}")
+}
+
+/// Reads `issue:<id>:<seq>`.
+pub fn parse_issue_cursor(cursor: &str) -> Result<(IssueId, i64)> {
+    let invalid = || {
+        Error::invalid_input(format!(
+            "{cursor:?} is not a cursor of the form issue:<id>:<seq>"
+        ))
+    };
+    let (topic, seq) = cursor.rsplit_once(':').ok_or_else(invalid)?;
+    let issue_id = topic
+        .strip_prefix("issue:")
+        .and_then(|id| id.parse::<IssueId>().ok())
+        .ok_or_else(invalid)?;
+    let seq = seq
+        .parse::<i64>()
+        .ok()
+        .filter(|seq| *seq >= 0)
+        .ok_or_else(invalid)?;
+    Ok((issue_id, seq))
+}
+
+/// The `data` of a `transcript` event: one durable event of an issue's transcript.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct StreamTranscript {
+    /// The topic the event belongs to: `issue:<id>`.
+    pub topic: String,
+    #[serde(flatten)]
+    pub event: TranscriptEvent,
+}
+
+/// The `data` of a `delta` event, the next text of an item still being produced, and of a
+/// `snapshot` event, an item's whole text so far. Neither is stored or has an `id`: the
+/// `transcript` event that completes the item carries its full text.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct StreamDelta {
+    /// The topic the event belongs to: `issue:<id>`.
+    pub topic: String,
+    /// The run producing it.
+    pub run_id: RunId,
+    /// The agent of the session producing it, as the worker names it.
+    pub agent: String,
+    /// Groups the deltas and the completing event of one item.
+    pub item_id: String,
+    /// `message` or `reasoning`.
+    pub kind: String,
+    /// The text: the next part in a `delta`, everything so far in a `snapshot`.
+    pub text: String,
 }
 
 /// The `data` of the `ready` event, sent first on every connection.

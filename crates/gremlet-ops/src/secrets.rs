@@ -194,11 +194,7 @@ fn precedence(scope: SecretScopeKind) -> u8 {
 /// the project's over the organization's (SEC-1). Marks them used.
 ///
 /// Only the run-assignment path calls this, in the transaction that hands an attempt to
-/// its worker; nothing in the registry reaches it (WP-07 wires it).
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "WP-07 calls it from the run-assignment path")
-)]
+/// its worker ([`crate::runs::RunService::outbox`]); nothing in the registry reaches it.
 pub(crate) async fn resolve_for_attempt(
     keyring: &Keyring,
     tenant: &mut Tenant,

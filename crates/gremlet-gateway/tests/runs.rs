@@ -1,0 +1,1177 @@
+//! Run frames end to end: the orchestrator places runs through the run service's channel, a
+//! gateway over Postgres serves the run frames, and the real worker with its supervisor drives
+//! the stub harness. Raw WebSocket clients cover what
+//! the worker never does on purpose: send a batch twice or skip sequence numbers.
+//!
+//! Test names carry the story and acceptance test of docs/m1-specification.md section 4 whose
+//! platform side they check.
+
+#![allow(clippy::unwrap_used)]
+
+use std::collections::BTreeMap;
+use std::future::Future;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
+
+use async_trait::async_trait;
+use ed25519_dalek::{Signer as _, SigningKey};
+use futures_util::{SinkExt as _, StreamExt as _};
+use prost::Message as _;
+use serde_json::{Value, json};
+use tokio::io::AsyncWriteExt as _;
+use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
+use tokio_util::sync::CancellationToken;
+
+use gremlet_core::id::{IssueId, RunId, TeamId, WorkerId};
+use gremlet_core::model::{Via, WaitKind};
+use gremlet_gateway::{Gateway, GatewayConfig};
+use gremlet_harness::stub::StubAdapter;
+use gremlet_ops::runs::{CancelReason, DENIED_MESSAGE};
+use gremlet_ops::testing::{TestOrganization, TestPlatform};
+use gremlet_ops::{
+    AnyOnlineWorker, Keyring, Placement, PlacementRequest, Platform, Registry, WaitSpec,
+    WorkerChooser,
+};
+use gremlet_proto::v1::{
+    self, CloseCode, EnrollRequest, Hello, PlatformFrame, TokenRequest, WorkerFrame,
+    platform_frame, worker_frame,
+};
+use gremlet_proto::{PROTOCOL_VERSION, auth_message, paths};
+use gremlet_worker::{
+    Api, KeyStore, RunOptions, StateDir, Supervisor, SupervisorConfig, Worker, enroll,
+};
+
+/// How long any condition may take. Generous: CI runners are small and busy.
+const WAIT: Duration = Duration::from_secs(60);
+
+const SCRIPT: &str = r#"{
+  "lead": [
+    {"when": "slow", "steps": [
+      {"do": "say", "text": "one"},
+      {"do": "tool", "name": "shell", "input": {"command": "sleep 2"}},
+      {"do": "say", "text": "two"},
+      {"do": "tool", "name": "shell", "input": {"command": "sleep 0.3"}},
+      {"do": "say", "text": "three"}
+    ]},
+    {"when": "steer me", "steps": [
+      {"do": "say", "text": "starting"},
+      {"do": "tool", "name": "shell", "input": {"command": "sleep 4"}},
+      {"do": "say", "text": "after: {{steers}}"}
+    ]},
+    {"when": "long", "steps": [
+      {"do": "say", "text": "working"},
+      {"do": "tool", "name": "shell", "input": {"command": "sleep 30"}},
+      {"do": "say", "text": "unreachable"}
+    ]},
+    {"when": "summarize", "steps": [{"do": "say", "text": "summary"}]}
+  ],
+  "subagents": []
+}"#;
+
+/// A binary of this workspace, built once. `env` names a prebuilt one.
+fn binary(package: &str, bin: &str, env: &str, cell: &'static OnceLock<PathBuf>) -> &'static Path {
+    cell.get_or_init(|| {
+        if let Some(path) = std::env::var_os(env) {
+            return PathBuf::from(path);
+        }
+        let output = std::process::Command::new(env!("CARGO"))
+            .args([
+                "build",
+                "--locked",
+                "-p",
+                package,
+                "--bin",
+                bin,
+                "--message-format=json",
+            ])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .stderr(Stdio::inherit())
+            .output()
+            .expect("cargo build runs");
+        assert!(output.status.success(), "cargo build -p {package} failed");
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .filter(|m| m["reason"] == "compiler-artifact" && m["target"]["name"] == bin)
+            .find_map(|m| m["executable"].as_str().map(PathBuf::from))
+            .expect("cargo reported the executable")
+    })
+}
+
+fn stub_bin() -> &'static Path {
+    static BIN: OnceLock<PathBuf> = OnceLock::new();
+    binary(
+        "gremlet-harness",
+        "gremlet-stub-harness",
+        "GREMLET_STUB_HARNESS_BIN",
+        &BIN,
+    )
+}
+
+fn gremlet_bin() -> &'static Path {
+    static BIN: OnceLock<PathBuf> = OnceLock::new();
+    binary("gremlet-cli", "gremlet", "GREMLET_BIN", &BIN)
+}
+
+async fn eventually<T, F, Fut>(what: &str, mut check: F) -> T
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Option<T>>,
+{
+    let deadline = Instant::now() + WAIT;
+    loop {
+        if let Some(value) = check().await {
+            return value;
+        }
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// A gateway serving run frames, on its own listener.
+struct Served {
+    gateway: Gateway,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Served {
+    /// Stop as a process stops: every connection closed, the listener gone.
+    async fn stop(self) {
+        self.gateway.shutdown();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        self.task.abort();
+        let _ = self.task.await;
+    }
+}
+
+async fn serve(platform: &Arc<Platform>, addr: SocketAddr) -> Served {
+    let instance = platform.instance_id().await.unwrap().to_string();
+    let mut config = GatewayConfig::new(instance, Some(format!("http://{addr}")));
+    config.heartbeat_interval = Duration::from_millis(200);
+    config.command_poll_interval = Duration::from_millis(200);
+    let gateway = Gateway::new(config, platform.worker_store()).with_runs(platform.clone());
+    let listener = eventually("the address to be free", || async {
+        tokio::net::TcpListener::bind(addr).await.ok()
+    })
+    .await;
+    let router = gateway.router();
+    let task = tokio::spawn(async move {
+        let _ = axum::serve(listener, router).await;
+    });
+    Served { gateway, task }
+}
+
+/// A platform restarted on the same database: nothing in memory survives.
+fn restarted(test: &TestPlatform) -> Arc<Platform> {
+    Arc::new(Platform::new(
+        test.database().clone(),
+        Registry::standard(),
+        Keyring::new(gremlet_ops::testing::master_key()),
+    ))
+}
+
+/// An organization with a project, a team on the codex harness, and an issue titled with what
+/// the stub harness's script reacts to.
+struct Company {
+    org: TestOrganization,
+    team: TeamId,
+    issue: IssueId,
+}
+
+async fn call(platform: &Platform, org: &TestOrganization, name: &str, input: Value) -> Value {
+    platform
+        .call(org.principal.clone(), Via::Api, name, input)
+        .await
+        .unwrap_or_else(|error| panic!("{name}: {error}"))
+}
+
+async fn company(test: &TestPlatform, slug: &str, prefix: &str, prompt: &str) -> Company {
+    let org = test.organization(slug, prefix).await;
+    let platform = &test.platform;
+    let project = call(
+        platform,
+        &org,
+        "project.create",
+        json!({ "name": "Runs", "key": "RUN" }),
+    )
+    .await;
+    let team = call(
+        platform,
+        &org,
+        "team.create",
+        json!({
+            "project_id": project["id"],
+            "name": "Development",
+            "harness": "codex",
+            "lead": { "name": "Pip", "role_description": "Leads the team.", "model": "stub-lead" },
+        }),
+    )
+    .await;
+    let issue = call(
+        platform,
+        &org,
+        "issue.create",
+        json!({ "title": prompt, "project_id": project["id"] }),
+    )
+    .await;
+    Company {
+        org,
+        team: team["id"].as_str().unwrap().parse().unwrap(),
+        issue: issue["id"].as_str().unwrap().parse().unwrap(),
+    }
+}
+
+async fn enrollment_token(platform: &Platform, org: &TestOrganization) -> String {
+    let issued = call(platform, org, "enrollment_token.create", json!({})).await;
+    issued["token"].as_str().unwrap().to_owned()
+}
+
+/// A real worker with the stub harness serving runs of the codex harness.
+struct RealWorker {
+    _dir: tempfile::TempDir,
+    id: WorkerId,
+    stop: CancellationToken,
+}
+
+impl Drop for RealWorker {
+    fn drop(&mut self) {
+        self.stop.cancel();
+    }
+}
+
+async fn real_worker(platform: &Platform, org: &TestOrganization, origin: &str) -> RealWorker {
+    let dir = tempfile::tempdir().unwrap();
+    let state = StateDir::new(dir.path().join("state"));
+    let token = enrollment_token(platform, org).await;
+    let registration = enroll(origin, &state, KeyStore::File, &token)
+        .await
+        .unwrap();
+    let root = dir.path().join("runs");
+    let script = dir.path().join("script.json");
+    let account = root.join("accounts").join("default-codex");
+    std::fs::create_dir_all(&account).unwrap();
+    std::fs::write(&script, SCRIPT).unwrap();
+    let mut login = tokio::process::Command::new(stub_bin())
+        .args(["login", "--provider", "stub"])
+        .env_clear()
+        .env("STUB_CONFIG_DIR", &account)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    login
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"STUB-CODE\n")
+        .await
+        .unwrap();
+    assert!(login.wait().await.unwrap().success());
+    let path = std::env::var("PATH").unwrap_or_default();
+    let config = SupervisorConfig::host(
+        &root,
+        gremlet_bin(),
+        BTreeMap::from([("PATH".to_owned(), path)]),
+    )
+    .with_adapter("codex", Arc::new(StubAdapter::new(stub_bin(), &script)));
+    let supervisor = Supervisor::new(config).unwrap();
+    let options = RunOptions {
+        reconnect_min: Duration::from_millis(50),
+        reconnect_max: Duration::from_millis(300),
+    };
+    let worker = Worker::load(state, options)
+        .unwrap()
+        .with_supervisor(supervisor);
+    let stop = CancellationToken::new();
+    tokio::spawn(worker.run(stop.clone()));
+    RealWorker {
+        _dir: dir,
+        id: registration.worker_id.parse().unwrap(),
+        stop,
+    }
+}
+
+/// Assigns the issue to the team and runs one orchestration pass: the dispatcher starts a run on
+/// the assignment trigger and placement sends it through the run service's channel.
+async fn start(platform: &Platform, company: &Company, chooser: &dyn WorkerChooser) -> RunId {
+    call(
+        platform,
+        &company.org,
+        "issue.assign",
+        json!({ "issue": company.issue.to_string(), "team_id": company.team }),
+    )
+    .await;
+    orchestrate(platform, company, chooser).await;
+    let run = session(platform, company).await["runs"][0]["id"].clone();
+    run.as_str().unwrap().parse().unwrap()
+}
+
+async fn orchestrate(platform: &Platform, company: &Company, chooser: &dyn WorkerChooser) {
+    platform
+        .orchestrate(company.org.id, chooser, platform.runs())
+        .await
+        .unwrap();
+}
+
+/// A scheduler that always places on one worker, connected or not.
+struct On(WorkerId);
+
+#[async_trait]
+impl WorkerChooser for On {
+    async fn choose(&self, _: &Platform, _: &PlacementRequest) -> gremlet_ops::Result<Placement> {
+        Ok(Placement::Worker(self.0))
+    }
+}
+
+/// Waits until the worker's connection is recorded, as placement sees it.
+async fn connected(test: &TestPlatform, company: &Company, worker: WorkerId) {
+    eventually("the worker to be online", || async {
+        let mut tenant = test
+            .database()
+            .begin_tenant(company.org.id.uuid())
+            .await
+            .unwrap();
+        let status: Option<String> = sqlx::query_scalar("SELECT status FROM worker WHERE id = $1")
+            .bind(worker.uuid())
+            .fetch_optional(tenant.connection())
+            .await
+            .unwrap();
+        (status.as_deref() == Some("online")).then_some(())
+    })
+    .await;
+}
+
+async fn transcript(platform: &Platform, company: &Company) -> Vec<Value> {
+    let page = call(
+        platform,
+        &company.org,
+        "issue.transcript",
+        json!({ "issue": company.issue.to_string(), "limit": 1000 }),
+    )
+    .await;
+    page["items"].as_array().unwrap().clone()
+}
+
+async fn session(platform: &Platform, company: &Company) -> Value {
+    call(
+        platform,
+        &company.org,
+        "issue.session",
+        json!({ "issue": company.issue.to_string() }),
+    )
+    .await
+}
+
+fn said(events: &[Value]) -> Vec<String> {
+    events
+        .iter()
+        .filter(|e| e["kind"] == "message")
+        .map(|e| e["payload"]["text"].as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
+/// Every event once: issue sequence numbers 1..=n, and each attempt's own numbers consecutive.
+fn assert_complete(events: &[Value]) {
+    for (index, event) in events.iter().enumerate() {
+        assert_eq!(
+            event["seq"],
+            index as i64 + 1,
+            "issue sequence numbers have no gap"
+        );
+    }
+    let mut by_attempt: BTreeMap<(String, i64), Vec<i64>> = BTreeMap::new();
+    for event in events.iter().filter(|e| !e["attempt"].is_null()) {
+        by_attempt
+            .entry((
+                event["run_id"].as_str().unwrap().to_owned(),
+                event["attempt"].as_i64().unwrap(),
+            ))
+            .or_default()
+            .push(event["attempt_seq"].as_i64().unwrap());
+    }
+    for (attempt, seqs) in by_attempt {
+        let expected: Vec<i64> = (1..=seqs.len() as i64).collect();
+        assert_eq!(
+            seqs, expected,
+            "attempt {attempt:?} stored each event once, in order"
+        );
+    }
+}
+
+async fn ended(platform: &Platform, company: &Company) -> Value {
+    eventually("the run to end", || async {
+        let session = session(platform, company).await;
+        let run = session["runs"][0].clone();
+        (run["state"] == "ended").then_some(run)
+    })
+    .await
+}
+
+async fn wait_for_event(
+    platform: &Platform,
+    company: &Company,
+    what: &str,
+    check: impl Fn(&Value) -> bool,
+) -> Value {
+    eventually(what, || async {
+        transcript(platform, company)
+            .await
+            .into_iter()
+            .find(|e| check(e))
+    })
+    .await
+}
+
+/// US-13.1 and US-14.1: a run the orchestrator places on a connected worker runs on the stub
+/// harness through the real supervisor; its events are stored in order exactly once; a steer comment reaches it
+/// as a Deliver frame, and the worker's receipt and the harness's acceptance move the comment
+/// from pending to accepted, after which it is too late to change.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_14_1_a_steer_reaches_the_run_and_its_receipt_updates_the_comment() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test, "alpha", "ALP", "steer me").await;
+    let platform = test.platform.clone();
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let worker = real_worker(&platform, &company.org, &format!("http://{addr}")).await;
+    connected(&test, &company, worker.id).await;
+
+    let run_id = start(&platform, &company, &AnyOnlineWorker).await;
+    wait_for_event(&platform, &company, "the shell step", |e| {
+        e["kind"] == "tool.call" && e["payload"]["name"] == "shell"
+    })
+    .await;
+    let added = call(
+        &platform,
+        &company.org,
+        "comment.add",
+        json!({ "issue": company.issue.to_string(), "body": "use the other branch", "delivery": "steer" }),
+    )
+    .await;
+    let comment_id = added["comment"]["id"].as_str().unwrap().to_owned();
+    wait_for_event(&platform, &company, "the steered message", |e| {
+        e["kind"] == "message" && e["payload"]["text"] == "after: use the other branch"
+    })
+    .await;
+    let run = ended(&platform, &company).await;
+    assert_eq!(run["id"], run_id.to_string());
+    assert_eq!(run["outcome"], "finished");
+    assert_eq!(run["attempts"][0]["phase"], "ended");
+
+    let events = transcript(&platform, &company).await;
+    assert_complete(&events);
+    assert_eq!(events.first().unwrap()["kind"], "run.started");
+    assert_eq!(events.last().unwrap()["kind"], "run.ended");
+    let accepted = events
+        .iter()
+        .find(|e| e["kind"] == "steer.accepted")
+        .unwrap();
+    assert_eq!(accepted["payload"]["comment_id"], comment_id.as_str());
+    assert_eq!(said(&events), ["starting", "after: use the other branch"]);
+
+    let comments = call(
+        &platform,
+        &company.org,
+        "comment.list",
+        json!({ "issue": company.issue.to_string() }),
+    )
+    .await;
+    let comment = comments["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == comment_id.as_str())
+        .unwrap()
+        .clone();
+    assert_eq!(comment["delivery_state"], "accepted");
+    let too_late = platform
+        .call(
+            company.org.principal.clone(),
+            Via::Api,
+            "comment.update",
+            json!({ "comment_id": comment_id, "body": "changed my mind" }),
+        )
+        .await
+        .unwrap_err();
+    assert!(too_late.to_string().contains("too late"), "{too_late}");
+
+    let session = session(&platform, &company).await;
+    assert_eq!(session["sessions"][0]["harness"], "codex");
+    assert_eq!(session["sessions"][0]["agents"][0]["kind"], "lead");
+    assert!(
+        !platform
+            .runs()
+            .cancel_attempt(
+                company.org.id,
+                run_id,
+                1,
+                CancelReason::Stopped,
+                Duration::from_secs(1)
+            )
+            .await
+            .unwrap(),
+        "an ended run has nothing to cancel"
+    );
+    drop(worker);
+    served.stop().await;
+    test.drop().await;
+}
+
+/// Cancel reaches the run as a Cancel frame with a command id, once: the orchestrator sends it
+/// for a stopped run through the channel, a second cancel queues nothing, and the run ends
+/// stopped.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_14_1_a_cancel_is_idempotent_and_stops_the_run() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test, "alpha", "ALP", "long").await;
+    let platform = test.platform.clone();
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let worker = real_worker(&platform, &company.org, &format!("http://{addr}")).await;
+    connected(&test, &company, worker.id).await;
+
+    let run_id = start(&platform, &company, &AnyOnlineWorker).await;
+    wait_for_event(&platform, &company, "the long step", |e| {
+        e["kind"] == "tool.call" && e["payload"]["name"] == "shell"
+    })
+    .await;
+    call(
+        &platform,
+        &company.org,
+        "run.stop",
+        json!({ "run_id": run_id.to_string() }),
+    )
+    .await;
+    orchestrate(&platform, &company, &AnyOnlineWorker).await;
+    assert!(
+        !platform
+            .runs()
+            .cancel_attempt(
+                company.org.id,
+                run_id,
+                1,
+                CancelReason::Stopped,
+                Duration::from_secs(1)
+            )
+            .await
+            .unwrap(),
+        "the orchestrator's cancel is already queued"
+    );
+    let run = ended(&platform, &company).await;
+    assert_eq!(run["outcome"], "stopped");
+    let events = transcript(&platform, &company).await;
+    assert_complete(&events);
+    assert!(!said(&events).iter().any(|text| text == "unreachable"));
+    drop(worker);
+    served.stop().await;
+    test.drop().await;
+}
+
+/// US-26.1 and US-26.2: the platform goes away mid-run. The run keeps its state and its current
+/// attempt's worker link goes offline, which is what the scheduler acts on; the worker keeps working and spooling; a
+/// restarted platform reconciles the attempt at Welcome and the spool replays without loss or
+/// duplicates.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_26_1_a_worker_that_loses_the_platform_mid_run_replays_without_loss_or_duplicates() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test, "alpha", "ALP", "slow").await;
+    let platform = test.platform.clone();
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let worker = real_worker(&platform, &company.org, &format!("http://{addr}")).await;
+    connected(&test, &company, worker.id).await;
+
+    start(&platform, &company, &AnyOnlineWorker).await;
+    wait_for_event(&platform, &company, "the first message", |e| {
+        e["kind"] == "message" && e["payload"]["text"] == "one"
+    })
+    .await;
+    served.stop().await;
+    let run = eventually("the run's worker link to go offline", || async {
+        let run = session(&platform, &company).await["runs"][0].clone();
+        (run["attempts"][0]["worker_link"] == "offline").then_some(run)
+    })
+    .await;
+    assert_ne!(run["state"], "ended");
+    assert!(!run["attempts"][0]["worker_offline_since"].is_null());
+
+    let platform = restarted(&test);
+    let served = serve(&platform, addr).await;
+    let run = ended(&platform, &company).await;
+    assert_eq!(run["outcome"], "finished");
+    assert_eq!(run["attempts"][0]["worker_link"], "online");
+    assert_eq!(
+        run["attempts"].as_array().unwrap().len(),
+        1,
+        "the same attempt continued"
+    );
+    let events = transcript(&platform, &company).await;
+    assert_complete(&events);
+    assert_eq!(said(&events), ["one", "two", "three"]);
+    drop(worker);
+    served.stop().await;
+    test.drop().await;
+}
+
+type Raw =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+/// A worker played by hand over the WebSocket.
+struct HandWorker {
+    id: WorkerId,
+    key: SigningKey,
+    api: Api,
+    instance: String,
+    addr: SocketAddr,
+}
+
+impl HandWorker {
+    async fn enroll(
+        platform: &Platform,
+        org: &TestOrganization,
+        addr: SocketAddr,
+        seed: u8,
+    ) -> Self {
+        let key = SigningKey::from_bytes(&[seed; 32]);
+        let api = Api::new(&format!("http://{addr}")).unwrap();
+        let enrolled = api
+            .enroll(&EnrollRequest {
+                enrollment_token: enrollment_token(platform, org).await,
+                public_key: key.verifying_key().to_bytes().to_vec(),
+                hostname: format!("hand-{seed}"),
+                os: "linux".into(),
+                arch: "x86_64".into(),
+                worker_version: "0.0.0".into(),
+            })
+            .await
+            .unwrap();
+        Self {
+            id: enrolled.worker_id.parse().unwrap(),
+            key,
+            api,
+            instance: platform.instance_id().await.unwrap().to_string(),
+            addr,
+        }
+    }
+
+    async fn connect(&self, runs: Vec<v1::RunResume>) -> (Raw, v1::Welcome) {
+        let challenge = self.api.challenge(&self.id.to_string()).await.unwrap();
+        let signature = self
+            .key
+            .sign(&auth_message(&self.instance, &challenge.nonce));
+        let token = self
+            .api
+            .token(&TokenRequest {
+                worker_id: self.id.to_string(),
+                nonce: challenge.nonce,
+                signature: signature.to_bytes().to_vec(),
+            })
+            .await
+            .unwrap()
+            .access_token;
+        let mut request = format!("ws://{}{}", self.addr, paths::CONNECT)
+            .into_client_request()
+            .unwrap();
+        request
+            .headers_mut()
+            .insert("authorization", format!("Bearer {token}").parse().unwrap());
+        let (mut socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
+        send(
+            &mut socket,
+            worker_frame::Frame::Hello(Hello {
+                worker_id: self.id.to_string(),
+                protocol: Some(PROTOCOL_VERSION),
+                worker_version: gremlet_worker::VERSION.to_owned(),
+                runs,
+                ..Hello::default()
+            }),
+        )
+        .await;
+        match next(&mut socket).await {
+            Some((_, platform_frame::Frame::Welcome(welcome))) => (socket, welcome),
+            other => panic!("expected Welcome, got {other:?}"),
+        }
+    }
+}
+
+async fn send(socket: &mut Raw, frame: worker_frame::Frame) {
+    socket
+        .send(Message::Binary(
+            WorkerFrame::from(frame).encode_to_vec().into(),
+        ))
+        .await
+        .unwrap();
+}
+
+/// The next platform frame with its command id, skipping pings. None when the socket closed.
+async fn next(socket: &mut Raw) -> Option<(String, platform_frame::Frame)> {
+    loop {
+        match tokio::time::timeout(WAIT, socket.next())
+            .await
+            .expect("a frame within the wait")?
+        {
+            Ok(Message::Binary(bytes)) => {
+                let frame = PlatformFrame::decode(bytes).unwrap();
+                return Some((frame.command_id, frame.frame?));
+            }
+            Ok(Message::Ping(_) | Message::Pong(_)) => {}
+            _ => return None,
+        }
+    }
+}
+
+/// Frames until one matches, skipping token refreshes and acknowledgements it was not asked for.
+async fn expect(
+    socket: &mut Raw,
+    what: &str,
+    mut matches: impl FnMut(&platform_frame::Frame) -> bool,
+) -> (String, platform_frame::Frame) {
+    loop {
+        let Some((id, frame)) = next(socket).await else {
+            panic!("the socket closed while waiting for {what}");
+        };
+        if matches(&frame) {
+            return (id, frame);
+        }
+    }
+}
+
+fn event(seq: u64, text: &str) -> v1::Event {
+    v1::Event {
+        seq,
+        agent_id: "lead".to_owned(),
+        kind: "message".to_owned(),
+        item_id: format!("item-{seq}"),
+        payload_json: serde_json::to_vec(&json!({ "text": text })).unwrap(),
+        ..v1::Event::default()
+    }
+}
+
+fn acked(frame: &platform_frame::Frame) -> Option<u64> {
+    match frame {
+        platform_frame::Frame::Ack(ack) => ack.runs.first().map(|run| run.acked_seq),
+        _ => None,
+    }
+}
+
+/// The gateway's side of the event protocol (section 4.5): an assignment carries the input of
+/// its triggers and the workspace policy; an attempt the worker received and then lost goes back
+/// to the queue, and the next one is attempt 2; a batch is stored and acknowledged; the same batch again stores nothing and is
+/// acknowledged again; a batch after a gap is not stored, the contiguous mark is acknowledged and
+/// the connection is closed so that the worker resends from the mark after Welcome; signals are
+/// stored once and acknowledged, and a background command's exit resolves its wait once; a toolset call and a permission prompt are stored pending and
+/// answered by the default handlers.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_26_1_a_replayed_batch_is_stored_once_and_a_gap_is_sent_again() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test, "alpha", "ALP", "hello").await;
+    let platform = test.platform.clone();
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let hand = HandWorker::enroll(&platform, &company.org, addr, 7).await;
+    let (mut socket, _) = hand.connect(Vec::new()).await;
+    connected(&test, &company, hand.id).await;
+    let run_id = start(&platform, &company, &AnyOnlineWorker)
+        .await
+        .to_string();
+
+    let (_, frame) = expect(&mut socket, "the assignment", |f| {
+        matches!(f, platform_frame::Frame::Assign(_))
+    })
+    .await;
+    let platform_frame::Frame::Assign(assign) = frame else {
+        unreachable!()
+    };
+    assert_eq!(assign.run_id, run_id);
+    assert_eq!(assign.attempt, 1);
+    assert_eq!(assign.issue_id, company.issue.to_string());
+    assert_eq!(assign.team.unwrap().harness, "codex");
+    let input = assign.input.unwrap();
+    assert_eq!(input.items.len(), 1);
+    assert_eq!(input.items[0].source, "assignment");
+    assert!(input.items[0].text.starts_with("hello"));
+    let workspace = assign.workspace.unwrap();
+    assert_eq!(workspace.workspace_id, company.issue.to_string());
+    assert!(workspace.project_id.starts_with("prj_"));
+    assert_eq!(
+        workspace.policy.unwrap().mode(),
+        v1::WorkspaceMode::Worktree
+    );
+    assert!(assign.environment.is_empty(), "no secrets are set");
+    let _ = socket.close(None).await;
+
+    let (mut socket, welcome) = hand.connect(Vec::new()).await;
+    assert!(
+        welcome.runs.is_empty() && welcome.lost_runs.is_empty(),
+        "an assignment the worker never acknowledged is not lost"
+    );
+    let (command_id, _) = expect(&mut socket, "the assignment again", |f| {
+        matches!(f, platform_frame::Frame::Assign(_))
+    })
+    .await;
+    send(
+        &mut socket,
+        worker_frame::Frame::CommandAck(v1::CommandAck {
+            command_ids: vec![command_id],
+        }),
+    )
+    .await;
+    let _ = socket.close(None).await;
+
+    let (mut socket, welcome) = eventually("a reconnect after the close", || async {
+        let (socket, welcome) = hand.connect(Vec::new()).await;
+        (!welcome.lost_runs.is_empty()).then_some((socket, welcome))
+    })
+    .await;
+    assert_eq!(
+        welcome.lost_runs,
+        std::slice::from_ref(&run_id),
+        "a received attempt it no longer lists is lost"
+    );
+    let lost = session(&platform, &company).await;
+    assert_eq!(lost["runs"][0]["attempts"][0]["phase"], "lost");
+    assert_eq!(
+        lost["runs"][0]["state"], "queued",
+        "the orchestrator heard it was refused"
+    );
+    assert_eq!(lost["runs"][0]["blocked_reason"], "worker_offline");
+
+    orchestrate(&platform, &company, &AnyOnlineWorker).await;
+    let (command_id, frame) = expect(&mut socket, "the second assignment", |f| {
+        matches!(f, platform_frame::Frame::Assign(_))
+    })
+    .await;
+    let platform_frame::Frame::Assign(assign) = frame else {
+        unreachable!()
+    };
+    assert_eq!(assign.attempt, 2);
+    send(
+        &mut socket,
+        worker_frame::Frame::CommandAck(v1::CommandAck {
+            command_ids: vec![command_id],
+        }),
+    )
+    .await;
+    let current = test
+        .database()
+        .begin_tenant(company.org.id.uuid())
+        .await
+        .unwrap()
+        .current_attempt(run_id.parse::<RunId>().unwrap().uuid())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!((current.attempt, current.worker_id), (2, hand.id.uuid()));
+
+    let batch2 = |events| {
+        worker_frame::Frame::EventBatch(v1::EventBatch {
+            run_id: run_id.clone(),
+            attempt: 2,
+            events,
+        })
+    };
+    send(&mut socket, batch2(vec![event(1, "a"), event(2, "b")])).await;
+    assert_eq!(
+        acked(
+            &expect(&mut socket, "an ack", |f| acked(f).is_some())
+                .await
+                .1
+        ),
+        Some(2)
+    );
+    send(&mut socket, batch2(vec![event(1, "a"), event(2, "b")])).await;
+    assert_eq!(
+        acked(
+            &expect(&mut socket, "an ack", |f| acked(f).is_some())
+                .await
+                .1
+        ),
+        Some(2)
+    );
+    send(&mut socket, batch2(vec![event(5, "e")])).await;
+    assert_eq!(
+        acked(
+            &expect(&mut socket, "an ack", |f| acked(f).is_some())
+                .await
+                .1
+        ),
+        Some(2)
+    );
+    let (_, close) = expect(&mut socket, "the close", |f| {
+        matches!(f, platform_frame::Frame::Close(_))
+    })
+    .await;
+    let platform_frame::Frame::Close(close) = close else {
+        unreachable!()
+    };
+    assert_eq!(close.code(), CloseCode::ProtocolError);
+
+    let (mut socket, welcome) = hand
+        .connect(vec![v1::RunResume {
+            run_id: run_id.clone(),
+            attempt: 2,
+            last_seq: 5,
+        }])
+        .await;
+    assert_eq!(welcome.runs.len(), 1);
+    assert_eq!(welcome.runs[0].action(), v1::RunReconcileAction::Continue);
+    assert_eq!(welcome.runs[0].resume_from_seq, 3);
+    send(
+        &mut socket,
+        batch2(vec![event(3, "c"), event(4, "d"), event(5, "e")]),
+    )
+    .await;
+    assert_eq!(
+        acked(
+            &expect(&mut socket, "an ack", |f| acked(f).is_some())
+                .await
+                .1
+        ),
+        Some(5)
+    );
+
+    platform
+        .add_wait(
+            company.org.id,
+            WaitSpec {
+                issue_id: company.issue,
+                kind: WaitKind::Command,
+                created_by_run_id: Some(run_id.parse().unwrap()),
+                waited_issue_id: None,
+                reference: Some("cmd-1".to_owned()),
+                note: None,
+                due_at: None,
+                max_age: None,
+            },
+        )
+        .await
+        .unwrap();
+    let signal = || {
+        worker_frame::Frame::Signal(v1::Signal {
+            run_id: run_id.clone(),
+            attempt: 2,
+            signal_id: "sig-1".to_owned(),
+            kind: "command_exit".to_owned(),
+            payload_json: br#"{"command_id": "cmd-1", "exit_code": 0}"#.to_vec(),
+            ..v1::Signal::default()
+        })
+    };
+    for _ in 0..2 {
+        send(&mut socket, signal()).await;
+        let (_, ack) = expect(
+            &mut socket,
+            "the signal's ack",
+            |f| matches!(f, platform_frame::Frame::Ack(a) if !a.signal_ids.is_empty()),
+        )
+        .await;
+        let platform_frame::Frame::Ack(ack) = ack else {
+            unreachable!()
+        };
+        assert_eq!(ack.signal_ids, ["sig-1"]);
+    }
+
+    send(
+        &mut socket,
+        worker_frame::Frame::ToolCall(v1::ToolCall {
+            run_id: run_id.clone(),
+            attempt: 2,
+            call_id: "call-1".to_owned(),
+            agent_id: "lead".to_owned(),
+            tool: "issue_get".to_owned(),
+            arguments_json: b"{}".to_vec(),
+        }),
+    )
+    .await;
+    let (result_id, result) = expect(&mut socket, "the tool result", |f| {
+        matches!(f, platform_frame::Frame::ToolResult(_))
+    })
+    .await;
+    let platform_frame::Frame::ToolResult(result) = result else {
+        unreachable!()
+    };
+    assert_eq!(result.call_id, "call-1");
+    assert!(
+        result.is_error && !result.retryable,
+        "no tool routing answers yet"
+    );
+    send(
+        &mut socket,
+        worker_frame::Frame::CommandAck(v1::CommandAck {
+            command_ids: vec![result_id],
+        }),
+    )
+    .await;
+
+    send(
+        &mut socket,
+        worker_frame::Frame::PermissionRequest(v1::PermissionRequest {
+            run_id: run_id.clone(),
+            attempt: 2,
+            request_id: "perm-1".to_owned(),
+            agent_id: "lead".to_owned(),
+            tool: "shell".to_owned(),
+            input_json: b"{\"command\": \"rm -rf /\"}".to_vec(),
+        }),
+    )
+    .await;
+    let (_, decision) = expect(&mut socket, "the permission decision", |f| {
+        matches!(f, platform_frame::Frame::PermissionDecision(_))
+    })
+    .await;
+    let platform_frame::Frame::PermissionDecision(decision) = decision else {
+        unreachable!()
+    };
+    assert_eq!(decision.request_id, "perm-1");
+    assert!(!decision.allow);
+    assert_eq!(decision.message, DENIED_MESSAGE);
+
+    let events = transcript(&platform, &company).await;
+    assert_complete(&events);
+    let texts: Vec<String> = events
+        .iter()
+        .filter(|e| e["attempt"] == 2 && e["kind"] == "message")
+        .map(|e| e["payload"]["text"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(texts, ["a", "b", "c", "d", "e"]);
+    let mut tenant = test
+        .database()
+        .begin_tenant(company.org.id.uuid())
+        .await
+        .unwrap();
+    let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT 'permission', state, decided_by FROM run_permission_request UNION ALL SELECT 'tool', state, NULL FROM run_tool_call ORDER BY 1",
+    )
+    .fetch_all(tenant.connection())
+    .await
+    .unwrap();
+    assert_eq!(
+        rows,
+        [
+            (
+                "permission".to_owned(),
+                "decided".to_owned(),
+                Some("default".to_owned())
+            ),
+            ("tool".to_owned(), "answered".to_owned(), None),
+        ],
+        "both were stored, and answered"
+    );
+    let woken: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT w.resolution, (SELECT count(*) FROM trigger WHERE kind = 'command_exit') FROM wait w",
+    )
+    .fetch_all(tenant.connection())
+    .await
+    .unwrap();
+    assert_eq!(
+        woken,
+        [("done".to_owned(), 1)],
+        "the command's exit resolved its wait once, though the signal came twice"
+    );
+    drop(tenant);
+    served.stop().await;
+    test.drop().await;
+}
+
+/// An assignment to a worker without a connection is not sent: the channel answers that the
+/// worker is not connected, the run goes back to the queue as worker_offline with no attempt
+/// spent, and once the worker connects the run's first attempt reaches it.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_26_1_an_assignment_to_a_worker_without_a_connection_goes_back_to_the_queue() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test, "alpha", "ALP", "hello").await;
+    let platform = test.platform.clone();
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let hand = HandWorker::enroll(&platform, &company.org, addr, 9).await;
+    let away = On(hand.id);
+    start(&platform, &company, &away).await;
+    let run = session(&platform, &company).await["runs"][0].clone();
+    assert_eq!(run["state"], "queued");
+    assert_eq!(run["blocked_reason"], "worker_offline");
+    assert_eq!(run["attempts"], json!([]), "nothing was sent");
+
+    let (mut socket, _) = hand.connect(Vec::new()).await;
+    connected(&test, &company, hand.id).await;
+    orchestrate(&platform, &company, &away).await;
+    let (_, frame) = expect(&mut socket, "the assignment", |f| {
+        matches!(f, platform_frame::Frame::Assign(_))
+    })
+    .await;
+    let platform_frame::Frame::Assign(assign) = frame else {
+        unreachable!()
+    };
+    assert_eq!(assign.attempt, 1, "the refused placement spent no attempt");
+    served.stop().await;
+    test.drop().await;
+}
+
+/// The run reads enforce visibility: another organization's member finds neither the issue's
+/// transcript nor its session.
+#[tokio::test]
+async fn us_13_3_the_full_session_is_not_found_from_another_organization() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let alpha = company(&test, "alpha", "ALP", "hello").await;
+    let bravo = test.organization("bravo", "BRV").await;
+    for name in ["issue.transcript", "issue.session"] {
+        let error = test
+            .platform
+            .call(
+                bravo.principal.clone(),
+                Via::Api,
+                name,
+                json!({ "issue": alpha.issue.to_string() }),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.code,
+            gremlet_core::ErrorCode::NotFound,
+            "{name}: {error}"
+        );
+    }
+    let own = call(
+        &test.platform,
+        &alpha.org,
+        "issue.session",
+        json!({ "issue": alpha.issue.to_string() }),
+    )
+    .await;
+    assert_eq!(own["runs"], json!([]));
+    test.drop().await;
+}

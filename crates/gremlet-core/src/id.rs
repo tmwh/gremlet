@@ -149,6 +149,18 @@ id_type!(
     "A comment's identifier."
 );
 id_type!(
+    /// A team's session of an issue: the harness's memory of it (section 6.1).
+    TeamSessionId,
+    "tsn",
+    "A team session's identifier."
+);
+id_type!(
+    /// The lead or one subagent instance within a team session.
+    SessionAgentId,
+    "sga",
+    "A session agent's identifier."
+);
+id_type!(
     /// A file attached to an issue or a comment.
     AttachmentId,
     "att",

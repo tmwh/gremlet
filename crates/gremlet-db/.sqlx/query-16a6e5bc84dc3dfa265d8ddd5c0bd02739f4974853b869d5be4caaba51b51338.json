@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE run_attempt SET secret_ids = $3 WHERE run_id = $1 AND attempt = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "16a6e5bc84dc3dfa265d8ddd5c0bd02739f4974853b869d5be4caaba51b51338"
+}

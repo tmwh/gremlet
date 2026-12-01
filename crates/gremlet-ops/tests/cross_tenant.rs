@@ -31,7 +31,7 @@ const NOT_TENANT_DATA: &[&str] = &[
 /// A fingerprint of every row an organization owns, read as that organization.
 async fn fingerprint(db: &Db, org_id: Uuid) -> Vec<(String, String)> {
     let tables: Vec<String> = sqlx::query_scalar(
-        "SELECT relname::text FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') ORDER BY 1",
+        "SELECT relname::text FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') AND NOT relispartition ORDER BY 1",
     )
     .fetch_all(db.pool())
     .await

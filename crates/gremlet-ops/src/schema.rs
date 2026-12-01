@@ -7,7 +7,9 @@ use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
 use crate::auth::{SessionInfo, SetupInput, SetupStatus, SignInInput, SignedIn};
-use crate::feed::{StreamChange, StreamHeartbeat, StreamReady, StreamReset};
+use crate::feed::{
+    StreamChange, StreamDelta, StreamHeartbeat, StreamReady, StreamReset, StreamTranscript,
+};
 use crate::operation::{Effect, HttpMethod};
 use crate::registry::Registry;
 
@@ -231,6 +233,8 @@ fn session_paths(generator: &mut SchemaGenerator) -> Vec<(String, Value)> {
     let change = generator.subschema_for::<StreamChange>().to_value();
     let reset = generator.subschema_for::<StreamReset>().to_value();
     let heartbeat = generator.subschema_for::<StreamHeartbeat>().to_value();
+    let transcript = generator.subschema_for::<StreamTranscript>().to_value();
+    let delta = generator.subschema_for::<StreamDelta>().to_value();
     let problem = json!({ "$ref": "#/components/responses/Problem" });
     let json_body = |schema: &Value| json!({ "application/json": { "schema": schema } });
     let signed_in_response = json!({
@@ -328,8 +332,8 @@ fn session_paths(generator: &mut SchemaGenerator) -> Vec<(String, Value)> {
             json!({
                 "get": {
                     "operationId": "stream_open",
-                    "summary": "Stream the organization's changes",
-                    "description": "Server-Sent Events (architecture section 11.5). The topic `org` is the organization's change feed: every entity a committed operation created, updated, or deleted, in transaction order, never skipped. Events: `ready` first, with the cursor the stream continues after; `change` for each entity change, whose `id` is the topic's cursor (only the last change of a transaction carries one); `heartbeat` every 15 seconds; `reset` when the requested cursor cannot be continued from, after which the client refetches through REST and keeps reading. Resume with the `Last-Event-ID` header, which browsers send on reconnect, or the `cursors` parameter; without either the stream starts at the current head. The stream ends when the session is revoked. Every event's `data` is one JSON object: see `x-gremlet-events`.",
+                    "summary": "Stream the organization's changes and issues' transcripts",
+                    "description": "Server-Sent Events (architecture section 11.5). The topic `org` is the organization's change feed: every entity a committed operation created, updated, or deleted, in transaction order, never skipped. The topic `issue:<id>` is that issue's transcript: every durable event in order, never skipped and never repeated, then the text of items still being produced. Events: `ready` first, with each topic's cursor; `change` for each entity change (only the last change of a transaction carries an `id`); `transcript` for each durable event of an issue; `snapshot` once per item still being produced, after an issue's replay, with its text so far; `delta` for the next text of such an item, without an `id`; `heartbeat` every 15 seconds; `reset` when the requested `org` cursor cannot be continued from, after which the client refetches through REST and keeps reading. An event's `id` holds the cursor of every topic of the stream, so resuming with the `Last-Event-ID` header, which browsers send on reconnect, or with the `cursors` parameter continues each topic where it stopped. Without a cursor, `org` starts at the current head and an issue topic at its first event. An issue the member may not see is not found. The stream ends when the session is revoked or an issue can no longer be read. Every event's `data` is one JSON object: see `x-gremlet-events`.",
                     "tags": ["stream"],
                     "security": both,
                     "parameters": [
@@ -344,14 +348,14 @@ fn session_paths(generator: &mut SchemaGenerator) -> Vec<(String, Value)> {
                             "name": "topics",
                             "in": "query",
                             "required": false,
-                            "description": "The topics to stream, comma-separated. Only `org` exists today, and it is the default.",
+                            "description": "The topics to stream, comma-separated: `org`, and `issue:<id>` for each issue whose transcript to stream, at most 20. Defaults to `org`.",
                             "schema": { "type": "string", "default": "org" },
                         },
                         {
                             "name": "cursors",
                             "in": "query",
                             "required": false,
-                            "description": "Where to resume each topic, comma-separated, such as `org:9123`: an event `id` the client received.",
+                            "description": "Where to resume each topic, comma-separated, such as `org:9123,issue:iss_…:41`: an event `id` the client received.",
                             "schema": { "type": "string" },
                         },
                         {
@@ -381,6 +385,9 @@ fn session_paths(generator: &mut SchemaGenerator) -> Vec<(String, Value)> {
                         "change": change,
                         "heartbeat": heartbeat,
                         "reset": reset,
+                        "transcript": transcript,
+                        "snapshot": delta,
+                        "delta": delta,
                     },
                 },
             }),

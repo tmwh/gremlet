@@ -11,6 +11,7 @@ mod project;
 mod secret;
 mod structure;
 mod team;
+mod transcript;
 mod worker;
 mod workspace;
 
@@ -38,7 +39,9 @@ pub use project::{
 };
 pub use secret::{Secret, SecretDelete, SecretList, SecretSet};
 pub use team::{Team, TeamArchive, TeamCreate, TeamGet, TeamGrant, TeamList, TeamMove, TeamUpdate};
+pub use transcript::{IssueSessionGet, TranscriptEvent, TranscriptList, TranscriptPage};
 pub use worker::{Worker, WorkerList, WorkerOwner, WorkerPairingConfirm};
+pub(crate) use workspace::policy_for_run;
 pub use workspace::{
     AfterIssue, FetchShape, IgnoredFiles, PolicyFields, PolicyScope, PolicySource,
     RepositoryPolicy, ResolvedRepository, ResolvedWorkspacePolicy, Sourced, SourcedPath,

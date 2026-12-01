@@ -1,0 +1,159 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO transcript_event (org_id, issue_id, seq, run_id, attempt, attempt_seq,\n                    session_agent_id, kind, item_id, payload, occurred_at, backfilled)\n                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)\n                RETURNING issue_id, seq, run_id, attempt, attempt_seq, session_agent_id, kind,\n                    item_id, payload, occurred_at, backfilled\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "issue_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "transcript_event",
+            "name": "issue_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "seq",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "transcript_event",
+            "name": "seq"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "run_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "transcript_event",
+            "name": "run_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "attempt",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "transcript_event",
+            "name": "attempt"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "attempt_seq",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "transcript_event",
+            "name": "attempt_seq"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "session_agent_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "transcript_event",
+            "name": "session_agent_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transcript_event",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "item_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transcript_event",
+            "name": "item_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "payload",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "transcript_event",
+            "name": "payload"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "occurred_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "transcript_event",
+            "name": "occurred_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "backfilled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "transcript_event",
+            "name": "backfilled"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Uuid",
+        "Int4",
+        "Int8",
+        "Uuid",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Timestamptz",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "3af446f805419f059456cd09fd730c2cb65001afd6675515ef6b07dda487466f"
+}

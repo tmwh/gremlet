@@ -27,3 +27,4 @@ gremlet-ops = { workspace = true, features = ["testing"] }
 http-body-util.workspace = true
 tokio.workspace = true
 tower.workspace = true
+uuid.workspace = true

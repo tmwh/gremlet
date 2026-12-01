@@ -1,5 +1,5 @@
 //! One worker's WebSocket session: Hello and Welcome, heartbeats, token
-//! refresh, and the end of the connection (sections 4.3 and 4.6).
+//! refresh, run frames, and the end of the connection (sections 4.3 to 4.6).
 
 use std::time::{Duration, SystemTime};
 
@@ -15,6 +15,7 @@ use gremlet_proto::v1::{
 };
 use gremlet_proto::{PROTOCOL_VERSION, WORKER_FRAME_FIELDS, negotiate, unknown_field};
 
+use crate::runs::{self, Reply, RunSession};
 use crate::{Gateway, http};
 use gremlet_core::id::WorkerId;
 use gremlet_core::model::{PresenceState, WorkerAvailability};
@@ -109,6 +110,24 @@ pub(crate) async fn run(
         close(&mut socket, CloseCode::GoingAway, "storage failed").await;
         return;
     }
+    let reconciled = match gateway.runs() {
+        Some(platform) => match platform
+            .reconcile_worker(&credential, &runs::held(&hello))
+            .await
+        {
+            Ok(reconciliation) => Some(runs::welcome_runs(reconciliation)),
+            Err(error) => {
+                tracing::error!(%error, %worker_id, "could not reconcile the worker's runs");
+                close(&mut socket, CloseCode::GoingAway, "storage failed").await;
+                let _ = gateway
+                    .store()
+                    .disconnected(&credential, connection_id, SystemTime::now())
+                    .await;
+                return;
+            }
+        },
+        None => None,
+    };
     let (replaced, mut outbound) = gateway.register(worker_id, connection_id);
     if let Some(inventory) = &hello.inventory
         && let Err(error) = gateway
@@ -133,7 +152,13 @@ pub(crate) async fn run(
 
     let end = match send(
         &mut socket,
-        platform_frame::Frame::Welcome(welcome(&gateway, &hello, protocol, connection_id)),
+        platform_frame::Frame::Welcome(welcome(
+            &gateway,
+            &hello,
+            protocol,
+            connection_id,
+            reconciled,
+        )),
     )
     .await
     {
@@ -153,8 +178,15 @@ pub(crate) async fn run(
     };
 
     gateway.unregister(worker_id, connection_id);
+    let superseded = replaced.is_cancelled() || matches!(end, End::Close(CloseCode::Replaced, _));
     if let End::Close(code, message) = end {
         close(&mut socket, code, message).await;
+    }
+    if !superseded
+        && let Some(platform) = gateway.runs()
+        && let Err(error) = platform.runs().disconnected(&credential).await
+    {
+        tracing::error!(%error, %worker_id, "could not mark the worker's runs offline");
     }
     if let Err(error) = gateway
         .store()
@@ -171,8 +203,24 @@ fn welcome(
     hello: &Hello,
     protocol: gremlet_proto::v1::ProtocolVersion,
     connection_id: Uuid,
+    reconciled: Option<(Vec<RunReconcile>, Vec<String>)>,
 ) -> Welcome {
     let config = gateway.config();
+    // Without the run service no run reaches a worker, so every attempt a
+    // worker reports is unknown to the platform.
+    let (runs, lost_runs) = reconciled.unwrap_or_else(|| {
+        let runs = hello
+            .runs
+            .iter()
+            .map(|run| RunReconcile {
+                run_id: run.run_id.clone(),
+                attempt: run.attempt,
+                action: RunReconcileAction::Unknown.into(),
+                resume_from_seq: 0,
+            })
+            .collect();
+        (runs, Vec::new())
+    });
     Welcome {
         protocol: Some(protocol),
         features: hello
@@ -190,19 +238,8 @@ fn welcome(
             heartbeat_interval: duration(config.heartbeat_interval),
             offline_after: duration(config.offline_after),
         }),
-        // No run reaches a worker before the run lifecycle exists, so every
-        // attempt a worker reports is unknown to the platform.
-        runs: hello
-            .runs
-            .iter()
-            .map(|run| RunReconcile {
-                run_id: run.run_id.clone(),
-                attempt: run.attempt,
-                action: RunReconcileAction::Unknown.into(),
-                resume_from_seq: 0,
-            })
-            .collect(),
-        lost_runs: Vec::new(),
+        runs,
+        lost_runs,
         connection_id: connection_id.to_string(),
         server_time: Some(SystemTime::now().into()),
     }
@@ -244,6 +281,11 @@ async fn serve(
     let worker_id = credential.worker_id;
     let mut last_heard = Instant::now();
     let mut refresh_at = refresh_instant(token_expires_at, config.token_refresh_before);
+    let mut run_session = gateway.runs().cloned().map(RunSession::new);
+    let mut commands = run_session
+        .as_ref()
+        .map(|session| session.service().command_notifications());
+    let mut poll_at = Instant::now();
     loop {
         tokio::select! {
             () = gateway.inner.shutdown.cancelled() => {
@@ -260,6 +302,30 @@ async fn serve(
             () = sleep_until(last_heard + config.offline_after) => {
                 tracing::warn!(%worker_id, "no frame within the offline limit");
                 return End::Close(CloseCode::Timeout, "nothing heard within the offline limit");
+            }
+            () = sleep_until(poll_at), if run_session.is_some() => {
+                poll_at = Instant::now() + config.command_poll_interval;
+                if let Some(session) = run_session.as_mut()
+                    && flush(session, credential, socket).await.is_err()
+                {
+                    return End::Gone;
+                }
+            }
+            changed = async {
+                match commands.as_mut() {
+                    Some(commands) => commands.changed().await.is_ok(),
+                    None => std::future::pending().await,
+                }
+            } => {
+                if !changed {
+                    commands = None;
+                    continue;
+                }
+                if let Some(session) = run_session.as_mut()
+                    && flush(session, credential, socket).await.is_err()
+                {
+                    return End::Gone;
+                }
             }
             () = sleep_until(refresh_at) => {
                 match http::mint_token(gateway, worker_id).await {
@@ -289,7 +355,16 @@ async fn serve(
                     }
                 };
                 last_heard = Instant::now();
-                if let Some(end) = handle(gateway, credential, connection_id, &bytes, socket).await {
+                if let Some(end) = handle(
+                    gateway,
+                    credential,
+                    connection_id,
+                    &bytes,
+                    socket,
+                    run_session.as_ref(),
+                )
+                .await
+                {
                     return end;
                 }
             }
@@ -311,6 +386,7 @@ async fn handle(
     connection_id: Uuid,
     bytes: &[u8],
     socket: &mut WebSocket,
+    run_session: Option<&RunSession>,
 ) -> Option<End> {
     let worker_id: WorkerId = credential.worker_id;
     let Ok(frame) = WorkerFrame::decode(bytes) else {
@@ -390,10 +466,38 @@ async fn handle(
             gateway.terminal_output(worker_id, output);
             None
         }
-        worker_frame::Frame::CommandAck(_) => None,
+        worker_frame::Frame::CommandAck(_) if run_session.is_none() => None,
+        frame @ (worker_frame::Frame::CommandAck(_)
+        | worker_frame::Frame::EventBatch(_)
+        | worker_frame::Frame::DeltaBatch(_)
+        | worker_frame::Frame::RunStatus(_)
+        | worker_frame::Frame::Signal(_)
+        | worker_frame::Frame::ToolCall(_)
+        | worker_frame::Frame::PermissionRequest(_))
+            if run_session.is_some() =>
+        {
+            let session = run_session?;
+            let kind = frame.kind();
+            match session.handle(credential, frame).await {
+                Ok(Reply::None) => None,
+                Ok(Reply::Frame(frame)) => send(socket, frame).await.err().map(|()| End::Gone),
+                Ok(Reply::Close(frame, message)) => {
+                    tracing::warn!(%worker_id, message, "closing a session after a run frame");
+                    if send(socket, frame).await.is_err() {
+                        return Some(End::Gone);
+                    }
+                    Some(End::Close(CloseCode::ProtocolError, message))
+                }
+                Err(error) => {
+                    // Unacknowledged, the frame is sent again.
+                    tracing::error!(%error, %worker_id, kind, "could not handle a run frame");
+                    None
+                }
+            }
+        }
         other => {
-            // Run frames arrive with the run lifecycle; until then they are
-            // answered as unsupported so that a newer worker learns it.
+            // Frames this gateway does not serve are answered as unsupported,
+            // so that a newer worker learns it.
             let unsupported = Unsupported {
                 frame_field: unknown_field(bytes, &[]).unwrap_or_default(),
                 frame_kind: other.kind().to_owned(),
@@ -424,6 +528,38 @@ fn account_reports(accounts: &[AccountPresence]) -> Vec<AccountReport> {
             Some(AccountReport { account_id, state })
         })
         .collect()
+}
+
+/// Send the commands of the worker's outbox this connection has not sent yet.
+/// A storage failure is logged and retried at the next poll.
+async fn flush(
+    session: &mut RunSession,
+    credential: &WorkerCredential,
+    socket: &mut WebSocket,
+) -> Result<(), ()> {
+    let pending = match session.pending(credential).await {
+        Ok(pending) => pending,
+        Err(error) => {
+            tracing::error!(%error, worker_id = %credential.worker_id, "could not read the outbox");
+            return Ok(());
+        }
+    };
+    if pending.is_empty() {
+        return Ok(());
+    }
+    let mut ids = Vec::with_capacity(pending.len());
+    for (id, frame) in pending {
+        let bytes = frame.encode_to_vec();
+        socket
+            .send(Message::Binary(bytes.into()))
+            .await
+            .map_err(|_| ())?;
+        ids.push(id);
+    }
+    if let Err(error) = session.sent(credential, &ids).await {
+        tracing::error!(%error, worker_id = %credential.worker_id, "could not record sent commands");
+    }
+    Ok(())
 }
 
 /// How a session goes on after the store recorded a frame.

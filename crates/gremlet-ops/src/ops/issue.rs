@@ -1359,6 +1359,7 @@ impl Operation for CommentAdd {
             Some(author.uuid()),
         )
         .await?;
+        crate::runs::deliver_comment(cx.tenant(), &inserted).await?;
         let comment = Comment::from_row(inserted)?;
         comment.changed(cx, ChangeKind::Created)?;
         Ok(CommentAdded {
@@ -1528,6 +1529,11 @@ impl Operation for CommentUpdate {
             .await
             .map_err(internal)?
             .ok_or_else(|| Error::not_found("no comment has this id"))?;
+        if !crate::runs::revise_delivery(cx.tenant(), row.id, Some(&row)).await? {
+            return Err(Error::conflict(
+                "too late: a run has already taken this comment",
+            ));
+        }
         if input.delivery.is_some() {
             orchestration::comment_changed(
                 cx.tenant(),
@@ -1576,6 +1582,11 @@ impl Operation for CommentCancel {
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
         own_pending_comment(cx, input.comment_id).await?;
+        if !crate::runs::revise_delivery(cx.tenant(), input.comment_id.uuid(), None).await? {
+            return Err(Error::conflict(
+                "too late: a run has already taken this comment",
+            ));
+        }
         let canceled = cx
             .tenant()
             .cancel_pending_comment(input.comment_id.uuid())

@@ -10,8 +10,8 @@ use gremlet_core::blob::BlobHash;
 use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::{
     Db, NewAccount, NewAcknowledgement, NewAgent, NewAttachment, NewAuditEvent, NewChangeEvent,
-    NewComment, NewEnrollmentToken, NewHold, NewIssue, NewOrganizationKey, NewProject,
-    NewProjectRepository, NewSecret, NewSignInTerminal, NewTeam, NewTrigger, NewWait,
+    NewCommand, NewComment, NewEnrollmentToken, NewEvent, NewHold, NewIssue, NewOrganizationKey,
+    NewProject, NewProjectRepository, NewSecret, NewSignInTerminal, NewTeam, NewTrigger, NewWait,
     PairingConfirmation, SecretScope, WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
@@ -51,6 +51,17 @@ fn tenant_column(table: &str) -> &'static str {
 async fn tables(pool: &PgPool) -> Vec<String> {
     sqlx::query_scalar::<_, String>(
         "SELECT relname::text FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') ORDER BY 1",
+    )
+    .fetch_all(pool)
+    .await
+    .expect("the catalog can be read")
+}
+
+/// Partitions of a partitioned table. Each has its own tenant policy, but the seed reaches
+/// them only through their parent, which spreads rows across them by hash.
+async fn partitions(pool: &PgPool) -> Vec<String> {
+    sqlx::query_scalar::<_, String>(
+        "SELECT relname::text FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relispartition ORDER BY 1",
     )
     .fetch_all(pool)
     .await
@@ -317,6 +328,82 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         .mark_issue_read(issue.id, org.member_id)
         .await
         .expect("read state");
+    let session = tenant
+        .session_for(issue.id, team, "claude_code")
+        .await
+        .expect("team session");
+    let run = tenant
+        .insert_run(Uuid::now_v7(), issue.id, team, org.member_id)
+        .await
+        .expect("run");
+    let attempt = tenant
+        .insert_attempt(run.id, 1, worker_id, session.id, "seed")
+        .await
+        .expect("run attempt");
+    let lead = tenant
+        .session_agent(session.id, "lead", None, run.id)
+        .await
+        .expect("session agent");
+    tenant
+        .insert_worker_command(&NewCommand {
+            id: Uuid::now_v7(),
+            worker_id,
+            kind: "assign",
+            run: Some((run.id, attempt.attempt)),
+            comment_id: None,
+            payload: &serde_json::json!({}),
+        })
+        .await
+        .expect("worker command");
+    tenant
+        .append_events(
+            issue.id,
+            run.id,
+            &[NewEvent {
+                attempt: Some((attempt.attempt, 1)),
+                session_agent_id: Some(lead),
+                kind: "message".to_owned(),
+                item_id: "seed".to_owned(),
+                payload: serde_json::json!({ "text": "seed" }),
+                occurred_at: OffsetDateTime::now_utc(),
+                backfilled: false,
+            }],
+        )
+        .await
+        .expect("transcript event");
+    tenant
+        .insert_signal(
+            run.id,
+            attempt.attempt,
+            "seed",
+            "command_exit",
+            &serde_json::json!({}),
+            OffsetDateTime::now_utc(),
+        )
+        .await
+        .expect("run signal");
+    tenant
+        .insert_tool_call(
+            run.id,
+            attempt.attempt,
+            "seed",
+            "lead",
+            "issue_get",
+            &serde_json::json!({}),
+        )
+        .await
+        .expect("tool call");
+    tenant
+        .insert_permission_request(
+            run.id,
+            attempt.attempt,
+            "seed",
+            "lead",
+            "shell",
+            &serde_json::json!({}),
+        )
+        .await
+        .expect("permission request");
     assert!(
         tenant
             .insert_organization_key(&NewOrganizationKey {
@@ -406,10 +493,6 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("sign-in terminal");
-    let run = tenant
-        .insert_run(Uuid::now_v7(), issue.id, team, org.member_id)
-        .await
-        .expect("run");
     tenant
         .insert_trigger(&NewTrigger {
             id: Uuid::now_v7(),
@@ -552,7 +635,12 @@ async fn a_tenant_sees_and_changes_only_its_own_rows() {
     let a = seed(db, "alpha", "ALP").await;
     let b = seed(db, "bravo", "BRV").await;
 
-    for table in tenant_tables(db.pool()).await {
+    let partitions = partitions(db.pool()).await;
+    for table in tenant_tables(db.pool())
+        .await
+        .into_iter()
+        .filter(|table| !partitions.contains(table))
+    {
         let column = tenant_column(&table);
         let own_rows = format!("SELECT count(*) FROM {table} WHERE {column} = current_org_id()");
         assert!(

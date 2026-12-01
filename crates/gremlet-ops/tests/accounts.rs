@@ -897,9 +897,12 @@ async fn another_members_feed_never_carries_a_members_secrets_or_accounts() {
     )
     .await;
 
+    // The feed releases a transaction's changes once every older transaction in the cluster
+    // has finished, so a test running alongside can hold them back for a moment.
     let mut seen = Vec::new();
     let mut position = 0;
-    loop {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let text = loop {
         let batch = test.platform.feed(&other, position).await.expect("feed");
         seen.extend(
             batch
@@ -908,11 +911,15 @@ async fn another_members_feed_never_carries_a_members_secrets_or_accounts() {
                 .map(|c| serde_json::to_value(&c.change).expect("json")),
         );
         position = batch.position;
-        if !batch.more {
-            break;
+        if batch.more {
+            continue;
         }
-    }
-    let text = Value::Array(seen.clone()).to_string();
+        let text = Value::Array(seen.clone()).to_string();
+        if text.contains("ORG_SHARED_TOKEN") || std::time::Instant::now() > deadline {
+            break text;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    };
     assert!(text.contains("ORG_SHARED_TOKEN"), "the feed works: {text}");
     for private in [
         "OWNER_PRIVATE_TOKEN",
