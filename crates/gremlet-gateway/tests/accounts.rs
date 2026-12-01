@@ -225,8 +225,11 @@ async fn a_member_signs_in_through_a_terminal_that_runs_only_the_sign_in_command
     let setup = setup().await;
     assert_eq!(
         setup.store.accounts(setup.worker),
-        [],
-        "no account homes yet"
+        [AccountReport {
+            harness: Harness::ClaudeCode,
+            state: PresenceState::SignedOut
+        }],
+        "the worker reports each harness's login, signed out before any sign-in"
     );
     let account = AccountId::new();
     let (terminal, ticket) = setup.terminal(account);
@@ -280,24 +283,22 @@ async fn a_member_signs_in_through_a_terminal_that_runs_only_the_sign_in_command
     );
     assert!(seen.contains("Signed in as member@example.test"), "{seen}");
 
-    let home = setup.state.join("accounts").join(account.to_string());
+    let home = setup.state.join("homes").join("stub");
     assert!(
         home.join("login.json").is_file(),
-        "the login is in the account home"
+        "the login is where the harness keeps it"
     );
-    let file: Value = serde_json::from_slice(
-        &std::fs::read(home.join("gremlet-account.json")).expect("account file"),
-    )
-    .expect("json");
-    assert_eq!(file["harness"], "claude_code");
     assert!(
         !home.join("pwned").exists() && !setup.state.join("pwned").exists(),
         "what the member types goes to the sign-in command, not to a shell"
     );
 
-    let reported = eventually("the worker to report the account signed in", || async {
+    let reported = eventually("the worker to report the login signed in", || async {
         let accounts = setup.store.accounts(setup.worker);
-        (!accounts.is_empty()).then_some(accounts)
+        accounts
+            .iter()
+            .any(|a| a.state == PresenceState::SignedIn)
+            .then_some(accounts)
     })
     .await;
     assert_eq!(
@@ -366,6 +367,6 @@ async fn closing_the_client_ends_the_sign_in_command_and_a_ticket_opens_nothing_
         }],
         "the sign-in command was ended before a login was stored"
     );
-    let home = setup.state.join("accounts").join(account.to_string());
+    let home = setup.state.join("homes").join("stub");
     assert!(!home.join("login.json").exists());
 }

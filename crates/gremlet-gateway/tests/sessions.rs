@@ -408,7 +408,7 @@ impl World {
 
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("worker");
-        let home = root.join("accounts").join("acct");
+        let home = root.join("homes").join("stub");
         std::fs::create_dir_all(&home).unwrap();
         let mut login = tokio::process::Command::new(stub_bin())
             .args(["login", "--provider", "stub"])
@@ -819,7 +819,7 @@ impl SessionRemote for Flaky {
 
 /// A session context on a worker directory with the stub's session file already written.
 fn stub_session(root: &Path, harness_session_id: &str, lines: usize) -> SessionCx {
-    let home = root.join("accounts").join("acct");
+    let home = root.join("homes").join("stub");
     let file = home
         .join("sessions")
         .join(format!("{harness_session_id}.jsonl"));

@@ -1,5 +1,5 @@
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -27,19 +27,45 @@ impl fmt::Debug for Secret {
 /// What the harness signs in with (section 10.4).
 #[derive(Debug, Clone)]
 pub enum Credential {
-    /// The login the member created in the account home with the harness's own sign-in.
+    /// The login at the harness's standard location, made with the harness's own sign-in.
     Subscription { provider: String },
-    /// Delivered for one attempt and handed to the harness process; never written to the home.
+    /// Delivered for one attempt and handed to the harness process; never written to disk.
     ApiKey { provider: String, key: Secret },
 }
 
-/// One account on one worker: the Gremlet-owned directory passed as the harness's config root
-/// (sections 3.1 and 10.4). Never shared between members, never copied to another machine.
+/// What a run, an account status, or a sign-in hands the harness: its config root and what it
+/// signs in with (sections 3.1 and 10.4). The root is the one `HarnessAdapter::login_home`
+/// gives: the harness's standard location for the worker's user, or a root of Gremlet's own that
+/// refers to the login there (D70). Never copied to another machine.
 #[derive(Debug, Clone)]
 pub struct AccountHome {
     pub label: String,
     pub dir: PathBuf,
     pub credential: Credential,
+}
+
+/// A harness's standard config root for the worker's user (D70): `$<env>` when the worker was
+/// started with it, else `$HOME/<default>`. None without either.
+pub fn standard_root(env: &str, default: &str) -> Option<PathBuf> {
+    std::env::var_os(env)
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .filter(|home| !home.is_empty())
+                .map(|home| PathBuf::from(home).join(default))
+        })
+}
+
+/// Creates `dir` if needed, readable by the worker's user alone: a config root of Gremlet's own.
+pub fn private_dir(dir: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
 }
 
 /// How the member signs in, in the sign-in terminal (section 3.9).

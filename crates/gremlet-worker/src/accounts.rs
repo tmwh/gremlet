@@ -1,15 +1,14 @@
-//! Harness accounts on this worker (AGT-4, WRK-5; architecture section 10.4): the account
-//! homes under `<root>/accounts/<account id>/`, what each one's harness reports about it, and
-//! the sign-in terminal, a PTY that runs exactly one command, the adapter's sign-in command,
-//! in one account's home, and closes when it exits. It is not a shell: the platform names an
+//! Harness logins on this worker (AGT-4, WRK-5, D70; architecture section 10.4): what each
+//! harness reports about the login at its standard location, and the sign-in terminal, a PTY
+//! that runs exactly one command, the adapter's sign-in command for that location, and closes
+//! when it exits. It is not a shell: the platform names an
 //! account, never a command, and a TerminalOpen that names a command or a workspace is
 //! refused. The terminal's bytes are relayed to the platform and never written anywhere.
 
 use std::collections::{BTreeMap, HashMap};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::sync::mpsc;
 
@@ -23,20 +22,10 @@ use gremlet_proto::v1::{
 
 use crate::inventory;
 
-/// The file Gremlet keeps in each account home, naming its account.
-const ACCOUNT_FILE: &str = "gremlet-account.json";
 const OUTBOUND_CAPACITY: usize = 256;
 const READ_CHUNK: usize = 16 * 1024;
 const DEFAULT_COLS: u16 = 80;
 const DEFAULT_ROWS: u16 = 24;
-
-/// What Gremlet writes into an account home: which account, harness, and provider it is.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct AccountFile {
-    account_id: String,
-    harness: String,
-    provider: String,
-}
 
 /// Input for one sign-in terminal.
 enum Input {
@@ -63,8 +52,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Accounts {
-    /// Account homes under `root/accounts`, signed in and checked through `adapters`, one per
-    /// harness name as a team names it ("claude_code", "codex", "oh_my_pi").
+    /// The logins of `adapters`, one per harness name as a team names it ("claude_code",
+    /// "codex", "oh_my_pi"), with any root of Gremlet's own under `root`.
     pub fn new(
         root: impl Into<PathBuf>,
         adapters: BTreeMap<String, Arc<dyn HarnessAdapter>>,
@@ -79,52 +68,42 @@ impl Accounts {
         }
     }
 
-    fn home_dir(&self, account_id: &str) -> PathBuf {
-        self.inner.root.join("accounts").join(account_id)
+    /// The login of one harness on this worker, as its adapter places it (D70).
+    fn login(
+        &self,
+        adapter: &dyn HarnessAdapter,
+        harness: &str,
+        provider: &str,
+    ) -> gremlet_harness::Result<AccountHome> {
+        Ok(AccountHome {
+            label: harness.to_owned(),
+            dir: adapter.login_home(&self.inner.root)?,
+            credential: Credential::Subscription {
+                provider: provider.to_owned(),
+            },
+        })
     }
 
-    /// Every account home on this worker and what its harness reports about it. Homes
-    /// without Gremlet's account file (such as a run's default home) are not accounts.
+    /// What each harness reports about its login on this worker: one report per harness, by
+    /// harness, since a worker's user has one login per harness (D70).
     pub async fn presence(&self) -> Vec<AccountPresence> {
-        let Ok(entries) = std::fs::read_dir(self.inner.root.join("accounts")) else {
-            return Vec::new();
-        };
-        let mut files: Vec<(PathBuf, AccountFile)> = entries
-            .filter_map(Result::ok)
-            .filter_map(|entry| {
-                let text = std::fs::read_to_string(entry.path().join(ACCOUNT_FILE)).ok()?;
-                let file: AccountFile = serde_json::from_str(&text).ok()?;
-                (file.account_id.parse::<AccountId>().is_ok()
-                    && entry.file_name().to_str() == Some(file.account_id.as_str()))
-                .then(|| (entry.path(), file))
-            })
-            .collect();
-        files.sort_by(|a, b| a.1.account_id.cmp(&b.1.account_id));
-        let mut out = Vec::with_capacity(files.len());
-        for (dir, file) in files {
-            let state = match self.inner.adapters.get(&file.harness) {
-                None => "unknown",
-                Some(adapter) => {
-                    let home = AccountHome {
-                        label: file.account_id.clone(),
-                        dir,
-                        credential: Credential::Subscription {
-                            provider: file.provider.clone(),
-                        },
-                    };
-                    match adapter.account_status(&home).await {
-                        Ok(status) if status.signed_in => "signed_in",
-                        Ok(_) => "signed_out",
-                        Err(error) => {
-                            tracing::warn!(account_id = %file.account_id, %error, "could not read an account's status");
-                            "unknown"
-                        }
-                    }
+        let mut out = Vec::with_capacity(self.inner.adapters.len());
+        for (harness, adapter) in &self.inner.adapters {
+            let status = match self.login(adapter.as_ref(), harness, "") {
+                Ok(home) => adapter.account_status(&home).await,
+                Err(error) => Err(error),
+            };
+            let state = match status {
+                Ok(status) if status.signed_in => "signed_in",
+                Ok(_) => "signed_out",
+                Err(error) => {
+                    tracing::warn!(%harness, %error, "could not read a harness's login status");
+                    "unknown"
                 }
             };
             out.push(AccountPresence {
-                account_id: file.account_id,
-                harness: file.harness,
+                account_id: String::new(),
+                harness: harness.clone(),
                 signed_in: state == "signed_in",
                 state: state.to_owned(),
             });
@@ -306,23 +285,18 @@ impl Accounts {
         self.send(worker_frame::Frame::Inventory(inventory)).await;
     }
 
-    /// Prepares the account's home, runs the adapter's sign-in command in it on a PTY until
-    /// it exits, and returns its exit code.
+    /// Runs the adapter's sign-in command for the harness's login on a PTY until it exits, and
+    /// returns its exit code. The login it makes is the user's own at the harness's standard
+    /// location, usable outside Gremlet too (D70).
     async fn run(
         &self,
         open: &TerminalOpen,
         adapter: &dyn HarnessAdapter,
         mut input: mpsc::UnboundedReceiver<Input>,
     ) -> std::io::Result<i32> {
-        let dir = self.home_dir(&open.account_id);
-        prepare_home(&dir, open)?;
-        let home = AccountHome {
-            label: open.account_id.clone(),
-            dir: dir.clone(),
-            credential: Credential::Subscription {
-                provider: open.provider.clone(),
-            },
-        };
+        let home = self
+            .login(adapter, &open.harness, &open.provider)
+            .map_err(std::io::Error::other)?;
         let spec = adapter.login_command(
             &home,
             LoginMethod::DeviceCode {
@@ -349,7 +323,7 @@ impl Accounts {
             .env_clear()
             .envs(login_env())
             .envs(&spec.env)
-            .current_dir(spec.cwd.as_deref().unwrap_or(&dir))
+            .current_dir(spec.cwd.as_deref().unwrap_or(&home.dir))
             .kill_on_drop(true)
             .spawn(pts)
             .map_err(std::io::Error::other)?;
@@ -408,26 +382,6 @@ impl Accounts {
             }
         }
     }
-}
-
-/// Creates the account's home, readable by this worker's user alone, with Gremlet's account
-/// file. Never the member's own harness configuration (section 10.4, rule 2).
-fn prepare_home(dir: &Path, open: &TerminalOpen) -> std::io::Result<()> {
-    std::fs::create_dir_all(dir)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
-    }
-    let file = AccountFile {
-        account_id: open.account_id.clone(),
-        harness: open.harness.clone(),
-        provider: open.provider.clone(),
-    };
-    std::fs::write(
-        dir.join(ACCOUNT_FILE),
-        serde_json::to_vec_pretty(&file).map_err(std::io::Error::other)?,
-    )
 }
 
 #[cfg(test)]
@@ -502,7 +456,7 @@ mod tests {
         }));
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
         assert!(!pwned.exists(), "nothing ran");
-        assert!(!dir.path().join("accounts").exists(), "no home was made");
+        assert!(!dir.path().join("homes").exists(), "no home was made");
         assert!(accounts.presence().await.is_empty());
     }
 }

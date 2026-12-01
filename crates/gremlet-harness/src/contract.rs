@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -22,6 +22,20 @@ pub trait HarnessAdapter: Send + Sync {
 
     /// Find the harness binary and report its version.
     async fn probe(&self, rt: &dyn WorkspaceRuntime) -> Result<Installation>;
+
+    /// The config root this harness's runs, account status and sign-in use on this worker
+    /// (D70): the harness's standard location for the worker's user, where the user's own login
+    /// is, or a root of Gremlet's own under `worker_root` that refers to the login there. Makes a
+    /// root of Gremlet's own ready; writes nothing at the standard location. By default a root of
+    /// Gremlet's own that refers to nothing, `<worker_root>/homes/<name>`.
+    fn login_home(&self, worker_root: &Path) -> Result<PathBuf> {
+        let dir = worker_root.join("homes").join(self.descriptor().name);
+        crate::account::private_dir(&dir).map_err(|source| Error::Io {
+            context: format!("create {}", dir.display()),
+            source,
+        })?;
+        Ok(dir)
+    }
 
     /// Is this account home signed in, as whom, on what plan, with what limit state?
     /// Must not read or return credential material.

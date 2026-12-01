@@ -106,7 +106,7 @@ async fn limits(program: &Path, env: BTreeMap<String, String>) -> Result<Vec<Lim
             "--verbose",
             "--strict-mcp-config",
             "--setting-sources",
-            "user",
+            "",
         ]
         .iter()
         .map(|s| s.to_string())

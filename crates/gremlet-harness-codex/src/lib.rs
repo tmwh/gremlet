@@ -150,6 +150,26 @@ impl HarnessAdapter for Codex {
         Installation::probe(rt, spec).await
     }
 
+    /// A root of Gremlet's own, `<worker_root>/homes/codex`, whose `auth.json` and `auth.lock`
+    /// are links to the standard home's: Codex writes a refreshed login through the link, and
+    /// the shared lock keeps the user's own Codex and Gremlet's from refreshing at once (D70).
+    /// The standard home's configuration, instructions, skills and sessions stay out of runs.
+    fn login_home(&self, worker_root: &Path) -> Result<PathBuf> {
+        let standard = launch::standard_home().ok_or_else(|| {
+            Error::NotInstalled(format!("neither {} nor HOME is set", launch::HOME_ENV))
+        })?;
+        let dir = worker_root.join("homes").join(NAME);
+        launch::link_login(&dir, &standard).map_err(|source| Error::Io {
+            context: format!(
+                "link {} to the login in {}",
+                dir.display(),
+                standard.display()
+            ),
+            source,
+        })?;
+        Ok(dir)
+    }
+
     async fn account_status(&self, home: &AccountHome) -> Result<AccountStatus> {
         account::status(&self.program, home).await
     }
@@ -163,10 +183,11 @@ impl HarnessAdapter for Codex {
         if matches!(method, LoginMethod::DeviceCode { .. }) {
             args.push("--device-auth".into());
         }
+        let login = launch::standard_home().unwrap_or_else(|| home.dir.clone());
         ProcessSpec {
             program: self.program.clone(),
             args,
-            env: [(launch::HOME_ENV.to_string(), home.dir.display().to_string())].into(),
+            env: [(launch::HOME_ENV.to_string(), login.display().to_string())].into(),
             cwd: Some(home.dir.clone()),
         }
     }

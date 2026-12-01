@@ -78,7 +78,7 @@ const CHECKPOINT_INTERVAL: Duration = Duration::from_secs(30);
 /// What the supervisor is made of. [`SupervisorConfig::host`] is the worker's default: plain
 /// directories on this machine with git worktrees, and no adapters until they are added.
 pub struct SupervisorConfig {
-    /// The worker's root (section 7.2): `ws/`, `meta/`, `repos/`, `accounts/`, `spool/`, and
+    /// The worker's root (section 7.2): `ws/`, `meta/`, `repos/`, `homes/`, `spool/`, and
     /// the toolset sockets live under it.
     pub root: PathBuf,
     /// Where workspaces live and processes start.
@@ -1205,12 +1205,18 @@ impl Inner {
         Ok(workspace)
     }
 
-    fn account_home(&self, assign: &v1::Assign, harness: &str) -> AccountHome {
+    /// The harness's login on this worker (D70) and the credential the platform chose for it.
+    fn account_home(
+        &self,
+        assign: &v1::Assign,
+        harness: &str,
+        adapter: &dyn HarnessAdapter,
+    ) -> gremlet_harness::Result<AccountHome> {
         let choice = assign
             .accounts
             .iter()
             .find(|a| a.harness == harness || a.harness.is_empty());
-        let account = choice.map_or_else(|| format!("default-{harness}"), |a| a.account_id.clone());
+        let account = choice.map_or_else(|| harness.to_owned(), |a| a.account_id.clone());
         let provider = choice
             .map(|a| a.provider.as_str())
             .filter(|provider| !provider.is_empty())
@@ -1226,11 +1232,11 @@ impl Inner {
                 provider: provider.to_owned(),
             },
         };
-        AccountHome {
-            label: account.clone(),
-            dir: self.config.root.join("accounts").join(&account),
+        Ok(AccountHome {
+            label: account,
+            dir: adapter.login_home(&self.config.root)?,
             credential,
-        }
+        })
     }
 }
 
@@ -1503,11 +1509,15 @@ async fn run(
     attempt.set_phase(v1::RunPhase::Launching, None);
 
     let session_ref = assign.session.clone().unwrap_or_default();
+    let account_home = match inner.account_home(assign, &team.harness, adapter.as_ref()) {
+        Ok(home) => home,
+        Err(error) => return convert::worker_error("account_home", &error.to_string(), true),
+    };
     let mut session = SessionCx {
         runtime: runtime.clone(),
         workspace: handle.clone(),
         workspace_root: runtime.paths(&handle).inside,
-        account_home: inner.account_home(assign, &team.harness),
+        account_home,
         meta_dir: meta_dir.clone(),
         session_key: if session_ref.session_id.is_empty() {
             assign.issue_id.clone()
@@ -1517,9 +1527,6 @@ async fn run(
         harness_session_id: Some(session_ref.harness_session_id.clone())
             .filter(|id| !id.is_empty()),
     };
-    if let Err(error) = std::fs::create_dir_all(&session.account_home.dir) {
-        return convert::worker_error("account_home", &error.to_string(), true);
-    }
     let remote = inner
         .config
         .sessions

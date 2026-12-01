@@ -274,7 +274,7 @@ async fn real_worker_enrolled_with(token: &str, origin: &str) -> RealWorker {
     let registration = enroll(origin, &state, KeyStore::File, token).await.unwrap();
     let root = dir.path().join("runs");
     let script = dir.path().join("script.json");
-    let account = root.join("accounts").join("default-codex");
+    let account = root.join("homes").join("stub");
     std::fs::create_dir_all(&account).unwrap();
     std::fs::write(&script, SCRIPT).unwrap();
     let mut login = tokio::process::Command::new(stub_bin())

@@ -9,19 +9,29 @@ use gremlet_harness::confine::confine;
 use gremlet_harness::{Credential, Error, NativeFiles, ProcessSpec, Result, RunCx, SessionCx};
 use serde_json::{Map, Value, json};
 
-/// Claude Code's config root: the account home.
+/// Claude Code's config root, when it is not the default `~/.claude`.
 pub(crate) const CONFIG_DIR_ENV: &str = "CLAUDE_CONFIG_DIR";
 
-/// The environment of every Claude Code process the adapter starts in an account home.
+/// The standard config root of the worker's user (D70).
+pub(crate) fn standard_root() -> Option<PathBuf> {
+    gremlet_harness::standard_root(CONFIG_DIR_ENV, ".claude")
+}
+
+/// The environment of every Claude Code process the adapter starts with this config root. The
+/// default root is passed by leaving `CLAUDE_CONFIG_DIR` unset: on macOS the login's Keychain
+/// item is named after the variable's value, so the user's own login is found only without it.
 pub(crate) fn home_env(cx_home: &Path, credential: &Credential) -> BTreeMap<String, String> {
     let mut env = BTreeMap::from([
-        (CONFIG_DIR_ENV.to_string(), cx_home.display().to_string()),
         ("DISABLE_AUTOUPDATER".to_string(), "1".to_string()),
         (
             "CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS".to_string(),
             "1".to_string(),
         ),
     ]);
+    let default = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".claude"));
+    if default.as_deref() != Some(cx_home) {
+        env.insert(CONFIG_DIR_ENV.into(), cx_home.display().to_string());
+    }
     if let Credential::ApiKey { key, .. } = credential {
         env.insert("ANTHROPIC_API_KEY".into(), key.expose().to_string());
     }
@@ -128,8 +138,8 @@ pub(crate) fn launch(
         &serde_json::to_vec_pretty(&settings(cx))?,
     )?;
     let sources = match cx.context.native_files {
-        NativeFiles::Admit => "user,project,local",
-        NativeFiles::Hide => "user",
+        NativeFiles::Admit => "project,local",
+        NativeFiles::Hide => "",
     };
     let mut args: Vec<String> = [
         "-p",
@@ -309,7 +319,7 @@ mod tests {
         assert_eq!(flag(args, "--permission-mode"), Some("default"));
         assert_eq!(flag(args, "--permission-prompt-tool"), Some("stdio"));
         assert_eq!(flag(args, "--system-prompt-snapshot"), Some("off"));
-        assert_eq!(flag(args, "--setting-sources"), Some("user,project,local"));
+        assert_eq!(flag(args, "--setting-sources"), Some("project,local"));
         assert_eq!(flag(args, "--model"), Some("haiku"));
         assert_eq!(flag(args, "--effort"), Some("low"));
         assert_eq!(flag(args, "--allowedTools"), Some("mcp__gremlet"));
@@ -362,7 +372,7 @@ mod tests {
         let args = &launch.spec.args;
         assert_eq!(flag(args, "--resume"), Some("id-9"));
         assert!(flag(args, "--session-id").is_none());
-        assert_eq!(flag(args, "--setting-sources"), Some("user"));
+        assert_eq!(flag(args, "--setting-sources"), Some(""));
         let settings: Value =
             serde_json::from_slice(&std::fs::read(flag(args, "--settings").unwrap()).unwrap())
                 .unwrap();
@@ -405,6 +415,22 @@ mod tests {
         )
         .unwrap();
         assert_eq!(settings["sandbox"]["enabled"], false);
+    }
+
+    #[test]
+    fn the_default_root_is_passed_by_leaving_the_config_dir_unset() {
+        let subscription = Credential::Subscription {
+            provider: "anthropic".into(),
+        };
+        let default = PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".claude");
+        let env = home_env(&default, &subscription);
+        assert!(!env.contains_key(CONFIG_DIR_ENV), "{env:?}");
+        assert_eq!(env["DISABLE_AUTOUPDATER"], "1");
+        let other = default.with_file_name(".claude-other");
+        assert_eq!(
+            home_env(&other, &subscription)[CONFIG_DIR_ENV],
+            other.display().to_string()
+        );
     }
 
     #[test]

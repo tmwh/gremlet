@@ -24,7 +24,7 @@ use gremlet_harness::process::{JsonlProcess, JsonlWriter, NativeLine, output_str
 use gremlet_harness::suite::Models;
 use gremlet_harness::{
     AccountHome, AccountStatus, AdapterOutput, Bundle, Capabilities, DeliverMode, Delivery,
-    EmittedIndex, EndReason, Event, HarnessAdapter, HarnessDescriptor, HarnessSession,
+    EmittedIndex, EndReason, Error, Event, HarnessAdapter, HarnessDescriptor, HarnessSession,
     ImportReport, Input, Installation, LimitReport, LoginMethod, Message, NativeFilesHide,
     PathTriggerDelivery, PermissionDecision, PermissionId, PermissionPrompts, ProcessSpec,
     Reasoning, Relocation, Result, RunCx, Sandbox, SessionCx, SessionLayout, Steer, SubagentEvents,
@@ -133,6 +133,13 @@ impl HarnessAdapter for ClaudeCode {
         Installation::probe(rt, spec).await
     }
 
+    /// The standard config root itself: on macOS the login is a Keychain item keyed by the root,
+    /// so no other root can use it (D70).
+    fn login_home(&self, _worker_root: &Path) -> Result<PathBuf> {
+        launch::standard_root()
+            .ok_or_else(|| Error::NotInstalled("neither CLAUDE_CONFIG_DIR nor HOME is set".into()))
+    }
+
     async fn account_status(&self, home: &AccountHome) -> Result<AccountStatus> {
         account::status(&self.program, home).await
     }
@@ -141,14 +148,7 @@ impl HarnessAdapter for ClaudeCode {
         ProcessSpec {
             program: self.program.clone(),
             args: vec!["auth".into(), "login".into()],
-            env: [
-                (
-                    launch::CONFIG_DIR_ENV.to_string(),
-                    home.dir.display().to_string(),
-                ),
-                ("DISABLE_AUTOUPDATER".to_string(), "1".to_string()),
-            ]
-            .into(),
+            env: launch::home_env(&home.dir, &home.credential),
             cwd: Some(home.dir.clone()),
         }
     }

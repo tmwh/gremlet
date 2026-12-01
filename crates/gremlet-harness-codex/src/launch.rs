@@ -2,15 +2,56 @@
 //! each roster agent, and the `thread/start` parameters that carry the roster, the MCP servers,
 //! the lead's instructions, and the permission settings (architecture sections 3.2 to 3.8).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use gremlet_harness::{
     AccountHome, Credential, Error, NativeFiles, ProcessSpec, Result, RosterAgent, RunCx,
 };
 use serde_json::{Map, Value, json};
 
-/// The config root Codex CLI reads: the account home.
+/// The config root Codex CLI reads.
 pub(crate) const HOME_ENV: &str = "CODEX_HOME";
+
+/// The files of a login in a Codex home: the credential and the lock Codex holds while it
+/// refreshes it.
+const LOGIN_FILES: [&str; 2] = ["auth.json", "auth.lock"];
+
+/// The standard Codex home of the worker's user, where its login is (D70).
+pub(crate) fn standard_home() -> Option<PathBuf> {
+    gremlet_harness::standard_root(HOME_ENV, ".codex")
+}
+
+/// Makes `dir` a Codex home of Gremlet's own whose login files are links to `standard`'s.
+/// Nothing is written in `standard`. A login file in `dir` that is not such a link is an error,
+/// never replaced.
+pub(crate) fn link_login(dir: &Path, standard: &Path) -> std::io::Result<()> {
+    gremlet_harness::private_dir(dir)?;
+    for name in LOGIN_FILES {
+        let link = dir.join(name);
+        let target = standard.join(name);
+        match std::fs::symlink_metadata(&link) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                if std::fs::read_link(&link)? == target {
+                    continue;
+                }
+                std::fs::remove_file(&link)?;
+            }
+            Ok(_) => {
+                return Err(std::io::Error::other(format!(
+                    "{} is not a link to the standard login",
+                    link.display()
+                )));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&target, &link)?;
+        #[cfg(not(unix))]
+        return Err(std::io::Error::other("login links need a Unix worker"));
+    }
+    Ok(())
+}
 
 /// `codex app-server` for this account home. Settings are passed with `-c` so that nothing is
 /// written into the home but what the harness writes itself; an API key's login stays in memory.
@@ -138,6 +179,42 @@ pub(crate) fn thread_params(cx: &RunCx) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_login_files_are_links_into_the_standard_home_and_nothing_is_written_there() {
+        let scratch = tempfile::tempdir().unwrap();
+        let standard = scratch.path().join("standard");
+        std::fs::create_dir_all(&standard).unwrap();
+        std::fs::write(standard.join("auth.json"), "{}").unwrap();
+        let dir = scratch.path().join("homes/codex");
+
+        link_login(&dir, &standard).unwrap();
+        link_login(&dir, &standard).unwrap();
+        for name in LOGIN_FILES {
+            assert_eq!(
+                std::fs::read_link(dir.join(name)).unwrap(),
+                standard.join(name)
+            );
+        }
+        let mut written: Vec<_> = std::fs::read_dir(&standard)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        written.sort();
+        assert_eq!(written, ["auth.json"]);
+
+        let moved = scratch.path().join("moved");
+        link_login(&dir, &moved).unwrap();
+        assert_eq!(
+            std::fs::read_link(dir.join("auth.json")).unwrap(),
+            moved.join("auth.json")
+        );
+
+        std::fs::remove_file(dir.join("auth.json")).unwrap();
+        std::fs::write(dir.join("auth.json"), "{}").unwrap();
+        assert!(link_login(&dir, &standard).is_err());
+        assert_eq!(std::fs::read(dir.join("auth.json")).unwrap(), b"{}");
+    }
 
     #[test]
     fn strings_are_valid_toml_whatever_they_hold() {

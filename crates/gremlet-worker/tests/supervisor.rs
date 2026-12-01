@@ -141,7 +141,7 @@ impl Fixture {
         let script = dir.path().join("script.json");
         std::fs::create_dir_all(&root).unwrap();
         std::fs::write(&script, SCRIPT).unwrap();
-        let home = root.join("accounts").join("acct");
+        let home = root.join("homes").join("stub");
         std::fs::create_dir_all(&home).unwrap();
         let mut login = tokio::process::Command::new(stub_bin())
             .args(["login", "--provider", "stub"])
