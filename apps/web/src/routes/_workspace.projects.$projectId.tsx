@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ProjectPage } from "../company/projects/project-page";
+import { ProjectPage, type ProjectTab } from "../company/projects/project-page";
 
 export const Route = createFileRoute("/_workspace/projects/$projectId")({
-  validateSearch: (search): { tab?: "workspace" } =>
-    search.tab === "workspace" ? { tab: "workspace" } : {},
+  validateSearch: (search): { tab?: ProjectTab } =>
+    search.tab === "workspace" || search.tab === "settings" ? { tab: search.tab } : {},
   component: ProjectRoute,
 });
 
@@ -17,7 +17,7 @@ function ProjectRoute() {
       tab={tab ?? "teams"}
       onTabChange={(tab) =>
         void navigate({
-          search: (previous) => ({ ...previous, tab: tab === "workspace" ? tab : undefined }),
+          search: (previous) => ({ ...previous, tab: tab === "teams" ? undefined : tab }),
         })
       }
     />

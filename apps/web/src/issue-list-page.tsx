@@ -10,6 +10,7 @@ import { useProjects, useTeams } from "./company/queries";
 import { getInstanceUrl } from "./instance-config";
 import { IssueListFilters } from "./issues/list-filters";
 import { IssueRows } from "./issues/list-rows";
+import { SecretSettings } from "./secrets/secret-settings";
 import { SurfaceEmptyState, SurfacePage } from "./surface-page";
 import { surfaces } from "./surfaces";
 import {
@@ -305,7 +306,29 @@ function IssueResults({
           <SurfaceEmptyState surface={surfaces.issues} />
         )}
       </div>
+      {reference && selected.data && (
+        <IssueSecrets key={selected.data.id} issueId={selected.data.id} />
+      )}
     </>
+  );
+}
+
+function IssueSecrets({ issueId }: { issueId: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details
+      className="mt-4 rounded-xl border bg-card"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary className="cursor-pointer rounded-xl px-4 py-3 text-sm font-medium">
+        <Trans>Issue secrets</Trans>
+      </summary>
+      {open && (
+        <div className="px-4 pb-4">
+          <SecretSettings scope={{ kind: "issue", id: issueId }} />
+        </div>
+      )}
+    </details>
   );
 }
 

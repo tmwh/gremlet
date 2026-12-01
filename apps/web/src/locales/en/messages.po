@@ -50,7 +50,7 @@ msgstr "{name}: {0}"
 msgid "{teamCount, plural, one {# team} other {# teams}}"
 msgstr "{teamCount, plural, one {# team} other {# teams}}"
 
-#: src/issue-list-page.tsx:237
+#: src/issue-list-page.tsx:238
 msgid "<0>J</0> / <1>K</1> to move · <2>E</2> to mark read"
 msgstr "<0>J</0> / <1>K</1> to move · <2>E</2> to mark read"
 
@@ -105,6 +105,11 @@ msgstr "Add a project"
 #: src/issues/new-issue-dialog.tsx:239
 msgid "Add a project before creating an issue."
 msgstr "Add a project before creating an issue."
+
+#: src/secrets/secret-settings.tsx:192
+#: src/secrets/secret-settings.tsx:276
+msgid "Add secret"
+msgstr "Add secret"
 
 #: src/company/teams/team-roster.tsx:54
 msgid "Add subagent"
@@ -194,7 +199,7 @@ msgstr "Any team"
 msgid "Any worker"
 msgstr "Any worker"
 
-#: src/company/projects/project-page.tsx:43
+#: src/company/projects/project-page.tsx:46
 msgid "Any worker pool"
 msgstr "Any worker pool"
 
@@ -252,7 +257,7 @@ msgstr "At the limit, the least recently used waiting workspace is parked. Runni
 msgid "Avatars and skeleton"
 msgstr "Avatars and skeleton"
 
-#: src/issue-list-page.tsx:198
+#: src/issue-list-page.tsx:199
 msgid "Back to all issues"
 msgstr "Back to all issues"
 
@@ -288,6 +293,7 @@ msgstr "Build output: {action}"
 #: src/company/teams/team-roster.tsx:488
 #: src/company/workspace/policy-editor.tsx:571
 #: src/design-reference.tsx:240
+#: src/secrets/secret-settings.tsx:330
 msgid "Cancel"
 msgstr "Cancel"
 
@@ -461,7 +467,7 @@ msgstr "Confirm clear"
 msgid "Confirm pairing"
 msgstr "Confirm pairing"
 
-#: src/issue-list-page.tsx:55
+#: src/issue-list-page.tsx:56
 msgid "Connect to a Gremlet instance to view issues."
 msgstr "Connect to a Gremlet instance to view issues."
 
@@ -469,7 +475,7 @@ msgstr "Connect to a Gremlet instance to view issues."
 msgid "Connect to an organization to view its projects."
 msgstr "Connect to an organization to view its projects."
 
-#: src/company/projects/project-page.tsx:107
+#: src/company/projects/project-page.tsx:118
 msgid "Connect to an organization to view this project."
 msgstr "Connect to an organization to view this project."
 
@@ -513,11 +519,15 @@ msgstr "Could not create the issue. Try again."
 msgid "Could not create the project. Check the details and try again."
 msgstr "Could not create the project. Check the details and try again."
 
-#: src/issue-list-page.tsx:257
+#: src/secrets/secret-settings.tsx:159
+msgid "Could not delete the secret."
+msgstr "Could not delete the secret."
+
+#: src/issue-list-page.tsx:258
 msgid "Could not load issues."
 msgstr "Could not load issues."
 
-#: src/issue-list-page.tsx:285
+#: src/issue-list-page.tsx:286
 msgid "Could not load more issues."
 msgstr "Could not load more issues."
 
@@ -526,11 +536,15 @@ msgstr "Could not load more issues."
 msgid "Could not load projects."
 msgstr "Could not load projects."
 
-#: src/issue-list-page.tsx:220
+#: src/secrets/secret-settings.tsx:204
+msgid "Could not load secret names."
+msgstr "Could not load secret names."
+
+#: src/issue-list-page.tsx:221
 msgid "Could not load some project or team names."
 msgstr "Could not load some project or team names."
 
-#: src/company/projects/project-page.tsx:79
+#: src/company/projects/project-page.tsx:87
 #: src/company/projects/projects-page.tsx:76
 #: src/company/workspace/project-workspace.tsx:225
 #: src/issues/new-issue-dialog.tsx:247
@@ -545,11 +559,11 @@ msgstr "Could not load the effective policy on this worker."
 msgid "Could not load the settings for this override."
 msgstr "Could not load the settings for this override."
 
-#: src/issue-list-page.tsx:257
+#: src/issue-list-page.tsx:258
 msgid "Could not load this issue."
 msgstr "Could not load this issue."
 
-#: src/company/projects/project-page.tsx:99
+#: src/company/projects/project-page.tsx:110
 msgid "Could not load this project."
 msgstr "Could not load this project."
 
@@ -578,7 +592,7 @@ msgid "Could not load workspace policy."
 msgstr "Could not load workspace policy."
 
 #. placeholder {0}: feedback.key
-#: src/issue-list-page.tsx:248
+#: src/issue-list-page.tsx:249
 msgid "Could not mark {0} as read."
 msgstr "Could not mark {0} as read."
 
@@ -593,6 +607,10 @@ msgstr "Could not reach the instance. Try again."
 #: src/company/workspace/project-workspace.tsx:282
 msgid "Could not resolve workspace policy."
 msgstr "Could not resolve workspace policy."
+
+#: src/secrets/secret-settings.tsx:160
+msgid "Could not save the secret. Enter the value again to retry."
+msgstr "Could not save the secret. Enter the value again to retry."
 
 #: src/company/workspace/policy-editor.tsx:331
 msgid "Could not save the workspace policy. Try again."
@@ -682,9 +700,22 @@ msgid "Default branch"
 msgstr "Default branch"
 
 #: src/company/projects/add-project-dialog.tsx:130
-#: src/company/projects/project-page.tsx:40
+#: src/company/projects/project-page.tsx:43
 msgid "Default worker pool"
 msgstr "Default worker pool"
+
+#: src/secrets/secret-settings.tsx:249
+msgid "Delete"
+msgstr "Delete"
+
+#: src/secrets/secret-settings.tsx:246
+msgid "Delete {name}"
+msgstr "Delete {name}"
+
+#: src/secrets/secret-settings.tsx:279
+#: src/secrets/secret-settings.tsx:337
+msgid "Delete secret"
+msgstr "Delete secret"
 
 #: src/workspace.tsx:128
 msgid "Design system"
@@ -785,6 +816,10 @@ msgstr "Enter a JSON object of at most 16 KiB for additional settings."
 msgid "Enter a positive disk budget of up to 9007199.254740991 GB with at most nine decimal places."
 msgstr "Enter a positive disk budget of up to 9007199.254740991 GB with at most nine decimal places."
 
+#: src/secrets/secret-settings.tsx:138
+msgid "Enter a value between 1 byte and 64 KiB with no null characters."
+msgstr "Enter a value between 1 byte and 64 KiB with no null characters."
+
 #: src/company/teams/team-roster.tsx:186
 msgid "Enter at most 200 tool names, each up to 200 characters."
 msgstr "Enter at most 200 tool names, each up to 200 characters."
@@ -805,6 +840,10 @@ msgstr "Enter up to 20 disciplines using lowercase letters, digits, and single h
 #: src/company/workspace/policy-editor.tsx:291
 msgid "Enter up to 200 directories inside the repository, one per line."
 msgstr "Enter up to 200 directories inside the repository, one per line."
+
+#: src/secrets/secret-settings.tsx:290
+msgid "Environment variable name"
+msgstr "Environment variable name"
 
 #: src/company/workspace/policy-editor.tsx:178
 msgid "Every commit and every file of every commit."
@@ -852,6 +891,22 @@ msgstr "Full name"
 #: src/issues/new-issue-dialog.tsx:287
 msgid "Give to {0}"
 msgstr "Give to {0}"
+
+#: src/secrets/secret-settings.tsx:106
+msgid "Given as environment variables only to runs you are responsible for. An issue secret with the same name takes precedence."
+msgstr "Given as environment variables only to runs you are responsible for. An issue secret with the same name takes precedence."
+
+#: src/secrets/secret-settings.tsx:110
+msgid "Given only to this issue's runs as environment variables. They override secrets with the same name from broader scopes."
+msgstr "Given only to this issue's runs as environment variables. They override secrets with the same name from broader scopes."
+
+#: src/secrets/secret-settings.tsx:98
+msgid "Given to runs in this organization as environment variables unless a narrower scope overrides them."
+msgstr "Given to runs in this organization as environment variables unless a narrower scope overrides them."
+
+#: src/secrets/secret-settings.tsx:102
+msgid "Given to this project's runs as environment variables unless a member or issue secret overrides them."
+msgstr "Given to this project's runs as environment variables unless a member or issue secret overrides them."
 
 #: src/issues/command-palette.tsx:157
 msgid "Go to"
@@ -971,9 +1026,14 @@ msgstr "Issue filters"
 msgid "Issue key prefix"
 msgstr "Issue key prefix"
 
-#: src/issue-list-page.tsx:301
+#: src/issue-list-page.tsx:302
 msgid "Issue not found"
 msgstr "Issue not found"
+
+#: src/issue-list-page.tsx:324
+#: src/secrets/secret-settings.tsx:109
+msgid "Issue secrets"
+msgstr "Issue secrets"
 
 #: src/design-reference.tsx:260
 msgid "Issue status"
@@ -1027,6 +1087,11 @@ msgstr "Label"
 msgid "Last fetch"
 msgstr "Last fetch"
 
+#. placeholder {0}: i18n.date(new Date(last_used_at))
+#: src/secrets/secret-settings.tsx:228
+msgid "Last used {0}"
+msgstr "Last used {0}"
+
 #: src/company/teams/team-roster.tsx:83
 msgid "Lead"
 msgstr "Lead"
@@ -1048,7 +1113,7 @@ msgstr "Light"
 msgid "Limits on each worker"
 msgstr "Limits on each worker"
 
-#: src/issue-list-page.tsx:293
+#: src/issue-list-page.tsx:294
 msgid "Load more"
 msgstr "Load more"
 
@@ -1056,15 +1121,15 @@ msgstr "Load more"
 msgid "Loading effective policy…"
 msgstr "Loading effective policy…"
 
-#: src/issue-list-page.tsx:316
+#: src/issue-list-page.tsx:339
 msgid "Loading issue"
 msgstr "Loading issue"
 
-#: src/issue-list-page.tsx:316
+#: src/issue-list-page.tsx:339
 msgid "Loading issues"
 msgstr "Loading issues"
 
-#: src/issue-list-page.tsx:293
+#: src/issue-list-page.tsx:294
 msgid "Loading more issues"
 msgstr "Loading more issues"
 
@@ -1072,7 +1137,7 @@ msgstr "Loading more issues"
 msgid "Loading override settings…"
 msgstr "Loading override settings…"
 
-#: src/company/projects/project-page.tsx:111
+#: src/company/projects/project-page.tsx:122
 #: src/company/workspace/team-policy.tsx:50
 msgid "Loading project…"
 msgstr "Loading project…"
@@ -1086,7 +1151,11 @@ msgstr "Loading projects…"
 msgid "Loading search results…"
 msgstr "Loading search results…"
 
-#: src/company/projects/project-page.tsx:87
+#: src/secrets/secret-settings.tsx:212
+msgid "Loading secret names…"
+msgstr "Loading secret names…"
+
+#: src/company/projects/project-page.tsx:95
 #: src/company/projects/projects-page.tsx:84
 #: src/issues/new-issue-dialog.tsx:254
 msgid "Loading teams…"
@@ -1148,7 +1217,7 @@ msgid "Mark read (E)"
 msgstr "Mark read (E)"
 
 #. placeholder {0}: feedback.key
-#: src/issue-list-page.tsx:249
+#: src/issue-list-page.tsx:250
 msgid "Marked {0} as read."
 msgstr "Marked {0} as read."
 
@@ -1180,6 +1249,10 @@ msgstr "Model"
 msgid "Most workspaces"
 msgstr "Most workspaces"
 
+#: src/secrets/secret-settings.tsx:105
+msgid "My secrets"
+msgstr "My secrets"
+
 #: src/company/teams/team-roster.tsx:260
 msgid "Name"
 msgstr "Name"
@@ -1196,6 +1269,10 @@ msgstr "Navigation"
 msgid "Needs you"
 msgstr "Needs you"
 
+#: src/secrets/secret-settings.tsx:229
+msgid "Never used"
+msgstr "Never used"
+
 #: src/issues/command-palette.tsx:96
 #: src/issues/new-issue-dialog.tsx:133
 #: src/workspace.tsx:344
@@ -1205,6 +1282,11 @@ msgstr "New issue"
 #: src/issues/command-palette.tsx:213
 msgid "New issue: {text}"
 msgstr "New issue: {text}"
+
+#. placeholder {0}: action.name
+#: src/secrets/secret-settings.tsx:283
+msgid "New runs will no longer receive {0} from this scope. A broader secret with the same name may apply instead."
+msgstr "New runs will no longer receive {0} from this scope. A broader secret with the same name may apply instead."
 
 #: src/company/teams/team-roster.tsx:251
 msgid "New subagent"
@@ -1223,7 +1305,7 @@ msgstr "No budget"
 msgid "No checkout"
 msgstr "No checkout"
 
-#: src/issue-list-page.tsx:301
+#: src/issue-list-page.tsx:302
 msgid "No issues match these filters"
 msgstr "No issues match these filters"
 
@@ -1256,6 +1338,10 @@ msgstr "No projects yet"
 #: src/company/workspace/project-workspace.tsx:41
 msgid "No repository"
 msgstr "No repository"
+
+#: src/secrets/secret-settings.tsx:216
+msgid "No secrets in this scope."
+msgstr "No secrets in this scope."
 
 #: src/company/workspace/project-workspace.tsx:496
 msgid "No settings differ."
@@ -1357,6 +1443,10 @@ msgstr "One shared checkout"
 msgid "Online"
 msgstr "Online"
 
+#: src/secrets/secret-settings.tsx:198
+msgid "Only owners and admins can change these secrets."
+msgstr "Only owners and admins can change these secrets."
+
 #: src/issues/list-status.ts:28
 msgid "Open"
 msgstr "Open"
@@ -1393,6 +1483,10 @@ msgstr "Organization issues"
 #: src/routes/setup.tsx:92
 msgid "Organization name"
 msgstr "Organization name"
+
+#: src/secrets/secret-settings.tsx:97
+msgid "Organization secrets"
+msgstr "Organization secrets"
 
 #: src/routes/setup.tsx:104
 msgid "Organization slug"
@@ -1500,7 +1594,11 @@ msgstr "Project default pool"
 msgid "Project name"
 msgstr "Project name"
 
-#: src/company/projects/project-page.tsx:56
+#: src/secrets/secret-settings.tsx:101
+msgid "Project secrets"
+msgstr "Project secrets"
+
+#: src/company/projects/project-page.tsx:61
 msgid "Project sections"
 msgstr "Project sections"
 
@@ -1508,7 +1606,7 @@ msgstr "Project sections"
 msgid "Project:"
 msgstr "Project:"
 
-#: src/company/projects/project-page.tsx:28
+#: src/company/projects/project-page.tsx:31
 #: src/company/projects/projects-page.tsx:31
 #: src/issues/command-palette.tsx:171
 #: src/surfaces.ts:47
@@ -1550,6 +1648,18 @@ msgstr "Release worker"
 #: src/company/workspace/policy-values.tsx:24
 msgid "Remove its workspace"
 msgstr "Remove its workspace"
+
+#: src/secrets/secret-settings.tsx:241
+msgid "Replace"
+msgstr "Replace"
+
+#: src/secrets/secret-settings.tsx:238
+msgid "Replace {name}"
+msgstr "Replace {name}"
+
+#: src/secrets/secret-settings.tsx:278
+msgid "Replace secret"
+msgstr "Replace secret"
 
 #: src/company/teams/team-settings.tsx:306
 msgid "Reports to"
@@ -1605,7 +1715,7 @@ msgstr "Responsible member ID"
 msgid "Retry"
 msgstr "Retry"
 
-#: src/issue-list-page.tsx:229
+#: src/issue-list-page.tsx:230
 msgid "Retry loading names"
 msgstr "Retry loading names"
 
@@ -1641,6 +1751,10 @@ msgstr "Save address"
 msgid "Save agent"
 msgstr "Save agent"
 
+#: src/secrets/secret-settings.tsx:337
+msgid "Save secret"
+msgstr "Save secret"
+
 #: src/company/teams/team-settings.tsx:374
 msgid "Save settings"
 msgstr "Save settings"
@@ -1665,6 +1779,10 @@ msgstr "Search results"
 msgid "Search themes and modes"
 msgstr "Search themes and modes"
 
+#: src/secrets/secret-settings.tsx:304
+msgid "Secret value"
+msgstr "Secret value"
+
 #: src/surfaces.ts:41
 msgid "See the machines your teams can run on."
 msgstr "See the machines your teams can run on."
@@ -1677,7 +1795,7 @@ msgstr "See where your teams work and who they report to."
 msgid "Select a worker"
 msgstr "Select a worker"
 
-#: src/issue-list-page.tsx:201
+#: src/issue-list-page.tsx:202
 msgid "Selected issue:"
 msgstr "Selected issue:"
 
@@ -1710,6 +1828,7 @@ msgstr "Set up a place for your teams and issues. A repository is optional."
 msgid "Set up Gremlet"
 msgstr "Set up Gremlet"
 
+#: src/company/projects/project-page.tsx:69
 #: src/company/teams/teams-page.tsx:164
 #: src/surfaces.ts:63
 msgid "Settings"
@@ -1747,7 +1866,7 @@ msgstr "Sidebar"
 msgid "Sidebar and separator"
 msgstr "Sidebar and separator"
 
-#: src/issue-list-page.tsx:50
+#: src/issue-list-page.tsx:51
 #: src/routes/desktop.sign-in.tsx:49
 #: src/routes/desktop.sign-in.tsx:104
 #: src/routes/sign-in.tsx:15
@@ -1761,7 +1880,7 @@ msgstr "Sign in"
 msgid "Sign in to {origin}."
 msgstr "Sign in to {origin}."
 
-#: src/issue-list-page.tsx:47
+#: src/issue-list-page.tsx:48
 msgid "Sign in to view issues for your organization."
 msgstr "Sign in to view issues for your organization."
 
@@ -1870,8 +1989,8 @@ msgstr "Team settings"
 msgid "Team:"
 msgstr "Team:"
 
-#: src/company/projects/project-page.tsx:58
-#: src/company/projects/project-page.tsx:68
+#: src/company/projects/project-page.tsx:63
+#: src/company/projects/project-page.tsx:76
 #: src/company/teams/teams-page.tsx:22
 #: src/design-reference.tsx:375
 #: src/issues/command-palette.tsx:187
@@ -1879,7 +1998,7 @@ msgstr "Team:"
 msgid "Teams"
 msgstr "Teams"
 
-#: src/company/projects/project-page.tsx:71
+#: src/company/projects/project-page.tsx:79
 msgid "Teams are listed in reporting order."
 msgstr "Teams are listed in reporting order."
 
@@ -1924,6 +2043,10 @@ msgstr "The selected team is unavailable. This issue will be unassigned."
 msgid "The stored disk budget cannot be saved exactly. Enter a new disk budget or clear the policy before saving."
 msgstr "The stored disk budget cannot be saved exactly. Enter a new disk budget or clear the policy before saving."
 
+#: src/secrets/secret-settings.tsx:317
+msgid "The value is never shown again. Use a scoped, revocable credential."
+msgstr "The value is never shown again. Use a scoped, revocable credential."
+
 #: src/company/workspace/policy-values.tsx:123
 msgid "The whole tree"
 msgstr "The whole tree"
@@ -1939,7 +2062,7 @@ msgstr "The worker on this computer keeps running in the menu bar when you close
 msgid "Theme"
 msgstr "Theme"
 
-#: src/issue-list-page.tsx:42
+#: src/issue-list-page.tsx:43
 msgid "This account does not belong to an organization yet."
 msgstr "This account does not belong to an organization yet."
 
@@ -2040,8 +2163,8 @@ msgid "Track work from the first conversation to the final deliverable."
 msgstr "Track work from the first conversation to the final deliverable."
 
 #: src/auth-page.tsx:53
-#: src/company/projects/project-page.tsx:82
-#: src/company/projects/project-page.tsx:102
+#: src/company/projects/project-page.tsx:90
+#: src/company/projects/project-page.tsx:113
 #: src/company/projects/projects-page.tsx:79
 #: src/company/projects/projects-page.tsx:97
 #: src/company/teams/team-roster.tsx:62
@@ -2049,7 +2172,8 @@ msgstr "Track work from the first conversation to the final deliverable."
 #: src/company/workspace/project-workspace.tsx:506
 #: src/company/workspace/team-policy.tsx:187
 #: src/company/workspace/worker-repositories.tsx:47
-#: src/issue-list-page.tsx:260
+#: src/issue-list-page.tsx:261
+#: src/secrets/secret-settings.tsx:207
 msgid "Try again"
 msgstr "Try again"
 
@@ -2074,6 +2198,11 @@ msgstr "Unavailable checkout modes"
 msgid "Unread only"
 msgstr "Unread only"
 
+#. placeholder {0}: i18n.date(new Date(updated_at))
+#: src/secrets/secret-settings.tsx:225
+msgid "Updated {0}"
+msgstr "Updated {0}"
+
 #: src/issues/list-rows.tsx:204
 msgid "Updated:"
 msgstr "Updated:"
@@ -2095,6 +2224,10 @@ msgstr "Use a member’s checkout without resetting their uncommitted work."
 msgid "Use a plain git remote without credentials, or leave blank for no repository."
 msgstr "Use a plain git remote without credentials, or leave blank for no repository."
 
+#: src/secrets/secret-settings.tsx:132
+msgid "Use an environment variable name other than PATH, HOME, or a name starting with GREMLET_."
+msgstr "Use an environment variable name other than PATH, HOME, or a name starting with GREMLET_."
+
 #: src/routes/setup.tsx:82
 msgid "Use at least 10 characters."
 msgstr "Use at least 10 characters."
@@ -2106,6 +2239,10 @@ msgstr "Use lowercase letters, numbers, and hyphens."
 #: src/routes/setup.tsx:23
 msgid "Use the one-time code from the server log to create the first administrator and organization."
 msgstr "Use the one-time code from the server log to create the first administrator and organization."
+
+#: src/secrets/secret-settings.tsx:180
+msgid "Values are never shown again. A value a program prints can enter the transcript. Use scoped, revocable credentials."
+msgstr "Values are never shown again. A value a program prints can enter the transcript. Use scoped, revocable credentials."
 
 #: src/company/workspace/project-workspace.tsx:175
 msgid "View"
@@ -2227,7 +2364,7 @@ msgstr "Workers"
 msgid "Workers report the size of their repository copies. This doesn’t include disk used by workspaces or show who’s waiting for a checkout."
 msgstr "Workers report the size of their repository copies. This doesn’t include disk used by workspaces or show who’s waiting for a checkout."
 
-#: src/company/projects/project-page.tsx:61
+#: src/company/projects/project-page.tsx:66
 #: src/design-reference.tsx:355
 #: src/surface-page.tsx:20
 #: src/workspace.tsx:325

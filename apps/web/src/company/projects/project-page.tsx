@@ -3,10 +3,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@gremlet/ui/components
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
+import { SecretSettings } from "../../secrets/secret-settings";
 import { useProject, useTeams } from "../queries";
 import { ProjectWorkspace } from "../workspace/project-workspace";
 import { ProjectSummary } from "./project-summary";
 import { ProjectTeamTree } from "./project-team-tree";
+
+export type ProjectTab = "teams" | "workspace" | "settings";
 
 export function ProjectPage({
   projectId,
@@ -14,8 +17,8 @@ export function ProjectPage({
   onTabChange,
 }: {
   projectId: string;
-  tab: "teams" | "workspace";
-  onTabChange: (tab: "teams" | "workspace") => void;
+  tab: ProjectTab;
+  onTabChange: (tab: ProjectTab) => void;
 }) {
   const { t } = useLingui();
   const project = useProject(projectId);
@@ -48,7 +51,9 @@ export function ProjectPage({
             key={projectId}
             value={tab}
             onValueChange={(value) => {
-              if (value === "teams" || value === "workspace") onTabChange(value);
+              if (value === "teams" || value === "workspace" || value === "settings") {
+                onTabChange(value);
+              }
             }}
             className="gap-5"
           >
@@ -59,6 +64,9 @@ export function ProjectPage({
                 </TabsTrigger>
                 <TabsTrigger value="workspace" className="px-3">
                   <Trans>Workspace</Trans>
+                </TabsTrigger>
+                <TabsTrigger value="settings" className="px-3">
+                  <Trans>Settings</Trans>
                 </TabsTrigger>
               </TabsList>
             </div>
@@ -90,6 +98,9 @@ export function ProjectPage({
             </TabsContent>
             <TabsContent value="workspace">
               <ProjectWorkspace project={project.data} />
+            </TabsContent>
+            <TabsContent value="settings">
+              <SecretSettings scope={{ kind: "project", id: project.data.id }} />
             </TabsContent>
           </Tabs>
         </>
