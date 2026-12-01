@@ -6,7 +6,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use gremlet_harness::confine::confine;
-use gremlet_harness::{Credential, Error, NativeFiles, ProcessSpec, Result, RunCx, SessionCx};
+use gremlet_harness::{
+    Credential, Error, IsolationLevel, NativeFiles, ProcessSpec, Result, RunCx, SessionCx,
+};
 use serde_json::{Map, Value, json};
 
 /// Claude Code's config root, when it is not the default `~/.claude`.
@@ -51,15 +53,22 @@ fn is_default_root(dir: &Path) -> bool {
 /// `CLAUDE_CONFIG_DIR` it is named by Gremlet's session key (`CLAUDE_CODE_PROJECT_DIR_NAME`), so
 /// that a moved workspace keeps its sessions. Claude Code ignores that name without
 /// `CLAUDE_CONFIG_DIR`, so in the default root it is the working directory with every character
-/// but a letter or a digit replaced by `-`, as Claude Code names it.
+/// but a letter or a digit replaced by `-`, as Claude Code names it. Claude Code names it from
+/// the directory it runs in with every link resolved, so a workspace root behind a link (`/var`
+/// on macOS is `/private/var`) is resolved the same way; in a container the root is the
+/// container's path and is taken as it is.
 pub(crate) fn project_dir(cx: &SessionCx) -> PathBuf {
     let projects = cx.account_home.dir.join("projects");
     if !is_default_root(&cx.account_home.dir) {
         return projects.join(&cx.session_key);
     }
+    let root = if cx.runtime.isolation() == IsolationLevel::Container {
+        cx.workspace_root.clone()
+    } else {
+        std::fs::canonicalize(&cx.workspace_root).unwrap_or_else(|_| cx.workspace_root.clone())
+    };
     projects.join(
-        cx.workspace_root
-            .display()
+        root.display()
             .to_string()
             .chars()
             .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
@@ -506,6 +515,32 @@ mod tests {
             project_dir(&cx),
             default.join("projects/-Users-me--gremlet-worker-ws-iss-01a2")
         );
+    }
+
+    #[test]
+    fn in_the_default_root_a_workspace_root_behind_a_link_is_named_by_its_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("real");
+        std::fs::create_dir_all(real.join("ws")).unwrap();
+        let linked = dir.path().join("linked");
+        std::os::unix::fs::symlink(&real, &linked).unwrap();
+        let mut cx = cx(dir.path(), None, ContextSpec::default()).session;
+        let default = PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".claude");
+        cx.account_home.dir = default.clone();
+        cx.workspace_root = linked.join("ws");
+        let name = |path: &Path| {
+            path.display()
+                .to_string()
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+                .collect::<String>()
+        };
+        let target = std::fs::canonicalize(real.join("ws")).unwrap();
+        assert_eq!(
+            project_dir(&cx),
+            default.join("projects").join(name(&target))
+        );
+        assert_ne!(name(&target), name(&linked.join("ws")));
     }
 
     #[test]
