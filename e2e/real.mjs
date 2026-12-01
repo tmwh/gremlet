@@ -31,10 +31,14 @@ async function main(args) {
   const { registry } = await import("./registry.mjs");
   const ready = [];
   let missing = false;
-  for (const { id, tag, waitsFor } of registry) {
+  for (const { id, tag, waitsFor, needs } of registry) {
     if (tag !== "real") continue;
     if (waitsFor.length) {
       console.error(`Pending ${id}: waits for ${waitsFor.join(", ")}; not run.`);
+      continue;
+    }
+    if (needs) {
+      console.error(`Pending ${id}: needs ${needs}; not run.`);
       continue;
     }
     const target = join(root, "e2e", "real-cases", `${id}.mjs`);

@@ -23,7 +23,7 @@ for (const [, heading, number, tag] of stories.matchAll(
   else expected.set(`${story}.${number}`, tags.get(tag));
 }
 assert(expected.size > 0, "No acceptance tests found in the M1 specification");
-for (const { id, tag, waitsFor, rustTests } of registry) {
+for (const { id, tag, waitsFor, rustTests, needs } of registry) {
   assert(expected.has(id), `Unknown or duplicate acceptance id: ${id}`);
   assert.equal(tag, expected.get(id), `Wrong tag for ${id}`);
   assert(
@@ -41,6 +41,16 @@ for (const { id, tag, waitsFor, rustTests } of registry) {
         rustTests.every((test) => /^[\w-]+(::[\w-]+)? \S+$/.test(test)) &&
         new Set(rustTests).size === rustTests.length,
       `${id}: rustTests names each test once as "<binary id> <test name>"`,
+    );
+  }
+  if (needs !== undefined) {
+    assert(
+      typeof needs === "string" && needs.trim().length > 0 && needs.length <= 200,
+      `${id}: needs says in words what is missing`,
+    );
+    assert(
+      waitsFor.length === 0 && rustTests === undefined,
+      `${id}: an entry that needs something waits for no package and has no proof yet`,
     );
   }
   expected.delete(id);

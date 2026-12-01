@@ -674,7 +674,10 @@ test("smoke/US-26.2 keeps a run and its events through a platform restart mid-ru
 assert.deepEqual(
   [...implemented].sort(),
   registry
-    .filter(({ tag, waitsFor, rustTests }) => tag === "stub" && !waitsFor.length && !rustTests)
+    .filter(
+      ({ tag, waitsFor, rustTests, needs }) =>
+        tag === "stub" && !waitsFor.length && !rustTests && !needs,
+    )
     .map(({ id }) => id)
     .sort(),
   "Every unblocked stub acceptance ID must have exactly one test, here or in Rust",

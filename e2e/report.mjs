@@ -29,9 +29,10 @@ export function rustResults(junit) {
  */
 export function writeReport(browser, rust, { summary = false } = {}) {
   const problems = [];
-  const rows = registry.map(({ id, tag, waitsFor, rustTests }) => {
+  const rows = registry.map(({ id, tag, waitsFor, rustTests, needs }) => {
     let result;
     if (waitsFor.length > 0) result = `pending: ${waitsFor.join(", ")}`;
+    else if (needs) result = "pending: needs a test or a feature (below)";
     else if (rustTests && !rust) result = "Rust tests, not checked here";
     else if (rustTests) {
       const missing = rustTests.filter((test) => !rust.has(test));
@@ -52,6 +53,10 @@ export function writeReport(browser, rust, { summary = false } = {}) {
     "| --- | --- | --- |",
     ...rows,
     ...smoke,
+    "",
+    "### Waiting for a test or a feature, not a package",
+    "",
+    ...registry.filter(({ needs }) => needs).map(({ id, needs }) => `- ${id}: needs ${needs}`),
     "",
     ...problems.map((problem) => `- ${problem}`),
     "",

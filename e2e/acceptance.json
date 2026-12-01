@@ -15,7 +15,12 @@
   { "id": "US-04.2", "tag": "stub", "waitsFor": ["WP-26"] },
   { "id": "US-05.1", "tag": "mac", "waitsFor": ["WP-33"] },
   { "id": "US-05.2", "tag": "mac", "waitsFor": ["WP-43"] },
-  { "id": "US-05.3", "tag": "stub", "waitsFor": ["WP-40"] },
+  {
+    "id": "US-05.3",
+    "tag": "stub",
+    "waitsFor": [],
+    "needs": "a way to remove a worker from the platform, then a browser test of adding and removing a worker without a restart"
+  },
   { "id": "US-05.4", "tag": "stub", "waitsFor": ["WP-30"] },
   { "id": "US-06.1", "tag": "stub", "waitsFor": [] },
   { "id": "US-06.2", "tag": "stub", "waitsFor": [] },
@@ -53,7 +58,12 @@
   { "id": "US-09.5", "tag": "stub", "waitsFor": ["WP-17"] },
   { "id": "US-10.1", "tag": "stub", "waitsFor": ["WP-18", "WP-37"] },
   { "id": "US-10.2", "tag": "stub", "waitsFor": ["WP-37"] },
-  { "id": "US-10.3", "tag": "real", "waitsFor": ["WP-07"] },
+  {
+    "id": "US-10.3",
+    "tag": "real",
+    "waitsFor": [],
+    "needs": "its nightly real-harness case, which can run once the repository has the provider keys"
+  },
   { "id": "US-11.1", "tag": "stub", "waitsFor": ["WP-22", "WP-23"] },
   { "id": "US-11.2", "tag": "stub", "waitsFor": ["WP-22", "WP-38"] },
   { "id": "US-11.3", "tag": "stub", "waitsFor": ["WP-23"] },
@@ -75,11 +85,21 @@
   { "id": "US-14.2", "tag": "stub", "waitsFor": ["WP-37"] },
   { "id": "US-14.3", "tag": "stub", "waitsFor": ["WP-29", "WP-34"] },
   { "id": "US-14.4", "tag": "stub", "waitsFor": [] },
-  { "id": "US-14.5", "tag": "real", "waitsFor": ["WP-07"] },
+  {
+    "id": "US-14.5",
+    "tag": "real",
+    "waitsFor": [],
+    "needs": "its nightly real-harness case, which can run once the repository has the provider keys"
+  },
   { "id": "US-15.1", "tag": "stub", "waitsFor": ["WP-21", "WP-26", "WP-27"] },
   { "id": "US-15.2", "tag": "stub", "waitsFor": ["WP-27"] },
   { "id": "US-15.3", "tag": "stub", "waitsFor": ["WP-26", "WP-27", "W5"] },
-  { "id": "US-15.4", "tag": "stub", "waitsFor": ["WP-05", "WP-13"] },
+  {
+    "id": "US-15.4",
+    "tag": "stub",
+    "waitsFor": [],
+    "needs": "the platform releasing the issue's workspace when the issue closes"
+  },
   { "id": "US-15.5", "tag": "stub", "waitsFor": ["WP-18"] },
   { "id": "US-15.6", "tag": "stub", "waitsFor": ["WP-20", "WP-27"] },
   { "id": "US-15.7", "tag": "real", "waitsFor": ["WP-19"] },
