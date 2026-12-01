@@ -34,5 +34,4 @@ zeroize.workspace = true
 [dev-dependencies]
 figment = { workspace = true, features = ["test"] }
 tempfile.workspace = true
-gremlet-db = { workspace = true, features = ["testing"] }
 sqlx.workspace = true

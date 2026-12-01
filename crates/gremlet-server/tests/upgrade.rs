@@ -1,16 +1,18 @@
 //! US-28.1: pulling a new version and restarting runs the migrations by itself, rows written by
 //! the previous version are still there, and the newest migrations reverse cleanly (INS-4). The
 //! previous version is the schema before the three newest migrations. Every migration reverting to
-//! the schema before it is proved for all of them by `gremlet-db::migrations`.
+//! the schema before it is proved for all of them by `gremlet-db::migrations`. The migrations are
+//! read from the database crate's directory, the same files the server embeds; only the platform's
+//! operations crate may depend on the database crate.
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use gremlet_db::MIGRATOR;
-use gremlet_db::testing::TestDatabase;
-use sqlx::PgPool;
+use sqlx::migrate::Migrator;
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use sqlx::{AssertSqlSafe, ConnectOptions, Connection, PgPool};
 
 const KEY: &str = "WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo=";
 const MARKER: &str = "018f0000-0000-7000-8000-000000000001";
@@ -87,17 +89,49 @@ async fn marker_survives(pool: &PgPool) -> bool {
 
 #[tokio::test]
 async fn us_28_1_a_restart_on_a_new_version_migrates_by_itself_and_the_newest_migrations_reverse() {
-    let Some(test) = TestDatabase::empty().await else {
+    let Ok(url) = std::env::var("DATABASE_URL") else {
+        assert!(
+            std::env::var_os("CI").is_none(),
+            "DATABASE_URL must be set in CI"
+        );
+        eprintln!("DATABASE_URL is not set; skipping");
         return;
     };
-    let pool = test.db.pool();
-    let versions: Vec<i64> = MIGRATOR
+    let admin: PgConnectOptions = url.parse().expect("DATABASE_URL is a Postgres URL");
+    let name = format!("gremlet_upgrade_{}_{}", std::process::id(), free_port());
+    let mut connection = admin
+        .connect()
+        .await
+        .expect("Postgres accepts a connection");
+    sqlx::query(AssertSqlSafe(format!("CREATE DATABASE {name}")))
+        .execute(&mut connection)
+        .await
+        .expect("a test database can be created");
+    let database_url = format!(
+        "{}/{name}",
+        url.split_once('?')
+            .map_or(url.as_str(), |(base, _)| base)
+            .rsplit_once('/')
+            .map_or(url.as_str(), |(server, _)| server)
+    );
+    let pool = &PgPoolOptions::new()
+        .max_connections(2)
+        .connect_with(admin.clone().database(&name))
+        .await
+        .expect("the test database accepts connections");
+    let migrator = Migrator::new(std::path::Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../gremlet-db/migrations"
+    )))
+    .await
+    .expect("the migrations can be read");
+    let versions: Vec<i64> = migrator
         .iter()
         .filter(|migration| !migration.migration_type.is_down_migration())
         .map(|migration| migration.version)
         .collect();
     let previous = versions[versions.len() - 4];
-    MIGRATOR
+    migrator
         .run_to(previous, pool)
         .await
         .expect("the previous version's schema applies");
@@ -112,7 +146,7 @@ async fn us_28_1_a_restart_on_a_new_version_migrates_by_itself_and_the_newest_mi
     .expect("the previous version wrote a row");
 
     let port = free_port();
-    let mut server = start(&test.url(), port);
+    let mut server = start(&database_url, port);
     wait_healthy(&mut server, port);
     assert_eq!(
         applied(pool).await as usize,
@@ -123,7 +157,7 @@ async fn us_28_1_a_restart_on_a_new_version_migrates_by_itself_and_the_newest_mi
     server.kill().expect("stops the server");
     server.wait().ok();
 
-    MIGRATOR
+    migrator
         .undo(pool, previous)
         .await
         .expect("the newest migrations reverse");
@@ -134,7 +168,7 @@ async fn us_28_1_a_restart_on_a_new_version_migrates_by_itself_and_the_newest_mi
     );
     assert!(marker_survives(pool).await, "the row survives the reversal");
 
-    let mut server = start(&test.url(), port);
+    let mut server = start(&database_url, port);
     wait_healthy(&mut server, port);
     assert_eq!(
         applied(pool).await as usize,
@@ -143,5 +177,12 @@ async fn us_28_1_a_restart_on_a_new_version_migrates_by_itself_and_the_newest_mi
     );
     server.kill().expect("stops the server");
     server.wait().ok();
-    test.drop().await;
+    pool.close().await;
+    sqlx::query(AssertSqlSafe(format!(
+        "DROP DATABASE IF EXISTS {name} WITH (FORCE)"
+    )))
+    .execute(&mut connection)
+    .await
+    .expect("the test database can be dropped");
+    connection.close().await.ok();
 }
