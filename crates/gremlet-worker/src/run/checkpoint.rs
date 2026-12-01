@@ -365,7 +365,7 @@ fn lock_for(meta: &Path) -> Arc<tokio::sync::Mutex<()>> {
 }
 
 /// Where a repository goes in the workspace: the same rule the workspace preparer follows.
-fn checkout_path(repository: &v1::RepositorySpec) -> Option<String> {
+pub(super) fn checkout_path(repository: &v1::RepositorySpec) -> Option<String> {
     let path = if repository.path.is_empty() {
         let name = repository
             .url

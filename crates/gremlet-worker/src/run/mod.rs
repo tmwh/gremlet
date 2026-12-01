@@ -15,6 +15,7 @@
 //! - [`Supervisor::disconnected`] says the connection is gone. Runs go on; events accumulate in
 //!   the spool and are sent again from the platform's resume point after the next `Welcome`.
 
+mod changes;
 pub mod checkpoint;
 mod commands;
 mod convert;
@@ -2125,6 +2126,19 @@ async fn run(
             &target,
             &checkpointer,
             &spec.workspace_id,
+        )
+        .await;
+    }
+    if readers.is_none()
+        && !*lock(&attempt.discarded)
+        && let Some(sessions) = inner.config.sessions.clone()
+    {
+        changes::report(
+            sessions.as_ref(),
+            &runtime.paths(&handle).outside,
+            &spec,
+            &assign.run_id,
+            assign.attempt,
         )
         .await;
     }

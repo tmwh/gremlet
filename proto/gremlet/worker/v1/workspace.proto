@@ -317,3 +317,87 @@ message CheckpointReceipt {
   string checkpoint_id = 1;
   uint64 seq = 2;
 }
+
+// Worker to platform: what a run of a writing team changed in its issue's
+// workspace, sent at the run's end (section 6.5, WP-21) with POST
+// /worker/v1/workspaces/{workspace_id}/changes. Accepted only from the
+// worker that holds the workspace and the run's attempt; a second report for
+// the same attempt replaces the first. Paths are relative to each checkout.
+message WorkspaceChanges {
+  string run_id = 1;
+  uint32 attempt = 2;
+  string workspace_id = 3;
+  repeated RepositoryChanges repositories = 4;
+}
+
+// One checkout of the workspace.
+message RepositoryChanges {
+  string repository_id = 1;
+  string url = 2;
+  // The checkout's directory relative to the workspace root; empty for the root.
+  string path = 3;
+  // Empty when HEAD is detached.
+  string branch = 4;
+  string base_ref = 5;
+  // Where the branch left the base: the merge base of HEAD with the base.
+  string base_sha = 6;
+  string head_sha = 7;
+  // The remote branch's head in the worker's mirror; empty when never pushed.
+  string pushed_sha = 8;
+  // base_sha..head_sha, newest first, at most 200.
+  repeated CommitSummary commits = 9;
+  bool commits_truncated = 10;
+  // base_sha..head_sha.
+  repeated FileChange committed = 11;
+  // head_sha..the working tree: staged, unstaged and untracked files.
+  repeated FileChange uncommitted = 12;
+  // A list was cut at 1,000 files.
+  bool files_truncated = 13;
+}
+
+message CommitSummary {
+  string sha = 1;
+  string author_name = 2;
+  string author_email = 3;
+  google.protobuf.Timestamp authored_at = 4;
+  string subject = 5;
+}
+
+message FileChange {
+  string path = 1;
+  // With FILE_STATUS_RENAMED and FILE_STATUS_COPIED.
+  string old_path = 2;
+  FileStatus status = 3;
+  // Lines added and removed; both zero for a binary file.
+  uint32 additions = 4;
+  uint32 deletions = 5;
+  bool binary = 6;
+  DiffState diff = 7;
+  // The size of the file's diff; 0 when it was never measured.
+  uint64 diff_bytes = 8;
+  // With DIFF_STATE_STORED: the file's `git diff` output, headers included.
+  bytes diff_text = 9;
+}
+
+enum FileStatus {
+  FILE_STATUS_UNSPECIFIED = 0;
+  FILE_STATUS_ADDED = 1;
+  FILE_STATUS_MODIFIED = 2;
+  FILE_STATUS_DELETED = 3;
+  FILE_STATUS_RENAMED = 4;
+  FILE_STATUS_COPIED = 5;
+  FILE_STATUS_TYPE_CHANGED = 6;
+  FILE_STATUS_UNTRACKED = 7;
+}
+
+enum DiffState {
+  DIFF_STATE_UNSPECIFIED = 0;
+  DIFF_STATE_STORED = 1;
+  // Over the limit for one file (256 KiB).
+  DIFF_STATE_TOO_LARGE = 2;
+  DIFF_STATE_BINARY = 3;
+  // The report reached its limits (4 MiB of diffs, or 300 diffs per list)
+  // before this file.
+  DIFF_STATE_NOT_STORED = 4;
+}
+

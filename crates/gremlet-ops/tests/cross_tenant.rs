@@ -232,6 +232,30 @@ async fn no_operation_reads_or_changes_another_organization() {
         bravo_terminal,
     )
     .await;
+    // The change report in the issue change operations' examples, and one of bravo's for
+    // alpha's calls to miss.
+    let example = |prefix: &str| format!("{prefix}_019ad6a0c3e47b2a9f1d5e8c4b7a6d30");
+    test.change_report(
+        &alpha,
+        example("iss").parse().expect("an issue id"),
+        example("team").parse().expect("a team id"),
+        example("wkr").parse().expect("a worker id"),
+        example("rep").parse().expect("a repository id"),
+        "alpha-change",
+    )
+    .await;
+    let id_of = |value: &Value| value.as_str().expect("id").to_owned();
+    test.change_report(
+        &bravo,
+        id_of(&bravo_issue["id"]).parse().expect("an issue id"),
+        id_of(&bravo_team["id"]).parse().expect("a team id"),
+        id_of(&bravo_worker["id"]).parse().expect("a worker id"),
+        id_of(&bravo_project["repositories"][0]["id"])
+            .parse()
+            .expect("a repository id"),
+        "bravo-change-marker",
+    )
+    .await;
     let bravo_key = platform
         .call(
             bravo.principal.clone(),
@@ -370,6 +394,7 @@ async fn no_operation_reads_or_changes_another_organization() {
         bravo_routed["id"].as_str().expect("id").to_owned(),
         "Bravo's routed issue".to_owned(),
         "bravo-ask-marker".to_owned(),
+        "bravo-change-marker".to_owned(),
         "Bravo Warden".to_owned(),
         "BRAVOVAULT".to_owned(),
         "bravo-tenant".to_owned(),

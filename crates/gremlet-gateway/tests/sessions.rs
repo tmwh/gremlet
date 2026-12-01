@@ -60,6 +60,10 @@ const SCRIPT: &str = r#"{
       {"do": "tool", "name": "write", "input": {"path": "apps/web/more.txt", "text": "from run two\n"}},
       {"do": "say", "text": "wrote more"}
     ]},
+    {"when": "changes-1", "steps": [
+      {"do": "tool", "name": "shell", "input": {"command": "printf 'two\\n' >> apps/web/index.ts && git add apps/web/index.ts && git -c user.name=Lead -c user.email=lead@example.invalid commit --quiet -m 'Extend the index' && git push --quiet origin HEAD && printf '# Plan\\n' > PLAN.md && printf 'draft\\n' >> docs/guide.md"}},
+      {"do": "say", "text": "changed"}
+    ]},
     {"when": "first", "steps": [{"do": "say", "text": "noted"}]},
     {"when": "second", "steps": [{"do": "say", "text": "session began with: {{first_prompt}}"}]}
   ],
@@ -287,7 +291,7 @@ async fn world() -> Option<World> {
         platform.worker_store(),
         platform.sessions().unwrap().clone(),
     );
-    let router = gateway.router();
+    let router = gateway.with_runs(platform.clone()).router();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let origin = format!("http://{}", listener.local_addr().unwrap());
     let served = router.clone();
@@ -1453,5 +1457,124 @@ async fn us_22_4_a_lost_worker_loses_at_most_the_work_after_its_last_checkpoint(
         matches!(answer, Err(ApiError::Status { status: 400, .. })),
         "a base that is not the workspace's is refused: {answer:?}"
     );
+    w.finish().await;
+}
+
+/// WP-21: at a run's end the worker reports what the run changed in its checkout: the branch, its
+/// base, the commit and push it made, and the files it left uncommitted. The platform keeps the
+/// report, so a member reads it and each file's diff after the worker is gone; another
+/// organization's member reads nothing, and only the worker that holds the workspace and the
+/// run may report.
+#[tokio::test]
+async fn a_run_s_changes_are_kept_on_the_platform_and_read_without_the_worker() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let source = tempfile::tempdir().unwrap();
+    let url = repository(source.path());
+    let issue = w.issue(&w.alpha).await;
+    let mut a = w.worker(&w.alpha, 1).await;
+    let b = w.worker(&w.alpha, 2).await;
+    let d = w.worker(&w.bravo, 4).await;
+
+    let run = w.place(&w.alpha, &a).await;
+    let mut assign = w.assign(run, "changes-1");
+    let workspace = assign.workspace.as_mut().unwrap();
+    workspace.repositories = vec![v1::RepositorySpec {
+        url,
+        base_ref: "main".into(),
+        path: "app".into(),
+        ..Default::default()
+    }];
+    let id = workspace.workspace_id.clone();
+    a.send("assign", platform_frame::Frame::Assign(assign))
+        .await;
+    let end = a.ended(&run.0.to_string()).await;
+    assert_eq!(end.reason, "completed", "{end:?}");
+    let checkout = a.workspace(&id).join("app");
+    let head = std::process::Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(&checkout)
+        .output()
+        .unwrap();
+    let head = String::from_utf8_lossy(&head.stdout).trim().to_owned();
+    drop(a);
+
+    let changes = w
+        .ok(
+            &w.alpha,
+            "issue.changes",
+            json!({ "issue": issue.to_string() }),
+        )
+        .await;
+    assert_eq!(changes["run_id"], run.0.to_string(), "{changes}");
+    assert_eq!(changes["workspace"], "held");
+    let app = &changes["repositories"][0];
+    assert_eq!(app["path"], "app");
+    assert_eq!(app["branch"], format!("gremlet/{id}"));
+    assert_eq!(app["base_ref"], "main");
+    assert_eq!(app["head_sha"], head);
+    assert_eq!(app["pushed_sha"], head, "the push is seen: {app}");
+    assert_eq!(app["commits"][0]["subject"], "Extend the index");
+    assert_eq!(app["commits"][0]["run_id"], run.0.to_string());
+    assert_eq!(app["commits"].as_array().unwrap().len(), 1);
+    let committed = &app["committed"][0];
+    assert_eq!(committed["path"], "apps/web/index.ts");
+    assert_eq!(committed["status"], "modified");
+    assert_eq!(committed["additions"], 1);
+    let uncommitted: Vec<(&str, &str)> = app["uncommitted"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| (f["path"].as_str().unwrap(), f["status"].as_str().unwrap()))
+        .collect();
+    assert_eq!(uncommitted.len(), 2, "{uncommitted:?}");
+    assert!(
+        uncommitted.contains(&("PLAN.md", "untracked")),
+        "{uncommitted:?}"
+    );
+    assert!(
+        uncommitted.contains(&("docs/guide.md", "modified")),
+        "{uncommitted:?}"
+    );
+
+    let diff = w
+        .ok(
+            &w.alpha,
+            "issue.change_diff",
+            json!({ "issue": issue.to_string(), "repository_id": app["repository_id"],
+                "scope": "uncommitted", "path": "PLAN.md" }),
+        )
+        .await;
+    assert_eq!(diff["state"], "stored");
+    assert!(diff["diff"].as_str().unwrap().contains("+# Plan"), "{diff}");
+    let hidden = w
+        .platform
+        .call(
+            w.bravo.principal.clone(),
+            Via::Api,
+            "issue.changes",
+            json!({ "issue": issue.to_string() }),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(hidden.code, gremlet_core::ErrorCode::NotFound);
+
+    let report = v1::WorkspaceChanges {
+        run_id: run.0.to_string(),
+        attempt: run.1,
+        workspace_id: id.clone(),
+        repositories: Vec::new(),
+    };
+    for (who, worker, status) in [
+        ("another worker", &b, 412),
+        ("another organization's worker", &d, 404),
+    ] {
+        let answer = worker.remote(&w.origin).put_changes(&report).await;
+        assert!(
+            matches!(answer, Err(ApiError::Status { status: got, .. }) if got == status),
+            "{who} cannot report the run's changes: {answer:?}"
+        );
+    }
     w.finish().await;
 }

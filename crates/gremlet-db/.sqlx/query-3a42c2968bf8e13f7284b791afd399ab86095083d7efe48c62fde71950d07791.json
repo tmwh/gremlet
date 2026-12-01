@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO workspace_change_diff (org_id, change_id, repository_id, scope, path, diff)\n                SELECT $1, $2, d.repository_id, d.scope, d.path, d.diff\n                FROM UNNEST($3::text[], $4::text[], $5::text[], $6::text[])\n                    AS d (repository_id, scope, path, diff)\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3a42c2968bf8e13f7284b791afd399ab86095083d7efe48c62fde71950d07791"
+}

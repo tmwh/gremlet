@@ -988,6 +988,27 @@ A session without its workspace is a memory of files that are not there. Uncommi
 - **Restore**: create the workspace from the repository's remote as usual, fetch the checkpoint bundle, recreate local branches and unpushed commits, then check the checkpoint's tree out over the work tree. For a container, into the workspace volume.
 - Git hooks never run during any of this (section 15, T2).
 
+**An issue's changes (WP-21, as built).** A checkpoint is for restoring, so it is not what a person reads. At the end of every run of a writing team, after the run-end checkpoint and before the run is reported ended, the worker also reports what the run changed. It sends `WorkspaceChanges` with `POST /worker/v1/workspaces/{workspace_id}/changes`. The platform keeps the report, so a person reads an issue's changes while the worker is offline, after the checkout was parked, or after the workspace was released.
+
+- **What is in it.** For each checkout of the workspace:
+  - its path relative to the workspace root, its branch, and the base it was made from;
+  - `base_sha`, the merge base of the head with that base; a clone made outside the mirror has no remote branches, so the commit its branch was made at stands in;
+  - the head, and the remote branch's head as the worker's mirror saw it (`pushed_sha`);
+  - the commits from the base to the head, at most 200;
+  - two lists of files: committed (base to head) and uncommitted (staged, unstaged, and untracked; ignored files are left out). Each list holds at most 1,000 files, and each file carries its status, its lines added and removed, and its diff state.
+
+  File paths are relative to their checkout. That is also where an agent of a one-checkout workspace starts (section 7.2).
+- **Diffs, bounded.** A file's diff is kept when it fits:
+  - at most 256 KiB for the file;
+  - at most 4 MiB of diff text for the report;
+  - at most 300 diffs for a list.
+
+  Otherwise the file says why there is no diff: `too_large`, `binary`, or `not_stored`, which means the report's limits were reached before that file. The worker runs git with the checkout's own configuration disarmed: no hooks, no fsmonitor, no external diff or text conversion, and no lazy fetch. That configuration is the agent's to write.
+- **Who may report.** A report is accepted only from the worker that holds the workspace and the run's current attempt. A second report from the same attempt replaces the first, and an issue keeps its newest 20 reports, whichever team made them: an issue that routing hands to another team between runs keeps them. A report is what the tree held when the run ended, so a background command that runs on afterwards shows in the next run's report. Reader copies report nothing, because a read-access team changes nothing. A parked checkout reads as `held` and shows the last report.
+- **Reading.** `issue.changes` returns the latest report or a given run's. It lists every kept report, and names on each commit the run whose report first listed it. `issue.change_diff` returns one file's diff. Both are open to anyone who may read the issue.
+- **Storage.** The tables `workspace_change` (the lists, as JSON) and `workspace_change_diff` (one row per stored diff) are added by migration 20261201350000.
+- **Not built yet.** There is no report at checkpoints during a run. The pull request, its merge state, and its checks arrive with WP-27.
+
 ### 6.6 Moving an issue or a whole team (WRK-12, TEAM-10)
 
 One action, `team.move` or `issue.move`, with a target worker or pool. For a team it applies to every open issue of the team.

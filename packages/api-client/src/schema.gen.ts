@@ -628,6 +628,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/issues/{issue}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get what a run changed in an issue's workspace
+         * @description Returns, for each checkout of the issue's workspace, the branch and its base, the commits since the base, and the committed and uncommitted files with their lines added and removed, as the worker reported them at the end of a run: the latest run's, or the given run's. The report is kept by the platform, so it reads the same while the worker is offline or after the workspace was released. Read one file's diff with issue.change_diff. Anyone who may read the issue may read it.
+         */
+        get: operations["issue_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/issues/{issue}/changes/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get one file's diff from what a run changed
+         * @description Returns the unified diff of one file listed by issue.changes, from the latest report or the given run's. A diff over 256 KiB, a binary file, or a file past the report's limits comes back without text and says which. Anyone who may read the issue may read it.
+         */
+        get: operations["issue_change_diff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/issues/{issue}/comments": {
         parameters: {
             query?: never;
@@ -2725,6 +2765,41 @@ export interface components {
              */
             thresholds?: number[] | null;
         };
+        /** @description One file's diff. */
+        ChangeDiff: {
+            binary: boolean;
+            /** @description The file's `git diff` output, headers included; null unless `state` is `stored`. */
+            diff?: string | null;
+            /**
+             * Format: uint64
+             * @description The most one file's diff may hold.
+             */
+            limit_bytes: number;
+            old_path?: string | null;
+            path: string;
+            scope: components["schemas"]["ChangeScope"];
+            /**
+             * Format: uint64
+             * @description The size of the diff in bytes; null when it was never measured.
+             */
+            size_bytes?: number | null;
+            /** @description Whether the text is here; when it is not, why. */
+            state: components["schemas"]["DiffState"];
+            status: components["schemas"]["FileStatus"];
+        };
+        /** @description One run attempt of the issue with a report. */
+        ChangeReportEntry: {
+            /** Format: uint32 */
+            attempt: number;
+            /** Format: date-time */
+            reported_at: string;
+            run_id: components["schemas"]["RunId"];
+        };
+        /**
+         * @description Which list of a checkout a file is in.
+         * @enum {string}
+         */
+        ChangeScope: "committed" | "uncommitted";
         /** @description The kind of client a session belongs to (section 10.1). */
         ClientKind: "web" | "cli" | "native";
         /** @description A workspace terminal that is closed. */
@@ -2834,6 +2909,22 @@ export interface components {
             /** @description The new way it reaches the team: send now by changing queue to steer, for example. */
             delivery?: components["schemas"]["CommentDelivery"] | null;
         };
+        /** @description One commit on the branch since its base. */
+        CommitSummary: {
+            author_email: string;
+            author_name: string;
+            /** Format: date-time */
+            authored_at?: string | null;
+            /**
+             * @description The run whose report first listed the commit, among the reports kept: the run that made
+             *     it, unless that report is no longer kept. Set when the report is read.
+             * @default null
+             */
+            run_id: components["schemas"]["RunId"] | null;
+            sha: string;
+            /** @description The first line of the message. */
+            subject: string;
+        };
         /** @description Whose context to explain. */
         ContextEffectiveInput: {
             /** @description Only this agent: `lead` or a roster handle. */
@@ -2855,6 +2946,8 @@ export interface components {
         ContextKind: "rule" | "memory";
         /** @description Where a comment is on its way to the team. */
         DeliveryState: "pending" | "delivered" | "accepted" | "converted" | "canceled";
+        /** @description Whether a file's diff can be read. */
+        DiffState: "stored" | "too_large" | "binary" | "not_stored";
         /** @description One agent's effective context. */
         EffectiveAgent: {
             /**
@@ -3021,6 +3114,33 @@ export interface components {
         };
         /** @description How much of a repository is fetched. */
         FetchShape: "full" | "blobless" | "shallow";
+        /** @description One changed file of a checkout. */
+        FileChange: {
+            /**
+             * Format: uint32
+             * @description Lines added; null for a binary file.
+             */
+            additions?: number | null;
+            binary: boolean;
+            /**
+             * Format: uint32
+             * @description Lines removed; null for a binary file.
+             */
+            deletions?: number | null;
+            diff: components["schemas"]["DiffState"];
+            /**
+             * Format: uint64
+             * @description The size of the file's diff in bytes; null when it was never measured.
+             */
+            diff_bytes?: number | null;
+            /** @description The path before a rename or a copy. */
+            old_path?: string | null;
+            /** @description Relative to the checkout. */
+            path: string;
+            status: components["schemas"]["FileStatus"];
+        };
+        /** @description How a file changed. */
+        FileStatus: ("added" | "modified" | "deleted" | "renamed" | "copied" | "type_changed") | "untracked";
         /** @description A kind of action that needs a person's approval while its gate is on (GOV-3, section 9.5). */
         Gate: "hire" | "permission_change" | "delete" | "spend" | "merge" | "publish" | "external_message" | "deploy" | "harness_permission" | "context_change";
         /** @description A gate's mode where no setting applies. */
@@ -3367,6 +3487,44 @@ export interface components {
         IssueAssignmentsInput: {
             /** @description The issue's identifier (iss_…) or a key it has had. */
             issue: string;
+        };
+        /** @description Which file's diff, in which report. */
+        IssueChangeDiffInput: {
+            /** @description The issue's identifier (iss_…) or a key it has had. */
+            issue: string;
+            /** @description The file's path in the checkout, as the report lists it. */
+            path: string;
+            /** @description The checkout's repository; null for a checkout the worker did not name. */
+            repository_id?: components["schemas"]["ProjectRepositoryId"] | null;
+            /** @description The run whose report to read; without it, the latest. */
+            run_id?: components["schemas"]["RunId"] | null;
+            /** @description `committed` (from the base to the head) or `uncommitted`. */
+            scope: components["schemas"]["ChangeScope"];
+        };
+        /** @description What a run changed in the issue's workspace. */
+        IssueChanges: {
+            /** Format: uint32 */
+            attempt?: number | null;
+            issue_id: components["schemas"]["IssueId"];
+            /** Format: date-time */
+            reported_at?: string | null;
+            /** @description Every run attempt of the issue with a report, newest first; the newest 20 are kept. */
+            reports: components["schemas"]["ChangeReportEntry"][];
+            /** @description Each checkout of the workspace. */
+            repositories: components["schemas"]["RepositoryChanges"][];
+            /** @description The run whose end this report is; null when no run has reported yet. */
+            run_id?: components["schemas"]["RunId"] | null;
+            /** @description The worker that reported it. */
+            worker_id?: components["schemas"]["WorkerId"] | null;
+            /** @description Where the workspace is now. */
+            workspace: components["schemas"]["WorkspaceState"];
+        };
+        /** @description The issue, and optionally one of its runs. */
+        IssueChangesInput: {
+            /** @description The issue's identifier (iss_…) or a key it has had, such as GRM-12. */
+            issue: string;
+            /** @description Only this run's report; without it, the latest. */
+            run_id?: components["schemas"]["RunId"] | null;
         };
         /** @description A new issue. */
         IssueCreateInput: {
@@ -4270,6 +4428,35 @@ export interface components {
         RelationKind: "blocks" | "relates";
         /** @description What a team or an agent may do to the project's repositories (TEAM-20). */
         RepoAccess: "write" | "read" | "none";
+        /** @description One checkout of the workspace. */
+        RepositoryChanges: {
+            base_ref: string;
+            /** @description Where the branch left the base: the merge base of the head with the base. */
+            base_sha?: string | null;
+            /** @description Null when HEAD is detached. */
+            branch?: string | null;
+            /** @description The commits from the base to the head, newest first. */
+            commits: components["schemas"]["CommitSummary"][];
+            /** @description More than 200 commits: only the newest are listed. */
+            commits_truncated: boolean;
+            /** @description The files the commits changed, from the base to the head. */
+            committed: components["schemas"]["FileChange"][];
+            /** @description A list was cut at 1,000 files. */
+            files_truncated: boolean;
+            head_sha?: string | null;
+            /** @description The checkout's directory in the workspace; empty for the root. */
+            path: string;
+            /** @description The remote branch's head as the worker's copy last saw it; null when never pushed. */
+            pushed_sha?: string | null;
+            remote_url: string;
+            /** @description The project's repository; null when the worker did not name it. */
+            repository_id?: components["schemas"]["ProjectRepositoryId"] | null;
+            /**
+             * @description The files changed since the head and not committed: staged, unstaged and untracked;
+             *     ignored files are left out.
+             */
+            uncommitted: components["schemas"]["FileChange"][];
+        };
         /** @description A repository to attach. */
         RepositoryInput: {
             /** @description The branch work starts from and lands on. Defaults to `main`. */
@@ -6149,6 +6336,8 @@ export interface components {
             /** @description Set an override for this worker. */
             worker_id?: components["schemas"]["WorkerId"] | null;
         };
+        /** @description Where the issue's workspace is now, as the platform knows it. */
+        WorkspaceState: "held" | "released" | "none";
         /** @description A workspace terminal to attach to: where, with what, and until when. */
         WorkspaceTerminal: {
             /**
@@ -7491,6 +7680,81 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Attachment"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    issue_changes: {
+        parameters: {
+            query?: {
+                /** @description Only this run's report; without it, the latest. */
+                run_id?: components["schemas"]["RunId"] | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The issue's identifier (iss_…) or a key it has had, such as GRM-12. */
+                issue: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get what a run changed in an issue's workspace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueChanges"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    issue_change_diff: {
+        parameters: {
+            query: {
+                /**
+                 * @description The file's path in the checkout, as the report lists it.
+                 * @example README.md
+                 */
+                path: string;
+                /**
+                 * @description The checkout's repository; null for a checkout the worker did not name.
+                 * @example rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+                 */
+                repository_id?: components["schemas"]["ProjectRepositoryId"] | null;
+                /** @description The run whose report to read; without it, the latest. */
+                run_id?: components["schemas"]["RunId"] | null;
+                /**
+                 * @description `committed` (from the base to the head) or `uncommitted`.
+                 * @example committed
+                 */
+                scope: components["schemas"]["ChangeScope"];
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The issue's identifier (iss_…) or a key it has had. */
+                issue: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get one file's diff from what a run changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeDiff"];
                 };
             };
             default: components["responses"]["Problem"];

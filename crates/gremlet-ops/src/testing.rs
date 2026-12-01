@@ -1014,6 +1014,98 @@ impl TestPlatform {
         tenant.commit().await.expect("commit");
     }
 
+    /// An ended run of `team` on `issue`, on `worker`, whose changes report lists README.md
+    /// of `repository` with a stored diff; `marker` is in the branch and the diff. Called with
+    /// the issue, team, worker and repository of the examples, it is what issue.changes and
+    /// issue.change_diff read.
+    pub async fn change_report(
+        &self,
+        org: &TestOrganization,
+        issue: gremlet_core::id::IssueId,
+        team: gremlet_core::id::TeamId,
+        worker: WorkerId,
+        repository: gremlet_core::id::ProjectRepositoryId,
+        marker: &str,
+    ) {
+        use crate::ops::{DiffState, FileChange, FileStatus, RepositoryChanges};
+        let mut tenant = self
+            .platform
+            .db()
+            .begin_tenant(org.id.uuid())
+            .await
+            .expect("a tenant transaction");
+        let run = uuid_v7();
+        tenant
+            .insert_run(
+                run,
+                issue.uuid(),
+                team.uuid(),
+                org.principal.member_id().uuid(),
+            )
+            .await
+            .expect("a run is stored");
+        let session = tenant
+            .session_for(issue.uuid(), team.uuid(), "codex")
+            .await
+            .expect("a session is stored");
+        tenant
+            .insert_attempt(run, 1, worker.uuid(), session.id, &issue.to_string())
+            .await
+            .expect("an attempt is stored");
+        let diff = format!("diff --git a/README.md b/README.md\n+{marker}\n");
+        let repositories = serde_json::to_value([RepositoryChanges {
+            repository_id: Some(repository),
+            remote_url: String::new(),
+            path: "app".to_owned(),
+            branch: Some(format!("gremlet/{marker}")),
+            base_ref: "main".to_owned(),
+            base_sha: None,
+            head_sha: None,
+            pushed_sha: None,
+            commits: Vec::new(),
+            commits_truncated: false,
+            committed: vec![FileChange {
+                path: "README.md".to_owned(),
+                old_path: None,
+                status: FileStatus::Modified,
+                additions: Some(1),
+                deletions: Some(0),
+                binary: false,
+                diff: DiffState::Stored,
+                diff_bytes: Some(diff.len() as u64),
+                text: None,
+            }],
+            uncommitted: Vec::new(),
+            files_truncated: false,
+        }])
+        .expect("a report is JSON");
+        let repository = repository.to_string();
+        tenant
+            .replace_workspace_change(
+                &gremlet_db::NewWorkspaceChange {
+                    id: uuid_v7(),
+                    issue_id: issue.uuid(),
+                    run_id: run,
+                    attempt: 1,
+                    worker_id: worker.uuid(),
+                    repositories: &repositories,
+                },
+                &[gremlet_db::NewChangeDiff {
+                    repository_id: &repository,
+                    scope: "committed",
+                    path: "README.md",
+                    diff: &diff,
+                }],
+            )
+            .await
+            .expect("a report is stored");
+        tenant
+            .end_run(run, "finished", None, Some("Fixture"))
+            .await
+            .expect("the run ends");
+        tenant.commit().await.expect("commit");
+    }
+
     /// A worker enrolled into `pool` and connected; returns it and its connection, on which
     /// tests record what it reports. It is shared, so it announces that it runs attempts in
     /// containers, as a shared worker must to take any (section 7.2).

@@ -91,6 +91,12 @@ pub trait SessionRemote: Send + Sync {
         workspace_id: &str,
         checkpoint_id: &str,
     ) -> Result<Option<CheckpointReady>, ApiError>;
+    /// What a run changed in its workspace (section 6.5). A remote that keeps no changes
+    /// accepts and drops them.
+    async fn put_changes(&self, changes: &v1::WorkspaceChanges) -> Result<(), ApiError> {
+        let _ = changes;
+        Ok(())
+    }
 }
 
 enum Tokens {
@@ -227,6 +233,10 @@ impl SessionRemote for ApiRemote {
             .api
             .get_checkpoint(&token, workspace_id, checkpoint_id)
             .await)
+    }
+
+    async fn put_changes(&self, changes: &v1::WorkspaceChanges) -> Result<(), ApiError> {
+        authorized!(self, |token| self.api.put_changes(&token, changes).await)
     }
 }
 

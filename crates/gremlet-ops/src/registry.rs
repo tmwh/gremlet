@@ -149,6 +149,8 @@ impl Registry {
             .with::<crate::ops::MemberList>()
             .with::<crate::ops::IssueCreate>()
             .with::<crate::ops::IssueGet>()
+            .with::<crate::ops::IssueChangesGet>()
+            .with::<crate::ops::IssueChangeDiff>()
             .with::<crate::ops::IssueList>()
             .with::<crate::ops::IssueUpdate>()
             .with::<crate::ops::IssueAssign>()

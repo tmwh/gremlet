@@ -1856,6 +1856,95 @@
         ],
         "type": "object"
       },
+      "ChangeDiff": {
+        "description": "One file's diff.",
+        "properties": {
+          "binary": {
+            "type": "boolean"
+          },
+          "diff": {
+            "description": "The file's `git diff` output, headers included; null unless `state` is `stored`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit_bytes": {
+            "description": "The most one file's diff may hold.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "old_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ChangeScope"
+          },
+          "size_bytes": {
+            "description": "The size of the diff in bytes; null when it was never measured.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/DiffState",
+            "description": "Whether the text is here; when it is not, why."
+          },
+          "status": {
+            "$ref": "#/components/schemas/FileStatus"
+          }
+        },
+        "required": [
+          "path",
+          "scope",
+          "status",
+          "binary",
+          "state",
+          "limit_bytes"
+        ],
+        "type": "object"
+      },
+      "ChangeReportEntry": {
+        "description": "One run attempt of the issue with a report.",
+        "properties": {
+          "attempt": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reported_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "run_id": {
+            "$ref": "#/components/schemas/RunId"
+          }
+        },
+        "required": [
+          "run_id",
+          "attempt",
+          "reported_at"
+        ],
+        "type": "object"
+      },
+      "ChangeScope": {
+        "description": "Which list of a checkout a file is in.",
+        "enum": [
+          "committed",
+          "uncommitted"
+        ],
+        "type": "string"
+      },
       "ClientKind": {
         "description": "The kind of client a session belongs to (section 10.1).",
         "oneOf": [
@@ -2175,6 +2264,50 @@
         ],
         "type": "object"
       },
+      "CommitSummary": {
+        "description": "One commit on the branch since its base.",
+        "properties": {
+          "author_email": {
+            "type": "string"
+          },
+          "author_name": {
+            "type": "string"
+          },
+          "authored_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The run whose report first listed the commit, among the reports kept: the run that made\nit, unless that report is no longer kept. Set when the report is read."
+          },
+          "sha": {
+            "type": "string"
+          },
+          "subject": {
+            "description": "The first line of the message.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha",
+          "author_name",
+          "author_email",
+          "subject"
+        ],
+        "type": "object"
+      },
       "ContextEffectiveInput": {
         "additionalProperties": false,
         "description": "Whose context to explain.",
@@ -2255,6 +2388,31 @@
           {
             "const": "canceled",
             "description": "Withdrawn before it was taken.",
+            "type": "string"
+          }
+        ]
+      },
+      "DiffState": {
+        "description": "Whether a file's diff can be read.",
+        "oneOf": [
+          {
+            "const": "stored",
+            "description": "Stored: `issue.change_diff` returns it.",
+            "type": "string"
+          },
+          {
+            "const": "too_large",
+            "description": "Larger than 256 KiB.",
+            "type": "string"
+          },
+          {
+            "const": "binary",
+            "description": "A binary file: no text diff.",
+            "type": "string"
+          },
+          {
+            "const": "not_stored",
+            "description": "The report reached its limits (4 MiB of diffs, or 300 diffs per list) before this file.",
             "type": "string"
           }
         ]
@@ -2673,6 +2831,86 @@
           {
             "const": "shallow",
             "description": "Only recent history, with `fetch_depth` commits. Never a default.",
+            "type": "string"
+          }
+        ]
+      },
+      "FileChange": {
+        "description": "One changed file of a checkout.",
+        "properties": {
+          "additions": {
+            "description": "Lines added; null for a binary file.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "binary": {
+            "type": "boolean"
+          },
+          "deletions": {
+            "description": "Lines removed; null for a binary file.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "diff": {
+            "$ref": "#/components/schemas/DiffState"
+          },
+          "diff_bytes": {
+            "description": "The size of the file's diff in bytes; null when it was never measured.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "old_path": {
+            "description": "The path before a rename or a copy.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "Relative to the checkout.",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FileStatus"
+          }
+        },
+        "required": [
+          "path",
+          "status",
+          "binary",
+          "diff"
+        ],
+        "type": "object"
+      },
+      "FileStatus": {
+        "description": "How a file changed.",
+        "oneOf": [
+          {
+            "enum": [
+              "added",
+              "modified",
+              "deleted",
+              "renamed",
+              "copied",
+              "type_changed"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "untracked",
+            "description": "A new file git does not track yet; only among the uncommitted changes.",
             "type": "string"
           }
         ]
@@ -3698,6 +3936,147 @@
           "issue": {
             "description": "The issue's identifier (iss_…) or a key it has had.",
             "type": "string"
+          }
+        },
+        "required": [
+          "issue"
+        ],
+        "type": "object"
+      },
+      "IssueChangeDiffInput": {
+        "additionalProperties": false,
+        "description": "Which file's diff, in which report.",
+        "properties": {
+          "issue": {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "type": "string"
+          },
+          "path": {
+            "description": "The file's path in the checkout, as the report lists it.",
+            "type": "string"
+          },
+          "repository_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectRepositoryId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The checkout's repository; null for a checkout the worker did not name."
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run whose report to read; without it, the latest."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ChangeScope",
+            "description": "`committed` (from the base to the head) or `uncommitted`."
+          }
+        },
+        "required": [
+          "issue",
+          "scope",
+          "path"
+        ],
+        "type": "object"
+      },
+      "IssueChanges": {
+        "description": "What a run changed in the issue's workspace.",
+        "properties": {
+          "attempt": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "issue_id": {
+            "$ref": "#/components/schemas/IssueId"
+          },
+          "reported_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reports": {
+            "description": "Every run attempt of the issue with a report, newest first; the newest 20 are kept.",
+            "items": {
+              "$ref": "#/components/schemas/ChangeReportEntry"
+            },
+            "type": "array"
+          },
+          "repositories": {
+            "description": "Each checkout of the workspace.",
+            "items": {
+              "$ref": "#/components/schemas/RepositoryChanges"
+            },
+            "type": "array"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run whose end this report is; null when no run has reported yet."
+          },
+          "worker_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkerId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worker that reported it."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceState",
+            "description": "Where the workspace is now."
+          }
+        },
+        "required": [
+          "issue_id",
+          "workspace",
+          "reports",
+          "repositories"
+        ],
+        "type": "object"
+      },
+      "IssueChangesInput": {
+        "additionalProperties": false,
+        "description": "The issue, and optionally one of its runs.",
+        "properties": {
+          "issue": {
+            "description": "The issue's identifier (iss_…) or a key it has had, such as GRM-12.",
+            "type": "string"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only this run's report; without it, the latest."
           }
         },
         "required": [
@@ -6198,6 +6577,99 @@
             "type": "string"
           }
         ]
+      },
+      "RepositoryChanges": {
+        "description": "One checkout of the workspace.",
+        "properties": {
+          "base_ref": {
+            "type": "string"
+          },
+          "base_sha": {
+            "description": "Where the branch left the base: the merge base of the head with the base.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "branch": {
+            "description": "Null when HEAD is detached.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "commits": {
+            "description": "The commits from the base to the head, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/CommitSummary"
+            },
+            "type": "array"
+          },
+          "commits_truncated": {
+            "description": "More than 200 commits: only the newest are listed.",
+            "type": "boolean"
+          },
+          "committed": {
+            "description": "The files the commits changed, from the base to the head.",
+            "items": {
+              "$ref": "#/components/schemas/FileChange"
+            },
+            "type": "array"
+          },
+          "files_truncated": {
+            "description": "A list was cut at 1,000 files.",
+            "type": "boolean"
+          },
+          "head_sha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "The checkout's directory in the workspace; empty for the root.",
+            "type": "string"
+          },
+          "pushed_sha": {
+            "description": "The remote branch's head as the worker's copy last saw it; null when never pushed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "remote_url": {
+            "type": "string"
+          },
+          "repository_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectRepositoryId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The project's repository; null when the worker did not name it."
+          },
+          "uncommitted": {
+            "description": "The files changed since the head and not committed: staged, unstaged and untracked;\nignored files are left out.",
+            "items": {
+              "$ref": "#/components/schemas/FileChange"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "remote_url",
+          "path",
+          "base_ref",
+          "commits",
+          "commits_truncated",
+          "committed",
+          "uncommitted",
+          "files_truncated"
+        ],
+        "type": "object"
       },
       "RepositoryInput": {
         "additionalProperties": false,
@@ -11226,6 +11698,26 @@
         ],
         "type": "object"
       },
+      "WorkspaceState": {
+        "description": "Where the issue's workspace is now, as the platform knows it.",
+        "oneOf": [
+          {
+            "const": "held",
+            "description": "A worker holds it: in use, waiting, or parked on that worker.",
+            "type": "string"
+          },
+          {
+            "const": "released",
+            "description": "The issue closed and its workspace was released.",
+            "type": "string"
+          },
+          {
+            "const": "none",
+            "description": "The issue never had one.",
+            "type": "string"
+          }
+        ]
+      },
       "WorkspaceTerminal": {
         "description": "A workspace terminal to attach to: where, with what, and until when.",
         "properties": {
@@ -13971,6 +14463,180 @@
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/issues/{issue}/changes": {
+      "get": {
+        "description": "Returns, for each checkout of the issue's workspace, the branch and its base, the commits since the base, and the committed and uncommitted files with their lines added and removed, as the worker reported them at the end of a run: the latest run's, or the given run's. The report is kept by the platform, so it reads the same while the worker is offline or after the workspace was released. Read one file's diff with issue.change_diff. Anyone who may read the issue may read it.",
+        "operationId": "issue_changes",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The issue's identifier (iss_…) or a key it has had, such as GRM-12.",
+            "in": "path",
+            "name": "issue",
+            "required": true,
+            "schema": {
+              "description": "The issue's identifier (iss_…) or a key it has had, such as GRM-12.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this run's report; without it, the latest.",
+            "in": "query",
+            "name": "run_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RunId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this run's report; without it, the latest."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueChanges"
+                }
+              }
+            },
+            "description": "Get what a run changed in an issue's workspace"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Get what a run changed in an issue's workspace",
+        "tags": [
+          "issue"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/issues/{issue}/changes/diff": {
+      "get": {
+        "description": "Returns the unified diff of one file listed by issue.changes, from the latest report or the given run's. A diff over 256 KiB, a binary file, or a file past the report's limits comes back without text and says which. Anyone who may read the issue may read it.",
+        "operationId": "issue_change_diff",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "in": "path",
+            "name": "issue",
+            "required": true,
+            "schema": {
+              "description": "The issue's identifier (iss_…) or a key it has had.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The file's path in the checkout, as the report lists it.",
+            "example": "README.md",
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "description": "The file's path in the checkout, as the report lists it.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The checkout's repository; null for a checkout the worker did not name.",
+            "example": "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+            "in": "query",
+            "name": "repository_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ProjectRepositoryId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The checkout's repository; null for a checkout the worker did not name."
+            }
+          },
+          {
+            "description": "The run whose report to read; without it, the latest.",
+            "in": "query",
+            "name": "run_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RunId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The run whose report to read; without it, the latest."
+            }
+          },
+          {
+            "description": "`committed` (from the base to the head) or `uncommitted`.",
+            "example": "committed",
+            "in": "query",
+            "name": "scope",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ChangeScope",
+              "description": "`committed` (from the base to the head) or `uncommitted`."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeDiff"
+                }
+              }
+            },
+            "description": "Get one file's diff from what a run changed"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Get one file's diff from what a run changed",
+        "tags": [
+          "issue"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
       }
     },
     "/v1/issues/{issue}/comments": {

@@ -6,6 +6,7 @@
 //! liveness. Everything it persists goes through [`WorkerStore`].
 
 mod blobs;
+mod changes;
 mod credentials;
 mod http;
 mod runs;

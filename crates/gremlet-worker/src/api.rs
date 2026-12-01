@@ -12,6 +12,7 @@ use gremlet_proto::v1::{
     ChallengeRequest, ChallengeResponse, CheckpointReady, CheckpointReceipt, EnrollRequest,
     EnrollResponse, ManifestReceipt, MissingChunks, PairingStatus, ServerInfo, SessionDivergence,
     SessionManifest, StartPairingRequest, StartPairingResponse, TokenRequest, TokenResponse,
+    WorkspaceChanges,
 };
 use gremlet_proto::{
     CONTENT_TYPE as PROTOBUF,
@@ -342,6 +343,32 @@ impl Api {
             .bearer_auth(access_token)
             .header(CONTENT_TYPE, PROTOBUF)
             .body(report.encode_to_vec())
+            .send()
+            .await
+            .map_err(blob_transport)?;
+        match response.status() {
+            StatusCode::NO_CONTENT => Ok(()),
+            status => Err(blob_status(status)),
+        }
+    }
+
+    /// Send what a run changed in its workspace (section 6.5).
+    pub async fn put_changes(
+        &self,
+        access_token: &str,
+        changes: &WorkspaceChanges,
+    ) -> Result<(), ApiError> {
+        let url = format!(
+            "{}{WORKSPACE_PREFIX}{}/changes",
+            self.origin, changes.workspace_id
+        );
+        let response = self
+            .http
+            .post(url)
+            .bearer_auth(access_token)
+            .header(CONTENT_TYPE, PROTOBUF)
+            .body(changes.encode_to_vec())
+            .timeout(std::time::Duration::from_secs(120))
             .send()
             .await
             .map_err(blob_transport)?;

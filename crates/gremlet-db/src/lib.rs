@@ -9,6 +9,7 @@
 mod account;
 mod attachment;
 mod blob;
+mod change;
 mod context;
 mod enrollment;
 mod github;
@@ -47,6 +48,7 @@ pub use account::{
 };
 pub use attachment::{AttachmentRow, NewAttachment};
 pub use blob::BlobRow;
+pub use change::{CHANGE_REPORTS_KEPT, NewChangeDiff, NewWorkspaceChange, WorkspaceChangeRow};
 pub use context::{NewRuleVersion, RuleFilter, RuleOwner, RuleRow, RuleViewer};
 pub use enrollment::{EnrollmentTokenRow, NewEnrollmentToken};
 pub use github::{

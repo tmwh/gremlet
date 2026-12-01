@@ -2,6 +2,7 @@
 
 mod agent;
 mod attachment;
+mod change;
 mod enrollment;
 mod github;
 mod guardrail;
@@ -26,6 +27,11 @@ mod workspace_terminal;
 
 pub use agent::{Agent, AgentAdd, AgentArchive, AgentGet, AgentList, AgentUpdate};
 pub use attachment::{AttachmentAdd, AttachmentList, AttachmentRead};
+pub use change::{
+    ChangeDiff, ChangeScope, CommitSummary, DIFF_LIMIT_BYTES, DiffState, FileChange, FileStatus,
+    IssueChangeDiff, IssueChanges, IssueChangesGet, REPORT_DIFF_LIMIT_BYTES, ReportedChanges,
+    RepositoryChanges, WorkspaceState,
+};
 pub use enrollment::{EnrollmentTokenCreate, EnrollmentTokenList, EnrollmentTokenRevoke};
 pub use github::{
     GitHubAppCreate, GitHubAppGet, GitHubInstallationConnect, GitHubInstallationList,
