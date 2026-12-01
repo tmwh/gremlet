@@ -264,7 +264,10 @@ test("the pull requests an issue owns head the changes, linked to GitHub, and al
   expect(screen.getByText(/No run has finished yet/)).toBeTruthy();
 });
 
-const texts = { before: "# Plan\n\nShip on Friday after review.\n", after: "# Plan\n\nShip on Monday after review.\n" };
+const texts = {
+  before: "# Plan\n\nShip on Friday after review.\n",
+  after: "# Plan\n\nShip on Monday after review.\n",
+};
 
 const readable = (
   load: (request: { path: string; runId: string | null }) => Promise<ChangeDocument>,
