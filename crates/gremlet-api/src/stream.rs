@@ -273,8 +273,9 @@ async fn send_transcript(
     }
 }
 
-/// Sends the stream until the client goes away, the session ends, or a topic
-/// cannot be read; the client reconnects with its last event id.
+/// Sends the stream until the client goes away, the session ends, the member's role or
+/// membership changes (checked at each heartbeat), or a topic cannot be read; the client
+/// reconnects with its last event id, and with its new role.
 async fn run(
     platform: Arc<Platform>,
     principal: Principal,

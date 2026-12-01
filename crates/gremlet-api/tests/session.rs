@@ -542,6 +542,10 @@ struct Events {
 
 impl Events {
     async fn next(&mut self) -> (String, Option<String>, Value) {
+        self.next_within(Duration::from_secs(10)).await
+    }
+
+    async fn next_within(&mut self, wait: Duration) -> (String, Option<String>, Value) {
         loop {
             if let Some(end) = self.buffer.find("\n\n") {
                 let block: String = self.buffer.drain(..end + 2).collect();
@@ -562,15 +566,28 @@ impl Events {
                 }
                 return (name, id, serde_json::from_str(&data).expect("JSON data"));
             }
-            let frame = tokio::time::timeout(Duration::from_secs(10), self.body.frame())
+            let frame = tokio::time::timeout(wait, self.body.frame())
                 .await
-                .expect("an event within 10 seconds")
+                .expect("an event in time")
                 .expect("the stream is open")
                 .expect("a frame");
             if let Ok(bytes) = frame.into_data() {
                 self.buffer.push_str(&String::from_utf8_lossy(&bytes));
             }
         }
+    }
+
+    /// Whether the server ends the stream within `wait`, whatever it sends before.
+    async fn ends_within(&mut self, wait: Duration) -> bool {
+        tokio::time::timeout(wait, async {
+            while let Some(frame) = self.body.frame().await {
+                if frame.is_err() {
+                    break;
+                }
+            }
+        })
+        .await
+        .is_ok()
     }
 }
 
@@ -952,5 +969,82 @@ async fn us_03_4_invitations_roles_and_visibility_work_through_the_public_api() 
         "nobody changes their own role: {}",
         own.text
     );
+    test.drop().await;
+}
+
+/// An open stream ends at its next heartbeat once its member's role changed, so a demoted admin
+/// stops receiving what only admins may read; the client reconnects with the new role. A
+/// stream whose member is unchanged carries on.
+#[tokio::test]
+async fn a_stream_ends_at_its_heartbeat_once_its_members_role_changed() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let app = app(&test);
+    let (cookie, org) = set_up(&test, &app).await;
+    let owner = sign_in(&app, "cli").await.json()["token"]
+        .as_str()
+        .expect("bearer token")
+        .to_owned();
+    let owner_bearer = format!("Bearer {owner}");
+    let as_owner = [
+        ("Authorization", owner_bearer.as_str()),
+        ("Gremlet-Organization", org.as_str()),
+    ];
+    let created = send(
+        &app,
+        Method::POST,
+        "/v1/invitations",
+        &as_owner,
+        Some(json!({ "role": "admin" })),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+    let accepted = send(
+        &app,
+        Method::POST,
+        "/v1/invitations/accept",
+        &[],
+        Some(
+            json!({ "token": created.json()["token"], "email": "ada@example.com",
+            "name": "Ada", "password": PASSWORD, "client": "cli" }),
+        ),
+    )
+    .await;
+    assert_eq!(accepted.status, StatusCode::CREATED, "{}", accepted.text);
+    let ada_bearer = format!(
+        "Bearer {}",
+        accepted.json()["token"].as_str().expect("bearer token")
+    );
+    let ada = accepted.json()["organizations"][0]["member_id"]
+        .as_str()
+        .expect("member id")
+        .to_owned();
+    let stream_uri = format!("/v1/stream?organization={org}&topics=org");
+    let mut admins =
+        open_stream(&app, &stream_uri, &[("Authorization", ada_bearer.as_str())]).await;
+    let mut owners = open_stream(&app, &stream_uri, &[("Cookie", cookie.as_str())]).await;
+    assert_eq!(admins.next().await.0, "ready");
+    assert_eq!(owners.next().await.0, "ready");
+
+    let demoted = send(
+        &app,
+        Method::POST,
+        &format!("/v1/members/{ada}"),
+        &as_owner,
+        Some(json!({ "role": "member" })),
+    )
+    .await;
+    assert_eq!(demoted.status, StatusCode::OK, "{}", demoted.text);
+    assert!(
+        admins.ends_within(Duration::from_secs(20)).await,
+        "the demoted admin's stream ends at its next heartbeat"
+    );
+    loop {
+        let (name, _, _) = owners.next_within(Duration::from_secs(20)).await;
+        if name == "heartbeat" {
+            break;
+        }
+    }
     test.drop().await;
 }
