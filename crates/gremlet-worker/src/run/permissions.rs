@@ -171,7 +171,14 @@ impl Rules {
                 decision: PermissionDecision::Allow,
             }),
             ("omp", "read") => {
-                self.within("read_in_workspace", &omp_paths(input["path"].as_str()?)?)
+                let path = input["path"].as_str()?;
+                if path.starts_with("help://") && !path.contains(';') {
+                    return Some(Ruling {
+                        rule: "harness_docs",
+                        decision: PermissionDecision::Allow,
+                    });
+                }
+                self.within("read_in_workspace", &omp_paths(path)?)
             }
             ("omp", "glob" | "grep") => self.within(
                 "read_in_workspace",
@@ -760,9 +767,16 @@ mod tests {
                 "{tool} {outside}"
             );
         }
+        assert_eq!(decide("read", "help://eval/helpers"), Some("harness_docs"));
+        assert_eq!(
+            decide("read", "help://read/sources:1-20"),
+            Some("harness_docs")
+        );
+        assert_eq!(decide("glob", "help://*"), None);
         for (tool, unjudged) in [
             ("read", "https://example.com/"),
-            ("read", "help://read/sources"),
+            ("read", "help://read/sources;/etc/hosts"),
+            ("read", "skill://x"),
             ("read", "~/.ssh/config"),
             ("glob", "local://*.md"),
             ("glob", "src/*/../../../etc/*"),
