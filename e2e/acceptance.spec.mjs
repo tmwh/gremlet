@@ -106,7 +106,11 @@ acceptance(
   "returns the first comment marked as a duplicate for a repeated client key",
   async ({ platform }) => {
     const api = await platform.setup();
-    const issue = await api("/v1/issues", { method: "POST", status: 201, data: { title: "Comment twice" } });
+    const issue = await api("/v1/issues", {
+      method: "POST",
+      status: 201,
+      data: { title: "Comment twice" },
+    });
     const send = () =>
       api(`/v1/issues/${issue.id}/comments`, {
         method: "POST",
