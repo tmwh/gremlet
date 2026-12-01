@@ -154,7 +154,7 @@ impl Tenant {
                 w.id, w.owner_member_id, w.pool, w.labels, w.hostname, w.os, w.arch,
                 k.public_key, w.created_by_member_id, w.created_at, k.revoked_at, w.status,
                 w.availability, w.worker_version, w.connected_at, w.last_seen_at, w.disconnected_at,
-                w.features
+                w.features, w.max_attempts
             FROM worker w
             JOIN worker_key k ON k.worker_id = w.id
             WHERE w.org_id = $1 AND w.id = $2

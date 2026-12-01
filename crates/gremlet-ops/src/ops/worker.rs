@@ -408,7 +408,12 @@ impl Operation for WorkerRemove {
             .await
             .map_err(internal)?
             .ok_or_else(|| Error::not_found("no worker has this id"))?;
-        let worker = Worker::from_row(row)?;
+        let harnesses = cx
+            .tenant()
+            .worker_harnesses(&[row.id])
+            .await
+            .map_err(internal)?;
+        let worker = Worker::from_row(row, &harnesses)?;
         let label = format!("{} {}", worker.id, worker.hostname);
         cx.changed(Change::new(
             "worker",
