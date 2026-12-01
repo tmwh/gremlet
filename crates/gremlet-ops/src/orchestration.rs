@@ -10,7 +10,8 @@
 
 use async_trait::async_trait;
 use gremlet_core::id::{
-    CommentId, IssueId, MemberId, OrganizationId, RunId, TeamId, TriggerId, WaitId, WorkerId,
+    AccountId, CommentId, IssueId, MemberId, OrganizationId, RunId, TeamId, TriggerId, WaitId,
+    WorkerId,
 };
 use gremlet_core::model::{
     IssueStatus, RunBlockedReason, RunOutcome, StatusType, StopReason, TriggerKind, WaitKind,
@@ -26,6 +27,7 @@ use serde_json::{Value, json};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
+use crate::accounts;
 use crate::operation::{Change, ChangeKind};
 use crate::ops::workspace::{self, WorkspaceMode};
 use crate::ops::{Comment, Run, Wait, issue_view};
@@ -930,6 +932,11 @@ impl Platform {
             };
             let worker = match chooser.choose(self, &request).await? {
                 Placement::Worker(worker) => worker,
+                Placement::Blocked(RunBlockedReason::AccountLimited)
+                    if self.wait_out_limit(org, &run).await? =>
+                {
+                    continue;
+                }
                 Placement::Blocked(reason) => {
                     if run.blocked_reason.as_deref() != Some(reason.as_str()) {
                         self.block(org, run.id, None, reason, None).await?;
@@ -953,7 +960,7 @@ impl Platform {
             }
             let triggers = work
                 .tenant
-                .list_triggers(run.issue_id, Some(run.id))
+                .assignment_triggers(run.issue_id, run.id)
                 .await
                 .map_err(internal)?
                 .into_iter()
@@ -1008,6 +1015,104 @@ impl Platform {
             }
         }
         Ok(placed)
+    }
+
+    /// A run that only a limited worker login keeps from starting does not hold its team
+    /// (D31, section 10.4): it ends as waiting, with a timer wait on the issue at the soonest
+    /// moment a login of the team's harness lifts and a notice that names it, and the issue
+    /// starts again by itself then. False when no login of the harness is limited any more, so
+    /// the run stays queued with the cause.
+    async fn wait_out_limit(&self, org: OrganizationId, run: &RunRow) -> Result<bool> {
+        let mut work = self.work(org.uuid()).await?;
+        let Some(team) = work
+            .tenant
+            .get_team(run.team_id, true)
+            .await
+            .map_err(internal)?
+        else {
+            return Ok(false);
+        };
+        let mut logins = Vec::new();
+        for login in work.tenant.worker_logins(None).await.map_err(internal)? {
+            let serves_this_run = login.harness == team.harness
+                && work
+                    .tenant
+                    .sign_in_worker(login.worker_id)
+                    .await
+                    .map_err(internal)?
+                    .is_some_and(|worker| {
+                        worker
+                            .owner_member_id
+                            .is_none_or(|owner| owner == run.responsible_member_id)
+                    });
+            if serves_this_run {
+                logins.push(login);
+            }
+        }
+        let ids: Vec<Uuid> = logins.iter().map(|login| login.id).collect();
+        let limits = work.tenant.account_limits(&ids).await.map_err(internal)?;
+        let now = OffsetDateTime::now_utc();
+        let Some((login, lifts_at)) = accounts::limited_until(&limits)
+            .into_iter()
+            .filter(|(_, until)| *until > now)
+            .min_by_key(|(_, until)| *until)
+            .and_then(|(id, until)| Some((logins.iter().find(|login| login.id == id)?, until)))
+        else {
+            return Ok(false);
+        };
+        let until = lifts_at
+            .format(&time::format_description::well_known::Rfc3339)
+            .map_err(internal)?;
+        let notice = NewEvent {
+            attempt: None,
+            session_agent_id: None,
+            kind: "notice".to_owned(),
+            item_id: String::new(),
+            payload: json!({
+                "level": "warning",
+                "code": "account_limited",
+                "text": format!(
+                    "This worker's {} login for {} is at its limit until {until}. The issue \
+                     waits and starts again by itself then; the team takes other work meanwhile.",
+                    login.provider, login.harness,
+                ),
+                "account_id": AccountId::from_uuid(login.id).to_string(),
+                "limited_until": until,
+            }),
+            occurred_at: now,
+            backfilled: false,
+        };
+        work.tenant
+            .append_events(run.issue_id, run.id, &[notice])
+            .await
+            .map_err(internal)?;
+        let wait = Wait::from_row(
+            insert_wait(
+                &mut work.tenant,
+                &WaitSpec {
+                    issue_id: IssueId::from_uuid(run.issue_id),
+                    kind: WaitKind::Timer,
+                    created_by_run_id: Some(RunId::from_uuid(run.id)),
+                    waited_issue_id: None,
+                    reference: None,
+                    note: Some("the account's limit window resets".to_owned()),
+                    due_at: Some(lifts_at),
+                    max_age: None,
+                },
+            )
+            .await?,
+        )?;
+        work.changes.push(Change::new(
+            "wait",
+            wait.id.uuid(),
+            ChangeKind::Created,
+            format!("{} wait", wait.kind),
+            &wait,
+        )?);
+        end_run(&mut work.tenant, &mut work.changes, run, None, None).await?;
+        self.commit(work).await?;
+        self.runs().stored();
+        Ok(true)
     }
 
     async fn block(

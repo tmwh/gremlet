@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, issue_id, kind, payload, actor_member_id, comment_id, wait_id, consumed_by_run_id, created_at\n            FROM trigger\n            WHERE issue_id = $1 AND consumed_by_run_id IS NOT DISTINCT FROM $2\n            ORDER BY created_at, id\n            ",
+  "query": "\n            SELECT t.id, t.issue_id, t.kind, t.payload, t.actor_member_id, t.comment_id, t.wait_id,\n                t.consumed_by_run_id, t.created_at\n            FROM trigger t JOIN run r ON r.id = t.consumed_by_run_id\n            WHERE t.issue_id = $1 AND (\n                r.id = $2\n                OR (\n                    r.team_id = (SELECT team_id FROM run WHERE id = $2)\n                    AND r.outcome = 'waiting'\n                    AND r.current_attempt = 0\n                    AND r.started_at > COALESCE(\n                        (SELECT max(p.started_at) FROM run p\n                         WHERE p.issue_id = $1 AND p.id <> $2 AND p.current_attempt > 0),\n                        '-infinity'\n                    )\n                )\n            )\n            ORDER BY t.created_at, t.id\n            ",
   "describe": {
     "columns": [
       {
@@ -121,5 +121,5 @@
       false
     ]
   },
-  "hash": "a0d97d255d19ddadea8400fa6c227996ec643c49f3c7b23817936a888b420e25"
+  "hash": "6fbc53c6adcaea42323099f8fa85ab77dd6bc1a48940fef7ecef97ddfa35cb44"
 }

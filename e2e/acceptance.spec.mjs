@@ -706,8 +706,8 @@ async function limitWorker(platform, api, stub, scratch, name, resetsAt) {
             { do: "say", text: "done after the limit" },
           ],
         },
+        { when: "other work", steps: [{ do: "say", text: "other work done" }] },
         { when: "limit window resets", steps: [{ do: "say", text: "back after the reset" }] },
-        { when: "", steps: [{ do: "say", text: "other work done" }] },
       ],
       subagents: [],
     }),
@@ -838,13 +838,12 @@ acceptance(
     ]);
     const other = await issue("other work");
     await expect
-      .poll(
-        async () =>
-          (await limitView(api, other.id)).attempts.length > 0 ||
-          (await limitView(api, other.id)).queued.length > 0,
-        { timeout: 30_000 },
-      )
-      .toBe(true);
+      .poll(async () => (await limitView(api, other.id)).waits, { timeout: 30_000 })
+      .toEqual([{ kind: "timer", due_at: expect.any(String) }]);
+    const held = await limitView(api, other.id);
+    expect(held.queued).toEqual([]);
+    expect(held.attempts).toEqual([]);
+    expect(held.notices.map((n) => n.code)).toContain("account_limited");
     await expect
       .poll(async () => (await limitView(api, other.id)).said, { timeout: 60_000 })
       .toContain("other work done");

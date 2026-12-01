@@ -161,22 +161,37 @@ impl Tenant {
         .map(drop)
     }
 
-    /// The triggers a run consumed, or an issue's pending ones, oldest first.
-    pub async fn list_triggers(
+    /// The triggers a run starts with: the ones it consumed, and those of the runs of its team
+    /// on the issue that ended as waiting before any attempt since the issue's last attempt,
+    /// oldest first.
+    pub async fn assignment_triggers(
         &mut self,
         issue_id: Uuid,
-        consumed_by_run_id: Option<Uuid>,
+        run_id: Uuid,
     ) -> Result<Vec<TriggerRow>, Error> {
         sqlx::query_as!(
             TriggerRow,
             r#"
-            SELECT id, issue_id, kind, payload, actor_member_id, comment_id, wait_id, consumed_by_run_id, created_at
-            FROM trigger
-            WHERE issue_id = $1 AND consumed_by_run_id IS NOT DISTINCT FROM $2
-            ORDER BY created_at, id
+            SELECT t.id, t.issue_id, t.kind, t.payload, t.actor_member_id, t.comment_id, t.wait_id,
+                t.consumed_by_run_id, t.created_at
+            FROM trigger t JOIN run r ON r.id = t.consumed_by_run_id
+            WHERE t.issue_id = $1 AND (
+                r.id = $2
+                OR (
+                    r.team_id = (SELECT team_id FROM run WHERE id = $2)
+                    AND r.outcome = 'waiting'
+                    AND r.current_attempt = 0
+                    AND r.started_at > COALESCE(
+                        (SELECT max(p.started_at) FROM run p
+                         WHERE p.issue_id = $1 AND p.id <> $2 AND p.current_attempt > 0),
+                        '-infinity'
+                    )
+                )
+            )
+            ORDER BY t.created_at, t.id
             "#,
             issue_id,
-            consumed_by_run_id,
+            run_id,
         )
         .fetch_all(self.conn())
         .await
