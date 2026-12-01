@@ -410,6 +410,7 @@ button.rule:hover { background: var(--muted); }
   .setrow:not([style]):not(.ws-row) > .row:first-child { flex-wrap: wrap; }
   .setrow:not([style]):not(.ws-row) > .d { flex: 1 1 100%; order: 9; }
   .setrow:not([style]):not(.ws-row) > .cmd { flex: 1 1 100%; }
+  .setrow.rng > .row { flex: 1 1 100%; }
   .block-h > h3 { flex: 1 0 auto; max-width: 100%; }
   .sec-h, .ask-h { flex-wrap: wrap; row-gap: 2px; }
   .sec-h > .faint { flex-basis: 100%; }
@@ -493,6 +494,8 @@ button.rule:hover { background: var(--muted); }
 .tt-ed .select { height: 28px; width: auto; min-width: 0; flex: 0 1 auto; }
 .tt-row.ed { align-items: start; }
 .skel { border-radius: calc(var(--radius) * 0.75); background: var(--muted); }
+.pol-four { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.pol-four label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; white-space: nowrap; }
 @media (max-width: 760px) {
   .pt-kids { margin-left: 9px; padding-left: 8px; }
   .pt-row { grid-template-columns: 24px minmax(0, 1fr) 28px; }

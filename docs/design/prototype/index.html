@@ -967,6 +967,7 @@ button.rule:hover { background: var(--muted); }
   .setrow:not([style]):not(.ws-row) > .row:first-child { flex-wrap: wrap; }
   .setrow:not([style]):not(.ws-row) > .d { flex: 1 1 100%; order: 9; }
   .setrow:not([style]):not(.ws-row) > .cmd { flex: 1 1 100%; }
+  .setrow.rng > .row { flex: 1 1 100%; }
   .block-h > h3 { flex: 1 0 auto; max-width: 100%; }
   .sec-h, .ask-h { flex-wrap: wrap; row-gap: 2px; }
   .sec-h > .faint { flex-basis: 100%; }
@@ -1050,6 +1051,8 @@ button.rule:hover { background: var(--muted); }
 .tt-ed .select { height: 28px; width: auto; min-width: 0; flex: 0 1 auto; }
 .tt-row.ed { align-items: start; }
 .skel { border-radius: calc(var(--radius) * 0.75); background: var(--muted); }
+.pol-four { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.pol-four label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; white-space: nowrap; }
 @media (max-width: 760px) {
   .pt-kids { margin-left: 9px; padding-left: 8px; }
   .pt-row { grid-template-columns: 24px minmax(0, 1fr) 28px; }
@@ -1426,8 +1429,9 @@ var DATA = {
     GRM: { key: "GRM", name: "Gremlet", purpose: "The platform, the worker, and the clients.", repo: "gremlet/gremlet", pool: "laptops", open: 15, budget: "31.9 of 55 h", staffedBy: "mgmt",
       // Intake (D68): issues nobody assigns go to the first rule that matches, or to the intake team.
       intake: "mgmt", rules: [{ when: "Label <i>pwa</i> or <i>design</i>", to: "web" }, { when: "Label <i>worker</i>, or a label for <i>engineering</i>", to: "core" }],
-      dismissed: [{ name: "Docs team", lead: "Inkwell", template: "Writing", hired: "Thursday", when: "Friday", did: "GRM-118 and GRM-126" }] },
-    LCH: { key: "LCH", name: "Launch", purpose: "Everything written for the launch. No repository: its files live in the project Drive.", repo: null, pool: "servers", open: 5, budget: "2.1 of 6 h", staffedBy: "mgmt" },
+      dismissed: [] },
+    LCH: { key: "LCH", name: "Launch", purpose: "Everything written for the launch. No repository: its files live in the project Drive.", repo: null, pool: "servers", open: 5, budget: "2.1 of 6 h", staffedBy: "mgmt",
+      dismissed: [{ name: "Docs team", lead: "Inkwell", template: "Writing", hired: "Thursday", when: "Friday", did: "LCH-3 and LCH-5" }] },
   },
   issues: [
     { key: "GRM-142", title: "Worker pairing by short-lived code", status: "working", statusLabel: "In progress", team: "core", project: "GRM", priority: "High", labels: ["feature", "worker"], parent: "GRM-120", by: "Sprocket", updated: "now", run: "Run 3 live · Fizz is running tests" },
@@ -2266,10 +2270,10 @@ DATA.policy = [
   { k: "mode", name: "Hiring mode", org: "Hires inside the limits", project: "Hires are allowed here", team: "Hires inside the limits", help: "Set for the organization and for each managing team. A project can only refuse hires." },
   { k: "teams", name: "Teams hired on demand under one managing team", org: 6, project: 4, team: null, now: 1 },
   { k: "depth", name: "Levels of teams below a managing team", org: 3, project: null, team: 1, now: 1 },
-  { k: "rate", name: "Hires in a day", org: 6, project: null, team: 4, now: 1 },
-  { k: "carve", name: "Largest budget one hire may carve", org: "10 h a week", project: null, team: "8 h a week" },
+  { k: "rate", name: "Hires in a period", org: "6 a day", project: null, team: "4 a day", now: 1 },
+  { k: "carve", name: "Largest budget one hire may carve", org: "10 h of run time · $60", project: null, team: "8 h of run time", help: "Up to four figures: run time, tokens, runs and cost. A hire must fit each one that is set." },
   { k: "idle", name: "Idle time before a hired team is dismissed", org: "A day", project: null, team: null },
-  { k: "answers", name: "Who answers a hire request", org: "The member responsible for the issue", project: null, team: null, help: "An admin can always answer." },
+  { k: "answers", name: "Who answers a hire request", org: "The member responsible for the issue", project: null, team: null, help: "Or one named member, who is then the only one to answer. Otherwise an owner or admin can take the issue over and answer." },
 ];
 
 // What a template hires, agent by agent. A hire request and the import preview list it in full.
@@ -2617,7 +2621,7 @@ Screens.team = {
     var id = team(a[0]) ? a[0] : "core", t = team(id), tab = a[1] || "chat", st = teamState(id), paused = st[0] === "paused", hc = id === "core" && !paused ? coreCause() : null, hrs = hc && hc.team ? RUNSTATE[state.run] : null, hs = hrs ? [hrs.st, hrs.label] : st;
     var body = { chat: TeamChat, issues: TeamQueue, roster: TeamRoster, context: TeamContext, settings: TeamSettings }[tab](id);
     return ScenarioBanner() + (paused && !state.stopAll ? '<div class="banner">' + icon("st-paused") + '<span class="grow"><b>' + esc(t.name) + " is paused.</b> You paused it at 14:06. Its run was stopped with the session saved. Nothing starts until you resume.</span><button class=\"btn btn-outline btn-sm\"" + act("resume-team", id) + ">" + icon("play", "sm") + "Resume</button></div>" : "") +
-      (t.onDemand ? '<div class="banner">' + icon("bolt") + '<span class="grow"><b>Hired on demand.</b> ' + esc(t.onDemand.by) + " of " + esc(team(t.onDemand.byTeam).name) + " hired this team " + t.onDemand.ago + " for " + t.onDemand.forIssue + ", inside its staffing range. " + MadeBy(id) + "It is dismissed after a day with no open issue.</span><button class=\"btn btn-outline btn-sm\"" + act("toast", t.name + " is now a standing team. It will not be dismissed.") + ">Keep this team</button></div>" : "") +
+      (t.onDemand ? '<div class="banner">' + icon("bolt") + '<span class="grow"><b>Hired on demand.</b> ' + esc(t.onDemand.by) + " of " + esc(team(t.onDemand.byTeam).name) + " hired this team " + t.onDemand.ago + " for " + t.onDemand.forIssue + ", inside its staffing range. " + MadeBy(id) + "It is dismissed after a day with no open issue.</span>" + (isMember() ? "" : '<button class="btn btn-outline btn-sm"' + act("dialog", "keep-team") + ' data-arg2="' + id + '">Keep this team</button><button class="btn btn-ghost btn-sm"' + act("dialog", "dismiss-team") + ' data-arg2="' + id + '">Dismiss</button>') + "</div>" : "") +
       '<div class="hero">' + teamAv(id, 48, paused ? "asleep" : null) + '<div class="col"><h1><a class="crumb" href="' + href("project/" + t.project) + '">' + esc(DATA.projects[t.project].name) + '</a><span class="crumb-s">/</span>' + esc(t.name) + '</h1><span class="row muted" style="flex-wrap:wrap;gap:6px">' + status(hs[0], hs[1]) + '<span class="sep only-desk"></span><span class="only-desk">' + esc(t.harness) + '</span><span class="sep only-desk"></span><a class="only-desk link" style="color:inherit" href="' + href("worker/" + (id === "core" ? runWorker() : t.worker)) + '">' + esc(id === "core" ? runWorker() : t.worker) + '</a><span class="sep only-desk"></span><span class="only-desk">' + esc(person(t.responsible).name) + " is responsible</span></span></div>" +
       '<div class="acts">' + (paused ? '<button class="btn btn-outline"' + act("resume-team", id) + ">" + icon("play", "sm") + "Resume</button>" : '<button class="btn btn-outline"' + act("dialog", "pause") + ' data-arg2="' + id + '">' + icon("pause", "sm") + "Pause</button>") +
       '<button class="btn btn-outline"' + act("dialog", "move") + ' data-arg2="' + id + '">' + icon("move", "sm") + "Move</button></div></div>" +
@@ -2720,17 +2724,18 @@ function TeamSettings(id) {
 // ---- staffing: what a managing team may hire by itself ----
 function StaffingBlock(id) {
   var t = team(id), sf = t.staffing, mode = state.staffMode || sf.mode;
-  var modes = [["off", "Only people hire"], ["propose", "Proposes"], ["auto", "Hires inside the ranges"]];
+  var modes = [["off", "Only people hire"], ["propose", "Proposes each hire"], ["auto", "Hires inside the limits"]];
   var say = { off: t.name + " gives work to the teams it has. Hiring is done by people.", propose: t.name + " asks for each team it wants. Nothing is hired until a person approves the ask.", auto: t.name + " gives each issue to a free team of its subtree, or hires another from the template to work in parallel. Inside the ranges it does not ask. At the top of a range it asks you first." }[mode];
   return '<div class="block"><div class="block-h"><h3 class="grow">Staffing</h3><span class="seg seg-stack" role="group" aria-label="Who hires under ' + esc(t.name) + '">' + modes.map(function (m) { return '<button aria-pressed="' + (mode === m[0]) + '"' + act("staff-mode", m[0]) + ">" + m[1] + "</button>"; }).join("") + '</span></div><div class="setrow"><span class="d" style="grid-column:1 / -1">' + say + "</span></div>" +
     (mode === "off" ? "" : sf.ranges.map(function (r) {
       var full = r.now >= r.max;
-      return '<div class="setrow one-col"><span class="col"><b style="font-weight:600">' + r.name + ' teams</b><span class="muted" style="font-size:12.5px">in ' + esc(DATA.projects[r.project].name) + " · " + r.now + " now" + (full ? " · at the top of the range" : " · room for " + (r.max - r.now) + " more") + '</span></span><span class="row" style="gap:6px"><input class="input num" style="width:52px" aria-label="Standing ' + r.name + ' teams" value="' + r.min + '"><span class="muted">standing, up to</span><input class="input num" style="width:52px" aria-label="Most ' + r.name + ' teams" value="' + r.max + '"></span></div>';
+      return '<div class="setrow one-col rng"><span class="col"><b style="font-weight:600">' + r.name + ' teams</b><span class="muted" style="font-size:12.5px">in ' + esc(DATA.projects[r.project].name) + " · " + r.now + " now" + (full ? " · at the top of the range" : " · room for " + (r.max - r.now) + " more") + '</span><span class="faint" style="font-size:12px">From the <a class="link" href="' + href("settings/templates", { tpl: "org" }) + '">Product organization</a> template, version 1. The numbers are the template’s.</span></span><span class="row" style="gap:8px;flex-wrap:wrap"><span class="chip line">' + r.min + " standing · up to " + r.max + "</span>" + (isMember() ? "" : '<button class="btn btn-outline btn-sm"' + act("dialog", "hire-one") + ' data-arg2="' + id + "|" + ({ Development: "dev", Writing: "writing" }[r.name] || "dev") + '">Hire one</button>') + "</span></div>";
     }).join("") +
     '<div class="setrow one-col"><span>Budget</span><span class="muted">Carved for each hire</span><span class="d">Each hire carves a budget for the new team from what ' + esc(t.name) + ' has left, shown below. When nothing is left, hiring stops and ' + esc(t.name) + ' asks.</span></div>' +
     '<div class="setrow one-col"><span>Hired teams run on</span><span class="muted">' + esc(sf.runAs) + '</span><span class="d">The person responsible for ' + esc(t.name) + " is also responsible for a team it hires. A run is paid by the member responsible for its issue, as for any team. If the pool is busy, the hire goes ahead and its first run waits its turn.</span></div>" +
     '<div class="setrow one-col"><span>Dismissal</span><span class="muted">After ' + sf.idle + ' with no open issue</span><span class="d">Only teams hired on demand, and never below the standing number. Their issues, conversations and sessions are kept.</span></div>') + "</div>";
 }
+Actions["keep-team"] = function (id) { toast(team(id).name + " is a standing team now. It is no longer dismissed when idle."); };
 Actions["staff-mode"] = function (m) { state.staffMode = m; toast("Applies from the next issue the team takes up"); };
 
 // ---- hire: instantiate a template here (under a team, in a project) ----
@@ -3512,7 +3517,7 @@ function ProjectTree(k) {
 function ProjectTeams(k) {
   var p = DATA.projects[k];
   var gone = (p.dismissed || []).map(function (d) {
-    return '<div class="setrow" style="grid-template-columns:36px minmax(0,1fr) auto">' + gremlinAv(d.lead, 36, { mood: "asleep" }) + '<span class="col"><b style="font-weight:600">' + d.name + ' <span class="muted" style="font-weight:400">· ' + d.template + ' template</span></b><span class="muted" style="font-size:12.5px">Hired on demand on ' + d.hired + ", dismissed on " + d.when + " after a day with no open issue. It finished " + d.did + '; their conversations and sessions are kept.</span></span><button class="btn btn-outline btn-sm"' + (isMember() ? " disabled" : act("toast", d.name + " is hired again, with a new session")) + ">Hire again</button></div>";
+    return '<div class="setrow" style="grid-template-columns:36px minmax(0,1fr) auto">' + gremlinAv(d.lead, 36, { mood: "asleep" }) + '<span class="col"><b style="font-weight:600">' + d.name + ' <span class="muted" style="font-weight:400">· ' + d.template + ' template</span></b><span class="muted" style="font-size:12.5px">Hired on demand on ' + d.hired + ", dismissed on " + d.when + " after a day with no open issue. It finished " + d.did + '; their conversations and sessions are kept.</span></span><button class="btn btn-outline btn-sm"' + (isMember() ? " disabled" : act("dialog", "hire-one") + ' data-arg2="mgmt|writing|revive"') + ">Hire again</button></div>";
   }).join("");
   var arch = (p.archived || []).map(function (d) {
     return '<div class="setrow" style="grid-template-columns:36px minmax(0,1fr)">' + gremlinAv(d.lead, 36, { mood: "asleep" }) + '<span class="col"><b style="font-weight:600">' + d.name + '</b><span class="muted" style="font-size:12.5px">Archived on ' + d.when + " by " + d.by + ". It finished " + d.did + "; its issues, conversations and sessions are kept and can be read. An archived team takes no work and is not brought back.</span></span></div>";
@@ -3820,18 +3825,24 @@ function RefusedWrite() {
 
 // ---- hiring policy ----
 function polForce(r) { return r.team != null ? [r.team, "team"] : r.project != null ? [r.project, "project"] : [r.org, "org"]; }
+function polMode() { return { off: "Only people hire", propose: "Proposes each hire", auto: "Hires inside the limits" }[state.staffMode]; }
 function PolicyTable(scope) {
   var cols = scope === "org" ? ["org"] : scope === "project" ? ["org", "project"] : ["org", "project", "team"];
   var head = { org: "Gremlet HQ", project: "Gremlet", team: "Management" };
   var cell = function (r, c) {
-    var v = r[c];
-    if (c !== scope) return v == null ? '<span class="faint">as above</span>' : esc(v);
-    if (r.k === "mode") return c === "project" ? '<span class="muted">' + esc(v) + "</span>" : '<select class="select" style="width:' + (scope === "org" ? 190 : 156) + 'px" aria-label="' + esc(r.name) + '"><option>Hires inside the limits</option><option>Proposes each hire</option><option>Only people hire</option></select>';
-    if (r.k === "answers" || r.k === "idle") return c === "org" ? '<select class="select" style="width:190px" aria-label="' + esc(r.name) + '"><option>' + esc(r.org) + "</option>" + (r.k === "idle" ? "<option>An hour</option><option>A week</option>" : "<option>The managing team’s responsible member</option><option>Admins only</option>") + "</select>" : '<span class="faint">as above</span>';
-    return '<input class="input num" style="width:112px" aria-label="' + esc(r.name) + ", " + head[c] + '" value="' + (v == null ? "" : esc(v)) + '" placeholder="as above">';
+    var v = r[c], w = scope === "org" ? 190 : 156;
+    if (c !== scope || isMember()) return v == null ? '<span class="faint">as above</span>' : esc(v);
+    var above = c === "org" ? "" : "<option>as above</option>";
+    if (r.k === "mode") return c === "project" ? '<span class="muted">' + esc(v) + "</span>" : scope === "team" ? esc(polMode() || v) + ' <span class="faint">· set under Staffing, above</span>' : '<select class="select" style="width:' + w + 'px" aria-label="' + esc(r.name) + '"><option>Hires inside the limits</option><option>Proposes each hire · the default</option><option>Only people hire</option></select>';
+    if (r.k === "idle") return c === "project" ? '<span class="faint">as above</span>' : '<select class="select" style="width:' + w + 'px" aria-label="' + esc(r.name) + '">' + above + "<option>A day</option><option>An hour</option><option>A week</option></select>";
+    if (r.k === "answers") return '<select class="select" style="width:' + w + 'px" aria-label="' + esc(r.name) + '">' + above + "<option>The member responsible for the issue</option><option>Mira Kovač</option><option>Tomás Herrera</option></select>";
+    if (r.k === "rate") return '<span class="row" style="gap:6px"><input class="input num" style="width:52px" aria-label="' + esc(r.name) + ", " + head[c] + '" value="' + (v == null ? "" : parseInt(v, 10)) + '" placeholder="–"><select class="select" style="width:auto;min-width:0" aria-label="Period of ' + esc(r.name) + '"><option>a day</option><option>a week</option><option>a month</option></select></span>';
+    if (r.k === "carve" && scope === "org") return '<span class="pol-four">' + [["10", "h of run time"], ["", "M tokens"], ["", "runs"], ["60", "$"]].map(function (f) { return '<label><input class="input num" style="width:52px" value="' + f[0] + '" placeholder="–" aria-label="Largest budget for one hire, ' + f[1] + '"><span class="muted">' + f[1] + "</span></label>"; }).join("") + "</span>";
+    var looser = state.q.pol === "looser" && r.k === "teams";
+    return '<input class="input num" style="width:112px" aria-label="' + esc(r.name) + ", " + head[c] + '" value="' + (looser ? 8 : v == null ? "" : esc(v)) + '" placeholder="as above"' + (looser ? ' aria-invalid="true"' : "") + ">" + (looser ? '<div class="err" role="alert" style="max-width:240px">' + icon("alert", "sm") + "<span>Gremlet HQ says 6. A project can only be narrower: choose 6 or fewer.</span></div>" : "");
   };
   return '<div style="overflow-x:auto"><table class="tbl pol"><thead><tr><th>Limit</th>' + cols.map(function (c) { return "<th" + (c !== scope ? ' class="optc"' : "") + ">" + head[c] + "</th>"; }).join("") + (scope === "org" ? "" : "<th>In force</th>") + "</tr></thead><tbody>" + DATA.policy.map(function (r) {
-    var f = polForce(r);
+    var f = polForce(r); if (r.k === "mode" && scope === "team" && polMode()) f = [polMode(), "team"];
     return "<tr><td>" + esc(r.name) + (r.help && scope === "org" ? '<span class="d">' + esc(r.help) + "</span>" : "") + "</td>" + cols.map(function (c) { return "<td" + (c !== scope ? ' class="optc"' : "") + ' data-l="' + head[c] + '">' + cell(r, c) + "</td>"; }).join("") + (scope === "org" ? "" : '<td data-l="In force"><b style="font-weight:600">' + esc(f[0]) + "</b>" + (r.now != null ? ' <span class="faint num">· ' + r.now + " now</span>" : "") + "</td>") + "</tr>";
   }).join("") + "</tbody></table></div>";
 }
@@ -3842,7 +3853,7 @@ function NewIssueSay(pk, pick, say) {
 }
 function HiringPolicySettings() {
   return '<h2 class="h2">Hiring policy</h2><p class="lead">What a managing team may hire by itself. A project and a managing team can only be narrower than this, and every hire must pass all three. The check is in the one place a hire is made, so the interface, the API and a team’s own tools meet the same limits.</p>' +
-    '<div class="block">' + PolicyTable("org") + "</div>" +
+    (isMember() ? '<p class="faint" style="font-size:12.5px">Owners and admins set the hiring policy.</p>' : "") + '<div class="block">' + PolicyTable("org") + "</div>" +
     '<div class="block"><div class="block-h"><h3>Narrower in</h3></div>' +
     '<a class="setrow" href="' + href("project/GRM/settings") + '"><span class="row">' + icon("branch") + '<b style="font-weight:600">Gremlet</b><span class="muted">· project</span></span><span class="row"><span class="chip line">4 teams on demand</span>' + icon("right", "sm") + "</span></a>" +
     '<a class="setrow" href="' + href("team/mgmt/settings") + '"><span class="row">' + teamAv("mgmt", 20) + '<b style="font-weight:600">Management</b><span class="muted">· managing team</span></span><span class="row" style="flex-wrap:wrap;justify-content:flex-end"><span class="chip line">1 level</span><span class="chip line">4 hires a day</span><span class="chip line">8 h a hire</span>' + icon("right", "sm") + "</span></a>" +
@@ -3908,9 +3919,10 @@ function HireCard(h, n) {
   if (pr.repo) facts.push(["Repository", ACCESS[T.access][0] + " access to " + esc(pr.repo) + ". On " + esc(h.worker) + " it " + (h.worker === "atlas" ? "takes turns with Core team 2 on the one shared checkout." : "gets a worktree per issue.")]);
   facts.push(["Budget", "Carves <b>" + h.carve + " h</b> a week from what " + esc(m.name) + " has left. It returns when the team is dismissed."]);
   facts.push(["Afterwards", "Dismissed after a day with no open issue. No limit moves."]);
+  if (typeof hireFacts === "function") hireFacts(h, facts);
   var limits = h.limits.length ? '<div class="col" style="gap:0"><div class="sec-h" style="margin:0 0 2px">Counts against</div>' + h.limits.map(function (l) { return '<div class="lim' + (l[3] ? " over" : "") + '">' + icon(l[3] ? "alert" : "check", "sm") + "<span>" + esc(l[0]) + (l[2] ? ' <span class="faint">· ' + esc(l[2]) + "</span>" : "") + '</span><b class="num">' + l[1] + "</b></div>"; }).join("") + "</div>" : "";
   var foot = "", note = "";
-  if (h.state === "waiting" && n && !done) {
+  if (h.state === "waiting" && n && !done && !isMember() && state.q.who !== "approver") {
     foot = state.confirming === n.id ? '<span class="muted grow" style="font-size:12.5px">The team is hired at once and starts on ' + h.issue + '.</span><button class="btn btn-ghost"' + act("confirm-cancel") + '>Cancel</button><button class="btn btn-solid"' + act("answer", n.id + "|Approved") + ">Hire " + esc(h.name) + "</button>" :
       '<label class="sr" for="reply-' + h.id + '">Reply to ' + esc(m.name) + '</label><input id="reply-' + h.id + '" class="input grow" style="min-width:160px" placeholder="Reply to ' + esc(m.name) + ' (optional)"><button class="btn btn-outline"' + act("answer", n.id + "|Denied") + '>Deny</button><button class="btn btn-primary"' + act("confirm", n.id) + ">Approve</button>";
     note = '<p class="faint" style="font-size:12px">A denial with a reply goes back to ' + esc(m.name) + ", which may send a changed request. Approving twice never hires twice: the request makes one team.</p>";
@@ -3919,7 +3931,8 @@ function HireCard(h, n) {
   else if (h.state === "ready") note = '<div class="callout">' + icon("check") + "<span><b>Ready.</b> The team exists and its harness answered on " + esc(h.worker) + '. <a class="link" href="' + href("team/" + h.made) + '">Open ' + esc(team(h.made).name) + "</a></span></div>";
   else if (h.state === "denied") note = '<div class="callout">' + icon("x") + "<span><b>" + esc(person(h.who).name) + " denied it</b> and wrote: “" + esc(h.reply) + "” Nothing was hired.</span></div>";
   else if (h.state === "withdrawn") note = '<div class="callout">' + icon("history") + "<span><b>Withdrawn by " + esc(h.by) + ".</b> " + esc(h.why) + " Nothing was hired.</span></div>";
-  return '<div class="ask' + (h.state === "waiting" && !done ? "" : " answered") + '" id="ask-' + (n ? n.id : h.id) + '"><div class="ask-h">' + icon("bolt", "sm") + "Hire request" + '<span class="muted" style="font-weight:400">' + h.id + (h.rev > 1 ? " · revision " + h.rev : "") + " · " + esc(m.name) + '</span><span class="grow"></span>' + status(done ? (done.indexOf("approved") >= 0 ? "working" : "failed") : st[0], done ? (done.indexOf("approved") >= 0 ? "Approved" : "Denied") : st[1]) + '</div><div class="ask-b"><h3>Hire “' + esc(h.name) + "” into " + esc(pr.name) + "</h3>" +
+  else if (typeof hireNote === "function") note = hireNote(h);
+  return '<div class="ask' + (h.state === "waiting" && !done ? "" : " answered") + '" id="ask-' + (n ? n.id : h.id) + '"><div class="ask-h">' + icon("bolt", "sm") + "Hire request" + '<span class="muted" style="font-weight:400">' + (h.id ? h.id + (h.rev > 1 ? " · revision " + h.rev : "") + " · " : "") + esc(m.name) + '</span><span class="grow"></span>' + status(done ? (done.indexOf("approved") >= 0 ? "working" : "failed") : st[0], done ? (done.indexOf("approved") >= 0 ? "Approved" : "Denied") : st[1]) + '</div><div class="ask-b"><h3>Hire “' + esc(h.name) + "” into " + esc(pr.name) + "</h3>" +
     (h.earlier && !done ? '<p class="muted" style="font-size:12.5px">' + esc(h.earlier) + "</p>" : "") +
     '<dl class="facts">' + facts.map(function (f) { return "<dt>" + f[0] + "</dt><dd>" + f[1] + "</dd>"; }).join("") + "</dl>" + limits + note + (foot ? '<div class="ask-f">' + foot + "</div>" : "") + "</div></div>";
 }
@@ -3927,13 +3940,13 @@ function HireRequests(id) {
   var list = DATA.hires.filter(function (h) { return h.team === id; });
   return '<div class="block"><div class="block-h"><h3 class="grow">Hire requests</h3><span class="faint" style="font-size:12px">' + list.length + " this week</span></div>" + list.map(function (h) {
     var st = HIRE_STATE[h.state], n = DATA.inbox.filter(function (x) { return x.hire === h.id; })[0];
-    return '<button class="setrow" style="grid-template-columns:minmax(0,1fr) auto;width:100%;text-align:left"' + act("dialog", "hire-request") + ' data-arg2="' + h.id + '"><span class="col"><span class="row"><b style="font-weight:600;white-space:nowrap">' + esc(h.name) + '</b><span class="muted trunc">· ' + esc(DATA.projects[h.project].name) + " · for " + h.issue + '</span></span><span class="muted trunc" style="font-size:12.5px">' + esc(h.why) + '</span></span><span class="row">' + status(n && state.answered[n.id] ? "working" : st[0], n && state.answered[n.id] ? "Answered" : st[1]) + '<span class="faint only-desk" style="font-size:12px;min-width:64px;text-align:right">' + h.ago + "</span></span></button>";
+    return '<button class="setrow" style="grid-template-columns:minmax(0,1fr);width:100%;text-align:left"' + act("dialog", "hire-request") + ' data-arg2="' + h.id + '"><span class="col" style="gap:2px;min-width:0"><span class="row" style="gap:8px"><b class="trunc grow" style="font-weight:600;min-width:0">' + esc(h.name) + "</b>" + status(n && state.answered[n.id] ? "working" : st[0], n && state.answered[n.id] ? "Answered" : st[1]) + '</span><span class="muted" style="font-size:12.5px">' + esc(DATA.projects[h.project].name) + " · for " + h.issue + " · " + h.ago + '</span><span class="muted trunc" style="font-size:12.5px">' + esc(h.why) + "</span></span></button>";
   }).join("") + '<div class="setrow"><span class="d" style="grid-column:1 / -1">Every hire by ' + esc(team(id).name) + " is a request. Inside the limits it is ready at once and nobody is asked. Beyond a limit, or when " + esc(team(id).name) + " only proposes, it waits for a person.</span></div></div>";
 }
 Dialogs["hire-request"] = function (arg) {
   var h = hire(arg) || DATA.hires[0], n = DATA.inbox.filter(function (x) { return x.hire === h.id; })[0];
-  return '<div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="hr-h"><div class="dlg-h"><h2 id="hr-h">Hire request ' + h.id + '</h2><span class="grow"></span><button class="btn btn-ghost btn-icon" aria-label="Close"' + act("close-dialog", "force") + ">" + icon("x") + '</button></div><div class="dlg-b">' + HireCard(h, n) +
-    '<div class="col" style="gap:2px"><div class="sec-h" style="margin:0 0 2px">History</div>' + h.history.map(function (e) { return '<div class="lim">' + icon("clock", "sm") + "<span>" + esc(e[1]) + '</span><span class="faint num">' + e[0] + "</span></div>"; }).join("") + "</div></div></div>";
+  return '<div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="hr-h"><div class="dlg-h"><h2 id="hr-h">Hire request ' + h.id + '</h2><span class="grow"></span><button class="btn btn-ghost btn-icon" aria-label="Close"' + act("close-dialog", "force") + ">" + icon("x") + '</button></div><div class="dlg-b">' + HireCard(h, n) + (typeof CapacityAsk === "function" ? CapacityAsk(h) : "") +
+    '<div class="col" style="gap:2px"><div class="sec-h" style="margin:0 0 2px">History</div>' + hireHistory(h).map(function (e) { return '<div class="lim">' + icon("clock", "sm") + "<span>" + esc(e[1]) + '</span><span class="faint num">' + e[0] + "</span></div>"; }).join("") + "</div></div></div>";
 };
 function Authority(id) {
   var t = team(id);
@@ -4067,6 +4080,128 @@ Dialogs.disk = function () {
   return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dk-h"><div class="dlg-h"><h2 id="dk-h">What holds the space on atlas</h2></div><div class="dlg-b"><p class="muted">Gremlet may use 120 GB on atlas and uses 119.2 GB. GRM-142 needs about 6 GB for its workspace.</p><div class="block">' + rows.map(function (r) { return '<div class="setrow"><span class="col"><b style="font-weight:600">' + r[0] + '</b><span class="muted" style="font-size:12.5px">' + r[3] + '</span></span><span class="row"><span class="num muted">' + r[1] + "</span>" + (r[2] ? '<button class="btn btn-outline btn-sm"' + act("disk-free") + ">" + r[2] + "</button>" : "") + "</span></div>"; }).join("") + '</div><p class="faint" style="font-size:12px">A running workspace is never removed to make room.</p></div><div class="dlg-f"><a class="btn btn-ghost" href="' + href("project/GRM/workspace") + '"' + act("close-dialog", "force") + '>Raise the disk budget</a><span class="grow"></span><button class="btn btn-primary"' + act("close-dialog", "force") + ">Close</button></div></div>";
 };
 Actions["disk-free"] = function () { state.run = "live"; state.dialog = null; state.stick = true; toast("24.8 GB freed on atlas. Run 4 started."); };
+
+// Staffing as the platform has it: the states of a hire request beyond the five drawn first, the refusals,
+// the ask when nothing can run the new team, a person's own hire from a range, and dismissing a team.
+HIRE_STATE.worker = ["needs", "Waiting for a worker"];
+HIRE_STATE.refused = ["failed", "Refused"];
+HIRE_STATE.failed = ["failed", "Failed"];
+HIRE_STATE.expired = ["failed", "Denied"];
+HIRE_STATE.own = ["todo", "Preview"];
+var HIRE_LIMITS = [["Development teams under Management", "3 of 3", "", false], ["Teams hired on demand under Management", "1 of 4", "", false], ["Hires today", "1 of 4", "", false], ["Levels below Management", "1 of 1", "", false], ["Largest budget for one hire", "5 of 8 h", "", false], ["Budget Management has left to carve", "5 of 5.6 h", "", false]];
+DATA.hires.push(
+  { id: "H-9", state: "worker", rev: 1, team: "mgmt", by: "Sprocket", issue: "GRM-145", tpl: "dev", name: "Development 4", project: "GRM", ago: "20m",
+    why: "GRM-145 needs oh-my-pi, and no development team runs on it.", carve: 5, worker: "mira-mbp", harness: "oh-my-pi", limits: [],
+    history: [["13:40", "Sprocket submitted the request"], ["13:40", "No worker could run the team, so Management asked for one"]] },
+  { id: "H-10", state: "refused", rev: 1, team: "mgmt", by: "Sprocket", issue: "GRM-138", tpl: "dev", name: "Development 4", project: "GRM", ago: "1h",
+    why: "GRM-138 waits on Web team.", carve: 5, worker: "atlas", harness: "Claude Code", limits: [],
+    history: [["13:02", "Sprocket submitted the request"], ["13:02", "Refused: a team of this kind is free"]] },
+  { id: "H-11", state: "failed", rev: 1, team: "mgmt", by: "Sprocket", issue: "GRM-139", tpl: "dev", name: "Development 4", project: "GRM", ago: "2h", who: "mira",
+    why: "GRM-139 failed twice on Web team.", carve: 5, worker: "atlas", harness: "Claude Code", limits: [],
+    history: [["11:50", "Sprocket submitted the request"], ["12:04", "Mira approved it"], ["12:04", "The hire failed"]] },
+  { id: "H-4", state: "expired", rev: 1, team: "mgmt", by: "Sprocket", issue: "GRM-131", tpl: "dev", name: "Development 3", project: "GRM", ago: "Saturday",
+    why: "Core team had three issues queued.", carve: 6, worker: "atlas", harness: "Claude Code", limits: [],
+    history: [["Fri 18:10", "Sprocket submitted the request"], ["Sat 18:10", "Nobody answered in a day"]] }
+);
+// One sentence for each reason the platform refuses a hire. Each is followed by "Nothing was hired."
+var REFUSAL = {
+  staffing_off: function () { return 'Management may not hire: its hiring mode is “Only people hire”. <a class="link" href="' + href("team/mgmt/settings") + '">Staffing of Management</a>'; },
+  project_closed: function () { return 'Gremlet takes no hires by managing teams. <a class="link" href="' + href("project/GRM/settings") + '">Hiring into Gremlet</a>'; },
+  free_team_exists: function () { return '<a class="link" href="' + href("team/core2") + '">Core team 2</a> is this kind of team and is free. The work goes to it instead.'; },
+  account_limited: function () { return "Every login that could run the new team is inside a limit window. Hire again after it resets, at 16:00."; },
+  budget_exceeds_parent: function () { return "The budget asked for, 8 h a week, is more than Management has left to carve: 5.6 h."; },
+  over_max_budget_per_hire: function () { return "The budget asked for, 10 h, is above the largest one hire may carve: 8 h, set on Management."; },
+  no_template: function () { return "Management was hired blank, so it lists no kinds of team to hire. A managing team is hired from a tree template."; },
+  no_child_entry: function () { return "Management’s template lists no such kind of team."; },
+  team_archived: function () { return "Management is archived."; },
+  staffing_capacity: function () { return "Nothing could run this team: no worker in the pool laptops is signed in to oh-my-pi, and Gremlet HQ has no key for it. " + capLinks(); },
+};
+function capLinks() { return '<a class="link" href="' + href("worker/mira-mbp") + '">Sign a worker in</a> · <a class="link" href="' + href("settings/api-keys") + '">Set a key</a> · <a class="link" href="' + href("workers") + '">Pair a worker</a>'; }
+function refusalOf(h) { var c = state.q.refusal; return REFUSAL[c] ? c : h.state === "own" ? (state.q.h1 === "capacity" ? "staffing_capacity" : "free_team_exists") : "free_team_exists"; }
+// The refusal in a few words, for the request's history.
+var REFUSAL_SHORT = { staffing_off: "Management may not hire", project_closed: "Gremlet takes no hires by managing teams", free_team_exists: "a team of this kind is free", account_limited: "every login is inside a limit window", budget_exceeds_parent: "the budget is more than Management has left", over_max_budget_per_hire: "the budget is above the largest for one hire", no_template: "Management was hired blank", no_child_entry: "the template lists no such kind of team", team_archived: "Management is archived" };
+function hireHistory(h) { return h.state === "refused" ? [h.history[0], [h.history[1][0], "Refused: " + REFUSAL_SHORT[refusalOf(h)]]] : h.history; }
+// More facts on the card: every team a tree hires, and a team that is brought back.
+function hireFacts(h, facts) {
+  if (h.teams) facts.splice(2, 0, ["Creates", h.teams.map(function (t) { return "<b style=\"font-weight:600\">" + t[0] + '</b> <span class="muted">· ' + t[1] + "</span>"; }).join("<br>") + '<br><span class="faint">All of them are hired on demand.</span>']);
+  if (h.revives) facts.splice(1, 0, ["Brings back", "<b style=\"font-weight:600\">" + h.revives + "</b>, dismissed on Friday, with its memory and its earlier issues. No new team is made."]);
+  if (h.state === "worker") facts.forEach(function (f) {
+    if (f[0] === "Runs on") f[1] = "The pool laptops. No worker there can run it yet: none is signed in to " + esc(h.harness) + ", and Gremlet HQ has no key for it.";
+    if (f[0] === "Pays") f[1] = f[1].replace(/ Runs use .*$/, "");
+    if (f[0] === "Repository") f[1] = f[1].replace(/ On .*$/, "");
+  });
+}
+// What the card says under its facts in the states the first drawing did not have.
+function hireNote(h) {
+  var m = team(h.team), bad = function (title, text) { return '<div class="callout bad">' + icon("alert") + "<span><b>" + title + "</b> " + text + "</span></div>"; };
+  if (h.state === "waiting" && state.q.who === "approver") return '<div class="callout">' + icon("clock") + "<span><b>Waits for Tomás Herrera.</b> The hiring policy names him to answer hire requests, so only he answers. Taking the issue over does not change that.</span></div>";
+  if (h.state === "waiting" && isMember()) return '<div class="callout">' + icon("clock") + "<span><b>Waits for Mira Kovač.</b> She is responsible for " + h.issue + ", so only she answers. An owner or admin can take the issue over and answer.</span></div>";
+  if (h.state === "worker") return '<div class="callout warn">' + icon("st-needs") + "<span><b>Nothing can run this team yet.</b> " + esc(m.name) + " asked for a worker and submits the request again when that is answered. There is nothing to approve.</span></div>";
+  if (h.state === "refused") return bad("Refused.", REFUSAL[refusalOf(h)]() + " Nothing was hired.");
+  if (h.state === "failed") return bad("It was approved, and the hire failed.", "Gremlet could not make the team: the project’s repository is not on atlas yet. Nothing was hired. " + esc(m.name) + " can ask again.");
+  if (h.state === "expired") return '<div class="callout">' + icon("clock") + "<span><b>Nobody answered in time.</b> Nothing was hired. " + esc(m.name) + " can ask again.</span></div>";
+  if (h.state === "own") {
+    var v = state.q.h1 || "";
+    if (v === "refused" || v === "capacity") return bad("Gremlet did not hire the team.", REFUSAL[refusalOf(h)]() + " Nothing was hired; what you entered is kept.");
+    if (v === "limit") return '<div class="callout warn">' + icon("st-needs") + "<span><b>This passes a limit.</b> You are the one who would be asked, so it goes ahead when you press Hire.</span></div>";
+  }
+  return "";
+}
+// The ask a managing team raises when no worker could run the team it wants. The platform sends it as a
+// manual step; the browser draws it as this card.
+function CapacityAsk(h) {
+  if (h.state !== "worker") return "";
+  var m = team(h.team), done = state.capDone, again = state.q.cap === "again", member = isMember();
+  return '<div class="ask' + (done ? " answered" : "") + '" id="ask-cap"><div class="ask-h">' + icon("alert", "sm") + 'Cannot hire yet<span class="muted" style="font-weight:400">' + esc(m.name) + '</span><span class="grow"></span>' + status(done ? "working" : "needs", done ? "Answered" : "Needs you") + '</div><div class="ask-b"><h3>No worker can run a Development team</h3>' +
+    '<p class="muted" style="font-size:12.5px">' + (again ? "<b>Still nothing can run it.</b> " : "") + esc(m.name) + " wants to hire a Development team for " + h.issue + ". It would run on oh-my-pi in the pool laptops. No worker there is signed in to oh-my-pi, and Gremlet HQ has no key for it.</p>" +
+    '<dl class="facts"><dt>To clear it</dt><dd>' + capLinks() + "</dd><dt>Then</dt><dd>Press Done. " + esc(m.name) + " asks again, and the request goes on from where it stopped.</dd></dl>" +
+    (done ? '<div class="callout">' + icon("check") + "<span><b>You marked it done at 14:20.</b> " + esc(m.name) + " is asking again.</span></div>" :
+      member ? '<div class="callout">' + icon("clock") + "<span><b>Waits for Mira Kovač.</b> She is responsible for GRM-120, the issue " + esc(m.name) + " is working on, so only she answers. An owner or admin can take that issue over.</span></div>" :
+      '<div class="ask-f"><label class="sr" for="cap-note">Note</label><input id="cap-note" class="input grow" style="min-width:160px" placeholder="Note (optional)"><button class="btn btn-primary"' + act("cap-done") + '>Done</button></div><p class="faint" style="font-size:12px">Answering starts a run so the team can continue.</p>') +
+    "</div></div>";
+}
+Actions["cap-done"] = function () { state.capDone = true; };
+
+// ---- a person hires one team of a range, or brings a dismissed one back ----
+Dialogs["hire-one"] = function (arg) {
+  var p = (arg || "mgmt|dev").split("|"), m = team(p[0]) || team("mgmt"), tpl = p[1] || "dev", v = state.q.h1 || "", revive = p[2] === "revive" || v === "revive";
+  var kind = template(tpl).name, name = revive ? "Docs team" : tpl === "writing" ? "Writing 2" : "Development 4";
+  var h = { id: "", state: "own", rev: 1, team: m.id, by: "", issue: tpl === "writing" ? "LCH-9" : "GRM-120", tpl: tpl, name: name, project: tpl === "writing" ? "LCH" : "GRM", why: "", carve: 5, worker: "atlas", harness: "Claude Code", history: [],
+    limits: HIRE_LIMITS.map(function (l, n) { return n === 0 ? [kind + " teams under " + m.name, v === "limit" ? "3 of 3" : "2 of 3", v === "limit" ? "This would be the 4th." : "", v === "limit"] : l; }) };
+  if (revive) h.revives = "Docs team";
+  if (v === "tree") h.teams = [["Support desk", "the managing team"], ["Triage 1", "under Support desk"], ["Triage 2", "under Support desk"]];
+  var stop = v === "refused" || v === "capacity", busy = v === "sending";
+  return '<div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="h1-h"><div class="dlg-h"><h2 id="h1-h">' + (revive ? "Hire Docs team again" : "Hire a " + esc(kind) + " team under " + esc(m.name)) + '</h2><span class="grow"></span><button class="btn btn-ghost btn-icon" autofocus aria-label="Close"' + act("close-dialog", "force") + ">" + icon("x") + '</button></div><div class="dlg-b col" style="gap:12px"' + (busy ? ' aria-busy="true"' : "") + ">" +
+    '<p class="muted" style="font-size:12.5px">You hire it yourself, so nobody is asked. Everything it creates is below, and nothing is created that is not shown.</p>' +
+    '<div class="form"><label for="h1-b">Budget</label><div class="row" style="flex-wrap:wrap"><input id="h1-b" class="input" style="width:72px" value="5"><span class="muted">h of run time a week, carved from what ' + esc(m.name) + " has left</span></div><label for=\"h1-i\">For</label><select id=\"h1-i\" class=\"select\" style=\"width:100%;min-width:0\"><option>" + h.issue + " · " + esc((issueByKey(h.issue) || {}).title || "") + "</option><option>No issue</option></select></div>" +
+    HireCard(h) +
+    '</div><div class="dlg-f"><button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><span class="grow"></span><button class="btn btn-primary"' + (stop || busy ? " disabled" : act("save-done", revive ? "Docs team is back, with its memory" : name + " is hired under " + m.name)) + ">" + (busy ? "Hiring…" : "Hire " + esc(name)) + "</button></div></div>";
+};
+
+// ---- dismissing a team hired on demand ----
+Dialogs["dismiss-team"] = function (arg) {
+  var t = team(arg) || team("core2"), v = state.q.dis || "", by = t.onDemand ? team(t.onDemand.byTeam).name : "Management";
+  var made = DATA.hires.filter(function (x) { return x.made === t.id; })[0], hold = made ? made.carve : 8;
+  var body = v === "busy" ? '<div class="callout bad">' + icon("alert") + "<span><b>" + esc(t.name) + ' has work.</b> It has 1 open issue, <a class="link" href="' + href("issue/GRM-144") + '">GRM-144</a>, and a run going on it. Finish, move or stop them first.</span></div>' :
+    v === "standing" ? '<div class="callout bad">' + icon("alert") + "<span><b>A standing team is under it.</b> " + '<a class="link" href="' + href("team/web/settings") + '">Tools team</a> reports to ' + esc(t.name) + " and is a standing team. Archive it, or change who it reports to, first.</span></div>" : "";
+  var ok = !body;
+  return '<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="dm-h"><div class="dlg-h"><h2 id="dm-h">Dismiss ' + esc(t.name) + '?</h2></div><div class="dlg-b col" style="gap:12px">' + body + '<div class="col" style="gap:2px">' +
+    limRow("check", (v === "tree" ? "Dismisses 2 teams: " + esc(t.name) + " and Docs team under it. They are archived with their agents." : esc(t.name) + " is archived with its agents.") + " It leaves the sidebar and the tree, and moves to Dismissed on its project.") +
+    limRow("check", "Its budget of " + hold + " h a week returns to " + esc(by) + ".") +
+    limRow("check", "Its issues, conversations and sessions are kept and can be read.") +
+    limRow("history", "Hiring this kind of team again brings it back, with its memory.") +
+    '</div></div><div class="dlg-f"><button class="btn btn-ghost" autofocus' + act("close-dialog", "force") + '>Cancel</button><span class="grow"></span><button class="btn btn-danger"' + (ok ? act("save-done", t.name + " is dismissed. Its budget is back with " + by + ".") : " disabled") + ">Dismiss " + esc(t.name) + "</button></div></div>";
+};
+
+// ---- keeping a team hired on demand: it becomes a standing team, and nothing turns it back ----
+Dialogs["keep-team"] = function (arg) {
+  var t = team(arg) || team("core2"), by = t.onDemand ? team(t.onDemand.byTeam).name : "Management", over = state.q.keep === "over";
+  return '<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="kp-h"><div class="dlg-h"><h2 id="kp-h">Keep ' + esc(t.name) + '?</h2></div><div class="dlg-b col" style="gap:12px">' + (over ? '<div class="callout bad">' + icon("alert") + "<span><b>" + esc(t.name) + " is above the top of its range.</b> " + esc(by) + " has 4 development teams and the range is up to 3. A team above the range is not kept: it stays hired on demand.</span></div>" : "") + '<div class="col" style="gap:2px">' +
+    limRow("check", esc(t.name) + " becomes a standing team. It is no longer dismissed when idle.") +
+    limRow("check", esc(by) + " can no longer dismiss it. It still reports to " + esc(by) + " and takes its work.") +
+    limRow("x", "This is not undone. A standing team that is no longer wanted is archived.") +
+    '</div></div><div class="dlg-f"><button class="btn btn-ghost" autofocus' + act("close-dialog", "force") + '>Cancel</button><span class="grow"></span><button class="btn btn-primary"' + (over ? " disabled" : act("save-done", t.name + " is a standing team now")) + ">Keep " + esc(t.name) + "</button></div></div>";
+};
 
 // Guards that keep work from getting stuck or from spending unseen: one plain statement with one action when a
 // team cannot run, the same cause shown on every issue that waits on it, a hold when runs stop making progress,

@@ -37,18 +37,24 @@ function RefusedWrite() {
 
 // ---- hiring policy ----
 function polForce(r) { return r.team != null ? [r.team, "team"] : r.project != null ? [r.project, "project"] : [r.org, "org"]; }
+function polMode() { return { off: "Only people hire", propose: "Proposes each hire", auto: "Hires inside the limits" }[state.staffMode]; }
 function PolicyTable(scope) {
   var cols = scope === "org" ? ["org"] : scope === "project" ? ["org", "project"] : ["org", "project", "team"];
   var head = { org: "Gremlet HQ", project: "Gremlet", team: "Management" };
   var cell = function (r, c) {
-    var v = r[c];
-    if (c !== scope) return v == null ? '<span class="faint">as above</span>' : esc(v);
-    if (r.k === "mode") return c === "project" ? '<span class="muted">' + esc(v) + "</span>" : '<select class="select" style="width:' + (scope === "org" ? 190 : 156) + 'px" aria-label="' + esc(r.name) + '"><option>Hires inside the limits</option><option>Proposes each hire</option><option>Only people hire</option></select>';
-    if (r.k === "answers" || r.k === "idle") return c === "org" ? '<select class="select" style="width:190px" aria-label="' + esc(r.name) + '"><option>' + esc(r.org) + "</option>" + (r.k === "idle" ? "<option>An hour</option><option>A week</option>" : "<option>The managing team’s responsible member</option><option>Admins only</option>") + "</select>" : '<span class="faint">as above</span>';
-    return '<input class="input num" style="width:112px" aria-label="' + esc(r.name) + ", " + head[c] + '" value="' + (v == null ? "" : esc(v)) + '" placeholder="as above">';
+    var v = r[c], w = scope === "org" ? 190 : 156;
+    if (c !== scope || isMember()) return v == null ? '<span class="faint">as above</span>' : esc(v);
+    var above = c === "org" ? "" : "<option>as above</option>";
+    if (r.k === "mode") return c === "project" ? '<span class="muted">' + esc(v) + "</span>" : scope === "team" ? esc(polMode() || v) + ' <span class="faint">· set under Staffing, above</span>' : '<select class="select" style="width:' + w + 'px" aria-label="' + esc(r.name) + '"><option>Hires inside the limits</option><option>Proposes each hire · the default</option><option>Only people hire</option></select>';
+    if (r.k === "idle") return c === "project" ? '<span class="faint">as above</span>' : '<select class="select" style="width:' + w + 'px" aria-label="' + esc(r.name) + '">' + above + "<option>A day</option><option>An hour</option><option>A week</option></select>";
+    if (r.k === "answers") return '<select class="select" style="width:' + w + 'px" aria-label="' + esc(r.name) + '">' + above + "<option>The member responsible for the issue</option><option>Mira Kovač</option><option>Tomás Herrera</option></select>";
+    if (r.k === "rate") return '<span class="row" style="gap:6px"><input class="input num" style="width:52px" aria-label="' + esc(r.name) + ", " + head[c] + '" value="' + (v == null ? "" : parseInt(v, 10)) + '" placeholder="–"><select class="select" style="width:auto;min-width:0" aria-label="Period of ' + esc(r.name) + '"><option>a day</option><option>a week</option><option>a month</option></select></span>';
+    if (r.k === "carve" && scope === "org") return '<span class="pol-four">' + [["10", "h of run time"], ["", "M tokens"], ["", "runs"], ["60", "$"]].map(function (f) { return '<label><input class="input num" style="width:52px" value="' + f[0] + '" placeholder="–" aria-label="Largest budget for one hire, ' + f[1] + '"><span class="muted">' + f[1] + "</span></label>"; }).join("") + "</span>";
+    var looser = state.q.pol === "looser" && r.k === "teams";
+    return '<input class="input num" style="width:112px" aria-label="' + esc(r.name) + ", " + head[c] + '" value="' + (looser ? 8 : v == null ? "" : esc(v)) + '" placeholder="as above"' + (looser ? ' aria-invalid="true"' : "") + ">" + (looser ? '<div class="err" role="alert" style="max-width:240px">' + icon("alert", "sm") + "<span>Gremlet HQ says 6. A project can only be narrower: choose 6 or fewer.</span></div>" : "");
   };
   return '<div style="overflow-x:auto"><table class="tbl pol"><thead><tr><th>Limit</th>' + cols.map(function (c) { return "<th" + (c !== scope ? ' class="optc"' : "") + ">" + head[c] + "</th>"; }).join("") + (scope === "org" ? "" : "<th>In force</th>") + "</tr></thead><tbody>" + DATA.policy.map(function (r) {
-    var f = polForce(r);
+    var f = polForce(r); if (r.k === "mode" && scope === "team" && polMode()) f = [polMode(), "team"];
     return "<tr><td>" + esc(r.name) + (r.help && scope === "org" ? '<span class="d">' + esc(r.help) + "</span>" : "") + "</td>" + cols.map(function (c) { return "<td" + (c !== scope ? ' class="optc"' : "") + ' data-l="' + head[c] + '">' + cell(r, c) + "</td>"; }).join("") + (scope === "org" ? "" : '<td data-l="In force"><b style="font-weight:600">' + esc(f[0]) + "</b>" + (r.now != null ? ' <span class="faint num">· ' + r.now + " now</span>" : "") + "</td>") + "</tr>";
   }).join("") + "</tbody></table></div>";
 }
@@ -59,7 +65,7 @@ function NewIssueSay(pk, pick, say) {
 }
 function HiringPolicySettings() {
   return '<h2 class="h2">Hiring policy</h2><p class="lead">What a managing team may hire by itself. A project and a managing team can only be narrower than this, and every hire must pass all three. The check is in the one place a hire is made, so the interface, the API and a team’s own tools meet the same limits.</p>' +
-    '<div class="block">' + PolicyTable("org") + "</div>" +
+    (isMember() ? '<p class="faint" style="font-size:12.5px">Owners and admins set the hiring policy.</p>' : "") + '<div class="block">' + PolicyTable("org") + "</div>" +
     '<div class="block"><div class="block-h"><h3>Narrower in</h3></div>' +
     '<a class="setrow" href="' + href("project/GRM/settings") + '"><span class="row">' + icon("branch") + '<b style="font-weight:600">Gremlet</b><span class="muted">· project</span></span><span class="row"><span class="chip line">4 teams on demand</span>' + icon("right", "sm") + "</span></a>" +
     '<a class="setrow" href="' + href("team/mgmt/settings") + '"><span class="row">' + teamAv("mgmt", 20) + '<b style="font-weight:600">Management</b><span class="muted">· managing team</span></span><span class="row" style="flex-wrap:wrap;justify-content:flex-end"><span class="chip line">1 level</span><span class="chip line">4 hires a day</span><span class="chip line">8 h a hire</span>' + icon("right", "sm") + "</span></a>" +
@@ -125,9 +131,10 @@ function HireCard(h, n) {
   if (pr.repo) facts.push(["Repository", ACCESS[T.access][0] + " access to " + esc(pr.repo) + ". On " + esc(h.worker) + " it " + (h.worker === "atlas" ? "takes turns with Core team 2 on the one shared checkout." : "gets a worktree per issue.")]);
   facts.push(["Budget", "Carves <b>" + h.carve + " h</b> a week from what " + esc(m.name) + " has left. It returns when the team is dismissed."]);
   facts.push(["Afterwards", "Dismissed after a day with no open issue. No limit moves."]);
+  if (typeof hireFacts === "function") hireFacts(h, facts);
   var limits = h.limits.length ? '<div class="col" style="gap:0"><div class="sec-h" style="margin:0 0 2px">Counts against</div>' + h.limits.map(function (l) { return '<div class="lim' + (l[3] ? " over" : "") + '">' + icon(l[3] ? "alert" : "check", "sm") + "<span>" + esc(l[0]) + (l[2] ? ' <span class="faint">· ' + esc(l[2]) + "</span>" : "") + '</span><b class="num">' + l[1] + "</b></div>"; }).join("") + "</div>" : "";
   var foot = "", note = "";
-  if (h.state === "waiting" && n && !done) {
+  if (h.state === "waiting" && n && !done && !isMember() && state.q.who !== "approver") {
     foot = state.confirming === n.id ? '<span class="muted grow" style="font-size:12.5px">The team is hired at once and starts on ' + h.issue + '.</span><button class="btn btn-ghost"' + act("confirm-cancel") + '>Cancel</button><button class="btn btn-solid"' + act("answer", n.id + "|Approved") + ">Hire " + esc(h.name) + "</button>" :
       '<label class="sr" for="reply-' + h.id + '">Reply to ' + esc(m.name) + '</label><input id="reply-' + h.id + '" class="input grow" style="min-width:160px" placeholder="Reply to ' + esc(m.name) + ' (optional)"><button class="btn btn-outline"' + act("answer", n.id + "|Denied") + '>Deny</button><button class="btn btn-primary"' + act("confirm", n.id) + ">Approve</button>";
     note = '<p class="faint" style="font-size:12px">A denial with a reply goes back to ' + esc(m.name) + ", which may send a changed request. Approving twice never hires twice: the request makes one team.</p>";
@@ -136,7 +143,8 @@ function HireCard(h, n) {
   else if (h.state === "ready") note = '<div class="callout">' + icon("check") + "<span><b>Ready.</b> The team exists and its harness answered on " + esc(h.worker) + '. <a class="link" href="' + href("team/" + h.made) + '">Open ' + esc(team(h.made).name) + "</a></span></div>";
   else if (h.state === "denied") note = '<div class="callout">' + icon("x") + "<span><b>" + esc(person(h.who).name) + " denied it</b> and wrote: “" + esc(h.reply) + "” Nothing was hired.</span></div>";
   else if (h.state === "withdrawn") note = '<div class="callout">' + icon("history") + "<span><b>Withdrawn by " + esc(h.by) + ".</b> " + esc(h.why) + " Nothing was hired.</span></div>";
-  return '<div class="ask' + (h.state === "waiting" && !done ? "" : " answered") + '" id="ask-' + (n ? n.id : h.id) + '"><div class="ask-h">' + icon("bolt", "sm") + "Hire request" + '<span class="muted" style="font-weight:400">' + h.id + (h.rev > 1 ? " · revision " + h.rev : "") + " · " + esc(m.name) + '</span><span class="grow"></span>' + status(done ? (done.indexOf("approved") >= 0 ? "working" : "failed") : st[0], done ? (done.indexOf("approved") >= 0 ? "Approved" : "Denied") : st[1]) + '</div><div class="ask-b"><h3>Hire “' + esc(h.name) + "” into " + esc(pr.name) + "</h3>" +
+  else if (typeof hireNote === "function") note = hireNote(h);
+  return '<div class="ask' + (h.state === "waiting" && !done ? "" : " answered") + '" id="ask-' + (n ? n.id : h.id) + '"><div class="ask-h">' + icon("bolt", "sm") + "Hire request" + '<span class="muted" style="font-weight:400">' + (h.id ? h.id + (h.rev > 1 ? " · revision " + h.rev : "") + " · " : "") + esc(m.name) + '</span><span class="grow"></span>' + status(done ? (done.indexOf("approved") >= 0 ? "working" : "failed") : st[0], done ? (done.indexOf("approved") >= 0 ? "Approved" : "Denied") : st[1]) + '</div><div class="ask-b"><h3>Hire “' + esc(h.name) + "” into " + esc(pr.name) + "</h3>" +
     (h.earlier && !done ? '<p class="muted" style="font-size:12.5px">' + esc(h.earlier) + "</p>" : "") +
     '<dl class="facts">' + facts.map(function (f) { return "<dt>" + f[0] + "</dt><dd>" + f[1] + "</dd>"; }).join("") + "</dl>" + limits + note + (foot ? '<div class="ask-f">' + foot + "</div>" : "") + "</div></div>";
 }
@@ -144,13 +152,13 @@ function HireRequests(id) {
   var list = DATA.hires.filter(function (h) { return h.team === id; });
   return '<div class="block"><div class="block-h"><h3 class="grow">Hire requests</h3><span class="faint" style="font-size:12px">' + list.length + " this week</span></div>" + list.map(function (h) {
     var st = HIRE_STATE[h.state], n = DATA.inbox.filter(function (x) { return x.hire === h.id; })[0];
-    return '<button class="setrow" style="grid-template-columns:minmax(0,1fr) auto;width:100%;text-align:left"' + act("dialog", "hire-request") + ' data-arg2="' + h.id + '"><span class="col"><span class="row"><b style="font-weight:600;white-space:nowrap">' + esc(h.name) + '</b><span class="muted trunc">· ' + esc(DATA.projects[h.project].name) + " · for " + h.issue + '</span></span><span class="muted trunc" style="font-size:12.5px">' + esc(h.why) + '</span></span><span class="row">' + status(n && state.answered[n.id] ? "working" : st[0], n && state.answered[n.id] ? "Answered" : st[1]) + '<span class="faint only-desk" style="font-size:12px;min-width:64px;text-align:right">' + h.ago + "</span></span></button>";
+    return '<button class="setrow" style="grid-template-columns:minmax(0,1fr);width:100%;text-align:left"' + act("dialog", "hire-request") + ' data-arg2="' + h.id + '"><span class="col" style="gap:2px;min-width:0"><span class="row" style="gap:8px"><b class="trunc grow" style="font-weight:600;min-width:0">' + esc(h.name) + "</b>" + status(n && state.answered[n.id] ? "working" : st[0], n && state.answered[n.id] ? "Answered" : st[1]) + '</span><span class="muted" style="font-size:12.5px">' + esc(DATA.projects[h.project].name) + " · for " + h.issue + " · " + h.ago + '</span><span class="muted trunc" style="font-size:12.5px">' + esc(h.why) + "</span></span></button>";
   }).join("") + '<div class="setrow"><span class="d" style="grid-column:1 / -1">Every hire by ' + esc(team(id).name) + " is a request. Inside the limits it is ready at once and nobody is asked. Beyond a limit, or when " + esc(team(id).name) + " only proposes, it waits for a person.</span></div></div>";
 }
 Dialogs["hire-request"] = function (arg) {
   var h = hire(arg) || DATA.hires[0], n = DATA.inbox.filter(function (x) { return x.hire === h.id; })[0];
-  return '<div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="hr-h"><div class="dlg-h"><h2 id="hr-h">Hire request ' + h.id + '</h2><span class="grow"></span><button class="btn btn-ghost btn-icon" aria-label="Close"' + act("close-dialog", "force") + ">" + icon("x") + '</button></div><div class="dlg-b">' + HireCard(h, n) +
-    '<div class="col" style="gap:2px"><div class="sec-h" style="margin:0 0 2px">History</div>' + h.history.map(function (e) { return '<div class="lim">' + icon("clock", "sm") + "<span>" + esc(e[1]) + '</span><span class="faint num">' + e[0] + "</span></div>"; }).join("") + "</div></div></div>";
+  return '<div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="hr-h"><div class="dlg-h"><h2 id="hr-h">Hire request ' + h.id + '</h2><span class="grow"></span><button class="btn btn-ghost btn-icon" aria-label="Close"' + act("close-dialog", "force") + ">" + icon("x") + '</button></div><div class="dlg-b">' + HireCard(h, n) + (typeof CapacityAsk === "function" ? CapacityAsk(h) : "") +
+    '<div class="col" style="gap:2px"><div class="sec-h" style="margin:0 0 2px">History</div>' + hireHistory(h).map(function (e) { return '<div class="lim">' + icon("clock", "sm") + "<span>" + esc(e[1]) + '</span><span class="faint num">' + e[0] + "</span></div>"; }).join("") + "</div></div></div>";
 };
 function Authority(id) {
   var t = team(id);
