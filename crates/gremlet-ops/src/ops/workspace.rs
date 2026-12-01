@@ -42,6 +42,18 @@ pub enum WorkspaceMode {
     Existing,
 }
 
+impl WorkspaceMode {
+    /// The feature a worker announces in its Hello when it makes this mode; `worktree` needs
+    /// none, and `clone` is not built yet.
+    pub fn feature(self) -> Option<&'static str> {
+        match self {
+            Self::Shared => Some("workspace.shared.v1"),
+            Self::Existing => Some("workspace.existing.v1"),
+            Self::Worktree | Self::Clone => None,
+        }
+    }
+}
+
 /// How much of a repository is fetched.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]

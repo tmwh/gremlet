@@ -107,14 +107,15 @@ impl Worker {
 
 /// The modes a worker with these features makes.
 fn workspace_modes(features: &[String]) -> Vec<WorkspaceMode> {
-    let has = |feature: &str| features.iter().any(|f| f == feature);
     let mut modes = vec![WorkspaceMode::Worktree];
-    if has(gremlet_proto::features::WORKSPACE_SHARED) {
-        modes.push(WorkspaceMode::Shared);
-    }
-    if has(gremlet_proto::features::WORKSPACE_EXISTING) {
-        modes.push(WorkspaceMode::Existing);
-    }
+    modes.extend(
+        [WorkspaceMode::Shared, WorkspaceMode::Existing]
+            .into_iter()
+            .filter(|mode| {
+                mode.feature()
+                    .is_some_and(|feature| features.iter().any(|f| f == feature))
+            }),
+    );
     modes
 }
 

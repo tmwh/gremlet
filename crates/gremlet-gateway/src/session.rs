@@ -623,3 +623,20 @@ async fn close(socket: &mut WebSocket, code: CloseCode, message: &str) {
     })
     .await;
 }
+
+#[cfg(test)]
+mod tests {
+    use gremlet_ops::WorkspaceMode;
+
+    #[test]
+    fn the_workspace_features_are_the_ones_the_worker_view_reads() {
+        assert_eq!(
+            WorkspaceMode::Shared.feature(),
+            Some(gremlet_proto::features::WORKSPACE_SHARED)
+        );
+        assert_eq!(
+            WorkspaceMode::Existing.feature(),
+            Some(gremlet_proto::features::WORKSPACE_EXISTING)
+        );
+    }
+}

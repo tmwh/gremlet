@@ -1836,7 +1836,6 @@ dependencies = [
  "getrandom 0.4.3",
  "gremlet-core",
  "gremlet-db",
- "gremlet-proto",
  "gremlet-store",
  "schemars 1.2.3",
  "serde",

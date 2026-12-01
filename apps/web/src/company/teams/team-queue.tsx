@@ -42,6 +42,9 @@ const blockedLabels = {
   capacity: msg`No worker capacity`,
   disk_pressure: msg`Worker is short on disk space`,
   workspace_limit: msg`Workspace limit reached`,
+  checkout_busy: msg`Waiting for the shared checkout`,
+  checkout_dirty: msg`Checkout has uncommitted changes`,
+  checkout_unfinished: msg`Checkout has an unfinished git operation`,
 } satisfies Record<Schemas["RunBlockedReason"], ReturnType<typeof msg>>;
 
 const triggerLabels = {
