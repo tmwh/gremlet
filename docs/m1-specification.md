@@ -622,7 +622,7 @@ Sixty-one packages, each sized for one agent thread (one pull request, or a shor
 | WP-34 | Web: issue view I: conversation, live run, status line, composer with steer, interrupt, receipts, and the pending strip | US-13, US-14 | WP-07, WP-02 | 1.5 | hard | TypeScript |
 | WP-35 | Web: issue view II: ask cards, deliverables, the diff viewer, document previews, the full session with filters, the workspace terminal | US-15, US-16, US-17, US-21 | WP-34, WP-20, WP-21, WP-27 | 1.5 | routine | TypeScript |
 | WP-36 | Web: issues list and board, the new-issue dialog, the command palette, saved views | US-12, US-21 | WP-02 | 1 | routine | TypeScript |
-| WP-37 | Web: projects and teams: the organization by project, the project page and the add-project dialog, team chat, queue, roster editor, team settings, pause and move dialogs | US-08, US-09, US-10, US-14, US-22, US-25 | WP-01, WP-05 | 2 | routine | TypeScript |
+| WP-37 | Web: projects and teams: the organization by project, the project page and the add-project dialog, team chat, queue, roster editor, team settings, pause and move dialogs; intake (D68): the intake team and the ordered routing rules in project settings, the issue's history line that says how it was assigned, and the action that sends an issue back to intake | US-08, US-09, US-10, US-12, US-14, US-22, US-25 | WP-01, WP-05; WP-47 for intake | 2.5 | routine | TypeScript |
 | WP-38 | Web: context screens: effective context, rules, memory, proposals | US-11, US-20 | WP-22, WP-23 | 1 | routine | TypeScript |
 | WP-39 | Web: hiring and templates: the hire dialog, the template browser, the import preview, the staffing block, the hire request card, the on-demand banner, the read-only org chart | US-09, US-18 | WP-24, WP-25 | 2 | routine | TypeScript |
 | WP-40 | Web: workers and accounts: the workers table, the worker page, adding a worker, the sign-in dialog with its terminal | US-05, US-06, US-07 | WP-15 | 1.5 | routine | TypeScript |
@@ -648,7 +648,7 @@ Sixty-one packages, each sized for one agent thread (one pull request, or a shor
 | G6 | Unknown usage and late reports | US-24 | WP-17 | 0.2 | routine | Rust |
 | G7 | A contract test with input larger than the argument limit, per adapter | US-15 | WP-10, WP-11, WP-12 | 0.6 | routine | Rust |
 
-Totals: 61 packages and about 79 weeks (78.7): 34 hard packages (45.9 weeks) and 27 routine ones (32.8 weeks).
+Totals: 61 packages and about 79 weeks (79.2): 34 hard packages (45.9 weeks) and 27 routine ones (33.3 weeks).
 
 ### 6.2 Dependencies
 
@@ -776,6 +776,7 @@ flowchart LR
   WP02 --> WP36
   WP01 --> WP37
   WP05 --> WP37
+  WP47 --> WP37
   WP22 --> WP38
   WP23 --> WP38
   WP24 --> WP39
