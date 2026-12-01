@@ -4,7 +4,7 @@
 | - | - |
 | Status | Proposed. The interaction design is this document's. The look is a choice each person makes: Gremlet has many themes (the owner's decision of 2026-12-01, see [themes.md](themes.md)), and everything here is drawn in the default one. |
 | Covers | Every P0 surface of PRD section 8.13 on web, desktop and phone, and the P1 pieces that shape the P0 layout. |
-| Built on | PRD v1.7 (D1 to D66) and architecture sections 4.2, 7.7, 11, 12, 12.4, 12.5 and 20. The PRD now carries what the owner decided on 2026-12-01: teams inside projects (D58), the team tree and staffing (D59), the hiring policy and hire requests (D60), the workspace policy and repository access (D61), his answers to every open call (D62), the guards that keep work from getting stuck (D63) and many themes (D64). D65 moved the board view of Issues to P1; it stays drawn. |
+| Built on | PRD v1.8 (D1 to D67) and architecture sections 4.2, 7.7, 11, 12, 12.4, 12.5 and 20. The PRD now carries what the owner decided on 2026-12-01: teams inside projects (D58), the team tree and staffing (D59), the hiring policy and hire requests (D60), the workspace policy and repository access (D61), his answers to every open call (D62), the guards that keep work from getting stuck (D63) and many themes (D64). D65 moved the board view of Issues to P1; it stays drawn. |
 | Prototype | [prototype/index.html](prototype/index.html): one self-contained file, open it in a browser. Built by `node docs/design/build.mjs` from [prototype/src](prototype/src). |
 | For engineers | [handoff.md](handoff.md): token changes, missing components, build order for M1. |
 
@@ -49,7 +49,7 @@ The interface uses the PRD's nouns and no others: organization, project, team, t
 | Run | One stretch of work by a team on an issue, from a trigger to an outcome. Numbered per issue ("Run 3"). | Session, job, task |
 | Session | The harness's memory of an issue. Persists across runs. A person meets the word only when it matters: when it is saved, moved, or could not be resumed. | Conversation |
 | Worker | A machine that runs teams. "mira-mbp", "atlas". Personal (one member's computer) or the organization's. | Device, node, runner |
-| Account | A member's subscription or API key for a harness. Shown as "Mira · Claude Max". | Credential, connection |
+| Account | A worker's subscription login for a harness, or the organization's API key for it (D67). Shown as "atlas · Claude Max" or "Organization · Anthropic API key". | Credential, connection |
 
 People and gremlins are told apart at a glance by shape: **people are round** (initials or a photo), **gremlins are square** (pixel avatar). A team is shown by its lead's avatar.
 
@@ -66,9 +66,9 @@ Gremlet HQ (an organization)
 │   ├─ Project              Teams · Issues · Context · Settings
 │   └─ Team                 Chat · Queue · Roster · Context · Settings
 ├─ Workers
-│   └─ Worker               harnesses and accounts, load, what runs here
+│   └─ Worker               harnesses and their logins, load, what runs here
 ├─ Usage and budgets
-└─ Settings                 You: appearance, notifications, accounts and limits
+└─ Settings                 You: appearance, notifications; Organization: API keys
                             Organization: members, team templates, approvals, rules, git, security
 ```
 
@@ -81,8 +81,8 @@ Rules that keep this small:
 - **A team works in its parent's project unless it has its own.** Every team still has exactly one project. A managing team can therefore sit above teams that work in different projects, and a top team can live in a project with no repository. The chart marks a team that has a project of its own.
 - **An issue is created in a project and keeps the project as its own field.** An issue can wait in the backlog with no team, or be assigned to a person, so its project cannot be read from its team. Only the teams of its project can be given it.
 - **Templates carry a team across projects.** A team is never shared between projects. The same kind of team in a second project is a second team hired from the same template (ORG-1, ORG-2, TEAM-18), with its own queue, memory and budget. A template can be a tree, so a whole branch of the organization is hired in one step.
-- **Workers, accounts and people belong to the organization**, not to a project: one laptop or one subscription serves teams of several projects.
-- **Accounts and limits are personal**, so they live under "You" in Settings and are surfaced, read-only, wherever they affect work: the issue's context pane, the team card, the worker page, Usage.
+- **Workers, their logins, API keys and people belong to the organization**, not to a project: one laptop or one subscription serves teams of several projects.
+- **Logins belong to workers and API keys to the organization** (D67), so logins live on the worker's page and keys in the organization's settings, and limits are surfaced, read-only, wherever they affect work: the issue's context pane, the team card, the worker page, Usage.
 
 ### 3.2 Addresses
 
@@ -97,7 +97,7 @@ Every state a person might want to return to or send to someone has a URL. The p
 | `/projects`, `/project/GRM`, `/project/GRM/issues`, `/project/GRM/context`, `/project/GRM/workspace`, `/project/GRM/settings` | The same teams by project; a project and its tabs |
 | `/team/core`, `/team/core/roster`, `/team/core/context` | A team and its tabs. The address does not contain the project, so a link to a team does not depend on a key prefix. |
 | `/workers`, `/worker/atlas` | Workers |
-| `/usage`, `/settings/accounts`, `/settings/hiring`, `/settings/guards` | Usage; a settings section |
+| `/usage`, `/settings/api-keys`, `/settings/hiring`, `/settings/guards` | Usage; a settings section |
 | `/team/mgmt/settings?dialog=hire-request&arg=H-7` | A hire request by its number, over the page it was opened from |
 
 Issue keys are a project prefix and a number (GRM-142). The key is what people say, type in the palette, paste in commits and see in notifications. A dialog that represents a place in a flow (new issue, hire, pair, sign in) is addressable too, so a notification or the CLI can deep-link into it.
@@ -158,7 +158,7 @@ Above every composer there is one line: status icon, status word, elapsed time o
 | Needs you | "Needs you · Approve the merge of gremlet#31 into master" | Show (scrolls to the ask) |
 | Stopped | "Stopped by you · Held until you resume" | Resume |
 | Worker offline | "Worker offline · mira-mbp has not answered since 14:03. The run continues if it comes back." | Move issue |
-| Waiting on a limit | "Waiting on a limit · Your Claude Max 5-hour window resets at 16:40 (seen 14:06)." | Use an API key |
+| Waiting on a limit | "Waiting on a limit · atlas's Claude Max 5-hour window resets at 16:40 (seen 14:06)." | None: it starts again by itself (D67) |
 | Paused by budget | "Paused by budget · Core team used 20 of 20 hours of run time this week." | Raise the limit |
 | Idle | nothing; the composer's hint says what sending will do | |
 
@@ -184,13 +184,12 @@ The kinds are fixed (ISS-9), so that every client draws the same seven cards:
 | Terminal step | Open the terminal · Done | For a sign-in or another command only a person may run; opens the restricted terminal of section 6.5. |
 | Browser step | Open the page · Done | For a step that happens in the person's own browser. |
 | Raise a budget | Raise · leave paused | Only a person with rights over that budget; a team never raises its own (GOV-2). |
-| Limit run-out | Wait until 16:40 · Continue on the API key | Only the responsible member can answer (AGT-10). |
 
 Three approvals carry a body of their own: a **deliverable to review** (Open draft · Approve; opening comes first), a **rule change** proposed by an agent (the diff of the rule text; Decline · Approve; a proposal never applies itself, CTX-13), and a **hire request** (everything the hire creates and every limit it counts against; 6.4).
 
 Three more cards have this anatomy and are not questions from a team. The platform raises them when a guard trips: **Cannot run** for a cause below one of the member's issues, **Held: no progress**, and **Needs recovery** (6.11). Their buttons are the actions that clear the cause, and the card leaves when the cause clears, whoever cleared it.
 
-Each button says what it will do, on the button or in the line under it. An ask names **who may answer it**. For everyone else the card is disabled with the reason ("Only Tomás can answer: it is his account") and a Nudge button, which mentions that person and creates no second ask.
+Each button says what it will do, on the button or in the line under it. An ask names **who may answer it**. For everyone else the card is disabled with the reason ("Only Tomás can answer: he is responsible for this issue") and a Nudge button, which mentions that person and creates no second ask.
 
 ### 4.4 Messages and receipts
 
@@ -251,16 +250,16 @@ Every P0 surface, its layout, what it holds, its states, and its route in the pr
 | 12 | **Team: settings** | Stacked blocks | Its project; where it runs; who pays and who it answers to; budget; what it may do without asking; its template (hired from, save as a template, export); who it reports to. In a project with a repository, repository access (row 38). On a managing team, Staffing comes first, with the budget below it, the hiring policy in force, its hire requests and what it may do with the teams under it (rows 29 and 32 to 34) | | TEAM-6, TEAM-9, TEAM-10, TEAM-19, TEAM-20, GOV-1, GOV-10, ORG-2 | `/team/core/settings`, `/team/mgmt/settings` |
 | 13 | **Hire** | Three-step dialog: Template · Setup · Review. The first step sets the project and who the team reports to, and shows what the chosen template hires | Section 6.4 | one team; a tree of teams; not signed in on the chosen worker; a template that leaves defaults to Gremlet | ORG-1, ORG-2, ORG-16, TEAM-18, TEAM-20 | `?dialog=hire&arg=GRM` |
 | 14 | **Pause a team / pause all** | Confirm dialogs that list what stops and what is kept | | | TEAM-9, GOV-9, RUN-11 | `?dialog=pause`, `?dialog=stop-all` |
-| 15 | **Move a team** | Preflight dialog, then progress | Section 6.4 | blocked by a missing sign-in; session cannot be resumed | TEAM-10, WRK-12, D30, D32 | `/team/web/settings?dialog=move&arg=web` |
+| 15 | **Move a team** | Preflight dialog, then progress | Section 6.4 | blocked by no credential on the target; session cannot be resumed | TEAM-10, WRK-12, D32, D67 | `/team/web/settings?dialog=move&arg=web` |
 | 16 | **Workers** | Table (cards on a phone) | Name, kind and owner, isolation, state, load, harnesses, pool | empty, a worker offline, sign-in needed | WRK-4, WRK-5, WRK-9, WRK-20 | `/workers` |
-| 17 | **Worker** | Tiles; harnesses and accounts; repositories and disk; running here; limits and labels | Section 6.5 | offline, draining; a shared checkout with a team waiting; a member's existing checkout; a full disk | WRK-5, WRK-7, WRK-24, WRK-25, AGT-4 | `/worker/atlas` |
+| 17 | **Worker** | Tiles; harnesses and their logins; repositories and disk; running here; limits and labels | Section 6.5 | offline, draining; a shared checkout with a team waiting; a member's existing checkout; a full disk | WRK-5, WRK-7, WRK-24, WRK-25, AGT-4 | `/worker/atlas` |
 | 18 | **Add a worker** | Three-step dialog: Code · Confirm · Done | Section 6.5 | wrong or expired code | WRK-3, D34 | `?dialog=pair` |
-| 19 | **Sign in to a harness** | Three-step dialog: Account · Terms · Sign in (a terminal) | Section 6.5 | subscription or API key; unofficial client warning | AGT-4, WRK-17, D28, D33, D36 | `?dialog=signin` |
-| 20 | **Usage and budgets** | Tiles; by team; budgets; your accounts | Section 6.7 | 80% reached, paused at 100%; the usage of a run not reported yet | AGT-9, AGT-19, GOV-1, GOV-2 | `/usage`, `?dialog=raise` |
+| 19 | **Sign a worker in to a harness** | Two-step dialog: Terms · Sign in (a terminal) | Section 6.5 | personal or shared worker; unofficial client warning | AGT-4, WRK-17, D28, D33, D36, D67 | `?dialog=signin` |
+| 20 | **Usage and budgets** | Tiles; by team; budgets; the credentials that paid | Section 6.7 | 80% reached, paused at 100%; the usage of a run not reported yet | AGT-9, AGT-19, GOV-1, GOV-2 | `/usage`, `?dialog=raise` |
 | 21 | **Settings** | Section list beside a page (a list that pushes on a phone) | Section 6.8 | | NTF-2, AGT-10, GOV-3, GOV-11, IAM-2, GIT-1, GIT-9, MCP-3 | `/settings/notifications` and siblings |
 | 22 | **Empty instance** | A five-step checklist in the normal shell | Section 6.9 | each step done, current or locked | INS-2 | `/welcome` |
 | 23 | **Desktop additions** | Tray menu, native notification | Section 12 | | DSK-1, DSK-2 | `/desktop` |
-| 24 | **More** (phone) | A list | Usage, notifications, accounts, settings, pause all | | WEB-4 | `/more` |
+| 24 | **More** (phone) | A list | Usage, notifications, settings, pause all | | WEB-4 | `/more` |
 | 25 | **Project** | Header; tabs Teams · Issues · Context · Workspace · Settings | Section 6.4 | no team yet; paused; with and without a repository | WEB-2, WRK-9, WRK-13, CTX-9, CTX-10, GOV-1, GOV-9, IAM-4, NCW-1 | `/project/GRM`, `/project/LCH`, `/issues`, `/context`, `/workspace`, `/settings` |
 | 26 | **Add a project** | Three-step dialog: Project · Staffing · Setup | Section 6.4 | repository, plain remote, no repository; staffed by a tree, by one team, or by nobody yet | NCW-1, GIT-1, ORG-1 | `?dialog=project` |
 | 27 | **Team templates** | A browser in Settings: the templates on the left, the selected one on the right | The tree the template hires, with the range on each branch; where it is hired; Hire, Export, Import (row 35) | one team; a tree | ORG-2, ORG-3, TEAM-18 | `/settings/templates` |
@@ -324,7 +323,7 @@ While a run is live the view sticks to the bottom; scrolling up releases it and 
 | Needs you | The ask card is the last entry | Needs you + Show; button says Send |
 | Stopped | "You stopped this run at 14:06. The session and the workspace are saved. Nothing runs on this issue until you resume it." | Stopped by you + Resume |
 | Worker offline | "mira-mbp went offline at 14:03. Nothing is lost: the worker keeps its events and sends them when it reconnects. On a personal worker a run waits as long as it takes." | Worker offline + Move issue |
-| Waiting on a limit | "Run 3 ended at 14:06 because your Claude Max limit was reached. It resumes by itself at 16:40…" | Waiting on a limit + Use an API key (opens the limit ask) |
+| Waiting on a limit | "Run 3 ended at 14:06 because atlas's Claude Max limit was reached. It resumes by itself at 16:40…" | Waiting on a limit |
 | Paused by budget | "Run 3 was stopped at 14:06: Core team reached its weekly run-time budget (20 h)…" | Paused by budget + Raise the limit |
 | Session re-seeded | The sentence above about the new session | as live |
 | Failed | The error in words, what was tried ("2 of 2 attempts"), the last 20 lines of harness output on demand | Failed + Retry |
@@ -411,7 +410,7 @@ The chart is for reading and for starting things. **Hire** opens the hire dialog
 
 1. *Project*: where the work lives (a GitHub repository, another git remote, or no repository), name, issue key prefix.
 2. *Staffing*: "Who works on it". The choices are the organization's templates, a tree first: **Product organization** ("A management team with development and writing teams under it"), **One development team**, **One writing team**, and **No teams yet** ("Hire them yourself, one at a time"). Beside the list, **This hires** shows exactly what the choice creates: the managing team, and under it each kind of team with its range ("1 at the start · up to 3"). For a tree, a three-way switch sets how more teams are hired ("Only I hire", "It proposes", "It hires inside the ranges"), and a sentence says what the choice means: "2 teams now. Management hires the rest when the work needs them, up to the top of each range, without asking. Beyond that it asks you." **Reports to** places the new teams in the tree: under nobody ("it reports to you") or under an existing managing team.
-3. *Setup*: what every team hired now or later will use. The pool they run on, the responsible member ("Runs use this person's accounts unless an issue has another responsible member. The teams Management hires later get the same responsible member."), the harness for each kind of team, and the project's budget ("Every team's budget, including teams hired on demand, comes from inside it.").
+3. *Setup*: what every team hired now or later will use. The pool they run on, the responsible member ("Usage is counted against this person unless an issue has another responsible member. The teams Management hires later get the same responsible member."), the harness for each kind of team, and the project's budget ("Every team's budget, including teams hired on demand, comes from inside it.").
 
 The button says what happens: "Create Website with 2 teams". A project can be created with no team; its page then offers the hire.
 
@@ -425,7 +424,7 @@ The button says what happens: "Create Website with 2 teams". A project can be cr
 | Role | Free text; under it the handle (`eng-manager`) that rules are addressed to. |
 | What it does | The description the lead reads to decide when to call this subagent; said so under the field. |
 | Disciplines | Tags; with a link "See what Gasket is told" to the effective context for that agent. |
-| Model, effort | From what the team's harness and the responsible member's accounts offer. |
+| Model, effort | From what the team's harness and the credential it runs with offer. |
 | Tools | Checkboxes. Where the harness cannot enforce a limit, the row is marked "Not enforced by oh-my-pi" and a notice says what that means: the limit is written into the subagent's instructions, but the harness will not stop a call (CTX-17, AGT-18). |
 
 Changes are saved explicitly ("Save", "Discard") and "apply from the team's next run"; a run in progress keeps the roster it started with.
@@ -433,7 +432,7 @@ Changes are saved explicitly ("Save", "Discard") and "apply from the team's next
 **Hiring** (ORG-1, ORG-2, TEAM-18). Hiring is putting a template somewhere in the organization: into a project, under a team. The dialog is opened from a project (its page, its row in the sidebar, the By project view), from the chart, or from a template, and its title names the project: "Hire into Gremlet". Three steps:
 
 1. *Template*: the project, changeable, with what it means ("The team works only in this project: in checkouts of gremlet/gremlet, on this project's issues, under its rules."). **Reports to**: nobody ("it reports to you") or a managing team, preset to the team that staffs the project. Then the organization's templates on the left. Each says who is in it, and is marked **Tree** if it hires more than one team; otherwise it shows how many teams of this project came from it ("3 here"), or whether it is built in or the organization's own. On the right, **This hires** shows what the selected template creates before anything is created: one team, or the managing team with each kind of team under it and its range. A sentence under it counts: "2 teams now, in Gremlet, reporting to you. Management may hire the rest on demand, inside these ranges, without asking." Below the list: "From a file", which opens the import preview (below), and "From scratch".
-2. *Setup*: name; **harness** ("Every agent of the team runs on it."); runs on (a worker or pool, with free slots; the project's default pool is offered); responsible member ("Runs use this person's accounts."); in a project with a repository, **Repository**: write, read or none, each with what it allows, preset from the template ("The template says write. Only a person changes it later, and a change applies from the team's next run."); budget. If the responsible member is not signed in to that harness on that worker, a warning says so and links to the sign-in: "The team can be hired now, but it cannot run until you sign in there." For a tree, the same choices apply to every team hired now and later, and the help under each field says so.
+2. *Setup*: name; **harness** ("Every agent of the team runs on it."); runs on (a worker or pool, with free slots; the project's default pool is offered); responsible member ("Usage is counted against this person."); in a project with a repository, **Repository**: write, read or none, each with what it allows, preset from the template ("The template says write. Only a person changes it later, and a change applies from the team's next run."); budget. If the worker or pool has no credential for that harness, neither a login nor the organization's key, a warning says so and links to the fix: "The team can be hired now, but it cannot run until this worker is signed in to Codex CLI or the organization has a key for it." For a tree, the same choices apply to every team hired now and later, and the help under each field says so.
 3. *Review*: the team and its template; the project and where the team will work; the roster with avatars; harness and worker; who pays; the budget and the project budget it sits inside; the rules that come with the template and the project's rules on top; and the button "Hire Core team 3". For a tree the review lists every team that is created now and every range, so nothing is hired that the review did not show. A line says the team is a copy of the template. Under the review, **Everything this creates** opens the lists that the import preview shows (below): every agent with its harness and model, where it runs and who pays, what each team may do and its repository access, the limits and budgets it sets, the secrets it will ask for, and the defaults Gremlet applies where the template states nothing. A problem is a line of those lists with a warning mark: "Codex CLI on atlas · Nobody is signed in there yet".
 
 **Staffing** (ORG-8 to ORG-12; assumptions in section 17). A managing team can be allowed to hire the teams under it by itself. The setting is the first block of that team's settings, because it is the largest thing the team may do without a person.
@@ -443,7 +442,7 @@ Changes are saved explicitly ("Save", "Discard") and "apply from the team's next
 | Mode | **Only people hire**: the team gives work to the teams it has. **Proposes**: it asks for each team it wants, and nothing is hired until a person approves. **Hires inside the ranges**: it hires without asking up to the top of each range, and asks beyond it. One sentence under the switch says what the chosen mode means. |
 | Ranges | One row per kind of team the managing team has under it, taken from its template: "Development teams · in Gremlet · 3 now · at the top of the range", with two numbers, **standing** and **up to**. Standing teams always exist. Between the two numbers the managing team hires and dismisses as the work needs. |
 | Budget | "Carved for each hire": each hire carves a budget for the new team from what the managing team has left. When nothing is left, hiring stops and the managing team asks. The figures are in the next block (Budgets along the tree, below). |
-| Hired teams run on | The harness and the pool, with who answers for them: "The person responsible for Management is also responsible for a team it hires. A run is paid by the member responsible for its issue, as for any team. If the pool is busy, the hire goes ahead and its first run waits its turn." A busy worker is ordinary queueing. The hire becomes an ask only when the team could never run: the pool has no worker, or nobody who would pay is signed in there. |
+| Hired teams run on | The harness and the pool, with who answers for them: "The person responsible for Management is also responsible for a team it hires. A run is paid by the member responsible for its issue, as for any team. If the pool is busy, the hire goes ahead and its first run waits its turn." A busy worker is ordinary queueing. The hire becomes an ask only when the team could never run: the pool has no worker, or no worker there has a credential for the harness. |
 | Dismissal | "After a day with no open issue. Only teams hired on demand, and never below the standing number. Their issues, conversations and sessions are kept." |
 
 A change applies from the next issue the managing team takes up, and the toast says so. The project shows the same facts from its side: the line at the top of its Teams tab and "who staffs it" in its settings both link here.
@@ -499,7 +498,7 @@ A request that waits is a card on the issue it is for and in the inbox of whoeve
 | Afterwards | Dismissed after a day with no open issue. No limit moves. |
 | Counts against | Every limit the hire counts against, one line each with its figure and a check, or a warning on the one it passes: "Development teams under Management · This would be the 4th. It is why Management asks. · 3 of 3". Then: teams hired on demand under Management 1 of 4, hires today 1 of 4, levels below Management 1 of 1, largest budget for one hire 5 of 8 h, budget Management has left to carve 5 of 5.6 h. |
 
-**Approve** hires that one team and moves no limit. It needs the second press ("Hire Development 4"), because the new team's runs spend a person's accounts (4.5). The Pays line names that person: the member responsible for the issue the work comes from, as for any run. **Deny** sends the managing team back to the teams it has. A typed reply can go with either answer. A reply that asks for changes goes back to the managing team, which may send a revised request; the revision's card says what came before ("You denied revision 1 at 10:41 and wrote: 'Not on a laptop. Put it on atlas.' Sprocket changed where the team runs and sent it again."). The card states that a retry is safe: "Approving twice never hires twice: the request makes one team." After approval it says that the team is being hired and that the request is ready once the team exists and its harness answers on the worker. While the request waits the work waits in an existing team's queue, and its status sentence says what it waits for. The same card serves any hire that has to ask, for example in an organization whose approvals set "Hire a team" to "Asks first".
+**Approve** hires that one team and moves no limit. It needs the second press ("Hire Development 4"), because the new team's runs spend money and subscription capacity (4.5). The Pays line names that person: the member responsible for the issue the work comes from, as for any run. **Deny** sends the managing team back to the teams it has. A typed reply can go with either answer. A reply that asks for changes goes back to the managing team, which may send a revised request; the revision's card says what came before ("You denied revision 1 at 10:41 and wrote: 'Not on a laptop. Put it on atlas.' Sprocket changed where the team runs and sent it again."). The card states that a retry is safe: "Approving twice never hires twice: the request makes one team." After approval it says that the team is being hired and that the request is ready once the team exists and its harness answers on the worker. While the request waits the work waits in an existing team's queue, and its status sentence says what it waits for. The same card serves any hire that has to ask, for example in an organization whose approvals set "Hire a team" to "Asks first".
 
 Requests are not a place of their own in the navigation. Under Staffing, **Hire requests** lists the managing team's requests of the week: the name of the team, the project, the issue it is for, the reason in a line, the state and the age, ending with "Every hire by Management is a request. Inside the limits it is ready at once and nobody is asked. Beyond a limit, or when Management only proposes, it waits for a person." A row opens the request in a dialog: the same card, with buttons only if it waits for the viewer, and under it the **History** with times (drafted, submitted, denied with a reply, revision 2 submitted, ready).
 
@@ -535,9 +534,9 @@ A team that reads never waits for a checkout: it reads a copy of its own at the 
 **Move** (TEAM-10, WRK-12). The dialog is a preflight, not a form:
 
 1. Choose the target worker or pool.
-2. A checklist runs against it: the harness and version are there; workspace slots are free; **every member whose subscription the team uses is signed in on the target** (D30); the harness can resume a moved session, or it cannot and the issues will continue in new sessions seeded from their conversations (D32).
+2. A checklist runs against it: the harness and version are there; workspace slots are free; **the target has a credential for the team's harness**, its own login or the organization's key (D67); the harness can resume a moved session, or it cannot and the issues will continue in new sessions seeded from their conversations (D32).
 3. Three lines say what travels (sessions; commits, including unpushed ones; staged, unstaged and untracked files; the roster, rules and memory), what stays behind (subscription logins, ignored files, large untracked files, files outside the workspaces, running processes), and that the team is held while moving so nothing is interrupted.
-4. A failed check blocks the button, names its cause and offers the fix in place: "Sign in" if the account is mine, "Ask Tomás" if it is someone else's, "Finish or abort the merge in GRM-141's workspace first" if a workspace is in the middle of a merge or rebase.
+4. A failed check blocks the button, names its cause and offers the fix in place: "Sign in" if I manage the target's logins, "Set the organization's key" if I am an owner or admin, "Ask Tomás" otherwise, "Finish or abort the merge in GRM-141's workspace first" if a workspace is in the middle of a merge or rebase.
 5. Progress is a list of steps (held, saved, restoring 2 of 3, resume the queue). The dialog can be closed; the team page shows progress and the result.
 
 Moving one issue is the same dialog scoped to that issue, from the worker chip in the composer.
@@ -549,7 +548,7 @@ Moving one issue is the same dialog scoped to that issue, from the worker chip i
 **Worker page.**
 
 - Tiles: workspaces in use, CPU, memory, worker version and whether it is the desktop app or the CLI.
-- **Harnesses and accounts.** Per harness: version and whether it is pinned; then one row per account that could run here: the member, the account ("Claude Max", "Anthropic API key") and its state on *this* worker: "Signed in here", "API key · works on any worker", or "Needs sign-in" with **Sign in** if it is mine and **Ask Tomás** if it is not. The block's header says the rule once: "A subscription login exists only on the worker where its owner signed in."
+- **Harnesses and their logins** (D67). Per harness: version and whether it is pinned, then this worker's one login: "Signed in · Claude Max", "Limited until 16:40", or "Not signed in · runs use the organization's Anthropic API key" (or "· nothing can run" when there is no key), with **Sign in** and **Sign out** for whoever manages this worker's logins: its owner for a personal worker, an owner or admin for a shared one. Everyone else sees the state and who manages it. On a shared worker the block's header says what the notice said: "Every team that runs here uses this login."
 - **Repositories and disk.** For a project whose repository is on this worker: the mode in force here as a chip; whether the worker has the repository and when it last fetched; the disk used against the budget ("71 of 120 GB"), as one stacked bar with a legend (the repository's one copy, the checkout or the workspaces, build output kept for the next team, saved work of parked issues, copies for readers); who holds a shared checkout, for which issue and since when, and who waits for it; which revision is being read and by whom; and a row per issue with what it holds ("Holds the checkout", "Reads a copy at 9c41e7a", "Parked: branch and saved work, no directory"). A personal worker that uses its owner's checkout says "Uses ~/code/gremlet as it is. Nothing is cloned." The block links to the project's Workspace tab, where all of it is set (6.10).
 - **Running here.** The issues with a workspace on this worker, with status.
 - **Limits and labels.** Workspaces at once, pool, labels.
@@ -566,15 +565,14 @@ States: *offline* ("Last seen 14:03. 2 runs wait for it." with Move their issues
 
 Errors are specific: the code is wrong, expired, or already used; the worker's version is too old to pair.
 
-**The sign-in terminal** (AGT-4, D33, D36). Subscriptions are signed in by their owner, through the harness's own flow, on the worker. The dialog:
+**The sign-in terminal** (AGT-4, D33, D36, D67). A worker is signed in once per harness, through the harness's own flow, by whoever manages its logins. The organization's API keys are not entered here but in Settings → Organization → API keys. The dialog:
 
-1. *Account.* Harness, worker, and how to pay: **A subscription** ("You sign in yourself, in the harness. The login stays on this worker.") or **An API key** ("Works on every worker, including ones created on demand. Recommended for heavy unattended use.").
-2. *Terms.* For a subscription: the provider's terms in two sentences and the recommendation, the line "Gremlet never sees, stores, or moves this login. It lives in Codex CLI on this worker.", and a tick "I have read the provider's terms and this is my own account." For a subscription used through oh-my-pi the notice is the stronger one of D28 (not the provider's official client; the provider may restrict or ban the account) and the tick is recorded.
-3. *Sign in.* A terminal that runs exactly one command, shown above it ("This terminal runs one command, `codex login --device-auth`, and closes when it exits."). The harness prints its link and code; two buttons, **Copy the code** and **Open the page**, save the person from selecting text in a terminal. "Nothing typed here is recorded." The terminal closes itself when the command exits, and the account's row turns to "Signed in here". If the command fails, its last lines stay visible with Try again.
+1. *Terms.* The harness and the worker, the provider's terms in two sentences and the recommendation, the line "Gremlet never sees, stores, or moves this login. It lives in Codex CLI on this worker.", and a tick "I have read the provider's terms." On a shared worker the notice adds: "Every member's teams that run on atlas will use this login. The provider treats a subscription as one person's. An API key is recommended for shared workers." For a subscription used through oh-my-pi the notice is the stronger one of D28 (not the provider's official client; the provider may restrict or ban the account) and the tick is recorded.
+2. *Sign in.* A terminal that runs exactly one command, shown above it ("This terminal runs one command, `codex login --device-auth`, and closes when it exits."). The harness prints its link and code; two buttons, **Copy the code** and **Open the page**, save the person from selecting text in a terminal. "Nothing typed here is recorded." The terminal closes itself when the command exits, and the harness's row turns to "Signed in". If the command fails, its last lines stay visible with Try again.
 
 In the desktop app, when the worker is this computer, the same dialog hosts a native terminal and the provider's page opens in the person's own browser.
 
-**Limits and accounts.** A limit is a fact about a member's account, observed by the harness. It appears in four places with the same wording and the time it was seen: the issue's context pane, the team card, Usage, and Settings → Accounts and limits. What happens at a limit is the member's choice, made once in Settings (6.8) and offered again in the moment by the Limit ask: wait for the reset, or continue on the API key ("Billed by Anthropic per token. Run 3 so far would be about $0.90. The session continues where it stopped. Back to Claude Max when the window resets."), with "Always fall back to this key when Claude Max is limited".
+**Limits.** A limit is a fact about a worker's login or an organization key, observed by the harness. It appears in four places with the same wording and the time it was seen: the issue's context pane, the team card, Usage, and the worker's page. Nobody chooses what happens at a limit (D67): the runs that need the login wait and start again by themselves at the reset, or go to another eligible worker, and the organization's key is never an automatic fallback for a limited login.
 
 ### 6.6 Context: what an agent is told
 
@@ -603,7 +601,7 @@ The issue's Context pane (6.1) is the same information for one run, frozen at th
 1. **Tiles** for the period (this week / this month): run time, tokens, runs, cost. Cost carries the badge **Estimate** whenever any of it comes from a subscription: "Subscriptions have no per-token price. This is what the same tokens would cost on the API."
 2. **By project and team**: a row per project with its budget for the period, then its teams in reporting order: run time, tokens, runs, cost, and the team's budget as a bar with its sentence ("81% of 20 h a week · you were told at 80%").
 3. **Budgets**: every budget as scope, measure, period, bar and state: *Within budget*, *80% reached*, or *Paused N issues* with **Raise**. "New budget" asks for exactly those four things (GOV-1). Budgets nest: a team's budget fits inside its project's, and a project's inside the organization's; reaching any of them pauses that scope.
-4. **Your accounts**: each account with its limit as last seen and a link to the order and fallback settings. A footnote keeps the figures honest: "Limits are what the harness last reported. An account used outside Gremlet moves without Gremlet seeing it."
+4. **Credentials**: each worker login and organization key that paid, with its limit as last seen. A footnote keeps the figures honest: "Limits are what the harness last reported. An account used outside Gremlet moves without Gremlet seeing it."
 
 **Thresholds** (GOV-2): at 50% an update, at 80% a notification and an amber bar, at 100% the scope is paused: its running run is stopped with session and workspace saved, the issue shows "Paused by budget", and the people who can raise the budget get a Budget ask. **Raise** is a small dialog: the budget, what is used, what is paused and since when, the new limit, and whether it applies from now on or for this period only. Its button says what it does: "Raise to 60 and resume". It also says who may: "Web team cannot raise its own budget; this needs you or another admin."
 
@@ -621,7 +619,7 @@ Two groups, so that nobody has to wonder whether a switch is theirs or everybody
 | - | - |
 | Appearance | Mode (system, light, dark); the theme, picked from a gallery (below); gremlin motion; the tab strip on the web. |
 | Notifications | A matrix of events by channel (section 8); push on this device; quiet hours. |
-| Accounts and limits | Per provider: my accounts in order, each with where it is signed in and its limit; "Route between my subscriptions" (off by default, D31, with the provider-terms notice shown and recorded on turning it on); "Fall back to my API key" (off: wait for the reset; on: continue on the key, which costs money). The lead sentence: "Your own subscriptions and keys. Runs you are responsible for use them, in this order. Nobody else's work ever does." |
+| API keys (organization, owners and admins) | One key per harness, per provider where a harness has several, each with its limit as last seen; add, replace, remove. The lead sentence: "A worker that is not signed in to a harness uses the organization's key for it. Workers created on demand use only these." Member accounts, their order, the fallback switch and same-provider routing are gone (D67). |
 
 **Themes** (the owner's decision of 2026-12-01, which replaced the choice of one visual direction). Gremlet has many themes and a person switches between them. Appearance opens with the sentence "How Gremlet looks to you. Nobody else sees your choice."
 
@@ -659,13 +657,13 @@ The first screen after creating the admin account is the normal shell with an em
 | - | - | - |
 | 1. Create your organization | (done by the setup wizard, INS-2) | Always done on arrival |
 | 2. Add a worker | The pairing dialog; in the desktop app the first choice is "This computer" | A worker is online |
-| 3. Sign in a harness | The sign-in dialog on that worker | One account works there |
+| 3. Sign in a harness | The sign-in dialog on that worker, or the organization's API key in Settings | The worker has a credential for one harness |
 | 4. Add a project and pick its staffing | The Add a project dialog (6.4). Where the work lives: a repository (GitHub App or a plain remote) or "just a folder for documents". Then who works on it: a managing team with teams under it, or one team, from a template, with the worker and account from steps 2 and 3 preselected. Required: teams are hired into a project, so there is always at least one. | A project exists and has a team |
 | 5. Give it its first issue | New issue in that project. "One sentence is enough. A managing team gives it to a free team, or hires one." | The first run starts |
 
 Only the current step has a button; done steps are ticked and later ones are dimmed, so there is one obvious thing to do. Each step can also be done from its normal place and the checklist notices. After step 5 the page says "That is everything. Your team is working. You will hear from it when it needs a decision." and links to the inbox; the checklist then disappears from the sidebar. Below the list, one line for people who prefer to ask: "You can also set all of this up by asking: connect any MCP client to this instance and say what you want."
 
-A person invited to an existing organization skips to a shorter list: sign in a harness on a worker they may use, then "Say hello to a team".
+A person invited to an existing organization skips to a shorter list: pair their own computer and sign it in, if they want their own subscription to run their work, then "Say hello to a team".
 
 ### 6.10 The workspace of a project
 
@@ -711,8 +709,8 @@ Waiting for a turn is ordinary waiting. Nobody is asked and no card is raised, a
 
 | The cause | Reads | Carries |
 | - | - | - |
-| Needs a person: the team or its project is paused or held; a budget it counts against is used up; no worker can take its runs (none in its pool offers its harness, the one it is pinned to is offline, or nobody is signed in there) | "**Nothing will run on GRM-143 until this is cleared.** Core team used its 20 hours of run time for this week." Amber, with the alert icon. | For a person who may take it, the one action that clears it: Resume Core team, Raise the limit, Sign in, Move Core team. For everyone else, no button and a name: "Tomás, whose ChatGPT Pro pays for this issue, can clear it, and has been told." |
-| Clears with time: every account the team could use is in a limit window with a known reset; the checkout is held by another team | "**GRM-143 cannot start yet.** Mira's Claude Max, the only account Core team can use for oh-my-pi, is limited until 16:40. It starts by itself when the limit resets at 16:40. Nothing is needed from you." Neutral, with the clock icon. | Nothing. |
+| Needs a person: the team or its project is paused or held; a budget it counts against is used up; no worker can take its runs (none in its pool offers its harness, the one it is pinned to is offline, or it has neither a login for the harness nor the organization's key) | "**Nothing will run on GRM-143 until this is cleared.** Core team used its 20 hours of run time for this week." Amber, with the alert icon. | For a person who may take it, the one action that clears it: Resume Core team, Raise the limit, Sign in, Move Core team. For everyone else, no button and a name: "Tomás, who manages atlas's logins, can clear it, and has been told." |
+| Clears with time: every credential the team could use is in a limit window with a known reset; the checkout is held by another team | "**GRM-143 cannot start yet.** atlas's Claude Max, the only credential Core team can use for oh-my-pi, is limited until 16:40. It starts by itself when the limit resets at 16:40. Nothing is needed from you." Neutral, with the clock icon. | Nothing. |
 
 When the team is only busy with other issues there is no statement, and the issue gives its place in the queue as before ("2nd in Core team's queue").
 
@@ -957,7 +955,7 @@ Calls made in this document that are not dictated by the PRD. Each can be revers
 | 10 | Gremlin avatars are generated from the name: a 12 by 12 mirrored pixel grid in one of ten hues, with two moods (awake, asleep). | Every agent gets a face with no artwork to commission; names stay recognisable at 16 px. |
 | 11 | An open-tabs strip inside the app. | Following several issues is the normal case; it is on in the desktop app and optional on the web. |
 | 12 | The sidebar is a tree: projects, and each project's teams under it. A project has a page of its own with its teams, issues, context and settings. | The owner decided that a team belongs to one project. The navigation shows that containment instead of two parallel lists. |
-| 13 | Accounts and limits live under "You", and appear read-only wherever they affect work. | They are personal (AGT-17); showing them in place stops surprises. |
+| 13 | Logins live on the worker's page and API keys in the organization's settings, and limits appear read-only wherever they affect work. | A login belongs to a worker and a key to the organization (D67); showing limits in place stops surprises. |
 | 14 | Limits and worker figures always carry when they were last seen. | The platform observes them; it does not own them. |
 | 15 | Cost on a subscription is labelled Estimate everywhere, including in budgets. | It is not money spent. |
 | 16 | Onboarding is a five-step checklist in the normal shell, not a wizard that hides the app. | Each step is a real screen the person will use again. |

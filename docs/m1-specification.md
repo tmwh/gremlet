@@ -29,7 +29,7 @@ Part one (sections 2 to 5) is the cut. Section 4 tells the fixed demo of PRD sec
 | [Mac] | Checked by a person on macOS, because CI has no macOS runner on pull requests: the desktop app, and write confinement without a container. |
 | [Manual] | Checked by a person, because it needs a provider's sign-in, a real domain, or a phone. |
 
-Section 5 maps every P0 requirement of PRD v1.7 to the stories that exercise it. Part two (section 6) is the build plan: work packages sized for one agent thread each, with their dependencies, estimates, and the tier of model each needs. Part three (section 7) is M1's acceptance and what it leaves unverified on purpose. Section 8 records what the owner decided.
+Section 5 maps every P0 requirement of PRD v1.8 to the stories that exercise it. Part two (section 6) is the build plan: work packages sized for one agent thread each, with their dependencies, estimates, and the tier of model each needs. Part three (section 7) is M1's acceptance and what it leaves unverified on purpose. Section 8 records what the owner decided.
 
 Estimates use the architecture's unit: weeks of one engineer, or one agent thread, working steadily. M0 shows how to scale them: section 17.3 put Track B at two to three weeks, and B1 to B10 landed on master within about ten hours of wall-clock time, with several threads working in parallel. The ratios between packages are the useful part of the numbers; the calendar should be scaled by the pace M1's first packages actually show.
 
@@ -139,16 +139,18 @@ Requirements: WRK-1, WRK-3, WRK-6, WRK-7, WRK-9, CMD-1.
 3. [E2E stub] On a shared worker every workspace is a container with no access to the host's home directory, the Docker socket, or other workspaces; a worktree is refused there.
 4. [E2E stub] The worker's concurrency limit holds: with a limit of two, a third run waits with the cause shown.
 
-### US-07. Sign in harness accounts on each worker
+### US-07. Sign a worker in, and set the organization's keys
 
-Each person signs their own harness accounts in on each worker their teams use, through the harness's own flow, after reading the provider's notice.
+A worker is signed in once per harness through the harness's own flow, after the person signing in reads the provider's notice: a personal worker by its owner, a shared worker by an owner or admin. An owner or admin sets the organization's API key per harness, which a worker without a login for that harness uses (D67).
 
 Requirements: AGT-4, AGT-17, GOV-11.
 
-1. [Manual] The sign-in dialog opens a live terminal restricted to the harness's sign-in command on the chosen worker; the person completes the provider's flow; the account shows as signed in on that worker. Gremlet never displays, stores, or logs the credential.
-2. [Manual] A subscription account cannot be used until the member acknowledges the current notice; for oh-my-pi the risk warning is shown and acknowledged first.
-3. [E2E stub] A run uses only its responsible member's accounts: with member B's account present and member A's absent on a worker, A's issue does not start there and says why.
-4. [E2E stub] When an admin forbids unofficial clients, oh-my-pi subscription accounts cannot be added or signed in and are not used for new runs.
+1. [Manual] The sign-in dialog on a worker's page opens a live terminal restricted to the harness's sign-in command on that worker; the person completes the provider's flow; the worker shows the harness as signed in. Gremlet never displays, stores, or logs the credential.
+2. [Manual] A worker's subscription login cannot be created or used until the person signing in acknowledges the current notice; for oh-my-pi the risk warning is shown and acknowledged first; on a shared worker the notice also says that every member's teams running there will use the login and recommends an API key.
+3. [E2E stub] A personal worker's login serves only its owner's runs: with member B's personal worker signed in to the team's harness, member A's issue does not start there and says why.
+4. [E2E stub] A worker without a login for the team's harness runs the issue on the organization's key for that harness; with neither, the run is not placed there and says `account_missing`.
+5. [E2E stub] Only a personal worker's owner, or an owner or admin for a shared worker, can sign it in or out, and only an owner or admin can set the organization's keys; a team principal can do neither.
+6. [E2E stub] When an admin forbids unofficial clients, oh-my-pi subscription logins cannot be signed in on any worker and are not used for new runs.
 
 ### US-08. Add the project, its repository, and its workspace policy
 
@@ -182,7 +184,7 @@ People edit the rosters of both teams and choose models and effort.
 Requirements: TEAM-3, AGT-6, AGT-18, AGT-2.
 
 1. [E2E stub] Adding a subagent with a name, a role, disciplines, a model, and tools is reflected in the harness's native subagent definitions at the next run; the team page states which tool limits the harness enforces.
-2. [E2E stub] A model or effort the member's accounts cannot provide cannot be chosen; there is no silent fallback; an override on one issue applies to that issue only.
+2. [E2E stub] A model or effort the credential the team runs with cannot provide cannot be chosen; there is no silent fallback; an override on one issue applies to that issue only.
 3. [E2E real] On each harness, the lead calls each subagent and the session attributes every event to the right agent.
 
 ### US-11. Tell the teams what they need to know
@@ -221,7 +223,7 @@ Requirements: RUN-3, RUN-4, RUN-10, CLI-1, API-2, TEAM-8, WEB-2.
 2. [E2E stub] Closing every client changes nothing: the run finishes and the result is there when a client returns.
 3. [E2E stub] The issue shows the full session of the lead and every subagent across all runs, with each run's trigger, duration, usage, and outcome.
 4. [E2E stub] A change made in one client appears in every other within one second.
-5. [E2E stub] The team page shows the lead and roster, what the team is working on, issues by status, its worker, its usage, and its accounts' limits.
+5. [E2E stub] The team page shows the lead and roster, what the team is working on, issues by status, its worker, its usage, and the limit state of the credential it runs with.
 
 ### US-14. Steer, interrupt, and chat with a team
 
@@ -280,7 +282,7 @@ Requirements: ORG-8, ORG-9, ORG-10, ORG-12, ORG-13, ORG-14, ORG-15, TEAM-13, TEA
 1. [E2E stub] With the first development team busy, the management team hires a second one automatically within the policy; the new team is named after its template with the next number, carves its budget from the manager's, and runs on Codex.
 2. [E2E stub] While a fitting team is free, the hire is refused and the free team is named.
 3. [E2E stub] At the maximum, or under the propose mode, the hire becomes a request card that shows everything it would create and who pays; approval creates the team and links both ways; a retried request never creates a second team.
-4. [E2E stub] A hire is not made when no worker in the pool offers Codex with the responsible member's account; the ask names what is missing.
+4. [E2E stub] A hire is not made when no worker in the pool offers Codex with a credential for it, its own login or the organization's key (D67); the ask names what is missing.
 5. [E2E stub] The managing team may pause and reassign within its subtree and may not change a child's grants, harness, or reporting line.
 6. [E2E stub] With no open issue and no run, the hired team is dismissed (by the manager, or after the idle time); its budget returns; the next hire of that template brings it back with its memory.
 7. [E2E stub] The read-only org chart shows the tree with on-demand teams marked, each manager's maximums and ceiling in use, and each branch's budget and open issues.
@@ -319,24 +321,24 @@ Requirements: NTF-1, NTF-2, NTF-3, WEB-4, ISS-2, ISS-8, WEB-2.
 
 ### US-22. Move a team from the laptop to the server
 
-Once its members have signed in on the server, the development team moves there and continues its open issues.
+Once the server has a credential for the team's harness, its own login or the organization's key (D67), the development team moves there and continues its open issues.
 
 Requirements: WRK-11, WRK-12, TEAM-10, AGT-8.
 
-1. [E2E stub] The move's preflight names any member who has not signed in on the target and blocks until they have.
+1. [E2E stub] The move's preflight names a target without a credential for the team's harness and blocks until the target is signed in or the organization's key is set.
 2. [E2E stub] After the move each open issue continues in the same session, with its uncommitted work restored from its checkpoint; on the large-repository fixture the target fetches first and cuts over when ready.
 3. [E2E real] Where a harness cannot resume a moved session, the issue continues in a new session seeded from the transcript, and the interface marks it.
 4. [E2E stub] Sessions are synced continuously and encrypted; a lost machine loses at most the work after the last checkpoint.
 
-### US-23. A limit moves work or waits
+### US-23. A limit on a worker's login waits
 
-A subscription limit on one account moves work by the member's rules or waits for the reset.
+A subscription limit on a worker's login makes the runs that need it wait for the reset and start again by themselves (D67).
 
 Requirements: AGT-9, AGT-10, AGT-17.
 
-1. [E2E stub] A limit error ends the attempt; with an API-key fallback allowed the run continues on it; otherwise the run waits with the reset time on its card and a note on the issue, and the team takes other work.
-2. [E2E stub] With same-provider routing off (the default), a second subscription account of the same provider is never used.
-3. [E2E stub] Usage is recorded per run with tokens, run time, and cost or an estimate, attributed to issue, agent, team, project, member, and organization.
+1. [E2E stub] A limit error ends the attempt and marks the worker's login limited until the reported reset, or for a backoff when none is reported; the run waits as `account_limited` with the reset time and a note on the issue, the team takes other work, and the run starts again by itself when the login clears.
+2. [E2E stub] The organization's key is not used as an automatic fallback for a limited login, and a run that waited on a limited subscription login is not moved to another subscription login of the same provider (D31, D67).
+3. [E2E stub] Usage is recorded per run with tokens, run time, and cost or an estimate, attributed to issue, agent, team, project, member, and organization, and the attempt records which credential paid.
 
 ### US-24. Budgets stop a runaway team
 
@@ -390,7 +392,7 @@ Requirements: INS-4, RUN-3.
 
 ## 5. Coverage of every P0 requirement
 
-Every P0 row of PRD v1.7 maps to at least one story; the table was checked by script against the PRD. The last column says why the requirement is in the demo: the paragraph of PRD section 9 needs it, a later owner decision added it, or it is partly beyond what the demo needs (section 5.1).
+Every P0 row of PRD v1.8 maps to at least one story; the table was checked by script against the PRD. The last column says why the requirement is in the demo: the paragraph of PRD section 9 needs it, a later owner decision added it, or it is partly beyond what the demo needs (section 5.1).
 
 | Requirement | Priority | Stories | In the demo |
 | - | - | - | - |
@@ -427,9 +429,9 @@ Every P0 row of PRD v1.7 maps to at least one story; the table was checked by sc
 | AGT-7 | P0, as section 8.19 sets per requirement | US-11 | In the paragraph |
 | AGT-8 | P0 | US-22 | In the paragraph |
 | AGT-9 | P0 | US-23, US-24 | In the paragraph |
-| AGT-10 | P0 (card, note), P1 (account shown on each run) | US-23 | In the paragraph |
+| AGT-10 | P0 (waiting and the note), P1 (credential shown on each run) | US-23 | In the paragraph |
 | AGT-15 | P0 | US-09 | In the paragraph |
-| AGT-17 | P0 (organization-owned keys moved to AGT-21, P1; D66) | US-07, US-23 | In the paragraph |
+| AGT-17 | P0 (D67: a personal worker's login serves only its owner's runs; sharing organization keys by rule is AGT-21, P1, D66) | US-07, US-23 | In the paragraph |
 | AGT-18 | P0 | US-10 | In the paragraph |
 | AGT-19 | P0 | US-24 | Added by D63 |
 | ISS-1 | P0 (every field but the goal), P1 (the goal, with ORG-5; D65) | US-08, US-12 | Partly beyond the demo (5.1) |
@@ -593,7 +595,7 @@ Sixty packages, each sized for one agent thread (one pull request, or a short st
 | WP-13 | Session store and sync: manifests and chunks, encryption, which copy is current, restore on another worker, checkpoint storage | US-22, US-26 | WP-03, WP-04, WP-08 | 2 | hard | Rust |
 | WP-14 | Moving an issue or a team: preflight, export and import, the session seeded from the transcript, the team move | US-22 | WP-13, WP-06, W6 | 1.5 | hard | Rust |
 | WP-15 | Accounts and sign-in: harness accounts, presence, provider notices and acknowledgement, the terminal restricted to a sign-in command, the switch for unofficial clients | US-07 | WP-04, WP-08 | 1.5 | hard | Rust |
-| WP-16 | Limits and routing across a member's accounts | US-23 | WP-15, WP-06 | 1 | hard | Rust |
+| WP-16 | Limits on a worker's login (D67): limit detection, marking the login limited until the reset or a backoff, runs waiting as `account_limited` and starting again by themselves, the stub harness's limit step, and the fix for waking requeued runs | US-23 | WP-15, WP-06 | 1 | hard | Rust |
 | WP-17 | Usage ledger and budgets: usage rows, counters, thresholds, holds, raise and resume, the worker's allowance, the price table | US-09, US-23, US-24 | WP-05, WP-07 | 1.5 | routine | Rust |
 | WP-18 | Injected toolset I: platform tool routing with the run's principal and idempotency keys; issue, comment, delegation, wait, and run-report tools; audiences per agent; write rate limits | US-12, US-15 | WP-05, WP-07, WP-08 | 1.5 | hard | Rust |
 | WP-19 | Injected toolset II: deliverables, Drive, memory, rule reading and proposals, repository reading for teams without a checkout, management tools, the effective-context operation, the worker's web fetch | US-11, US-16, US-20 | WP-18 | 1.5 | routine | Rust |

@@ -1,6 +1,6 @@
 # ADR-0028: Provider notices with a recorded acknowledgement; oh-my-pi subscription logins at the member's own risk
 
-- Status: Proposed (approved together with the architecture document)
+- Status: Proposed (approved together with the architecture document). Amended by D67 (PRD v1.8, 2026-12-01): the notice is acknowledged by whoever signs a worker in, once per worker login, and on a shared worker it also says that every member's teams there use the login (architecture 10.4).
 - Date: 2026-11-30
 - Architecture: sections 3.11, 8.7, 10.4
 - PRD decisions: D28, D33, D41, D42 (the owner, 2026-11-30)

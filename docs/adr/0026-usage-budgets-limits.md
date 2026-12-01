@@ -1,6 +1,6 @@
 # ADR-0026: Usage ledger, budgets enforced at dispatch and at ingest, limit-aware account routing
 
-- Status: Proposed (approved together with the architecture document)
+- Status: Proposed (approved together with the architecture document). Superseded in part by D67 (PRD v1.8, 2026-12-01): there is no routing across a member's accounts; a limited worker login makes runs wait, and D31's default holds without a switch (architecture 13.4).
 - Date: 2026-11-30
 - Architecture: section 13
 - PRD decisions: D31, D32 (the owner, 2026-11-30)

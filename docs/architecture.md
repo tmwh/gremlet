@@ -3,7 +3,7 @@
 | | |
 | - | - |
 | Status | Proposed v0.6 (2026-12-01), for the owner's approval. v0.6 follows PRD v1.5 (D63): section 5.9, guards on wakes and retries, stuck causes, and ending a run without the worker (ADR-0036); section 9.12, effective permissions and approvals bound to the call (ADR-0037); the price source of a usage row and the rule that a missing report never blocks (section 13); issue documents, connection tools, tool rules, participants, and teams' notes in section 8; and section 17.5, what D63 adds to M1; and section 12.1, built-in themes as token data, each with a light and a dark mode (D64). v0.5 places teams inside projects (D58): the data model of section 8 (`team.project_id`, an issue's project taken from its team, issue keys per project), visibility in section 10.2, and the toolset, budget, and context text that assumed teams at organization level; and it adds sections 9.7 to 9.10, the toolset by capability group, the worker-side tools, the floor across harnesses, and scripted calls (D57, ADR-0034); and section 9.11, the org chart and templates as trees, and staffing within limits (D59), with the hiring policy, carved budgets, hire requests, the import preview, and the subtree authority rule (D60); and section 7.7, a workspace policy for large repositories and repository access per team (D61, ADR-0035); D62 records the owner's answers, which sections 8.4 and 9.11 follow. v0.4 adds section 21, plugins as Agent Plugins 1.0.0 packages (D56). v0.2 took in the owner's decisions D28 to D39 on all nine questions v0.1 raised, and D40 to D43 (shadcn/ui on Base UI primitives, the spike test of oh-my-pi's subscription logins, the organization switch for unofficial clients). v0.3 adds section 20, the context compiler, for the context model of D44 to D51, and section 12.5, the worker's two variants, desktop app and CLI, both complete clients (D54). Sections 3 and 6 are revised after the M0 spike. |
-| Implements | [Product requirements](product-requirements.md) v1.7, decisions D1 to D66 |
+| Implements | [Product requirements](product-requirements.md) v1.8, decisions D1 to D67 |
 | Decisions | [Architecture decision records](adr/README.md), ADR-0001 to ADR-0037 |
 | Evidence | [Harness capabilities research](research/harness-capabilities.md) |
 | Audience | Engineers and agents who will build Gremlet from this document |
@@ -46,7 +46,7 @@ Seven facts from the PRD and the research determine most of what follows.
 2. **The team is the unit, one issue at a time (D17, D22, D25).** A team has at most one active run; an issue has at most one team. Both are enforced as database constraints, and the queue is a query (section 5).
 3. **Chat is the issue (D24).** There is no chat subsystem. A message to a team is a comment with a delivery mode: start a run, steer the running one, or interrupt it (section 5.7).
 4. **Work is durable, workers are not (D19, principle 2).** Session files and uncommitted workspace state are copied to the platform continuously, so that any worker with the same harness can continue (section 6).
-5. **Credentials belong to members (D11, AGT-17).** A run uses one member's accounts. A subscription login exists only on a worker where that member signed in, inside a directory Gremlet created for that account, and never leaves it (section 10.4).
+5. **Credentials belong to workers (D67, AGT-4, AGT-17).** A worker has at most one login per harness, and the organization one API key per harness for workers without a login. A subscription login exists only on the worker where someone signed it in, inside a directory Gremlet created for it, and never leaves it; a personal worker's login serves only its owner's runs (section 10.4).
 6. **Gremlet is managed by asking (D18).** Every action is one operation with one implementation, exposed as REST, as MCP tools inside sessions, as a remote MCP server, and as CLI commands (section 9).
 7. **Self-hosting is the product (principle 1).** Postgres is the only required dependency, one binary serves everything, workers connect outbound, and push notifications need no central service (sections 2, 4, 12).
 
@@ -61,7 +61,7 @@ sequenceDiagram
   participant H as Harness (lead and subagents)
   M->>P: "Fix the flaky login test" to the development team
   P->>P: no active issue for the team: create an issue, insert an assignment trigger
-  P->>P: dispatcher: team is free, create a run, pick the responsible member's account and a worker
+  P->>P: dispatcher: team is free, create a run, pick a worker and its credential for the team's harness
   P->>W: Assign {issue, team snapshot, workspace, session, account, input}
   W->>W: ensure the workspace, restore the session if it is not here
   W->>H: start the harness with the roster, the instructions, the Gremlet toolset
@@ -187,8 +187,8 @@ The worker is a library crate (`gremlet-worker`) with a thin binary, so that the
 | Local MCP server | Serves the injected Gremlet toolset to the harness: worker-local tools itself, platform tools by proxy (section 9.3). |
 | Session sync | Tails the harness's session files and ships them to the platform as they grow (section 6). |
 | Checkpointer | Snapshots uncommitted workspace state to the platform (section 6.5). |
-| Account homes | One harness configuration root per member account on this machine; reports which are signed in (section 10.4). |
-| Inventory | Reports capabilities: OS, architecture, CPU, memory, disk, GPU, toolchains, container runtime, harness versions, signed-in accounts, operator labels (WRK-5). |
+| Account homes | One harness configuration root per harness on this machine, holding at most one login; reports which are signed in and limited (section 10.4). |
+| Inventory | Reports capabilities: OS, architecture, CPU, memory, disk, GPU, toolchains, container runtime, harness versions, the worker's login per harness and its limit state, operator labels (WRK-5). |
 
 The worker runs in one of two modes, chosen at install time:
 
@@ -292,7 +292,7 @@ The consequences for the design:
 
 1. **One adapter shape fits all three**: spawn a process, exchange JSON lines, tail files. The contract below is that shape.
 2. **Sessions move.** Every harness resumed a session after its files were placed under a different config root and working directory, between macOS and a Linux container with another user and home, in both directions (spike test S6). Across accounts is untested (section 6.7).
-3. **The harness's config root holds both credentials and sessions** (for Claude Code and Codex). The design therefore has one Gremlet-owned config root per member account per worker, the *account home* (section 10.4), and treats session files as something to copy in and out of it.
+3. **The harness's config root holds both credentials and sessions** (for Claude Code and Codex). The design therefore has one Gremlet-owned config root per harness per worker, the *account home* (section 10.4), and treats session files as something to copy in and out of it.
 4. **The gaps are specific and bounded** (section 3.10). The largest is not technical: it is what providers' terms allow (section 3.11).
 
 ### 3.2 How a harness is driven
@@ -487,9 +487,9 @@ GOV-10's default is: free inside the workspace, approval for external-facing and
 | Cost | Reported, as a list-price estimate | Not reported; estimated by Gremlet | Reported, as an estimate from its own catalog |
 | Limit state | `get_usage` on the control channel, without a turn: named windows with used percentage and reset time (spike S7); `rate_limit_event` during a run **(unverified)**; with API keys only HTTP 429 retries | `account/rateLimits/read` and `…/updated`: used percent and reset time per window, readable while idle | `omp usage --json`: used fraction and reset time per window; no event |
 | Limit reached | Synthetic assistant error `rate_limit`; `result` with `is_error` and status 429 after about three minutes of retries | Turn fails with `usageLimitExceeded` | `prompt_result` error with HTTP status 429 |
-| Constraint | The login in one config root must not be shared between members | One `auth.json` must be used by one machine at a time; tokens refresh in place | oh-my-pi rotates between several logins inside one agent directory by itself, so a home must hold exactly one |
+| Constraint | One config root holds one login, and the provider treats a subscription as one person's (section 3.11) | One `auth.json` must be used by one machine at a time; tokens refresh in place | oh-my-pi rotates between several logins inside one agent directory by itself, so a home must hold exactly one |
 
-Two rules follow for every harness: **one account home per account, never shared between members; and an account home is never copied to another machine.** A subscription login exists on a worker only because its member signed in there (section 10.4).
+Two rules follow for every harness: **one account home per harness on a worker, holding at most one login; and an account home is never copied to another machine.** A subscription login exists on a worker only because someone signed in there (section 10.4, D67).
 
 ### 3.10 Gaps: what a harness cannot do, and the nearest thing
 
@@ -506,7 +506,7 @@ Each row is a place where the PRD asks for something the research shows a harnes
 | G-7 | GOV-10: free *inside the workspace* | oh-my-pi; partly Claude Code | No operating-system confinement. | Container isolation is the boundary; on personal workers the member accepts that the agent runs as them, which is stated at pairing (section 3.8, D34). |
 | G-8 | AGT-8, WRK-12: restore anywhere | All | Old absolute paths stay inside the history; some side stores do not travel (Claude Code file checkpoints and background-task output, Codex's queue and memory databases, oh-my-pi's daemon cache). Resuming across operating systems, users, and roots works (spike S6); under another account is untested. | The harness's own relocation, a continuation message that states the old and new paths, containers at a fixed path, and a seeded new session as the fallback (section 6.7). |
 | G-9 | AGT-10 as first written: continue on another harness | All | A session belongs to one harness. | Another account on the same harness, or a new session on another harness seeded from the transcript, which is a different team (PRD note N-3). PRD v1.1 removed the words: a team runs on one harness. |
-| G-10 | AGT-4, D11: subscriptions through the provider's official CLI and official login | oh-my-pi | It is a third-party client of every provider's subscription login. | Allowed at the member's own risk (D28): a warning that names the risk for that provider, and an explicit acknowledgement recorded in the audit log before the first use (section 10.4). API keys remain the one path no provider restricts. See section 3.11. |
+| G-10 | AGT-4, D11: subscriptions through the provider's official CLI and official login | oh-my-pi | It is a third-party client of every provider's subscription login. | Allowed at the signer's own risk (D28, D67): a warning that names the risk for that provider, and an explicit acknowledgement recorded in the audit log before the first use (section 10.4). API keys remain the one path no provider restricts. See section 3.11. |
 | G-11 | AGT-4: oh-my-pi's Google (Antigravity) login | oh-my-pi 19.2.1 | Cannot sign in. omp downloads the newest `agy` at sign-in (1.5.20 on 2026-11-30) but reads the credential file format of `agy` 1.5.9, which 1.5.20 no longer writes; 1.5.9 is no longer published. The login also writes under the member's `~/.omp`, outside the account home. | The Google login is not offered for oh-my-pi teams until a pinned omp and `agy` pair signs in inside an account home; re-tested at every omp upgrade (spike S9). |
 | G-12 | AGT-3 (P1): any ACP harness | Generic ACP | ACP has no client-defined roster, no account or limit state, no session export, and no steer in v1 (G-ACP-1 to G-ACP-9 in [harness-acp.md](research/harness-acp.md)). | A generic ACP team has a lead only, its moves are seeded sessions, and its capabilities say so. A per-harness launch recipe can lift a gap for a known agent. |
 
@@ -523,14 +523,14 @@ This is the finding with the widest consequences, and it is not an engineering o
 
 | Harness and login | What the provider's documents say | Position in this design |
 | - | - | - |
-| **Claude Code**, member's own Claude subscription | Anthropic's Claude Code legal page permits "an end user … signing in to the unmodified Claude Code binary with their own Claude subscription", including where a platform hosts Claude Code, and forbids third parties to "collect, store, or intermediate Claude.ai credentials or session tokens". Its consumer terms forbid access "through automated or non-human means" except with an API key "or where we otherwise explicitly permit it", and plan limits "assume ordinary, individual usage". | Supported in the way the page permits: the member signs in themselves, on the worker, into the unmodified binary; Gremlet never holds the token, including the long-lived token `claude setup-token` prints. Whether a team of agents running unattended is "ordinary, individual usage" is the member's judgement to make with the text in front of them: Gremlet shows the terms, requires the member's acknowledgement when the account is added, and recommends API keys for heavy unattended use (D33, section 10.4). |
-| **Codex CLI**, member's own ChatGPT plan | OpenAI's documentation points automation to API keys, describes running as your own Codex account as "an advanced workflow for enterprise and other trusted private automation", and states that "App-server authentication has never been permitted for commercial or hosted services". | Supported for self-hosted use on the member's own workers, with the same acknowledgement and recommendation (D33). **A hosted Gremlet service could not offer ChatGPT-plan logins through the app-server**; that plan (PRD section 3.2) needs API keys, enterprise access tokens, or OpenAI's partner sign-in program. |
-| **oh-my-pi**, any subscription login | It is not any provider's official client. With an Anthropic subscription it identifies itself to Anthropic as Claude Code, which Anthropic's help pages call prohibited and has enforced against. Google's terms for Gemini CLI and Antigravity logins prohibit third-party clients outright. OpenAI has a program for open-source tools, but oh-my-pi signs in with Codex CLI's client identifier rather than through it. | **Allowed at the member's own risk (D28).** Every subscription login oh-my-pi offers can be used on an oh-my-pi team; Gremlet disables none. Before the first use the member sees a warning that names the risk for that provider (oh-my-pi is not that provider's official client; the provider may restrict or ban the account) and must acknowledge it explicitly; the acknowledgement is recorded in the audit log (section 10.4). An organization admin can forbid these logins for the whole organization (D42, GOV-11). Gremlet itself still never holds the token. API keys remain the one path no provider restricts, and the warning says so. |
-| Any harness, API key | Unambiguously permitted for automation by every provider. | Always available, and the only kind of account that works on a worker nobody signed in to. |
+| **Claude Code**, a Claude subscription signed in on the worker | Anthropic's Claude Code legal page permits "an end user … signing in to the unmodified Claude Code binary with their own Claude subscription", including where a platform hosts Claude Code, and forbids third parties to "collect, store, or intermediate Claude.ai credentials or session tokens". Its consumer terms forbid access "through automated or non-human means" except with an API key "or where we otherwise explicitly permit it", and plan limits "assume ordinary, individual usage". | Supported in the way the page permits: a person signs in themselves, on the worker, into the unmodified binary; Gremlet never holds the token, including the long-lived token `claude setup-token` prints. Whether a team of agents running unattended is "ordinary, individual usage" is the signer's judgement to make with the text in front of them: Gremlet shows the terms, requires the signer's acknowledgement before the worker's login is created, and recommends API keys for heavy unattended use and on shared workers (D33, D67, section 10.4). |
+| **Codex CLI**, a ChatGPT plan signed in on the worker | OpenAI's documentation points automation to API keys, describes running as your own Codex account as "an advanced workflow for enterprise and other trusted private automation", and states that "App-server authentication has never been permitted for commercial or hosted services". | Supported for self-hosted use on the operator's own workers, with the same acknowledgement and recommendation (D33, D67). **A hosted Gremlet service could not offer ChatGPT-plan logins through the app-server**; that plan (PRD section 3.2) needs API keys, enterprise access tokens, or OpenAI's partner sign-in program. |
+| **oh-my-pi**, any subscription login | It is not any provider's official client. With an Anthropic subscription it identifies itself to Anthropic as Claude Code, which Anthropic's help pages call prohibited and has enforced against. Google's terms for Gemini CLI and Antigravity logins prohibit third-party clients outright. OpenAI has a program for open-source tools, but oh-my-pi signs in with Codex CLI's client identifier rather than through it. | **Allowed at the signer's own risk (D28, D67).** Every subscription login oh-my-pi offers can be used on an oh-my-pi team; Gremlet disables none. Before the login is created the person signing in sees a warning that names the risk for that provider (oh-my-pi is not that provider's official client; the provider may restrict or ban the account) and must acknowledge it explicitly; the acknowledgement is recorded in the audit log (section 10.4). An organization admin can forbid these logins for the whole organization (D42, GOV-11). Gremlet itself still never holds the token. API keys remain the one path no provider restricts, and the warning says so. |
+| Any harness, API key | Unambiguously permitted for automation by every provider. | Always available, and the only kind of credential that works on a worker nobody signed in to: the organization's key for the harness (D67). |
 
-**What D28 accepts, and what this design cannot remove.** The acknowledgement makes the choice an informed one and puts it with the account's owner. It does not make the use permitted by the provider. Four things follow:
+**What D28 accepts, and what this design cannot remove.** The acknowledgement makes the choice an informed one and puts it with the person who signed the login in. It does not make the use permitted by the provider. Four things follow:
 
-1. A provider's enforcement falls on the member's whole account with that provider, including everything they do with it outside Gremlet. The warning says so.
+1. A provider's enforcement falls on the signer's whole account with that provider, including everything they do with it outside Gremlet. The warning says so.
 2. Gremlet ships, and its M1 demo would show, a path that Anthropic and Google prohibit. A hosted Gremlet service (PRD section 3.2) cannot offer oh-my-pi's subscription logins, for the same reason it cannot offer members' consumer logins on the other two harnesses.
 3. The facts in each warning come from reading oh-my-pi 19.2.1's source and the providers' pages on one day. Notices therefore carry a version and are reviewed at every harness upgrade (section 10.4).
 4. The research deliberately did not use oh-my-pi's Anthropic or Google logins. The owner decided that the spike tests them on the owner's main account, signed in by the owner, with the risk accepted knowingly (D41; section 17.1, test S9). With the Anthropic login, sign-in in an account home, runs, steering, subagents, the toolset, limit reporting, and a move between two roots all worked; Anthropic did not refuse or restrict the account during the spike, which says nothing about later enforcement. The Google login could not be signed in at all (G-11).
@@ -624,7 +624,7 @@ The message set, grouped by purpose. Each frame carries a `run_id` and an `attem
 
 | Direction | Frame | Purpose |
 | - | - | - |
-| P to W | `Assign` | Start a run attempt: issue reference, team snapshot (harness, lead, roster, models), workspace spec, session reference and manifest, ordered account choices, the input assembled from triggers, toolset manifest, local caps, and the attempt's secrets as environment variables, resolved each time the frame is sent (section 10.5). |
+| P to W | `Assign` | Start a run attempt: issue reference, team snapshot (harness, lead, roster, models), workspace spec, session reference and manifest, the credential chosen for the harness (section 10.4), the input assembled from triggers, toolset manifest, local caps, and the attempt's secrets as environment variables, resolved each time the frame is sent (section 10.5). |
 | P to W | `Deliver` | A message for a running session: `mode = steer` or `interrupt`, the text, attachments, the comment id it came from. |
 | P to W | `Cancel` | Stop a run attempt: reason (stopped by a person, budget, fenced, migrating), grace period. |
 | P to W | `PermissionDecision` | Answer to a harness permission prompt (section 3.8). |
@@ -683,7 +683,7 @@ Requirements: RUN-1 to RUN-11, RUN-16, RUN-17, TEAM-7, TEAM-9, TEAM-14 to TEAM-1
 | - | - |
 | **Trigger** | A durable record that something happened which the assigned team should react to. Stored in `trigger`; consumed by exactly one run. |
 | **Run** | One execution of a team on an issue, from the moment the team takes the issue to the moment the lead's turn ends. Stored in `run`. |
-| **Attempt** | One placement of a run on a worker with an account. A run normally has one. It gets another when its worker is lost, when it is moved, or when it continues on another account. The attempt number is the fencing token. Stored in `run_attempt`. |
+| **Attempt** | One placement of a run on a worker with an account. A run normally has one. It gets another when its worker is lost, or when it is moved. The attempt number is the fencing token. Stored in `run_attempt`. |
 | **Wait** | A durable record of what a waiting issue is waiting for. When it resolves it produces a trigger. Stored in `wait`. |
 | **Hold** | A person's stop or pause. A held issue, team, project, or organization starts no runs until a person releases it. |
 
@@ -942,7 +942,7 @@ Spike test S6 ran exactly this between macOS (one user, root under the home dire
 
 **A run that died in the middle of a tool call** leaves a tool call without a result in the session. Each harness closes it on resume by itself (oh-my-pi inserts "No result provided"), and a model can read that as unfinished work and run the call again: in the spike, Haiku 5.5 on oh-my-pi repeated a killed command although the next prompt said not to. When the worker resumes a session whose last attempt did not end cleanly, the adapter therefore closes every dangling tool call itself, where the harness allows it, with an explicit result ("interrupted: the process ended before this call finished; do not repeat it unless the task still needs it"), and the resume input says the same.
 
-Before a restore, the scheduler checks what the target needs: the same harness at a version the adapter supports and not older than the one that wrote the session; the responsible member's account present there (section 10.4); and a workspace, restored from the latest checkpoint (section 6.5).
+Before a restore, the scheduler checks what the target needs: the same harness at a version the adapter supports and not older than the one that wrote the session; a credential for the harness there, the target's login or the organization's key (section 10.4); and a workspace, restored from the latest checkpoint (section 6.5).
 
 ### 6.5 Workspace checkpoints (WRK-11)
 
@@ -967,7 +967,7 @@ sequenceDiagram
   participant A as Worker A (source)
   participant B as Worker B (target)
   M->>O: team.move {team, target}
-  O->>O: preflight: B has the harness, the responsible members' accounts, capacity, a compatible isolation level
+  O->>O: preflight: B has the harness, a credential for it, capacity, a compatible isolation level
   O->>O: hold the team (no new runs), mark sessions and workspaces moving
   alt a run is active
     O->>A: Cancel {reason: moving}, at the next step boundary
@@ -986,7 +986,7 @@ sequenceDiagram
 ```
 
 - **Configuration follows** because it was never on the worker: the roster, instructions, and permissions are written by the adapter at every launch.
-- **Preflight failures are asks, not errors.** The commonest will be "member X is not signed in to harness H on the target": the move stops before anything changes and asks that member to sign in there (section 10.4), or offers to continue those issues on an API-key account if the member's rules allow it.
+- **Preflight failures are asks, not errors.** The commonest will be "the target has no credential for harness H": the move stops before anything changes and asks whoever manages the target's logins to sign it in for H, or an owner or admin to set the organization's API key for H (section 10.4, D67).
 - **Moving off a dead worker** works from the platform's copies and says exactly what was not captured: anything after the last acknowledged sync and checkpoint.
 - **Moving between isolation levels** (laptop worktree to server container) is a change of workspace root, handled by 6.4 and 6.7.
 - **Reassigning an issue to another team** is not a move. The new team has its own session, possibly on another harness. It starts with the issue, its comments, its deliverables, and a digest of the previous team's transcript as context; the previous session stays on the issue, readable, not resumable by the new team.
@@ -1011,7 +1011,7 @@ A fixed path on personal computers was considered and rejected: there is no dire
 **What spike test S6 proved, and what it did not** (section 17.1, [spike-results.md](research/spike-results.md)):
 
 - **Proven:** restore across operating systems, users, and home directories, in both directions, on all three harnesses, with the provider accepting the moved session's signed and encrypted reasoning on the same account (separate sign-ins on each machine). oh-my-pi also resumed a session between two roots on one machine, and a session begun on its OpenAI login continued on its Anthropic login.
-- **Not proven:** resuming under **another account** of the same provider (which AGT-10's account switching needs). If a provider refuses, the adapter's fallback is the harness's own repair path where one exists (Codex `thread/fork`, oh-my-pi's strip option), and otherwise a seeded new session.
+- **Not proven:** resuming under **another account** of the same provider (which a move to a worker with another login needs). If a provider refuses, the adapter's fallback is the harness's own repair path where one exists (Codex `thread/fork`, oh-my-pi's strip option), and otherwise a seeded new session.
 - **Not relied on:** reviving a subagent that was mid-task when the session moved. A move cuts the run at a step boundary and running subagents are reported to the lead as interrupted.
 
 **The fallback that always exists** is a new session seeded from the platform's transcript: the issue, its conversation, the deliverables, and a digest of what the agents did. It loses the harness's exact memory and keeps the work. The same mechanism serves reassignment, a session whose bundle has passed retention, and a harness version that can no longer read an old session. The owner accepted this fallback as a way to continue when a harness cannot resume a moved session (D32). Whenever an issue continues in a seeded session instead of its own, the run records a `notice` event with code `session_reseeded` and the reason, and from that point the issue's conversation and the full-session view show that the team is working from a summary, not from its earlier memory. A move's preflight says in advance when it will have to do this.
@@ -1081,7 +1081,7 @@ One container per workspace, created on first use, stopped when the issue has ha
 | Image | The project's image if it sets one, otherwise a Gremlet base image (Debian, git, common toolchains). Setup scripts and cached images are WRK-13 (P1). |
 | Workspace | A named volume mounted at **`/workspace`**, the same path in every container on every worker. This is the stable path of section 6.7. |
 | Harness binaries | A read-only volume per pinned harness version, mounted at `/opt/gremlet/harness/<name>/<version>`. The project image does not need to contain any harness, and updating a harness does not rebuild project images. |
-| Account home | The responsible member's account home for this run's harness, mounted read-write at a fixed path (section 10.4). No other member's home is ever mounted. It is mounted for the duration of an attempt and unmounted after. |
+| Account home | The worker's account home for this run's harness, when the run uses the worker's login, mounted read-write at a fixed path (section 10.4). It is mounted for the duration of an attempt and unmounted after. A run on the organization's API key mounts no account home (D67). |
 | Toolset | A directory holding the worker's Unix socket for this workspace and the `gremlet` shim binary, mounted read-only. |
 | Not mounted | The host's home directory, the Docker socket, other workspaces, the worker's state directory (PRD section 10). |
 | User | A non-root user with a fixed UID. `no-new-privileges`, default seccomp profile, all capabilities dropped. Rootless Docker or Podman is supported and recommended. An OCI runtime such as gVisor can be selected per pool. |
@@ -1096,7 +1096,7 @@ The worker has a configured maximum number of concurrent attempts and reports fr
 
 ### 7.5 Pools, placement, and the capacity provider interface
 
-A **pool** is a named label selector over workers plus settings: isolation level, replaceable or not, grace period, idle time, resource limits (WRK-9). As built, a pool is the name in `worker.pool`, and `worker_pool` holds only whether it is replaceable and its grace period (section 5.5). A team targets a worker or a pool; a project sets a default pool. Placement for the MVP is deliberately simple: among online workers that match the team's target, have the harness at a supported version, have a usable account for the responsible member (section 10.4), and have free capacity, prefer the worker that already holds the issue's workspace and session, then one that holds the project's repositories (section 7.7), then the least loaded. In the shared-checkout modes of section 7.7 the checkout is one slot for its project on its worker. Scoring by labels and load beyond that is WRK-8 (P1).
+A **pool** is a named label selector over workers plus settings: isolation level, replaceable or not, grace period, idle time, resource limits (WRK-9). As built, a pool is the name in `worker.pool`, and `worker_pool` holds only whether it is replaceable and its grace period (section 5.5). A team targets a worker or a pool; a project sets a default pool. Placement for the MVP is deliberately simple: among online workers that match the team's target, have the harness at a supported version, have a usable credential for the team's harness (section 10.4), and have free capacity, prefer the worker that already holds the issue's workspace and session, then one that holds the project's repositories (section 7.7), then the least loaded. In the shared-checkout modes of section 7.7 the checkout is one slot for its project on its worker. Scoring by labels and load beyond that is WRK-8 (P1).
 
 **The scheduler as built** (`gremlet_ops::scheduler`, WP-06). It is a pure choice of worker, and it names one cause when no worker qualifies. The filters run in this order, and the first one that leaves no worker names the cause:
 
@@ -1105,7 +1105,7 @@ A **pool** is a named label selector over workers plus settings: isolation level
 3. Shared, or owned by the run's responsible member.
 4. Offers the team's harness at a version the pin accepts. A pin accepts itself and every version under it, so `2.1` accepts `2.1.4` and not `2.10.0`. The cause is `harness_missing`.
 5. The workspace rules of section 7.7.
-6. An account of the responsible member that is usable on that worker, from the single candidate query in `accounts::candidates`. The cause is `account_missing`. This is the one place that changes when organization-owned keys shared by rule are built (AGT-21, P1 by the owner's decision D66).
+6. A usable credential for the team's harness on that worker (D67, section 10.4): the worker's own login for the harness when it is signed in, acknowledged, allowed, and not limited; otherwise the organization's API key for the harness when one is set. The run's responsible member does not select it. The cause is `account_missing` when the worker has neither, and `account_limited` when its login is limited and the organization has no key for the harness. Sharing organization keys by rule will change only this step (AGT-21, P1).
 7. A free attempt. The cause is `capacity`.
 
 Among the workers left, it prefers, in order: a worker whose checkout lease is free or already the issue's; the worker of the issue's latest attempt; a worker that holds the project's repositories, using a cold one only after the run has waited the policy's `max_cold_wait`; then the least loaded relative to its limit.
@@ -1129,7 +1129,7 @@ The **scaler** is a singleton reconciler: for each autoscaled pool it compares q
 
 Providers planned: `docker` (worker containers on a Docker host), `kubernetes` (pods, through `kube`), and cloud VMs. In Kubernetes the unit is **one pod per workspace** in single-workspace mode, with two containers that share the workspace volume and a socket directory: the worker sidecar, which holds the worker key and the connection, and the workspace container, which runs a small supervisor that starts the harness on the sidecar's instruction. The agent's container never sees the worker key. This avoids Docker-in-Docker and makes the pod the isolation boundary.
 
-**Ephemeral units use API-key accounts only (D30).** A pod that lives for one issue cannot be signed in to a subscription by a person each time, and a login is never copied to it (section 10.4). The scheduler places a run in an autoscaled pool only when its responsible member has an API-key account for the team's harness, or an organization-owned key is shared with the team by rule.
+**Ephemeral units use the organization's API keys only (D67).** A pod that lives for one issue cannot be signed in to a subscription by a person each time, and a login is never copied to it (section 10.4). The scheduler places a run in an autoscaled pool only when the organization has an API key for the team's harness.
 
 ### 7.6 Environment and secrets in a workspace
 
@@ -1364,11 +1364,10 @@ erDiagram
   ORGANIZATION ||--o{ WORKER_POOL : has
   WORKER_POOL ||--o{ ENROLLMENT_TOKEN : issues
   WORKER ||--o{ WORKER_COMMAND : outbox
-  MEMBER ||--o{ HARNESS_ACCOUNT : holds
-  HARNESS_ACCOUNT ||--o{ ACCOUNT_PRESENCE : "signed in on"
-  WORKER ||--o{ ACCOUNT_PRESENCE : hosts
+  WORKER ||--o{ HARNESS_ACCOUNT : "one login per harness"
+  ORGANIZATION ||--o{ HARNESS_ACCOUNT : "one API key per harness"
   HARNESS_ACCOUNT ||--o{ ACCOUNT_ACKNOWLEDGEMENT : "notices acknowledged"
-  MEMBER ||--o{ ACCOUNT_ROUTING_RULE : sets
+  MEMBER ||--o{ ACCOUNT_ACKNOWLEDGEMENT : "acknowledges, signing in"
   HARNESS_ACCOUNT ||--o{ ACCOUNT_LIMIT : "limit windows"
   HARNESS_ACCOUNT }o--o| SECRET : "API key reference"
   ORGANIZATION ||--o{ SECRET : has
@@ -1395,7 +1394,7 @@ erDiagram
 | `api_token` | `member_id`, `name`, `token_hash`, `scopes`, `expires_at`, `revoked_at` | Personal access tokens: the "API key" of MCP-3. |
 | `oauth_client`, `oauth_grant`, `oauth_token` | Standard OAuth 2.1 server state | For the remote MCP endpoint (section 9.4). |
 | `organization` | `id`, `slug`, `name`, `settings` | The tenant. Issue keys and their counter belong to the project (section 8.4, D58). `settings` includes `unofficial_client_logins` (`allowed` by default, or `forbidden`), section 10.4 (D42). |
-| `member` | `org_id`, `user_id`, `role` (`owner`, `admin`, `member`), `account_rules`, `notification_rules`, `appearance` (theme and mode); unique (`org_id`, `user_id`) | A person in an organization (IAM-2). `appearance` syncs the member's theme to their clients; a device may override it (section 12.1, D64). |
+| `member` | `org_id`, `user_id`, `role` (`owner`, `admin`, `member`), `notification_rules`, `appearance` (theme and mode); unique (`org_id`, `user_id`) | A person in an organization (IAM-2). `appearance` syncs the member's theme to their clients; a device may override it (section 12.1, D64). |
 | `invitation` | `org_id`, `email`, `role`, `token_hash`, `expires_at`, `accepted_at` | |
 | `access_grant` | `resource_type` (`project`, `team`), `resource_id`, `member_id`, `level` | Who can see a private project or team (IAM-4). A grant on a team counts only for members who can see its project (section 10.2). |
 
@@ -1466,10 +1465,8 @@ erDiagram
 | `enrollment_token` | `token_hash`, `description`, `pool`, `labels`, `max_uses`, `uses`, `expires_at`, `created_by_member_id`, `revoked_at` | Section 4.2. Tenant data: the token names its organization, so the gateway sets it before the lookup. |
 | `instance`, `worker_key`, `worker_challenge`, `worker_token` | The instance id; each worker's public key, organization, and `revoked_at`; authentication nonces; hashed access tokens | Section 4.2. Instance-level, without row-level security, like `client_session`: the gateway reads them before it knows which organization a worker belongs to. Only the gateway's store touches them; everything a member sees about a worker is in the `worker` row. |
 | `worker_command` | `worker_id`, `payload`, `delivered_at`, `acked_at` | The outbox of section 4.5. |
-| `harness_account` | `member_id` (required in M1; null for an organization-owned API key once AGT-21 is built, P1, D66), `harness`, `provider`, `kind` (`subscription`, `api_key`, `provider_token`), `label`, `plan`, `identity_hint`, `secret_id`, `routing_order`, `allow_as_fallback` | **The account and credential reference.** For a subscription login the credential is not on the platform at all: this row only names it. For an API key it references a `secret` (AGT-4, AGT-17). |
-| `account_presence` | `account_id`, `worker_id`, `state` (`signed_in`, `signed_out`, `expired`, `unknown`), `verified_at` | Which account is usable on which worker (WRK-5). The scheduler reads this. |
-| `account_acknowledgement` | `account_id`, `member_id`, `harness`, `provider`, `notice_kind` (`terms`, `risk`), `notice_version`, `text_hash`, `acknowledged_at`; unique (`account_id`, `notice_version`) | The member's acknowledgement of a provider notice (D28, D33). A subscription account without a row for the current notice version is neither signed in nor scheduled (section 10.4). |
-| `account_routing_rule` | `member_id`, `harness`, `provider`, `same_provider_routing` (default false), `changed_at`; unique (`member_id`, `harness`, `provider`) | Whether a member's runs may move between that provider's subscription accounts (D31, section 13.4). |
+| `harness_account` | `worker_id` (null for the organization's API key), `harness`, `provider`, `kind` (`subscription`, `api_key`, `provider_token`), `label`, `plan`, `identity_hint`, `secret_id`, `state` (`signed_in`, `signed_out`, `expired`, `unknown`), `verified_at`, `signed_in_by_member_id`; one login per (`worker_id`, `harness`), and one organization key per (`harness`, `provider`) | **The credential reference (D67).** A worker's subscription login, which is not on the platform at all: this row only names it and holds the state the worker reports, so a separate presence table is not needed. Or the organization's API key for a harness, which references an organization-scoped `secret` (AGT-4, AGT-17). No row belongs to a member. |
+| `account_acknowledgement` | `account_id`, `member_id` (the person who signed the login in), `harness`, `provider`, `notice_kind` (`terms`, `risk`), `notice_version`, `text_hash`, `acknowledged_at`; unique (`account_id`, `notice_version`) | The signer's acknowledgement of a provider notice, once per worker login (D28, D33, D67). A worker login without a row for the current notice version is neither signed in nor scheduled (section 10.4). |
 | `account_limit` | `account_id`, `window`, `used_fraction`, `resets_at`, `limited_until`, `observed_at`, `source` | Section 13.3. |
 | `secret` | `scope` (`organization`, `project`, `member`, `issue`), one of `project_id`, `member_id`, `issue_id` to match it, `name`, `ciphertext`, `nonce`, `key_version`, `created_by_member_id`, `created_at`, `updated_at`, `last_used_at`; unique (scope, its id, `name`) | Section 10.5. No API returns `ciphertext` or plaintext to a client. The scope is three typed foreign keys rather than one `scope_id`, so each reference stays inside the organization and a deleted project, member, or issue takes its secrets with it. |
 | `organization_key` | `version` (from 1), `wrapped_key`, `nonce`, `master_key_id`, `created_at`; primary key (`org_id`, `version`) | Every version of the organization's data key, wrapped under the master key (section 10.5, ADR-0038). Insert and read only. |
@@ -1758,7 +1755,7 @@ A submitted request stores its `preview`, the resolved result of instantiating t
 
 **Revival.** Before it creates a team, `hire.submit` looks for the most recently dismissed team under the same parent for the same entry. If it finds one, it clears `dismissed_at` and `archived_at` and moves the team to the entry's pinned version, so the team's memory comes back with it (ORG-10, D62). Old sessions stay on their issues.
 
-**Placement check.** This uses the scheduler's predicate (section 7.5) without reserving anything. Some worker in the team's target pool, or in the project's default pool, must offer the harness. The member who will pay, the responsible member of the issue the hire is for, must have a `harness_account` signed in on that worker, or, once AGT-21 is built (P1, D66), an organization API key must be shared by a rule (D30). If such a worker exists but is busy, the hire goes ahead and the first run queues like any run. If that account is inside a limit window (AGT-10), the request is refused with `account_limited` and the reset time.
+**Placement check.** This uses the scheduler's predicate (section 7.5) without reserving anything. Some worker in the team's target pool, or in the project's default pool, must offer the harness. That worker must have a credential for the harness, its own login or the organization's API key for it (D67), and a personal worker counts only when its owner is the responsible member of the issue the hire is for. If such a worker exists but is busy, the hire goes ahead and the first run queues like any run. If every such credential is inside a limit window (AGT-10), the request is refused with `account_limited` and the earliest reset time.
 
 **When a hired team still cannot run.** Capacity can disappear after a hire. The run then waits in `queued` with the `blocked_reason` of section 5.4. If it is still blocked after 30 minutes (an organization setting), the orchestrator inserts a `staffing_blocked` trigger on the parent's issue that delegated the work, and the member who can fix the cause gets a "needs you" item.
 
@@ -1814,71 +1811,75 @@ Several organizations per instance with strict isolation is P1 in the PRD (IAM-3
 
 ### 10.3 The responsible member
 
-Every run executes on behalf of exactly one member: their harness accounts pay for it (AGT-17), their permission bounds what the team can do through the toolset (section 9.2), and their budget applies. The PRD defines this member as "usually whoever assigned or last directed the issue". The design makes it precise:
+Every run executes on behalf of exactly one member: its usage is attributed to them (AGT-9) while the credential that pays is the worker's (D67), only their own personal workers or shared ones may run it (AGT-17), their permission bounds what the team can do through the toolset (section 9.2), and their budget applies. The PRD defines this member as "usually whoever assigned or last directed the issue". The design makes it precise:
 
 1. An issue has a `responsible_member_id`. It is set when the issue is created: the member who created or assigned it; for an issue created by a team, the responsible member of the run that created it (responsibility flows down a delegation chain); for a routine, its run-as member.
 2. A run copies the issue's responsible member when it is dispatched and keeps it for its whole life, including across attempts.
 3. **Responsibility changes only by an explicit act**: a member takes the issue over ("make me responsible"), or the current responsible member or an admin hands it to someone. A comment from another member is collaboration: it is delivered to the team, with its author named, and does not change who pays.
 4. If the responsible member loses access (removed from the organization, or the project became private to others), the issue is held and an admin is asked to name a new one.
 
-Rule 3 was a choice between two readings of the PRD's earlier wording ("usually whoever assigned or last directed the issue"). The owner decided it (D29): the responsible member's accounts pay, and responsibility changes only by an explicit takeover or handover. The other reading, responsibility following whoever last directed the issue, is not built: a single comment would move an issue's whole session to another person's account, which needs that person to be signed in to the team's harness on the team's worker (section 10.4), and would silently change who is charged.
+Rule 3 was a choice between two readings of the PRD's earlier wording ("usually whoever assigned or last directed the issue"). The owner decided it (D29): responsibility changes only by an explicit takeover or handover. The other reading, responsibility following whoever last directed the issue, is not built: a single comment would silently change who is charged and, on a personal worker, whether the worker may run the issue at all (AGT-17).
 
-**One member's subscription is never used for another member's work** (AGT-17) is enforced in three places: the scheduler only considers `harness_account` rows whose `member_id` is the run's responsible member, or, from P1, organization-owned API keys that a rule shares (AGT-21, D66); the `Assign` frame names the account; and the worker starts the harness only with that account's home (section 10.4) and refuses an assignment that names an account belonging to someone else than the run's responsible member.
+**A personal worker's login serves only its owner's runs** (AGT-17, D67). This replaces the earlier rule that a run never uses another member's account. The scheduler places a run on a personal worker only when the run's responsible member is the worker's owner (section 7.5, step 3), so a member's subscription on their own computer is never used for another member's work. On a shared worker the worker's login, or the organization's key, serves every member's teams that run there; the `Assign` frame names the credential, and the attempt records it.
 
-### 10.4 Accounts and credentials per member
+### 10.4 Accounts and credentials per worker
 
-Requirements AGT-4, AGT-17, WRK-5, D11. The per-harness facts are in section 3.9.
+Requirements AGT-4, AGT-10, AGT-17, AGT-21, WRK-5. Decision D67, which narrows D11 and supersedes D30 in part. The per-harness facts are in section 3.9.
 
-**An account** (`harness_account`) is one way a member pays for one harness: a subscription login, or an API key. A member has any number.
+**An account** (`harness_account`) is one credential for one harness: a worker's subscription login, or the organization's API key. A worker has at most one login per harness. The organization has one API key per harness, per provider where a harness has several. There are no member-owned accounts, no member API keys for harnesses, no account order, no fallback flag, and no routing rules (D67). Member-scoped secrets used as environment values (SEC-1) are unrelated and stay.
 
-**An account home** is a directory on one worker that Gremlet creates and passes to the harness as its configuration root: `<worker root>/accounts/<account id>/`. It contains a small configuration that Gremlet manages and, for a subscription, whatever the harness writes there when the member signs in. Rules:
+**Who manages what.** A personal worker's logins are managed by its owner. A shared worker's logins, and the organization's keys, are managed by an owner or admin of the organization. Team principals manage none of them.
 
-1. One home per account. Never shared between members; never used for a run whose responsible member is not the account's owner (enforced on the worker, section 10.3).
-2. Never the member's own `~/.claude`, `~/.codex`, or `~/.omp`. On a personal computer the member therefore signs in once more, into the Gremlet home. The alternative, borrowing their everyday configuration, would bring their plugins, hooks, and MCP servers into every team's sessions and would have Gremlet writing into directories it does not own.
-3. Never copied, synced, backed up to the platform, or moved to another worker. A subscription login exists on a worker only because the member signed in on that worker. This is what AGT-4 means by "Gremlet never extracts or relays subscription tokens outside the harness", it is what Anthropic's terms require (section 3.11), and it is what Codex needs technically (one machine per `auth.json`).
+**An account home** is a directory on one worker that Gremlet creates and passes to the harness as its configuration root: `<worker root>/accounts/<account id>/`. It contains a small configuration that Gremlet manages and whatever the harness writes there when someone signs in. Rules:
+
+1. One home per harness on a worker, holding at most one login. On a personal worker it serves only its owner's runs, because only those are placed there (section 10.3). On a shared worker it serves every member's teams that run there, which the notice says (D67).
+2. Never the person's own `~/.claude`, `~/.codex`, or `~/.omp`. On a personal computer the owner therefore signs in once more, into the Gremlet home. The alternative, borrowing their everyday configuration, would bring their plugins, hooks, and MCP servers into every team's sessions and would have Gremlet writing into directories it does not own.
+3. Never copied, synced, backed up to the platform, or moved to another worker. A subscription login exists on a worker only because someone signed in on that worker. This is what AGT-4 means by "Gremlet never extracts or relays subscription tokens outside the harness", it is what Anthropic's terms require (section 3.11), and it is what Codex needs technically (one machine per `auth.json`).
 4. In a container, the home is mounted only for the duration of an attempt (section 7.3).
 
-**Signing in** (AGT-4: "through the harness's own official flow … from any client through a live terminal"):
+**Signing a worker in** (AGT-4: "through the harness's own official flow … from any client through a live terminal"):
 
 ```mermaid
 sequenceDiagram
-  participant M as Member's client
+  participant M as Client of the person who manages the worker's logins
   participant P as Platform
   participant W as Worker
-  participant H as Harness CLI, in the account home
+  participant H as Harness CLI, in the worker's account home for the harness
   participant V as Provider's sign-in page
-  M->>P: account.create {harness, kind: subscription}, then account.sign_in {account, worker}
-  P->>W: TerminalOpen {purpose: sign_in, account}
+  M->>P: sign the worker in for a harness {worker, harness}, after acknowledging the notice
+  P->>W: TerminalOpen {purpose: sign_in, harness}
   W->>H: spawn the adapter's login_command in a PTY
   H-->>M: prints a URL, and a device code or a prompt for a pasted code (through W and P)
   M->>V: opens the URL in their own browser, signs in
   M-->>H: pastes the code if the flow asks for one (through P and W)
   H->>H: stores the login in its own store
   W->>W: adapter.account_status(home): signed in, identity hint, plan
-  W->>P: Inventory: account presence = signed_in
+  W->>P: Inventory: the worker's login for the harness = signed_in
 ```
 
-- The terminal for this purpose is a PTY that runs exactly one command, the adapter's `login_command`, in the account home, and closes when it exits. It is not a shell. It needs the terminal transport of WRK-17, which the PRD schedules at P1, while AGT-4 is P0: the sign-in terminal is therefore part of M1 and the general workspace terminal remains P1 (PRD note N-4, accepted by the owner as D36).
-- Sign-in terminal sessions are relayed, not recorded: their bytes are never written to the transcript, the audit log, or any log. Where a harness offers a device-code flow (the member types a code into the provider's page, nothing secret travels back), the adapter uses it. Where the flow asks for a code to be pasted into the terminal, that one-time code passes through the platform's relay in transit.
-- The worker re-checks each account home's status periodically and at the start of every attempt. An expired login becomes `account_presence.state = expired` and a "needs you" item for the member: "sign in to <harness> on <worker> again".
+- The terminal for this purpose is a PTY that runs exactly one command, the adapter's `login_command`, in the account home, and closes when it exits. It is not a shell. It needs the terminal transport of WRK-17, which the PRD schedules at P1, while AGT-4 is P0: the sign-in terminal is therefore part of M1 and the general workspace terminal remains P1 (PRD note N-4, accepted by the owner as D36). It is opened with a single-use ticket, as before.
+- Sign-in terminal sessions are relayed, not recorded: their bytes are never written to the transcript, the audit log, or any log. Where a harness offers a device-code flow (the person types a code into the provider's page, nothing secret travels back), the adapter uses it. Where the flow asks for a code to be pasted into the terminal, that one-time code passes through the platform's relay in transit.
+- The worker re-checks each account home's status periodically and at the start of every attempt. An expired login becomes `state = expired` and a "needs you" item for whoever manages that worker's logins: "sign <worker> in to <harness> again". Signing a login out deletes its home.
 
-**API keys.** The member enters a key in a client; it is stored as a member-scoped secret; the `harness_account` row references it. At the start of an attempt the key is delivered to the worker with the run's other secrets and given to the harness in the way section 3.9 lists, never written to the account home. An API-key account needs no sign-in and is therefore usable on any worker, including one that did not exist a minute ago. Organization-owned keys will be the same thing with `member_id` null and a rule saying which teams may use them (AGT-21, P1 by the owner's decision D66).
+**The organization's API keys.** An owner or admin enters the organization's key for a harness in a client; it is stored as an organization-scoped secret, and a `harness_account` row with no worker references it. At the start of an attempt the key is delivered to the worker with the run's other secrets, only when the assignment is sent, and given to the harness in the way section 3.9 lists, never written to the account home or anywhere else on the worker. It needs no sign-in and is therefore usable on any worker, including one that did not exist a minute ago. Any team may use it; sharing several keys with teams by rule is AGT-21 (P1).
 
-**What this means for workers nobody has signed in to** (autoscaled units, a freshly paired server, the target of a move): a subscription account is not usable there until its owner signs in there. The design's answer is:
+**Which credential a run uses (D67).** On worker W for harness H: W's login for H when it is signed in, acknowledged, allowed (rule 8 below), and not limited; otherwise the organization's key for H when one is set; otherwise the run is not placed on W (section 7.5, step 6). The run's responsible member does not select a credential. The attempt records which credential it used, and usage is attributed to the run, the team, and the responsible member (section 13).
+
+**What this means for workers nobody has signed in to** (autoscaled units, a freshly paired server, the target of a move):
 
 | Situation | Behaviour |
 | - | - |
-| A long-lived worker (laptop, server) | The member signs in once per harness account. The team page and the move preflight show who still needs to. |
-| An ephemeral worker (autoscaled pod or VM) | API-key accounts only. A run whose responsible member has no API-key account for the team's harness is not placed there. |
-| A member will not sign in on a shared server | Their runs use their API key there if their rules allow it, otherwise they stay queued with a clear reason. |
+| A long-lived worker (laptop, server) | Signed in once per harness, by its owner for a personal worker and by an owner or admin for a shared one. The worker's page shows, per harness, whether it is signed in and until when it is limited, with sign in and sign out. |
+| An ephemeral worker (autoscaled pod or VM) | The organization's API keys only. A run is not placed there when the organization has no key for the team's harness. |
+| A shared worker without a login for a harness | Runs use the organization's key for that harness, or stay queued with `account_missing` and one action, sign the worker in or set the key. |
 
-This table is the owner's decision D30. The alternatives that were considered (a volume per account that follows the member's work between machines; provider-issued long-lived tokens stored as member secrets) both have Gremlet's infrastructure carrying a login from one machine to another, which AGT-4 rules out and Anthropic's terms forbid. They are recorded in ADR-0019.
+This table replaces the one of D30, which the owner superseded in part with D67. The alternatives that were considered then (a volume per account that follows the member's work between machines; provider-issued long-lived tokens stored as member secrets) both have Gremlet's infrastructure carrying a login from one machine to another, which AGT-4 rules out and Anthropic's terms forbid. They are recorded in ADR-0019.
 
-**Provider notices and acknowledgement (D28, D33).** A subscription account cannot be signed in or used until its owner has acknowledged a notice about that provider. The mechanism is the same for all three harnesses; what differs is the notice.
+**Provider notices and acknowledgement (D28, D33, D67).** A worker's subscription login cannot be created or used until the person signing it in has acknowledged a notice about that provider, once per worker login. The mechanism is the same for all three harnesses; what differs is the notice. On a shared worker every notice also says three things: every member's teams that run on this worker will use this login; the provider treats a subscription as one person's; an API key is recommended for shared workers. Subscription logins on shared workers are allowed at the signer's risk.
 
 | Harness and provider | Kind | What the notice says |
 | - | - | - |
-| Claude Code, Anthropic | `terms` | The terms quoted in section 3.11, with links: the member signs in themselves into the unmodified CLI; plan limits assume ordinary, individual usage. API keys are recommended for heavy unattended use (D33). |
+| Claude Code, Anthropic | `terms` | The terms quoted in section 3.11, with links: a person signs in themselves into the unmodified CLI; plan limits assume ordinary, individual usage. API keys are recommended for heavy unattended use (D33). |
 | Codex CLI, OpenAI | `terms` | The terms quoted in section 3.11, with links: running as one's own account is for trusted private automation. The same recommendation (D33). |
 | oh-my-pi, Anthropic | `risk` | oh-my-pi is not Anthropic's official client. With a Claude subscription it identifies itself to Anthropic as Claude Code, which Anthropic prohibits and has enforced against. **Anthropic may restrict or ban the account**, and that affects every use of it, not only Gremlet. |
 | oh-my-pi, Google | `risk` | oh-my-pi is not Google's official client. Google's terms for Gemini CLI and Antigravity logins prohibit access through third-party software. **Google may restrict or ban the account.** |
@@ -1887,14 +1888,14 @@ This table is the owner's decision D30. The alternatives that were considered (a
 
 Every `risk` notice ends with the alternative: an API key for the same provider works on the same team and carries none of this.
 
-1. **Nothing is disabled by default.** On an oh-my-pi team a member can add a subscription account for any provider oh-my-pi can sign in to (D28), unless the organization forbids it (rule 8). The configuration Gremlet writes into the account home switches no provider off. It only pins the home to the one provider of its account, because oh-my-pi would otherwise rotate between logins by itself (section 3.9).
-2. **Acknowledgement comes before the first use.** `account.create` for a subscription returns the account with `blocked: needs_acknowledgement` together with the notice. `account.acknowledge {account_id, notice_version, confirmation}` records the acknowledgement. Until it exists, `account.sign_in` is refused, so no login is created, and the scheduler does not consider the account. For a `risk` notice the client asks for an explicit act, not a ticked box: the member types the provider's name to confirm.
-3. **Only the account's owner can acknowledge, and only as a person.** The operation is closed to team principals, so an agent can never accept a provider's terms or a risk on a member's behalf; like self-escalation (section 9.5) it is denied, not gated. An admin cannot acknowledge for another member.
-4. **It is recorded twice, in one transaction.** A row in `account_acknowledgement` (account, member, harness, provider, notice kind and version, a hash of the exact text shown, time) is what the scheduler checks. An `audit_event` of type `account.notice_acknowledged` with the same fields makes the audit log show who accepted which text and when (D28).
-5. **Notices are versioned.** They ship with Gremlet releases, one per harness and provider. When a notice changes materially (a provider changes its terms, or a harness upgrade changes how it identifies itself), the account returns to `needs_acknowledgement` at the next dispatch: runs already under way finish, new ones wait with the reason shown, and the member is asked again.
-6. **The risk stays visible.** An account under a `risk` notice carries a badge wherever it is listed, and the page of an oh-my-pi team names the members whose subscription accounts its runs would use.
-7. **The risk is the account owner's alone**, which is why these logins are allowed by default. A run uses only its responsible member's accounts (section 10.3), so one member's choice never exposes another member's account, and organization-owned accounts are API keys only.
-8. **An organization can forbid it (D42, GOV-11).** Subscription logins through a client that is not the provider's official one are allowed by default, and an organization admin can forbid them for the organization: the organization setting `unofficial_client_logins`, changed with `organization_settings.update`, is `allowed` (the default) or `forbidden`. Which harness is an official client of which provider is declared by each adapter (Claude Code for Anthropic, Codex CLI for OpenAI, oh-my-pi for none), so the switch also covers any third-party harness added later. While the setting is `forbidden`, `account.create` and `account.sign_in` refuse such an account with the reason; existing ones stop being candidates for new runs and show why; an attempt already under way finishes, and the run's next attempt needs another account. A login already stored in an account home is not used and not touched; removing the account deletes its home. API-key accounts on the same harness are unaffected. Changing the setting is an admin operation, closed to team principals, and written to the audit log.
+1. **Nothing is disabled by default.** A worker's oh-my-pi login can be for any provider oh-my-pi can sign in to (D28), unless the organization forbids it (rule 8). The configuration Gremlet writes into the account home switches no provider off. It only pins the home to the one provider of its login, because oh-my-pi would otherwise rotate between logins by itself (section 3.9).
+2. **Acknowledgement comes before the first use.** A request to sign a worker in to a subscription returns the notice first. Until the acknowledgement exists, the sign-in terminal is not opened, so no login is created, and the scheduler does not consider the login. For a `risk` notice the client asks for an explicit act, not a ticked box: the person types the provider's name to confirm.
+3. **Only the person who signs in acknowledges, and only as a person.** The operation is closed to team principals, so an agent can never accept a provider's terms or a risk on anyone's behalf; like self-escalation (section 9.5) it is denied, not gated. Nobody acknowledges for someone else.
+4. **It is recorded twice, in one transaction.** A row in `account_acknowledgement` (the worker login, the member who signed in, harness, provider, notice kind and version, a hash of the exact text shown, time) is what the scheduler checks. An `audit_event` of type `account.notice_acknowledged` with the same fields makes the audit log show who accepted which text for which worker and when (D28).
+5. **Notices are versioned.** They ship with Gremlet releases, one per harness and provider. When a notice changes materially (a provider changes its terms, or a harness upgrade changes how it identifies itself), the login returns to `needs_acknowledgement` at the next dispatch: runs already under way finish, new ones wait with the reason shown, and whoever manages that worker's logins is asked again.
+6. **The risk stays visible.** A login under a `risk` notice carries a badge wherever it is listed, and the page of an oh-my-pi team names the workers whose logins its runs would use.
+7. **The risk is the signer's.** On a personal worker the signer is its owner, and the login serves only the owner's runs (AGT-17), so one member's choice never exposes another member's work. On a shared worker the login serves every member's teams that run there, any of those teams' agents can technically read it, and one account pays for all of them while usage stays attributed per run, team, and member. The owner accepted these costs (D67); the notice states them and recommends an API key. The organization's own credentials are API keys only.
+8. **An organization can forbid it (D42, GOV-11).** Subscription logins through a client that is not the provider's official one are allowed by default, and an organization admin can forbid them for the organization: the organization setting `unofficial_client_logins`, changed with `organization_settings.update`, is `allowed` (the default) or `forbidden`. Which harness is an official client of which provider is declared by each adapter (Claude Code for Anthropic, Codex CLI for OpenAI, oh-my-pi for none), so the switch also covers any third-party harness added later. While the setting is `forbidden`, signing a worker in to such a login is refused with the reason; existing ones stop being candidates for new runs and show why; an attempt already under way finishes, and the run's next attempt needs another credential. A login already stored in an account home is not used and not touched; signing it out deletes its home. The organization's API keys are unaffected. Changing the setting is an admin operation, closed to team principals, and written to the audit log.
 
 **What is built so far.** Member accounts only: `harness_account.member_id` is required for now, and organization-owned API keys shared by rule are P1 by the owner's decision D66 (AGT-21). An account reports why it cannot be used as `blocked` (`needs_acknowledgement` or `unofficial_client_forbidden`, absent when usable) next to its per-worker presence, rather than as one combined state. The routing fields that choose between a member's accounts and react to limits (routing order, use as a fallback) and the identity hint and plan from `account_status` come with the account choice of US-23. The sign-in terminal is opened with a single-use ticket that expires after 60 seconds, carried as a WebSocket subprotocol on `/terminal/v1/sign-in/<terminal id>`, so the stream never appears in a URL or a log. The query the dispatcher's worker choice uses is `accounts::candidates(member, harness)`: each usable account of the member and the workers where it is signed in.
 
@@ -2199,32 +2200,32 @@ The worker also receives the remaining allowance in `Assign` and enforces it loc
 
 A subscription has limit windows that Gremlet does not control and can only observe. `account_limit` holds, per account and window, the last observed fraction used, the reset time, and `limited_until` when the account is known to be exhausted. Sources, in order of reliability: the harness's own limit reporting through its protocol; limit fields in its events; a limit error ending a turn. Section 3.9 lists what each harness provides.
 
-- The team page (TEAM-8) and the member's account page show these values with their observation time. They are observations: an account used outside Gremlet moves without Gremlet seeing it until the next report.
+- The team page (TEAM-8) and the worker's page show these values with their observation time. They are observations: an account used outside Gremlet moves without Gremlet seeing it until the next report.
 - The worker refreshes limit state for an account when an attempt starts and whenever the harness volunteers it; where a harness can report limits without spending a turn, the worker also polls idle accounts every few minutes.
 
-### 13.4 Routing across accounts (AGT-10, AGT-17)
+### 13.4 Choosing a credential, and waiting on limits (AGT-10, AGT-17)
 
-A member holds any number of `harness_account` rows (D11). For a run, the candidates are the responsible member's accounts for the team's harness that are signed in on the candidate worker (`account_presence`), plus, from P1, organization-owned API keys that a rule shares with the team (AGT-21, D66). Never anyone else's (section 10.3). A subscription account without a current acknowledgement, or one through an unofficial client in an organization that forbids those, is not a candidate (section 10.4).
+There is nothing to route between (D67). A worker has at most one login per harness and the organization one key per harness, so for a run on a worker the credential is fixed by section 10.4: the worker's login when it is signed in, acknowledged, allowed, and not limited, otherwise the organization's key, otherwise the run is not placed there. Never a credential the run's worker does not hold or the organization does not own (section 10.3).
 
 ```mermaid
 flowchart TD
-  A[Run needs an account] --> B{Member's accounts for this harness, present on the worker, in the member's order}
-  B -->|first not limited| C[Start the attempt with it]
-  B -->|all limited| D{API key fallback allowed by the member's rules?}
-  D -->|yes| E[Start with the API key account]
-  D -->|no| F[Run stays queued: blocked_reason account_limited<br/>wait until the earliest reset]
-  C --> G{Limit reached during the run?}
-  G -->|no| H[Run continues]
-  G -->|yes| I[Attempt ends with reason limit]
-  I --> B
+  A[Run needs a credential on worker W for harness H] --> B{W's login for H usable?}
+  B -->|yes| C[Start the attempt with it]
+  B -->|limited| F[Not on W: wait as account_limited until the reset,<br/>or another eligible worker]
+  B -->|none| D{Organization key for H set?}
+  D -->|yes| E[Start the attempt with the key]
+  D -->|no| G[Not on W: account_missing]
+  C --> H{Limit reached during the run?}
+  H -->|no| I[Run continues]
+  H -->|yes| J[Attempt ends with reason limit;<br/>the login is marked limited]
+  J --> F
 ```
 
-- **Order and rules** are the member's: an ordered list of accounts per harness, and whether falling back to an API key is allowed (it costs money, so it is off until the member turns it on), and, per provider, whether routing between that provider's subscription accounts is on (off by default, D31; see below).
-- **Switching account mid-issue** is a new attempt of the same run with another account. The session must follow: it is moved from one account home to the other on the same worker by the same export and import used for migration (section 6.6). Whether a session written under one account resumes under another is a per-harness fact (section 3.9), and where it does not, the run waits for the reset instead; the member can choose to continue at once in a new session seeded from the transcript (section 6.7, D32).
-- **Waiting for a reset** is a `wait` of kind `limit` with `due_at` at the reported reset. If the run was already under way it ends with outcome `waiting` and the team is free; since the team's other issues would use the same account, the scheduler also skips dispatching runs whose only candidate accounts are limited, rather than start and fail them.
-- **"Continue on another harness"** stood in AGT-10 in PRD v1.0 and is not possible for a team within one session: a team has one harness (D17) and a session belongs to one harness. PRD v1.1 dropped the words, and AGT-10 now reads as this section does: the responsible member's accounts for the team's harness, then the API-key fallback, then waiting for the window to reset. PRD note N-3 keeps the history.
+- **A limited login** is marked limited until the reported reset, or for a backoff when the harness reports none. Runs that need it wait with `account_limited` and start again by themselves when it clears, or placement puts them on another eligible worker. The organization's key is never used as an automatic fallback for a limited login on the same worker: a login that is signed in but limited is not "no login".
+- **Waiting for a reset** is a `wait` of kind `limit` with `due_at` at the reported reset. If the run was already under way it ends with outcome `waiting` and the team is free; since the team's other issues on that worker would use the same login, the scheduler also skips dispatching runs whose only candidate credentials are limited, rather than start and fail them.
+- **"Continue on another harness"** stood in AGT-10 in PRD v1.0 and is not possible for a team within one session: a team has one harness (D17) and a session belongs to one harness. PRD v1.1 dropped the words. PRD note N-3 keeps the history.
 
-**Routing between subscription accounts of the same provider is off by default (D31).** Routing work across several subscription accounts of one provider to get past one account's limits is behaviour providers' terms may prohibit, whatever the tool. With the default setting, a run's candidates therefore include at most one subscription account per provider: the first in the member's order that is present on the worker. When it is limited, the run goes to an API key if the member allows that fallback, and otherwise waits for the reset. A member turns same-provider routing on per provider (`account_routing_rule.same_provider_routing`); from then on all of that provider's subscription accounts are candidates, in the member's order. Turning it on shows that provider's notice again (section 10.4) and is recorded in the audit log. Routing to an API key, and between accounts of different providers where a harness supports several, is never restricted by this switch.
+**What D31 implies under D67.** D31 kept routing between several subscription accounts of one provider off by default, because routing work across them to get past one account's limits is behaviour providers' terms may prohibit, and let a member turn it on per provider. D67 removes member accounts and that switch, so the default holds for every run: **a run that waited on a limited subscription login is not moved to another worker to continue on a different subscription login of the same provider.** It waits for the reset, or a person moves it (WRK-12). It may go to another eligible worker whose credential for the harness is not a subscription of that provider. A run that has not used a login yet is placed by the ordinary rules of section 7.5, which skip a worker whose login is limited.
 
 ## 14. Git integration
 
@@ -2340,7 +2341,7 @@ The central assumption: **anything an agent reads may be hostile, and an agent t
 | The adapter starts each harness with an explicit configuration that names the only MCP servers and settings Gremlet intends, and uses the harness's flag for ignoring or not trusting project-level configuration where one exists. | 3.7 |
 | The harness's account home is mounted only for the duration of an attempt. | 7.3 |
 
-*Remaining risk.* The account home is readable by the harness, and therefore by code the harness runs in the same container: a malicious repository can steal the responsible member's subscription token for that harness. This is inherent in running a subscription-authenticated CLI next to untrusted code, on Gremlet or by hand. It is the strongest argument for API keys or provider-issued scoped tokens on shared workers and for one member's account never being mounted for another member's work. On host-directory workspaces there is no boundary at all, which is why they are restricted to the member's own machine.
+*Remaining risk.* The account home is readable by the harness, and therefore by code the harness runs in the same container: a malicious repository can steal the worker's subscription token for that harness, and on a shared worker that login serves every member's teams there, a cost the owner accepted (D67). This is inherent in running a subscription-authenticated CLI next to untrusted code, on Gremlet or by hand. It is the strongest argument for the organization's API keys or provider-issued scoped tokens on shared workers, and why a personal worker's login serves only its owner's runs. On host-directory workspaces there is no boundary at all, which is why they are restricted to the member's own machine.
 
 **T3. Compromised worker.** An attacker controls a worker process or its machine.
 
@@ -2352,7 +2353,7 @@ The central assumption: **anything an agent reads may be hostile, and an agent t
 | Workers have no path to Postgres or object storage; blobs are fetched by hash through the gateway with an authorization check per manifest. | 2.4, 4.5 |
 | Everything a worker reports is data to the platform: events are stored and rendered as text, never executed; a manifest can reference only chunks that worker uploaded for that session. | 6.2 |
 
-*Remaining risk.* A compromised worker has everything on it: the workspaces, the session files, the account homes of members signed in there, and the secrets of the runs it executes. It can also forge transcript events for its own runs. Putting sensitive projects on dedicated pools is the operator's control; the audit trail records which worker ran what.
+*Remaining risk.* A compromised worker has everything on it: the workspaces, the session files, the account homes of the logins signed in there, and the secrets of the runs it executes. It can also forge transcript events for its own runs. Putting sensitive projects on dedicated pools is the operator's control; the audit trail records which worker ran what.
 
 **T4. Credential theft.**
 
@@ -2629,12 +2630,12 @@ Nothing in this list blocks starting M0.
 
 | Question as asked in v0.1 | Decision | PRD v1.1 | Implemented in |
 | - | - | - | - |
-| Q-1. Which accounts may an oh-my-pi team use? | Any subscription login oh-my-pi offers, at the member's own risk, behind a warning that names the risk per provider and an explicit acknowledgement recorded in the audit log. Gremlet disables none, and still never extracts, stores, or relays subscription tokens. This differs from v0.1's recommendation (API keys by default, Anthropic and Google logins disabled). | D28; section 12 mitigation, AGT-4, M1 exit criteria | 3.10 (G-10), 3.11, 8.7, 10.4, ADR-0028 |
-| Q-2. When another member comments on an issue, whose accounts pay? | The responsible member's. Responsibility changes only by an explicit takeover or handover. | D29; the definition in section 7, AGT-17 | 10.3, ADR-0019 |
-| Q-3. Subscription accounts on workers nobody signed in to | Members sign in on each long-lived worker; ephemeral workers use API keys; a move asks for a sign-in on the target first. | D30; AGT-4, WRK-12, WRK-18, TEAM-10, M1 exit criteria | 6.6, 7.5, 10.4, ADR-0019 |
-| Q-4. Routing between subscription accounts of one provider | Built, off by default, turned on by the member per provider. | D31; AGT-10, section 12 mitigation | 8.7, 13.4, ADR-0026 |
+| Q-1. Which accounts may an oh-my-pi team use? | Any subscription login oh-my-pi offers, at the signer's own risk (the member's own risk before D67), behind a warning that names the risk per provider and an explicit acknowledgement recorded in the audit log. Gremlet disables none, and still never extracts, stores, or relays subscription tokens. This differs from v0.1's recommendation (API keys by default, Anthropic and Google logins disabled). | D28; section 12 mitigation, AGT-4, M1 exit criteria | 3.10 (G-10), 3.11, 8.7, 10.4, ADR-0028 |
+| Q-2. When another member comments on an issue, whose accounts pay? | The responsible member's; under D67 the worker's credential pays and usage is attributed to the responsible member. Responsibility changes only by an explicit takeover or handover. | D29, D67; the definition in section 7, AGT-17 | 10.3, ADR-0019 |
+| Q-3. Subscription accounts on workers nobody signed in to | Members sign in on each long-lived worker; ephemeral workers use API keys; a move asks for a sign-in on the target first. | D30, superseded in part by D67 (a login belongs to a worker; ephemeral workers use the organization's keys); AGT-4, WRK-12, WRK-18, TEAM-10, M1 exit criteria | 6.6, 7.5, 10.4, ADR-0019 |
+| Q-4. Routing between subscription accounts of one provider | Built, off by default, turned on by the member per provider. Under D67 there is no switch and the default holds (section 13.4). | D31, D67; AGT-10, section 12 mitigation | 13.4, ADR-0026 |
 | Q-5. A new session seeded from the transcript as a way to continue | Acceptable, and the interface says when it was used. | D32; AGT-8, WRK-12, M1 exit criteria | 6.7, 13.4, 17.1 |
-| Q-6. Unattended use of consumer subscriptions | Subscriptions are supported on Claude Code and Codex CLI; each provider's terms are shown, the member acknowledges them, and API keys are recommended for heavy unattended use. | D33; section 12 mitigation, AGT-4 | 3.11, 10.4, ADR-0028 |
+| Q-6. Unattended use of consumer subscriptions | Subscriptions are supported on Claude Code and Codex CLI; each provider's terms are shown, the member acknowledges them (under D67, whoever signs the worker in), and API keys are recommended for heavy unattended use. | D33, D67; section 12 mitigation, AGT-4 | 3.11, 10.4, ADR-0028 |
 | Q-7. Three readings of the PRD | All three accepted: additional outbound HTTPS requests beside the worker's WebSocket; a sign-in-only terminal in M1, with the general terminal at P1; "try it" mode as one container with Postgres bundled. | D35, D36, D37; WRK-2, AGT-4, WRK-17, INS-11 | 4.1, 10.4, 2.4, ADR-0002, ADR-0006, ADR-0019 |
 | Q-8. No confinement on a member's own computer | Accepted on personal workers and stated at pairing; containers everywhere else. | D34; WRK-6 | 3.8, 4.2, 7.2 |
 | Q-9. Two harness limits in M1 | Both accepted, and both shown plainly in the interface: on Codex CLI the lead's brief to a subagent is not readable; per-subagent tool limits are partial on Codex CLI and oh-my-pi. | D38, D39; RUN-10, TEAM-3, AGT-18 | 3.10, 3.5, 11.6, ADR-0009 |
