@@ -21,9 +21,9 @@ use gremlet_harness_claude_code::ClaudeCode;
 use gremlet_harness_codex::Codex;
 use gremlet_harness_omp::Omp;
 use gremlet_worker::{
-    Accounts, ControlClient, ControlError, KeyStore, Outcome, RunError, RunOptions, Snapshot,
-    StateDir, Status, Supervisor, SupervisorConfig, Worker, doctor, enroll, mcp_shim, pair,
-    register_checkout, registered_checkouts, unregister_checkout,
+    Accounts, Api, ApiRemote, ControlClient, ControlError, KeyStore, Outcome, RunError, RunOptions,
+    SessionRemote, Snapshot, StateDir, Status, Supervisor, SupervisorConfig, Worker, doctor,
+    enroll, mcp_shim, pair, register_checkout, registered_checkouts, unregister_checkout,
 };
 
 #[derive(Parser)]
@@ -192,7 +192,11 @@ fn main() -> ExitCode {
 /// The run supervisor of `gremlet worker run`: workspaces and spool under the state directory,
 /// processes with a minimal environment taken from this one (section 7.6), and this binary as the
 /// toolset shim.
-fn supervisor(dir: &Path, stub: Option<(PathBuf, PathBuf)>) -> Result<Supervisor, String> {
+fn supervisor(
+    dir: &Path,
+    stub: Option<(PathBuf, PathBuf)>,
+    sessions: Option<Arc<dyn SessionRemote>>,
+) -> Result<Supervisor, String> {
     let shim = std::env::current_exe().map_err(|e| format!("cannot find this program: {e}"))?;
     let base_env: BTreeMap<String, String> = ["PATH", "HOME", "LANG", "LC_ALL", "TMPDIR"]
         .into_iter()
@@ -205,6 +209,9 @@ fn supervisor(dir: &Path, stub: Option<(PathBuf, PathBuf)>) -> Result<Supervisor
     let mut config = SupervisorConfig::host(dir, shim, base_env);
     if let Some((program, script)) = stub {
         config = config.with_adapter("stub", Arc::new(StubAdapter::new(program, script)));
+    }
+    if let Some(remote) = sessions {
+        config = config.with_sessions(remote);
     }
     Supervisor::new(config).map_err(|e| e.to_string())
 }
@@ -242,6 +249,15 @@ fn accounts(dir: &Path, stub: Option<(PathBuf, PathBuf)>) -> Accounts {
         }
     }
     Accounts::new(dir, adapters)
+}
+
+/// Session sync and checkpoints over the worker endpoints, authenticated with the worker's key.
+/// `None` before the worker is registered; `Worker::load` then reports why.
+fn session_remote(dir: &StateDir) -> Option<Arc<dyn SessionRemote>> {
+    let state = dir.load().ok()??;
+    let key = dir.load_key(state.key_store).ok()?;
+    let api = Api::new(&state.server_url).ok()?;
+    Some(Arc::new(ApiRemote::signed(api, state, key)))
 }
 
 fn fail(message: &str) -> ExitCode {
@@ -327,7 +343,8 @@ async fn worker(args: WorkerArgs) -> ExitCode {
             };
             let stub = stub_harness.zip(stub_script);
             let accounts = accounts(dir.path(), stub.clone());
-            let supervisor = match supervisor(dir.path(), stub) {
+            let sessions = session_remote(&dir);
+            let supervisor = match supervisor(dir.path(), stub, sessions) {
                 Ok(supervisor) => supervisor,
                 Err(error) => return fail(&error),
             };

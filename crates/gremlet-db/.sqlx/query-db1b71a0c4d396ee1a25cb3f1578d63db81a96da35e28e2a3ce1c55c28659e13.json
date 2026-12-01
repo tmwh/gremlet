@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT DISTINCT h AS \"hash!\" FROM unnest($1::bytea[]) AS h\n            WHERE NOT EXISTS (SELECT 1 FROM blob b WHERE b.org_id = $2 AND b.hash = h)\n               OR (\n                   NOT EXISTS (\n                       SELECT 1 FROM blob_upload u\n                       WHERE u.org_id = $2 AND u.hash = h AND u.worker_id = $3\n                   )\n                   AND NOT EXISTS (\n                       SELECT 1 FROM session_manifest m\n                       WHERE m.session_id = $4 AND m.chunks @> ARRAY[h]\n                   )\n                   AND NOT EXISTS (\n                       SELECT 1 FROM workspace_checkpoint c\n                       WHERE c.workspace_id = $5 AND c.chunks @> ARRAY[h]\n                   )\n               )\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hash!",
+        "type_info": "Bytea",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "ByteaArray",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "db1b71a0c4d396ee1a25cb3f1578d63db81a96da35e28e2a3ce1c55c28659e13"
+}

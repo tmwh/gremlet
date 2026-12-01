@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE session SET manifest_version = $2, home_worker_id = $3,\n                harness_session_id = CASE WHEN $4 = '' THEN harness_session_id ELSE $4 END,\n                recorded_root = CASE WHEN $5 = '' THEN recorded_root ELSE $5 END,\n                bundle_deleted_at = NULL,\n                state = CASE WHEN state = 'archived' THEN 'active' ELSE state END,\n                updated_at = now()\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f8bb6c065f29c612b73c91830a29cbcedd72285522f57a64293e07735d7c5793"
+}

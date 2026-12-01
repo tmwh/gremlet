@@ -227,6 +227,12 @@ id_type!(
     "hold",
     "A hold's identifier."
 );
+id_type!(
+    /// A stored copy of a workspace's uncommitted work (section 6.5).
+    CheckpointId,
+    "ckp",
+    "A workspace checkpoint's identifier."
+);
 
 #[cfg(test)]
 mod tests {

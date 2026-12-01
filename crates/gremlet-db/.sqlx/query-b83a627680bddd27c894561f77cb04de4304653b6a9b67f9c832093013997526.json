@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM session_manifest WHERE session_id = ANY($1) RETURNING chunks",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "chunks",
+        "type_info": "ByteaArray",
+        "origin": {
+          "Table": {
+            "table": "session_manifest",
+            "name": "chunks"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b83a627680bddd27c894561f77cb04de4304653b6a9b67f9c832093013997526"
+}

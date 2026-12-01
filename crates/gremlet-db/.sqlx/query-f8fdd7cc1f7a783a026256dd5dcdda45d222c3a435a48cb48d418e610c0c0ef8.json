@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM session_manifest m\n            USING session s\n            WHERE m.session_id = s.id AND m.version <= s.manifest_version - $1\n            RETURNING m.chunks\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "chunks",
+        "type_info": "ByteaArray",
+        "origin": {
+          "Table": {
+            "table": "session_manifest",
+            "name": "chunks"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f8fdd7cc1f7a783a026256dd5dcdda45d222c3a435a48cb48d418e610c0c0ef8"
+}

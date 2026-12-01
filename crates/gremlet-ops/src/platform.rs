@@ -22,6 +22,7 @@ use crate::keys::Keyring;
 use crate::operation::Effect;
 use crate::registry::{Registry, Services};
 use crate::runs::RunService;
+use crate::sessions::SessionService;
 
 /// Logs an internal failure and turns it into an error that tells the caller nothing more.
 pub(crate) fn internal(error: impl Display) -> Error {
@@ -49,6 +50,7 @@ pub struct Platform {
     keys: Keyring,
     blobs: Option<BlobService>,
     runs: RunService,
+    sessions: Option<SessionService>,
     registry: Registry,
     sign_in_failures: RateLimiter,
     changes: watch::Sender<u64>,
@@ -62,6 +64,7 @@ impl Platform {
             db,
             keys,
             blobs: None,
+            sessions: None,
             registry,
             sign_in_failures: RateLimiter::default(),
             changes: watch::Sender::new(0),
@@ -69,12 +72,12 @@ impl Platform {
     }
 
     /// Configure content storage for the platform roles.
+    /// Worker downloads are authorized by the session layer (section 4.5).
     pub fn with_blob_store(mut self, objects: BlobStore) -> Self {
-        self.blobs = Some(BlobService::new(
-            self.db.clone(),
-            objects,
-            self.keys.clone(),
-        ));
+        let blobs = BlobService::new(self.db.clone(), objects, self.keys.clone());
+        let sessions = SessionService::new(self.db.clone(), blobs);
+        self.blobs = Some(sessions.blobs().clone());
+        self.sessions = Some(sessions);
         self
     }
 
@@ -86,6 +89,11 @@ impl Platform {
     /// The content-addressed store, when configured.
     pub fn blobs(&self) -> Option<&BlobService> {
         self.blobs.as_ref()
+    }
+
+    /// Session manifests and workspace checkpoints, when content storage is configured.
+    pub fn sessions(&self) -> Option<&SessionService> {
+        self.sessions.as_ref()
     }
 
     pub async fn connect(

@@ -167,6 +167,20 @@ async fn backend_contract(store: &BlobStore) {
         Some(TEST_BYTES),
     );
 
+    store.delete(org, hash).await.expect("delete an object");
+    assert!(!store.exists(org, hash).await.expect("HEAD after delete"));
+    store
+        .delete(org, hash)
+        .await
+        .expect("deleting a missing object is not an error");
+    assert!(
+        store
+            .exists(other, hash)
+            .await
+            .expect("other tenant HEAD after delete"),
+        "deleting one tenant's object leaves another's with the same content"
+    );
+
     plaintext_objects_stay_readable(store).await;
     rotation_keeps_older_versions_readable(store).await;
 }

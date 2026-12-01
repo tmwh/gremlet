@@ -1,0 +1,1274 @@
+//! Sessions and workspace checkpoints through the gateway (architecture sections 4.5 and 6.2 to
+//! 6.5, WP-13): two workers with the stub harness, the real session endpoints, the orchestrator
+//! placing the runs, and the platform's store. Test names carry the story and acceptance test of
+//! docs/m1-specification.md section 4 whose storage part they prove; the end-to-end tests of
+//! US-22 also need the run frames (WP-07) and placement (WP-06).
+
+#![allow(clippy::unwrap_used)]
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
+
+use async_trait::async_trait;
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Method, Request, StatusCode, header};
+use ed25519_dalek::{Signer as _, SigningKey};
+use gremlet_core::blob::BlobHash;
+use gremlet_core::id::{IssueId, RunId, WorkerId};
+use gremlet_core::model::{Via, WorkerAvailability};
+use gremlet_core::worker::{Connection, WorkerCredential};
+use gremlet_harness::host::HostRuntime;
+use gremlet_harness::stub::StubAdapter;
+use gremlet_harness::{AccountHome, Credential, SessionCx, WorkspaceHandle};
+use gremlet_ops::runs::{AssignCommand, Command};
+use gremlet_ops::testing::{TestOrganization, TestPlatform};
+use gremlet_ops::{
+    Placement, PlacementRequest, Platform, Registry, Retention, RunReport, SessionService,
+    WorkerChooser,
+};
+use gremlet_proto::v1::{
+    self, CheckpointReady, CheckpointReceipt, EnrollRequest, SessionDivergence, SessionManifest,
+    TokenRequest, platform_frame, worker_frame,
+};
+use gremlet_proto::{auth_message, paths};
+use gremlet_worker::sync::{self, Target};
+use gremlet_worker::{
+    Api, ApiError, ApiRemote, CopyAnswer, SessionRemote, Supervisor, SupervisorConfig, SyncError,
+};
+use prost::Message as _;
+use serde_json::{Value, json};
+use tokio::io::AsyncWriteExt as _;
+use tokio::sync::mpsc;
+use tower::ServiceExt as _;
+
+const WAIT: Duration = Duration::from_secs(30);
+const CANARY: &str = "kestrel-41";
+
+const SCRIPT: &str = r#"{
+  "lead": [
+    {"when": "first", "steps": [{"do": "say", "text": "noted"}]},
+    {"when": "second", "steps": [{"do": "say", "text": "session began with: {{first_prompt}}"}]}
+  ],
+  "subagents": []
+}"#;
+
+/// A binary of this workspace, built once. `env` names a prebuilt one.
+fn binary(package: &str, bin: &str, env: &str, cell: &'static OnceLock<PathBuf>) -> &'static Path {
+    cell.get_or_init(|| {
+        if let Some(path) = std::env::var_os(env) {
+            return PathBuf::from(path);
+        }
+        let output = std::process::Command::new(env!("CARGO"))
+            .args([
+                "build",
+                "--locked",
+                "-p",
+                package,
+                "--bin",
+                bin,
+                "--message-format=json",
+            ])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .stderr(Stdio::inherit())
+            .output()
+            .expect("cargo build runs");
+        assert!(output.status.success(), "cargo build -p {package} failed");
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .filter(|m| m["reason"] == "compiler-artifact" && m["target"]["name"] == bin)
+            .find_map(|m| m["executable"].as_str().map(PathBuf::from))
+            .expect("cargo reported the executable")
+    })
+}
+
+fn stub_bin() -> &'static Path {
+    static BIN: OnceLock<PathBuf> = OnceLock::new();
+    binary(
+        "gremlet-harness",
+        "gremlet-stub-harness",
+        "GREMLET_STUB_HARNESS_BIN",
+        &BIN,
+    )
+}
+
+fn gremlet_bin() -> &'static Path {
+    static BIN: OnceLock<PathBuf> = OnceLock::new();
+    binary("gremlet-cli", "gremlet", "GREMLET_BIN", &BIN)
+}
+
+/// Places every run on whichever worker the test names.
+struct Pick(Mutex<WorkerId>);
+
+#[async_trait]
+impl WorkerChooser for Pick {
+    async fn choose(&self, _: &Platform, _: &PlacementRequest) -> gremlet_core::Result<Placement> {
+        Ok(Placement::Worker(*self.0.lock().unwrap()))
+    }
+}
+
+/// One enrolled worker: its key, token, a machine directory, and a supervisor that syncs
+/// through the real gateway.
+struct TestWorker {
+    id: WorkerId,
+    credential: WorkerCredential,
+    token: String,
+    _dir: tempfile::TempDir,
+    root: PathBuf,
+    supervisor: Supervisor,
+    rx: mpsc::Receiver<worker_frame::Frame>,
+    frames: Vec<worker_frame::Frame>,
+}
+
+impl TestWorker {
+    fn remote(&self, origin: &str) -> ApiRemote {
+        ApiRemote::with_token(Api::new(origin).unwrap(), self.token.clone())
+    }
+
+    async fn send(&self, command_id: &str, frame: platform_frame::Frame) {
+        assert!(self.supervisor.handle(command_id, frame).await);
+    }
+
+    /// Read frames, acknowledging events and ends as the gateway would, until `pick` chooses one.
+    async fn until<T>(&mut self, mut pick: impl FnMut(&worker_frame::Frame) -> Option<T>) -> T {
+        let deadline = Instant::now() + WAIT;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let frame = tokio::time::timeout(left, self.rx.recv())
+                .await
+                .expect("the expected frame within the deadline")
+                .expect("the supervisor's channel is open");
+            let ack = match &frame {
+                worker_frame::Frame::EventBatch(batch) => Some((
+                    batch.run_id.clone(),
+                    batch.attempt,
+                    batch.events.last().map_or(0, |e| e.seq),
+                )),
+                worker_frame::Frame::RunStatus(s) if s.phase() == v1::RunPhase::Ended => {
+                    Some((s.run_id.clone(), s.attempt, u64::MAX))
+                }
+                _ => None,
+            };
+            if let Some((run_id, attempt, seq)) = ack {
+                let seq = if seq == u64::MAX {
+                    self.last_seq(&run_id)
+                } else {
+                    seq
+                };
+                let ack = v1::Ack {
+                    runs: vec![v1::RunAck {
+                        run_id,
+                        attempt,
+                        acked_seq: seq,
+                        manifest_version: 0,
+                    }],
+                    signal_ids: Vec::new(),
+                };
+                self.send("", platform_frame::Frame::Ack(ack)).await;
+            }
+            self.frames.push(frame.clone());
+            if let Some(found) = pick(&frame) {
+                return found;
+            }
+        }
+    }
+
+    fn last_seq(&self, run_id: &str) -> u64 {
+        self.frames
+            .iter()
+            .filter_map(|f| match f {
+                worker_frame::Frame::EventBatch(b) if b.run_id == run_id => {
+                    b.events.last().map(|e| e.seq)
+                }
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0)
+    }
+
+    async fn ended(&mut self, run_id: &str) -> v1::EndReport {
+        self.until(|frame| match frame {
+            worker_frame::Frame::RunStatus(s)
+                if s.run_id == run_id && s.phase() == v1::RunPhase::Ended =>
+            {
+                s.end.clone()
+            }
+            _ => None,
+        })
+        .await
+    }
+
+    async fn acked(&mut self, command_id: &str) {
+        self.until(|frame| match frame {
+            worker_frame::Frame::CommandAck(a) if a.command_ids.iter().any(|c| c == command_id) => {
+                Some(())
+            }
+            _ => None,
+        })
+        .await;
+    }
+
+    fn messages(&self, run_id: &str) -> Vec<String> {
+        self.frames
+            .iter()
+            .filter_map(|f| match f {
+                worker_frame::Frame::EventBatch(b) if b.run_id == run_id => Some(b.events.clone()),
+                _ => None,
+            })
+            .flatten()
+            .filter(|e| e.kind == "message")
+            .filter_map(|e| {
+                let payload: Value = serde_json::from_slice(&e.payload_json).ok()?;
+                payload["text"].as_str().map(str::to_owned)
+            })
+            .collect()
+    }
+
+    fn phases(&self, run_id: &str) -> Vec<v1::RunPhase> {
+        self.frames
+            .iter()
+            .filter_map(|f| match f {
+                worker_frame::Frame::RunStatus(s) if s.run_id == run_id => Some(s.phase()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn workspace(&self, id: &str) -> PathBuf {
+        self.root.join("ws").join(id)
+    }
+}
+
+struct World {
+    test: TestPlatform,
+    platform: Arc<Platform>,
+    objects: tempfile::TempDir,
+    alpha: TestOrganization,
+    bravo: TestOrganization,
+    origin: String,
+    instance: String,
+    router: Router,
+    server: tokio::task::JoinHandle<()>,
+    script: tempfile::TempDir,
+    pick: Pick,
+    assigns: Mutex<Vec<AssignCommand>>,
+}
+
+async fn world() -> Option<World> {
+    let test = TestPlatform::new().await?;
+    let alpha = test.organization("alpha", "ALP").await;
+    let bravo = test.organization("bravo", "BRV").await;
+    let objects = tempfile::tempdir().unwrap();
+    let platform = Arc::new(
+        Platform::new(
+            test.database().clone(),
+            Registry::standard(),
+            gremlet_ops::Keyring::new(gremlet_ops::testing::master_key()),
+        )
+        .with_blob_store(gremlet_ops::BlobStore::local(objects.path()).unwrap()),
+    );
+    let instance = platform.instance_id().await.unwrap().to_string();
+    let gateway = gremlet_gateway::Gateway::with_sessions(
+        gremlet_gateway::GatewayConfig::new(instance.clone(), None),
+        platform.worker_store(),
+        platform.sessions().unwrap().clone(),
+    );
+    let router = gateway.router();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let served = router.clone();
+    let server = tokio::spawn(async move { axum::serve(listener, served).await.unwrap() });
+    let script = tempfile::tempdir().unwrap();
+    std::fs::write(script.path().join("script.json"), SCRIPT).unwrap();
+    Some(World {
+        test,
+        platform,
+        objects,
+        alpha,
+        bravo,
+        origin,
+        instance,
+        router,
+        server,
+        script,
+        pick: Pick(Mutex::new(WorkerId::new())),
+        assigns: Mutex::new(Vec::new()),
+    })
+}
+
+impl World {
+    fn sessions(&self) -> &SessionService {
+        self.platform.sessions().unwrap()
+    }
+
+    async fn ok(&self, org: &TestOrganization, name: &str, input: Value) -> Value {
+        self.platform
+            .call(org.principal.clone(), Via::Api, name, input)
+            .await
+            .unwrap_or_else(|error| panic!("{name}: {error}"))
+    }
+
+    /// A project, a team, and an issue assigned to it.
+    async fn issue(&self, org: &TestOrganization) -> IssueId {
+        let project = self
+            .ok(
+                org,
+                "project.create",
+                json!({ "name": "Core", "key": "CORE" }),
+            )
+            .await;
+        let team = self
+            .ok(
+                org,
+                "team.create",
+                json!({ "project_id": project["id"], "name": "Builders", "harness": "codex",
+                    "lead": { "name": "Lead" } }),
+            )
+            .await;
+        let issue = self
+            .ok(
+                org,
+                "issue.create",
+                json!({ "title": "Keep the session", "assignee_team_id": team["id"],
+                    "project_id": project["id"] }),
+            )
+            .await;
+        issue["id"].as_str().unwrap().parse().unwrap()
+    }
+
+    /// Enroll a worker of `org` and give it a supervisor that syncs through the gateway.
+    async fn worker(&self, org: &TestOrganization, n: u8) -> TestWorker {
+        let api = Api::new(&self.origin).unwrap();
+        let key = SigningKey::from_bytes(&[n; 32]);
+        let issued = self.ok(org, "enrollment_token.create", json!({})).await;
+        let enrolled = api
+            .enroll(&EnrollRequest {
+                enrollment_token: issued["token"].as_str().unwrap().to_owned(),
+                public_key: key.verifying_key().to_bytes().to_vec(),
+                hostname: format!("worker-{n}"),
+                os: "linux".into(),
+                arch: "x86_64".into(),
+                worker_version: "0.0.0".into(),
+            })
+            .await
+            .unwrap();
+        let id: WorkerId = enrolled.worker_id.parse().unwrap();
+        let challenge = api.challenge(&id.to_string()).await.unwrap();
+        let signature = key.sign(&auth_message(&self.instance, &challenge.nonce));
+        let token = api
+            .token(&TokenRequest {
+                worker_id: id.to_string(),
+                nonce: challenge.nonce,
+                signature: signature.to_bytes().to_vec(),
+            })
+            .await
+            .unwrap()
+            .access_token;
+        let credential = WorkerCredential {
+            worker_id: id,
+            organization_id: org.id,
+            public_key: key.verifying_key().to_bytes(),
+            revoked_at: None,
+        };
+        self.platform
+            .worker_store()
+            .connected(
+                &credential,
+                Connection {
+                    connection_id: uuid::Uuid::now_v7(),
+                    gateway_replica: "test".into(),
+                    at: SystemTime::now(),
+                    worker_version: "0.0.0".into(),
+                    availability: WorkerAvailability::Accepting,
+                    features: Vec::new(),
+                },
+            )
+            .await
+            .unwrap();
+
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("worker");
+        let home = root.join("accounts").join("acct");
+        std::fs::create_dir_all(&home).unwrap();
+        let mut login = tokio::process::Command::new(stub_bin())
+            .args(["login", "--provider", "stub"])
+            .env_clear()
+            .env("STUB_CONFIG_DIR", &home)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        login
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(b"STUB-CODE\n")
+            .await
+            .unwrap();
+        assert!(login.wait().await.unwrap().success());
+        let path = std::env::var("PATH").unwrap_or_default();
+        let remote = Arc::new(ApiRemote::with_token(api, token.clone()));
+        let config = SupervisorConfig::host(
+            &root,
+            gremlet_bin(),
+            BTreeMap::from([("PATH".to_owned(), path)]),
+        )
+        .with_adapter(
+            "stub",
+            Arc::new(StubAdapter::new(
+                stub_bin(),
+                self.script.path().join("script.json"),
+            )),
+        )
+        .with_sessions(remote);
+        let supervisor = Supervisor::new(config).unwrap();
+        let rx = supervisor.connected(&v1::Welcome {
+            connection_id: format!("worker-{n}"),
+            ..Default::default()
+        });
+        TestWorker {
+            id,
+            credential,
+            token,
+            _dir: dir,
+            root,
+            supervisor,
+            rx,
+            frames: Vec::new(),
+        }
+    }
+
+    /// One orchestrator pass that places the issue's queued run on `worker` and sends its
+    /// assignment, which waits in the worker's outbox; returns the run.
+    async fn place(&self, org: &TestOrganization, worker: &TestWorker) -> (RunId, u32) {
+        *self.pick.0.lock().unwrap() = worker.id;
+        self.platform
+            .orchestrate(org.id, &self.pick, self.platform.runs())
+            .await
+            .unwrap();
+        let assign = self
+            .platform
+            .runs()
+            .outbox(&worker.credential)
+            .await
+            .unwrap()
+            .into_iter()
+            .rev()
+            .find_map(|outgoing| match outgoing.command {
+                Command::Assign(assign) => Some(*assign),
+                _ => None,
+            })
+            .expect("the run was placed");
+        let mut assigns = self.assigns.lock().unwrap();
+        assert!(
+            !assigns.contains(&assign),
+            "the run was placed on this pass"
+        );
+        let run = (assign.run_id.parse().unwrap(), assign.attempt);
+        assigns.push(assign);
+        run
+    }
+
+    /// The assignment the platform sent for `run`.
+    fn queued(&self, run: (RunId, u32)) -> AssignCommand {
+        self.assigns
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|assign| assign.run_id == run.0.to_string() && assign.attempt == run.1)
+            .cloned()
+            .unwrap()
+    }
+
+    async fn end(&self, org: &TestOrganization, run: (RunId, u32)) {
+        self.platform
+            .report_run(
+                org.id,
+                run.0,
+                run.1,
+                RunReport::Ended {
+                    failure: None,
+                    note: None,
+                },
+            )
+            .await
+            .unwrap();
+    }
+
+    /// The platform's assignment for `run` with its stored copies, for the stub harness.
+    fn assign(&self, run: (RunId, u32), prompt: &str) -> v1::Assign {
+        let queued = self.queued(run);
+        v1::Assign {
+            run_id: run.0.to_string(),
+            attempt: run.1,
+            issue_id: "issue".into(),
+            adapter_contract: "1".into(),
+            team: Some(v1::TeamSnapshot {
+                team_id: "team".into(),
+                harness: "stub".into(),
+                lead: Some(v1::AgentSpec {
+                    handle: "lead".into(),
+                    model: "stub-lead".into(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            workspace: Some(v1::WorkspaceSpec {
+                workspace_id: queued.workspace.workspace_id,
+                runtime: "host_dir".into(),
+                checkpoint_id: queued.workspace.checkpoint_id,
+                ..Default::default()
+            }),
+            session: Some(v1::SessionRef {
+                session_id: queued.session.session_id,
+                harness_session_id: queued.session.harness_session_id,
+                manifest_version: queued.session.manifest_version,
+            }),
+            accounts: vec![v1::AccountChoice {
+                account_id: "acct".into(),
+                harness: "stub".into(),
+            }],
+            input: Some(v1::RunInput {
+                items: vec![v1::InputItem {
+                    source: "trigger".into(),
+                    text: prompt.into(),
+                    ..Default::default()
+                }],
+            }),
+            ..Default::default()
+        }
+    }
+
+    /// The bytes the backend holds for an object.
+    fn stored_object(&self, org: &TestOrganization, hash: BlobHash) -> PathBuf {
+        self.objects
+            .path()
+            .join(org.id.to_string())
+            .join(hash.to_string())
+    }
+
+    async fn status(&self, method: Method, path: &str, token: &str, body: Vec<u8>) -> StatusCode {
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(Body::from(body))
+            .unwrap();
+        self.router.clone().oneshot(request).await.unwrap().status()
+    }
+
+    async fn finish(self) {
+        self.server.abort();
+        let _ = self.server.await;
+        self.test.drop().await;
+    }
+}
+
+fn chunks_of(manifest: &SessionManifest) -> Vec<BlobHash> {
+    manifest
+        .files
+        .iter()
+        .flat_map(|f| f.chunks.iter())
+        .map(|c| BlobHash::from_bytes(c).unwrap())
+        .collect()
+}
+
+/// US-22.2 and US-22.4, storage part: a session written on one worker is synced to the platform
+/// encrypted, and another worker of the same organization, holding the next run's attempt,
+/// restores the current copy through the adapter and resumes it with the harness's memory. A
+/// worker without the attempt, a worker of another organization, and the first worker once its
+/// attempt is over get nothing, and the first worker's late copy cannot replace the newer one.
+#[tokio::test]
+async fn us_22_4_a_session_moves_to_another_worker_and_resumes_there() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let issue = w.issue(&w.alpha).await;
+    let mut a = w.worker(&w.alpha, 1).await;
+    let mut b = w.worker(&w.alpha, 2).await;
+    let c = w.worker(&w.alpha, 3).await;
+    let d = w.worker(&w.bravo, 4).await;
+    let _ = issue;
+
+    let first = w.place(&w.alpha, &a).await;
+    let assign = w.assign(first, &format!("first: the canary is {CANARY}"));
+    let session_id = assign.session.clone().unwrap().session_id;
+    assert_eq!(assign.session.as_ref().unwrap().manifest_version, 0);
+    a.send("assign-1", platform_frame::Frame::Assign(assign))
+        .await;
+    let end = a.ended(&first.0.to_string()).await;
+    assert_eq!(end.reason, "completed", "run one ended cleanly: {end:?}");
+
+    let remote_a = a.remote(&w.origin);
+    let copy = remote_a
+        .get_manifest(&session_id, &first.0.to_string(), first.1)
+        .await
+        .unwrap()
+        .expect("the holder of the attempt reads the current copy");
+    assert!(copy.version >= 1, "the final sync stored a version");
+    let chunks = chunks_of(&copy);
+    assert!(!chunks.is_empty());
+    for hash in &chunks {
+        let stored = std::fs::read(w.stored_object(&w.alpha, *hash)).unwrap();
+        assert!(
+            !stored
+                .windows(CANARY.len())
+                .any(|window| window == CANARY.as_bytes()),
+            "the backend holds the session's chunks encrypted"
+        );
+    }
+
+    for (who, worker) in [
+        ("a worker without the attempt", &c),
+        ("another organization's worker", &d),
+    ] {
+        let remote = worker.remote(&w.origin);
+        assert_eq!(
+            remote
+                .get_manifest(&session_id, &first.0.to_string(), first.1)
+                .await
+                .unwrap(),
+            None,
+            "{who} cannot read the manifest"
+        );
+        for hash in &chunks {
+            assert_eq!(
+                remote.get_chunk(*hash, 1).await.unwrap(),
+                None,
+                "{who} cannot read a chunk"
+            );
+            assert!(
+                !remote.has_chunk(*hash).await.unwrap(),
+                "{who} cannot probe a chunk"
+            );
+        }
+    }
+
+    w.end(&w.alpha, first).await;
+    assert_eq!(
+        remote_a
+            .get_manifest(&session_id, &first.0.to_string(), first.1)
+            .await
+            .unwrap(),
+        None,
+        "the grant ends with the attempt"
+    );
+    w.ok(
+        &w.alpha,
+        "comment.add",
+        json!({ "issue": issue.to_string(), "body": "Carry on." }),
+    )
+    .await;
+    let second = w.place(&w.alpha, &b).await;
+    let assign = w.assign(second, "second");
+    let reference = assign.session.clone().unwrap();
+    assert_eq!(
+        reference.session_id, session_id,
+        "the same team keeps the same session"
+    );
+    assert_eq!(reference.manifest_version, copy.version);
+    assert!(!reference.harness_session_id.is_empty());
+    b.send("assign-2", platform_frame::Frame::Assign(assign))
+        .await;
+    let end = b.ended(&second.0.to_string()).await;
+    assert_eq!(end.reason, "completed", "run two ended cleanly: {end:?}");
+    assert!(
+        b.phases(&second.0.to_string())
+            .contains(&v1::RunPhase::RestoringSession)
+    );
+    let expected = format!("session began with: first: the canary is {CANARY}");
+    assert!(
+        b.messages(&second.0.to_string())
+            .iter()
+            .any(|m| m.contains(&expected)),
+        "the resumed harness remembers the first run: {:?}",
+        b.messages(&second.0.to_string())
+    );
+
+    let newer = b
+        .remote(&w.origin)
+        .get_manifest(&session_id, &second.0.to_string(), second.1)
+        .await
+        .unwrap()
+        .expect("the new holder reads its copy");
+    assert!(newer.version > copy.version);
+
+    let mut late = copy.clone();
+    late.version = newer.version + 1;
+    assert_eq!(
+        remote_a.put_manifest(&late).await.unwrap(),
+        CopyAnswer::Stale,
+        "a stale worker's late copy is refused"
+    );
+    let mut forged = newer.clone();
+    forged.version = newer.version + 1;
+    for (who, worker) in [
+        ("a worker without the attempt", &c),
+        ("another organization's worker", &d),
+    ] {
+        let answer = worker.remote(&w.origin).put_manifest(&forged).await;
+        assert!(
+            matches!(
+                answer,
+                Ok(CopyAnswer::Stale) | Err(ApiError::Status { status: 404, .. })
+            ),
+            "{who} cannot store a copy: {answer:?}"
+        );
+    }
+    let path = format!("{}{session_id}/manifest", paths::SESSION_PREFIX);
+    assert_eq!(
+        w.status(Method::PUT, &path, &d.token, forged.encode_to_vec())
+            .await,
+        StatusCode::NOT_FOUND,
+        "another organization's session does not exist for a bravo worker"
+    );
+    let divergence = format!("{}{session_id}/divergence", paths::SESSION_PREFIX);
+    let report = SessionDivergence {
+        run_id: second.0.to_string(),
+        attempt: second.1,
+        local_version: 1,
+    };
+    assert_eq!(
+        w.status(Method::POST, &divergence, &d.token, report.encode_to_vec())
+            .await,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        w.status(Method::POST, &divergence, &c.token, report.encode_to_vec())
+            .await,
+        StatusCode::NOT_FOUND
+    );
+    w.finish().await;
+}
+
+/// Counts chunk uploads, and drops the connection on the upload it is told to.
+struct Flaky {
+    inner: ApiRemote,
+    puts: AtomicUsize,
+    fail_at: AtomicUsize,
+}
+
+#[async_trait]
+impl SessionRemote for Flaky {
+    async fn has_chunk(&self, hash: BlobHash) -> Result<bool, ApiError> {
+        self.inner.has_chunk(hash).await
+    }
+    async fn put_chunk(&self, hash: BlobHash, bytes: &[u8]) -> Result<(), ApiError> {
+        let n = self.puts.fetch_add(1, Ordering::SeqCst) + 1;
+        if n == self.fail_at.load(Ordering::SeqCst) {
+            return Err(ApiError::Transport("connection reset".into()));
+        }
+        self.inner.put_chunk(hash, bytes).await
+    }
+    async fn get_chunk(&self, hash: BlobHash, size: usize) -> Result<Option<Vec<u8>>, ApiError> {
+        self.inner.get_chunk(hash, size).await
+    }
+    async fn put_manifest(&self, manifest: &SessionManifest) -> Result<CopyAnswer<u64>, ApiError> {
+        self.inner.put_manifest(manifest).await
+    }
+    async fn get_manifest(
+        &self,
+        session_id: &str,
+        run_id: &str,
+        attempt: u32,
+    ) -> Result<Option<SessionManifest>, ApiError> {
+        self.inner.get_manifest(session_id, run_id, attempt).await
+    }
+    async fn report_divergence(
+        &self,
+        id: &str,
+        report: &SessionDivergence,
+    ) -> Result<(), ApiError> {
+        self.inner.report_divergence(id, report).await
+    }
+    async fn put_checkpoint(
+        &self,
+        checkpoint: &CheckpointReady,
+    ) -> Result<CopyAnswer<CheckpointReceipt>, ApiError> {
+        self.inner.put_checkpoint(checkpoint).await
+    }
+    async fn get_checkpoint(
+        &self,
+        workspace_id: &str,
+        checkpoint_id: &str,
+    ) -> Result<Option<CheckpointReady>, ApiError> {
+        self.inner.get_checkpoint(workspace_id, checkpoint_id).await
+    }
+}
+
+/// A session context on a worker directory with the stub's session file already written.
+fn stub_session(root: &Path, harness_session_id: &str, lines: usize) -> SessionCx {
+    let home = root.join("accounts").join("acct");
+    let file = home
+        .join("sessions")
+        .join(format!("{harness_session_id}.jsonl"));
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let line = format!("{{\"text\":\"{}\"}}\n", "x".repeat(1000));
+    std::fs::write(&file, line.repeat(lines) + "{\"half\":").unwrap();
+    let runtime = Arc::new(HostRuntime::new(root, BTreeMap::new()));
+    SessionCx {
+        runtime,
+        workspace: WorkspaceHandle { key: "ws".into() },
+        workspace_root: root.join("ws").join("ws"),
+        account_home: AccountHome {
+            label: "acct".into(),
+            dir: home,
+            credential: Credential::Subscription {
+                provider: "stub".into(),
+            },
+        },
+        meta_dir: root.join("meta").join("ws"),
+        session_key: "key".into(),
+        harness_session_id: Some(harness_session_id.into()),
+    }
+}
+
+/// US-22.4, protocol part: a manifest is accepted only when every chunk it lists is stored for
+/// the uploading worker; an upload cut off by a dropped connection resumes without sending again
+/// what the platform has; a corrupted chunk is refused by the platform on upload, never served
+/// from a tampered backend, and refused by the worker when the bytes it receives do not match.
+#[tokio::test]
+async fn us_22_4_uploads_resume_and_incomplete_or_corrupt_copies_are_refused() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let _issue = w.issue(&w.alpha).await;
+    let a = w.worker(&w.alpha, 1).await;
+    let c = w.worker(&w.alpha, 3).await;
+    let run = w.place(&w.alpha, &a).await;
+    let session = w.queued(run).session;
+    let target = Target {
+        session_id: session.session_id.clone(),
+        run_id: run.0.to_string(),
+        attempt: run.1,
+    };
+
+    let foreign = b"a chunk another worker uploaded";
+    let foreign_hash = BlobHash::digest(foreign);
+    c.remote(&w.origin)
+        .put_chunk(foreign_hash, foreign)
+        .await
+        .unwrap();
+    let missing = BlobHash::digest(b"never uploaded");
+    let manifest = |chunks: Vec<BlobHash>| SessionManifest {
+        run_id: target.run_id.clone(),
+        attempt: target.attempt,
+        session_id: target.session_id.clone(),
+        version: 1,
+        files: vec![v1::SessionFile {
+            path: "sessions/x.jsonl".into(),
+            size: 10,
+            mode: 0o600,
+            chunks: chunks.iter().map(|h| h.as_bytes().to_vec()).collect(),
+            root: v1::BundleRoot::AccountHome.into(),
+            line_delimited: true,
+            append_only: true,
+        }],
+        origin: None,
+    };
+    let remote_a = a.remote(&w.origin);
+    assert_eq!(
+        remote_a
+            .put_manifest(&manifest(vec![missing]))
+            .await
+            .unwrap(),
+        CopyAnswer::Missing(vec![missing]),
+        "a manifest listing a chunk the platform lacks is refused with the chunk named"
+    );
+    assert_eq!(
+        remote_a
+            .put_manifest(&manifest(vec![foreign_hash]))
+            .await
+            .unwrap(),
+        CopyAnswer::Missing(vec![foreign_hash]),
+        "a chunk another worker uploaded must be uploaded again before it can be listed"
+    );
+
+    let cx = stub_session(&a.root, "resumable", 3 * 1024);
+    let flaky = Flaky {
+        inner: a.remote(&w.origin),
+        puts: AtomicUsize::new(0),
+        fail_at: AtomicUsize::new(3),
+    };
+    let stub = StubAdapter::new(stub_bin(), w.script.path().join("script.json"));
+    let cut = sync::sync_session(&flaky, &stub, &cx, &target).await;
+    assert!(
+        matches!(cut, Err(SyncError::Remote(ApiError::Transport(_)))),
+        "{cut:?}"
+    );
+    let sent_before_the_cut = flaky.puts.swap(0, Ordering::SeqCst);
+    flaky.fail_at.store(0, Ordering::SeqCst);
+    let version = sync::sync_session(&flaky, &stub, &cx, &target)
+        .await
+        .unwrap();
+    assert_eq!(version, Some(1));
+    let file_bytes = std::fs::read(cx.account_home.dir.join("sessions/resumable.jsonl")).unwrap();
+    let synced = file_bytes.len() - "{\"half\":".len();
+    let total_chunks = synced.div_ceil(gremlet_worker::CHUNK_BYTES);
+    assert_eq!(
+        flaky.puts.load(Ordering::SeqCst),
+        total_chunks - (sent_before_the_cut - 1),
+        "the retry uploads only the chunks the platform did not have"
+    );
+    let stored = remote_a
+        .get_manifest(&target.session_id, &target.run_id, target.attempt)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        stored.files[0].size, synced as u64,
+        "a half-written last line is not synced"
+    );
+    assert_eq!(
+        remote_a.put_manifest(&stored).await.unwrap(),
+        CopyAnswer::Accepted(1),
+        "sending the current copy again is answered as stored"
+    );
+
+    let corrupt_path = format!("{}{missing}", paths::BLOB_PREFIX);
+    assert_eq!(
+        w.status(
+            Method::PUT,
+            &corrupt_path,
+            &a.token,
+            b"other bytes".to_vec()
+        )
+        .await,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "the platform refuses a chunk whose bytes do not match its hash"
+    );
+    let first = BlobHash::from_bytes(&stored.files[0].chunks[0]).unwrap();
+    let object = w.stored_object(&w.alpha, first);
+    let sealed = std::fs::read(&object).unwrap();
+    let mut tampered = sealed.clone();
+    let last = tampered.len() - 1;
+    tampered[last] ^= 0xff;
+    std::fs::write(&object, &tampered).unwrap();
+    let served = remote_a.get_chunk(first, gremlet_worker::CHUNK_BYTES).await;
+    assert!(
+        matches!(served, Err(ApiError::Status { status: 500, .. })),
+        "the platform does not serve a chunk that fails its check: {served:?}"
+    );
+    std::fs::write(&object, &sealed).unwrap();
+
+    let mismatched = mismatching_server(stored.clone()).await;
+    let liar = ApiRemote::with_token(Api::new(&mismatched.0).unwrap(), "token");
+    let scratch = tempfile::tempdir().unwrap();
+    let elsewhere = stub_session(scratch.path(), "elsewhere", 0);
+    let restored = sync::restore_session(&liar, &stub, &elsewhere, &target, scratch.path()).await;
+    assert!(
+        matches!(restored, Err(SyncError::Corrupt(_))),
+        "the worker refuses bytes that do not match the manifest: {restored:?}"
+    );
+    mismatched.1.abort();
+    w.finish().await;
+}
+
+/// A platform that serves a real manifest and wrong bytes for every chunk.
+async fn mismatching_server(manifest: SessionManifest) -> (String, tokio::task::JoinHandle<()>) {
+    use axum::routing::get;
+    let body = manifest.encode_to_vec();
+    let router = Router::new()
+        .route(
+            &format!("{}{{session}}/manifest", paths::SESSION_PREFIX),
+            get(move || {
+                let body = body.clone();
+                async move { body }
+            }),
+        )
+        .route(
+            &format!("{}{{hash}}", paths::BLOB_PREFIX),
+            get(|| async { vec![0_u8; gremlet_worker::CHUNK_BYTES] }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    (origin, task)
+}
+
+/// US-22.2, storage part, and WRK-11: a workspace's uncommitted work is checkpointed into the
+/// platform's store and comes back on the same worker, even after the workspace was removed;
+/// files added after the checkpoint go, ignored files stay. Only the worker holding the
+/// workspace may store or read its checkpoints.
+#[tokio::test]
+async fn us_22_2_a_workspace_checkpoint_comes_back_on_the_same_worker() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let issue = w.issue(&w.alpha).await;
+    let mut a = w.worker(&w.alpha, 1).await;
+    let b = w.worker(&w.alpha, 2).await;
+    let d = w.worker(&w.bravo, 4).await;
+    let (workspace, none) = w
+        .sessions()
+        .hold_workspace(w.alpha.id, issue, a.id)
+        .await
+        .unwrap();
+    assert_eq!(none, None);
+    let id = workspace.to_string();
+    let spec = v1::WorkspaceSpec {
+        workspace_id: id.clone(),
+        runtime: "host_dir".into(),
+        ..Default::default()
+    };
+    a.send(
+        "prepare",
+        platform_frame::Frame::WorkspaceCommand(v1::WorkspaceCommand {
+            workspace_id: id.clone(),
+            action: v1::WorkspaceAction::Prepare.into(),
+            spec: Some(spec.clone()),
+            checkpoint_id: String::new(),
+        }),
+    )
+    .await;
+    a.acked("prepare").await;
+    let root = a.workspace(&id);
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::write(root.join("notes.txt"), "uncommitted work").unwrap();
+    std::fs::write(root.join("src/lib.rs"), "fn main() {}\n").unwrap();
+    std::fs::write(root.join(".gitignore"), "target/\n").unwrap();
+    std::fs::create_dir_all(root.join("target")).unwrap();
+    std::fs::write(root.join("target/build.log"), "built").unwrap();
+
+    let command =
+        |action: v1::WorkspaceAction, checkpoint_id: &str, spec: Option<v1::WorkspaceSpec>| {
+            platform_frame::Frame::WorkspaceCommand(v1::WorkspaceCommand {
+                workspace_id: id.clone(),
+                action: action.into(),
+                spec,
+                checkpoint_id: checkpoint_id.to_owned(),
+            })
+        };
+    a.send(
+        "checkpoint",
+        command(v1::WorkspaceAction::Checkpoint, "", None),
+    )
+    .await;
+    a.acked("checkpoint").await;
+    let (_, latest) = w
+        .sessions()
+        .hold_workspace(w.alpha.id, issue, a.id)
+        .await
+        .unwrap();
+    let checkpoint = latest
+        .expect("the checkpoint is the workspace's latest")
+        .to_string();
+
+    std::fs::write(root.join("notes.txt"), "changed after the checkpoint").unwrap();
+    std::fs::remove_file(root.join("src/lib.rs")).unwrap();
+    std::fs::write(root.join("scratch.txt"), "added after the checkpoint").unwrap();
+    std::fs::write(root.join("target/build.log"), "rebuilt").unwrap();
+    a.send(
+        "restore",
+        command(v1::WorkspaceAction::Restore, &checkpoint, None),
+    )
+    .await;
+    a.acked("restore").await;
+    assert_eq!(
+        std::fs::read_to_string(root.join("notes.txt")).unwrap(),
+        "uncommitted work"
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("src/lib.rs")).unwrap(),
+        "fn main() {}\n"
+    );
+    assert!(
+        !root.join("scratch.txt").exists(),
+        "files added after the checkpoint are gone"
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("target/build.log")).unwrap(),
+        "rebuilt",
+        "ignored files are left alone"
+    );
+
+    a.send("destroy", command(v1::WorkspaceAction::Destroy, "", None))
+        .await;
+    a.acked("destroy").await;
+    assert!(!root.exists());
+    a.send(
+        "restore-again",
+        command(v1::WorkspaceAction::Restore, &checkpoint, Some(spec)),
+    )
+    .await;
+    a.acked("restore-again").await;
+    assert_eq!(
+        std::fs::read_to_string(root.join("notes.txt")).unwrap(),
+        "uncommitted work"
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("src/lib.rs")).unwrap(),
+        "fn main() {}\n"
+    );
+
+    let stored = a
+        .remote(&w.origin)
+        .get_checkpoint(&id, &checkpoint)
+        .await
+        .unwrap()
+        .expect("the holder reads its checkpoint");
+    assert_eq!(stored.kind(), v1::CheckpointKind::Manual);
+    for (who, worker) in [
+        ("another worker", &b),
+        ("another organization's worker", &d),
+    ] {
+        let remote = worker.remote(&w.origin);
+        assert_eq!(
+            remote.get_checkpoint(&id, &checkpoint).await.unwrap(),
+            None,
+            "{who} cannot read the checkpoint"
+        );
+        for chunk in &stored.chunks {
+            let hash = BlobHash::from_bytes(chunk).unwrap();
+            assert_eq!(
+                remote.get_chunk(hash, 1).await.unwrap(),
+                None,
+                "{who} cannot read its bundle"
+            );
+        }
+        let answer = remote.put_checkpoint(&stored).await;
+        assert!(
+            matches!(
+                answer,
+                Ok(CopyAnswer::Stale) | Err(ApiError::Status { status: 404, .. })
+            ),
+            "{who} cannot store a checkpoint for the workspace: {answer:?}"
+        );
+    }
+    let path = format!("{}{id}/checkpoints", paths::WORKSPACE_PREFIX);
+    assert_eq!(
+        w.status(Method::POST, &path, &d.token, stored.encode_to_vec())
+            .await,
+        StatusCode::NOT_FOUND
+    );
+    w.finish().await;
+}
+
+/// Retention (architecture section 11.7): five manifest versions are kept per session; a
+/// session's bundle goes 30 days after its issue closed, and the chunks nothing references any
+/// more leave the backend; the other organization's copies are untouched.
+#[tokio::test]
+async fn stored_sessions_follow_the_retention_rules() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let issue = w.issue(&w.alpha).await;
+    let other_issue = w.issue(&w.bravo).await;
+    let _ = other_issue;
+    let a = w.worker(&w.alpha, 1).await;
+    let d = w.worker(&w.bravo, 4).await;
+    let run = w.place(&w.alpha, &a).await;
+    let other_run = w.place(&w.bravo, &d).await;
+    let stub = StubAdapter::new(stub_bin(), w.script.path().join("script.json"));
+
+    let mut first_chunks = Vec::new();
+    let target = Target {
+        session_id: w.queued(run).session.session_id,
+        run_id: run.0.to_string(),
+        attempt: run.1,
+    };
+    let cx = stub_session(&a.root, "kept", 1);
+    for version in 1..=7_u64 {
+        let file = cx.account_home.dir.join("sessions/kept.jsonl");
+        std::fs::write(&file, format!("{{\"version\":{version}}}\n")).unwrap();
+        assert_eq!(
+            sync::sync_session(&a.remote(&w.origin), &stub, &cx, &target)
+                .await
+                .unwrap(),
+            Some(version)
+        );
+        if version == 1 {
+            first_chunks = chunks_of(
+                &a.remote(&w.origin)
+                    .get_manifest(&target.session_id, &target.run_id, target.attempt)
+                    .await
+                    .unwrap()
+                    .unwrap(),
+            );
+        }
+    }
+    let other_target = Target {
+        session_id: w.queued(other_run).session.session_id,
+        run_id: other_run.0.to_string(),
+        attempt: other_run.1,
+    };
+    let other_cx = stub_session(&d.root, "theirs", 1);
+    sync::sync_session(&d.remote(&w.origin), &stub, &other_cx, &other_target)
+        .await
+        .unwrap();
+    let other_chunks = chunks_of(
+        &d.remote(&w.origin)
+            .get_manifest(
+                &other_target.session_id,
+                &other_target.run_id,
+                other_target.attempt,
+            )
+            .await
+            .unwrap()
+            .unwrap(),
+    );
+
+    let later = time::OffsetDateTime::now_utc() + time::Duration::days(2);
+    let policy = Retention::default();
+    let report = w
+        .sessions()
+        .apply_retention(w.alpha.id, later, &policy)
+        .await
+        .unwrap();
+    assert!(
+        report.objects_deleted >= 1,
+        "the oldest version's chunks left the backend: {report:?}"
+    );
+    for hash in &first_chunks {
+        assert!(!w.stored_object(&w.alpha, *hash).exists());
+    }
+    let current = a
+        .remote(&w.origin)
+        .get_manifest(&target.session_id, &target.run_id, target.attempt)
+        .await
+        .unwrap()
+        .expect("the current copy stays");
+    assert_eq!(current.version, 7);
+
+    w.end(&w.alpha, run).await;
+    w.ok(
+        &w.alpha,
+        "issue.update",
+        json!({ "issue": issue.to_string(), "status": "done" }),
+    )
+    .await;
+    let soon = time::OffsetDateTime::now_utc() + time::Duration::days(29);
+    w.sessions()
+        .apply_retention(w.alpha.id, soon, &policy)
+        .await
+        .unwrap();
+    for hash in chunks_of(&current) {
+        assert!(
+            w.stored_object(&w.alpha, hash).exists(),
+            "within 30 days of closing the bundle stays"
+        );
+    }
+    let past = time::OffsetDateTime::now_utc() + time::Duration::days(31);
+    w.sessions()
+        .apply_retention(w.alpha.id, past, &policy)
+        .await
+        .unwrap();
+    for hash in chunks_of(&current) {
+        assert!(
+            !w.stored_object(&w.alpha, hash).exists(),
+            "30 days after closing the bundle is gone"
+        );
+    }
+    for hash in &other_chunks {
+        assert!(
+            w.stored_object(&w.bravo, *hash).exists(),
+            "bravo's copy is untouched"
+        );
+    }
+    w.finish().await;
+}

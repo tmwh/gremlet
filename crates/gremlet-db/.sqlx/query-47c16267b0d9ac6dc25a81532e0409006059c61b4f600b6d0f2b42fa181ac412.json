@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE blob SET last_referenced_at = now() WHERE org_id = $1 AND hash = ANY($2::bytea[])",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "ByteaArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "47c16267b0d9ac6dc25a81532e0409006059c61b4f600b6d0f2b42fa181ac412"
+}

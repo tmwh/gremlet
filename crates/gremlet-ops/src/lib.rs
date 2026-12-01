@@ -15,6 +15,7 @@ mod registry;
 pub mod runs;
 pub mod schema;
 mod secrets;
+mod sessions;
 #[cfg(feature = "testing")]
 pub mod testing;
 
@@ -50,3 +51,7 @@ pub use orchestration::{
 pub use platform::{Platform, StartupError};
 pub use registry::Registry;
 pub use secrets::{InjectedSecret, RunSecrets, SecretValue};
+pub use sessions::{
+    Checkpoint, CheckpointKind, MAX_CHUNKS, MAX_MANIFEST_BYTES, ManifestUpload, Retention,
+    RetentionReport, SessionService, StoredCheckpoint, StoredManifest, SyncError,
+};

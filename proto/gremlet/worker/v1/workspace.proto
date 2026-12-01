@@ -157,26 +157,89 @@ enum WorkspaceAction {
 }
 
 // Worker to platform: the session's files after their chunks were uploaded
-// (section 6.2).
+// (section 6.2). Sent with PUT /worker/v1/sessions/{session_id}/manifest; the
+// platform answers ManifestReceipt; MissingChunks with 409 when a chunk it
+// lists is not stored for this worker; 412 when the worker does not hold the
+// run's current attempt or a newer version is current. GET on the same path,
+// with the run_id and attempt query parameters, returns the current manifest
+// to the worker that holds that attempt.
 message SessionManifest {
   string run_id = 1;
   uint32 attempt = 2;
   string session_id = 3;
   uint64 version = 4;
   repeated SessionFile files = 5;
+  // Where the bundle was written, for the adapter's import on another worker.
+  SessionOrigin origin = 6;
 }
 
 message SessionFile {
-  // Relative to the session root of the adapter's layout.
+  // Relative to the bundle root named by root.
   string path = 1;
   uint64 size = 2;
   uint32 mode = 3;
   // SHA-256 of each 1 MiB chunk, in order.
   repeated bytes chunks = 4;
+  BundleRoot root = 5;
+  // Cut at the last newline before hashing (section 6.2).
+  bool line_delimited = 6;
+  // The harness only appends to it: an efficiency hint, never relied on.
+  bool append_only = 7;
 }
 
-// Worker to platform: a workspace checkpoint was uploaded (section 6.5).
+// Which directory a session file is relative to.
+enum BundleRoot {
+  BUNDLE_ROOT_UNSPECIFIED = 0;
+  // The account home the harness ran with.
+  BUNDLE_ROOT_ACCOUNT_HOME = 1;
+  // The session's meta directory, outside the workspace and the account home.
+  BUNDLE_ROOT_META = 2;
+}
+
+// Where a session bundle was written (section 6.4).
+message SessionOrigin {
+  string machine = 1;
+  string os = 2;
+  string user = 3;
+  string home = 4;
+  string workspace_root = 5;
+  string account_home = 6;
+  string meta_dir = 7;
+  string harness = 8;
+  string harness_version = 9;
+  string harness_session_id = 10;
+  string session_key = 11;
+}
+
+// Worker to platform: the worker restored the platform's copy over session
+// files the platform never acknowledged and kept them aside (section 6.3).
+// Sent with POST /worker/v1/sessions/{session_id}/divergence.
+message SessionDivergence {
+  string run_id = 1;
+  uint32 attempt = 2;
+  // The last version the worker uploaded or restored before the kept files.
+  uint64 local_version = 3;
+}
+
+// Platform to worker: the manifest was stored as this version.
+message ManifestReceipt {
+  uint64 version = 1;
+}
+
+// Platform to worker: chunks a manifest or checkpoint lists that are not
+// stored. The worker uploads them and sends the manifest again.
+message MissingChunks {
+  repeated bytes chunks = 1;
+}
+
+// Worker to platform: a workspace checkpoint was uploaded (section 6.5). Sent
+// with POST /worker/v1/workspaces/{workspace_id}/checkpoints; the platform
+// answers CheckpointReceipt, MissingChunks with 409, or 412 when the worker
+// does not hold the workspace or the run's current attempt. GET
+// /worker/v1/workspaces/{workspace_id}/checkpoints/{checkpoint_id} returns it
+// to the worker that holds the workspace.
 message CheckpointReady {
+  // Empty for a checkpoint taken between runs.
   string run_id = 1;
   uint32 attempt = 2;
   string workspace_id = 3;
@@ -184,4 +247,27 @@ message CheckpointReady {
   bytes bundle_sha256 = 4;
   string base_ref = 5;
   string tree_id = 6;
+  // SHA-256 of each 1 MiB chunk of the bundle, in order.
+  repeated bytes chunks = 7;
+  // The bundle's size in bytes.
+  uint64 size = 8;
+  CheckpointKind kind = 9;
+  // Files left out for their size, relative to the workspace root.
+  repeated string skipped = 10;
+  // Set by the platform on GET.
+  string checkpoint_id = 11;
+}
+
+enum CheckpointKind {
+  CHECKPOINT_KIND_UNSPECIFIED = 0;
+  CHECKPOINT_KIND_AUTO = 1;
+  CHECKPOINT_KIND_RUN_END = 2;
+  CHECKPOINT_KIND_MOVE = 3;
+  CHECKPOINT_KIND_MANUAL = 4;
+}
+
+// Platform to worker: the checkpoint was stored.
+message CheckpointReceipt {
+  string checkpoint_id = 1;
+  uint64 seq = 2;
 }

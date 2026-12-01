@@ -30,7 +30,7 @@ async fn no_cache(mut response: Response) -> Response {
     response
 }
 
-struct Worker(WorkerCredential);
+pub(crate) struct Worker(pub(crate) WorkerCredential);
 
 impl FromRequestParts<Gateway> for Worker {
     type Rejection = Failure;

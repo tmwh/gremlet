@@ -207,6 +207,14 @@ impl BlobStore {
         }
     }
 
+    /// Delete an object whose index row retention removed. A missing object is not an error.
+    pub async fn delete(&self, org: OrganizationId, hash: BlobHash) -> Result<(), BlobError> {
+        match self.objects.delete(&Self::path(org, hash)).await {
+            Ok(()) | Err(object_store::Error::NotFound { .. }) => Ok(()),
+            Err(error) => Err(BlobError::backend("delete object", error)),
+        }
+    }
+
     async fn read_object(&self, path: &ObjectPath) -> Result<Option<Bytes>, BlobError> {
         match self.objects.get(path).await {
             Ok(object) => object

@@ -129,6 +129,10 @@ pub struct WorkspaceSpec {
     pub keep_warm: u32,
     pub ignored_files: IgnoredFiles,
     pub repositories: Vec<RepositorySpec>,
+    /// The workspace's latest checkpoint, restored when the workspace is not on the worker
+    /// (section 6.5); empty when there is none.
+    #[serde(default)]
+    pub checkpoint_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,6 +152,9 @@ pub struct SessionReference {
     pub session_id: String,
     /// The harness's own session id; empty for a new session.
     pub harness_session_id: String,
+    /// The session's current stored copy (section 6.2); 0 when none was stored.
+    #[serde(default)]
+    pub manifest_version: u64,
 }
 
 /// An account the run may use, in order of preference: decided by placement.
@@ -771,6 +778,10 @@ impl RunService {
             )
             .await
             .map_err(internal)?;
+        let (manifest_version, checkpoint) = tenant
+            .assign_copies(session.id, run.issue_id, assignment.worker_id.uuid())
+            .await
+            .map_err(internal)?;
         let (project, policy) = policy_for_run(
             &mut tenant,
             ProjectId::from_uuid(team.project_id),
@@ -779,6 +790,9 @@ impl RunService {
         )
         .await?;
         let workspace = WorkspaceSpec {
+            checkpoint_id: checkpoint
+                .map(|id| CheckpointId::from_uuid(id).to_string())
+                .unwrap_or_default(),
             workspace_id,
             runtime: HOST_RUNTIME.to_owned(),
             project_id: project.id.to_string(),
@@ -858,6 +872,7 @@ impl RunService {
             session: SessionReference {
                 session_id: TeamSessionId::from_uuid(session.id).to_string(),
                 harness_session_id: session.harness_session_id.clone().unwrap_or_default(),
+                manifest_version: u64::try_from(manifest_version).unwrap_or_default(),
             },
             accounts: Vec::new(),
             input,

@@ -39,6 +39,10 @@ pub mod paths {
     pub const CONNECT: &str = "/worker/v1/connect";
     /// The prefix for authenticated bulk transfers by content address.
     pub const BLOB_PREFIX: &str = "/worker/v1/blobs/";
+    /// The prefix for a session's manifest and divergence reports, by session id.
+    pub const SESSION_PREFIX: &str = "/worker/v1/sessions/";
+    /// The prefix for a workspace's checkpoints, by workspace id.
+    pub const WORKSPACE_PREFIX: &str = "/worker/v1/workspaces/";
 }
 
 /// Feature strings exchanged in Hello and Welcome (section 4.3, rule 2).

@@ -17,6 +17,7 @@ mod organization;
 mod registry;
 mod run;
 mod secret;
+mod session;
 mod structure;
 mod system;
 #[cfg(feature = "testing")]
@@ -56,6 +57,10 @@ pub use run::{
 pub use secret::{
     MasterKeyCheck, NewOrganizationKey, NewSecret, OrganizationKeyRow, SealedSecretRow, SecretRow,
     SecretScope,
+};
+pub use session::{
+    CheckpointRow, HarnessSessionRow, ManifestRow, NewCheckpoint, NewManifest, RunHolder,
+    WorkspaceRow,
 };
 pub use sqlx::Error;
 pub use sqlx::migrate::MigrateError;

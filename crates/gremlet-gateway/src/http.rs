@@ -24,7 +24,7 @@ use gremlet_proto::v1::{
 use gremlet_proto::{CONTENT_TYPE, PROTOCOL_VERSION, auth_message, paths};
 
 use crate::credentials::{self, display_code, fingerprint, sha256};
-use crate::{Gateway, blobs, session};
+use crate::{Gateway, blobs, session, sessions};
 
 pub(crate) fn router(gateway: Gateway) -> Router {
     Router::new()
@@ -40,11 +40,12 @@ pub(crate) fn router(gateway: Gateway) -> Router {
             get(crate::terminal::open),
         )
         .merge(blobs::router())
+        .merge(sessions::router())
         .with_state(gateway)
 }
 
 /// A protobuf response body.
-struct Proto<T>(T);
+pub(crate) struct Proto<T>(pub(crate) T);
 
 impl<T: Message> IntoResponse for Proto<T> {
     fn into_response(self) -> Response {
@@ -83,7 +84,7 @@ const UNAUTHORIZED_SIGNATURE: Failure = Failure(
 );
 const NO_PAIRING: Failure = Failure(StatusCode::NOT_FOUND, "no such pairing");
 
-fn decode<T: Message + Default>(body: Bytes) -> Result<T, Failure> {
+pub(crate) fn decode<T: Message + Default>(body: Bytes) -> Result<T, Failure> {
     T::decode(body).map_err(|_| Failure(StatusCode::BAD_REQUEST, "malformed protobuf body"))
 }
 

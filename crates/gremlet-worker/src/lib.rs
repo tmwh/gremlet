@@ -24,6 +24,7 @@ mod run;
 mod state;
 
 pub use accounts::Accounts;
+pub use api::CopyAnswer;
 pub use api::{Api, ApiError};
 pub use backoff::Backoff;
 pub use connection::{RunError, RunOptions, Status, Worker};
@@ -32,6 +33,8 @@ pub use doctor::{Check, Outcome, doctor};
 pub use enroll::{EnrollError, enroll};
 pub use gremlet_core::model::WorkerAvailability;
 pub use pairing::{PairError, PairingCode, pair};
+pub use run::sync;
+pub use run::sync::{ApiRemote, CHUNK_BYTES, SessionRemote, SyncError};
 pub use run::{
     ADAPTER_CONTRACT, PlainWorktrees, PrepareError, RegisteredCheckout, Supervisor,
     SupervisorConfig, SupervisorError, WorkspacePreparer, WorkspaceReport, mcp_shim,

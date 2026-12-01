@@ -15,9 +15,11 @@
 //! - [`Supervisor::disconnected`] says the connection is gone. Runs go on; events accumulate in
 //!   the spool and are sent again from the platform's resume point after the next `Welcome`.
 
+mod checkpoint;
 mod commands;
 mod convert;
 mod spool;
+pub mod sync;
 mod toolset;
 mod workspace;
 
@@ -49,6 +51,7 @@ pub use workspace::{
 
 use commands::Commands;
 use spool::Spool;
+use sync::{LiveSync, SessionRemote, Target};
 
 /// The adapter contract version this worker implements (section 4.3, rule 4). An `Assign` that
 /// names another major version is rejected.
@@ -80,6 +83,9 @@ pub struct SupervisorConfig {
     /// The program that serves the toolset to a harness over stdio: the `gremlet` binary, run
     /// as `gremlet mcp-shim <socket> --server gremlet`.
     pub shim_program: PathBuf,
+    /// Where sessions and workspace checkpoints are stored (section 6). Without it the worker
+    /// keeps sessions only on this machine.
+    pub sessions: Option<Arc<dyn SessionRemote>>,
 }
 
 impl SupervisorConfig {
@@ -96,8 +102,16 @@ impl SupervisorConfig {
             preparer: Arc::new(PlainWorktrees::new(&root).with_min_free_bytes(MIN_FREE_BYTES)),
             adapters: BTreeMap::new(),
             shim_program: shim_program.into(),
+            sessions: None,
             root,
         }
+    }
+
+    /// Sync sessions to, and store checkpoints on, `remote`.
+    #[must_use]
+    pub fn with_sessions(mut self, remote: Arc<dyn SessionRemote>) -> Self {
+        self.sessions = Some(remote);
+        self
     }
 
     /// Drive harness `name` with `adapter`.
@@ -1051,8 +1065,109 @@ impl Inner {
                 let _ = std::fs::remove_dir_all(self.config.root.join("meta").join(&id));
                 true
             }
+            v1::WorkspaceAction::Checkpoint => {
+                self.checkpoint_workspace(&command.workspace_id).await
+            }
+            v1::WorkspaceAction::Restore => self.restore_workspace(command).await,
             other => {
                 tracing::warn!(action = ?other, "this worker does not handle the workspace action yet");
+                false
+            }
+        }
+    }
+
+    /// `WorkspaceCommand` checkpoint: store the workspace's uncommitted work now (section 6.5).
+    /// Not acknowledged when it fails, so the platform sends it again.
+    async fn checkpoint_workspace(&self, id: &str) -> bool {
+        let Some(remote) = self.config.sessions.clone() else {
+            tracing::warn!(workspace_id = %id, "no session storage: cannot checkpoint");
+            return false;
+        };
+        let root = self
+            .config
+            .runtime
+            .paths(&WorkspaceHandle { key: id.to_owned() })
+            .outside;
+        if !root.is_dir() {
+            tracing::warn!(workspace_id = %id, "no such workspace to checkpoint");
+            return false;
+        }
+        let meta = self.config.root.join("meta").join(id);
+        let scratch = meta.join("scratch");
+        let ready = v1::CheckpointReady {
+            workspace_id: id.to_owned(),
+            kind: v1::CheckpointKind::Manual.into(),
+            ..v1::CheckpointReady::default()
+        };
+        let stored = match checkpoint::take(&meta.join("shadow.git"), &root, &scratch).await {
+            Ok(snapshot) => {
+                let stored = checkpoint::upload(remote.as_ref(), &snapshot, ready).await;
+                let _ = std::fs::remove_file(&snapshot.bundle);
+                stored
+            }
+            Err(error) => Err(error),
+        };
+        match stored {
+            Ok(receipt) => {
+                tracing::info!(workspace_id = %id, checkpoint_id = %receipt.checkpoint_id, "checkpointed a workspace");
+                true
+            }
+            Err(error) => {
+                tracing::warn!(%error, workspace_id = %id, "could not checkpoint a workspace");
+                false
+            }
+        }
+    }
+
+    /// `WorkspaceCommand` restore: bring a workspace back from a checkpoint (section 6.5). The
+    /// workspace is prepared first when the command carries its spec and it is not here.
+    async fn restore_workspace(&self, command: v1::WorkspaceCommand) -> bool {
+        let id = command.workspace_id.clone();
+        let Some(remote) = self.config.sessions.clone() else {
+            tracing::warn!(workspace_id = %id, "no session storage: cannot restore");
+            return false;
+        };
+        let busy = lock(&self.state).attempts.values().any(|a| {
+            let record = lock(&a.record);
+            record.workspace_id == id && !record.ended()
+        });
+        if busy || command.checkpoint_id.is_empty() {
+            tracing::warn!(workspace_id = %id, busy, "not restoring the workspace");
+            return false;
+        }
+        let runtime = self.config.runtime.as_ref();
+        let root = runtime.paths(&WorkspaceHandle { key: id.clone() }).outside;
+        if !root.is_dir()
+            && let Some(spec) = &command.spec
+            && let Err(error) = self.config.preparer.prepare(runtime, spec).await
+        {
+            tracing::warn!(%error, workspace_id = %id, "could not prepare the workspace to restore");
+            return false;
+        }
+        let meta = self.config.root.join("meta").join(&id);
+        let scratch = meta.join("scratch");
+        let restored =
+            match checkpoint::fetch(remote.as_ref(), &id, &command.checkpoint_id, &scratch).await {
+                Ok((ready, bundle)) => {
+                    let restored = checkpoint::restore(
+                        &meta.join("shadow.git"),
+                        &root,
+                        &bundle,
+                        &ready.tree_id,
+                    )
+                    .await;
+                    let _ = std::fs::remove_file(&bundle);
+                    restored
+                }
+                Err(error) => Err(error),
+            };
+        match restored {
+            Ok(()) => {
+                tracing::info!(workspace_id = %id, checkpoint_id = %command.checkpoint_id, "restored a workspace");
+                true
+            }
+            Err(error) => {
+                tracing::warn!(%error, workspace_id = %id, "could not restore a workspace");
                 false
             }
         }
@@ -1273,7 +1388,7 @@ async fn run(
 
     let meta_dir = inner.config.root.join("meta").join(&spec.workspace_id);
     let session_ref = assign.session.clone().unwrap_or_default();
-    let session = SessionCx {
+    let mut session = SessionCx {
         runtime: runtime.clone(),
         workspace: handle.clone(),
         workspace_root: runtime.paths(&handle).inside,
@@ -1290,6 +1405,52 @@ async fn run(
     if let Err(error) = std::fs::create_dir_all(&session.account_home.dir) {
         return convert::worker_error("account_home", &error.to_string(), true);
     }
+    let remote = inner
+        .config
+        .sessions
+        .clone()
+        .filter(|_| !session_ref.session_id.is_empty());
+    let target = Target {
+        session_id: session_ref.session_id.clone(),
+        run_id: assign.run_id.clone(),
+        attempt: assign.attempt,
+    };
+    if let Some(remote) = &remote {
+        attempt.set_phase(v1::RunPhase::RestoringSession, None);
+        let prepared = sync::prepare_session(
+            remote.as_ref(),
+            adapter.as_ref(),
+            &mut session,
+            &target,
+            session_ref.manifest_version,
+            &meta_dir.join("scratch"),
+        )
+        .await;
+        match prepared {
+            Ok(sync::Prepared::Restored {
+                version, diverged, ..
+            }) => {
+                tracing::info!(run_id = %assign.run_id, version, diverged, "restored the session from the platform");
+            }
+            Ok(sync::Prepared::Local) => {}
+            Err(error) => {
+                return convert::worker_error(
+                    "session_restore",
+                    &format!("the session could not be restored: {error}"),
+                    true,
+                );
+            }
+        }
+        attempt.set_phase(v1::RunPhase::Launching, None);
+    }
+    let live = remote.as_ref().map(|remote| {
+        LiveSync::start(
+            remote.clone(),
+            adapter.clone(),
+            session.clone(),
+            target.clone(),
+        )
+    });
     let cx = RunCx {
         session: session.clone(),
         run_dir: meta_dir
@@ -1334,6 +1495,9 @@ async fn run(
         tokio::select! {
             output = outputs.next() => {
                 let Some(output) = output else { break };
+                if let (Some(live), AdapterOutput::Event(_)) = (&live, &output) {
+                    live.touch();
+                }
                 if let Some(ended) = output_to_spool(inner, attempt, output, &mut emitted).await {
                     report = Some(ended);
                     break;
@@ -1389,7 +1553,65 @@ async fn run(
     if let Err(error) = harness.shutdown(SHUTDOWN_GRACE).await {
         tracing::warn!(%error, "could not shut the harness down");
     }
+    if let Some(live) = live {
+        live.stop().await;
+    }
+    if let Some(remote) = &remote
+        && !*lock(&attempt.discarded)
+    {
+        final_sync(
+            remote.as_ref(),
+            adapter.as_ref(),
+            &backfill_cx,
+            &target,
+            &runtime.paths(&handle).outside,
+            &spec.workspace_id,
+        )
+        .await;
+    }
     convert::end_report(&report)
+}
+
+/// The sync a run ends with, before the worker reports it ended (section 6.2), and the run-end
+/// checkpoint of its workspace (section 6.5).
+async fn final_sync(
+    remote: &dyn SessionRemote,
+    adapter: &dyn HarnessAdapter,
+    cx: &SessionCx,
+    target: &Target,
+    root: &std::path::Path,
+    workspace_id: &str,
+) {
+    match sync::sync_session(remote, adapter, cx, target).await {
+        Ok(_) => {
+            if let Err(error) = sync::mark_synced(&cx.meta_dir, &target.session_id) {
+                tracing::warn!(%error, "could not record the final session sync");
+            }
+        }
+        Err(error) => {
+            tracing::warn!(%error, run_id = %target.run_id, "the final session sync failed")
+        }
+    }
+    let ready = v1::CheckpointReady {
+        run_id: target.run_id.clone(),
+        attempt: target.attempt,
+        workspace_id: workspace_id.to_owned(),
+        kind: v1::CheckpointKind::RunEnd.into(),
+        ..v1::CheckpointReady::default()
+    };
+    let scratch = cx.meta_dir.join("scratch");
+    let taken = checkpoint::take(&cx.meta_dir.join("shadow.git"), root, &scratch).await;
+    let stored = match taken {
+        Ok(snapshot) => {
+            let stored = checkpoint::upload(remote, &snapshot, ready).await;
+            let _ = std::fs::remove_file(&snapshot.bundle);
+            stored
+        }
+        Err(error) => Err(error),
+    };
+    if let Err(error) = stored {
+        tracing::warn!(%error, run_id = %target.run_id, "the run-end checkpoint failed");
+    }
 }
 
 /// Spool one output of the harness, or return its end report.

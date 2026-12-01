@@ -9,13 +9,25 @@ use reqwest::{Method, StatusCode};
 
 use gremlet_core::blob::{BlobHash, MAX_WORKER_BLOB_BYTES};
 use gremlet_proto::v1::{
-    ChallengeRequest, ChallengeResponse, EnrollRequest, EnrollResponse, PairingStatus, ServerInfo,
-    StartPairingRequest, StartPairingResponse, TokenRequest, TokenResponse,
+    ChallengeRequest, ChallengeResponse, CheckpointReady, CheckpointReceipt, EnrollRequest,
+    EnrollResponse, ManifestReceipt, MissingChunks, PairingStatus, ServerInfo, SessionDivergence,
+    SessionManifest, StartPairingRequest, StartPairingResponse, TokenRequest, TokenResponse,
 };
 use gremlet_proto::{
     CONTENT_TYPE as PROTOBUF,
-    paths::{self, BLOB_PREFIX},
+    paths::{self, BLOB_PREFIX, SESSION_PREFIX, WORKSPACE_PREFIX},
 };
+
+/// What the platform said to a session manifest or a workspace checkpoint.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CopyAnswer<T> {
+    /// Stored.
+    Accepted(T),
+    /// These chunks are not stored for this worker: upload them and send again.
+    Missing(Vec<BlobHash>),
+    /// This worker no longer holds the attempt or the workspace, or a newer copy is current.
+    Stale,
+}
 
 /// A failed request.
 #[derive(Debug, thiserror::Error)]
@@ -271,6 +283,157 @@ impl Api {
             return Err(ApiError::Malformed);
         }
         Ok(Some(body))
+    }
+
+    /// Send a session manifest (section 6.2).
+    pub async fn put_manifest(
+        &self,
+        access_token: &str,
+        manifest: &SessionManifest,
+    ) -> Result<CopyAnswer<u64>, ApiError> {
+        let url = format!(
+            "{}{SESSION_PREFIX}{}/manifest",
+            self.origin, manifest.session_id
+        );
+        let request = self.http.put(url).body(manifest.encode_to_vec());
+        let answer = self.copy_request(access_token, request).await?;
+        Ok(match answer {
+            CopyAnswer::Accepted(body) => CopyAnswer::Accepted(
+                ManifestReceipt::decode(body)
+                    .map_err(|_| ApiError::Malformed)?
+                    .version,
+            ),
+            CopyAnswer::Missing(hashes) => CopyAnswer::Missing(hashes),
+            CopyAnswer::Stale => CopyAnswer::Stale,
+        })
+    }
+
+    /// The session's current copy, for the attempt this worker holds. `None` when there is
+    /// none or the worker does not hold the attempt.
+    pub async fn get_manifest(
+        &self,
+        access_token: &str,
+        session_id: &str,
+        run_id: &str,
+        attempt: u32,
+    ) -> Result<Option<SessionManifest>, ApiError> {
+        let safe = |text: &str| text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+        if !safe(session_id) || !safe(run_id) {
+            return Ok(None);
+        }
+        let url = format!(
+            "{}{SESSION_PREFIX}{session_id}/manifest?run_id={run_id}&attempt={attempt}",
+            self.origin
+        );
+        self.optional(access_token, self.http.get(url)).await
+    }
+
+    /// Tell the platform that files it never acknowledged were kept aside (section 6.3).
+    pub async fn report_divergence(
+        &self,
+        access_token: &str,
+        session_id: &str,
+        report: &SessionDivergence,
+    ) -> Result<(), ApiError> {
+        let url = format!("{}{SESSION_PREFIX}{session_id}/divergence", self.origin);
+        let response = self
+            .http
+            .post(url)
+            .bearer_auth(access_token)
+            .header(CONTENT_TYPE, PROTOBUF)
+            .body(report.encode_to_vec())
+            .send()
+            .await
+            .map_err(blob_transport)?;
+        match response.status() {
+            StatusCode::NO_CONTENT => Ok(()),
+            status => Err(blob_status(status)),
+        }
+    }
+
+    /// Send a workspace checkpoint (section 6.5).
+    pub async fn put_checkpoint(
+        &self,
+        access_token: &str,
+        checkpoint: &CheckpointReady,
+    ) -> Result<CopyAnswer<CheckpointReceipt>, ApiError> {
+        let url = format!(
+            "{}{WORKSPACE_PREFIX}{}/checkpoints",
+            self.origin, checkpoint.workspace_id
+        );
+        let request = self.http.post(url).body(checkpoint.encode_to_vec());
+        let answer = self.copy_request(access_token, request).await?;
+        Ok(match answer {
+            CopyAnswer::Accepted(body) => CopyAnswer::Accepted(
+                CheckpointReceipt::decode(body).map_err(|_| ApiError::Malformed)?,
+            ),
+            CopyAnswer::Missing(hashes) => CopyAnswer::Missing(hashes),
+            CopyAnswer::Stale => CopyAnswer::Stale,
+        })
+    }
+
+    /// A checkpoint of a workspace this worker holds.
+    pub async fn get_checkpoint(
+        &self,
+        access_token: &str,
+        workspace_id: &str,
+        checkpoint_id: &str,
+    ) -> Result<Option<CheckpointReady>, ApiError> {
+        let url = format!(
+            "{}{WORKSPACE_PREFIX}{workspace_id}/checkpoints/{checkpoint_id}",
+            self.origin
+        );
+        self.optional(access_token, self.http.get(url)).await
+    }
+
+    async fn copy_request(
+        &self,
+        access_token: &str,
+        request: reqwest::RequestBuilder,
+    ) -> Result<CopyAnswer<prost::bytes::Bytes>, ApiError> {
+        let response = request
+            .bearer_auth(access_token)
+            .header(CONTENT_TYPE, PROTOBUF)
+            .timeout(std::time::Duration::from_secs(120))
+            .send()
+            .await
+            .map_err(blob_transport)?;
+        let status = response.status();
+        let body = response.bytes().await.map_err(blob_transport)?;
+        match status {
+            StatusCode::OK => Ok(CopyAnswer::Accepted(body)),
+            StatusCode::CONFLICT => {
+                let missing = MissingChunks::decode(body).map_err(|_| ApiError::Malformed)?;
+                let hashes = missing
+                    .chunks
+                    .iter()
+                    .map(|bytes| BlobHash::from_bytes(bytes).ok_or(ApiError::Malformed))
+                    .collect::<Result<_, _>>()?;
+                Ok(CopyAnswer::Missing(hashes))
+            }
+            StatusCode::PRECONDITION_FAILED => Ok(CopyAnswer::Stale),
+            status => Err(blob_status(status)),
+        }
+    }
+
+    async fn optional<T: Message + Default>(
+        &self,
+        access_token: &str,
+        request: reqwest::RequestBuilder,
+    ) -> Result<Option<T>, ApiError> {
+        let response = request
+            .bearer_auth(access_token)
+            .timeout(std::time::Duration::from_secs(120))
+            .send()
+            .await
+            .map_err(blob_transport)?;
+        match response.status() {
+            StatusCode::OK => {}
+            StatusCode::NOT_FOUND => return Ok(None),
+            status => return Err(blob_status(status)),
+        }
+        let body = response.bytes().await.map_err(blob_transport)?;
+        T::decode(body).map(Some).map_err(|_| ApiError::Malformed)
     }
 
     fn blob_request(

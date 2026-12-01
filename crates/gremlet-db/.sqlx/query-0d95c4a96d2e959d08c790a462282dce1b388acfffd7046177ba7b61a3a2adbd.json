@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE session s SET bundle_deleted_at = now(), state = 'archived', updated_at = now()\n            FROM issue i\n            WHERE i.id = s.issue_id AND i.closed_at < $1 AND s.bundle_deleted_at IS NULL\n            RETURNING s.id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "session",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0d95c4a96d2e959d08c790a462282dce1b388acfffd7046177ba7b61a3a2adbd"
+}

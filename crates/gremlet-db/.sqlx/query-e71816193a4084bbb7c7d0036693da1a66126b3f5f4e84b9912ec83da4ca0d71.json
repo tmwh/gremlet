@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE session SET divergent_worker_id = $2, divergent_version = $3,\n                divergent_at = now(), updated_at = now()\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e71816193a4084bbb7c7d0036693da1a66126b3f5f4e84b9912ec83da4ca0d71"
+}

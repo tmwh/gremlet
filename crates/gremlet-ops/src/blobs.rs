@@ -145,6 +145,15 @@ impl BlobService {
         self.read(org, hash, &row).await
     }
 
+    /// Delete the object of an index row retention removed.
+    pub(crate) async fn delete_object(
+        &self,
+        org: OrganizationId,
+        hash: BlobHash,
+    ) -> Result<(), BlobServiceError> {
+        Ok(self.objects.delete(org, hash).await?)
+    }
+
     /// Opens an object under the key version its index row records. Plaintext objects
     /// from before encryption (version zero) need no keys.
     async fn read(

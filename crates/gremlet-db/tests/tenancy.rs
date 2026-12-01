@@ -10,9 +10,10 @@ use gremlet_core::blob::BlobHash;
 use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::{
     Db, NewAccount, NewAcknowledgement, NewAgent, NewAttachment, NewAuditEvent, NewChangeEvent,
-    NewCommand, NewComment, NewEnrollmentToken, NewEvent, NewHold, NewIssue, NewOrganizationKey,
-    NewProject, NewProjectRepository, NewSecret, NewSignInTerminal, NewTeam, NewTrigger, NewWait,
-    PairingConfirmation, SecretScope, WorkerPlacement,
+    NewCheckpoint, NewCommand, NewComment, NewEnrollmentToken, NewEvent, NewHold, NewIssue,
+    NewManifest, NewOrganizationKey, NewProject, NewProjectRepository, NewSecret,
+    NewSignInTerminal, NewTeam, NewTrigger, NewWait, PairingConfirmation, SecretScope,
+    WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{Duration, OffsetDateTime};
@@ -498,6 +499,43 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         .await
         .expect("checkout lease");
     assert_eq!(holder, None, "the lease is free");
+    tenant
+        .insert_manifest(&NewManifest {
+            session_id: session.id,
+            version: 1,
+            run_id: run.id,
+            attempt: 1,
+            worker_id,
+            harness_version: "",
+            harness_session_id: "seed",
+            recorded_root: "",
+            manifest: &[1],
+            chunks: &[hash],
+            size: 4,
+        })
+        .await
+        .expect("session manifest");
+    let workspace = tenant
+        .hold_workspace(issue.id, worker_id)
+        .await
+        .expect("workspace");
+    tenant
+        .insert_checkpoint(&NewCheckpoint {
+            id: Uuid::now_v7(),
+            workspace_id: workspace.id,
+            kind: "auto",
+            worker_id,
+            run_id: None,
+            attempt: None,
+            base_ref: "",
+            tree_id: "seed",
+            bundle_hash: hash,
+            chunks: &[hash],
+            size: 4,
+            skipped: &[],
+        })
+        .await
+        .expect("workspace checkpoint");
     tenant
         .insert_trigger(&NewTrigger {
             id: Uuid::now_v7(),

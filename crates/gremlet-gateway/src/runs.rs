@@ -368,7 +368,7 @@ fn encode(command: Command, environment: BTreeMap<String, String>) -> platform_f
                             sparse_paths: repository.sparse_paths,
                         })
                         .collect(),
-                    checkpoint_id: String::new(),
+                    checkpoint_id: workspace.checkpoint_id,
                     project_id: workspace.project_id,
                     policy: Some(v1::WorkspacePolicy {
                         mode: match workspace.mode {
@@ -396,7 +396,7 @@ fn encode(command: Command, environment: BTreeMap<String, String>) -> platform_f
                 session: Some(v1::SessionRef {
                     session_id: assign.session.session_id,
                     harness_session_id: assign.session.harness_session_id,
-                    manifest_version: 0,
+                    manifest_version: assign.session.manifest_version,
                 }),
                 accounts: assign
                     .accounts

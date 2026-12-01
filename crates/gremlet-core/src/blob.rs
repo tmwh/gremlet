@@ -22,6 +22,11 @@ impl BlobHash {
     pub const fn as_bytes(&self) -> &[u8; 32] {
         &self.0
     }
+
+    /// A hash from its 32 raw bytes, as stored and as protobuf messages carry it.
+    pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        bytes.try_into().ok().map(Self)
+    }
 }
 
 impl fmt::Display for BlobHash {

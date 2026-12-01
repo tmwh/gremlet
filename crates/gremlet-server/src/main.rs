@@ -99,11 +99,13 @@ async fn run(config: Config, keys: Keyring, objects: BlobStore) -> anyhow::Resul
             Role::Gateway => {
                 let instance_id = platform.instance_id().await?;
                 let config = gremlet_gateway::GatewayConfig::new(instance_id.to_string(), None);
-                let blobs = platform.blobs().context("blob storage is not configured")?;
-                let gateway = gremlet_gateway::Gateway::with_blobs(
+                let sessions = platform
+                    .sessions()
+                    .context("blob storage is not configured")?;
+                let gateway = gremlet_gateway::Gateway::with_sessions(
                     config,
                     platform.worker_store(),
-                    blobs.clone(),
+                    sessions.clone(),
                 )
                 .with_runs(platform.clone());
                 app = app.merge(gateway.router());
@@ -122,6 +124,22 @@ async fn run(config: Config, keys: Keyring, objects: BlobStore) -> anyhow::Resul
                     Arc::new(platform.runs().clone()),
                 );
                 tokio::spawn(orchestrator.run(shutdown()));
+                // The daily retention job of section 11.7 for sessions and checkpoints.
+                if let Some(sessions) = platform.sessions().cloned() {
+                    tokio::spawn(async move {
+                        let mut daily = tokio::time::interval(Duration::from_secs(24 * 60 * 60));
+                        loop {
+                            tokio::select! {
+                                () = shutdown() => return,
+                                _ = daily.tick() => {}
+                            }
+                            let policy = gremlet_ops::Retention::default();
+                            if let Err(error) = sessions.apply_retention_everywhere(&policy).await {
+                                tracing::warn!(%error, "session retention failed");
+                            }
+                        }
+                    });
+                }
             }
         }
     }

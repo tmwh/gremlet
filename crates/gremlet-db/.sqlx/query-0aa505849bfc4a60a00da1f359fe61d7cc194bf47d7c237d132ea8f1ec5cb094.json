@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO session_manifest\n                (org_id, session_id, version, run_id, attempt, worker_id, harness_version,\n                 manifest, chunks, size)\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Uuid",
+        "Int4",
+        "Uuid",
+        "Text",
+        "Bytea",
+        "ByteaArray",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0aa505849bfc4a60a00da1f359fe61d7cc194bf47d7c237d132ea8f1ec5cb094"
+}

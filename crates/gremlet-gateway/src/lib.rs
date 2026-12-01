@@ -10,6 +10,7 @@ mod credentials;
 mod http;
 mod runs;
 mod session;
+mod sessions;
 pub mod store;
 mod terminal;
 
@@ -23,8 +24,8 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use gremlet_core::id::WorkerId;
-use gremlet_ops::BlobService;
 use gremlet_ops::Platform;
+use gremlet_ops::{BlobService, SessionService};
 use gremlet_proto::v1::{TerminalOutput, platform_frame};
 
 pub use credentials::{display_code, fingerprint, normalize_code};
@@ -112,6 +113,7 @@ struct Inner {
     store: Arc<dyn WorkerStore>,
     blobs: Option<BlobService>,
     runs: OnceLock<Arc<Platform>>,
+    sessions: Option<SessionService>,
     shutdown: CancellationToken,
     connections: Mutex<HashMap<WorkerId, LiveConnection>>,
     /// The sign-in terminals relayed through this replica, by terminal id: the worker that
@@ -130,7 +132,7 @@ struct LiveConnection {
 impl Gateway {
     /// A gateway over `store`.
     pub fn new(config: GatewayConfig, store: Arc<dyn WorkerStore>) -> Self {
-        Self::build(config, store, None)
+        Self::build(config, store, None, None)
     }
 
     /// A gateway with authenticated bulk transfers.
@@ -139,13 +141,29 @@ impl Gateway {
         store: Arc<dyn WorkerStore>,
         blobs: BlobService,
     ) -> Self {
-        Self::build(config, store, Some(blobs))
+        Self::build(config, store, Some(blobs), None)
+    }
+
+    /// A gateway with bulk transfers, session manifests, and workspace checkpoints, whose
+    /// downloads the session layer authorizes.
+    pub fn with_sessions(
+        config: GatewayConfig,
+        store: Arc<dyn WorkerStore>,
+        sessions: SessionService,
+    ) -> Self {
+        Self::build(
+            config,
+            store,
+            Some(sessions.blobs().clone()),
+            Some(sessions),
+        )
     }
 
     fn build(
         config: GatewayConfig,
         store: Arc<dyn WorkerStore>,
         blobs: Option<BlobService>,
+        sessions: Option<SessionService>,
     ) -> Self {
         Self {
             inner: Arc::new(Inner {
@@ -153,6 +171,7 @@ impl Gateway {
                 store,
                 blobs,
                 runs: OnceLock::new(),
+                sessions,
                 shutdown: CancellationToken::new(),
                 connections: Mutex::new(HashMap::new()),
                 terminals: Mutex::new(HashMap::new()),
