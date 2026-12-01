@@ -844,3 +844,28 @@ a.drv-row:hover { background: var(--muted); }
   .gh-form .btn { margin-top: 0; height: 44px; justify-content: center; }
   .price-form .btn { height: 44px; justify-content: center; }
 }
+/* Moving an issue or a team to another worker */
+.mv-body > p { max-width: 68ch; }
+.mv-f { display: grid; gap: 6px; }
+.mv-f > label { font-size: 12.5px; color: var(--muted-foreground); }
+.mv-f .select { width: 100%; min-width: 0; }
+.mv-body .sec-h { margin: 4px 0 -4px; }
+.mv-b { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 4px 10px; align-items: start; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.mv-b:last-child { border-bottom: 0; }
+.mv-b > .status { margin-top: 2px; }
+.mv-b .d { grid-column: 2 / -1; font-size: 12.5px; color: var(--muted-foreground); }
+.mv-i { display: grid; gap: 2px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.mv-i:last-child { border-bottom: 0; }
+.mv-i .d { font-size: 12.5px; color: var(--muted-foreground); }
+.mv-i .key, .mv-r .key { flex: none; white-space: nowrap; }
+.mv-sub { grid-column: 2 / -1; display: grid; gap: 4px; padding-top: 4px; }
+.mv-r { display: grid; grid-template-columns: 16px auto minmax(0, 1fr); gap: 8px; align-items: start; font-size: 12.5px; }
+.mv-foot > .muted.grow { min-width: 0; }
+@media (max-width: 760px) {
+  .mv-b { grid-template-columns: 16px minmax(0, 1fr); }
+  .mv-b > .btn { grid-column: 2; justify-self: start; }
+  .mv-foot { flex-wrap: wrap; }
+  .mv-foot > .muted.grow { flex-basis: 100%; }
+  .mv-ban { flex-wrap: wrap; }
+  .mv-ban > .grow { flex-basis: calc(100% - 30px); }
+}

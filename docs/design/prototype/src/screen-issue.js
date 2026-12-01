@@ -206,7 +206,7 @@ function PaneOverview() {
     '<a class="lrow" href="#run-2"' + act("scroll-run", "2") + ">" + statusIcon("done") + '<span class="col"><span>Run 2 <span class="muted">· CI result</span></span></span><span class="t2 num">2m 10s · 31k</span></a>' +
     '<a class="lrow" href="#run-1"' + act("scroll-run", "1") + ">" + statusIcon("waiting") + '<span class="col"><span>Run 1 <span class="muted">· assignment</span></span>' + (compactSeen() ? '<span class="t2">1 compaction</span>' : "") + '</span><span class="t2 num">6m 02s · 88k</span></a></div>' +
     '<div class="sec"><div class="sec-h">This run</div><dl class="props">' +
-    '<dt>Worker</dt><dd><a class="prop-btn" href="' + href("worker/" + rw) + '">' + icon(rw === "atlas" ? "server" : "laptop", "sm") + rw + '<span class="dot" style="color:var(--status-done)"></span></a></dd>' +
+    '<dt>Worker</dt><dd><a class="prop-btn" href="' + href("worker/" + rw) + '">' + icon(rw === "atlas" ? "server" : "laptop", "sm") + rw + '<span class="dot" style="color:var(--status-done)"></span></a></dd>' + (typeof OwnTarget === "function" ? OwnTarget() : "") +
     '<dt>Account</dt><dd class="wrap">' + paid + "</dd>" +
     (rw === "atlas" ? (onKey ? '<dt>Limit</dt><dd class="wrap"><span class="t2 faint" style="font-size:12px">' + rk.limit + "</span></dd>" : "") : state.run === "provider" ? "" :
     '<dt>Limit</dt><dd><span class="col grow" style="gap:4px"><span class="meter"><i style="width:' + acct.used + '%"></i></span><span class="t2 faint" style="font-size:12px">' + acct.used + "% of the " + acct.window + " · resets " + acct.resets + "</span></span></dd>") +

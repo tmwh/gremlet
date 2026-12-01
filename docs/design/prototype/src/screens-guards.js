@@ -24,7 +24,7 @@ function coreCause() {
 // A cause marked admin is cleared by an owner or admin. A plain member (?as=member) gets no button for it, and a name.
 function mayClear(c) { return !(c.admin && state.q.as === "member"); }
 // Where the run on GRM-142 is. Several states say the issue moved to atlas, and the side panel and the composer follow.
-function runWorker() { return ["reseeded", "checkout", "disk", "container"].indexOf(state.run) >= 0 ? "atlas" : "mira-mbp"; }
+function runWorker() { return ["reseeded", "checkout", "disk", "container"].indexOf(state.run) >= 0 || state.q.own === "1" ? "atlas" : "mira-mbp"; }
 function causeBtn(c, cls) {
   if (!c.btn || !mayClear(c)) return "";
   return '<button class="btn ' + (cls || "btn-outline") + ' btn-sm"' + act(c.btn[1], c.btn[2]) + (c.btn[3] ? ' data-arg2="' + c.btn[3] + '"' : "") + ">" + c.btn[0] + "</button>";
