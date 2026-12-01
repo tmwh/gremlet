@@ -58,6 +58,8 @@ jobs:
     name: M1 acceptance (browser)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      PLAYWRIGHT_IMAGE: mcr.microsoft.com/playwright:v1.61.1-noble@sha256:5b8f294aff9041b7191c34a4bab3ac270157a28774d4b0660e9743297b697e48
     steps:
       - uses: actions/checkout@v7
         with:
@@ -69,7 +71,26 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: just e2e --with-deps
+      - name: Run browser acceptance with the pinned Playwright image
+        shell: bash
+        run: |
+          just install
+          version="$(node -p 'require("./package.json").devDependencies["@playwright/test"]')"
+          if [[ "$PLAYWRIGHT_IMAGE" != "mcr.microsoft.com/playwright:v$version-noble@"* ]]; then
+            echo "::error::Update PLAYWRIGHT_IMAGE to match @playwright/test $version."
+            exit 1
+          fi
+          browser="$(docker run --detach --rm --init --network host --ipc host \
+            --user pwuser \
+            --volume "$PWD:$PWD:ro" --workdir "$PWD" "$PLAYWRIGHT_IMAGE" \
+            ./node_modules/.bin/playwright run-server --host 127.0.0.1 --port 30777)"
+          trap 'docker rm -f "$browser" >/dev/null 2>&1 || true' EXIT
+          if ! curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 \
+            --max-time 2 http://127.0.0.1:30777/json > /dev/null; then
+            docker logs "$browser"
+            exit 1
+          fi
+          PW_TEST_CONNECT_WS_ENDPOINT=ws://127.0.0.1:30777/ just e2e
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

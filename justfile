@@ -82,7 +82,7 @@ web-build:
 
 e2e browser_flags="": install web-build
     node e2e/real.mjs --plan
-    pnpm exec playwright install chromium --only-shell {{browser_flags}}
+    if [[ -z "${PW_TEST_CONNECT_WS_ENDPOINT:-}" ]]; then pnpm exec playwright install chromium --only-shell {{browser_flags}}; fi
     cargo build --locked --bin gremlet-server --bin gremlet --bin gremlet-stub-harness
     cargo test --locked -p gremlet-harness --test contract
     if [[ "$(uname -s)" == Linux ]]; then just workspace-image; fi
