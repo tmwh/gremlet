@@ -2470,6 +2470,17 @@ async fn input_items(
                 };
                 crate::intake::lead_input(&issue, reason.as_deref())
             }
+            (TriggerKind::ReviewDecided, comment) => {
+                let body = match comment {
+                    Some(comment) => tenant
+                        .get_comment(comment.uuid())
+                        .await
+                        .map_err(internal)?
+                        .map(|comment| comment.body),
+                    None => None,
+                };
+                crate::ops::deliverable::review_input(&trigger.payload, body.as_deref())
+            }
             (_, Some(comment)) => tenant
                 .get_comment(comment.uuid())
                 .await

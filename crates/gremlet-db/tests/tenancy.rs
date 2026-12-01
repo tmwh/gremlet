@@ -755,6 +755,35 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         )
         .await
         .expect("workspace change");
+    let deliverable = tenant
+        .insert_deliverable(&gremlet_db::NewDeliverable {
+            id: Uuid::now_v7(),
+            issue_id: run.issue_id,
+            run_id: Some(run.id),
+            submitted_by_agent_id: None,
+            submitted_by_member_id: Some(org.member_id),
+            kind: "document",
+            title: "Seed",
+            note: None,
+            repository_id: Some(repository),
+            branch: None,
+            path: Some("README.md"),
+            url: None,
+            pull_request_id: None,
+        })
+        .await
+        .expect("deliverable");
+    tenant
+        .insert_deliverable_review(&gremlet_db::NewDeliverableReview {
+            id: Uuid::now_v7(),
+            deliverable_id: deliverable.id,
+            reviewer_member_id: org.member_id,
+            decision: "request_changes",
+            body: Some("Seed"),
+            comment_id: Some(comment.id),
+        })
+        .await
+        .expect("deliverable review");
     tenant
         .insert_trigger(&NewTrigger {
             id: Uuid::now_v7(),

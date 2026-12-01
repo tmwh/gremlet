@@ -21,8 +21,8 @@ use crate::Gateway;
 use crate::blobs::Worker;
 use crate::http::{Failure, decode};
 
-/// A report holds at most 4 MiB of diffs, plus its lists.
-const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
+/// A report holds at most 4 MiB of diffs and 4 MiB of document texts, plus its lists.
+const MAX_BODY_BYTES: usize = 12 * 1024 * 1024;
 
 pub(crate) fn router() -> Router<Gateway> {
     Router::new()
@@ -66,6 +66,13 @@ fn file(file: v1::FileChange) -> Result<FileChange, Failure> {
         diff_bytes: (file.diff_bytes > 0).then_some(file.diff_bytes),
         text: (diff == DiffState::Stored)
             .then(|| String::from_utf8_lossy(&file.diff_text).into_owned()),
+        document: None,
+        before_text: file
+            .before_text
+            .map(|text| String::from_utf8_lossy(&text).into_owned()),
+        after_text: file
+            .after_text
+            .map(|text| String::from_utf8_lossy(&text).into_owned()),
         path: file.path,
     })
 }

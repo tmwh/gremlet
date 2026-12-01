@@ -308,6 +308,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/deliverables/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a deliverable
+         * @description Returns a deliverable with every review, newest first, and for a document its raw text and the text it replaces, for a rendered preview and a rendered diff. Anyone who may read the issue may read it.
+         */
+        get: operations["deliverable_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/deliverables/{id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review a deliverable
+         * @description Approves a submitted deliverable or asks for changes. The body is posted as the reviewer's comment on the issue, the deliverable's wait resolves, and the issue's team wakes with the decision and the comment. Approving merges nothing. Only a person who may read the issue reviews.
+         */
+        post: operations["deliverable_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/deliverables/{id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw a deliverable
+         * @description Takes back a deliverable that waits for review. Its wait ends without waking the team. A team withdraws what a team submitted on its own run's issue; a person who may read the issue withdraws any.
+         */
+        post: operations["deliverable_withdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/enrollment-tokens": {
         parameters: {
             query?: never;
@@ -686,6 +746,30 @@ export interface paths {
          * @description Adds a comment to an issue as the caller and returns it as the receipt. delivery says how it reaches the assigned team: trigger (wakes it when idle), steer (after the current step), interrupt (stops the step), or queue (after the run); it is pending until a run takes it. mentions lists members to notify. A person's comment on a closed issue reopens it. Sending the same client_key again returns the first comment with duplicate set.
          */
         post: operations["comment_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/issues/{issue}/deliverables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List an issue's deliverables
+         * @description Lists what was submitted on an issue for review, newest first, each with its state and its newest review. Read a deliverable's every review and a document's texts with deliverable.get. Anyone who may read the issue may list them.
+         */
+        get: operations["deliverable_list"];
+        put?: never;
+        /**
+         * Submit a deliverable for review
+         * @description Submits what the issue's work produced for review: a pushed branch, a document in a repository, or a link. A branch's pushed head and a document's text before and after are filled from the change report at the end of the submitting run, so a team's submission reads content: pending until then; a person's is filled from the latest report. A team submits on its own run's issue, and its run then waits for the review, so the issue reads In review; the reviewer's decision wakes the team. A pull request the platform opens with pull_request.create is a deliverable already; one opened some other way is submitted by the team with kind pull_request and its url, and the issue adopts it, titled as on GitHub.
+         */
+        post: operations["deliverable_submit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3209,6 +3293,8 @@ export interface components {
             /** @description The first line of the message. */
             subject: string;
         };
+        /** @description What the platform knows of a branch's or a document's content. */
+        ContentState: "pending" | "ready" | "not_pushed" | "too_large" | "binary";
         /** @description Whose context to explain. */
         ContextEffectiveInput: {
             /** @description Only this agent: `lead` or a roster handle. */
@@ -3228,10 +3314,199 @@ export interface components {
         };
         /** @description What a piece of context is (section 20.1). */
         ContextKind: "rule" | "memory";
+        /** @description Something submitted on an issue for review. */
+        Deliverable: {
+            /** @description For a branch: its name. */
+            branch?: string | null;
+            /** @description For a branch or a document: what the platform knows of its content. */
+            content?: components["schemas"]["ContentState"] | null;
+            /**
+             * Format: date-time
+             * @description When it was submitted.
+             */
+            created_at: string;
+            /**
+             * @description For a branch: the pushed head. For a document: the checkout's head when its texts were
+             *     read.
+             */
+            head_sha?: string | null;
+            /** @description The deliverable's identifier. */
+            id: components["schemas"]["DeliverableId"];
+            /** @description The issue it is on. */
+            issue_id: components["schemas"]["IssueId"];
+            /** @description What it is. */
+            kind: components["schemas"]["DeliverableKind"];
+            /** @description The newest review; null before the first. */
+            latest_review?: components["schemas"]["DeliverableReview"] | null;
+            /** @description What the submitter says about it, in Markdown. */
+            note?: string | null;
+            /** @description For a document: its path in the repository. */
+            path?: string | null;
+            /** @description For a pull request: the pull request, whose state is kept apart from the review's. */
+            pull_request?: components["schemas"]["DeliverablePullRequest"] | null;
+            /** @description For a branch or a document: the project repository. */
+            repository_id?: components["schemas"]["ProjectRepositoryId"] | null;
+            /** @description The run that submitted it; null when a person did. */
+            run_id?: components["schemas"]["RunId"] | null;
+            /** @description Where it is in its review. */
+            state: components["schemas"]["DeliverableState"];
+            /** @description The agent that submitted it; null when a person did. */
+            submitted_by_agent_id?: components["schemas"]["AgentId"] | null;
+            /** @description The member who submitted it; null when a team did. */
+            submitted_by_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description A short title. */
+            title: string;
+            /**
+             * Format: date-time
+             * @description When it last changed.
+             */
+            updated_at: string;
+            /** @description For a link: where it points. */
+            url?: string | null;
+        };
+        /** @description A deliverable with every review, newest first, and a document's texts. */
+        DeliverableDetail: {
+            /** @description The deliverable. */
+            deliverable: components["schemas"]["Deliverable"];
+            /** @description For a document: its texts. */
+            document?: components["schemas"]["DocumentPreview"] | null;
+            /** @description Every review, newest first. */
+            reviews: components["schemas"]["DeliverableReview"][];
+        };
+        /** @description One deliverable. */
+        DeliverableGetInput: {
+            /** @description The deliverable's identifier (dlv_…). */
+            id: components["schemas"]["DeliverableId"];
+        };
+        /**
+         * @description A deliverable's identifier.
+         * @example dlv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        DeliverableId: string;
+        /** @description What a deliverable is. */
+        DeliverableKind: "pull_request" | "branch" | "document" | "link";
+        /** @description The issue whose deliverables to list. */
+        DeliverableListInput: {
+            /** @description The issue's identifier (iss_…) or a key it has had, such as GRM-12. */
+            issue: string;
+        };
+        /** @description An issue's deliverables, newest first. */
+        DeliverableListing: {
+            /** @description The deliverables, each with its newest review. */
+            items: components["schemas"]["Deliverable"][];
+        };
+        /** @description A pull request deliverable's pull request, as the platform last saw it on GitHub. */
+        DeliverablePullRequest: {
+            /** @description The head commit. */
+            head_sha: string;
+            /** @description The pull request's identifier. */
+            id: components["schemas"]["PullRequestId"];
+            /**
+             * Format: int64
+             * @description Its number in the repository.
+             */
+            number: number;
+            /** @description open, closed, or merged. */
+            state: string;
+            /** @description Its address on GitHub. */
+            url: string;
+        };
+        /** @description One review of a deliverable. */
+        DeliverableReview: {
+            /** @description What the reviewer wrote, in Markdown; null when they wrote nothing. */
+            body?: string | null;
+            /** @description The issue comment the body was posted as; null with no body. */
+            comment_id?: components["schemas"]["CommentId"] | null;
+            /**
+             * Format: date-time
+             * @description When the review was made.
+             */
+            created_at: string;
+            /** @description The decision. */
+            decision: components["schemas"]["ReviewDecision"];
+            /** @description The deliverable reviewed. */
+            deliverable_id: components["schemas"]["DeliverableId"];
+            /** @description The review's identifier. */
+            id: components["schemas"]["DeliverableReviewId"];
+            /** @description The member who reviewed it. */
+            reviewer_member_id: components["schemas"]["MemberId"];
+        };
+        /**
+         * @description A deliverable review's identifier.
+         * @example dlr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        DeliverableReviewId: string;
+        /** @description A decision on a deliverable. */
+        DeliverableReviewInput: {
+            /**
+             * @description What to tell the team, in Markdown, at most 8000 characters; required to ask for
+             *     changes. It is posted as your comment on the issue.
+             */
+            body?: string | null;
+            /** @description Approve it, or ask for changes. */
+            decision: components["schemas"]["ReviewDecision"];
+            /** @description The deliverable's identifier (dlv_…). */
+            id: components["schemas"]["DeliverableId"];
+        };
+        /** @description Where a deliverable is in its review. */
+        DeliverableState: "submitted" | "approved" | "changes_requested" | "withdrawn";
+        /** @description What to submit, and where it is. */
+        DeliverableSubmitInput: {
+            /** @description For a branch: the branch's name, as the workspace's checkout has it. */
+            branch?: string | null;
+            /** @description The issue's identifier (iss_…) or a key it has had, such as GRM-12. */
+            issue: string;
+            /**
+             * @description What it is: a pull request, a branch, a document, or a link. A pull request is
+             *     submitted by a team, with its url; the issue then owns it, as with pull_request.create.
+             */
+            kind: components["schemas"]["DeliverableKind"];
+            /** @description What to say about it, in Markdown, at most 2000 characters. */
+            note?: string | null;
+            /**
+             * @description For a document: its path in the repository, such as docs/plan.md. The extension is .md,
+             *     .markdown, .mdx, .txt, .rst, or .adoc.
+             */
+            path?: string | null;
+            /** @description For a branch or a document: the project repository it is in. */
+            repository_id?: components["schemas"]["ProjectRepositoryId"] | null;
+            /** @description A short title, 1 to 200 characters. */
+            title: string;
+            /** @description For a link: an http or https URL. For a pull request: its address on GitHub. */
+            url?: string | null;
+        };
+        /** @description The deliverable to take back. */
+        DeliverableWithdrawInput: {
+            /** @description The deliverable's identifier (dlv_…). */
+            id: components["schemas"]["DeliverableId"];
+        };
         /** @description Where a comment is on its way to the team. */
         DeliveryState: "pending" | "delivered" | "accepted" | "converted" | "canceled";
         /** @description Whether a file's diff can be read. */
         DiffState: "stored" | "too_large" | "binary" | "not_stored";
+        /**
+         * @description A document deliverable's texts, for a rendered preview and a rendered diff. The platform
+         *     renders nothing: the texts are raw.
+         */
+        DocumentPreview: {
+            /** @description The text it replaces, against the branch's base; null for a new file. */
+            before?: string | null;
+            /** @description The checkout's head when the texts were read; null until then. */
+            commit?: string | null;
+            /** @description The document's path in the repository. */
+            path: string;
+            /** @description The document's text; null until it is ready, or when the change deleted it. */
+            preview?: string | null;
+            /** @description Whether the texts are here, and when not, why. */
+            state: components["schemas"]["ContentState"];
+        };
+        /** @description Where a document file's texts are kept: hashes in the organization's content store. */
+        DocumentTexts: {
+            /** @description The hash of the text after the change; null for a deleted file. */
+            after?: string | null;
+            /** @description The hash of the text the change replaced; null for a new file. */
+            before?: string | null;
+        };
         /** @description One agent's effective context. */
         EffectiveAgent: {
             /**
@@ -3426,6 +3701,11 @@ export interface components {
              * @description The size of the file's diff in bytes; null when it was never measured.
              */
             diff_bytes?: number | null;
+            /**
+             * @description For a document file (Markdown or another text format) that the worker sent the texts
+             *     of, where they are kept; null for any other file, or a document over the size limit.
+             */
+            document?: components["schemas"]["DocumentTexts"] | null;
             /** @description The path before a rename or a copy. */
             old_path?: string | null;
             /** @description Relative to the checkout. */
@@ -4904,6 +5184,11 @@ export interface components {
             /** @description Who can see the project. */
             visibility?: components["schemas"]["Visibility"] | null;
         };
+        /**
+         * @description A pull request's identifier.
+         * @example pr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        PullRequestId: string;
         /** @description An issue in a team's queue. */
         QueueEntry: {
             /** @description The issue. */
@@ -5045,6 +5330,8 @@ export interface components {
             /** @description The worker, when one was named. */
             worker_id?: components["schemas"]["WorkerId"] | null;
         };
+        /** @description A reviewer's decision. */
+        ReviewDecision: "approve" | "request_changes";
         /** @description A member's role in an organization. */
         Role: "owner" | "admin" | "member";
         /** @description A routing rule: an issue carrying any of its labels goes to its team. */
@@ -7942,6 +8229,115 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    deliverable_get: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The deliverable's identifier (dlv_…). */
+                id: components["schemas"]["DeliverableId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get a deliverable */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliverableDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deliverable_review: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The deliverable's identifier (dlv_…). */
+                id: components["schemas"]["DeliverableId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "body": "Cover the retry limit too.",
+                 *       "decision": "request_changes",
+                 *       "id": "dlv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": {
+                    /**
+                     * @description What to tell the team, in Markdown, at most 8000 characters; required to ask for
+                     *     changes. It is posted as your comment on the issue.
+                     */
+                    body?: string | null;
+                    /** @description Approve it, or ask for changes. */
+                    decision: components["schemas"]["ReviewDecision"];
+                };
+            };
+        };
+        responses: {
+            /** @description Review a deliverable */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliverableDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deliverable_withdraw: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The deliverable's identifier (dlv_…). */
+                id: components["schemas"]["DeliverableId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "dlv_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+                 *     }
+                 */
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Withdraw a deliverable */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deliverable"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     enrollment_token_list: {
         parameters: {
             query?: {
@@ -8780,6 +9176,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CommentAdded"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deliverable_list: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The issue's identifier (iss_…) or a key it has had, such as GRM-12. */
+                issue: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List an issue's deliverables */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliverableListing"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deliverable_submit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The issue's identifier (iss_…) or a key it has had, such as GRM-12. */
+                issue: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "kind": "link",
+                 *       "title": "Release notes",
+                 *       "url": "https://example.com/notes"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description For a branch: the branch's name, as the workspace's checkout has it. */
+                    branch?: string | null;
+                    /**
+                     * @description What it is: a pull request, a branch, a document, or a link. A pull request is
+                     *     submitted by a team, with its url; the issue then owns it, as with pull_request.create.
+                     */
+                    kind: components["schemas"]["DeliverableKind"];
+                    /** @description What to say about it, in Markdown, at most 2000 characters. */
+                    note?: string | null;
+                    /**
+                     * @description For a document: its path in the repository, such as docs/plan.md. The extension is .md,
+                     *     .markdown, .mdx, .txt, .rst, or .adoc.
+                     */
+                    path?: string | null;
+                    /** @description For a branch or a document: the project repository it is in. */
+                    repository_id?: components["schemas"]["ProjectRepositoryId"] | null;
+                    /** @description A short title, 1 to 200 characters. */
+                    title: string;
+                    /** @description For a link: an http or https URL. For a pull request: its address on GitHub. */
+                    url?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Submit a deliverable for review */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deliverable"];
                 };
             };
             default: components["responses"]["Problem"];

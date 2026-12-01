@@ -1068,6 +1068,55 @@ impl TestPlatform {
             "example-change",
         )
         .await;
+        let issue: gremlet_core::id::IssueId = example("iss").parse().expect("an issue id");
+        for (id, title) in [
+            ("dlv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "Release notes"),
+            ("dlv_019ad6a0c3e47b2a9f1d5e8c4b7a6d31", "Migration guide"),
+        ] {
+            self.deliverable_fixture(org, Some(id), issue, title).await;
+        }
+    }
+
+    /// A link submitted for review on `issue` by the organization's member, titled `title`;
+    /// with `id`, under that id. deliverable.get, review, and withdraw's examples name two.
+    pub async fn deliverable_fixture(
+        &self,
+        org: &TestOrganization,
+        id: Option<&str>,
+        issue: gremlet_core::id::IssueId,
+        title: &str,
+    ) -> gremlet_core::id::DeliverableId {
+        let id: gremlet_core::id::DeliverableId = id
+            .map_or_else(gremlet_core::id::DeliverableId::new, |id| {
+                id.parse().expect("a deliverable id")
+            });
+        let mut tenant = self
+            .platform
+            .db()
+            .begin_tenant(org.id.uuid())
+            .await
+            .expect("a tenant transaction");
+        let url = format!("https://example.com/{}", title.replace(' ', "-"));
+        tenant
+            .insert_deliverable(&gremlet_db::NewDeliverable {
+                id: id.uuid(),
+                issue_id: issue.uuid(),
+                run_id: None,
+                submitted_by_agent_id: None,
+                submitted_by_member_id: Some(org.principal.member_id().uuid()),
+                kind: "link",
+                title,
+                note: None,
+                repository_id: None,
+                branch: None,
+                path: None,
+                url: Some(&url),
+                pull_request_id: None,
+            })
+            .await
+            .expect("a deliverable is stored");
+        tenant.commit().await.expect("commit");
+        id
     }
 
     /// An ended run of `team` on `issue`, on `worker`, whose changes report lists README.md
@@ -1130,6 +1179,9 @@ impl TestPlatform {
                 diff: DiffState::Stored,
                 diff_bytes: Some(diff.len() as u64),
                 text: None,
+                document: None,
+                before_text: None,
+                after_text: None,
             }],
             uncommitted: Vec::new(),
             files_truncated: false,

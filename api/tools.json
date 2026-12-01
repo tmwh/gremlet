@@ -5569,6 +5569,1718 @@
     },
     {
       "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "deliverable.get"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Returns a deliverable with every review, newest first, and for a document its raw text and the text it replaces, for a rendered preview and a rendered diff. Anyone who may read the issue may read it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "One deliverable.",
+        "properties": {
+          "id": {
+            "description": "The deliverable's identifier (dlv_…).",
+            "examples": [
+              "dlv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^dlv_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "deliverable_get",
+      "outputSchema": {
+        "description": "A deliverable with every review, newest first, and a document's texts.",
+        "properties": {
+          "deliverable": {
+            "description": "The deliverable.",
+            "properties": {
+              "branch": {
+                "description": "For a branch: its name.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "content": {
+                "anyOf": [
+                  {
+                    "description": "What the platform knows of a branch's or a document's content.",
+                    "oneOf": [
+                      {
+                        "const": "pending",
+                        "description": "Not filled yet: the change report at the end of the submitting run fills it.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "ready",
+                        "description": "Filled: the branch's pushed head, or the document's texts.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "not_pushed",
+                        "description": "The branch was not pushed by the end of the run.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "too_large",
+                        "description": "The document is over the size the worker sends.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "binary",
+                        "description": "The file is binary.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "For a branch or a document: what the platform knows of its content."
+              },
+              "created_at": {
+                "description": "When it was submitted.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "head_sha": {
+                "description": "For a branch: the pushed head. For a document: the checkout's head when its texts were\nread.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "description": "The deliverable's identifier.",
+                "examples": [
+                  "dlv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^dlv_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "issue_id": {
+                "description": "The issue it is on.",
+                "examples": [
+                  "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^iss_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "kind": {
+                "description": "What it is.",
+                "oneOf": [
+                  {
+                    "const": "pull_request",
+                    "description": "A pull request the issue owns: opened by the platform, or adopted from its URL.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "branch",
+                    "description": "A branch pushed to the repository's remote.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "document",
+                    "description": "A document file in a repository, such as a Markdown file.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "link",
+                    "description": "A link to something outside the platform.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "latest_review": {
+                "description": "The newest review; null before the first.",
+                "properties": {
+                  "body": {
+                    "description": "What the reviewer wrote, in Markdown; null when they wrote nothing.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "comment_id": {
+                    "description": "The issue comment the body was posted as; null with no body.",
+                    "examples": [
+                      "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    ],
+                    "pattern": "^cmt_[0-9a-f]{32}$",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "created_at": {
+                    "description": "When the review was made.",
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "decision": {
+                    "description": "The decision.",
+                    "oneOf": [
+                      {
+                        "const": "approve",
+                        "description": "Accept the deliverable. Approving merges nothing.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "request_changes",
+                        "description": "Ask the team for changes; the review's body is posted as a comment and wakes the team.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "deliverable_id": {
+                    "description": "The deliverable reviewed.",
+                    "examples": [
+                      "dlv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    ],
+                    "pattern": "^dlv_[0-9a-f]{32}$",
+                    "type": "string"
+                  },
+                  "id": {
+                    "description": "The review's identifier.",
+                    "examples": [
+                      "dlr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    ],
+                    "pattern": "^dlr_[0-9a-f]{32}$",
+                    "type": "string"
+                  },
+                  "reviewer_member_id": {
+                    "description": "The member who reviewed it.",
+                    "examples": [
+                      "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    ],
+                    "pattern": "^mem_[0-9a-f]{32}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "deliverable_id",
+                  "reviewer_member_id",
+                  "decision",
+                  "created_at"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "note": {
+                "description": "What the submitter says about it, in Markdown.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "path": {
+                "description": "For a document: its path in the repository.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pull_request": {
+                "description": "For a pull request: the pull request, whose state is kept apart from the review's.",
+                "properties": {
+                  "head_sha": {
+                    "description": "The head commit.",
+                    "type": "string"
+                  },
+                  "id": {
+                    "description": "The pull request's identifier.",
+                    "examples": [
+                      "pr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    ],
+                    "pattern": "^pr_[0-9a-f]{32}$",
+                    "type": "string"
+                  },
+                  "number": {
+                    "description": "Its number in the repository.",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "state": {
+                    "description": "open, closed, or merged.",
+                    "type": "string"
+                  },
+                  "url": {
+                    "description": "Its address on GitHub.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "number",
+                  "url",
+                  "state",
+                  "head_sha"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "repository_id": {
+                "description": "For a branch or a document: the project repository.",
+                "examples": [
+                  "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^rep_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "run_id": {
+                "description": "The run that submitted it; null when a person did.",
+                "examples": [
+                  "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^run_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "description": "Where it is in its review.",
+                "oneOf": [
+                  {
+                    "const": "submitted",
+                    "description": "Waiting for a review.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "approved",
+                    "description": "A reviewer approved it. Approving merges nothing.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "changes_requested",
+                    "description": "A reviewer asked for changes.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "withdrawn",
+                    "description": "Taken back by whoever submitted it, or by a person.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "submitted_by_agent_id": {
+                "description": "The agent that submitted it; null when a person did.",
+                "examples": [
+                  "agt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^agt_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "submitted_by_member_id": {
+                "description": "The member who submitted it; null when a team did.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title": {
+                "description": "A short title.",
+                "type": "string"
+              },
+              "updated_at": {
+                "description": "When it last changed.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "url": {
+                "description": "For a link: where it points.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "issue_id",
+              "kind",
+              "title",
+              "state",
+              "created_at",
+              "updated_at"
+            ],
+            "type": "object"
+          },
+          "document": {
+            "description": "For a document: its texts.",
+            "properties": {
+              "before": {
+                "description": "The text it replaces, against the branch's base; null for a new file.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "commit": {
+                "description": "The checkout's head when the texts were read; null until then.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "path": {
+                "description": "The document's path in the repository.",
+                "type": "string"
+              },
+              "preview": {
+                "description": "The document's text; null until it is ready, or when the change deleted it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "description": "Whether the texts are here, and when not, why.",
+                "oneOf": [
+                  {
+                    "const": "pending",
+                    "description": "Not filled yet: the change report at the end of the submitting run fills it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "ready",
+                    "description": "Filled: the branch's pushed head, or the document's texts.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "not_pushed",
+                    "description": "The branch was not pushed by the end of the run.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "too_large",
+                    "description": "The document is over the size the worker sends.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "binary",
+                    "description": "The file is binary.",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "path",
+              "state"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "reviews": {
+            "description": "Every review, newest first.",
+            "items": {
+              "description": "One review of a deliverable.",
+              "properties": {
+                "body": {
+                  "description": "What the reviewer wrote, in Markdown; null when they wrote nothing.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "comment_id": {
+                  "description": "The issue comment the body was posted as; null with no body.",
+                  "examples": [
+                    "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^cmt_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "description": "When the review was made.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "decision": {
+                  "description": "The decision.",
+                  "oneOf": [
+                    {
+                      "const": "approve",
+                      "description": "Accept the deliverable. Approving merges nothing.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "request_changes",
+                      "description": "Ask the team for changes; the review's body is posted as a comment and wakes the team.",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "deliverable_id": {
+                  "description": "The deliverable reviewed.",
+                  "examples": [
+                    "dlv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^dlv_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "id": {
+                  "description": "The review's identifier.",
+                  "examples": [
+                    "dlr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^dlr_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "reviewer_member_id": {
+                  "description": "The member who reviewed it.",
+                  "examples": [
+                    "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^mem_[0-9a-f]{32}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "deliverable_id",
+                "reviewer_member_id",
+                "decision",
+                "created_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "deliverable",
+          "reviews"
+        ],
+        "type": "object"
+      },
+      "title": "Get a deliverable"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "deliverable.list"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Lists what was submitted on an issue for review, newest first, each with its state and its newest review. Read a deliverable's every review and a document's texts with deliverable.get. Anyone who may read the issue may list them.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The issue whose deliverables to list.",
+        "properties": {
+          "issue": {
+            "description": "The issue's identifier (iss_…) or a key it has had, such as GRM-12.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue"
+        ],
+        "type": "object"
+      },
+      "name": "deliverable_list",
+      "outputSchema": {
+        "description": "An issue's deliverables, newest first.",
+        "properties": {
+          "items": {
+            "description": "The deliverables, each with its newest review.",
+            "items": {
+              "description": "Something submitted on an issue for review.",
+              "properties": {
+                "branch": {
+                  "description": "For a branch: its name.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "content": {
+                  "anyOf": [
+                    {
+                      "description": "What the platform knows of a branch's or a document's content.",
+                      "oneOf": [
+                        {
+                          "const": "pending",
+                          "description": "Not filled yet: the change report at the end of the submitting run fills it.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "ready",
+                          "description": "Filled: the branch's pushed head, or the document's texts.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "not_pushed",
+                          "description": "The branch was not pushed by the end of the run.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "too_large",
+                          "description": "The document is over the size the worker sends.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "binary",
+                          "description": "The file is binary.",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "For a branch or a document: what the platform knows of its content."
+                },
+                "created_at": {
+                  "description": "When it was submitted.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "head_sha": {
+                  "description": "For a branch: the pushed head. For a document: the checkout's head when its texts were\nread.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "The deliverable's identifier.",
+                  "examples": [
+                    "dlv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^dlv_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "issue_id": {
+                  "description": "The issue it is on.",
+                  "examples": [
+                    "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^iss_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "What it is.",
+                  "oneOf": [
+                    {
+                      "const": "pull_request",
+                      "description": "A pull request the issue owns: opened by the platform, or adopted from its URL.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "branch",
+                      "description": "A branch pushed to the repository's remote.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "document",
+                      "description": "A document file in a repository, such as a Markdown file.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "link",
+                      "description": "A link to something outside the platform.",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "latest_review": {
+                  "description": "The newest review; null before the first.",
+                  "properties": {
+                    "body": {
+                      "description": "What the reviewer wrote, in Markdown; null when they wrote nothing.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "comment_id": {
+                      "description": "The issue comment the body was posted as; null with no body.",
+                      "examples": [
+                        "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^cmt_[0-9a-f]{32}$",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "created_at": {
+                      "description": "When the review was made.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "decision": {
+                      "description": "The decision.",
+                      "oneOf": [
+                        {
+                          "const": "approve",
+                          "description": "Accept the deliverable. Approving merges nothing.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "request_changes",
+                          "description": "Ask the team for changes; the review's body is posted as a comment and wakes the team.",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "deliverable_id": {
+                      "description": "The deliverable reviewed.",
+                      "examples": [
+                        "dlv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^dlv_[0-9a-f]{32}$",
+                      "type": "string"
+                    },
+                    "id": {
+                      "description": "The review's identifier.",
+                      "examples": [
+                        "dlr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^dlr_[0-9a-f]{32}$",
+                      "type": "string"
+                    },
+                    "reviewer_member_id": {
+                      "description": "The member who reviewed it.",
+                      "examples": [
+                        "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^mem_[0-9a-f]{32}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "deliverable_id",
+                    "reviewer_member_id",
+                    "decision",
+                    "created_at"
+                  ],
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "note": {
+                  "description": "What the submitter says about it, in Markdown.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "path": {
+                  "description": "For a document: its path in the repository.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "pull_request": {
+                  "description": "For a pull request: the pull request, whose state is kept apart from the review's.",
+                  "properties": {
+                    "head_sha": {
+                      "description": "The head commit.",
+                      "type": "string"
+                    },
+                    "id": {
+                      "description": "The pull request's identifier.",
+                      "examples": [
+                        "pr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^pr_[0-9a-f]{32}$",
+                      "type": "string"
+                    },
+                    "number": {
+                      "description": "Its number in the repository.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "state": {
+                      "description": "open, closed, or merged.",
+                      "type": "string"
+                    },
+                    "url": {
+                      "description": "Its address on GitHub.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "number",
+                    "url",
+                    "state",
+                    "head_sha"
+                  ],
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "repository_id": {
+                  "description": "For a branch or a document: the project repository.",
+                  "examples": [
+                    "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^rep_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "run_id": {
+                  "description": "The run that submitted it; null when a person did.",
+                  "examples": [
+                    "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^run_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "state": {
+                  "description": "Where it is in its review.",
+                  "oneOf": [
+                    {
+                      "const": "submitted",
+                      "description": "Waiting for a review.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "approved",
+                      "description": "A reviewer approved it. Approving merges nothing.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "changes_requested",
+                      "description": "A reviewer asked for changes.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "withdrawn",
+                      "description": "Taken back by whoever submitted it, or by a person.",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "submitted_by_agent_id": {
+                  "description": "The agent that submitted it; null when a person did.",
+                  "examples": [
+                    "agt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^agt_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "submitted_by_member_id": {
+                  "description": "The member who submitted it; null when a team did.",
+                  "examples": [
+                    "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^mem_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "title": {
+                  "description": "A short title.",
+                  "type": "string"
+                },
+                "updated_at": {
+                  "description": "When it last changed.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "url": {
+                  "description": "For a link: where it points.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "issue_id",
+                "kind",
+                "title",
+                "state",
+                "created_at",
+                "updated_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "title": "List an issue's deliverables"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "deliverable.submit"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Submits what the issue's work produced for review: a pushed branch, a document in a repository, or a link. A branch's pushed head and a document's text before and after are filled from the change report at the end of the submitting run, so a team's submission reads content: pending until then; a person's is filled from the latest report. A team submits on its own run's issue, and its run then waits for the review, so the issue reads In review; the reviewer's decision wakes the team. A pull request the platform opens with pull_request.create is a deliverable already; one opened some other way is submitted by the team with kind pull_request and its url, and the issue adopts it, titled as on GitHub.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "What to submit, and where it is.",
+        "properties": {
+          "branch": {
+            "description": "For a branch: the branch's name, as the workspace's checkout has it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issue": {
+            "description": "The issue's identifier (iss_…) or a key it has had, such as GRM-12.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What it is: a pull request, a branch, a document, or a link. A pull request is\nsubmitted by a team, with its url; the issue then owns it, as with pull_request.create.",
+            "oneOf": [
+              {
+                "const": "pull_request",
+                "description": "A pull request the issue owns: opened by the platform, or adopted from its URL.",
+                "type": "string"
+              },
+              {
+                "const": "branch",
+                "description": "A branch pushed to the repository's remote.",
+                "type": "string"
+              },
+              {
+                "const": "document",
+                "description": "A document file in a repository, such as a Markdown file.",
+                "type": "string"
+              },
+              {
+                "const": "link",
+                "description": "A link to something outside the platform.",
+                "type": "string"
+              }
+            ]
+          },
+          "note": {
+            "description": "What to say about it, in Markdown, at most 2000 characters.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "For a document: its path in the repository, such as docs/plan.md. The extension is .md,\n.markdown, .mdx, .txt, .rst, or .adoc.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repository_id": {
+            "description": "For a branch or a document: the project repository it is in.",
+            "examples": [
+              "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^rep_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "description": "A short title, 1 to 200 characters.",
+            "type": "string"
+          },
+          "url": {
+            "description": "For a link: an http or https URL. For a pull request: its address on GitHub.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "issue",
+          "kind",
+          "title"
+        ],
+        "type": "object"
+      },
+      "name": "deliverable_submit",
+      "outputSchema": {
+        "description": "Something submitted on an issue for review.",
+        "properties": {
+          "branch": {
+            "description": "For a branch: its name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "content": {
+            "anyOf": [
+              {
+                "description": "What the platform knows of a branch's or a document's content.",
+                "oneOf": [
+                  {
+                    "const": "pending",
+                    "description": "Not filled yet: the change report at the end of the submitting run fills it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "ready",
+                    "description": "Filled: the branch's pushed head, or the document's texts.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "not_pushed",
+                    "description": "The branch was not pushed by the end of the run.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "too_large",
+                    "description": "The document is over the size the worker sends.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "binary",
+                    "description": "The file is binary.",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a branch or a document: what the platform knows of its content."
+          },
+          "created_at": {
+            "description": "When it was submitted.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "head_sha": {
+            "description": "For a branch: the pushed head. For a document: the checkout's head when its texts were\nread.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "The deliverable's identifier.",
+            "examples": [
+              "dlv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^dlv_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "issue_id": {
+            "description": "The issue it is on.",
+            "examples": [
+              "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^iss_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What it is.",
+            "oneOf": [
+              {
+                "const": "pull_request",
+                "description": "A pull request the issue owns: opened by the platform, or adopted from its URL.",
+                "type": "string"
+              },
+              {
+                "const": "branch",
+                "description": "A branch pushed to the repository's remote.",
+                "type": "string"
+              },
+              {
+                "const": "document",
+                "description": "A document file in a repository, such as a Markdown file.",
+                "type": "string"
+              },
+              {
+                "const": "link",
+                "description": "A link to something outside the platform.",
+                "type": "string"
+              }
+            ]
+          },
+          "latest_review": {
+            "description": "The newest review; null before the first.",
+            "properties": {
+              "body": {
+                "description": "What the reviewer wrote, in Markdown; null when they wrote nothing.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "comment_id": {
+                "description": "The issue comment the body was posted as; null with no body.",
+                "examples": [
+                  "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^cmt_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "description": "When the review was made.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "decision": {
+                "description": "The decision.",
+                "oneOf": [
+                  {
+                    "const": "approve",
+                    "description": "Accept the deliverable. Approving merges nothing.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "request_changes",
+                    "description": "Ask the team for changes; the review's body is posted as a comment and wakes the team.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "deliverable_id": {
+                "description": "The deliverable reviewed.",
+                "examples": [
+                  "dlv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^dlv_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "id": {
+                "description": "The review's identifier.",
+                "examples": [
+                  "dlr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^dlr_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "reviewer_member_id": {
+                "description": "The member who reviewed it.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "deliverable_id",
+              "reviewer_member_id",
+              "decision",
+              "created_at"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "note": {
+            "description": "What the submitter says about it, in Markdown.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "For a document: its path in the repository.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pull_request": {
+            "description": "For a pull request: the pull request, whose state is kept apart from the review's.",
+            "properties": {
+              "head_sha": {
+                "description": "The head commit.",
+                "type": "string"
+              },
+              "id": {
+                "description": "The pull request's identifier.",
+                "examples": [
+                  "pr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^pr_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "number": {
+                "description": "Its number in the repository.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "state": {
+                "description": "open, closed, or merged.",
+                "type": "string"
+              },
+              "url": {
+                "description": "Its address on GitHub.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "number",
+              "url",
+              "state",
+              "head_sha"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "repository_id": {
+            "description": "For a branch or a document: the project repository.",
+            "examples": [
+              "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^rep_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "run_id": {
+            "description": "The run that submitted it; null when a person did.",
+            "examples": [
+              "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^run_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "Where it is in its review.",
+            "oneOf": [
+              {
+                "const": "submitted",
+                "description": "Waiting for a review.",
+                "type": "string"
+              },
+              {
+                "const": "approved",
+                "description": "A reviewer approved it. Approving merges nothing.",
+                "type": "string"
+              },
+              {
+                "const": "changes_requested",
+                "description": "A reviewer asked for changes.",
+                "type": "string"
+              },
+              {
+                "const": "withdrawn",
+                "description": "Taken back by whoever submitted it, or by a person.",
+                "type": "string"
+              }
+            ]
+          },
+          "submitted_by_agent_id": {
+            "description": "The agent that submitted it; null when a person did.",
+            "examples": [
+              "agt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^agt_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "submitted_by_member_id": {
+            "description": "The member who submitted it; null when a team did.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "description": "A short title.",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "When it last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "description": "For a link: where it points.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "issue_id",
+          "kind",
+          "title",
+          "state",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "title": "Submit a deliverable for review"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "deliverable.withdraw"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Takes back a deliverable that waits for review. Its wait ends without waking the team. A team withdraws what a team submitted on its own run's issue; a person who may read the issue withdraws any.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The deliverable to take back.",
+        "properties": {
+          "id": {
+            "description": "The deliverable's identifier (dlv_…).",
+            "examples": [
+              "dlv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^dlv_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "deliverable_withdraw",
+      "outputSchema": {
+        "description": "Something submitted on an issue for review.",
+        "properties": {
+          "branch": {
+            "description": "For a branch: its name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "content": {
+            "anyOf": [
+              {
+                "description": "What the platform knows of a branch's or a document's content.",
+                "oneOf": [
+                  {
+                    "const": "pending",
+                    "description": "Not filled yet: the change report at the end of the submitting run fills it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "ready",
+                    "description": "Filled: the branch's pushed head, or the document's texts.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "not_pushed",
+                    "description": "The branch was not pushed by the end of the run.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "too_large",
+                    "description": "The document is over the size the worker sends.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "binary",
+                    "description": "The file is binary.",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a branch or a document: what the platform knows of its content."
+          },
+          "created_at": {
+            "description": "When it was submitted.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "head_sha": {
+            "description": "For a branch: the pushed head. For a document: the checkout's head when its texts were\nread.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "The deliverable's identifier.",
+            "examples": [
+              "dlv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^dlv_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "issue_id": {
+            "description": "The issue it is on.",
+            "examples": [
+              "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^iss_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What it is.",
+            "oneOf": [
+              {
+                "const": "pull_request",
+                "description": "A pull request the issue owns: opened by the platform, or adopted from its URL.",
+                "type": "string"
+              },
+              {
+                "const": "branch",
+                "description": "A branch pushed to the repository's remote.",
+                "type": "string"
+              },
+              {
+                "const": "document",
+                "description": "A document file in a repository, such as a Markdown file.",
+                "type": "string"
+              },
+              {
+                "const": "link",
+                "description": "A link to something outside the platform.",
+                "type": "string"
+              }
+            ]
+          },
+          "latest_review": {
+            "description": "The newest review; null before the first.",
+            "properties": {
+              "body": {
+                "description": "What the reviewer wrote, in Markdown; null when they wrote nothing.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "comment_id": {
+                "description": "The issue comment the body was posted as; null with no body.",
+                "examples": [
+                  "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^cmt_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "description": "When the review was made.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "decision": {
+                "description": "The decision.",
+                "oneOf": [
+                  {
+                    "const": "approve",
+                    "description": "Accept the deliverable. Approving merges nothing.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "request_changes",
+                    "description": "Ask the team for changes; the review's body is posted as a comment and wakes the team.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "deliverable_id": {
+                "description": "The deliverable reviewed.",
+                "examples": [
+                  "dlv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^dlv_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "id": {
+                "description": "The review's identifier.",
+                "examples": [
+                  "dlr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^dlr_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "reviewer_member_id": {
+                "description": "The member who reviewed it.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "deliverable_id",
+              "reviewer_member_id",
+              "decision",
+              "created_at"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "note": {
+            "description": "What the submitter says about it, in Markdown.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "For a document: its path in the repository.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pull_request": {
+            "description": "For a pull request: the pull request, whose state is kept apart from the review's.",
+            "properties": {
+              "head_sha": {
+                "description": "The head commit.",
+                "type": "string"
+              },
+              "id": {
+                "description": "The pull request's identifier.",
+                "examples": [
+                  "pr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^pr_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "number": {
+                "description": "Its number in the repository.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "state": {
+                "description": "open, closed, or merged.",
+                "type": "string"
+              },
+              "url": {
+                "description": "Its address on GitHub.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "number",
+              "url",
+              "state",
+              "head_sha"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "repository_id": {
+            "description": "For a branch or a document: the project repository.",
+            "examples": [
+              "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^rep_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "run_id": {
+            "description": "The run that submitted it; null when a person did.",
+            "examples": [
+              "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^run_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "Where it is in its review.",
+            "oneOf": [
+              {
+                "const": "submitted",
+                "description": "Waiting for a review.",
+                "type": "string"
+              },
+              {
+                "const": "approved",
+                "description": "A reviewer approved it. Approving merges nothing.",
+                "type": "string"
+              },
+              {
+                "const": "changes_requested",
+                "description": "A reviewer asked for changes.",
+                "type": "string"
+              },
+              {
+                "const": "withdrawn",
+                "description": "Taken back by whoever submitted it, or by a person.",
+                "type": "string"
+              }
+            ]
+          },
+          "submitted_by_agent_id": {
+            "description": "The agent that submitted it; null when a person did.",
+            "examples": [
+              "agt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^agt_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "submitted_by_member_id": {
+            "description": "The member who submitted it; null when a team did.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "description": "A short title.",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "When it last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "description": "For a link: where it points.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "issue_id",
+          "kind",
+          "title",
+          "state",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "title": "Withdraw a deliverable"
+    },
+    {
+      "_meta": {
         "gremlet/capability": "teams.manage",
         "gremlet/exposure": [
           "api",

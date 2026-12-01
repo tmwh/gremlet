@@ -24,6 +24,12 @@ pub const MAX_FILES: usize = 1000;
 pub const MAX_COMMITS: usize = 200;
 /// A file whose numbers of lines added and removed pass this is not diffed at all.
 const MAX_DIFF_LINES: u64 = 20_000;
+/// The most one side of a document file's text may hold.
+pub const DOCUMENT_LIMIT_BYTES: usize = 256 * 1024;
+/// The most document text one report holds, apart from its diffs.
+pub const REPORT_DOCUMENT_LIMIT_BYTES: usize = 4 * 1024 * 1024;
+/// The extensions of the files whose texts a report carries, for a rendered preview.
+const DOCUMENT_EXTENSIONS: [&str; 6] = ["md", "markdown", "mdx", "txt", "rst", "adoc"];
 
 /// The longest a run's end waits for its changes to be read.
 const COLLECT_TIMEOUT: Duration = Duration::from_secs(60);
@@ -64,6 +70,7 @@ pub async fn collect(
     repositories: &[v1::RepositorySpec],
 ) -> Vec<v1::RepositoryChanges> {
     let mut budget = REPORT_DIFF_LIMIT_BYTES;
+    let mut documents = REPORT_DOCUMENT_LIMIT_BYTES;
     let mut collected = Vec::new();
     for repository in repositories {
         let Some(path) = super::checkpoint::checkout_path(repository) else {
@@ -74,7 +81,7 @@ pub async fn collect(
         if !dir.join(".git").exists() {
             continue;
         }
-        match checkout(&dir, path, repository, &mut budget).await {
+        match checkout(&dir, path, repository, &mut budget, &mut documents).await {
             Some(changes) => collected.push(changes),
             None => {
                 tracing::warn!(checkout = %dir.display(), "could not read the checkout's changes")
@@ -89,6 +96,7 @@ async fn checkout(
     path: &str,
     repository: &v1::RepositorySpec,
     budget: &mut usize,
+    documents: &mut usize,
 ) -> Option<v1::RepositoryChanges> {
     let head = git_text(dir, &["rev-parse", "--verify", "--quiet", "HEAD"]).await?;
     let branch = git_text(dir, &["symbolic-ref", "--quiet", "--short", "HEAD"])
@@ -150,7 +158,8 @@ async fn checkout(
         changes.commits_truncated = commits.len() > MAX_COMMITS;
         commits.truncate(MAX_COMMITS);
         changes.commits = commits;
-        let (files, truncated) = listed(dir, &[base.as_str(), "HEAD"], budget).await;
+        let (mut files, truncated) = listed(dir, &[base.as_str(), "HEAD"], budget).await;
+        fill_documents(dir, &mut files, base, Some("HEAD"), documents).await;
         changes.committed = files;
         changes.files_truncated |= truncated;
     }
@@ -218,9 +227,93 @@ async fn checkout(
         .await;
         files.push(file);
     }
+    fill_documents(dir, &mut files, "HEAD", None, documents).await;
     changes.uncommitted = files;
     changes.files_truncated |= truncated;
     Some(changes)
+}
+
+fn is_document(path: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            DOCUMENT_EXTENSIONS
+                .iter()
+                .any(|known| extension.eq_ignore_ascii_case(known))
+        })
+}
+
+/// Give each document file of a list its text before, read at `before`, and after, read at
+/// `after` or from the working tree; both or neither, while the report's budget lasts.
+async fn fill_documents(
+    dir: &Path,
+    files: &mut [v1::FileChange],
+    before: &str,
+    after: Option<&str>,
+    budget: &mut usize,
+) {
+    for file in files {
+        if file.binary || !is_document(&file.path) {
+            continue;
+        }
+        let status = file.status();
+        let old = if matches!(status, v1::FileStatus::Added | v1::FileStatus::Untracked) {
+            None
+        } else {
+            let path = if file.old_path.is_empty() {
+                &file.path
+            } else {
+                &file.old_path
+            };
+            let Some(text) = document_text(dir, Some(before), path).await else {
+                continue;
+            };
+            Some(text)
+        };
+        let new = if status == v1::FileStatus::Deleted {
+            None
+        } else {
+            let Some(text) = document_text(dir, after, &file.path).await else {
+                continue;
+            };
+            Some(text)
+        };
+        let size = old.as_ref().map_or(0, Vec::len) + new.as_ref().map_or(0, Vec::len);
+        if size > *budget {
+            continue;
+        }
+        *budget -= size;
+        file.before_text = old;
+        file.after_text = new;
+    }
+}
+
+/// A document's text at a commit, or in the working tree; nothing when it is over the limit or
+/// is not a regular file there.
+async fn document_text(dir: &Path, at: Option<&str>, path: &str) -> Option<Vec<u8>> {
+    let text = match at {
+        Some(commit) => {
+            let object = format!("{commit}:{path}");
+            let size: usize = git_text(dir, &["cat-file", "-s", &object])
+                .await?
+                .parse()
+                .ok()?;
+            if size > DOCUMENT_LIMIT_BYTES {
+                return None;
+            }
+            git_bytes(dir, &["cat-file", "blob", &object], false).await?
+        }
+        None => {
+            let file = dir.join(path);
+            let metadata = tokio::fs::symlink_metadata(&file).await.ok()?;
+            if !metadata.is_file() || metadata.len() > DOCUMENT_LIMIT_BYTES as u64 {
+                return None;
+            }
+            tokio::fs::read(&file).await.ok()?
+        }
+    };
+    (text.len() <= DOCUMENT_LIMIT_BYTES).then_some(text)
 }
 
 /// Where the checkout's branch left its base: the merge base of HEAD with the base the workspace
@@ -467,7 +560,7 @@ mod tests {
 
     use gremlet_proto::v1;
 
-    use super::{DIFF_LIMIT_BYTES, collect};
+    use super::{DIFF_LIMIT_BYTES, DOCUMENT_LIMIT_BYTES, collect};
 
     fn git(dir: &Path, args: &[&str]) -> String {
         let output = std::process::Command::new("git")
@@ -669,5 +762,72 @@ mod tests {
             v1::FileStatus::Modified
         );
         assert!(changes.uncommitted.is_empty());
+    }
+
+    /// Document files carry their texts before and after: committed ones at the base and at
+    /// HEAD, uncommitted ones at HEAD and in the working tree; other files and documents over
+    /// the limit carry none.
+    #[tokio::test]
+    async fn document_files_carry_their_texts_before_and_after() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("ws");
+        let app = root.join("app");
+        std::fs::create_dir_all(app.join("docs")).unwrap();
+        git(&app, &["init", "--quiet", "-b", "main"]);
+        std::fs::write(app.join("docs/plan.md"), "old\n").unwrap();
+        std::fs::write(app.join("gone.rst"), "gone\n").unwrap();
+        std::fs::write(app.join("main.rs"), "fn main() {}\n").unwrap();
+        git(&app, &["add", "--all"]);
+        git(&app, &["commit", "--quiet", "-m", "first"]);
+        git(&app, &["switch", "--quiet", "-c", "gremlet/iss-2"]);
+        std::fs::write(app.join("docs/plan.md"), "new\n").unwrap();
+        std::fs::write(app.join("notes.markdown"), "notes\n").unwrap();
+        std::fs::write(app.join("main.rs"), "fn main() { run() }\n").unwrap();
+        let line = "y".repeat(99) + "\n";
+        std::fs::write(
+            app.join("huge.md"),
+            line.repeat(DOCUMENT_LIMIT_BYTES / 100 + 10),
+        )
+        .unwrap();
+        git(&app, &["rm", "--quiet", "gone.rst"]);
+        git(&app, &["add", "--all"]);
+        git(&app, &["commit", "--quiet", "-m", "Write the plan"]);
+        std::fs::write(app.join("docs/plan.md"), "newer\n").unwrap();
+        std::fs::write(app.join("draft.md"), "# Draft\n").unwrap();
+
+        let changes = collect(&root, &[spec("main")]).await;
+        let changes = &changes[0];
+        let texts = |file: &v1::FileChange| {
+            let text = |bytes: &Option<Vec<u8>>| {
+                bytes
+                    .as_ref()
+                    .map(|bytes| String::from_utf8(bytes.clone()).unwrap())
+            };
+            (text(&file.before_text), text(&file.after_text))
+        };
+        let some = |text: &str| Some(text.to_owned());
+
+        let committed = &changes.committed;
+        assert_eq!(
+            texts(file(committed, "docs/plan.md")),
+            (some("old\n"), some("new\n"))
+        );
+        assert_eq!(
+            texts(file(committed, "notes.markdown")),
+            (None, some("notes\n"))
+        );
+        assert_eq!(texts(file(committed, "gone.rst")), (some("gone\n"), None));
+        assert_eq!(texts(file(committed, "huge.md")), (None, None));
+        assert_eq!(texts(file(committed, "main.rs")), (None, None));
+
+        let uncommitted = &changes.uncommitted;
+        assert_eq!(
+            texts(file(uncommitted, "docs/plan.md")),
+            (some("new\n"), some("newer\n"))
+        );
+        assert_eq!(
+            texts(file(uncommitted, "draft.md")),
+            (None, some("# Draft\n"))
+        );
     }
 }

@@ -3,6 +3,7 @@
 mod agent;
 mod attachment;
 mod change;
+pub(crate) mod deliverable;
 mod enrollment;
 mod github;
 mod guardrail;
@@ -33,6 +34,10 @@ pub use change::{
     ChangeDiff, ChangeScope, CommitSummary, DIFF_LIMIT_BYTES, DiffState, FileChange, FileStatus,
     IssueChangeDiff, IssueChanges, IssueChangesGet, REPORT_DIFF_LIMIT_BYTES, ReportedChanges,
     RepositoryChanges, WorkspaceState,
+};
+pub use deliverable::{
+    DeliverableGet, DeliverableList, DeliverableReviewDecide, DeliverableSubmit,
+    DeliverableWithdraw,
 };
 pub use enrollment::{EnrollmentTokenCreate, EnrollmentTokenList, EnrollmentTokenRevoke};
 pub use github::{

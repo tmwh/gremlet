@@ -1498,6 +1498,8 @@ async fn a_run_s_changes_are_kept_on_the_platform_and_read_without_the_worker() 
         .output()
         .unwrap();
     let head = String::from_utf8_lossy(&head.stdout).trim().to_owned();
+    let plan = std::fs::read_to_string(checkout.join("PLAN.md")).unwrap();
+    let guide = std::fs::read_to_string(checkout.join("docs/guide.md")).unwrap();
     drop(a);
 
     let changes = w
@@ -1537,6 +1539,32 @@ async fn a_run_s_changes_are_kept_on_the_platform_and_read_without_the_worker() 
         uncommitted.contains(&("docs/guide.md", "modified")),
         "{uncommitted:?}"
     );
+    assert_eq!(
+        committed["document"],
+        Value::Null,
+        "a TypeScript file carries no texts"
+    );
+    let blobs = w.platform.blobs().unwrap();
+    let text_of = async |hash: &Value| {
+        let hash = hash.as_str().unwrap().parse().unwrap();
+        let bytes = blobs.get(w.alpha.id, hash).await.unwrap().unwrap();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    };
+    let entry = |path: &str| {
+        app["uncommitted"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["path"] == path)
+            .unwrap()
+            .clone()
+    };
+    let new_plan = entry("PLAN.md");
+    assert_eq!(new_plan["document"]["before"], Value::Null, "{new_plan}");
+    assert_eq!(text_of(&new_plan["document"]["after"]).await, plan);
+    let edited = entry("docs/guide.md");
+    assert_eq!(text_of(&edited["document"]["after"]).await, guide);
+    assert_ne!(text_of(&edited["document"]["before"]).await, guide);
 
     let diff = w
         .ok(

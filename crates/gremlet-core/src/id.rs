@@ -227,6 +227,18 @@ id_type!(
     "term",
     "A terminal's identifier."
 );
+id_type!(
+    /// Something a team or a person submits on an issue for review (NCW-2).
+    DeliverableId,
+    "dlv",
+    "A deliverable's identifier."
+);
+id_type!(
+    /// A person's decision on a deliverable.
+    DeliverableReviewId,
+    "dlr",
+    "A deliverable review's identifier."
+);
 
 id_type!(
     /// One execution of a team on an issue (section 5.1).

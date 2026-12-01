@@ -1,0 +1,100 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id, deliverable_id, reviewer_member_id, decision, body, comment_id, created_at\n            FROM deliverable_review WHERE deliverable_id = ANY($1)\n            ORDER BY created_at DESC, id DESC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deliverable_review",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "deliverable_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deliverable_review",
+            "name": "deliverable_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "reviewer_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deliverable_review",
+            "name": "reviewer_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "decision",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deliverable_review",
+            "name": "decision"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "body",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deliverable_review",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "comment_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deliverable_review",
+            "name": "comment_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "deliverable_review",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "c12b89d7096bcacf3a69943a94c27f3c3d223ccc16edf54a18b1b56de0a5d968"
+}

@@ -344,6 +344,77 @@ async fn us_15_1_the_lead_opens_a_pull_request_and_the_issue_owns_it_in_review()
     );
 }
 
+/// US-15.1: the pull request is a deliverable on the issue, recorded once with it, carrying its
+/// number, address and state; a person's request for changes wakes the team with the comment, and
+/// one opened another way becomes a deliverable when the team submits its URL.
+#[tokio::test]
+async fn us_15_1_the_pull_request_is_a_deliverable_on_the_issue() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let run = w.run("Builders", "write").await;
+    let opened = w.open(&run).await;
+    w.open(&run).await;
+    let listed = w
+        .ok("deliverable.list", json!({ "issue": run.issue }))
+        .await;
+    let items = listed["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "recorded once: {listed}");
+    let deliverable = &items[0];
+    assert_eq!(deliverable["kind"], "pull_request");
+    assert_eq!(deliverable["state"], "submitted");
+    assert_eq!(deliverable["title"], "Fix the login redirect");
+    assert_eq!(deliverable["run_id"], json!(run.run));
+    assert_eq!(deliverable["pull_request"]["id"], opened["id"]);
+    assert_eq!(deliverable["pull_request"]["number"], 101);
+    assert_eq!(deliverable["pull_request"]["url"], opened["url"]);
+    assert_eq!(deliverable["pull_request"]["state"], "open");
+    let read = w
+        .tool_ok(
+            &run,
+            "list-d",
+            "deliverable_list",
+            json!({ "issue": run.issue }),
+        )
+        .await;
+    assert_eq!(
+        read["items"][0]["id"], deliverable["id"],
+        "the team reads it"
+    );
+
+    let reviewed = w
+        .ok(
+            "deliverable.review",
+            json!({ "id": deliverable["id"], "decision": "request_changes",
+                "body": "Handle the expired session too." }),
+        )
+        .await;
+    assert_eq!(reviewed["deliverable"]["state"], "changes_requested");
+    assert_eq!(reviewed["deliverable"]["pull_request"]["state"], "open");
+
+    let fake = w.test.fake_github();
+    let number = fake.open_pull("acme", "app", "by-hand", "Opened by hand");
+    let url = format!("{}acme/app/pull/{number}", fake.urls().web);
+    let other = w.run("Others", "write").await;
+    let adopted = w
+        .tool_ok(
+            &other,
+            "submit-1",
+            "deliverable_submit",
+            json!({ "issue": other.issue, "kind": "pull_request", "title": "By hand", "url": url }),
+        )
+        .await;
+    assert_eq!(adopted["kind"], "pull_request", "{adopted}");
+    assert_eq!(adopted["title"], "Opened by hand");
+    assert_eq!(adopted["pull_request"]["number"], number);
+    let pull = w
+        .tool_ok(&other, "get-1", "pull_request_get", json!({}))
+        .await;
+    assert_eq!(pull["adopted"], true);
+    let issue = w.ok("issue.get", json!({ "issue": other.issue })).await;
+    assert_eq!(issue["status"], "in_review");
+}
+
 /// US-15.2: a failing check on the pull request's head wakes the issue at once, with the
 /// failing checks listed; checks still running wake nothing; a pass wakes the issue once, after
 /// every check on the head completed. Each head commit wakes the issue once, whether webhooks or

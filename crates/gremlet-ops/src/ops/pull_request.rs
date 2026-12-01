@@ -283,10 +283,22 @@ async fn record(
     };
     let view = PullRequest::from_row(&row);
     view.changed(cx, kind)?;
+    super::deliverable::record_pull_request(cx, caller, &row).await?;
     if row.state == "open" {
         to_review(cx, row.issue_id, caller.member_id.uuid()).await?;
     }
     Ok(view)
+}
+
+/// A pull request submitted as a deliverable by its URL: adopted as with pull_request.create, by
+/// a team with write access to the project's repositories.
+pub(crate) async fn adopt_submitted(
+    cx: &mut Cx,
+    caller: &TeamCaller,
+    url: &str,
+) -> Result<PullRequestId> {
+    writer(cx, caller).await?;
+    Ok(adopt(cx, caller, url).await?.id)
 }
 
 /// Records a pull request opened some other way, from its URL, as owned by the run's issue: the

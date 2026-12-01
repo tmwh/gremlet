@@ -1551,6 +1551,15 @@ erDiagram
 | `issue_document_revision` | `document_id`, `revision`, `blob_hash`, author columns (`member`, `agent`, `run`), `created_at` | Each write is a new revision. An `ask` or `approval` may name one in `document_revision_id`; a newer revision, or a person's comment after the card was raised, makes the card stale and its answer is refused. |
 | `issue_participant` | `issue_id`, `member_id`, `reasons` (`created`, `assigned`, `responsible`, `commented`, `mentioned`, `answerer`, `following`) | NTF-4 (P1). Kept in the transactions that cause each reason; the inbox query and its badge count read it with `notification`. |
 
+**As built in the first release: deliverables** (WP-21, migration `20261201380000`). A deliverable's kind is `pull_request`, `branch`, `document`, or `link`. Drive files and external actions wait for their features. `pull_request.create` records the pull request it opens or adopts as the issue's deliverable in the same transaction, once (section 14.3). A team submits a pull request opened some other way with kind `pull_request` and its URL; the issue adopts it, as `pull_request.create` does. The deliverable's state is the review's alone, and the pull request's own state is read from `pull_request`. The migration records a deliverable for every pull request an issue already owned. The reference is kept in typed columns, checked per kind: `pull_request_id` for a pull request, `repository_id` and `branch` for a branch, `repository_id` and `path` for a document, and `url` for a link. A team submits on its own run's issue; a person submits on any issue they may read, and `submitted_by_member_id` records them.
+
+- **Filled from the change report.** A branch's pushed head and a document's texts come from the change report at the end of the submitting run (section 6.5), or from the latest report when a person submits. They are copied onto the row (`head_sha`, `content`, `before_blob`, `after_blob`), because reports rotate.
+- **Texts.** The worker sends a document file's text before the change (at the base for a committed file, at HEAD for an uncommitted one) and after it (at HEAD, or from the working tree). It does this for Markdown and other text formats, at most 256 KiB a side and 4 MiB a report. The platform keeps the texts in the content store by hash, and `issue.changes` names the hashes on each file entry.
+- **What `deliverable.get` returns.** It returns both texts raw, and the client renders them, so the platform renders nothing.
+- **In review.** A team's submission opens a `deliverable` wait, so the run ends `waiting` and the issue moves to `in review`.
+- **Reviews.** Only a person reviews. `deliverable.review` posts the body as the reviewer's comment, ends the wait, and inserts `review_decided` with that comment, so the team's next run reads the deliverable, the decision, and the comment. Approving merges nothing.
+- **Withdrawing** ends the wait without a trigger.
+
 ### 8.6 Execution tables
 
 | Table | Key columns | Notes |

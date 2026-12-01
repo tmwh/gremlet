@@ -2,6 +2,7 @@
 //! reports each run's branch, commits, and committed and uncommitted files at the run's end, and
 //! the platform keeps them, so that a person reads them while the worker is offline.
 
+use gremlet_core::blob::BlobHash;
 use gremlet_core::id::{IssueId, ProjectRepositoryId, RunId, WorkerId};
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::worker::WorkerCredential;
@@ -23,8 +24,26 @@ pub const REPORT_DIFF_LIMIT_BYTES: u64 = 4 * 1024 * 1024;
 pub const MAX_FILES: usize = 1000;
 /// The most commits a checkout lists.
 pub const MAX_COMMITS: usize = 200;
+/// The most one side of a document file's text may hold, in bytes.
+pub const DOCUMENT_LIMIT_BYTES: u64 = 256 * 1024;
+/// The most document text one report may hold, in bytes, apart from its diffs.
+pub const REPORT_DOCUMENT_LIMIT_BYTES: u64 = 4 * 1024 * 1024;
+/// The extensions of the files whose texts a report carries, for a rendered preview.
+pub const DOCUMENT_EXTENSIONS: [&str; 6] = ["md", "markdown", "mdx", "txt", "rst", "adoc"];
 const MAX_REPOSITORIES: usize = 64;
 const MAX_TEXT: usize = 4096;
+
+/// Whether a path names a document file, by its extension.
+pub fn is_document(path: &str) -> bool {
+    std::path::Path::new(path)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            DOCUMENT_EXTENSIONS
+                .iter()
+                .any(|known| extension.eq_ignore_ascii_case(known))
+        })
+}
 
 /// How a file changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -76,6 +95,24 @@ pub struct FileChange {
     /// The diff, as reported; kept apart from the report.
     #[serde(skip)]
     pub text: Option<String>,
+    /// For a document file (Markdown or another text format) that the worker sent the texts
+    /// of, where they are kept; null for any other file, or a document over the size limit.
+    pub document: Option<DocumentTexts>,
+    /// A document's text before the change, as reported; kept apart from the report.
+    #[serde(skip)]
+    pub before_text: Option<String>,
+    /// A document's text after the change, as reported; kept apart from the report.
+    #[serde(skip)]
+    pub after_text: Option<String>,
+}
+
+/// Where a document file's texts are kept: hashes in the organization's content store.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DocumentTexts {
+    /// The hash of the text the change replaced; null for a new file.
+    pub before: Option<String>,
+    /// The hash of the text after the change; null for a deleted file.
+    pub after: Option<String>,
 }
 
 /// One commit on the branch since its base.
@@ -145,7 +182,7 @@ fn check_text(field: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
-fn check_files(files: &[FileChange], budget: &mut u64) -> Result<()> {
+fn check_files(files: &[FileChange], budget: &mut u64, documents: &mut u64) -> Result<()> {
     if files.len() > MAX_FILES {
         return Err(Error::invalid_input("too many files in one list"));
     }
@@ -171,6 +208,27 @@ fn check_files(files: &[FileChange], budget: &mut u64) -> Result<()> {
             }
             *budget -= size;
         }
+        if file.document.is_some() {
+            return Err(Error::invalid_input(
+                "the platform says where a document is kept",
+            ));
+        }
+        for text in [&file.before_text, &file.after_text].into_iter().flatten() {
+            let size = text.len() as u64;
+            if !is_document(&file.path) || file.binary {
+                return Err(Error::invalid_input(format!(
+                    "{}: only a document file carries its texts",
+                    file.path
+                )));
+            }
+            if size > DOCUMENT_LIMIT_BYTES || size > *documents {
+                return Err(Error::invalid_input(format!(
+                    "{}: the document is over the limit",
+                    file.path
+                )));
+            }
+            *documents -= size;
+        }
     }
     let mut paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
     paths.sort_unstable();
@@ -180,18 +238,35 @@ fn check_files(files: &[FileChange], budget: &mut u64) -> Result<()> {
     Ok(())
 }
 
+async fn keep_text(
+    blobs: &crate::blobs::BlobService,
+    org: gremlet_core::id::OrganizationId,
+    text: Option<String>,
+) -> Result<Option<String>> {
+    let Some(text) = text else {
+        return Ok(None);
+    };
+    let hash = BlobHash::digest(text.as_bytes());
+    blobs
+        .put(org, hash, bytes::Bytes::from(text))
+        .await
+        .map_err(internal)?;
+    Ok(Some(hash.to_string()))
+}
+
 impl Platform {
     /// Store what a run attempt changed in its workspace, replacing an earlier report of the same
     /// attempt. Accepted only from the worker that holds the workspace and the attempt.
     pub async fn accept_changes(
         &self,
         worker: &WorkerCredential,
-        report: ReportedChanges,
+        mut report: ReportedChanges,
     ) -> Result<()> {
         if report.repositories.len() > MAX_REPOSITORIES {
             return Err(Error::invalid_input("too many checkouts"));
         }
         let mut budget = REPORT_DIFF_LIMIT_BYTES;
+        let mut documents = REPORT_DOCUMENT_LIMIT_BYTES;
         for repository in &report.repositories {
             check_text("path", &repository.path)?;
             check_text("remote_url", &repository.remote_url)?;
@@ -204,9 +279,11 @@ impl Platform {
                 check_text("author", &commit.author_name)?;
                 check_text("author", &commit.author_email)?;
             }
-            check_files(&repository.committed, &mut budget)?;
-            check_files(&repository.uncommitted, &mut budget)?;
+            check_files(&repository.committed, &mut budget, &mut documents)?;
+            check_files(&repository.uncommitted, &mut budget, &mut documents)?;
         }
+        self.keep_documents(worker.organization_id, &mut report)
+            .await?;
         let attempt = i32::try_from(report.attempt)
             .ok()
             .filter(|a| *a > 0)
@@ -275,7 +352,37 @@ impl Platform {
             )
             .await
             .map_err(internal)?;
+        super::deliverable::fill_from_report(&mut tenant, workspace.issue_id, &report.repositories)
+            .await?;
         tenant.commit().await.map_err(internal)
+    }
+
+    /// Puts each document's texts in the content store and notes their hashes on its entry. With
+    /// no content store configured, the texts are dropped.
+    async fn keep_documents(
+        &self,
+        org: gremlet_core::id::OrganizationId,
+        report: &mut ReportedChanges,
+    ) -> Result<()> {
+        for repository in &mut report.repositories {
+            for files in [&mut repository.committed, &mut repository.uncommitted] {
+                for file in files.iter_mut() {
+                    let before = file.before_text.take();
+                    let after = file.after_text.take();
+                    if before.is_none() && after.is_none() {
+                        continue;
+                    }
+                    let Some(blobs) = self.blobs() else {
+                        continue;
+                    };
+                    file.document = Some(DocumentTexts {
+                        before: keep_text(blobs, org, before).await?,
+                        after: keep_text(blobs, org, after).await?,
+                    });
+                }
+            }
+        }
+        Ok(())
     }
 }
 

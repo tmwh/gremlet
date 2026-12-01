@@ -153,6 +153,9 @@ impl World {
             },
             diff_bytes: Some(text.map_or(300_000, |t| t.len() as u64)),
             text: text.map(str::to_owned),
+            document: None,
+            before_text: None,
+            after_text: None,
         };
         ReportedChanges {
             workspace_id: issue.parse::<IssueId>().unwrap(),

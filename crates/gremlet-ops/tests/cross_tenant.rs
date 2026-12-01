@@ -251,6 +251,14 @@ async fn no_operation_reads_or_changes_another_organization() {
         "bravo-change-marker",
     )
     .await;
+    let bravo_deliverable = test
+        .deliverable_fixture(
+            &bravo,
+            None,
+            id_of(&bravo_issue["id"]).parse().expect("an issue id"),
+            "bravo-deliverable-marker",
+        )
+        .await;
     let bravo_key = platform
         .call(
             bravo.principal.clone(),
@@ -390,6 +398,8 @@ async fn no_operation_reads_or_changes_another_organization() {
         "Bravo's routed issue".to_owned(),
         "bravo-ask-marker".to_owned(),
         "bravo-change-marker".to_owned(),
+        "bravo-deliverable-marker".to_owned(),
+        bravo_deliverable.to_string(),
         "Bravo Warden".to_owned(),
         "BRAVOVAULT".to_owned(),
         "bravo-tenant".to_owned(),

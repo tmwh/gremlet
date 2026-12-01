@@ -2413,6 +2413,36 @@
         ],
         "type": "object"
       },
+      "ContentState": {
+        "description": "What the platform knows of a branch's or a document's content.",
+        "oneOf": [
+          {
+            "const": "pending",
+            "description": "Not filled yet: the change report at the end of the submitting run fills it.",
+            "type": "string"
+          },
+          {
+            "const": "ready",
+            "description": "Filled: the branch's pushed head, or the document's texts.",
+            "type": "string"
+          },
+          {
+            "const": "not_pushed",
+            "description": "The branch was not pushed by the end of the run.",
+            "type": "string"
+          },
+          {
+            "const": "too_large",
+            "description": "The document is over the size the worker sends.",
+            "type": "string"
+          },
+          {
+            "const": "binary",
+            "description": "The file is binary.",
+            "type": "string"
+          }
+        ]
+      },
       "ContextEffectiveInput": {
         "additionalProperties": false,
         "description": "Whose context to explain.",
@@ -2466,6 +2496,494 @@
             "type": "string"
           }
         ]
+      },
+      "Deliverable": {
+        "description": "Something submitted on an issue for review.",
+        "properties": {
+          "branch": {
+            "description": "For a branch: its name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "content": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContentState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a branch or a document: what the platform knows of its content."
+          },
+          "created_at": {
+            "description": "When it was submitted.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "head_sha": {
+            "description": "For a branch: the pushed head. For a document: the checkout's head when its texts were\nread.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/DeliverableId",
+            "description": "The deliverable's identifier."
+          },
+          "issue_id": {
+            "$ref": "#/components/schemas/IssueId",
+            "description": "The issue it is on."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DeliverableKind",
+            "description": "What it is."
+          },
+          "latest_review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeliverableReview"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest review; null before the first."
+          },
+          "note": {
+            "description": "What the submitter says about it, in Markdown.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "For a document: its path in the repository.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pull_request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeliverablePullRequest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a pull request: the pull request, whose state is kept apart from the review's."
+          },
+          "repository_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectRepositoryId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a branch or a document: the project repository."
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run that submitted it; null when a person did."
+          },
+          "state": {
+            "$ref": "#/components/schemas/DeliverableState",
+            "description": "Where it is in its review."
+          },
+          "submitted_by_agent_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The agent that submitted it; null when a person did."
+          },
+          "submitted_by_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member who submitted it; null when a team did."
+          },
+          "title": {
+            "description": "A short title.",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "When it last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "description": "For a link: where it points.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "issue_id",
+          "kind",
+          "title",
+          "state",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "DeliverableDetail": {
+        "description": "A deliverable with every review, newest first, and a document's texts.",
+        "properties": {
+          "deliverable": {
+            "$ref": "#/components/schemas/Deliverable",
+            "description": "The deliverable."
+          },
+          "document": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentPreview"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a document: its texts."
+          },
+          "reviews": {
+            "description": "Every review, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/DeliverableReview"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "deliverable",
+          "reviews"
+        ],
+        "type": "object"
+      },
+      "DeliverableGetInput": {
+        "additionalProperties": false,
+        "description": "One deliverable.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/DeliverableId",
+            "description": "The deliverable's identifier (dlv_…)."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "DeliverableId": {
+        "description": "A deliverable's identifier.",
+        "examples": [
+          "dlv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^dlv_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "DeliverableKind": {
+        "description": "What a deliverable is.",
+        "oneOf": [
+          {
+            "const": "pull_request",
+            "description": "A pull request the issue owns: opened by the platform, or adopted from its URL.",
+            "type": "string"
+          },
+          {
+            "const": "branch",
+            "description": "A branch pushed to the repository's remote.",
+            "type": "string"
+          },
+          {
+            "const": "document",
+            "description": "A document file in a repository, such as a Markdown file.",
+            "type": "string"
+          },
+          {
+            "const": "link",
+            "description": "A link to something outside the platform.",
+            "type": "string"
+          }
+        ]
+      },
+      "DeliverableListInput": {
+        "additionalProperties": false,
+        "description": "The issue whose deliverables to list.",
+        "properties": {
+          "issue": {
+            "description": "The issue's identifier (iss_…) or a key it has had, such as GRM-12.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue"
+        ],
+        "type": "object"
+      },
+      "DeliverableListing": {
+        "description": "An issue's deliverables, newest first.",
+        "properties": {
+          "items": {
+            "description": "The deliverables, each with its newest review.",
+            "items": {
+              "$ref": "#/components/schemas/Deliverable"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "DeliverablePullRequest": {
+        "description": "A pull request deliverable's pull request, as the platform last saw it on GitHub.",
+        "properties": {
+          "head_sha": {
+            "description": "The head commit.",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/PullRequestId",
+            "description": "The pull request's identifier."
+          },
+          "number": {
+            "description": "Its number in the repository.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "open, closed, or merged.",
+            "type": "string"
+          },
+          "url": {
+            "description": "Its address on GitHub.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "url",
+          "state",
+          "head_sha"
+        ],
+        "type": "object"
+      },
+      "DeliverableReview": {
+        "description": "One review of a deliverable.",
+        "properties": {
+          "body": {
+            "description": "What the reviewer wrote, in Markdown; null when they wrote nothing.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "comment_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommentId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The issue comment the body was posted as; null with no body."
+          },
+          "created_at": {
+            "description": "When the review was made.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/ReviewDecision",
+            "description": "The decision."
+          },
+          "deliverable_id": {
+            "$ref": "#/components/schemas/DeliverableId",
+            "description": "The deliverable reviewed."
+          },
+          "id": {
+            "$ref": "#/components/schemas/DeliverableReviewId",
+            "description": "The review's identifier."
+          },
+          "reviewer_member_id": {
+            "$ref": "#/components/schemas/MemberId",
+            "description": "The member who reviewed it."
+          }
+        },
+        "required": [
+          "id",
+          "deliverable_id",
+          "reviewer_member_id",
+          "decision",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "DeliverableReviewId": {
+        "description": "A deliverable review's identifier.",
+        "examples": [
+          "dlr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^dlr_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "DeliverableReviewInput": {
+        "additionalProperties": false,
+        "description": "A decision on a deliverable.",
+        "properties": {
+          "body": {
+            "description": "What to tell the team, in Markdown, at most 8000 characters; required to ask for\nchanges. It is posted as your comment on the issue.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decision": {
+            "$ref": "#/components/schemas/ReviewDecision",
+            "description": "Approve it, or ask for changes."
+          },
+          "id": {
+            "$ref": "#/components/schemas/DeliverableId",
+            "description": "The deliverable's identifier (dlv_…)."
+          }
+        },
+        "required": [
+          "id",
+          "decision"
+        ],
+        "type": "object"
+      },
+      "DeliverableState": {
+        "description": "Where a deliverable is in its review.",
+        "oneOf": [
+          {
+            "const": "submitted",
+            "description": "Waiting for a review.",
+            "type": "string"
+          },
+          {
+            "const": "approved",
+            "description": "A reviewer approved it. Approving merges nothing.",
+            "type": "string"
+          },
+          {
+            "const": "changes_requested",
+            "description": "A reviewer asked for changes.",
+            "type": "string"
+          },
+          {
+            "const": "withdrawn",
+            "description": "Taken back by whoever submitted it, or by a person.",
+            "type": "string"
+          }
+        ]
+      },
+      "DeliverableSubmitInput": {
+        "additionalProperties": false,
+        "description": "What to submit, and where it is.",
+        "properties": {
+          "branch": {
+            "description": "For a branch: the branch's name, as the workspace's checkout has it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issue": {
+            "description": "The issue's identifier (iss_…) or a key it has had, such as GRM-12.",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DeliverableKind",
+            "description": "What it is: a pull request, a branch, a document, or a link. A pull request is\nsubmitted by a team, with its url; the issue then owns it, as with pull_request.create."
+          },
+          "note": {
+            "description": "What to say about it, in Markdown, at most 2000 characters.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "For a document: its path in the repository, such as docs/plan.md. The extension is .md,\n.markdown, .mdx, .txt, .rst, or .adoc.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repository_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectRepositoryId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a branch or a document: the project repository it is in."
+          },
+          "title": {
+            "description": "A short title, 1 to 200 characters.",
+            "type": "string"
+          },
+          "url": {
+            "description": "For a link: an http or https URL. For a pull request: its address on GitHub.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "issue",
+          "kind",
+          "title"
+        ],
+        "type": "object"
+      },
+      "DeliverableWithdrawInput": {
+        "additionalProperties": false,
+        "description": "The deliverable to take back.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/DeliverableId",
+            "description": "The deliverable's identifier (dlv_…)."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
       },
       "DeliveryState": {
         "description": "Where a comment is on its way to the team.",
@@ -2521,6 +3039,65 @@
             "type": "string"
           }
         ]
+      },
+      "DocumentPreview": {
+        "description": "A document deliverable's texts, for a rendered preview and a rendered diff. The platform\nrenders nothing: the texts are raw.",
+        "properties": {
+          "before": {
+            "description": "The text it replaces, against the branch's base; null for a new file.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "commit": {
+            "description": "The checkout's head when the texts were read; null until then.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "The document's path in the repository.",
+            "type": "string"
+          },
+          "preview": {
+            "description": "The document's text; null until it is ready, or when the change deleted it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/ContentState",
+            "description": "Whether the texts are here, and when not, why."
+          }
+        },
+        "required": [
+          "path",
+          "state"
+        ],
+        "type": "object"
+      },
+      "DocumentTexts": {
+        "description": "Where a document file's texts are kept: hashes in the organization's content store.",
+        "properties": {
+          "after": {
+            "description": "The hash of the text after the change; null for a deleted file.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "before": {
+            "description": "The hash of the text the change replaced; null for a new file.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
       },
       "EffectiveAgent": {
         "description": "One agent's effective context.",
@@ -2995,6 +3572,17 @@
               "integer",
               "null"
             ]
+          },
+          "document": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentTexts"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a document file (Markdown or another text format) that the worker sent the texts\nof, where they are kept; null for any other file, or a document over the size limit."
           },
           "old_path": {
             "description": "The path before a rename or a copy.",
@@ -7114,6 +7702,14 @@
         ],
         "type": "object"
       },
+      "PullRequestId": {
+        "description": "A pull request's identifier.",
+        "examples": [
+          "pr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^pr_[0-9a-f]{32}$",
+        "type": "string"
+      },
       "QueueEntry": {
         "description": "An issue in a team's queue.",
         "properties": {
@@ -7577,6 +8173,21 @@
           "max_cold_wait_seconds"
         ],
         "type": "object"
+      },
+      "ReviewDecision": {
+        "description": "A reviewer's decision.",
+        "oneOf": [
+          {
+            "const": "approve",
+            "description": "Accept the deliverable. Approving merges nothing.",
+            "type": "string"
+          },
+          {
+            "const": "request_changes",
+            "description": "Ask the team for changes; the review's body is posted as a comment and wakes the team.",
+            "type": "string"
+          }
+        ]
       },
       "Role": {
         "description": "A member's role in an organization.",
@@ -14874,6 +15485,206 @@
         "x-gremlet-effect": "read"
       }
     },
+    "/v1/deliverables/{id}": {
+      "get": {
+        "description": "Returns a deliverable with every review, newest first, and for a document its raw text and the text it replaces, for a rendered preview and a rendered diff. Anyone who may read the issue may read it.",
+        "operationId": "deliverable_get",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The deliverable's identifier (dlv_…).",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DeliverableId",
+              "description": "The deliverable's identifier (dlv_…)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliverableDetail"
+                }
+              }
+            },
+            "description": "Get a deliverable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Get a deliverable",
+        "tags": [
+          "deliverable"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/deliverables/{id}/reviews": {
+      "post": {
+        "description": "Approves a submitted deliverable or asks for changes. The body is posted as the reviewer's comment on the issue, the deliverable's wait resolves, and the issue's team wakes with the decision and the comment. Approving merges nothing. Only a person who may read the issue reviews.",
+        "operationId": "deliverable_review",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The deliverable's identifier (dlv_…).",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DeliverableId",
+              "description": "The deliverable's identifier (dlv_…)."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "body": "Cover the retry limit too.",
+                "decision": "request_changes",
+                "id": "dlv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "A decision on a deliverable.",
+                "properties": {
+                  "body": {
+                    "description": "What to tell the team, in Markdown, at most 8000 characters; required to ask for\nchanges. It is posted as your comment on the issue.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "decision": {
+                    "$ref": "#/components/schemas/ReviewDecision",
+                    "description": "Approve it, or ask for changes."
+                  }
+                },
+                "required": [
+                  "decision"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliverableDetail"
+                }
+              }
+            },
+            "description": "Review a deliverable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Review a deliverable",
+        "tags": [
+          "deliverable"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/deliverables/{id}/withdraw": {
+      "post": {
+        "description": "Takes back a deliverable that waits for review. Its wait ends without waking the team. A team withdraws what a team submitted on its own run's issue; a person who may read the issue withdraws any.",
+        "operationId": "deliverable_withdraw",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The deliverable's identifier (dlv_…).",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DeliverableId",
+              "description": "The deliverable's identifier (dlv_…)."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "id": "dlv_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The deliverable to take back.",
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deliverable"
+                }
+              }
+            },
+            "description": "Withdraw a deliverable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Withdraw a deliverable",
+        "tags": [
+          "deliverable"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
     "/v1/enrollment-tokens": {
       "get": {
         "description": "Lists the current organization's enrollment tokens, newest first, including expired, used up, and revoked ones, without the tokens themselves. Pages with next_cursor. Owners and admins only.",
@@ -16633,6 +17444,175 @@
         "summary": "Comment on an issue",
         "tags": [
           "comment"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/issues/{issue}/deliverables": {
+      "get": {
+        "description": "Lists what was submitted on an issue for review, newest first, each with its state and its newest review. Read a deliverable's every review and a document's texts with deliverable.get. Anyone who may read the issue may list them.",
+        "operationId": "deliverable_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The issue's identifier (iss_…) or a key it has had, such as GRM-12.",
+            "in": "path",
+            "name": "issue",
+            "required": true,
+            "schema": {
+              "description": "The issue's identifier (iss_…) or a key it has had, such as GRM-12.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliverableListing"
+                }
+              }
+            },
+            "description": "List an issue's deliverables"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List an issue's deliverables",
+        "tags": [
+          "deliverable"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Submits what the issue's work produced for review: a pushed branch, a document in a repository, or a link. A branch's pushed head and a document's text before and after are filled from the change report at the end of the submitting run, so a team's submission reads content: pending until then; a person's is filled from the latest report. A team submits on its own run's issue, and its run then waits for the review, so the issue reads In review; the reviewer's decision wakes the team. A pull request the platform opens with pull_request.create is a deliverable already; one opened some other way is submitted by the team with kind pull_request and its url, and the issue adopts it, titled as on GitHub.",
+        "operationId": "deliverable_submit",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The issue's identifier (iss_…) or a key it has had, such as GRM-12.",
+            "in": "path",
+            "name": "issue",
+            "required": true,
+            "schema": {
+              "description": "The issue's identifier (iss_…) or a key it has had, such as GRM-12.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                "kind": "link",
+                "title": "Release notes",
+                "url": "https://example.com/notes"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "What to submit, and where it is.",
+                "properties": {
+                  "branch": {
+                    "description": "For a branch: the branch's name, as the workspace's checkout has it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "kind": {
+                    "$ref": "#/components/schemas/DeliverableKind",
+                    "description": "What it is: a pull request, a branch, a document, or a link. A pull request is\nsubmitted by a team, with its url; the issue then owns it, as with pull_request.create."
+                  },
+                  "note": {
+                    "description": "What to say about it, in Markdown, at most 2000 characters.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "path": {
+                    "description": "For a document: its path in the repository, such as docs/plan.md. The extension is .md,\n.markdown, .mdx, .txt, .rst, or .adoc.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "repository_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ProjectRepositoryId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "For a branch or a document: the project repository it is in."
+                  },
+                  "title": {
+                    "description": "A short title, 1 to 200 characters.",
+                    "type": "string"
+                  },
+                  "url": {
+                    "description": "For a link: an http or https URL. For a pull request: its address on GitHub.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "title"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deliverable"
+                }
+              }
+            },
+            "description": "Submit a deliverable for review"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Submit a deliverable for review",
+        "tags": [
+          "deliverable"
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "write"

@@ -11,6 +11,7 @@ mod attachment;
 mod blob;
 mod change;
 mod context;
+mod deliverable;
 mod enrollment;
 mod github;
 mod guardrail;
@@ -52,6 +53,9 @@ pub use attachment::{AttachmentRow, NewAttachment};
 pub use blob::BlobRow;
 pub use change::{CHANGE_REPORTS_KEPT, NewChangeDiff, NewWorkspaceChange, WorkspaceChangeRow};
 pub use context::{NewRuleVersion, RuleFilter, RuleOwner, RuleRow, RuleViewer};
+pub use deliverable::{
+    DeliverableFill, DeliverableReviewRow, DeliverableRow, NewDeliverable, NewDeliverableReview,
+};
 pub use enrollment::{EnrollmentTokenRow, NewEnrollmentToken};
 pub use github::{
     GitCredentialGrantRow, GitHubAppRow, GitHubInstallationRow, InstallationClaim,
