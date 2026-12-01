@@ -1192,7 +1192,7 @@ The requirements decide most of these four areas (US-09, US-15, US-16, US-18; OR
 | - | - | - | - | - |
 | 39 | Where a team without a template is hired, and what the action is called. | In the hire dialog, as **Blank team**, the first choice. The action stays "Hire a team". | Hire, step 1 | Assumed. The product has a dialog of its own, "Add a team", and is being brought to this. |
 | 40 | Whether a blank team has a review step. | No. Its form is everything that is created. | Hire, a blank team | Assumed |
-| 41 | How the lead's model is chosen. | From a list of what the harness offers with the credential the team will run on. | Hire, a blank team | Assumed. The product takes typed text, because no operation lists models. |
+| 41 | How the lead's model is chosen. | From a list of what the harness offers with the credential the team will run on. | Hire, a blank team | Assumed, and after the first release: no operation lists the models a harness offers with a credential yet, so the product's dialog keeps typed text. |
 | 42 | Whether saving a team as a template makes a draft. | No. It publishes a version at once. | Save as a template | Assumed |
 | 43 | Which version of a template a person hires. | The current one. Older versions are read, not hired. | Team templates → Versions | Assumed |
 | 44 | How deep a tree is changed in the browser. | One level, and every change is a new version. Deeper trees come as a file. | Team templates → Change the tree | Assumed (ORG-2 leaves the editor to P1) |
@@ -1201,7 +1201,7 @@ The requirements decide most of these four areas (US-09, US-15, US-16, US-18; OR
 | 47 | What changing a team's place in the tree is called. | "Change who it reports to". "Move" already means moving a team to another worker (TEAM-10). | The tree's menu; team Settings | Assumed |
 | 48 | What changes when a team reports elsewhere. | Only the reporting line. Its project, issues, worker, rules, budget and who pays stay. The teams under it move with it. | Who a team reports to | Assumed |
 | 49 | Whether a team hired on demand can be put under another team. | Not until someone keeps it: it counts against its managing team's range and holds a budget carved from it. | Who a team reports to | Assumed |
-| 50 | What archiving a team does to its open issues and to a live run, and whether it can be undone. | Open issues stay in the project with no team and wait. A team with a live run is archived only after the run ends or is stopped. Archiving is final. | Archive a team | Assumed. The product archives while a run is live and leaves the issues assigned; it is being brought to this. |
+| 50 | What archiving a team does to its open issues and to a live run, and whether it can be undone. | Open issues stay in the project with no team and wait. A team with a live run is archived only after the run ends or is stopped. Archiving is final. | Archive a team | Assumed, and as built: archiving is refused while a run is live, leaves the open issues unassigned, and is final. |
 | 51 | Where a person acts on a team's place. | In a row's menu on the project's tree and in the team's Settings. The organization chart keeps Hire only. | Project → Teams | Assumed (TEAM-13 makes acting from the chart P1) |
 | 52 | How much of an edit the conversation shows. | The first 24 lines, then "Show all". A collapsed work block shows none. | An edit as a diff | Assumed, and as built |
 | 53 | How a diff is laid out. | Unified, long lines wrapped, the lines between hunks not opened, no side-by-side view. | Changes | Assumed |

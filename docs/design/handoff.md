@@ -212,17 +212,17 @@ ux.md 6.1 and 6.4 specify these, and inventory rows 44 to 50 list their states a
 **Templates (rows 27, 35, 45, 46).**
 
 - A template is named by its slug; a version is a number that never changes. The browser reads `template.list` (with archived ones for the Archived list) and `template.get` for the selected version: its node for "In it", its child entries for the tree.
-- "Change the tree" and "Save as a template" both end in a new version (`template.publish`) or a new template (`template.create`; saving a team as one needs an operation that reads the team into a version). Nothing is a draft on the server: unpublished changes live in the page until Publish or Discard.
+- "Change the tree" and "Save as a template" both end in a new version (`template.publish`) or a new template (`template.create`, or `template.save_team` for a team). Nothing is a draft on the server: unpublished changes live in the page until Publish or Discard.
 - Built-in templates (`source: builtin`) refuse publish and archive; the browser offers Save a copy instead.
-- Archive is `template.archive`; Bring back is the operation that reverses it.
+- Archive and Bring back are `template.archive` and `template.restore`.
 - Import is `template.import_preview` and `template.import_apply` with the preview's hash. A refusal because the hash no longer matches is the state "Something changed here since this preview"; `action: skip` on a version is "was already here and was not changed".
-- The drawing shows three things the shapes do not carry yet: who published a version, a line on what changed in it, and which teams were hired from each version. Until they exist, the Versions list shows the number and the time.
+- The Versions list reads four fields of a version: `published_by_member_id` and `published_at` for who published it and when, `note` for the line on what changed, and `team_ids` for the teams hired from it.
 
 **The project's tree and a team's place (rows 47, 48).**
 
 - The tree needs nothing new: a team's parent, its agents, its status and current issue, its marks. A team of another project appears only where the line to the top passes through it.
 - Changing who a team reports to is `team.move`; archiving is `team.archive`. The dialog's two refusals for archiving (teams report to it; a run is live) and the count of open issues are checked before the press and again by the platform.
-- A blank team is `team.create` with the fields of the form. The model field is a list in the drawing; it needs an operation that lists what a harness offers with a credential.
+- A blank team is `team.create` with the fields of the form. The model field is a list in the drawing. That needs an operation that lists what a harness offers with a credential, which is not in the first release, so the dialog keeps typed text until it exists.
 
 ## 3. Build order for M1
 
