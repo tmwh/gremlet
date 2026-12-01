@@ -608,6 +608,13 @@ impl HarnessAdapter for Claude {
         if let Some(cmd) = spike_core::context::hook_command(cx)? {
             settings.insert("hooks".into(), json!({"PreToolUse": [{"matcher": "Read|Write|Edit|MultiEdit|NotebookEdit|Glob|Grep|Bash", "hooks": [{"type": "command", "command": cmd, "timeout": 30}]}]}));
         }
+        // S13: Claude Code's own sandbox for the shell, and deny rules for the edit tools.
+        if std::env::var("GREMLET_SPIKE_CONFINE").as_deref() == Ok("harness") {
+            let tree = sc.workspace_root.to_string_lossy().into_owned();
+            let scratch = sc.workspace_root.parent().context("workspace has no parent")?.join("scratch").to_string_lossy().into_owned();
+            settings.insert("sandbox".into(), json!({"enabled": true, "autoAllowBashIfSandboxed": true, "allowUnsandboxedCommands": false, "filesystem": {"denyWrite": [tree], "allowWrite": [scratch]}}));
+            settings.insert("permissions".into(), json!({"deny": [format!("Edit(/{tree}/**)"), format!("Write(/{tree}/**)")], "additionalDirectories": [scratch]}));
+        }
         let mut args: Vec<String> = [
             "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--replay-user-messages",
             "--setting-sources", &sources, "--strict-mcp-config", "--system-prompt-snapshot", "off",

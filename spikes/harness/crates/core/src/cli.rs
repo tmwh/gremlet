@@ -31,7 +31,7 @@ enum Command {
     Status,
     /// Run tests: s1 s2 s3 s4 s5 s7 s8, or `all` for those in order. Section 20: s10 (= s10-native
     /// s10-steer, each optionally :<cases> such as s10-native:2,3) and s11 (= s11-main s11-sub
-    /// s11-home; also s11-subnoclaude).
+    /// s11-home; also s11-subnoclaude). s12 covers S12 and S13 (see `confine.rs`).
     Test { tests: Vec<String> },
     /// The files that make up an issue's session.
     Layout {
@@ -135,6 +135,7 @@ async fn run(adapter: &dyn SpikeAdapter) -> Result<i32> {
                     "s5" => runner.s5().await,
                     "s7" => runner.s7().await,
                     "s8" => runner.s8().await,
+                    "s12" => runner.s12().await,
                     other if other.starts_with("s10-native") || other.starts_with("s10-steer") => {
                         let (name, only) = match other.split_once(':') {
                             Some((n, o)) => (n, Some(o)),

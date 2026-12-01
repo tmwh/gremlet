@@ -4,6 +4,7 @@
 pub mod bundle;
 pub mod checkpoint;
 pub mod cli;
+pub mod confine;
 pub mod context;
 pub mod contract;
 pub mod drive;

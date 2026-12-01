@@ -110,6 +110,18 @@ impl JsonlChild {
     /// Spawn in its own process group. stderr goes to `stderr.log` in the run directory.
     pub async fn spawn(host: &Host, spec: &ProcessSpec, run_dir: &Path) -> Result<(JsonlChild, mpsc::UnboundedReceiver<NativeLine>)> {
         tokio::fs::create_dir_all(run_dir).await?;
+        // S13: the whole harness process under a seatbelt profile that denies writes under one path.
+        let wrapped;
+        let spec = match std::env::var("GREMLET_SPIKE_SEATBELT_DENY") {
+            Ok(deny) => {
+                let profile = format!("(version 1)(allow default)(deny file-write* (subpath {deny:?}))");
+                let mut args = vec!["-p".to_string(), profile, spec.program.to_string_lossy().into_owned()];
+                args.extend(spec.args.iter().cloned());
+                wrapped = ProcessSpec { program: "/usr/bin/sandbox-exec".into(), args, ..spec.clone() };
+                &wrapped
+            }
+            Err(_) => spec,
+        };
         let tee = Tee::open(&run_dir.join("native.jsonl"), host).await?;
         // The command line is recorded without the environment: a key may be in it.
         tee.write("#", &format!("spawn {} {}", spec.program.display(), spec.args.join(" "))).await;

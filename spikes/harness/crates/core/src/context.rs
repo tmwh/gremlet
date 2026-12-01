@@ -415,11 +415,11 @@ fn calls_naming(log: &RunLog, needle: &str, lead_only: bool) -> usize {
 }
 
 impl<'a> Runner<'a> {
-    fn ctx_root(&self) -> PathBuf {
+    pub(crate) fn ctx_root(&self) -> PathBuf {
         std::env::var("GREMLET_SPIKE_CTX_ROOT").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from("/private/tmp/gremlet-spike-ctx"))
     }
 
-    fn fresh_issue(&self, issue: &str) {
+    pub(crate) fn fresh_issue(&self, issue: &str) {
         let h = self.harness();
         let _ = std::fs::remove_file(self.spike.state_path(&h, issue));
         let _ = std::fs::remove_dir_all(self.spike.meta_dir(&h, issue));

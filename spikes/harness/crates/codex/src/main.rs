@@ -657,10 +657,18 @@ impl HarnessAdapter for Codex {
             config["hooks"] = json!({"PreToolUse": [{"matcher": "^(Bash|apply_patch)$", "hooks": [{"type": "command", "command": cmd, "timeout": 30}]}]});
             config["bypass_hook_trust"] = json!(true);
         }
-        let (approval, sandbox) = match cx.permission {
-            PermissionMode::Ask => ("untrusted", std::env::var("GREMLET_SPIKE_CODEX_SANDBOX").unwrap_or_else(|_| "workspace-write".into())),
-            PermissionMode::Bypass => ("never", "danger-full-access".to_string()),
+        let (mut approval, mut sandbox) = match cx.permission {
+            PermissionMode::Ask => ("untrusted", json!(std::env::var("GREMLET_SPIKE_CODEX_SANDBOX").unwrap_or_else(|_| "workspace-write".into()))),
+            PermissionMode::Bypass => ("never", json!("danger-full-access")),
         };
+        // S13: a permission profile that reads everything and writes only the scratch path.
+        if std::env::var("GREMLET_SPIKE_CONFINE").as_deref() == Ok("harness") {
+            let scratch = sc.workspace_root.parent().context("workspace has no parent")?.join("scratch").to_string_lossy().into_owned();
+            approval = "never";
+            sandbox = Value::Null;
+            config["default_permissions"] = json!("gremlet");
+            config["permissions"] = json!({"gremlet": {"filesystem": {":root": "read", scratch: "write"}}});
+        }
         let mut params = json!({
             "cwd": sc.workspace_root,
             "model": cx.model,
