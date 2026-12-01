@@ -1,0 +1,51 @@
+name: Large repository fixture
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/large-repository.yml"
+      - "e2e/large-repository.py"
+
+concurrency:
+  group: large-repository-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  fixture:
+    name: Large repository (W7)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Generate and size the fixture
+        run: |
+          fixture="$RUNNER_TEMP/large-repository.git"
+          python3 e2e/large-repository.py "$fixture" | tee "$RUNNER_TEMP/fixture.json"
+          jq -e '.files >= 1000000 and .packed_bytes >= 10737418240' "$RUNNER_TEMP/fixture.json"
+          jq -r '"W7 fixture: \(.files) files, \(.packed_bytes) packed bytes, \(.generation_seconds) seconds to generate." + "\n\nTip: `\(.commit)`"' \
+            "$RUNNER_TEMP/fixture.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Fetch without historic blobs and check out the sparse path
+        run: |
+          fixture="$RUNNER_TEMP/large-repository.git"
+          checkout="$RUNNER_TEMP/large-repository-checkout"
+          git clone --filter=blob:none --no-checkout "file://$fixture" "$checkout"
+          git -C "$checkout" sparse-checkout set "$(jq -er .sparse_path "$RUNNER_TEMP/fixture.json")"
+          git -C "$checkout" checkout main
+          test -f "$checkout/projects/0000/src/file-0000.txt"
+          test ! -e "$checkout/projects/0001"
+          old_blob="$(git -C "$fixture" rev-parse HEAD^:history/payload.bin)"
+          if git --no-lazy-fetch -C "$checkout" cat-file -e "$old_blob"; then
+            echo "::error::The blobless clone fetched a large historical blob."
+            exit 1
+          fi
+          git -C "$checkout" rev-list --objects --all --missing=print | awk '/^\?/ {missing++} END {print missing, "promised objects"; exit !missing}'

@@ -6,8 +6,8 @@ on:
     branches: [master]
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -19,6 +19,8 @@ env:
 jobs:
   rust:
     name: Rust (fmt, clippy, tests)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -56,6 +58,8 @@ jobs:
 
   stub:
     name: M1 acceptance (browser)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -100,8 +104,8 @@ jobs:
 
   acceptance:
     name: M1 acceptance (stub)
-    needs: [rust, stub]
-    if: always()
+    needs: [changes, rust, stub]
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -129,6 +133,8 @@ jobs:
 
   deny:
     name: Dependencies (cargo-deny, crate rules)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -144,6 +150,8 @@ jobs:
 
   proto:
     name: Protocol (buf)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -158,6 +166,8 @@ jobs:
 
   generated:
     name: Generated files
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -191,6 +201,8 @@ jobs:
 
   web:
     name: Web (biome, tsc, vitest, build)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -210,14 +222,32 @@ jobs:
     name: Changes (desktop app paths)
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     outputs:
       desktop: ${{ steps.filter.outputs.desktop }}
+      reuse: ${{ steps.tested.outputs.reuse }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: node --test e2e/ci-tested-revision.test.mjs
+      - name: Check or record the tested revision
+        id: tested
+        env:
+          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+        run: node e2e/ci-tested-revision.mjs ci.yml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.tested.outputs.recorded == 'true'
+        continue-on-error: true
+        with:
+          name: tested-revision-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tested-revision.json
+          retention-days: 7
       - uses: dorny/paths-filter@v3
         id: filter
+        if: steps.tested.outputs.reuse != 'true'
         with:
           filters: |
             desktop:
@@ -228,7 +258,7 @@ jobs:
   desktop:
     name: Desktop (Linux clippy and tests)
     needs: changes
-    if: needs.changes.outputs.desktop == 'true'
+    if: needs.changes.outputs.reuse != 'true' && needs.changes.outputs.desktop == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7

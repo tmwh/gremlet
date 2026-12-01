@@ -333,7 +333,12 @@
   { "id": "US-18.5", "tag": "stub", "waitsFor": ["WP-19", "WP-25"] },
   { "id": "US-18.6", "tag": "stub", "waitsFor": ["WP-25"] },
   { "id": "US-18.7", "tag": "stub", "waitsFor": ["WP-25", "WP-39"] },
-  { "id": "US-19.1", "tag": "stub", "waitsFor": ["W7"] },
+  {
+    "id": "US-19.1",
+    "tag": "stub",
+    "waitsFor": [],
+    "needs": "Measure warm workspace readiness, checkpoint, lease hand-over and parked restore on the W7 fixture, then set and verify timing bounds."
+  },
   {
     "id": "US-19.2",
     "tag": "stub",
