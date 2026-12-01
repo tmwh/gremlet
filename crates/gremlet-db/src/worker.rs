@@ -12,8 +12,9 @@ use async_trait::async_trait;
 use gremlet_core::id::{AccountId, MemberId, OrganizationId, TerminalId, WorkerId};
 use gremlet_core::model::WorkerAvailability;
 use gremlet_core::worker::{
-    AccountReport, Capabilities, ConfirmedPairing, Connection, Enrollment, NewPairing, Pairing, Presence,
-    Registration, RepositoryHolding, SignInTerminal, StoreError, WorkerCredential, WorkerStore,
+    AccountReport, Capabilities, ConfirmedPairing, Connection, Enrollment, NewPairing, Pairing,
+    Presence, Registration, RepositoryHolding, SignInTerminal, StoreError, WorkerCredential,
+    WorkerStore,
 };
 use sqlx::{Postgres, Transaction};
 use time::OffsetDateTime;

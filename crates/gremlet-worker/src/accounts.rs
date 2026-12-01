@@ -17,7 +17,8 @@ use gremlet_core::id::AccountId;
 use gremlet_harness::host::{HostRuntime, login_env};
 use gremlet_harness::{AccountHome, Credential, HarnessAdapter, LoginMethod};
 use gremlet_proto::v1::{
-    AccountPresence, HarnessInstallation, Inventory, TerminalOpen, TerminalOutput, platform_frame, worker_frame,
+    AccountPresence, HarnessInstallation, Inventory, TerminalOpen, TerminalOutput, platform_frame,
+    worker_frame,
 };
 
 use crate::inventory;

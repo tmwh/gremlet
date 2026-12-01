@@ -654,8 +654,7 @@ acceptance(
     );
     await stubWorker(platform, api, "steady", "linux", stub, script);
     const issue = await stubRun(api, { pool: "linux", title: "slow and steady" });
-    const transcript = async () =>
-      (await api(`/v1/issues/${issue.id}/transcript?limit=200`)).items;
+    const transcript = async () => (await api(`/v1/issues/${issue.id}/transcript?limit=200`)).items;
     const said = async () =>
       (await transcript()).filter((e) => e.kind === "message").map((e) => e.payload.text);
     await expect.poll(said, { timeout: 30_000 }).toContain("one");

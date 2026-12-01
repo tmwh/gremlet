@@ -1220,6 +1220,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/worker-pools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List worker pool settings
+         * @description Lists the pools of the current organization that have settings, by name: whether each is replaceable and its grace period. A pool not listed is not replaceable.
+         */
+        get: operations["worker_pool_list"];
+        put?: never;
+        /**
+         * Set a worker pool's settings
+         * @description Sets whether a pool of the current organization is replaceable and its grace period. When a worker of a replaceable pool has been away longer than the grace period, its runs start again on another worker of the pool; in any other pool, and on a member's personal worker or a worker a team targets, they wait for it. Owners and admins only.
+         */
+        post: operations["worker_pool_set"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workers": {
         parameters: {
             query?: never;
@@ -2633,7 +2657,7 @@ export interface components {
             worker_offline_since?: string | null;
         };
         /** @description Why a queued run has not started (section 5.4). */
-        RunBlockedReason: "no_worker" | "worker_offline" | "account_missing" | "account_limited" | "capacity" | "disk_pressure" | "workspace_limit" | "checkout_busy" | "checkout_dirty" | "checkout_unfinished";
+        RunBlockedReason: "no_worker" | "worker_offline" | "account_missing" | "account_limited" | "capacity" | "disk_pressure" | "workspace_limit" | "checkout_busy" | "checkout_dirty" | "checkout_unfinished" | "harness_missing";
         /** @description The run to read. */
         RunGetInput: {
             /** @description The run's identifier. */
@@ -3616,6 +3640,54 @@ export interface components {
             owner?: components["schemas"]["WorkerOwner"] | null;
             /** @description The pool to put the worker in. */
             pool?: string | null;
+        };
+        /** @description The settings of a pool of workers (section 7.5). A pool without settings is not replaceable. */
+        WorkerPool: {
+            /**
+             * Format: uint32
+             * @description How long a worker may be away before its runs move, in seconds.
+             */
+            grace_seconds: number;
+            /** @description The settings' identifier. */
+            id: components["schemas"]["WorkerPoolId"];
+            /** @description The pool's name, as workers, teams and projects name it. */
+            name: string;
+            /**
+             * @description Whether a run whose worker has been away longer than `grace_seconds` starts again on
+             *     another worker of the pool. Runs on a member's personal worker, or on a worker the team
+             *     targets, always wait for it.
+             */
+            replaceable: boolean;
+            /**
+             * Format: date-time
+             * @description When the settings last changed.
+             */
+            updated_at: string;
+        };
+        /**
+         * @description A worker pool's identifier.
+         * @example wpl_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        WorkerPoolId: string;
+        /** @description No input. */
+        WorkerPoolListInput: Record<string, never>;
+        /** @description The pools that have settings, by name. */
+        WorkerPoolPage: {
+            /** @description The pools with settings. */
+            items: components["schemas"]["WorkerPool"][];
+        };
+        /** @description A pool's new settings. */
+        WorkerPoolSetInput: {
+            /**
+             * Format: uint32
+             * @description How long a worker may be away before its runs move, 0 to 604800 seconds. Defaults to
+             *     600.
+             */
+            grace_seconds?: number | null;
+            /** @description The pool's name, 1 to 100 characters. */
+            name: string;
+            /** @description Whether a run whose worker is lost starts again on another worker of the pool. */
+            replaceable: boolean;
         };
         /** @description A project repository a worker holds, as its heartbeats report it. */
         WorkerRepository: {
@@ -6464,6 +6536,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Worker"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    worker_pool_list: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List worker pool settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerPoolPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    worker_pool_set: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "grace_seconds": 600,
+                 *       "name": "linux",
+                 *       "replaceable": true
+                 *     }
+                 */
+                "application/json": components["schemas"]["WorkerPoolSetInput"];
+            };
+        };
+        responses: {
+            /** @description Set a worker pool's settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerPool"];
                 };
             };
             default: components["responses"]["Problem"];

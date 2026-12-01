@@ -9,9 +9,9 @@ use tokio::time::{Instant, sleep_until, timeout};
 use uuid::Uuid;
 
 use gremlet_proto::v1::{
-    AccountPresence, AvailabilityState, Close, CloseCode, FetchShape, Hello, Inventory, Limits, PlatformFrame,
-    RepositoryHolding, RunReconcile, RunReconcileAction, TokenRefresh, Unsupported, Welcome,
-    WorkerFrame, platform_frame, worker_frame,
+    AccountPresence, AvailabilityState, Close, CloseCode, FetchShape, Hello, Inventory, Limits,
+    PlatformFrame, RepositoryHolding, RunReconcile, RunReconcileAction, TokenRefresh, Unsupported,
+    Welcome, WorkerFrame, platform_frame, worker_frame,
 };
 use gremlet_proto::{PROTOCOL_VERSION, WORKER_FRAME_FIELDS, negotiate, unknown_field};
 

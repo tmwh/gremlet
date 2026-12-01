@@ -70,7 +70,12 @@ impl World {
             .await
             .unwrap();
         system
-            .add_member(member_id.uuid(), self.org.id.uuid(), user_id.uuid(), "member")
+            .add_member(
+                member_id.uuid(),
+                self.org.id.uuid(),
+                user_id.uuid(),
+                "member",
+            )
             .await
             .unwrap();
         Principal::Member {
@@ -139,7 +144,13 @@ impl World {
     }
 
     async fn offer(&self, worker: &Worker, versions: &[&str], max_attempts: Option<u32>) {
-        let credential = self.test.database().credential(worker.id).await.unwrap().unwrap();
+        let credential = self
+            .test
+            .database()
+            .credential(worker.id)
+            .await
+            .unwrap()
+            .unwrap();
         self.test
             .database()
             .set_capabilities(
@@ -162,7 +173,13 @@ impl World {
     }
 
     async fn signed_in(&self, worker: &Worker, accounts: &[&Value]) {
-        let credential = self.test.database().credential(worker.id).await.unwrap().unwrap();
+        let credential = self
+            .test
+            .database()
+            .credential(worker.id)
+            .await
+            .unwrap()
+            .unwrap();
         self.test
             .database()
             .set_accounts(
@@ -207,7 +224,13 @@ impl World {
     }
 
     async fn holds(&self, worker: &Worker, checkout_path: Option<&str>) {
-        let credential = self.test.database().credential(worker.id).await.unwrap().unwrap();
+        let credential = self
+            .test
+            .database()
+            .credential(worker.id)
+            .await
+            .unwrap()
+            .unwrap();
         self.test
             .database()
             .set_repositories(
@@ -277,7 +300,12 @@ async fn a_run_waits_with_one_cause_until_a_worker_qualifies_and_then_starts_by_
     w.pass().await;
     assert_eq!(w.placed_on(&issue), Some(linux.id));
     assert_eq!(w.run(&issue).await["state"], "starting");
-    assert!(w.channel.assignments().iter().all(|a| a.worker_id != mac.id));
+    assert!(
+        w.channel
+            .assignments()
+            .iter()
+            .all(|a| a.worker_id != mac.id)
+    );
     w.test.drop().await;
 }
 
@@ -309,10 +337,18 @@ async fn the_team_target_its_version_pin_and_availability_decide() {
     let on_worker = w
         .team(json!({ "name": "On one worker", "target_worker_id": linux.id }))
         .await;
-    w.sql("UPDATE worker SET status = 'offline' WHERE id = $1", linux.id.uuid()).await;
+    w.sql(
+        "UPDATE worker SET status = 'offline' WHERE id = $1",
+        linux.id.uuid(),
+    )
+    .await;
     let second = w.issue(&w.admin(), &on_worker).await;
     assert_eq!(w.blocked(&second).await.as_deref(), Some("worker_offline"));
-    w.sql("UPDATE worker SET status = 'online' WHERE id = $1", linux.id.uuid()).await;
+    w.sql(
+        "UPDATE worker SET status = 'online' WHERE id = $1",
+        linux.id.uuid(),
+    )
+    .await;
     w.pass().await;
     assert_eq!(w.placed_on(&second), Some(linux.id));
     w.test.drop().await;
@@ -365,7 +401,10 @@ async fn a_personal_worker_takes_only_its_owners_runs() {
     let b = w.member("b@acme.example").await;
     let laptop = w.worker("a-laptop", None).await;
     w.sql(
-        &format!("UPDATE worker SET owner_member_id = '{}' WHERE id = $1", member_uuid(&w.admin())),
+        &format!(
+            "UPDATE worker SET owner_member_id = '{}' WHERE id = $1",
+            member_uuid(&w.admin())
+        ),
         laptop.id.uuid(),
     )
     .await;
@@ -421,7 +460,11 @@ async fn a_worker_that_holds_the_repository_is_preferred_and_a_cold_one_waits_it
     w.offer(&warm, &["0.9.0"], Some(4)).await;
     let second = w.issue(&w.admin(), &next).await;
     w.pass().await;
-    assert_eq!(w.placed_on(&second), Some(warm.id), "a free warm worker wins");
+    assert_eq!(
+        w.placed_on(&second),
+        Some(warm.id),
+        "a free warm worker wins"
+    );
     w.test.drop().await;
 }
 
@@ -445,7 +488,10 @@ async fn the_existing_checkout_mode_runs_only_on_the_responsible_members_own_wor
 
     let laptop = w.worker("laptop", None).await;
     w.sql(
-        &format!("UPDATE worker SET owner_member_id = '{}' WHERE id = $1", member_uuid(&w.admin())),
+        &format!(
+            "UPDATE worker SET owner_member_id = '{}' WHERE id = $1",
+            member_uuid(&w.admin())
+        ),
         laptop.id.uuid(),
     )
     .await;
@@ -485,8 +531,12 @@ async fn a_shared_checkout_run_prefers_a_worker_whose_lease_is_free() {
         json!({ "project_id": w.project, "mode": "shared" }),
     )
     .await;
-    let first_team = w.team(json!({ "name": "First", "repo_access": "write" })).await;
-    let second_team = w.team(json!({ "name": "Second", "repo_access": "write" })).await;
+    let first_team = w
+        .team(json!({ "name": "First", "repo_access": "write" }))
+        .await;
+    let second_team = w
+        .team(json!({ "name": "Second", "repo_access": "write" }))
+        .await;
     w.api_key(&w.admin()).await;
     let plain = w.worker("plain", None).await;
     w.offer(&plain, &["0.9.0"], Some(4)).await;
@@ -515,7 +565,10 @@ async fn a_shared_checkout_run_prefers_a_worker_whose_lease_is_free() {
     w.pass().await;
     let second = w.placed_on(&second_issue).unwrap();
     assert!(shared.contains(&second));
-    assert_ne!(first, second, "the second issue goes where the checkout is free");
+    assert_ne!(
+        first, second,
+        "the second issue goes where the checkout is free"
+    );
     assert_eq!(w.run(&second_issue).await["state"], "starting");
     w.test.drop().await;
 }

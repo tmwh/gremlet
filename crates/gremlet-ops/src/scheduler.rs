@@ -89,7 +89,9 @@ pub struct PlacementInput {
 
 /// A worker's limit of concurrent attempts: what it reports, else the default (section 7.4).
 pub fn max_attempts(reported: Option<i32>) -> u64 {
-    reported.map_or(u64::from(DEFAULT_MAX_ATTEMPTS), |n| u64::try_from(n).unwrap_or(0))
+    reported.map_or(u64::from(DEFAULT_MAX_ATTEMPTS), |n| {
+        u64::try_from(n).unwrap_or(0)
+    })
 }
 
 /// Whether a team that pins `pin` accepts `version`: any version without a pin, else the pin
@@ -160,8 +162,8 @@ pub fn place(input: &PlacementInput) -> Placement {
         })
         .collect();
     if fitting.is_empty() {
-        let parked_on_away_worker = run.last_worker_id.is_some()
-            && input.workers.iter().any(|w| parked_elsewhere(w));
+        let parked_on_away_worker =
+            run.last_worker_id.is_some() && input.workers.iter().any(parked_elsewhere);
         return Placement::Blocked(if parked_on_away_worker {
             RunBlockedReason::WorkerOffline
         } else {
@@ -180,7 +182,12 @@ pub fn place(input: &PlacementInput) -> Placement {
     if usable.is_empty() {
         return Placement::Blocked(RunBlockedReason::AccountMissing);
     }
-    let load = |w: &PlacementWorkerRow| (u64::try_from(w.active).unwrap_or(0), max_attempts(w.max_attempts));
+    let load = |w: &PlacementWorkerRow| {
+        (
+            u64::try_from(w.active).unwrap_or(0),
+            max_attempts(w.max_attempts),
+        )
+    };
     let free: Vec<_> = usable
         .iter()
         .copied()

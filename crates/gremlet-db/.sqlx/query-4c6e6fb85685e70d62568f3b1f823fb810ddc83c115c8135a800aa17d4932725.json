@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                    INSERT INTO worker_harness (org_id, worker_id, harness, version, updated_at)\n                    SELECT DISTINCT $1::uuid, $2::uuid, u.harness, u.version, $3::timestamptz\n                    FROM unnest($4::text[], $5::text[]) AS u(harness, version)\n                    ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4c6e6fb85685e70d62568f3b1f823fb810ddc83c115c8135a800aa17d4932725"
+}

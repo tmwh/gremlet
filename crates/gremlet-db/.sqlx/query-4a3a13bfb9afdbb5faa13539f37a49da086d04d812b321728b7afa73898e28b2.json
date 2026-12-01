@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT w.max_attempts,\n                (SELECT count(*) FROM run_attempt a\n                 WHERE a.worker_id = w.id AND a.run_id <> $2\n                   AND a.phase NOT IN ('ended', 'rejected', 'fenced', 'lost')) AS \"active!\"\n            FROM worker w WHERE w.id = $1\n            FOR UPDATE OF w\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "max_attempts",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "max_attempts"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "active!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "4a3a13bfb9afdbb5faa13539f37a49da086d04d812b321728b7afa73898e28b2"
+}

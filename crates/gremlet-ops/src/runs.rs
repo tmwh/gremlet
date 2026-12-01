@@ -28,12 +28,12 @@ use uuid::Uuid;
 
 use crate::accounts;
 use crate::keys::Keyring;
-use crate::scheduler;
 use crate::ops::{AfterIssue, FetchShape, IgnoredFiles, WorkspaceMode, policy_for_run};
 use crate::orchestration::{
     ChannelError, RunAssignment, RunCancel, RunChannel, RunReport, RunTrigger, WaitSpec,
 };
 use crate::platform::{Platform, internal};
+use crate::scheduler;
 use crate::secrets::{SecretValue, open_account_key, resolve_for_attempt};
 
 /// The adapter contract an assignment asks for (section 4.3, rule 4).
@@ -266,7 +266,10 @@ impl std::fmt::Debug for OutgoingCommand {
             .field("id", &self.id)
             .field("command", &self.command)
             .field("environment", &self.environment.keys().collect::<Vec<_>>())
-            .field("account_key", &self.account_key.as_ref().map(|_| "<redacted>"))
+            .field(
+                "account_key",
+                &self.account_key.as_ref().map(|_| "<redacted>"),
+            )
             .finish()
     }
 }
@@ -766,8 +769,7 @@ impl RunService {
         .await?
         .into_iter()
         .filter(|account| account.usable_on(assignment.worker_id))
-        .min_by_key(|account| account.kind != AccountKind::Subscription)
-        else {
+        .min_by_key(|account| account.kind != AccountKind::Subscription) else {
             return Ok(Err(RunBlockedReason::AccountMissing));
         };
         let agents = tenant

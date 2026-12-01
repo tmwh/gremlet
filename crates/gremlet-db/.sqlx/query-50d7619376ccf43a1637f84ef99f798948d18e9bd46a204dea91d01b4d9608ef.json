@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, name, replaceable, grace_seconds, updated_at FROM worker_pool ORDER BY name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "worker_pool",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "worker_pool",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "replaceable",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "worker_pool",
+            "name": "replaceable"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "grace_seconds",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "worker_pool",
+            "name": "grace_seconds"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "worker_pool",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "50d7619376ccf43a1637f84ef99f798948d18e9bd46a204dea91d01b4d9608ef"
+}

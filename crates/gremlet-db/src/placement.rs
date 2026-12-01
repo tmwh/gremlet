@@ -259,7 +259,7 @@ impl Tenant {
         attempt: i32,
         worker_id: Uuid,
     ) -> Result<bool, Error> {
-        Ok(sqlx::query_scalar!(
+        sqlx::query_scalar!(
             r#"
             SELECT EXISTS (
                 SELECT 1 FROM run r JOIN run_attempt a ON a.run_id = r.id
@@ -273,7 +273,7 @@ impl Tenant {
             worker_id,
         )
         .fetch_one(self.conn())
-        .await?)
+        .await
     }
 
     /// Creates or changes the settings of the pool named `name`; a new row takes `id`.

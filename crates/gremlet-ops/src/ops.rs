@@ -23,7 +23,6 @@ pub use agent::{Agent, AgentAdd, AgentArchive, AgentGet, AgentList, AgentUpdate}
 pub use attachment::{AttachmentAdd, AttachmentList, AttachmentRead};
 pub use enrollment::{EnrollmentTokenCreate, EnrollmentTokenList, EnrollmentTokenRevoke};
 pub(crate) use issue::issue_view;
-pub(crate) use workspace::placement_policies;
 pub use issue::{
     Comment, CommentAdd, CommentCancel, CommentList, CommentUpdate, Issue, IssueAssign,
     IssueCreate, IssueGet, IssueList, IssueMarkRead, IssueMove, IssueRelationAdd,
@@ -42,8 +41,10 @@ pub use secret::{Secret, SecretDelete, SecretList, SecretSet};
 pub use team::{Team, TeamArchive, TeamCreate, TeamGet, TeamGrant, TeamList, TeamMove, TeamUpdate};
 pub use transcript::{IssueSessionGet, TranscriptEvent, TranscriptList, TranscriptPage};
 pub use worker::{
-    Worker, WorkerList, WorkerOwner, WorkerPairingConfirm, WorkerPool, WorkerPoolList, WorkerPoolSet,
+    Worker, WorkerList, WorkerOwner, WorkerPairingConfirm, WorkerPool, WorkerPoolList,
+    WorkerPoolSet,
 };
+pub(crate) use workspace::placement_policies;
 pub(crate) use workspace::policy_for_run;
 pub use workspace::{
     AfterIssue, FetchShape, IgnoredFiles, PolicyFields, PolicyScope, PolicySource,

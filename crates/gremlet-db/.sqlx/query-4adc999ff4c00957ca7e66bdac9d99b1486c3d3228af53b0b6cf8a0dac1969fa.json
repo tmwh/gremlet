@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE run_attempt SET phase = 'lost', end_reason = $3, ended_at = now()\n            WHERE run_id = $1 AND attempt = $2\n              AND phase NOT IN ('ended', 'rejected', 'fenced', 'lost')\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4adc999ff4c00957ca7e66bdac9d99b1486c3d3228af53b0b6cf8a0dac1969fa"
+}

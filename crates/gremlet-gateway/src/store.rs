@@ -12,8 +12,9 @@ use uuid::Uuid;
 use gremlet_core::id::{OrganizationId, TerminalId, WorkerId};
 use gremlet_core::model::WorkerAvailability;
 use gremlet_core::worker::{
-    AccountReport, Capabilities, ConfirmedPairing, Connection, Enrollment, NewPairing, Pairing, Presence,
-    Registration, RepositoryHolding, SignInTerminal, StoreError, WorkerCredential, WorkerStore,
+    AccountReport, Capabilities, ConfirmedPairing, Connection, Enrollment, NewPairing, Pairing,
+    Presence, Registration, RepositoryHolding, SignInTerminal, StoreError, WorkerCredential,
+    WorkerStore,
 };
 
 /// Why a pairing code could not be confirmed.
@@ -184,7 +185,11 @@ impl MemoryStore {
 
     /// What the worker last reported it can run.
     pub fn capabilities(&self, id: WorkerId) -> Capabilities {
-        self.state().capabilities.get(&id).cloned().unwrap_or_default()
+        self.state()
+            .capabilities
+            .get(&id)
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// Add a sign-in terminal whose ticket hashes to `ticket_hash`, usable once until

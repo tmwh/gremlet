@@ -18,8 +18,8 @@ use tokio_util::sync::CancellationToken;
 
 use gremlet_core::model::WorkerAvailability;
 use gremlet_proto::v1::{
-    Availability, AvailabilityState, Close, CloseCode, Hello, Inventory, PlatformFrame, TokenRequest,
-    Unsupported, Welcome, WorkerFrame, platform_frame, worker_frame,
+    Availability, AvailabilityState, Close, CloseCode, Hello, Inventory, PlatformFrame,
+    TokenRequest, Unsupported, Welcome, WorkerFrame, platform_frame, worker_frame,
 };
 use gremlet_proto::{
     PLATFORM_FRAME_FIELDS, PROTOCOL_VERSION, auth_message, features, unknown_field,

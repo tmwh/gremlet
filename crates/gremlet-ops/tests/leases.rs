@@ -121,7 +121,10 @@ impl World {
     }
 
     async fn worker(&self, name: &str) -> Worker {
-        let (id, connection) = self.test.enrolled_worker(self.org.id, name, Some(POOL)).await;
+        let (id, connection) = self
+            .test
+            .enrolled_worker(self.org.id, name, Some(POOL))
+            .await;
         let worker = Worker { id, connection };
         let credential = self.credential(&worker).await;
         self.test
@@ -181,7 +184,11 @@ impl World {
     }
 
     async fn run_id(&self, issue: &str) -> RunId {
-        self.run(issue).await["id"].as_str().unwrap().parse().unwrap()
+        self.run(issue).await["id"]
+            .as_str()
+            .unwrap()
+            .parse()
+            .unwrap()
     }
 
     async fn attempts(&self, run: RunId) -> Vec<Attempt> {
@@ -238,7 +245,10 @@ async fn us_26_a_run_whose_worker_is_lost_in_a_replaceable_pool_moves_after_the_
     let issue = w.issue(&team).await;
     w.pass().await;
     let run = w.run_id(&issue).await;
-    assert_eq!(w.attempts(run).await, vec![attempt(1, &lost, "assigned", None)]);
+    assert_eq!(
+        w.attempts(run).await,
+        vec![attempt(1, &lost, "assigned", None)]
+    );
 
     let other = w.worker("other").await;
     w.pass().await;
@@ -263,7 +273,9 @@ async fn us_26_a_run_whose_worker_is_lost_in_a_replaceable_pool_moves_after_the_
     let runs = w.test.platform.runs();
     let outbox = runs.outbox(&old).await.unwrap();
     assert!(
-        outbox.iter().all(|c| !matches!(c.command, Command::Assign(_))),
+        outbox
+            .iter()
+            .all(|c| !matches!(c.command, Command::Assign(_))),
         "the lost attempt's assignment is withdrawn, so its key never reaches the old worker"
     );
     assert!(matches!(
@@ -338,7 +350,10 @@ async fn us_26_a_run_waits_for_its_worker_outside_a_replaceable_pool_or_within_i
         if case == "personal" {
             let gremlet_core::principal::Principal::Member { member_id, .. } = w.org.principal;
             w.sql(
-                &format!("UPDATE worker SET owner_member_id = '{}' WHERE id = $1", member_id.uuid()),
+                &format!(
+                    "UPDATE worker SET owner_member_id = '{}' WHERE id = $1",
+                    member_id.uuid()
+                ),
                 away.id.uuid(),
             )
             .await;
@@ -436,7 +451,10 @@ async fn a_shared_checkout_issue_waits_for_the_worker_that_holds_its_work() {
     let issue = w.issue(&team).await;
     w.pass().await;
     let run = w.run_id(&issue).await;
-    assert_eq!(w.attempts(run).await, vec![attempt(1, &first, "assigned", None)]);
+    assert_eq!(
+        w.attempts(run).await,
+        vec![attempt(1, &first, "assigned", None)]
+    );
 
     let second = w.worker("second").await;
     w.sql(
@@ -558,7 +576,10 @@ async fn us_26_several_scheduler_replicas_never_run_one_run_twice_or_lose_one() 
     w.disconnect(&first).await;
     orchestrate_until(&replicas, w.org.id, &pool, async || {
         let live = live().await;
-        live.len() == 6 && live.values().all(|workers| workers == &vec![second.id.uuid()])
+        live.len() == 6
+            && live
+                .values()
+                .all(|workers| workers == &vec![second.id.uuid()])
     })
     .await;
 

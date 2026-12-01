@@ -71,7 +71,10 @@ impl RunSession {
                     frame: Some(encode(
                         command.command,
                         command.environment,
-                        command.account_key.as_ref().map(|key| key.expose().to_owned()),
+                        command
+                            .account_key
+                            .as_ref()
+                            .map(|key| key.expose().to_owned()),
                     )),
                 };
                 (command.id, frame)

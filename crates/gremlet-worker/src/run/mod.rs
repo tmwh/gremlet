@@ -34,8 +34,7 @@ use gremlet_harness::{
     AccountHome, AdapterOutput, ContextSpec, Credential, DeliverMode, Delivery, EmittedIndex,
     EndReason, EndReport, EventKind, HarnessAdapter, HarnessSession, Input, InputSource, McpServer,
     Message, PermissionDecision, PermissionId, RunCx, Secret, SessionCx, WorkspaceHandle,
-    WorkspaceRuntime,
-    host::HostRuntime,
+    WorkspaceRuntime, host::HostRuntime,
 };
 use gremlet_proto::v1::{self, platform_frame, worker_frame};
 use prost::Message as _;
@@ -1196,8 +1195,7 @@ impl Inner {
             .accounts
             .iter()
             .find(|a| a.harness == harness || a.harness.is_empty());
-        let account =
-            choice.map_or_else(|| format!("default-{harness}"), |a| a.account_id.clone());
+        let account = choice.map_or_else(|| format!("default-{harness}"), |a| a.account_id.clone());
         let provider = choice
             .map(|a| a.provider.as_str())
             .filter(|provider| !provider.is_empty())

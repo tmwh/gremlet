@@ -1,0 +1,131 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT w.id, w.pool, w.owner_member_id,\n                (w.status = 'online' AND w.availability = 'accepting' AND k.revoked_at IS NULL)\n                    AS \"available!\",\n                w.max_attempts,\n                (SELECT count(*) FROM run_attempt a\n                 WHERE a.worker_id = w.id AND a.phase NOT IN ('ended', 'rejected', 'fenced', 'lost'))\n                    AS \"active!\",\n                COALESCE(\n                    (SELECT array_agg(h.version ORDER BY h.version) FROM worker_harness h\n                     WHERE h.worker_id = w.id AND h.harness = $2),\n                    '{}'\n                ) AS \"versions!\",\n                EXISTS (\n                    SELECT 1 FROM worker_repository wr\n                    JOIN project_repository pr ON pr.remote_url = wr.remote_url\n                    WHERE wr.worker_id = w.id AND pr.project_id = $1\n                ) AS \"warm!\",\n                EXISTS (\n                    SELECT 1 FROM worker_repository wr\n                    JOIN project_repository pr ON pr.remote_url = wr.remote_url\n                    WHERE wr.worker_id = w.id AND pr.project_id = $1\n                      AND wr.checkout_path IS NOT NULL\n                ) AS \"existing_checkout!\",\n                w.features,\n                (SELECT l.issue_id FROM checkout_lease l\n                 WHERE l.worker_id = w.id AND l.project_id = $1) AS checkout_issue_id,\n                w.last_seen_at\n            FROM worker w\n            JOIN worker_key k ON k.worker_id = w.id\n            ORDER BY w.id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "pool",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "pool"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "owner_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "owner_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "available!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "max_attempts",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "max_attempts"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "active!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "versions!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "warm!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "existing_checkout!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "features",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "features"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "checkout_issue_id",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "last_seen_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "last_seen_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      null,
+      true,
+      null,
+      null,
+      null,
+      null,
+      false,
+      null,
+      true
+    ]
+  },
+  "hash": "2c97e101e9806d25d0dd795a5de579ce67fb30af4e607b654df29ea9cf3d6843"
+}

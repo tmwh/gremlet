@@ -8118,6 +8118,11 @@
                     "const": "checkout_unfinished",
                     "description": "The worker refused it: the member's checkout is in the middle of a merge or rebase.",
                     "type": "string"
+                  },
+                  {
+                    "const": "harness_missing",
+                    "description": "No worker the run may use offers the team's harness at a version it accepts.",
+                    "type": "string"
                   }
                 ]
               },
@@ -8438,6 +8443,11 @@
                         {
                           "const": "checkout_unfinished",
                           "description": "The worker refused it: the member's checkout is in the middle of a merge or rebase.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "harness_missing",
+                          "description": "No worker the run may use offers the team's harness at a version it accepts.",
                           "type": "string"
                         }
                       ]
@@ -8876,6 +8886,11 @@
                       {
                         "const": "checkout_unfinished",
                         "description": "The worker refused it: the member's checkout is in the middle of a merge or rebase.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "harness_missing",
+                        "description": "No worker the run may use offers the team's harness at a version it accepts.",
                         "type": "string"
                       }
                     ]
@@ -11786,6 +11801,11 @@
                         "const": "checkout_unfinished",
                         "description": "The worker refused it: the member's checkout is in the middle of a merge or rebase.",
                         "type": "string"
+                      },
+                      {
+                        "const": "harness_missing",
+                        "description": "No worker the run may use offers the team's harness at a version it accepts.",
+                        "type": "string"
                       }
                     ]
                   },
@@ -13564,6 +13584,85 @@
         "type": "object"
       },
       "title": "List workers"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "workers",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "worker_pool.list"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Lists the pools of the current organization that have settings, by name: whether each is replaceable and its grace period. A pool not listed is not replaceable.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "No input.",
+        "type": "object"
+      },
+      "name": "worker_pool_list",
+      "outputSchema": {
+        "description": "The pools that have settings, by name.",
+        "properties": {
+          "items": {
+            "description": "The pools with settings.",
+            "items": {
+              "description": "The settings of a pool of workers (section 7.5). A pool without settings is not replaceable.",
+              "properties": {
+                "grace_seconds": {
+                  "description": "How long a worker may be away before its runs move, in seconds.",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "id": {
+                  "description": "The settings' identifier.",
+                  "examples": [
+                    "wpl_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^wpl_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "The pool's name, as workers, teams and projects name it.",
+                  "type": "string"
+                },
+                "replaceable": {
+                  "description": "Whether a run whose worker has been away longer than `grace_seconds` starts again on\nanother worker of the pool. Runs on a member's personal worker, or on a worker the team\ntargets, always wait for it.",
+                  "type": "boolean"
+                },
+                "updated_at": {
+                  "description": "When the settings last changed.",
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "replaceable",
+                "grace_seconds",
+                "updated_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "title": "List worker pool settings"
     },
     {
       "_meta": {

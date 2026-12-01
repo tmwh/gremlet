@@ -4015,6 +4015,11 @@
             "const": "checkout_unfinished",
             "description": "The worker refused it: the member's checkout is in the middle of a merge or rebase.",
             "type": "string"
+          },
+          {
+            "const": "harness_missing",
+            "description": "No worker the run may use offers the team's harness at a version it accepts.",
+            "type": "string"
           }
         ]
       },
@@ -6762,6 +6767,100 @@
         },
         "required": [
           "code"
+        ],
+        "type": "object"
+      },
+      "WorkerPool": {
+        "description": "The settings of a pool of workers (section 7.5). A pool without settings is not replaceable.",
+        "properties": {
+          "grace_seconds": {
+            "description": "How long a worker may be away before its runs move, in seconds.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "$ref": "#/components/schemas/WorkerPoolId",
+            "description": "The settings' identifier."
+          },
+          "name": {
+            "description": "The pool's name, as workers, teams and projects name it.",
+            "type": "string"
+          },
+          "replaceable": {
+            "description": "Whether a run whose worker has been away longer than `grace_seconds` starts again on\nanother worker of the pool. Runs on a member's personal worker, or on a worker the team\ntargets, always wait for it.",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "description": "When the settings last changed.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "replaceable",
+          "grace_seconds",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "WorkerPoolId": {
+        "description": "A worker pool's identifier.",
+        "examples": [
+          "wpl_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^wpl_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "WorkerPoolListInput": {
+        "additionalProperties": false,
+        "description": "No input.",
+        "type": "object"
+      },
+      "WorkerPoolPage": {
+        "description": "The pools that have settings, by name.",
+        "properties": {
+          "items": {
+            "description": "The pools with settings.",
+            "items": {
+              "$ref": "#/components/schemas/WorkerPool"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "WorkerPoolSetInput": {
+        "additionalProperties": false,
+        "description": "A pool's new settings.",
+        "properties": {
+          "grace_seconds": {
+            "description": "How long a worker may be away before its runs move, 0 to 604800 seconds. Defaults to\n600.",
+            "format": "uint32",
+            "maximum": 604800,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The pool's name, 1 to 100 characters.",
+            "type": "string"
+          },
+          "replaceable": {
+            "description": "Whether a run whose worker is lost starts again on another worker of the pool.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "replaceable"
         ],
         "type": "object"
       },
@@ -12759,6 +12858,99 @@
         "summary": "Confirm a worker pairing code",
         "tags": [
           "worker_pairing"
+        ],
+        "x-gremlet-capability": "workers",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/worker-pools": {
+      "get": {
+        "description": "Lists the pools of the current organization that have settings, by name: whether each is replaceable and its grace period. A pool not listed is not replaceable.",
+        "operationId": "worker_pool_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkerPoolPage"
+                }
+              }
+            },
+            "description": "List worker pool settings"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List worker pool settings",
+        "tags": [
+          "worker_pool"
+        ],
+        "x-gremlet-capability": "workers",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Sets whether a pool of the current organization is replaceable and its grace period. When a worker of a replaceable pool has been away longer than the grace period, its runs start again on another worker of the pool; in any other pool, and on a member's personal worker or a worker a team targets, they wait for it. Owners and admins only.",
+        "operationId": "worker_pool_set",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "grace_seconds": 600,
+                "name": "linux",
+                "replaceable": true
+              },
+              "schema": {
+                "$ref": "#/components/schemas/WorkerPoolSetInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkerPool"
+                }
+              }
+            },
+            "description": "Set a worker pool's settings"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Set a worker pool's settings",
+        "tags": [
+          "worker_pool"
         ],
         "x-gremlet-capability": "workers",
         "x-gremlet-effect": "write"
