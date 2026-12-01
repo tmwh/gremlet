@@ -11,6 +11,7 @@ import { Label } from "@gremlet/ui/components/label";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { type FormEvent, useId, useRef, useState } from "react";
+import { useIntakeSay } from "../company/projects/project-intake";
 import { useProjects, useTeam, useTeams } from "../company/queries";
 import { type Issue, type IssueCreateInput, useCreateIssue } from "../use-issue-list";
 
@@ -61,6 +62,7 @@ export function NewIssueDialog({
       (team) => team.project_id === project?.id && !team.archived_at && !team.dismissed_at,
     ) ?? [];
   const team = teams.find((team) => team.id === teamId);
+  const intakeSay = useIntakeSay(project?.id ?? "");
   const unresolvedTeam = Boolean(teamId && project && !teamsQuery.data);
   const create = useCreateIssue();
   const textError = error === "title" || error === "length" || error === "description";
@@ -195,7 +197,7 @@ export function NewIssueDialog({
                   disabled={!project}
                   onChange={(event) => setTeamId(event.target.value)}
                 >
-                  <option value="">{t`Unassigned`}</option>
+                  <option value="">{intakeSay ? t`Intake decides` : t`Unassigned`}</option>
                   {unresolvedTeam && <option value={teamId}>{t`Selected team`}</option>}
                   {teams.map((option) => (
                     <option key={option.id} value={option.id}>
@@ -259,6 +261,8 @@ export function NewIssueDialog({
                 <Trans>The selected team is unavailable. This issue will be unassigned.</Trans>
               ) : !teams.length ? (
                 <Trans>This project has no teams. This issue will be unassigned.</Trans>
+              ) : intakeSay ? (
+                <Trans>Nobody is picked. {intakeSay}</Trans>
               ) : (
                 <Trans>This issue will be unassigned.</Trans>
               )}

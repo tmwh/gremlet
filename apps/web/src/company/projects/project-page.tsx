@@ -8,6 +8,7 @@ import { PauseControls } from "../orchestration/controls";
 import { useProject, useTeams } from "../queries";
 import { HireDialog, useCanAddTeam } from "../teams/hire-dialog";
 import { ProjectWorkspace } from "../workspace/project-workspace";
+import { ProjectIntake } from "./project-intake";
 import { ProjectSummary } from "./project-summary";
 import { ProjectTeams } from "./team-tree";
 
@@ -111,7 +112,8 @@ export function ProjectPage({
             <TabsContent value="workspace">
               <ProjectWorkspace project={project.data} />
             </TabsContent>
-            <TabsContent value="settings">
+            <TabsContent value="settings" className="grid gap-5">
+              <ProjectIntake projectId={project.data.id} />
               <SecretSettings scope={{ kind: "project", id: project.data.id }} />
             </TabsContent>
           </Tabs>

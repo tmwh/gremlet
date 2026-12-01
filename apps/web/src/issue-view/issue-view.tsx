@@ -3,12 +3,13 @@ import { Card } from "@gremlet/ui/components/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@gremlet/ui/components/tabs";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { CircleAlert, SquareTerminal, WifiOff, X } from "lucide-react";
+import { CircleAlert, Info, SquareTerminal, WifiOff, X } from "lucide-react";
 import { useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { ApiSessionContext } from "../api-session";
 import { useTeam } from "../company/queries";
 import { statusColors, statusLabels } from "../issues/list-status";
 import type { Issue } from "../use-issue-list";
+import { useAssignmentWords, useIssueAssignments, withAssignments } from "./assignment";
 import { changedFileCount } from "./changes-model";
 import { ChangesView } from "./changes-view";
 import { Composer, PendingStrip, StatusLine } from "./composer";
@@ -31,7 +32,7 @@ import {
 import { Requests, requestElementId } from "./request-cards";
 import { requestId, requestNote, useOpenRequests } from "./requests";
 import { runStatus } from "./status";
-import { terminalAccess } from "./terminal-access";
+import { sentence, terminalAccess } from "./terminal-access";
 import { TerminalPanel } from "./terminal-panel";
 
 export type IssuePane = "terminal";
@@ -84,7 +85,9 @@ export function IssueView({
   const [draft, setDraft] = useState({ text: "", version: 0 });
   const [notice, setNotice] = useState<string>();
 
-  const entries = useMemo(
+  const assignments = useIssueAssignments(issue.id, issue.updated_at).data;
+  const assignmentWords = useAssignmentWords(comments.data ?? []);
+  const built = useMemo(
     () =>
       buildConversation({
         events: feed.events,
@@ -94,6 +97,7 @@ export function IssueView({
       }),
     [feed.events, feed.live, comments.data, hasTeam],
   );
+  const entries = withAssignments(built, assignments ?? [], assignmentWords.line);
 
   const roster = team.data?.agents ?? [];
   const lead = roster.find((agent) => agent.kind === "lead");
@@ -241,6 +245,11 @@ export function IssueView({
             {team.data.name}
           </Link>
         )}
+        {issue.assigned_by && (
+          <span className="text-xs text-muted-foreground" data-assigned-by>
+            {assignmentWords.short(issue.assigned_by)}
+          </span>
+        )}
         {embedded && (
           <Link
             to="/issues"
@@ -281,6 +290,16 @@ export function IssueView({
           </Button>
         )}
       </header>
+      {issue.unrouted && (
+        <p
+          role="status"
+          className="flex items-center gap-2 border-b border-border bg-muted/60 px-3 py-2 text-sm sm:px-5"
+          data-unrouted
+        >
+          <Info aria-hidden className="size-4 shrink-0" />
+          {sentence(issue.unrouted)}
+        </p>
+      )}
       {(feed.status === "reconnecting" ||
         feed.status === "error" ||
         feed.status === "unauthorized") && (
