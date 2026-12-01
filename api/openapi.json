@@ -2967,6 +2967,29 @@
           }
         ]
       },
+      "Member": {
+        "description": "A member of the organization as every colleague may see them.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/MemberId",
+            "description": "The member's identifier, as comments, runs, and accounts name them."
+          },
+          "name": {
+            "description": "The name they go by.",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role",
+            "description": "owner, admin, or member."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role"
+        ],
+        "type": "object"
+      },
       "MemberId": {
         "description": "A member's identifier: one person in one organization.",
         "examples": [
@@ -2974,6 +2997,27 @@
         ],
         "pattern": "^mem_[0-9a-f]{32}$",
         "type": "string"
+      },
+      "MemberListInput": {
+        "additionalProperties": false,
+        "description": "No input: every member of the organization the call is made in.",
+        "type": "object"
+      },
+      "MemberPage": {
+        "description": "The organization's members, by name.",
+        "properties": {
+          "items": {
+            "description": "Every member.",
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
       },
       "MembershipView": {
         "description": "An organization the person belongs to, with their membership.",
@@ -5511,6 +5555,10 @@
             "$ref": "#/components/schemas/RunId",
             "description": "The run's identifier."
           },
+          "issue_id": {
+            "$ref": "#/components/schemas/IssueId",
+            "description": "The issue it worked."
+          },
           "note": {
             "description": "The run's one-line note.",
             "type": [
@@ -5555,6 +5603,7 @@
         },
         "required": [
           "id",
+          "issue_id",
           "team_id",
           "state",
           "started_at",
@@ -11055,6 +11104,46 @@
         "summary": "List labels",
         "tags": [
           "label"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/members": {
+      "get": {
+        "description": "Lists every member of the current organization by name: the identifier that comments, runs, and accounts name them by, their display name, and their role. Nothing else about a member, such as an email address, is shown.",
+        "operationId": "member_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberPage"
+                }
+              }
+            },
+            "description": "List the organization's members"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List the organization's members",
+        "tags": [
+          "member"
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "read"

@@ -608,6 +608,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the organization's members
+         * @description Lists every member of the current organization by name: the identifier that comments, runs, and accounts name them by, their display name, and their role. Nothing else about a member, such as an email address, is shown.
+         */
+        get: operations["member_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organization": {
         parameters: {
             query?: never;
@@ -2385,11 +2405,27 @@ export interface components {
         };
         /** @description How a rule reaches an agent (CTX-5). */
         LoadMode: "always" | "index" | "trigger";
+        /** @description A member of the organization as every colleague may see them. */
+        Member: {
+            /** @description The member's identifier, as comments, runs, and accounts name them. */
+            id: components["schemas"]["MemberId"];
+            /** @description The name they go by. */
+            name: string;
+            /** @description owner, admin, or member. */
+            role: components["schemas"]["Role"];
+        };
         /**
          * @description A member's identifier: one person in one organization.
          * @example mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
          */
         MemberId: string;
+        /** @description No input: every member of the organization the call is made in. */
+        MemberListInput: Record<string, never>;
+        /** @description The organization's members, by name. */
+        MemberPage: {
+            /** @description Every member. */
+            items: components["schemas"]["Member"][];
+        };
         /** @description An organization the person belongs to, with their membership. */
         MembershipView: {
             /** @description The organization's identifier: send it as `Gremlet-Organization`. */
@@ -3277,6 +3313,8 @@ export interface components {
             ended_at?: string | null;
             /** @description The run's identifier. */
             id: components["schemas"]["RunId"];
+            /** @description The issue it worked. */
+            issue_id: components["schemas"]["IssueId"];
             /** @description The run's one-line note. */
             note?: string | null;
             /** @description finished, waiting, needs_you, failed, or stopped, once it ended. */
@@ -5642,6 +5680,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LabelPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    member_list: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List the organization's members */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberPage"];
                 };
             };
             default: components["responses"]["Problem"];
