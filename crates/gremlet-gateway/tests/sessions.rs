@@ -541,6 +541,7 @@ impl World {
             accounts: vec![v1::AccountChoice {
                 account_id: "acct".into(),
                 harness: "stub".into(),
+                ..Default::default()
             }],
             input: Some(v1::RunInput {
                 items: vec![v1::InputItem {
