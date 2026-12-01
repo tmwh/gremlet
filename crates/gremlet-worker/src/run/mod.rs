@@ -1537,6 +1537,21 @@ async fn run(
         context: ContextSpec::default(),
         confinement: None,
     };
+    let mut emitted = EmittedIndex::default();
+    if session.harness_session_id.is_some() {
+        match adapter.backfill(&session, &EmittedIndex::default()).await {
+            Ok(earlier) => {
+                for event in &earlier {
+                    if let Some(item) = &event.item_id {
+                        emitted.insert(&event.agent, item);
+                    }
+                }
+            }
+            Err(error) => {
+                tracing::warn!(%error, "could not read the items of the session's earlier runs")
+            }
+        }
+    }
     let started = tokio::select! {
         started = adapter.start(&cx, Input::Prompt(convert::input(assign.input.as_ref()))) => started,
         () = attempt.cancelled.cancelled() => return cancelled(),
@@ -1555,7 +1570,6 @@ async fn run(
     let deadline =
         tokio::time::sleep(max_duration.unwrap_or(Duration::from_secs(u64::from(u32::MAX))));
     tokio::pin!(deadline);
-    let mut emitted = EmittedIndex::default();
     let mut report: Option<EndReport> = None;
     let mut control_open = true;
     loop {

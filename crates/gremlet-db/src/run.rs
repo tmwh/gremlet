@@ -713,6 +713,28 @@ impl Tenant {
         Ok(stored)
     }
 
+    /// The events of an issue's transcript that carry one of these item ids, as their agent, item
+    /// id and kind. The issue's prefix of the primary key bounds the scan.
+    pub async fn stored_items(
+        &mut self,
+        issue_id: Uuid,
+        item_ids: &[String],
+    ) -> Result<Vec<(Option<Uuid>, String, String)>, Error> {
+        Ok(sqlx::query!(
+            r#"
+            SELECT session_agent_id, item_id, kind FROM transcript_event
+            WHERE issue_id = $1 AND item_id = ANY($2)
+            "#,
+            issue_id,
+            item_ids,
+        )
+        .fetch_all(self.conn())
+        .await?
+        .into_iter()
+        .map(|row| (row.session_agent_id, row.item_id, row.kind))
+        .collect())
+    }
+
     /// An issue's events after a sequence number, in order.
     pub async fn transcript(
         &mut self,

@@ -7,7 +7,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, OnceLock};
@@ -1339,5 +1339,44 @@ async fn a_members_existing_checkout_survives_a_full_run_and_a_refused_run() {
     assert_eq!(
         std::fs::read_to_string(member.join(".env")).unwrap(),
         "TOKEN=local\n"
+    );
+}
+
+/// A run that resumes the team's session backfills only what its own stream missed: the items of
+/// the session's earlier runs are in the index the backfill skips.
+#[tokio::test]
+async fn a_resumed_session_backfills_only_what_its_stream_missed() {
+    let fixture = Fixture::new().await;
+    let mut platform = Platform::new(fixture.supervisor());
+    platform
+        .send(
+            "cmd-1",
+            platform_frame::Frame::Assign(assign("run-1", "ws-1", "first")),
+        )
+        .await;
+    let first = platform.ended("run-1").await;
+    let mut resumed = assign("run-2", "ws-1", "second");
+    if let Some(reference) = resumed.session.as_mut() {
+        reference.harness_session_id = first.harness_session_id.clone();
+    }
+    platform
+        .send("cmd-2", platform_frame::Frame::Assign(resumed))
+        .await;
+    platform.ended("run-2").await;
+    let earlier: BTreeSet<&str> = platform
+        .events("run-1")
+        .iter()
+        .map(|event| event.item_id.as_str())
+        .filter(|item| !item.is_empty())
+        .collect();
+    assert!(!earlier.is_empty(), "the first run carried items");
+    let repeated: Vec<&v1::Event> = platform
+        .events("run-2")
+        .iter()
+        .filter(|event| earlier.contains(event.item_id.as_str()))
+        .collect();
+    assert!(
+        repeated.is_empty(),
+        "the second run repeated the first run's items: {repeated:?}"
     );
 }

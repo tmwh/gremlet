@@ -1325,6 +1325,27 @@ impl RunService {
                         .map_err(internal)?;
                 }
             }
+            let backfilled: Vec<String> = new
+                .iter()
+                .filter(|event| event.backfilled && !event.item_id.is_empty())
+                .map(|event| event.item_id.clone())
+                .collect();
+            if !backfilled.is_empty() {
+                let mut stored: HashSet<(Option<Uuid>, String, String)> = tenant
+                    .stored_items(run.issue_id, &backfilled)
+                    .await
+                    .map_err(internal)?
+                    .into_iter()
+                    .collect();
+                new.retain(|event| {
+                    let fresh = stored.insert((
+                        event.session_agent_id,
+                        event.item_id.clone(),
+                        event.kind.clone(),
+                    ));
+                    fresh || !event.backfilled || event.item_id.is_empty()
+                });
+            }
             tenant
                 .append_events(run.issue_id, run.id, &new)
                 .await

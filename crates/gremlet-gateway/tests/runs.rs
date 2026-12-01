@@ -8,7 +8,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -1389,6 +1389,158 @@ async fn us_19_3_writing_teams_take_turns_on_the_shared_checkout_through_the_gat
         git(&checkout, &["show", &format!("{parked}:README.md")]),
         "changed"
     );
+    served.stop().await;
+    test.drop().await;
+}
+
+/// A later run resumes the team's session, and the backfill at its end adds only what neither
+/// run's stream carried: every item is in the issue's transcript once, under the run that made it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_resumed_session_backfills_only_what_its_stream_missed() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test, "alpha", "ALP", "slow").await;
+    let platform = test.platform.clone();
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let worker = real_worker(&platform, &company.org, &format!("http://{addr}")).await;
+    connected(&test, &company, worker.id).await;
+
+    let first = start(&platform, &company, &AnyOnlineWorker).await;
+    ended(&platform, &company).await;
+    call(
+        &platform,
+        &company.org,
+        "comment.add",
+        json!({ "issue": company.issue.to_string(), "body": "summarize" }),
+    )
+    .await;
+    orchestrate(&platform, &company, &AnyOnlineWorker).await;
+    let runs = eventually("the second run to end", || async {
+        let runs = session(&platform, &company).await["runs"].clone();
+        let runs = runs.as_array().unwrap().clone();
+        (runs.len() == 2 && runs.iter().all(|run| run["state"] == "ended")).then_some(runs)
+    })
+    .await;
+    let second = runs
+        .iter()
+        .map(|run| run["id"].as_str().unwrap().to_owned())
+        .find(|id| *id != first.to_string())
+        .unwrap();
+
+    let events = transcript(&platform, &company).await;
+    let mut items = BTreeSet::new();
+    for event in events.iter().filter(|e| e["item_id"] != "") {
+        assert!(
+            items.insert((event["item_id"].to_string(), event["kind"].to_string())),
+            "an item is stored twice: {event}"
+        );
+    }
+    let by_run = |run: &str| -> Vec<String> {
+        said(
+            &events
+                .iter()
+                .filter(|e| e["run_id"] == run)
+                .cloned()
+                .collect::<Vec<_>>(),
+        )
+    };
+    assert_eq!(by_run(&first.to_string()), ["one", "two", "three"]);
+    assert_eq!(by_run(&second), ["summary"]);
+    drop(worker);
+    served.stop().await;
+    test.drop().await;
+}
+
+/// A worker that backfills an item the transcript already holds, such as an older worker or one
+/// that lost its index, stores nothing for it: the platform refuses a backfilled event whose item
+/// is stored for the issue with the same agent and kind, acknowledges it, and keeps what is new.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_backfilled_event_for_a_stored_item_is_not_stored_again() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test, "alpha", "ALP", "hello").await;
+    let platform = test.platform.clone();
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let hand = HandWorker::enroll(&platform, &company.org, addr, 9).await;
+    let (mut socket, _) = hand.connect(Vec::new()).await;
+    connected(&test, &company, hand.id).await;
+    let run_id = start(&platform, &company, &AnyOnlineWorker)
+        .await
+        .to_string();
+    let (command_id, _) = expect(&mut socket, "the assignment", |f| {
+        matches!(f, platform_frame::Frame::Assign(_))
+    })
+    .await;
+    send(
+        &mut socket,
+        worker_frame::Frame::CommandAck(v1::CommandAck {
+            command_ids: vec![command_id],
+        }),
+    )
+    .await;
+
+    let backfilled = |seq, item: &str, kind: &str, text: &str| v1::Event {
+        seq,
+        agent_id: "lead".to_owned(),
+        kind: kind.to_owned(),
+        item_id: item.to_owned(),
+        payload_json: serde_json::to_vec(&json!({ "text": text })).unwrap(),
+        backfilled: true,
+        ..v1::Event::default()
+    };
+    send(
+        &mut socket,
+        worker_frame::Frame::EventBatch(v1::EventBatch {
+            run_id: run_id.clone(),
+            attempt: 1,
+            events: vec![event(1, "live")],
+        }),
+    )
+    .await;
+    assert_eq!(
+        acked(
+            &expect(&mut socket, "an ack", |f| acked(f).is_some())
+                .await
+                .1
+        ),
+        Some(1)
+    );
+    send(
+        &mut socket,
+        worker_frame::Frame::EventBatch(v1::EventBatch {
+            run_id: run_id.clone(),
+            attempt: 1,
+            events: vec![
+                backfilled(2, "item-1", "message", "live again"),
+                backfilled(3, "item-9", "message", "missed"),
+                backfilled(4, "item-9", "message", "missed again"),
+            ],
+        }),
+    )
+    .await;
+    assert_eq!(
+        acked(
+            &expect(&mut socket, "an ack", |f| acked(f).is_some())
+                .await
+                .1
+        ),
+        Some(4),
+        "refused events are acknowledged"
+    );
+    let events = transcript(&platform, &company).await;
+    assert_eq!(said(&events), ["live", "missed"]);
     served.stop().await;
     test.drop().await;
 }

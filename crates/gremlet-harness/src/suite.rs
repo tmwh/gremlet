@@ -754,9 +754,35 @@ async fn s2_resume(f: &Fixture<'_>) -> Outcome {
     let machine = f.machine("a");
     let mut session = f.session(&machine, &f.account("a").await?, "s2").await?;
     session.harness_session_id = Some(f.drive(&f.default_cx(&session), S2).await?.completed()?);
+    let earlier = f
+        .adapter
+        .backfill(&session, &EmittedIndex::default())
+        .await?;
+    ensure!(
+        earlier.iter().any(|event| event.item_id.is_some()),
+        "a backfill of the first run found no item"
+    );
 
     let recall = f.drive(&f.default_cx(&session), S2_RECALL).await?;
     recall.completed()?;
+    let mut after = EmittedIndex::default();
+    for event in f
+        .adapter
+        .backfill(&session, &EmittedIndex::default())
+        .await?
+    {
+        if let Some(item) = &event.item_id {
+            after.insert(&event.agent, item);
+        }
+    }
+    for event in &earlier {
+        if let Some(item) = &event.item_id {
+            ensure!(
+                after.contains(&event.agent, item),
+                "an item of the first run has another id once the session resumed, so a resumed run's backfill would repeat it: {event:?}"
+            );
+        }
+    }
     ensure!(
         recall.lead_text().contains(S2_WORD),
         "the resumed session forgot the word: {}",
