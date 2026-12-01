@@ -911,7 +911,7 @@ async fn listings_show_a_member_only_what_they_may_see() {
             .await,
     );
     not_found(
-        w.call_as(&m, "wait.list", json!({ "team_id": hidden_team }))
+        w.call_as(&m, "team.waits", json!({ "team_id": hidden_team }))
             .await,
     );
     not_found(w.call_as(&m, "wait.list", json!({ "issue": hidden })).await);
@@ -950,7 +950,7 @@ async fn listings_show_a_member_only_what_they_may_see() {
     );
 
     let waits = w
-        .call_as(&m, "wait.list", json!({ "team_id": team }))
+        .call_as(&m, "team.waits", json!({ "team_id": team }))
         .await
         .unwrap();
     let items = waits["items"].as_array().unwrap();
@@ -959,7 +959,7 @@ async fn listings_show_a_member_only_what_they_may_see() {
     assert!(items.iter().all(|wait| wait["issue_key"] == "CORE-1"));
     let on_issue = items.iter().find(|wait| wait["kind"] == "issue").unwrap();
     assert_eq!(on_issue["waited_issue_id"], Value::Null, "{waits}");
-    let as_admin = w.ok("wait.list", json!({ "team_id": team })).await;
+    let as_admin = w.ok("team.waits", json!({ "team_id": team })).await;
     let on_issue = as_admin["items"]
         .as_array()
         .unwrap()
@@ -968,10 +968,18 @@ async fn listings_show_a_member_only_what_they_may_see() {
         .unwrap();
     assert_eq!(on_issue["waited_issue_id"], hidden.as_str());
 
-    let both = w
-        .call_as(&m, "wait.list", json!({ "issue": open, "team_id": team }))
+    let one = w
+        .call_as(&m, "wait.list", json!({ "issue": open }))
         .await
-        .unwrap_err();
-    assert_eq!(both.code, ErrorCode::InvalidInput);
+        .unwrap();
+    assert_eq!(one["items"].as_array().unwrap().len(), 2);
+    assert!(
+        one["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|wait| wait["waited_issue_id"].is_null()),
+        "{one}"
+    );
     w.test.drop().await;
 }

@@ -30,7 +30,7 @@ pub use issue::{
 };
 pub use orchestration::{
     Hold, HoldList, HoldPlace, HoldRelease, QueueEntry, QueueState, Run, RunGet, RunList, RunStop,
-    RunStopped, TeamQueue, TeamQueueGet, Wait, WaitList,
+    RunStopped, TeamQueue, TeamQueueGet, TeamWaitsList, Wait, WaitList,
 };
 pub use organization::{Organization, OrganizationGet, OrganizationSettingsUpdate};
 pub use project::{

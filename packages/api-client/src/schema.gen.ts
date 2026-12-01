@@ -548,6 +548,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/issues/{issue}/waits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what an issue waits for
+         * @description Lists an issue's waits: timers, other issues, answers, approvals, reviews, and background commands. When one resolves, or reaches its maximum age, the issue gets a trigger and rejoins its team's queue. team.waits lists a whole team's.
+         */
+        get: operations["wait_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/labels": {
         parameters: {
             query?: never;
@@ -1160,7 +1180,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/waits": {
+    "/v1/teams/{team_id}/waits": {
         parameters: {
             query?: never;
             header?: never;
@@ -1168,10 +1188,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List what an issue or a team waits for
-         * @description Lists the waits of one issue, or of every issue assigned to a team that the caller may see: timers, other issues, answers, approvals, reviews, and background commands. When one resolves, or reaches its maximum age, the issue gets a trigger and rejoins its team's queue. Name exactly one of issue or team_id.
+         * List what a team's issues wait for
+         * @description Lists the waits of every issue assigned to a team that the caller may see, open ones first, each with its issue's key: what the team's waiting issues wait for, in one call.
          */
-        get: operations["wait_list"];
+        get: operations["team_waits"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3329,6 +3349,13 @@ export interface components {
             /** @description Who can see the team. */
             visibility?: components["schemas"]["Visibility"] | null;
         };
+        /** @description The team whose waits to list. */
+        TeamWaitsInput: {
+            /** @description Also list resolved waits. Defaults to false. */
+            include_resolved?: boolean | null;
+            /** @description The team's identifier. */
+            team_id: components["schemas"]["TeamId"];
+        };
         /**
          * @description A sign-in terminal's identifier.
          * @example term_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
@@ -3478,14 +3505,12 @@ export interface components {
         WaitId: string;
         /** @description What a waiting issue waits for (section 5.8). */
         WaitKind: "timer" | "issue" | "ask" | "approval" | "deliverable" | "command";
-        /** @description The issue, or the team, whose waits to list: name exactly one. */
+        /** @description The issue whose waits to list. */
         WaitListInput: {
             /** @description Also list resolved waits. Defaults to false. */
             include_resolved?: boolean | null;
             /** @description The issue: an id or a key. */
-            issue?: string | null;
-            /** @description The team: the waits of every issue assigned to it that the caller may see. */
-            team_id?: components["schemas"]["TeamId"] | null;
+            issue: string;
         };
         /** @description Waits, open ones first. */
         WaitListing: {
@@ -4982,6 +5007,39 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    wait_list: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Also list resolved waits. Defaults to false.
+                 * @example true
+                 */
+                include_resolved?: boolean | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The issue: an id or a key. */
+                issue: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List what an issue waits for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WaitListing"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     label_list: {
         parameters: {
             query?: never;
@@ -6333,32 +6391,25 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    wait_list: {
+    team_waits: {
         parameters: {
             query?: {
-                /**
-                 * @description Also list resolved waits. Defaults to false.
-                 * @example true
-                 */
+                /** @description Also list resolved waits. Defaults to false. */
                 include_resolved?: boolean | null;
-                /**
-                 * @description The issue: an id or a key.
-                 * @example iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
-                 */
-                issue?: string | null;
-                /** @description The team: the waits of every issue assigned to it that the caller may see. */
-                team_id?: components["schemas"]["TeamId"] | null;
             };
             header: {
                 /** @description The organization the request is made in, as its identifier. */
                 "Gremlet-Organization": components["parameters"]["Organization"];
             };
-            path?: never;
+            path: {
+                /** @description The team's identifier. */
+                team_id: components["schemas"]["TeamId"];
+            };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description List what an issue or a team waits for */
+            /** @description List what a team's issues wait for */
             200: {
                 headers: {
                     [name: string]: unknown;

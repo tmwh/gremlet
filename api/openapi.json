@@ -5984,6 +5984,27 @@
         ],
         "type": "object"
       },
+      "TeamWaitsInput": {
+        "additionalProperties": false,
+        "description": "The team whose waits to list.",
+        "properties": {
+          "include_resolved": {
+            "description": "Also list resolved waits. Defaults to false.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team's identifier."
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "type": "object"
+      },
       "TerminalId": {
         "description": "A sign-in terminal's identifier.",
         "examples": [
@@ -6406,7 +6427,7 @@
       },
       "WaitListInput": {
         "additionalProperties": false,
-        "description": "The issue, or the team, whose waits to list: name exactly one.",
+        "description": "The issue whose waits to list.",
         "properties": {
           "include_resolved": {
             "description": "Also list resolved waits. Defaults to false.",
@@ -6417,23 +6438,12 @@
           },
           "issue": {
             "description": "The issue: an id or a key.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "team_id": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/TeamId"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The team: the waits of every issue assigned to it that the caller may see."
+            "type": "string"
           }
         },
+        "required": [
+          "issue"
+        ],
         "type": "object"
       },
       "WaitListing": {
@@ -9748,6 +9758,70 @@
         "x-gremlet-effect": "write"
       }
     },
+    "/v1/issues/{issue}/waits": {
+      "get": {
+        "description": "Lists an issue's waits: timers, other issues, answers, approvals, reviews, and background commands. When one resolves, or reaches its maximum age, the issue gets a trigger and rejoins its team's queue. team.waits lists a whole team's.",
+        "operationId": "wait_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The issue: an id or a key.",
+            "in": "path",
+            "name": "issue",
+            "required": true,
+            "schema": {
+              "description": "The issue: an id or a key.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Also list resolved waits. Defaults to false.",
+            "example": true,
+            "in": "query",
+            "name": "include_resolved",
+            "required": false,
+            "schema": {
+              "description": "Also list resolved waits. Defaults to false.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitListing"
+                }
+              }
+            },
+            "description": "List what an issue waits for"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List what an issue waits for",
+        "tags": [
+          "wait"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
     "/v1/labels": {
       "get": {
         "description": "Lists every label an issue of the current organization has had, by name. Labels are created by naming them on an issue.",
@@ -12530,17 +12604,26 @@
         "x-gremlet-effect": "write"
       }
     },
-    "/v1/waits": {
+    "/v1/teams/{team_id}/waits": {
       "get": {
-        "description": "Lists the waits of one issue, or of every issue assigned to a team that the caller may see: timers, other issues, answers, approvals, reviews, and background commands. When one resolves, or reaches its maximum age, the issue gets a trigger and rejoins its team's queue. Name exactly one of issue or team_id.",
-        "operationId": "wait_list",
+        "description": "Lists the waits of every issue assigned to a team that the caller may see, open ones first, each with its issue's key: what the team's waiting issues wait for, in one call.",
+        "operationId": "team_waits",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
           },
           {
+            "description": "The team's identifier.",
+            "in": "path",
+            "name": "team_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TeamId",
+              "description": "The team's identifier."
+            }
+          },
+          {
             "description": "Also list resolved waits. Defaults to false.",
-            "example": true,
             "in": "query",
             "name": "include_resolved",
             "required": false,
@@ -12550,37 +12633,6 @@
                 "boolean",
                 "null"
               ]
-            }
-          },
-          {
-            "description": "The issue: an id or a key.",
-            "example": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
-            "in": "query",
-            "name": "issue",
-            "required": false,
-            "schema": {
-              "description": "The issue: an id or a key.",
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          {
-            "description": "The team: the waits of every issue assigned to it that the caller may see.",
-            "in": "query",
-            "name": "team_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/TeamId"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The team: the waits of every issue assigned to it that the caller may see."
             }
           }
         ],
@@ -12593,7 +12645,7 @@
                 }
               }
             },
-            "description": "List what an issue or a team waits for"
+            "description": "List what a team's issues wait for"
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -12607,9 +12659,9 @@
             "cookie": []
           }
         ],
-        "summary": "List what an issue or a team waits for",
+        "summary": "List what a team's issues wait for",
         "tags": [
-          "wait"
+          "team"
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "read"

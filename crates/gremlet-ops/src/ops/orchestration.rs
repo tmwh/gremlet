@@ -975,14 +975,12 @@ impl Operation for HoldList {
     }
 }
 
-/// The issue, or the team, whose waits to list: name exactly one.
+/// The issue whose waits to list.
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WaitListInput {
     /// The issue: an id or a key.
-    pub issue: Option<String>,
-    /// The team: the waits of every issue assigned to it that the caller may see.
-    pub team_id: Option<TeamId>,
+    pub issue: String,
     /// Also list resolved waits. Defaults to false.
     pub include_resolved: Option<bool>,
 }
@@ -1002,12 +1000,11 @@ impl Operation for WaitList {
 
     const DEF: OperationDef = OperationDef {
         name: "wait.list",
-        summary: "List what an issue or a team waits for",
-        description: "Lists the waits of one issue, or of every issue assigned to a team that \
-            the caller may see: timers, other issues, answers, approvals, reviews, and \
-            background commands. When one resolves, or reaches its maximum age, the issue gets a \
-            trigger and rejoins its team's queue. Name exactly one of issue or team_id.",
-        http: HttpBinding::get("/v1/waits"),
+        summary: "List what an issue waits for",
+        description: "Lists an issue's waits: timers, other issues, answers, approvals, reviews, \
+            and background commands. When one resolves, or reaches its maximum age, the issue \
+            gets a trigger and rejoins its team's queue. team.waits lists a whole team's.",
+        http: HttpBinding::get("/v1/issues/{issue}/waits"),
         capability: Capability::Issues,
         effect: Effect::Read,
         exposure: Exposure::ALL,
@@ -1019,49 +1016,87 @@ impl Operation for WaitList {
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
-        let include_resolved = input.include_resolved.unwrap_or(false);
-        let rows = match (input.issue.as_deref(), input.team_id) {
-            (Some(reference), None) => {
-                let issue = find_row(cx, reference).await?;
-                cx.tenant()
-                    .list_waits(issue.id, include_resolved)
-                    .await
-                    .map_err(internal)?
-            }
-            (None, Some(team)) => {
-                let team = visible_team(cx, team).await?;
-                cx.tenant()
-                    .list_team_waits(team.id, include_resolved)
-                    .await
-                    .map_err(internal)?
-            }
-            _ => return Err(Error::invalid_input("name exactly one of issue or team_id")),
-        };
-        let see_private = sees_private(cx);
-        let ids: Vec<Uuid> = rows
-            .iter()
-            .flat_map(|row| [Some(row.issue_id), row.waited_issue_id])
-            .flatten()
-            .collect();
-        let keys: BTreeMap<Uuid, String> = cx
+        let issue = find_row(cx, &input.issue).await?;
+        let rows = cx
             .tenant()
-            .issue_keys(&ids, see_private)
+            .list_waits(issue.id, input.include_resolved.unwrap_or(false))
             .await
-            .map_err(internal)?
-            .into_iter()
-            .collect();
-        let mut items = Vec::with_capacity(rows.len());
-        for row in rows {
-            let Some(issue_key) = keys.get(&row.issue_id).cloned() else {
-                continue;
-            };
-            let mut wait = Wait::from_row(row)?;
-            wait.issue_key = issue_key;
-            wait.waited_issue_id = wait
-                .waited_issue_id
-                .filter(|waited| keys.contains_key(&waited.uuid()));
-            items.push(wait);
-        }
-        Ok(WaitListing { items })
+            .map_err(internal)?;
+        visible_waits(cx, rows).await
     }
+}
+
+/// The team whose waits to list.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TeamWaitsInput {
+    /// The team's identifier.
+    pub team_id: TeamId,
+    /// Also list resolved waits. Defaults to false.
+    pub include_resolved: Option<bool>,
+}
+
+pub struct TeamWaitsList;
+
+impl Operation for TeamWaitsList {
+    type Input = TeamWaitsInput;
+    type Output = WaitListing;
+
+    const DEF: OperationDef = OperationDef {
+        name: "team.waits",
+        summary: "List what a team's issues wait for",
+        description: "Lists the waits of every issue assigned to a team that the caller may see, \
+            open ones first, each with its issue's key: what the team's waiting issues wait for, \
+            in one call.",
+        http: HttpBinding::get("/v1/teams/{team_id}/waits"),
+        capability: Capability::Issues,
+        effect: Effect::Read,
+        exposure: Exposure::ALL,
+        example: r#"{"team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let team = visible_team(cx, input.team_id).await?;
+        let rows = cx
+            .tenant()
+            .list_team_waits(team.id, input.include_resolved.unwrap_or(false))
+            .await
+            .map_err(internal)?;
+        visible_waits(cx, rows).await
+    }
+}
+
+/// Waits as the caller may see them (section 5.3): a wait on a hidden issue is left out, and a
+/// hidden issue waited on is blanked.
+async fn visible_waits(cx: &mut Cx, rows: Vec<WaitRow>) -> Result<WaitListing> {
+    let see_private = sees_private(cx);
+    let ids: Vec<Uuid> = rows
+        .iter()
+        .flat_map(|row| [Some(row.issue_id), row.waited_issue_id])
+        .flatten()
+        .collect();
+    let keys: BTreeMap<Uuid, String> = cx
+        .tenant()
+        .issue_keys(&ids, see_private)
+        .await
+        .map_err(internal)?
+        .into_iter()
+        .collect();
+    let mut items = Vec::with_capacity(rows.len());
+    for row in rows {
+        let Some(issue_key) = keys.get(&row.issue_id).cloned() else {
+            continue;
+        };
+        let mut wait = Wait::from_row(row)?;
+        wait.issue_key = issue_key;
+        wait.waited_issue_id = wait
+            .waited_issue_id
+            .filter(|waited| keys.contains_key(&waited.uuid()));
+        items.push(wait);
+    }
+    Ok(WaitListing { items })
 }

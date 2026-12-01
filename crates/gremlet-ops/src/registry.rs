@@ -192,6 +192,7 @@ impl Registry {
             .with::<crate::ops::AccountAcknowledge>()
             .with::<crate::ops::AccountSignIn>()
             .with::<crate::ops::AccountDelete>()
+            .with::<crate::ops::TeamWaitsList>()
     }
 
     /// Adds an operation. Panics on a duplicate name, which is a programming error.
