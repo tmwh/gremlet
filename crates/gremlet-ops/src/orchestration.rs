@@ -540,6 +540,51 @@ pub(crate) async fn status_changed(
     Ok(())
 }
 
+/// A run took the issue (ISS-8, ISS-9, section 5.4): an issue that was to do, that waited on a
+/// person whose asks and approvals are all answered, or that a failure blocked is being worked
+/// on. An issue in review keeps its status while its deliverable waits, and one in backlog keeps
+/// the status a person gave it.
+async fn work_started(tenant: &mut Tenant, changes: &mut Vec<Change>, run: &RunRow) -> Result<()> {
+    let status: IssueStatus = tenant
+        .issue_status(run.issue_id)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| Error::internal("a run's issue is gone"))?
+        .parse()
+        .map_err(internal)?;
+    if !matches!(
+        status,
+        IssueStatus::Todo | IssueStatus::NeedsYou | IssueStatus::Blocked
+    ) {
+        return Ok(());
+    }
+    if status == IssueStatus::NeedsYou
+        && tenant
+            .list_waits(run.issue_id, false)
+            .await
+            .map_err(internal)?
+            .iter()
+            .any(|wait| matches!(wait.kind.as_str(), "ask" | "approval"))
+    {
+        return Ok(());
+    }
+    tenant
+        .update_issue(
+            run.issue_id,
+            &IssueChanges {
+                status: Some((IssueStatus::InProgress.as_str(), false)),
+                ..IssueChanges::default()
+            },
+        )
+        .await
+        .map_err(internal)?;
+    status_changed(tenant, changes, run.issue_id, IssueStatus::InProgress).await?;
+    if let Some(issue) = issue_view(tenant, run.issue_id, run.responsible_member_id).await? {
+        changes.push(issue.change(ChangeKind::Updated)?);
+    }
+    Ok(())
+}
+
 /// The outcome of a run whose turn ended, by the rules of section 5.4, in order.
 /// The lead's run report (RUN-8) weighs in after a stop and a harness failure: it can declare a
 /// failure, or that a person is needed; an open wait still makes the run wait.
@@ -909,6 +954,7 @@ impl Platform {
             work.changes
                 .push(Comment::delivery_changed(tenant, comment).await?);
         }
+        work_started(tenant, &mut work.changes, &row).await?;
         let change = run_change(tenant, &row, ChangeKind::Created).await?;
         let run = Run::load(tenant, row, true).await?;
         work.changes.push(change);

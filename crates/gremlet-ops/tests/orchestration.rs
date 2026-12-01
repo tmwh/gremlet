@@ -131,6 +131,10 @@ impl World {
         self.run(issue).await
     }
 
+    async fn status(&self, issue: &str) -> Value {
+        self.ok("issue.get", json!({ "issue": issue })).await["status"].clone()
+    }
+
     async fn queue(&self, team: &str) -> Value {
         self.ok("team.queue", json!({ "team_id": team })).await
     }
@@ -548,6 +552,108 @@ async fn join_all<F: std::future::Future>(futures: Vec<F>) -> Vec<F::Output> {
     outputs.into_iter().map(Option::unwrap).collect()
 }
 
+/// US-12.5 and US-17 (ISS-8, ISS-9): needs you ends when every ask and approval is answered and
+/// a run takes the issue again; with one still open it stays; a run after a failure takes a
+/// blocked issue back into progress; an issue in review keeps its status while its deliverable
+/// waits.
+#[tokio::test]
+async fn us_12_5_needs_you_ends_when_the_answers_are_in_and_work_resumes() {
+    let Some(mut w) = world().await else {
+        return;
+    };
+    let team = w.team("Development").await;
+    let issue = w.issue("Search the web", Some(&team), "high").await;
+
+    w.pass().await;
+    for reference in ["approval-1", "ask-2"] {
+        let kind = if reference.starts_with("approval") {
+            WaitKind::Approval
+        } else {
+            WaitKind::Ask
+        };
+        w.wait(&issue, kind, |spec| {
+            spec.reference = Some(reference.to_owned())
+        })
+        .await;
+    }
+    assert_eq!(w.end(&issue, None, None).await["outcome"], "needs_you");
+    assert_eq!(w.status(&issue).await, "needs_you");
+
+    w.test
+        .platform
+        .resolve_waits(
+            w.org.id,
+            WaitKind::Approval,
+            "approval-1",
+            json!({ "decision": "approved" }),
+        )
+        .await
+        .unwrap();
+    w.pass().await;
+    assert_eq!(
+        w.channel.assignments().len(),
+        2,
+        "the approval starts a run"
+    );
+    assert_eq!(
+        w.status(&issue).await,
+        "needs_you",
+        "an ask of the issue is still open"
+    );
+    assert_eq!(w.end(&issue, None, None).await["outcome"], "needs_you");
+
+    w.test
+        .platform
+        .resolve_waits(w.org.id, WaitKind::Ask, "ask-2", json!({ "answer": "yes" }))
+        .await
+        .unwrap();
+    w.pass().await;
+    assert_eq!(w.channel.assignments().len(), 3);
+    assert_eq!(w.status(&issue).await, "in_progress", "every answer is in");
+    assert_eq!(w.end(&issue, None, None).await["outcome"], "finished");
+    assert_eq!(w.status(&issue).await, "in_progress");
+
+    w.ok(
+        "comment.add",
+        json!({ "issue": issue, "body": "One more thing." }),
+    )
+    .await;
+    w.pass().await;
+    w.end(&issue, Some("the harness exited with status 1"), None)
+        .await;
+    assert_eq!(w.status(&issue).await, "blocked");
+    w.ok(
+        "comment.add",
+        json!({ "issue": issue, "body": "Try again." }),
+    )
+    .await;
+    w.pass().await;
+    assert_eq!(
+        w.status(&issue).await,
+        "in_progress",
+        "a run after a failure works on the issue again"
+    );
+    w.wait(&issue, WaitKind::Deliverable, |spec| {
+        spec.reference = Some("dlv-1".to_owned())
+    })
+    .await;
+    assert_eq!(w.end(&issue, None, None).await["outcome"], "waiting");
+    assert_eq!(w.status(&issue).await, "in_review");
+    w.ok(
+        "comment.add",
+        json!({ "issue": issue, "body": "A question about the guide." }),
+    )
+    .await;
+    w.pass().await;
+    assert_eq!(w.channel.assignments().len(), 6, "the comment starts a run");
+    assert_eq!(
+        w.status(&issue).await,
+        "in_review",
+        "the deliverable still waits for review"
+    );
+    w.test.drop().await;
+}
+
 #[tokio::test]
 async fn us_12_5_a_run_ends_with_an_outcome_and_the_issue_follows_it() {
     let Some(mut w) = world().await else {
@@ -559,6 +665,16 @@ async fn us_12_5_a_run_ends_with_an_outcome_and_the_issue_follows_it() {
     let review = w.issue("Write the guide", Some(&team), "low").await;
 
     w.pass().await;
+    assert_eq!(
+        w.ok("issue.get", json!({ "issue": failing })).await["status"],
+        "in_progress",
+        "an issue leaves todo when a run takes it"
+    );
+    assert_eq!(
+        w.ok("issue.get", json!({ "issue": fine })).await["status"],
+        "todo",
+        "an issue still in the queue is not started"
+    );
     let failed = w
         .end(&failing, Some("the harness exited with status 1"), None)
         .await;
@@ -575,7 +691,8 @@ async fn us_12_5_a_run_ends_with_an_outcome_and_the_issue_follows_it() {
     assert_eq!(finished["note"], "Answered on the issue");
     assert_eq!(
         w.ok("issue.get", json!({ "issue": fine })).await["status"],
-        "todo"
+        "in_progress",
+        "a finished run leaves the status where the work put it; the lead or a person closes it"
     );
 
     w.pass().await;

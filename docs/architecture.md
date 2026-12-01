@@ -806,6 +806,7 @@ How the rules apply, as WP-05 built them:
 - A wait on an ask or an approval counts as an open ask for `needs_you` until the ask and approval tables arrive (WP-20).
 - `waiting` moves the issue to `in review` when one of the open waits is on a deliverable.
 - `failed` moves the issue to `blocked`, and `needs_you` to `needs you`. Both happen only while the issue is open.
+- When the dispatcher starts a run on an issue, an issue in `todo` or `blocked`, or in `needs you` with no ask or approval still open, moves to `in progress` (ISS-8, ISS-9: the answer clears the flag and work resumes). `in review` stays while its deliverable waits, `backlog` stays as a person set it, and `finished` leaves the status where the work put it: the lead or a person moves the issue on.
 - A run asked to stop (`run.stop_reason`: `stopped`, `held`, `reassigned`, or `closed`) ends as `stopped` with that reason as its detail. A queued run, which no worker has, ends at once. A starting or running one moves to `ending`, the worker gets one cancel, and the run ends when the worker's end report arrives.
 - Steering and interrupting comments the run never acknowledged are marked `converted` and each becomes a `comment` trigger (section 5.7).
 
