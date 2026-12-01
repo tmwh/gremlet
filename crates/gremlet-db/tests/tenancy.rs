@@ -1045,6 +1045,8 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
             excerpt: None,
             action_required: false,
             push_defaults: &["mention".to_owned()],
+            team_id: None,
+            parts: &serde_json::json!({ "kind": "mention", "comment": "Seed" }),
         })
         .await
         .expect("notification")

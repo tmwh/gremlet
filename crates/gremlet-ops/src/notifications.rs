@@ -8,7 +8,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gremlet_core::id::{
-    ApprovalId, AskId, BudgetId, DeliverableId, HoldId, IssueId, MemberId, NotificationId,
+    ApprovalId, AskId, BudgetId, DeliverableId, HoldId, IssueId, MemberId, NotificationId, TeamId,
+};
+use gremlet_core::model::{
+    AskKind, BudgetMetric, BudgetPeriod, BudgetScope, HoldReason, RunBlockedReason,
 };
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
@@ -24,6 +27,7 @@ use uuid::Uuid;
 
 use crate::keys::Keyring;
 use crate::operation::{Change, ChangeKind, Cx};
+use crate::ops::deliverable::ReviewDecision;
 use crate::platform::internal;
 
 /// What a notification is about.
@@ -42,7 +46,7 @@ pub enum NotificationKind {
     Mention,
     /// A run on the member's issue failed.
     RunFailed,
-    /// A run on the member's issue ended needing a person.
+    /// A run on the member's issue ended needing a person for a reason no other card carries.
     RunNeedsYou,
     /// A worker refused to start a run on the member's issue.
     AssignmentRefused,
@@ -78,6 +82,17 @@ impl NotificationKind {
         Self::RunNeedsYou,
         Self::AssignmentRefused,
         Self::BudgetExhausted,
+        Self::Hold,
+    ];
+
+    /// What goes to an issue's responsible member, and moves to the next one when it changes.
+    pub const RESPONSIBLE: [Self; 7] = [
+        Self::Ask,
+        Self::Approval,
+        Self::ReviewRequested,
+        Self::RunFailed,
+        Self::RunNeedsYou,
+        Self::AssignmentRefused,
         Self::Hold,
     ];
 
@@ -142,6 +157,267 @@ pub struct NotificationIssue {
     pub title: String,
 }
 
+/// What a card's cause is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReferenceKind {
+    /// A team's ask.
+    Ask,
+    /// A call waiting for approval.
+    Approval,
+    /// A deliverable to review.
+    Deliverable,
+    /// A review of a deliverable.
+    DeliverableReview,
+    /// A comment that mentions the member.
+    Comment,
+    /// A run.
+    Run,
+    /// A hold, such as a budget's.
+    Hold,
+    /// A budget.
+    Budget,
+}
+
+/// The thing a card is about: its kind and its identifier, such as an ask and `ask_…`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct NotificationReference {
+    /// What kind of thing it is.
+    pub kind: ReferenceKind,
+    /// Its identifier, such as `ask_…` or `run_…`.
+    pub id: String,
+}
+
+impl NotificationReference {
+    /// From a stored cause, such as `ask:<id>`, `refused:<run id>`, or
+    /// `budget:<id>:<period start>:<threshold>`.
+    fn parse(stored: &str) -> Result<Self> {
+        let mut segments = stored.split(':');
+        let kind = match segments.next() {
+            Some("ask") => ReferenceKind::Ask,
+            Some("approval") => ReferenceKind::Approval,
+            Some("deliverable") => ReferenceKind::Deliverable,
+            Some("review") => ReferenceKind::DeliverableReview,
+            Some("comment") => ReferenceKind::Comment,
+            Some("run" | "refused") => ReferenceKind::Run,
+            Some("hold") => ReferenceKind::Hold,
+            Some("budget") => ReferenceKind::Budget,
+            _ => {
+                return Err(internal(format!(
+                    "a notification with an unknown cause {stored}"
+                )));
+            }
+        };
+        let id = segments
+            .next()
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| internal(format!("a notification cause without an id: {stored}")))?;
+        Ok(Self {
+            kind,
+            id: id.to_owned(),
+        })
+    }
+}
+
+/// A budget, as its cards name it.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct BudgetParts {
+    /// The budget's identifier.
+    pub id: BudgetId,
+    /// What it covers.
+    pub scope: BudgetScope,
+    /// The project's or team's name or the issue's key; null for the organization.
+    pub scope_name: Option<String>,
+    /// What it counts.
+    pub metric: BudgetMetric,
+    /// The period its counter covers.
+    pub period: BudgetPeriod,
+    /// Its limit, in the metric's unit.
+    pub limit: f64,
+}
+
+impl BudgetParts {
+    /// Such as "project Core" or "the organization".
+    fn label(&self) -> String {
+        match (self.scope, &self.scope_name) {
+            (BudgetScope::Organization, _) => "the organization".to_owned(),
+            (BudgetScope::Subtree, Some(name)) => format!("team {name} and the teams below it"),
+            (scope, Some(name)) => format!("{} {name}", scope.as_str()),
+            (scope, None) => scope.as_str().to_owned(),
+        }
+    }
+
+    /// Such as "daily run time".
+    fn limit_name(&self) -> String {
+        let metric = match self.metric {
+            BudgetMetric::RunSeconds => "run time",
+            other => other.as_str(),
+        };
+        let period = match self.period {
+            BudgetPeriod::Day => "daily ",
+            BudgetPeriod::Week => "weekly ",
+            BudgetPeriod::Month => "monthly ",
+            BudgetPeriod::Total => "",
+        };
+        format!("{period}{metric}")
+    }
+}
+
+/// The parts of a card's title as data, so a client words and translates the sentence itself.
+/// `title` is the English sentence made of them. Text parts are the first line of what they
+/// quote, clipped.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[schemars(transform = describe_kind)]
+pub enum NotificationParts {
+    /// "Answer: <prompt>", "Provide a secret: <prompt>", or "Do a step: <prompt>".
+    Ask {
+        /// What the team asks for.
+        ask: AskKind,
+        /// The question or the step.
+        prompt: String,
+    },
+    /// "Approve or deny: <summary>".
+    Approval {
+        /// What the call would do.
+        summary: String,
+    },
+    /// "Review: <deliverable>".
+    ReviewRequested {
+        /// The deliverable's title.
+        deliverable: String,
+    },
+    /// "Approved: <deliverable>" or "Changes requested: <deliverable>".
+    ReviewDecided {
+        /// What the reviewer decided.
+        decision: ReviewDecision,
+        /// The deliverable's title.
+        deliverable: String,
+    },
+    /// "Mentioned: <comment>".
+    Mention {
+        /// The comment.
+        comment: String,
+    },
+    /// "A run failed", with what it said when it said something.
+    RunFailed {
+        /// The error or the lead's note; null when the run said nothing.
+        said: Option<String>,
+    },
+    /// "A run needs you: <reason>", for a reason no other card carries: a run that waits on an
+    /// ask, an approval, or a review raises no card of its own.
+    RunNeedsYou {
+        /// Why the run needs a person.
+        reason: String,
+    },
+    /// "A worker refused to start the run: <reason>".
+    AssignmentRefused {
+        /// Why the worker refused.
+        reason: RunBlockedReason,
+    },
+    /// "Budget of <budget> at <threshold>% of its <limit> limit".
+    BudgetThreshold {
+        /// The budget.
+        budget: BudgetParts,
+        /// The threshold crossed, in percent of the limit.
+        threshold: i32,
+        /// How much of the limit is used.
+        used: f64,
+    },
+    /// "Raise the budget of <budget>: its <limit> limit is used up".
+    BudgetExhausted {
+        /// The budget.
+        budget: BudgetParts,
+    },
+    /// "The issue is held: release the hold to resume it".
+    Hold {
+        /// Why the issue is held.
+        reason: HoldReason,
+    },
+}
+
+/// Describes the tag every variant of NotificationParts carries.
+fn describe_kind(schema: &mut schemars::Schema) {
+    let variants = schema
+        .get_mut("oneOf")
+        .and_then(serde_json::Value::as_array_mut);
+    for variant in variants.into_iter().flatten() {
+        if let Some(kind) = variant.pointer_mut("/properties/kind")
+            && let Some(kind) = kind.as_object_mut()
+        {
+            kind.insert(
+                "description".to_owned(),
+                "The card's kind, the same as the notification's.".into(),
+            );
+        }
+    }
+}
+
+impl NotificationParts {
+    pub fn kind(&self) -> NotificationKind {
+        match self {
+            Self::Ask { .. } => NotificationKind::Ask,
+            Self::Approval { .. } => NotificationKind::Approval,
+            Self::ReviewRequested { .. } => NotificationKind::ReviewRequested,
+            Self::ReviewDecided { .. } => NotificationKind::ReviewDecided,
+            Self::Mention { .. } => NotificationKind::Mention,
+            Self::RunFailed { .. } => NotificationKind::RunFailed,
+            Self::RunNeedsYou { .. } => NotificationKind::RunNeedsYou,
+            Self::AssignmentRefused { .. } => NotificationKind::AssignmentRefused,
+            Self::BudgetThreshold { .. } => NotificationKind::BudgetThreshold,
+            Self::BudgetExhausted { .. } => NotificationKind::BudgetExhausted,
+            Self::Hold { .. } => NotificationKind::Hold,
+        }
+    }
+
+    /// The English title.
+    fn title(&self) -> String {
+        match self {
+            Self::Ask { ask, prompt } => {
+                let action = match ask {
+                    AskKind::Secret => "Provide a secret",
+                    AskKind::ManualStep => "Do a step",
+                    _ => "Answer",
+                };
+                format!("{action}: {prompt}")
+            }
+            Self::Approval { summary } => format!("Approve or deny: {summary}"),
+            Self::ReviewRequested { deliverable } => format!("Review: {deliverable}"),
+            Self::ReviewDecided {
+                decision,
+                deliverable,
+            } => format!(
+                "{}: {deliverable}",
+                match decision {
+                    ReviewDecision::Approve => "Approved",
+                    ReviewDecision::RequestChanges => "Changes requested",
+                }
+            ),
+            Self::Mention { comment } => format!("Mentioned: {comment}"),
+            Self::RunFailed { said: Some(said) } => format!("A run failed: {said}"),
+            Self::RunFailed { said: None } => "A run failed".to_owned(),
+            Self::RunNeedsYou { reason } => format!("A run needs you: {reason}"),
+            Self::AssignmentRefused { reason } => format!(
+                "A worker refused to start the run: {}",
+                reason.as_str().replace('_', " ")
+            ),
+            Self::BudgetThreshold {
+                budget, threshold, ..
+            } => format!(
+                "Budget of {} at {threshold}% of its {} limit",
+                budget.label(),
+                budget.limit_name()
+            ),
+            Self::BudgetExhausted { budget } => format!(
+                "Raise the budget of {}: its {} limit is used up",
+                budget.label(),
+                budget.limit_name()
+            ),
+            Self::Hold { .. } => "The issue is held: release the hold to resume it".to_owned(),
+        }
+    }
+}
+
 /// One card in a member's inbox.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct Notification {
@@ -151,8 +427,16 @@ pub struct Notification {
     pub kind: NotificationKind,
     /// The issue it is about.
     pub issue: Option<NotificationIssue>,
-    /// What happened and what to do, in one line.
+    /// The thing it is about, such as the ask or the run. Every card of one cause has the same.
+    pub reference: NotificationReference,
+    /// The team that raised it, such as the team that asked or whose run failed; null for what
+    /// a person or the platform raised.
+    pub team_id: Option<TeamId>,
+    /// What happened and what to do, in one line of English.
     pub title: String,
+    /// The title's parts, for a client to word the sentence in its own language. Null only on a
+    /// card raised before cards had them: show its title.
+    pub parts: Option<NotificationParts>,
     /// The start of the question, the error, or the comment.
     pub excerpt: Option<String>,
     /// Whether it asks the member to act. Such a card stays open until its cause is settled.
@@ -163,6 +447,14 @@ pub struct Notification {
     pub read_at: Option<Timestamp>,
     /// When its cause was settled: the ask answered, the approval decided, a later run started.
     pub resolved_at: Option<Timestamp>,
+    /// The member who settled it, such as by answering the ask.
+    pub resolved_by_member_id: Option<MemberId>,
+    /// The team that settled it, such as by withdrawing its deliverable. With neither, a settled
+    /// card was settled by the platform: a later run started, the approval expired.
+    pub resolved_by_team_id: Option<TeamId>,
+    /// Set when the card was settled by moving it to this member, the issue's new responsible
+    /// member, who has it now.
+    pub moved_to_member_id: Option<MemberId>,
     /// The path that opens it in the web app.
     pub url: String,
 }
@@ -183,12 +475,22 @@ impl Notification {
             kind,
             url: kind.url(issue.as_ref().map(|issue| issue.key.as_str())),
             issue,
+            reference: NotificationReference::parse(&row.reference)?,
+            team_id: row.team_id.map(TeamId::from_uuid),
             title: row.title,
+            parts: row
+                .parts
+                .map(serde_json::from_value)
+                .transpose()
+                .map_err(internal)?,
             excerpt: row.excerpt,
             action_required: row.action_required,
             created_at: row.created_at.into(),
             read_at: row.read_at.map(Into::into),
             resolved_at: row.resolved_at.map(Into::into),
+            resolved_by_member_id: row.resolved_by_member_id.map(MemberId::from_uuid),
+            resolved_by_team_id: row.resolved_by_team_id.map(TeamId::from_uuid),
+            moved_to_member_id: row.moved_to_member_id.map(MemberId::from_uuid),
         })
     }
 
@@ -226,14 +528,15 @@ pub(crate) fn headline(text: &str) -> String {
     clip(text.lines().next().unwrap_or_default(), 120)
 }
 
-/// A notification to raise.
+/// A notification to raise: its kind and title come from its parts.
 pub(crate) struct Raise<'a> {
-    pub kind: NotificationKind,
+    pub parts: NotificationParts,
     pub member: Uuid,
     pub issue: Option<Uuid>,
+    /// The team that raised it.
+    pub team: Option<Uuid>,
     /// The cause, such as `ask:<id>`.
     pub reference: String,
-    pub title: String,
     pub excerpt: Option<&'a str>,
     /// Who caused it: never notified of their own act.
     pub actor: Option<Uuid>,
@@ -250,7 +553,9 @@ pub(crate) async fn raise(
     if new.actor == Some(new.member) {
         return Ok(());
     }
-    let title = clip(&new.title, TITLE_MAX_CHARS);
+    let kind = new.parts.kind();
+    let title = clip(&new.parts.title(), TITLE_MAX_CHARS);
+    let parts = serde_json::to_value(&new.parts).map_err(internal)?;
     let excerpt = new
         .excerpt
         .map(|excerpt| clip(excerpt, EXCERPT_MAX_CHARS))
@@ -260,13 +565,15 @@ pub(crate) async fn raise(
         .insert_notification(&NewNotification {
             id: Uuid::now_v7(),
             member_id: new.member,
-            kind: new.kind.as_str(),
+            kind: kind.as_str(),
             issue_id: new.issue,
             reference: &new.reference,
             title: &title,
             excerpt: excerpt.as_deref(),
-            action_required: new.kind.action_required(),
+            action_required: kind.action_required(),
             push_defaults: &defaults,
+            team_id: new.team,
+            parts: &parts,
         })
         .await
         .map_err(internal)?;
@@ -282,20 +589,18 @@ pub(crate) async fn ask_raised(
     changes: &mut Vec<Change>,
     row: &AskRow,
 ) -> Result<()> {
-    let action = match row.kind.as_str() {
-        "secret" => "Provide a secret",
-        "manual_step" => "Do a step",
-        _ => "Answer",
-    };
     raise(
         tenant,
         changes,
         Raise {
-            kind: NotificationKind::Ask,
+            parts: NotificationParts::Ask {
+                ask: row.kind.parse().map_err(internal)?,
+                prompt: headline(&row.prompt),
+            },
             member: row.responsible_member_id,
             issue: Some(row.issue_id),
+            team: Some(row.team_id),
             reference: ask_reference(row.id),
-            title: format!("{action}: {}", headline(&row.prompt)),
             excerpt: Some(&row.prompt),
             actor: None,
         },
@@ -317,11 +622,13 @@ pub(crate) async fn approval_raised(
         tenant,
         changes,
         Raise {
-            kind: NotificationKind::Approval,
+            parts: NotificationParts::Approval {
+                summary: headline(&row.summary),
+            },
             member: row.responsible_member_id,
             issue: Some(row.issue_id),
+            team: Some(row.requested_by_team_id),
             reference: approval_reference(row.id),
-            title: format!("Approve or deny: {}", headline(&row.summary)),
             excerpt: Some(&row.summary),
             actor: None,
         },
@@ -338,29 +645,36 @@ pub(crate) fn hold_reference(id: Uuid) -> String {
     format!("hold:{}", HoldId::from_uuid(id))
 }
 
-/// What a budget covers, as a card names it: such as "project Core" or "the organization".
-async fn budget_label(tenant: &mut Tenant, budget: &BudgetRow) -> Result<String> {
+/// A budget as its cards name it, with the name of what it covers.
+async fn budget_parts(tenant: &mut Tenant, budget: &BudgetRow) -> Result<BudgetParts> {
     let id = budget.scope_id;
-    Ok(match budget.scope_type.as_str() {
-        "organization" => "the organization".to_owned(),
-        "project" => match tenant.get_project(id, true).await.map_err(internal)? {
-            Some(project) => format!("project {}", project.name),
-            None => "project".to_owned(),
-        },
-        "team" => match tenant.get_team(id, true).await.map_err(internal)? {
-            Some(team) => format!("team {}", team.name),
-            None => "team".to_owned(),
-        },
-        "issue" => match tenant
+    let scope: BudgetScope = budget.scope_type.parse().map_err(internal)?;
+    let scope_name = match scope {
+        BudgetScope::Organization => None,
+        BudgetScope::Project => tenant
+            .get_project(id, true)
+            .await
+            .map_err(internal)?
+            .map(|project| project.name),
+        BudgetScope::Team | BudgetScope::Subtree => tenant
+            .get_team(id, true)
+            .await
+            .map_err(internal)?
+            .map(|team| team.name),
+        BudgetScope::Issue => tenant
             .issue_keys(&[id], true)
             .await
             .map_err(internal)?
             .pop()
-        {
-            Some((_, key)) => format!("issue {key}"),
-            None => "issue".to_owned(),
-        },
-        other => other.to_owned(),
+            .map(|(_, key)| key),
+    };
+    Ok(BudgetParts {
+        id: BudgetId::from_uuid(budget.id),
+        scope,
+        scope_name,
+        metric: budget.metric.parse().map_err(internal)?,
+        period: budget.period.parse().map_err(internal)?,
+        limit: budget.limit_value,
     })
 }
 
@@ -370,28 +684,13 @@ fn amount(value: f64) -> String {
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
-fn budget_limit(budget: &BudgetRow) -> String {
-    let metric = match budget.metric.as_str() {
-        "run_seconds" => "run time",
-        other => other,
-    };
-    let period = match budget.period.as_str() {
-        "day" => "daily ",
-        "week" => "weekly ",
-        "month" => "monthly ",
-        _ => "",
-    };
-    format!("{period}{metric}")
-}
-
 /// One card for each member who may raise a budget: owners and admins (section 13.2).
 async fn to_managers(
     tenant: &mut Tenant,
     changes: &mut Vec<Change>,
     budget: &BudgetRow,
-    kind: NotificationKind,
+    parts: NotificationParts,
     reference: String,
-    title: String,
     excerpt: &str,
 ) -> Result<()> {
     let managers: Vec<Uuid> = tenant
@@ -408,11 +707,11 @@ async fn to_managers(
             tenant,
             changes,
             Raise {
-                kind,
+                parts: parts.clone(),
                 member,
                 issue,
+                team: None,
                 reference: reference.clone(),
-                title: title.clone(),
                 excerpt: Some(excerpt),
                 actor: None,
             },
@@ -432,20 +731,20 @@ pub(crate) async fn budget_crossed(
     threshold: i32,
     used: f64,
 ) -> Result<()> {
-    let label = budget_label(tenant, budget).await?;
+    let parts = NotificationParts::BudgetThreshold {
+        budget: budget_parts(tenant, budget).await?,
+        threshold,
+        used,
+    };
     to_managers(
         tenant,
         changes,
         budget,
-        NotificationKind::BudgetThreshold,
+        parts,
         format!(
             "budget:{}:{}:{threshold}",
             BudgetId::from_uuid(budget.id),
             period_start.date()
-        ),
-        format!(
-            "Budget of {label} at {threshold}% of its {} limit",
-            budget_limit(budget)
         ),
         &format!("Used {} of {}.", amount(used), amount(budget.limit_value)),
     )
@@ -459,25 +758,15 @@ pub(crate) async fn budget_exhausted(
     budget: &BudgetRow,
     hold: Uuid,
 ) -> Result<()> {
-    let label = budget_label(tenant, budget).await?;
+    let parts = NotificationParts::BudgetExhausted {
+        budget: budget_parts(tenant, budget).await?,
+    };
     let held = if budget.metric == "runs" {
         "No new run starts in what it covers until it is raised or its period ends."
     } else {
         "The runs it covers are stopped, and none starts until it is raised or its period ends."
     };
-    to_managers(
-        tenant,
-        changes,
-        budget,
-        NotificationKind::BudgetExhausted,
-        hold_reference(hold),
-        format!(
-            "Raise the budget of {label}: its {} limit is used up",
-            budget_limit(budget)
-        ),
-        held,
-    )
-    .await
+    to_managers(tenant, changes, budget, parts, hold_reference(hold), held).await
 }
 
 pub(crate) fn deliverable_reference(id: Uuid) -> String {
@@ -489,23 +778,60 @@ impl Cx {
         raise(&mut self.tenant, &mut self.changes, new).await
     }
 
+    /// Resolves the open cards one cause raised, settled by the caller: a member or a team.
     pub(crate) async fn resolve_notifications(&mut self, reference: &str) -> Result<()> {
-        resolve(&mut self.tenant, &mut self.changes, reference).await
+        let (member, team) = match self.principal().team() {
+            Some(caller) => (None, Some(caller.team_id.uuid())),
+            None => (Some(self.principal().member_id().uuid()), None),
+        };
+        resolve(&mut self.tenant, &mut self.changes, reference, member, team).await
     }
 }
 
-/// Resolves the open cards one cause raised.
+/// Resolves the open cards one cause raised, settled by a member or a team, or by the platform
+/// when neither is given.
 pub(crate) async fn resolve(
     tenant: &mut Tenant,
     changes: &mut Vec<Change>,
     reference: &str,
+    member: Option<Uuid>,
+    team: Option<Uuid>,
 ) -> Result<()> {
     for row in tenant
-        .resolve_notifications(reference)
+        .resolve_notifications(reference, member, team)
         .await
         .map_err(internal)?
     {
         changes.push(Notification::change(row, ChangeKind::Updated)?);
+    }
+    Ok(())
+}
+
+/// Moves the open cards that go to an issue's responsible member to `to`, who `by` made
+/// responsible: settled for whoever had them, raised for `to`, pushing as `to`'s rules say
+/// unless `to` made the change. Runs in the transaction of the change.
+pub(crate) async fn responsible_changed(
+    tenant: &mut Tenant,
+    changes: &mut Vec<Change>,
+    issue: Uuid,
+    to: Uuid,
+    by: Uuid,
+) -> Result<()> {
+    let (settled, raised) = tenant
+        .move_issue_notifications(
+            issue,
+            to,
+            by,
+            &kind_names(&NotificationKind::RESPONSIBLE),
+            &kind_names(&NotificationKind::DEFAULT_PUSH),
+        )
+        .await
+        .map_err(internal)?;
+    for row in settled {
+        changes.push(Notification::change(row, ChangeKind::Updated)?);
+    }
+    for row in raised {
+        changes.push(Notification::change(row, ChangeKind::Created)?);
     }
     Ok(())
 }

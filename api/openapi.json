@@ -1813,6 +1813,47 @@
           }
         ]
       },
+      "BudgetParts": {
+        "description": "A budget, as its cards name it.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/BudgetId",
+            "description": "The budget's identifier."
+          },
+          "limit": {
+            "description": "Its limit, in the metric's unit.",
+            "format": "double",
+            "type": "number"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/BudgetMetric",
+            "description": "What it counts."
+          },
+          "period": {
+            "$ref": "#/components/schemas/BudgetPeriod",
+            "description": "The period its counter covers."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/BudgetScope",
+            "description": "What it covers."
+          },
+          "scope_name": {
+            "description": "The project's or team's name or the issue's key; null for the organization.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "metric",
+          "period",
+          "limit"
+        ],
+        "type": "object"
+      },
       "BudgetPeriod": {
         "description": "The period a budget's counter covers, in UTC; a week starts on Monday.",
         "oneOf": [
@@ -7809,6 +7850,28 @@
             "$ref": "#/components/schemas/NotificationKind",
             "description": "What it is about."
           },
+          "moved_to_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the card was settled by moving it to this member, the issue's new responsible\nmember, who has it now."
+          },
+          "parts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotificationParts"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The title's parts, for a client to word the sentence in its own language. Null only on a\ncard raised before cards had them: show its title."
+          },
           "read_at": {
             "description": "When the member read it; null while it is unread.",
             "format": "date-time",
@@ -7816,6 +7879,10 @@
               "string",
               "null"
             ]
+          },
+          "reference": {
+            "$ref": "#/components/schemas/NotificationReference",
+            "description": "The thing it is about, such as the ask or the run. Every card of one cause has the same."
           },
           "resolved_at": {
             "description": "When its cause was settled: the ask answered, the approval decided, a later run started.",
@@ -7825,8 +7892,41 @@
               "null"
             ]
           },
+          "resolved_by_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member who settled it, such as by answering the ask."
+          },
+          "resolved_by_team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team that settled it, such as by withdrawing its deliverable. With neither, a settled\ncard was settled by the platform: a later run started, the approval expired."
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team that raised it, such as the team that asked or whose run failed; null for what\na person or the platform raised."
+          },
           "title": {
-            "description": "What happened and what to do, in one line.",
+            "description": "What happened and what to do, in one line of English.",
             "type": "string"
           },
           "url": {
@@ -7837,6 +7937,7 @@
         "required": [
           "id",
           "kind",
+          "reference",
           "title",
           "action_required",
           "created_at",
@@ -7856,11 +7957,17 @@
             "description": "Your unread notifications: the badge every client shows.",
             "format": "int64",
             "type": "integer"
+          },
+          "updates_unread": {
+            "description": "Your unread notifications among those that ask nothing or are settled: the updates\nfilter's unread ones.",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
           "unread",
-          "action_required"
+          "action_required",
+          "updates_unread"
         ],
         "type": "object"
       },
@@ -7935,7 +8042,7 @@
           },
           {
             "const": "run_needs_you",
-            "description": "A run on the member's issue ended needing a person.",
+            "description": "A run on the member's issue ended needing a person for a reason no other card carries.",
             "type": "string"
           },
           {
@@ -7977,6 +8084,11 @@
             "const": "action_required",
             "description": "Those that ask you to act and are not resolved yet, read or not.",
             "type": "string"
+          },
+          {
+            "const": "updates",
+            "description": "Every one action_required leaves out: those that ask nothing, and settled ones.",
+            "type": "string"
           }
         ]
       },
@@ -8000,7 +8112,7 @@
                 "type": "null"
               }
             ],
-            "description": "all (the default), unread, or action_required."
+            "description": "all (the default), unread, action_required, or updates."
           },
           "limit": {
             "description": "How many to return, 1 to 100. Defaults to 50.",
@@ -8092,6 +8204,262 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "NotificationParts": {
+        "description": "The parts of a card's title as data, so a client words and translates the sentence itself.\n`title` is the English sentence made of them. Text parts are the first line of what they\nquote, clipped.",
+        "oneOf": [
+          {
+            "description": "\"Answer: <prompt>\", \"Provide a secret: <prompt>\", or \"Do a step: <prompt>\".",
+            "properties": {
+              "ask": {
+                "$ref": "#/components/schemas/AskKind",
+                "description": "What the team asks for."
+              },
+              "kind": {
+                "const": "ask",
+                "description": "The card's kind, the same as the notification's.",
+                "type": "string"
+              },
+              "prompt": {
+                "description": "The question or the step.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "ask",
+              "prompt"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "\"Approve or deny: <summary>\".",
+            "properties": {
+              "kind": {
+                "const": "approval",
+                "description": "The card's kind, the same as the notification's.",
+                "type": "string"
+              },
+              "summary": {
+                "description": "What the call would do.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "summary"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "\"Review: <deliverable>\".",
+            "properties": {
+              "deliverable": {
+                "description": "The deliverable's title.",
+                "type": "string"
+              },
+              "kind": {
+                "const": "review_requested",
+                "description": "The card's kind, the same as the notification's.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "deliverable"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "\"Approved: <deliverable>\" or \"Changes requested: <deliverable>\".",
+            "properties": {
+              "decision": {
+                "$ref": "#/components/schemas/ReviewDecision",
+                "description": "What the reviewer decided."
+              },
+              "deliverable": {
+                "description": "The deliverable's title.",
+                "type": "string"
+              },
+              "kind": {
+                "const": "review_decided",
+                "description": "The card's kind, the same as the notification's.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "decision",
+              "deliverable"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "\"Mentioned: <comment>\".",
+            "properties": {
+              "comment": {
+                "description": "The comment.",
+                "type": "string"
+              },
+              "kind": {
+                "const": "mention",
+                "description": "The card's kind, the same as the notification's.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "comment"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "\"A run failed\", with what it said when it said something.",
+            "properties": {
+              "kind": {
+                "const": "run_failed",
+                "description": "The card's kind, the same as the notification's.",
+                "type": "string"
+              },
+              "said": {
+                "description": "The error or the lead's note; null when the run said nothing.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "\"A run needs you: <reason>\", for a reason no other card carries: a run that waits on an\nask, an approval, or a review raises no card of its own.",
+            "properties": {
+              "kind": {
+                "const": "run_needs_you",
+                "description": "The card's kind, the same as the notification's.",
+                "type": "string"
+              },
+              "reason": {
+                "description": "Why the run needs a person.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "\"A worker refused to start the run: <reason>\".",
+            "properties": {
+              "kind": {
+                "const": "assignment_refused",
+                "description": "The card's kind, the same as the notification's.",
+                "type": "string"
+              },
+              "reason": {
+                "$ref": "#/components/schemas/RunBlockedReason",
+                "description": "Why the worker refused."
+              }
+            },
+            "required": [
+              "kind",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "\"Budget of <budget> at <threshold>% of its <limit> limit\".",
+            "properties": {
+              "budget": {
+                "$ref": "#/components/schemas/BudgetParts",
+                "description": "The budget."
+              },
+              "kind": {
+                "const": "budget_threshold",
+                "description": "The card's kind, the same as the notification's.",
+                "type": "string"
+              },
+              "threshold": {
+                "description": "The threshold crossed, in percent of the limit.",
+                "format": "int32",
+                "type": "integer"
+              },
+              "used": {
+                "description": "How much of the limit is used.",
+                "format": "double",
+                "type": "number"
+              }
+            },
+            "required": [
+              "kind",
+              "budget",
+              "threshold",
+              "used"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "\"Raise the budget of <budget>: its <limit> limit is used up\".",
+            "properties": {
+              "budget": {
+                "$ref": "#/components/schemas/BudgetParts",
+                "description": "The budget."
+              },
+              "kind": {
+                "const": "budget_exhausted",
+                "description": "The card's kind, the same as the notification's.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "budget"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "\"The issue is held: release the hold to resume it\".",
+            "properties": {
+              "kind": {
+                "const": "hold",
+                "description": "The card's kind, the same as the notification's.",
+                "type": "string"
+              },
+              "reason": {
+                "$ref": "#/components/schemas/HoldReason",
+                "description": "Why the issue is held."
+              }
+            },
+            "required": [
+              "kind",
+              "reason"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "NotificationReference": {
+        "description": "The thing a card is about: its kind and its identifier, such as an ask and `ask_…`.",
+        "properties": {
+          "id": {
+            "description": "Its identifier, such as `ask_…` or `run_…`.",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ReferenceKind",
+            "description": "What kind of thing it is."
+          }
+        },
+        "required": [
+          "kind",
+          "id"
         ],
         "type": "object"
       },
@@ -9958,6 +10326,51 @@
           {
             "const": "too_large",
             "description": "The body is over the size limit; it is never truncated.",
+            "type": "string"
+          }
+        ]
+      },
+      "ReferenceKind": {
+        "description": "What a card's cause is.",
+        "oneOf": [
+          {
+            "const": "ask",
+            "description": "A team's ask.",
+            "type": "string"
+          },
+          {
+            "const": "approval",
+            "description": "A call waiting for approval.",
+            "type": "string"
+          },
+          {
+            "const": "deliverable",
+            "description": "A deliverable to review.",
+            "type": "string"
+          },
+          {
+            "const": "deliverable_review",
+            "description": "A review of a deliverable.",
+            "type": "string"
+          },
+          {
+            "const": "comment",
+            "description": "A comment that mentions the member.",
+            "type": "string"
+          },
+          {
+            "const": "run",
+            "description": "A run.",
+            "type": "string"
+          },
+          {
+            "const": "hold",
+            "description": "A hold, such as a budget's.",
+            "type": "string"
+          },
+          {
+            "const": "budget",
+            "description": "A budget.",
             "type": "string"
           }
         ]
@@ -22091,7 +22504,7 @@
     },
     "/v1/notifications": {
       "get": {
-        "description": "Lists your inbox, newest first: the asks and approvals you may answer, deliverables waiting for your review and reviews of yours, mentions of you, failed runs and runs that need you on issues you are responsible for, runs a worker refused to start, issues the orchestrator held, and, for owners and admins, budgets that crossed a threshold or ran out. Each says whether it asks you to act, when you read it, and when its cause was settled. Filter by unread or action_required; pages with next_cursor. Read state is kept on the server, so every client shows the same.",
+        "description": "Lists your inbox, newest first: the asks and approvals you may answer, deliverables waiting for your review and reviews of yours, mentions of you, failed runs and runs that need you on issues you are responsible for, runs a worker refused to start, issues the orchestrator held, and, for owners and admins, budgets that crossed a threshold or ran out. Each says whether it asks you to act, when you read it, and when its cause was settled and by whom, the thing it is about, the team that raised it, and its title's parts for a client to word. Filter by unread, action_required, or updates (what asks nothing or is settled); pages with next_cursor. Read state is kept on the server, so every client shows the same.",
         "operationId": "notification_list",
         "parameters": [
           {
@@ -22111,7 +22524,7 @@
             }
           },
           {
-            "description": "all (the default), unread, or action_required.",
+            "description": "all (the default), unread, action_required, or updates.",
             "example": "unread",
             "in": "query",
             "name": "filter",
@@ -22125,7 +22538,7 @@
                   "type": "null"
                 }
               ],
-              "description": "all (the default), unread, or action_required."
+              "description": "all (the default), unread, action_required, or updates."
             }
           },
           {
@@ -22179,7 +22592,7 @@
     },
     "/v1/notifications/count": {
       "get": {
-        "description": "Counts your unread notifications, the badge every client shows, and the ones that ask you to act and are not resolved yet.",
+        "description": "Counts your unread notifications, the ones that ask you to act and are not resolved yet, and the unread ones among those that ask nothing or are settled.",
         "operationId": "notification_count",
         "parameters": [
           {

@@ -330,7 +330,14 @@ pub(crate) async fn release(
         )
         .await?;
     }
-    notifications::resolve(tenant, changes, &notifications::hold_reference(row.id)).await?;
+    notifications::resolve(
+        tenant,
+        changes,
+        &notifications::hold_reference(row.id),
+        member,
+        None,
+    )
+    .await?;
     changes.push(Hold::from_row(row)?.change(ChangeKind::Updated)?);
     Ok(())
 }

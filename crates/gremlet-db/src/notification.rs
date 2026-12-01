@@ -2,6 +2,7 @@
 //! 12.3): a member's inbox rows with their read and resolved state, the browsers and devices the
 //! member receives web push on, and the member's push rules.
 
+use serde_json::Value;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -23,6 +24,14 @@ pub struct NotificationRow {
     pub created_at: OffsetDateTime,
     pub read_at: Option<OffsetDateTime>,
     pub resolved_at: Option<OffsetDateTime>,
+    /// The team that raised it.
+    pub team_id: Option<Uuid>,
+    /// The title's parts, for a client to word.
+    pub parts: Option<Value>,
+    pub resolved_by_member_id: Option<Uuid>,
+    pub resolved_by_team_id: Option<Uuid>,
+    /// Set when it was settled by moving it to this member.
+    pub moved_to_member_id: Option<Uuid>,
 }
 
 /// A notification to raise.
@@ -39,6 +48,8 @@ pub struct NewNotification<'a> {
     pub action_required: bool,
     /// The kinds that push for a member who has not set push rules.
     pub push_defaults: &'a [String],
+    pub team_id: Option<Uuid>,
+    pub parts: &'a Value,
 }
 
 /// Which of a member's notifications to list.
@@ -48,6 +59,8 @@ pub enum NotificationFilter {
     Unread,
     /// Asking the member to act and not resolved yet, read or not.
     ActionRequired,
+    /// Asking nothing, or settled: every card ActionRequired leaves out.
+    Updates,
 }
 
 /// A member's unread notifications and open action cards.
@@ -55,6 +68,8 @@ pub enum NotificationFilter {
 pub struct NotificationCounts {
     pub unread: i64,
     pub action_required: i64,
+    /// Unread among the cards that ask nothing or are settled.
+    pub updates_unread: i64,
 }
 
 /// A browser or device a member receives web push on. The keys are not part of it.
@@ -115,11 +130,12 @@ impl Tenant {
             r#"
             WITH changed AS (
                 INSERT INTO notification (id, org_id, member_id, kind, issue_id, reference, title,
-                    excerpt, action_required, push_pending)
+                    excerpt, action_required, push_pending, team_id, parts)
                 SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9,
                     $4 = ANY(coalesce((SELECT m.push_kinds FROM member m WHERE m.id = $3),
                         $10::text[]))
-                    AND EXISTS (SELECT 1 FROM push_subscription s WHERE s.member_id = $3)
+                    AND EXISTS (SELECT 1 FROM push_subscription s WHERE s.member_id = $3),
+                    $11, $12
                 WHERE member_reads_issue($3, $5)
                 ON CONFLICT (org_id, member_id, reference) DO NOTHING
                 RETURNING *
@@ -128,7 +144,8 @@ impl Tenant {
                 p.key || '-' || i.number AS "issue_key?", i.title AS "issue_title?",
                 n.reference AS "reference!", n.title AS "title!", n.excerpt,
                 n.action_required AS "action_required!", n.created_at AS "created_at!",
-                n.read_at, n.resolved_at
+                n.read_at, n.resolved_at, n.team_id, n.parts, n.resolved_by_member_id,
+                n.resolved_by_team_id, n.moved_to_member_id
             FROM changed n
             LEFT JOIN issue i ON i.id = n.issue_id
             LEFT JOIN project p ON p.id = i.project_id
@@ -143,6 +160,8 @@ impl Tenant {
             new.excerpt,
             new.action_required,
             new.push_defaults,
+            new.team_id,
+            new.parts,
         )
         .fetch_optional(self.conn())
         .await
@@ -158,6 +177,7 @@ impl Tenant {
     ) -> Result<Vec<NotificationRow>, Error> {
         let unread = filter == NotificationFilter::Unread;
         let open = filter == NotificationFilter::ActionRequired;
+        let updates = filter == NotificationFilter::Updates;
         sqlx::query_as!(
             NotificationRow,
             r#"
@@ -167,6 +187,7 @@ impl Tenant {
                   AND ($2::uuid IS NULL OR id < $2)
                   AND (NOT $3 OR read_at IS NULL)
                   AND (NOT $4 OR (action_required AND resolved_at IS NULL))
+                  AND (NOT $6 OR NOT action_required OR resolved_at IS NOT NULL)
                 ORDER BY id DESC
                 LIMIT $5
             )
@@ -174,7 +195,8 @@ impl Tenant {
                 p.key || '-' || i.number AS "issue_key?", i.title AS "issue_title?",
                 n.reference AS "reference!", n.title AS "title!", n.excerpt,
                 n.action_required AS "action_required!", n.created_at AS "created_at!",
-                n.read_at, n.resolved_at
+                n.read_at, n.resolved_at, n.team_id, n.parts, n.resolved_by_member_id,
+                n.resolved_by_team_id, n.moved_to_member_id
             FROM changed n
             LEFT JOIN issue i ON i.id = n.issue_id
             LEFT JOIN project p ON p.id = i.project_id
@@ -185,6 +207,7 @@ impl Tenant {
             unread,
             open,
             limit,
+            updates,
         )
         .fetch_all(self.conn())
         .await
@@ -199,7 +222,9 @@ impl Tenant {
             r#"
             SELECT count(*) FILTER (WHERE read_at IS NULL) AS "unread!",
                 count(*) FILTER (WHERE action_required AND resolved_at IS NULL)
-                    AS "action_required!"
+                    AS "action_required!",
+                count(*) FILTER (WHERE read_at IS NULL
+                    AND (NOT action_required OR resolved_at IS NOT NULL)) AS "updates_unread!"
             FROM notification WHERE member_id = $1 AND member_reads_issue(member_id, issue_id)
             "#,
             member_id,
@@ -229,7 +254,8 @@ impl Tenant {
                 p.key || '-' || i.number AS "issue_key?", i.title AS "issue_title?",
                 n.reference AS "reference!", n.title AS "title!", n.excerpt,
                 n.action_required AS "action_required!", n.created_at AS "created_at!",
-                n.read_at, n.resolved_at
+                n.read_at, n.resolved_at, n.team_id, n.parts, n.resolved_by_member_id,
+                n.resolved_by_team_id, n.moved_to_member_id
             FROM changed n
             LEFT JOIN issue i ON i.id = n.issue_id
             LEFT JOIN project p ON p.id = i.project_id
@@ -267,7 +293,8 @@ impl Tenant {
                 p.key || '-' || i.number AS "issue_key?", i.title AS "issue_title?",
                 n.reference AS "reference!", n.title AS "title!", n.excerpt,
                 n.action_required AS "action_required!", n.created_at AS "created_at!",
-                n.read_at, n.resolved_at
+                n.read_at, n.resolved_at, n.team_id, n.parts, n.resolved_by_member_id,
+                n.resolved_by_team_id, n.moved_to_member_id
             FROM changed n
             LEFT JOIN issue i ON i.id = n.issue_id
             LEFT JOIN project p ON p.id = i.project_id
@@ -281,17 +308,21 @@ impl Tenant {
         .await
     }
 
-    /// Resolves the open action cards of every member raised by one cause.
+    /// Resolves the open action cards of every member raised by one cause, settled by a member
+    /// or a team, or by the platform when neither is given.
     pub async fn resolve_notifications(
         &mut self,
         reference: &str,
+        by_member: Option<Uuid>,
+        by_team: Option<Uuid>,
     ) -> Result<Vec<NotificationRow>, Error> {
         sqlx::query_as!(
             NotificationRow,
             r#"
             WITH changed AS (
                 UPDATE notification
-                SET resolved_at = clock_timestamp()
+                SET resolved_at = clock_timestamp(), resolved_by_member_id = $2,
+                    resolved_by_team_id = $3
                 WHERE reference = $1 AND action_required AND resolved_at IS NULL
                 RETURNING *
             )
@@ -299,16 +330,111 @@ impl Tenant {
                 p.key || '-' || i.number AS "issue_key?", i.title AS "issue_title?",
                 n.reference AS "reference!", n.title AS "title!", n.excerpt,
                 n.action_required AS "action_required!", n.created_at AS "created_at!",
-                n.read_at, n.resolved_at
+                n.read_at, n.resolved_at, n.team_id, n.parts, n.resolved_by_member_id,
+                n.resolved_by_team_id, n.moved_to_member_id
             FROM changed n
             LEFT JOIN issue i ON i.id = n.issue_id
             LEFT JOIN project p ON p.id = i.project_id
             WHERE member_reads_issue(n.member_id, n.issue_id)
             "#,
             reference,
+            by_member,
+            by_team,
         )
         .fetch_all(self.conn())
         .await
+    }
+
+    /// Moves the open action cards of these kinds on an issue from every other member to `to`,
+    /// the issue's new responsible member, as `by` changed it: each is settled for its member,
+    /// moved to `to`, and raised for `to`, or reopened where `to` had it before. A card
+    /// pushes as `to`'s rules say, never when `to` made the change. Returns the settled
+    /// cards and the raised ones.
+    pub async fn move_issue_notifications(
+        &mut self,
+        issue_id: Uuid,
+        to: Uuid,
+        by: Uuid,
+        kinds: &[String],
+        push_defaults: &[String],
+    ) -> Result<(Vec<NotificationRow>, Vec<NotificationRow>), Error> {
+        let moved = sqlx::query_as!(
+            NotificationRow,
+            r#"
+            WITH changed AS (
+                UPDATE notification
+                SET resolved_at = clock_timestamp(), resolved_by_member_id = $3,
+                    moved_to_member_id = $2
+                WHERE issue_id = $1 AND member_id <> $2 AND kind = ANY($4) AND action_required
+                  AND resolved_at IS NULL
+                RETURNING *
+            )
+            SELECT n.id AS "id!", n.member_id AS "member_id!", n.kind AS "kind!", n.issue_id,
+                p.key || '-' || i.number AS "issue_key?", i.title AS "issue_title?",
+                n.reference AS "reference!", n.title AS "title!", n.excerpt,
+                n.action_required AS "action_required!", n.created_at AS "created_at!",
+                n.read_at, n.resolved_at, n.team_id, n.parts, n.resolved_by_member_id,
+                n.resolved_by_team_id, n.moved_to_member_id
+            FROM changed n
+            LEFT JOIN issue i ON i.id = n.issue_id
+            LEFT JOIN project p ON p.id = i.project_id
+            WHERE member_reads_issue(n.member_id, n.issue_id)
+            ORDER BY n.id
+            "#,
+            issue_id,
+            to,
+            by,
+            kinds,
+        )
+        .fetch_all(self.conn())
+        .await?;
+        if moved.is_empty() {
+            return Ok((moved, Vec::new()));
+        }
+        let from: Vec<Uuid> = moved.iter().map(|row| row.id).collect();
+        let ids: Vec<Uuid> = moved.iter().map(|_| Uuid::now_v7()).collect();
+        let raised = sqlx::query_as!(
+            NotificationRow,
+            r#"
+            WITH changed AS (
+                INSERT INTO notification (id, org_id, member_id, kind, issue_id, reference, title,
+                    excerpt, action_required, push_pending, team_id, parts)
+                SELECT DISTINCT ON (o.reference) m.new_id, o.org_id, $3, o.kind, o.issue_id,
+                    o.reference, o.title, o.excerpt, o.action_required,
+                    $3::uuid <> $4::uuid
+                    AND o.kind = ANY(coalesce((SELECT t.push_kinds FROM member t WHERE t.id = $3),
+                        $5::text[]))
+                    AND EXISTS (SELECT 1 FROM push_subscription s WHERE s.member_id = $3),
+                    o.team_id, o.parts
+                FROM unnest($1::uuid[], $2::uuid[]) AS m(old_id, new_id)
+                JOIN notification o ON o.id = m.old_id
+                WHERE member_reads_issue($3, o.issue_id)
+                ORDER BY o.reference, m.new_id
+                ON CONFLICT (org_id, member_id, reference) DO UPDATE SET read_at = NULL,
+                    resolved_at = NULL, resolved_by_member_id = NULL, resolved_by_team_id = NULL,
+                    moved_to_member_id = NULL, push_pending = EXCLUDED.push_pending
+                RETURNING *
+            )
+            SELECT n.id AS "id!", n.member_id AS "member_id!", n.kind AS "kind!", n.issue_id,
+                p.key || '-' || i.number AS "issue_key?", i.title AS "issue_title?",
+                n.reference AS "reference!", n.title AS "title!", n.excerpt,
+                n.action_required AS "action_required!", n.created_at AS "created_at!",
+                n.read_at, n.resolved_at, n.team_id, n.parts, n.resolved_by_member_id,
+                n.resolved_by_team_id, n.moved_to_member_id
+            FROM changed n
+            LEFT JOIN issue i ON i.id = n.issue_id
+            LEFT JOIN project p ON p.id = i.project_id
+            ORDER BY n.id
+            "#,
+            &from,
+            &ids,
+            to,
+            by,
+            push_defaults,
+        )
+        .fetch_all(self.conn())
+        .await?;
+        Ok((moved, raised))
     }
 
     /// Resolves the open action cards of these kinds on an issue.
@@ -331,7 +457,8 @@ impl Tenant {
                 p.key || '-' || i.number AS "issue_key?", i.title AS "issue_title?",
                 n.reference AS "reference!", n.title AS "title!", n.excerpt,
                 n.action_required AS "action_required!", n.created_at AS "created_at!",
-                n.read_at, n.resolved_at
+                n.read_at, n.resolved_at, n.team_id, n.parts, n.resolved_by_member_id,
+                n.resolved_by_team_id, n.moved_to_member_id
             FROM changed n
             LEFT JOIN issue i ON i.id = n.issue_id
             LEFT JOIN project p ON p.id = i.project_id

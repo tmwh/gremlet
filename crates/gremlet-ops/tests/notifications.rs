@@ -188,6 +188,12 @@ impl World {
         }
     }
 
+    async fn updates_unread(&self, who: &Principal) -> i64 {
+        self.call(who, "notification.count", json!({})).await["updates_unread"]
+            .as_i64()
+            .unwrap()
+    }
+
     /// The pushes waiting to be sent, by subscription, taken so they are not sent.
     async fn take_pushes(&self) -> Vec<PushSubscriptionId> {
         let mut tenant = self
@@ -324,30 +330,64 @@ async fn us_21_1_the_inbox_lists_what_the_member_may_answer_with_read_state_per_
     let inbox = w.inbox(&owner, "all").await;
     assert_eq!(
         kinds(&inbox),
-        ["mention", "run_failed", "run_needs_you", "approval", "ask"],
-        "{inbox:#?}"
+        ["mention", "run_failed", "approval", "ask"],
+        "the run that ended on the ask and the approval raises no card of its own: {inbox:#?}"
     );
-    let ask = &inbox[4];
+    let ask = &inbox[3];
     assert_eq!(ask["title"], "Answer: Which database?");
+    assert_eq!(
+        ask["parts"],
+        json!({ "kind": "ask", "ask": "question", "prompt": "Which database?" })
+    );
+    assert_eq!(
+        ask["reference"],
+        json!({ "kind": "ask", "id": question["id"] })
+    );
+    assert_eq!(ask["team_id"], json!(w.team));
     assert_eq!(ask["excerpt"], "Which database?\nPostgres or SQLite.");
     assert_eq!(ask["action_required"], true);
     assert_eq!(ask["issue"]["id"], json!(run.issue));
     assert_eq!(ask["issue"]["key"], "CORE-1");
     assert_eq!(ask["url"], "/issues?issue=CORE-1");
-    assert_eq!(inbox[3]["title"], "Approve or deny: Post the plan");
+    assert_eq!(inbox[2]["title"], "Approve or deny: Post the plan");
+    assert_eq!(
+        inbox[2]["parts"],
+        json!({ "kind": "approval", "summary": "Post the plan" })
+    );
+    assert_eq!(
+        inbox[2]["reference"],
+        json!({ "kind": "approval", "id": approval["approval_id"] })
+    );
     assert_eq!(inbox[1]["issue"]["key"], "CORE-2");
     assert_eq!(
         inbox[1]["title"],
         "A run failed: the harness exited with status 3"
     );
+    assert_eq!(
+        inbox[1]["parts"],
+        json!({ "kind": "run_failed", "said": "the harness exited with status 3" })
+    );
+    assert_eq!(
+        inbox[1]["reference"],
+        json!({ "kind": "run", "id": failed.run })
+    );
+    assert_eq!(inbox[1]["team_id"], json!(w.team));
     assert_eq!(inbox[1]["excerpt"], "the harness exited with status 3");
     assert_eq!(inbox[0]["title"], "Mentioned: Can you look at this?");
+    assert_eq!(
+        inbox[0]["parts"],
+        json!({ "kind": "mention", "comment": "Can you look at this?" })
+    );
+    assert_eq!(inbox[0]["reference"]["kind"], "comment");
+    assert_eq!(inbox[0]["team_id"], Value::Null, "a person mentioned");
     assert_eq!(inbox[0]["action_required"], false);
     assert!(
         w.inbox(&colleague, "all").await.is_empty(),
         "no card for mentioning yourself, and none of the owner's"
     );
-    assert_eq!(w.count(&owner).await, (5, 4));
+    assert_eq!(w.count(&owner).await, (4, 3));
+    assert_eq!(kinds(&w.inbox(&owner, "updates").await), ["mention"]);
+    assert_eq!(w.updates_unread(&owner).await, 1);
 
     w.report(
         &run,
@@ -359,7 +399,7 @@ async fn us_21_1_the_inbox_lists_what_the_member_may_answer_with_read_state_per_
     .await;
     assert_eq!(
         w.count(&owner).await,
-        (5, 4),
+        (4, 3),
         "a cause reported twice keeps one card"
     );
 
@@ -392,12 +432,10 @@ async fn us_21_1_the_inbox_lists_what_the_member_may_answer_with_read_state_per_
         json!([]),
         "another member's card is not theirs to mark"
     );
-    assert_eq!(w.count(&owner).await, (4, 4));
+    assert_eq!(w.count(&owner).await, (3, 3));
+    assert_eq!(w.updates_unread(&owner).await, 0);
     let unread = w.inbox(&owner, "unread").await;
-    assert_eq!(
-        kinds(&unread),
-        ["run_failed", "run_needs_you", "approval", "ask"]
-    );
+    assert_eq!(kinds(&unread), ["run_failed", "approval", "ask"]);
 
     w.ok(
         "ask.answer",
@@ -410,13 +448,22 @@ async fn us_21_1_the_inbox_lists_what_the_member_may_answer_with_read_state_per_
     )
     .await;
     let open = w.inbox(&owner, "action_required").await;
-    assert_eq!(kinds(&open), ["run_failed", "run_needs_you"]);
+    assert_eq!(kinds(&open), ["run_failed"]);
     let all = w.inbox(&owner, "all").await;
     assert!(
-        all[4]["resolved_at"].is_string(),
+        all[3]["resolved_at"].is_string(),
         "the answered ask is resolved"
     );
-    assert!(all[4]["read_at"].is_null(), "resolving does not read it");
+    assert_eq!(all[3]["resolved_by_member_id"], json!(owner.member_id()));
+    assert_eq!(all[3]["resolved_by_team_id"], Value::Null);
+    assert_eq!(all[3]["moved_to_member_id"], Value::Null);
+    assert!(all[3]["read_at"].is_null(), "resolving does not read it");
+    assert_eq!(
+        kinds(&w.inbox(&owner, "updates").await),
+        ["mention", "approval", "ask"],
+        "settled cards join the ones that ask nothing"
+    );
+    assert_eq!(w.updates_unread(&owner).await, 2);
 
     w.ok("issue.mark_read", json!({ "issue": run.issue })).await;
     assert_eq!(
@@ -426,7 +473,7 @@ async fn us_21_1_the_inbox_lists_what_the_member_may_answer_with_read_state_per_
     );
     let all_read = w.ok("notification.mark_all_read", json!({})).await;
     assert_eq!(all_read["updated"], 1);
-    assert_eq!(w.count(&owner).await, (0, 2));
+    assert_eq!(w.count(&owner).await, (0, 1));
 
     let page = w.ok("notification.list", json!({ "limit": 2 })).await;
     assert_eq!(page["items"].as_array().unwrap().len(), 2);
@@ -700,6 +747,89 @@ async fn a_push_never_connects_to_a_private_address() {
     w.test.drop().await;
 }
 
+/// US-21.1, platform side: someone else becomes responsible for the issue after the ask was
+/// raised. The open cards go with the issue: settled for the earlier member, raised for the new
+/// one, who is the one person who answers; nobody is pushed about a change they made.
+#[tokio::test]
+async fn us_21_1_the_open_cards_follow_the_issue_to_its_new_responsible_member() {
+    let Some(w) = world(PushSettings::default()).await else {
+        return;
+    };
+    let owner = w.org.principal.clone();
+    let colleague = w.member("colleague").await;
+
+    let run = w.run("Set up the database").await;
+    let question = w
+        .tool(
+            &run,
+            "q-1",
+            "ask_question",
+            json!({ "prompt": "Which database?" }),
+        )
+        .await;
+    w.report(
+        &run,
+        RunReport::Ended {
+            failure: None,
+            note: None,
+        },
+    )
+    .await;
+    let raised = w.inbox(&owner, "action_required").await;
+    assert_eq!(kinds(&raised), ["ask"], "one card for one decision");
+    let phone = w
+        .subscribe(&colleague, "http://push.invalid/phone", &BrowserKeys::new())
+        .await;
+    w.subscribe(&owner, "http://push.invalid/laptop", &BrowserKeys::new())
+        .await;
+
+    w.ok(
+        "issue.update",
+        json!({ "issue": run.issue, "responsible_member_id": colleague.member_id() }),
+    )
+    .await;
+    assert_eq!(w.count(&owner).await, (1, 0), "nothing needs the owner now");
+    let moved = &w.inbox(&owner, "updates").await[0];
+    assert_eq!(moved["id"], raised[0]["id"]);
+    assert!(moved["resolved_at"].is_string());
+    assert_eq!(moved["resolved_by_member_id"], json!(owner.member_id()));
+    assert_eq!(moved["moved_to_member_id"], json!(colleague.member_id()));
+    let taken = w.inbox(&colleague, "action_required").await;
+    assert_eq!(kinds(&taken), ["ask"]);
+    assert_ne!(taken[0]["id"], raised[0]["id"]);
+    for field in ["reference", "parts", "team_id", "title", "excerpt", "issue"] {
+        assert_eq!(taken[0][field], raised[0][field], "{field}");
+    }
+    assert_eq!(w.count(&colleague).await, (1, 1));
+    assert_eq!(
+        w.take_pushes().await,
+        [phone],
+        "the new responsible member is pushed"
+    );
+
+    w.ok(
+        "issue.update",
+        json!({ "issue": run.issue, "responsible_member_id": owner.member_id() }),
+    )
+    .await;
+    assert_eq!(w.count(&colleague).await, (1, 0));
+    let back = w.inbox(&owner, "action_required").await;
+    assert_eq!(kinds(&back), ["ask"], "the owner took the issue back");
+    assert!(back[0]["read_at"].is_null());
+    assert!(
+        w.take_pushes().await.is_empty(),
+        "no push for the one who made the change"
+    );
+
+    w.ok(
+        "ask.answer",
+        json!({ "id": question["id"], "text": "Postgres" }),
+    )
+    .await;
+    assert_eq!(w.count(&owner).await.1, 0);
+    assert_eq!(w.count(&colleague).await.1, 0);
+}
+
 /// A deliverable a team submits asks the responsible member for a review until someone reviews
 /// it, and a review by someone else tells the responsible member what was decided.
 #[tokio::test]
@@ -955,8 +1085,8 @@ async fn us_21_2_an_ask_pushes_the_issue_to_the_subscribed_browser() {
     assert_eq!(
         to_phone.len(),
         2,
-        "the ask and the second mention: the first mention came before the rule, and \
-         run_needs_you is off by the rule; the failing subscription is backing off"
+        "the ask and the second mention: the first mention came before the rule, the run that \
+         ended on the ask raises no card of its own, and the failing subscription is backing off"
     );
     let rules = w
         .ok("notification_rules.update", json!({ "push_kinds": null }))

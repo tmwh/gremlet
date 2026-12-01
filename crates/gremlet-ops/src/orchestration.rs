@@ -30,7 +30,7 @@ use uuid::Uuid;
 use crate::accounts;
 use crate::budgets::{self, Charge};
 use crate::guards::{self, GuardSettings};
-use crate::notifications::{self, NotificationKind, Raise};
+use crate::notifications::{self, NotificationParts, Raise};
 use crate::operation::{Change, ChangeKind};
 use crate::ops::workspace::{self, WorkspaceMode};
 use crate::ops::{Comment, Run, Wait, issue_view};
@@ -654,6 +654,16 @@ fn outcome(
     (RunOutcome::Finished, None)
 }
 
+/// The member a run's card goes to: the issue's responsible member now, who may have changed
+/// since the run started.
+async fn responsible(tenant: &mut Tenant, run: &RunRow) -> Result<Uuid> {
+    Ok(tenant
+        .issue_responsible(run.issue_id)
+        .await
+        .map_err(internal)?
+        .unwrap_or(run.responsible_member_id))
+}
+
 /// Ends a run: its outcome and its `run.ended` event in the same transaction, so that nobody sees
 /// the run ended without the event, the issue's status, and unacknowledged steering turned into
 /// triggers. The caller tells transcript streams after its commit.
@@ -714,24 +724,32 @@ pub(crate) async fn end_run(
         .or(note)
         .map(str::trim)
         .filter(|said| !said.is_empty());
+    let headline = said.map(notifications::headline);
+    let carried = open.iter().any(|wait| {
+        matches!(
+            wait.kind.parse::<WaitKind>(),
+            Ok(WaitKind::Ask | WaitKind::Approval | WaitKind::Deliverable)
+        )
+    });
     let card = match outcome {
-        RunOutcome::Failed => Some((NotificationKind::RunFailed, "A run failed")),
-        RunOutcome::NeedsYou => Some((NotificationKind::RunNeedsYou, "A run needs you")),
+        RunOutcome::Failed => Some(NotificationParts::RunFailed { said: headline }),
+        RunOutcome::NeedsYou if !carried => Some(NotificationParts::RunNeedsYou {
+            reason: headline
+                .unwrap_or_else(|| "the lead reported that it needs a person".to_owned()),
+        }),
         _ => None,
     };
-    if let Some((kind, what)) = card {
+    if let Some(parts) = card {
+        let member = responsible(tenant, run).await?;
         notifications::raise(
             tenant,
             changes,
             Raise {
-                kind,
-                member: run.responsible_member_id,
+                parts,
+                member,
                 issue: Some(run.issue_id),
+                team: Some(run.team_id),
                 reference: format!("run:{}", RunId::from_uuid(run.id)),
-                title: match said {
-                    Some(said) => format!("{what}: {}", notifications::headline(said)),
-                    None => what.to_owned(),
-                },
                 excerpt: said,
                 actor: None,
             },
@@ -1534,16 +1552,16 @@ impl Platform {
                 {
                     let change = run_change(&mut work.tenant, &row, ChangeKind::Updated).await?;
                     work.changes.push(change);
-                    let cause = reason.as_str().replace('_', " ");
+                    let member = responsible(&mut work.tenant, &run).await?;
                     notifications::raise(
                         &mut work.tenant,
                         &mut work.changes,
                         Raise {
-                            kind: NotificationKind::AssignmentRefused,
-                            member: run.responsible_member_id,
+                            parts: NotificationParts::AssignmentRefused { reason },
+                            member,
                             issue: Some(run.issue_id),
+                            team: Some(run.team_id),
                             reference: format!("refused:{run_id}"),
-                            title: format!("A worker refused to start the run: {cause}"),
                             excerpt: None,
                             actor: None,
                         },

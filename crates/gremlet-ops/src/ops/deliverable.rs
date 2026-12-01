@@ -25,7 +25,7 @@ use super::change::{RepositoryChanges, is_document};
 use super::issue::{Comment, find_row};
 use super::orchestration::Wait;
 use super::structure::{optional, required};
-use crate::notifications::{self, NotificationKind, Raise};
+use crate::notifications::{self, NotificationParts, Raise};
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
@@ -816,11 +816,13 @@ impl Operation for DeliverableSubmit {
             None => {}
         }
         cx.notify(Raise {
-            kind: NotificationKind::ReviewRequested,
+            parts: NotificationParts::ReviewRequested {
+                deliverable: notifications::headline(&row.title),
+            },
             member: issue.responsible_member_id,
             issue: Some(issue.id),
+            team: team.as_ref().map(|caller| caller.team_id.uuid()),
             reference: notifications::deliverable_reference(id.uuid()),
-            title: format!("Review: {}", notifications::headline(&row.title)),
             excerpt: row.note.as_deref(),
             actor: team.is_none().then_some(member),
         })
@@ -1021,19 +1023,16 @@ impl Operation for DeliverableReviewDecide {
         };
         cx.resolve_notifications(&notifications::deliverable_reference(row.id))
             .await?;
+        let team = cx.principal().team().map(|caller| caller.team_id.uuid());
         cx.notify(Raise {
-            kind: NotificationKind::ReviewDecided,
+            parts: NotificationParts::ReviewDecided {
+                decision: input.decision,
+                deliverable: notifications::headline(&row.title),
+            },
             member: issue.responsible_member_id,
             issue: Some(issue.id),
+            team,
             reference: format!("review:{}", DeliverableReviewId::from_uuid(review.id)),
-            title: format!(
-                "{}: {}",
-                match input.decision {
-                    ReviewDecision::Approve => "Approved",
-                    ReviewDecision::RequestChanges => "Changes requested",
-                },
-                notifications::headline(&row.title)
-            ),
             excerpt: (!body.is_empty()).then_some(body),
             actor: Some(reviewer),
         })

@@ -542,6 +542,8 @@ impl Platform {
                 &mut work.tenant,
                 &mut work.changes,
                 &notifications::approval_reference(row.id),
+                None,
+                None,
             )
             .await?;
             work.changes

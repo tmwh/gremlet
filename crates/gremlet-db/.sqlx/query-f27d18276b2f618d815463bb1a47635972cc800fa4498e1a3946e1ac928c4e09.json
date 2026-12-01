@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            WITH changed AS (\n                UPDATE notification\n                SET read_at = CASE WHEN $3 THEN clock_timestamp() END\n                WHERE member_id = $1 AND id = ANY($2) AND (read_at IS NULL) = $3\n                  AND member_reads_issue(member_id, issue_id)\n                RETURNING *\n            )\n            SELECT n.id AS \"id!\", n.member_id AS \"member_id!\", n.kind AS \"kind!\", n.issue_id,\n                p.key || '-' || i.number AS \"issue_key?\", i.title AS \"issue_title?\",\n                n.reference AS \"reference!\", n.title AS \"title!\", n.excerpt,\n                n.action_required AS \"action_required!\", n.created_at AS \"created_at!\",\n                n.read_at, n.resolved_at\n            FROM changed n\n            LEFT JOIN issue i ON i.id = n.issue_id\n            LEFT JOIN project p ON p.id = i.project_id\n            ORDER BY n.id DESC\n            ",
+  "query": "\n            WITH changed AS (\n                UPDATE notification\n                SET resolved_at = clock_timestamp(), resolved_by_member_id = $2,\n                    resolved_by_team_id = $3\n                WHERE reference = $1 AND action_required AND resolved_at IS NULL\n                RETURNING *\n            )\n            SELECT n.id AS \"id!\", n.member_id AS \"member_id!\", n.kind AS \"kind!\", n.issue_id,\n                p.key || '-' || i.number AS \"issue_key?\", i.title AS \"issue_title?\",\n                n.reference AS \"reference!\", n.title AS \"title!\", n.excerpt,\n                n.action_required AS \"action_required!\", n.created_at AS \"created_at!\",\n                n.read_at, n.resolved_at, n.team_id, n.parts, n.resolved_by_member_id,\n                n.resolved_by_team_id, n.moved_to_member_id\n            FROM changed n\n            LEFT JOIN issue i ON i.id = n.issue_id\n            LEFT JOIN project p ON p.id = i.project_id\n            WHERE member_reads_issue(n.member_id, n.issue_id)\n            ",
   "describe": {
     "columns": [
       {
@@ -140,13 +140,68 @@
             "name": "resolved_at"
           }
         }
+      },
+      {
+        "ordinal": 13,
+        "name": "team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "parts",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "parts"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "resolved_by_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "resolved_by_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "resolved_by_team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "resolved_by_team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "moved_to_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "moved_to_member_id"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
+        "Text",
         "Uuid",
-        "UuidArray",
-        "Bool"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -155,15 +210,20 @@
       false,
       true,
       null,
-      false,
+      true,
       false,
       false,
       true,
       false,
       false,
+      true,
+      true,
+      true,
+      true,
+      true,
       true,
       true
     ]
   },
-  "hash": "18cfc2c566143e805c2cd433b76a242c11174d66078e1f8f6c35341d115e75d4"
+  "hash": "f27d18276b2f618d815463bb1a47635972cc800fa4498e1a3946e1ac928c4e09"
 }

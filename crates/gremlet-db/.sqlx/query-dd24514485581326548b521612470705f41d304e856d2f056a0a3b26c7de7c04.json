@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            WITH changed AS (\n                UPDATE notification\n                SET resolved_at = clock_timestamp()\n                WHERE reference = $1 AND action_required AND resolved_at IS NULL\n                RETURNING *\n            )\n            SELECT n.id AS \"id!\", n.member_id AS \"member_id!\", n.kind AS \"kind!\", n.issue_id,\n                p.key || '-' || i.number AS \"issue_key?\", i.title AS \"issue_title?\",\n                n.reference AS \"reference!\", n.title AS \"title!\", n.excerpt,\n                n.action_required AS \"action_required!\", n.created_at AS \"created_at!\",\n                n.read_at, n.resolved_at\n            FROM changed n\n            LEFT JOIN issue i ON i.id = n.issue_id\n            LEFT JOIN project p ON p.id = i.project_id\n            WHERE member_reads_issue(n.member_id, n.issue_id)\n            ",
+  "query": "\n            WITH changed AS (\n                SELECT * FROM notification\n                WHERE member_id = $1 AND member_reads_issue(member_id, issue_id)\n                  AND ($2::uuid IS NULL OR id < $2)\n                  AND (NOT $3 OR read_at IS NULL)\n                  AND (NOT $4 OR (action_required AND resolved_at IS NULL))\n                  AND (NOT $6 OR NOT action_required OR resolved_at IS NOT NULL)\n                ORDER BY id DESC\n                LIMIT $5\n            )\n            SELECT n.id AS \"id!\", n.member_id AS \"member_id!\", n.kind AS \"kind!\", n.issue_id,\n                p.key || '-' || i.number AS \"issue_key?\", i.title AS \"issue_title?\",\n                n.reference AS \"reference!\", n.title AS \"title!\", n.excerpt,\n                n.action_required AS \"action_required!\", n.created_at AS \"created_at!\",\n                n.read_at, n.resolved_at, n.team_id, n.parts, n.resolved_by_member_id,\n                n.resolved_by_team_id, n.moved_to_member_id\n            FROM changed n\n            LEFT JOIN issue i ON i.id = n.issue_id\n            LEFT JOIN project p ON p.id = i.project_id\n            ORDER BY n.id DESC\n            ",
   "describe": {
     "columns": [
       {
@@ -140,11 +140,71 @@
             "name": "resolved_at"
           }
         }
+      },
+      {
+        "ordinal": 13,
+        "name": "team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "parts",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "parts"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "resolved_by_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "resolved_by_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "resolved_by_team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "resolved_by_team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "moved_to_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "moved_to_member_id"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Text"
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Bool",
+        "Int8",
+        "Bool"
       ]
     },
     "nullable": [
@@ -160,8 +220,13 @@
       false,
       false,
       true,
+      true,
+      true,
+      true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "fb0604bec96e421ecf2caa54fa90e686fbe7bc11f51f2d7774483537d08d50bb"
+  "hash": "dd24514485581326548b521612470705f41d304e856d2f056a0a3b26c7de7c04"
 }

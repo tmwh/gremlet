@@ -22,7 +22,7 @@ use super::structure::{decode_cursor, encode_cursor, optional, patch, required, 
 use super::worker::limit;
 use crate::guards::{self, CannotRun};
 use crate::intake::{self, Actor};
-use crate::notifications::{self, Notification, NotificationKind, Raise};
+use crate::notifications::{self, Notification, NotificationParts, Raise};
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
@@ -927,6 +927,15 @@ impl Operation for IssueUpdate {
                 .set_issue_responsible(row.id, member.uuid())
                 .await
                 .map_err(internal)?;
+            let by = viewer(cx).uuid();
+            notifications::responsible_changed(
+                &mut cx.tenant,
+                &mut cx.changes,
+                row.id,
+                member.uuid(),
+                by,
+            )
+            .await?;
         }
         let title = input
             .title
@@ -1593,11 +1602,13 @@ impl Operation for CommentAdd {
             })?;
         for member in &mention_ids {
             cx.notify(Raise {
-                kind: NotificationKind::Mention,
+                parts: NotificationParts::Mention {
+                    comment: notifications::headline(body),
+                },
                 member: *member,
                 issue: Some(row.id),
+                team: agent.map(|(_, team)| team),
                 reference: format!("comment:{}", CommentId::from_uuid(inserted.id)),
-                title: format!("Mentioned: {}", notifications::headline(body)),
                 excerpt: Some(body),
                 actor: agent.is_none().then(|| author.uuid()),
             })

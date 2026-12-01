@@ -1026,6 +1026,12 @@ impl Tenant {
     }
 
     /// An issue's status, for the orchestrator.
+    pub async fn issue_responsible(&mut self, id: Uuid) -> Result<Option<Uuid>, Error> {
+        sqlx::query_scalar!("SELECT responsible_member_id FROM issue WHERE id = $1", id)
+            .fetch_optional(self.conn())
+            .await
+    }
+
     pub async fn issue_status(&mut self, id: Uuid) -> Result<Option<String>, Error> {
         sqlx::query_scalar!("SELECT status FROM issue WHERE id = $1", id)
             .fetch_optional(self.conn())

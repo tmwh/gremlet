@@ -58,6 +58,7 @@ async fn counts(cx: &mut Cx) -> Result<NotificationCount> {
     Ok(NotificationCount {
         unread: counts.unread,
         action_required: counts.action_required,
+        updates_unread: counts.updates_unread,
     })
 }
 
@@ -72,13 +73,15 @@ pub enum NotificationListFilter {
     Unread,
     /// Those that ask you to act and are not resolved yet, read or not.
     ActionRequired,
+    /// Every one action_required leaves out: those that ask nothing, and settled ones.
+    Updates,
 }
 
 /// Which of your notifications to list.
 #[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NotificationListInput {
-    /// all (the default), unread, or action_required.
+    /// all (the default), unread, action_required, or updates.
     pub filter: Option<NotificationListFilter>,
     /// How many to return, 1 to 100. Defaults to 50.
     #[schemars(range(min = 1, max = 100))]
@@ -110,7 +113,9 @@ impl Operation for NotificationList {
             runs and runs that need you on issues you are responsible for, runs a worker \
             refused to start, issues the orchestrator held, and, for owners and admins, budgets \
             that crossed a threshold or ran out. Each says whether it asks you to act, when you read it, and when \
-            its cause was settled. Filter by unread or action_required; pages with next_cursor. \
+            its cause was settled and by whom, the thing it is about, the team that raised it, and its \
+            title's parts for a client to word. Filter by unread, action_required, or updates \
+            (what asks nothing or is settled); pages with next_cursor. \
             Read state is kept on the server, so every client shows the same.",
         http: HttpBinding::get("/v1/notifications"),
         capability: Capability::Issues,
@@ -144,6 +149,7 @@ impl Operation for NotificationList {
             NotificationListFilter::All => NotificationFilter::All,
             NotificationListFilter::Unread => NotificationFilter::Unread,
             NotificationListFilter::ActionRequired => NotificationFilter::ActionRequired,
+            NotificationListFilter::Updates => NotificationFilter::Updates,
         };
         let member = member(cx).uuid();
         let mut rows = cx
@@ -184,6 +190,9 @@ pub struct NotificationCount {
     pub unread: i64,
     /// Your notifications that ask you to act and are not resolved, read or not.
     pub action_required: i64,
+    /// Your unread notifications among those that ask nothing or are settled: the updates
+    /// filter's unread ones.
+    pub updates_unread: i64,
 }
 
 pub struct NotificationCountGet;
@@ -195,8 +204,8 @@ impl Operation for NotificationCountGet {
     const DEF: OperationDef = OperationDef {
         name: "notification.count",
         summary: "Count your unread notifications",
-        description: "Counts your unread notifications, the badge every client shows, and the \
-            ones that ask you to act and are not resolved yet.",
+        description: "Counts your unread notifications, the ones that ask you to act and are not \
+            resolved yet, and the unread ones among those that ask nothing or are settled.",
         http: HttpBinding::get("/v1/notifications/count"),
         capability: Capability::Issues,
         effect: Effect::Read,

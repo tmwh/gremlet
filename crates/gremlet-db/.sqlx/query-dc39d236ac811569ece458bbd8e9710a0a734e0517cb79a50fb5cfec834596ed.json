@@ -1,0 +1,231 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH changed AS (\n                INSERT INTO notification (id, org_id, member_id, kind, issue_id, reference, title,\n                    excerpt, action_required, push_pending, team_id, parts)\n                SELECT DISTINCT ON (o.reference) m.new_id, o.org_id, $3, o.kind, o.issue_id,\n                    o.reference, o.title, o.excerpt, o.action_required,\n                    $3::uuid <> $4::uuid\n                    AND o.kind = ANY(coalesce((SELECT t.push_kinds FROM member t WHERE t.id = $3),\n                        $5::text[]))\n                    AND EXISTS (SELECT 1 FROM push_subscription s WHERE s.member_id = $3),\n                    o.team_id, o.parts\n                FROM unnest($1::uuid[], $2::uuid[]) AS m(old_id, new_id)\n                JOIN notification o ON o.id = m.old_id\n                WHERE member_reads_issue($3, o.issue_id)\n                ORDER BY o.reference, m.new_id\n                ON CONFLICT (org_id, member_id, reference) DO UPDATE SET read_at = NULL,\n                    resolved_at = NULL, resolved_by_member_id = NULL, resolved_by_team_id = NULL,\n                    moved_to_member_id = NULL, push_pending = EXCLUDED.push_pending\n                RETURNING *\n            )\n            SELECT n.id AS \"id!\", n.member_id AS \"member_id!\", n.kind AS \"kind!\", n.issue_id,\n                p.key || '-' || i.number AS \"issue_key?\", i.title AS \"issue_title?\",\n                n.reference AS \"reference!\", n.title AS \"title!\", n.excerpt,\n                n.action_required AS \"action_required!\", n.created_at AS \"created_at!\",\n                n.read_at, n.resolved_at, n.team_id, n.parts, n.resolved_by_member_id,\n                n.resolved_by_team_id, n.moved_to_member_id\n            FROM changed n\n            LEFT JOIN issue i ON i.id = n.issue_id\n            LEFT JOIN project p ON p.id = i.project_id\n            ORDER BY n.id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "member_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "kind!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "issue_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "issue_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "issue_key?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "issue_title?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "reference!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "reference"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "excerpt",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "excerpt"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "action_required!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "action_required"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "created_at!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "read_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "read_at"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "resolved_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "resolved_at"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "parts",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "parts"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "resolved_by_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "resolved_by_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "resolved_by_team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "resolved_by_team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "moved_to_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "moved_to_member_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray",
+        "Uuid",
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      null,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "dc39d236ac811569ece458bbd8e9710a0a734e0517cb79a50fb5cfec834596ed"
+}

@@ -505,6 +505,17 @@ async fn us_24_1_the_people_who_can_raise_a_budget_get_its_cards() {
             && n["action_required"] == false
             && n["url"] == "/usage"));
         assert_eq!(inbox[1]["excerpt"], "Used 850 of 1000.");
+        let parts = &inbox[1]["parts"];
+        assert_eq!(parts["kind"], "budget_threshold");
+        assert_eq!(parts["threshold"], 80);
+        assert_eq!(parts["used"], 850.0);
+        assert_eq!(parts["budget"]["scope"], "team");
+        assert_eq!(parts["budget"]["scope_name"], "Builders");
+        assert_eq!(parts["budget"]["metric"], "tokens");
+        assert_eq!(parts["budget"]["period"], "day");
+        assert_eq!(parts["budget"]["limit"], 1000.0);
+        assert_eq!(inbox[1]["reference"]["kind"], "budget");
+        assert_eq!(inbox[1]["reference"]["id"], parts["budget"]["id"]);
     }
     assert!(w.inbox(&member).await.is_empty());
 
@@ -521,6 +532,9 @@ async fn us_24_1_the_people_who_can_raise_a_budget_get_its_cards() {
         );
         assert_eq!(card["action_required"], true);
         assert_eq!(card["resolved_at"], Value::Null);
+        assert_eq!(card["parts"]["kind"], "budget_exhausted");
+        assert_eq!(card["parts"]["budget"]["scope_name"], "Builders");
+        assert_eq!(card["reference"]["kind"], "hold");
     }
     assert!(w.inbox(&member).await.is_empty());
 
@@ -529,10 +543,16 @@ async fn us_24_1_the_people_who_can_raise_a_budget_get_its_cards() {
     w.budget(json!({ "team_id": team, "metric": "tokens", "period": "day", "limit": 10000 }))
         .await;
     for who in [&w.org.principal, &admin] {
+        let card = &w.inbox(who).await[2];
         assert_ne!(
-            w.inbox(who).await[2]["resolved_at"],
+            card["resolved_at"],
             Value::Null,
             "raising the budget settles its card"
+        );
+        assert_eq!(
+            card["resolved_by_member_id"],
+            json!(w.org.principal.member_id()),
+            "the owner raised it"
         );
     }
     w.test.drop().await;

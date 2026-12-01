@@ -715,8 +715,9 @@ impl TestPlatform {
         issue: &str,
         title: &str,
     ) {
-        use gremlet_core::id::{IssueId, NotificationId};
+        use gremlet_core::id::{CommentId, IssueId, NotificationId};
         let id: NotificationId = id.parse().expect("a notification id");
+        let parts = serde_json::json!({ "kind": "mention", "comment": title });
         let issue: IssueId = issue.parse().expect("an issue id");
         let mut tenant = self
             .platform
@@ -730,11 +731,13 @@ impl TestPlatform {
                 member_id: org.principal.member_id().uuid(),
                 kind: "mention",
                 issue_id: Some(issue.uuid()),
-                reference: &format!("fixture:{id}"),
+                reference: &format!("comment:{}", CommentId::new()),
                 title,
                 excerpt: Some(title),
                 action_required: false,
                 push_defaults: &[],
+                team_id: None,
+                parts: &parts,
             })
             .await
             .expect("a notification is stored")

@@ -1285,7 +1285,7 @@ export interface paths {
         };
         /**
          * List your notifications
-         * @description Lists your inbox, newest first: the asks and approvals you may answer, deliverables waiting for your review and reviews of yours, mentions of you, failed runs and runs that need you on issues you are responsible for, runs a worker refused to start, issues the orchestrator held, and, for owners and admins, budgets that crossed a threshold or ran out. Each says whether it asks you to act, when you read it, and when its cause was settled. Filter by unread or action_required; pages with next_cursor. Read state is kept on the server, so every client shows the same.
+         * @description Lists your inbox, newest first: the asks and approvals you may answer, deliverables waiting for your review and reviews of yours, mentions of you, failed runs and runs that need you on issues you are responsible for, runs a worker refused to start, issues the orchestrator held, and, for owners and admins, budgets that crossed a threshold or ran out. Each says whether it asks you to act, when you read it, and when its cause was settled and by whom, the thing it is about, the team that raised it, and its title's parts for a client to word. Filter by unread, action_required, or updates (what asks nothing or is settled); pages with next_cursor. Read state is kept on the server, so every client shows the same.
          */
         get: operations["notification_list"];
         put?: never;
@@ -1305,7 +1305,7 @@ export interface paths {
         };
         /**
          * Count your unread notifications
-         * @description Counts your unread notifications, the badge every client shows, and the ones that ask you to act and are not resolved yet.
+         * @description Counts your unread notifications, the ones that ask you to act and are not resolved yet, and the unread ones among those that ask nothing or are settled.
          */
         get: operations["notification_count"];
         put?: never;
@@ -3471,6 +3471,24 @@ export interface components {
         };
         /** @description What a budget counts. */
         BudgetMetric: "tokens" | "run_seconds" | "runs" | "cost";
+        /** @description A budget, as its cards name it. */
+        BudgetParts: {
+            /** @description The budget's identifier. */
+            id: components["schemas"]["BudgetId"];
+            /**
+             * Format: double
+             * @description Its limit, in the metric's unit.
+             */
+            limit: number;
+            /** @description What it counts. */
+            metric: components["schemas"]["BudgetMetric"];
+            /** @description The period its counter covers. */
+            period: components["schemas"]["BudgetPeriod"];
+            /** @description What it covers. */
+            scope: components["schemas"]["BudgetScope"];
+            /** @description The project's or team's name or the issue's key; null for the organization. */
+            scope_name?: string | null;
+        };
         /** @description The period a budget's counter covers, in UTC; a week starts on Monday. */
         BudgetPeriod: ("day" | "week" | "month") | "total";
         /** @description What a budget limits (GOV-1, section 13.2). */
@@ -5630,16 +5648,40 @@ export interface components {
             /** @description What it is about. */
             kind: components["schemas"]["NotificationKind"];
             /**
+             * @description Set when the card was settled by moving it to this member, the issue's new responsible
+             *     member, who has it now.
+             */
+            moved_to_member_id?: components["schemas"]["MemberId"] | null;
+            /**
+             * @description The title's parts, for a client to word the sentence in its own language. Null only on a
+             *     card raised before cards had them: show its title.
+             */
+            parts?: components["schemas"]["NotificationParts"] | null;
+            /**
              * Format: date-time
              * @description When the member read it; null while it is unread.
              */
             read_at?: string | null;
+            /** @description The thing it is about, such as the ask or the run. Every card of one cause has the same. */
+            reference: components["schemas"]["NotificationReference"];
             /**
              * Format: date-time
              * @description When its cause was settled: the ask answered, the approval decided, a later run started.
              */
             resolved_at?: string | null;
-            /** @description What happened and what to do, in one line. */
+            /** @description The member who settled it, such as by answering the ask. */
+            resolved_by_member_id?: components["schemas"]["MemberId"] | null;
+            /**
+             * @description The team that settled it, such as by withdrawing its deliverable. With neither, a settled
+             *     card was settled by the platform: a later run started, the approval expired.
+             */
+            resolved_by_team_id?: components["schemas"]["TeamId"] | null;
+            /**
+             * @description The team that raised it, such as the team that asked or whose run failed; null for what
+             *     a person or the platform raised.
+             */
+            team_id?: components["schemas"]["TeamId"] | null;
+            /** @description What happened and what to do, in one line of English. */
             title: string;
             /** @description The path that opens it in the web app. */
             url: string;
@@ -5656,6 +5698,12 @@ export interface components {
              * @description Your unread notifications: the badge every client shows.
              */
             unread: number;
+            /**
+             * Format: int64
+             * @description Your unread notifications among those that ask nothing or are settled: the updates
+             *     filter's unread ones.
+             */
+            updates_unread: number;
         };
         /** @description No input: your counts. */
         NotificationCountInput: Record<string, never>;
@@ -5676,12 +5724,12 @@ export interface components {
         /** @description What a notification is about. */
         NotificationKind: "ask" | "approval" | "review_requested" | "review_decided" | "mention" | "run_failed" | "run_needs_you" | "assignment_refused" | "budget_threshold" | "budget_exhausted" | "hold";
         /** @description Which notifications to list. */
-        NotificationListFilter: "all" | "unread" | "action_required";
+        NotificationListFilter: "all" | "unread" | "action_required" | "updates";
         /** @description Which of your notifications to list. */
         NotificationListInput: {
             /** @description The `next_cursor` of the previous page. */
             cursor?: string | null;
-            /** @description all (the default), unread, or action_required. */
+            /** @description all (the default), unread, action_required, or updates. */
             filter?: components["schemas"]["NotificationListFilter"] | null;
             /**
              * Format: uint32
@@ -5716,6 +5764,121 @@ export interface components {
             items: components["schemas"]["Notification"][];
             /** @description Pass as `cursor` to get the next page. Null on the last page. */
             next_cursor?: string | null;
+        };
+        /**
+         * @description The parts of a card's title as data, so a client words and translates the sentence itself.
+         *     `title` is the English sentence made of them. Text parts are the first line of what they
+         *     quote, clipped.
+         */
+        NotificationParts: {
+            /** @description What the team asks for. */
+            ask: components["schemas"]["AskKind"];
+            /**
+             * @description The card's kind, the same as the notification's.
+             * @constant
+             */
+            kind: "ask";
+            /** @description The question or the step. */
+            prompt: string;
+        } | {
+            /**
+             * @description The card's kind, the same as the notification's.
+             * @constant
+             */
+            kind: "approval";
+            /** @description What the call would do. */
+            summary: string;
+        } | {
+            /** @description The deliverable's title. */
+            deliverable: string;
+            /**
+             * @description The card's kind, the same as the notification's.
+             * @constant
+             */
+            kind: "review_requested";
+        } | {
+            /** @description What the reviewer decided. */
+            decision: components["schemas"]["ReviewDecision"];
+            /** @description The deliverable's title. */
+            deliverable: string;
+            /**
+             * @description The card's kind, the same as the notification's.
+             * @constant
+             */
+            kind: "review_decided";
+        } | {
+            /** @description The comment. */
+            comment: string;
+            /**
+             * @description The card's kind, the same as the notification's.
+             * @constant
+             */
+            kind: "mention";
+        } | {
+            /**
+             * @description The card's kind, the same as the notification's.
+             * @constant
+             */
+            kind: "run_failed";
+            /** @description The error or the lead's note; null when the run said nothing. */
+            said?: string | null;
+        } | {
+            /**
+             * @description The card's kind, the same as the notification's.
+             * @constant
+             */
+            kind: "run_needs_you";
+            /** @description Why the run needs a person. */
+            reason: string;
+        } | {
+            /**
+             * @description The card's kind, the same as the notification's.
+             * @constant
+             */
+            kind: "assignment_refused";
+            /** @description Why the worker refused. */
+            reason: components["schemas"]["RunBlockedReason"];
+        } | {
+            /** @description The budget. */
+            budget: components["schemas"]["BudgetParts"];
+            /**
+             * @description The card's kind, the same as the notification's.
+             * @constant
+             */
+            kind: "budget_threshold";
+            /**
+             * Format: int32
+             * @description The threshold crossed, in percent of the limit.
+             */
+            threshold: number;
+            /**
+             * Format: double
+             * @description How much of the limit is used.
+             */
+            used: number;
+        } | {
+            /** @description The budget. */
+            budget: components["schemas"]["BudgetParts"];
+            /**
+             * @description The card's kind, the same as the notification's.
+             * @constant
+             */
+            kind: "budget_exhausted";
+        } | {
+            /**
+             * @description The card's kind, the same as the notification's.
+             * @constant
+             */
+            kind: "hold";
+            /** @description Why the issue is held. */
+            reason: components["schemas"]["HoldReason"];
+        };
+        /** @description The thing a card is about: its kind and its identifier, such as an ask and `ask_…`. */
+        NotificationReference: {
+            /** @description Its identifier, such as `ask_…` or `run_…`. */
+            id: string;
+            /** @description What kind of thing it is. */
+            kind: components["schemas"]["ReferenceKind"];
         };
         /** @description Your push rules. */
         NotificationRules: {
@@ -6422,6 +6585,8 @@ export interface components {
         QueueState: "running" | "held" | "ready" | "idle";
         /** @description Why a rule does not reach the agent. */
         Reason: "discipline" | "team" | "role" | "label" | "replaced" | "switched_off" | "disabled" | "invalid_selector" | "too_large";
+        /** @description What a card's cause is. */
+        ReferenceKind: "ask" | "approval" | "deliverable" | "deliverable_review" | "comment" | "run" | "hold" | "budget";
         /** @description Which way a relation points, as seen from the issue that lists it. */
         RelationDirection: "blocks" | "blocked_by" | "relates";
         /** @description How two issues relate. */
@@ -11657,7 +11822,7 @@ export interface operations {
                 /** @description The `next_cursor` of the previous page. */
                 cursor?: string | null;
                 /**
-                 * @description all (the default), unread, or action_required.
+                 * @description all (the default), unread, action_required, or updates.
                  * @example unread
                  */
                 filter?: components["schemas"]["NotificationListFilter"] | null;

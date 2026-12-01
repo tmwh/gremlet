@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT count(*) FILTER (WHERE read_at IS NULL) AS \"unread!\",\n                count(*) FILTER (WHERE action_required AND resolved_at IS NULL)\n                    AS \"action_required!\",\n                count(*) FILTER (WHERE read_at IS NULL\n                    AND (NOT action_required OR resolved_at IS NOT NULL)) AS \"updates_unread!\"\n            FROM notification WHERE member_id = $1 AND member_reads_issue(member_id, issue_id)\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "unread!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "action_required!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "updates_unread!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "2cf33f2d817baaf2fa68ca8efa5cacc88626cfd12ac38990ba323b424d1b54d8"
+}
