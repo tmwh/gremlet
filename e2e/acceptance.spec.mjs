@@ -223,12 +223,10 @@ acceptance(
     await expect.poll(runs).toEqual([[design.id, "queued", null]]);
 
     await api(`/v1/issues/${issue.id}/assign`, { method: "POST", data: { team_id: build.id } });
-    await expect
-      .poll(runs)
-      .toEqual([
-        [build.id, "queued", null],
-        [design.id, "ended", "stopped"],
-      ]);
+    await expect.poll(runs).toEqual([
+      [build.id, "queued", null],
+      [design.id, "ended", "stopped"],
+    ]);
     const { state, active_run } = await api(`/v1/teams/${design.id}/queue`);
     expect(state).toBe("idle");
     expect(active_run).toBeNull();

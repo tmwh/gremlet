@@ -180,15 +180,21 @@ fn wait_trigger(kind: &str) -> Result<TriggerKind> {
     })
 }
 
+/// Who or what a trigger comes from.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Source {
+    pub actor_member_id: Option<Uuid>,
+    pub comment_id: Option<Uuid>,
+    pub wait_id: Option<Uuid>,
+}
+
 /// Records a trigger; the database wakes the dispatcher. False when the dedupe key was used.
 pub(crate) async fn add_trigger(
     tenant: &mut Tenant,
     issue_id: Uuid,
     kind: TriggerKind,
     payload: Value,
-    actor_member_id: Option<Uuid>,
-    comment_id: Option<Uuid>,
-    wait_id: Option<Uuid>,
+    source: Source,
     dedupe_key: &str,
 ) -> Result<bool> {
     tenant
@@ -197,9 +203,9 @@ pub(crate) async fn add_trigger(
             issue_id,
             kind: kind.as_str(),
             payload,
-            actor_member_id,
-            comment_id,
-            wait_id,
+            actor_member_id: source.actor_member_id,
+            comment_id: source.comment_id,
+            wait_id: source.wait_id,
             dedupe_key,
         })
         .await
@@ -244,9 +250,10 @@ async fn resolve(
         wait.issue_id,
         wait_trigger(&wait.kind)?,
         payload,
-        None,
-        None,
-        Some(wait.id),
+        Source {
+            wait_id: Some(wait.id),
+            ..Source::default()
+        },
         &format!("wait:{}", wait.id),
     )
     .await?;
@@ -399,9 +406,10 @@ pub(crate) async fn assigned(
             issue_id,
             TriggerKind::Assignment,
             json!({ "team_id": TeamId::from_uuid(team) }),
-            actor,
-            None,
-            None,
+            Source {
+                actor_member_id: actor,
+                ..Source::default()
+            },
             &format!("assignment:{issue_id}:{}", Uuid::now_v7()),
         )
         .await?;
@@ -437,9 +445,11 @@ pub(crate) async fn commented(
         issue_id,
         TriggerKind::Comment,
         json!({ "comment_id": CommentId::from_uuid(comment_id), "delivery": delivery }),
-        author,
-        Some(comment_id),
-        None,
+        Source {
+            actor_member_id: author,
+            comment_id: Some(comment_id),
+            wait_id: None,
+        },
         &format!("comment:{comment_id}"),
     )
     .await?;
@@ -588,9 +598,11 @@ async fn end_run(
             run.issue_id,
             TriggerKind::Comment,
             json!({ "comment_id": CommentId::from_uuid(comment), "converted": true }),
-            author,
-            Some(comment),
-            None,
+            Source {
+                actor_member_id: author,
+                comment_id: Some(comment),
+                wait_id: None,
+            },
             &format!("comment:{comment}"),
         )
         .await?;

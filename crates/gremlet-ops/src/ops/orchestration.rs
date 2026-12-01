@@ -26,7 +26,7 @@ use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
 };
-use crate::orchestration::{add_trigger, stop_run};
+use crate::orchestration::{Source, add_trigger, stop_run};
 use crate::platform::internal;
 
 const NOTE_MAX_CHARS: usize = 500;
@@ -837,9 +837,10 @@ impl Operation for HoldRelease {
                 issue,
                 TriggerKind::Resume,
                 json!({ "hold_id": HoldId::from_uuid(row.id) }),
-                Some(member_id.uuid()),
-                None,
-                None,
+                Source {
+                    actor_member_id: Some(member_id.uuid()),
+                    ..Source::default()
+                },
                 &format!("resume:{}:{issue}", row.id),
             )
             .await?;
