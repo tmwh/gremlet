@@ -535,6 +535,7 @@ async fn us_24_1_the_people_who_can_raise_a_budget_get_its_cards() {
             "raising the budget settles its card"
         );
     }
+    w.test.drop().await;
 }
 
 /// A budget whose period rolled over releases its hold and resumes what it stopped.
