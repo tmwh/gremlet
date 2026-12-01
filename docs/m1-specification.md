@@ -204,7 +204,7 @@ Requirements: AGT-7, CTX-1, CTX-2, CTX-3, CTX-4, CTX-5, CTX-6, CTX-8, CTX-9, CTX
 
 A person gives the management team an issue in one sentence; it breaks the work down and files issues for the development team.
 
-Requirements: ISS-1, ISS-4, ISS-5, ISS-6, ISS-8, ISS-10, ISS-15, TEAM-5, TEAM-7, RUN-1, RUN-8, MCP-1, MCP-2, MCP-4, MCP-11, AGT-5.
+Requirements: ISS-1, ISS-4, ISS-5, ISS-6, ISS-8, ISS-10, ISS-15, ISS-17, ISS-18, TEAM-5, TEAM-7, RUN-1, RUN-8, MCP-1, MCP-2, MCP-4, MCP-11, AGT-5.
 
 1. [E2E stub] Creating an issue from the command palette with one sentence and a team starts a run of that team's lead.
 2. [E2E stub] The lead creates sub-issues for the development team through the toolset; each gets the project's key and lands in the team's queue by priority; the management team takes its next issue while it waits.
@@ -212,6 +212,10 @@ Requirements: ISS-1, ISS-4, ISS-5, ISS-6, ISS-8, ISS-10, ISS-15, TEAM-5, TEAM-7,
 4. [E2E stub] Assigning an issue to a paused team, or one whose worker is offline, says so at once with one action, in the interface, the API, and the toolset result.
 5. [E2E stub] The run ends with an outcome (finished, waiting, needs you, failed, stopped) and an optional one-line note, shown on the issue and the team; status follows the work.
 6. [E2E stub] Management tools are present only for the team that holds their grant; subagents get the reading and workspace tools; every call records its principal and the member it acts for.
+7. [E2E stub] An issue that becomes ready with no assignee is assigned at once to the team of the first matching routing rule, or to the project's intake team when no rule matches; an issue kept in backlog is not routed until it leaves backlog, and an issue created with an assignee is left alone (ISS-17).
+8. [E2E stub] An assignment by a rule or to the intake team is an ordinary one: it starts a run of that team's lead under the usual queue, issue lock, and guards; the issue's history says whether a rule (and which), the intake team, or a person assigned it (ISS-17).
+9. [E2E stub] The intake team's lead reassigns the issue to a team of the project, or splits it into sub-issues; a team that received the wrong issue sends it back to intake with a comment, and the intake lead routes it again (ISS-18).
+10. [E2E stub] When routing can start nothing, because the project has no intake team and no rule matches, or the team cannot run, the issue says so at once with the ISS-15 statement (ISS-17).
 
 ### US-13. Watch a run live and read the whole session
 
@@ -440,6 +444,8 @@ Every P0 row of PRD v1.8 maps to at least one story; the table was checked by sc
 | ISS-4 | P0 | US-12 | In the paragraph |
 | ISS-5 | P0 | US-12 | In the paragraph |
 | ISS-6 | P0 (delegation), P2 (drafts) | US-12 | In the paragraph |
+| ISS-17 | P0 | US-12 | Added by D68 |
+| ISS-18 | P0 | US-12 | Added by D68 |
 | ISS-7 | P0 | US-15 | In the paragraph |
 | ISS-8 | P0 (defaults), P1 (configurable) | US-12, US-21 | In the paragraph |
 | ISS-9 | P0 (desktop step P1) | US-17 | In the paragraph |
@@ -576,7 +582,7 @@ D65 also fixed one inconsistency: WEB-3 (P1 or P2) listed the org chart among la
 
 ### 6.1 Work packages
 
-Sixty packages, each sized for one agent thread (one pull request, or a short stack). W1 to W7 and G1 to G7 are as the architecture sets them. **Tier** is the model the thread needs: *hard* is the run state machine, the protocol, the adapters, security, and other code where a subtle mistake costs days; *routine* is code with a clear pattern on master to follow. **Builds** says whether the thread compiles the Rust workspace, which matters for parallelism (section 6.4).
+Sixty-one packages, each sized for one agent thread (one pull request, or a short stack). W1 to W7 and G1 to G7 are as the architecture sets them. **Tier** is the model the thread needs: *hard* is the run state machine, the protocol, the adapters, security, and other code where a subtle mistake costs days; *routine* is code with a clear pattern on master to follow. **Builds** says whether the thread compiles the Rust workspace, which matters for parallelism (section 6.4).
 
 | Package | Delivers | Stories | Depends on | Estimate (weeks) | Tier | Builds |
 | - | - | - | - | - | - | - |
@@ -626,6 +632,7 @@ Sixty packages, each sized for one agent thread (one pull request, or a short st
 | WP-44 | Threat model review against the built system: isolation tests, provenance fields, secret redaction in transcripts, cross-tenant tests for every new operation | US-06, US-17 | WP-09, WP-18, WP-04 | 1 | hard | Rust |
 | WP-45 | End-to-end suite: a real server and a real worker with the stub harness in CI, story and test ids, the nightly job on real harnesses | all | nothing new (builds on master) | 1.5 | routine | Rust |
 | WP-46 | M1 rehearsal: the whole demo on real harnesses, with the fixes it finds | all | every other package | 1 | hard | Rust |
+| WP-47 | Project intake and routing rules (D68): the project's intake team and ordered routing rules with their operations and cross-tenant tests; routing a ready issue without an assignee in the transaction that makes it so; how each assignment was made, on the issue and in its history line; sending an issue back to intake; the routing instruction in the intake lead's run input | US-12 | WP-01, WP-02, WP-05 (all on master) | 1 | routine | Rust |
 | W1 | Workspace policy and the worktree mode with parking (architecture 17.4) | US-08, US-19 | WP-01 | 2 | hard | Rust |
 | W2 | Checkpoints on a large tree | US-19, US-22 | W1 | 0.5 | hard | Rust |
 | W3 | Clone in a container | US-06, US-19 | W1, WP-09 | 0.5 | routine | Rust |
@@ -641,7 +648,7 @@ Sixty packages, each sized for one agent thread (one pull request, or a short st
 | G6 | Unknown usage and late reports | US-24 | WP-17 | 0.2 | routine | Rust |
 | G7 | A contract test with input larger than the argument limit, per adapter | US-15 | WP-10, WP-11, WP-12 | 0.6 | routine | Rust |
 
-Totals: 60 packages and about 78 weeks (77.7): 34 hard packages (45.9 weeks) and 26 routine ones (31.8 weeks).
+Totals: 61 packages and about 79 weeks (78.7): 34 hard packages (45.9 weeks) and 27 routine ones (32.8 weeks).
 
 ### 6.2 Dependencies
 
@@ -696,6 +703,7 @@ flowchart LR
   WP44[WP-44 threat model]
   WP45[WP-45 e2e]
   WP46[WP-46 rehearsal]
+  WP47[WP-47 intake]
   W1[W1 policy]
   W2[W2 checkpoints]
   W3[W3 container clone]
@@ -805,7 +813,10 @@ flowchart LR
   TMW35 -.-> WP37
   TMW35 -.-> WP39
   TMW35 -.-> WP41
-  WP14 & WP25 & WP27 & WP32 & WP35 & WP39 & WP41 & WP42 & WP43 & WP44 & W5 & G5 & G7 --> WP46
+  WP01 --> WP47
+  WP02 --> WP47
+  WP05 --> WP47
+  WP14 & WP25 & WP27 & WP32 & WP35 & WP39 & WP41 & WP42 & WP43 & WP44 & WP47 & W5 & G5 & G7 --> WP46
   classDef crit stroke-width:3px
   class WP01,WP02,WP07,WP18,WP20,WP25,WP39,WP46 crit
 ```
