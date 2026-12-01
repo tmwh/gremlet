@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// One real run end to end on this machine: a local platform, a CLI worker enrolled with a token,
+// One real run end to end on this machine: a local platform, a CLI worker paired as the member's own,
 // a team on a real harness, an issue whose run speaks, runs tools, takes a steer and commits on
 // the issue's branch, and a second run that resumes the session. It spends model turns on the
 // harness's own login, so it never runs in CI.
@@ -273,36 +273,36 @@ async function prepare() {
       step("created the team " + team.id);
     }
     if (!state.worker) {
-      const issued = await platform.call("enrollment_token.create", { description: "real run" });
-      const tokenFile = join(dir, "enrollment-token");
-      writeFileSync(tokenFile, issued.token, { mode: 0o600 });
-      try {
-        execFileSync(
-          bin("gremlet"),
-          [
-            "worker",
-            "--state-dir",
-            workerDir,
-            "enroll",
-            "--key-store",
-            "file",
-            "--server",
-            platform.origin,
-            "--token-file",
-            tokenFile,
-          ],
-          { env: workerEnv(), stdio: "inherit" },
-        );
-      } finally {
-        rmSync(tokenFile, { force: true });
-      }
+      const pairing = start(
+        bin("gremlet"),
+        [
+          "worker",
+          "--state-dir",
+          workerDir,
+          "pair",
+          "--key-store",
+          "file",
+          "--server",
+          platform.origin,
+        ],
+        workerEnv(),
+        "pair.log",
+      );
+      const code = await until(
+        "the pairing code",
+        () => pairing.out.match(/Pairing code: (\S+)/)?.[1],
+        30_000,
+      );
+      await platform.call("worker_pairing.confirm", { code });
+      await until("the pairing to finish", () => pairing.status !== undefined, 30_000);
+      assert.equal(pairing.status, 0, pairing.out);
       state.worker = true;
       save(state);
-      step("enrolled the worker");
+      step("paired the worker as the member's own");
     }
     if (!state.login) {
       const workers = await platform.call("worker.list", {});
-      const workerId = workers.items[0]?.id || fail("the enrolled worker is not listed");
+      const workerId = workers.items[0]?.id || fail("the paired worker is not listed");
       const provider = harness.team === "oh_my_pi" ? { provider: harness.provider } : {};
       const notice = await platform.call("worker_login.notice", {
         worker_id: workerId,
