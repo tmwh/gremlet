@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT waited_issue_id AS \"waited_issue_id!\" FROM wait\n            WHERE issue_id = $1 AND kind = 'issue' AND resolved_at IS NULL\n            ORDER BY created_at, id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "waited_issue_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "wait",
+            "name": "waited_issue_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "beda7f0ecd98e97ee8f6a6bdc879e508450533113a42ade4e5625a1b794fa18a"
+}

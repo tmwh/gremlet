@@ -908,6 +908,7 @@ impl Platform {
         }
         self.place_runs(org, chooser, channel).await?;
         self.send_cancels(org, channel).await?;
+        self.mark_stuck(org).await?;
 
         let mut tenant = self.tenant(org.uuid()).await?;
         let now = OffsetDateTime::now_utc();
@@ -964,6 +965,41 @@ impl Platform {
         }
         self.commit(work).await?;
         Ok(marked.len())
+    }
+
+    /// Keeps on each issue that waits on other issues why it cannot move, if something along its
+    /// chain of waits is stuck, and the issue that cause is on (section 5.9, TEAM-21). Returns
+    /// how many issues it changed.
+    pub async fn mark_stuck(&self, org: OrganizationId) -> Result<usize> {
+        let mut work = self.work(org.uuid()).await?;
+        let issues = work.tenant.issues_to_unstick().await.map_err(internal)?;
+        let mut changed = 0;
+        for issue in issues {
+            let stuck = guards::stuck(&mut work.tenant, issue, None).await?;
+            let cause = stuck
+                .as_ref()
+                .map(|(_, cause)| serde_json::to_value(cause))
+                .transpose()
+                .map_err(internal)?;
+            let stored = stuck
+                .as_ref()
+                .zip(cause.as_ref())
+                .map(|((source, _), cause)| (*source, cause));
+            let Some(responsible) = work
+                .tenant
+                .set_stuck(issue, stored)
+                .await
+                .map_err(internal)?
+            else {
+                continue;
+            };
+            changed += 1;
+            if let Some(view) = issue_view(&mut work.tenant, issue, responsible).await? {
+                work.changes.push(view.change(ChangeKind::Updated)?);
+            }
+        }
+        self.commit(work).await?;
+        Ok(changed)
     }
 
     /// Resolves the waits that came due or expired, each once, with its trigger (section 5.8).

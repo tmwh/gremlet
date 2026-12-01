@@ -122,6 +122,44 @@ pub struct Issue {
     /// ending, or running with its worker away past the grace period) and a person should end
     /// it with run.force_end (RUN-17).
     pub needs_recovery: bool,
+    /// Why the issue, which waits on other issues, cannot move: the first issue along its chain
+    /// of waits whose team cannot run it, and why (TEAM-21). Null when nothing it waits on is
+    /// stuck.
+    pub stuck: Option<Stuck>,
+}
+
+/// What keeps an issue that waits on other issues from moving (TEAM-21).
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct Stuck {
+    /// The issue the cause is on, which this one waits on directly or through other issues.
+    /// Null when the caller may not see it.
+    pub issue_id: Option<IssueId>,
+    /// That issue's key. Null when the caller may not see it.
+    pub issue_key: Option<String>,
+    /// Why that issue's team cannot run it, with the action that clears it.
+    pub cause: CannotRun,
+}
+
+impl Stuck {
+    /// The cause on `source`, naming that issue only to a caller who may see it.
+    pub(crate) async fn new(
+        tenant: &mut Tenant,
+        see_private: bool,
+        source: Uuid,
+        cause: CannotRun,
+    ) -> Result<Self> {
+        let key = tenant
+            .issue_keys(&[source], see_private)
+            .await
+            .map_err(internal)?
+            .pop()
+            .map(|(_, key)| key);
+        Ok(Self {
+            issue_id: key.as_ref().map(|_| IssueId::from_uuid(source)),
+            issue_key: key,
+            cause,
+        })
+    }
 }
 
 fn format_date(date: Date) -> String {
@@ -190,13 +228,21 @@ impl Issue {
             unrouted,
             cannot_run: None,
             needs_recovery: false,
+            stuck: None,
         })
     }
 
     /// The issue with its status line: why its team cannot start it now, if it cannot.
     async fn with_cause(mut self, cx: &mut Cx) -> Result<Self> {
         let viewer = cx.principal().clone();
+        let see_private = sees_private(cx);
         self.cannot_run = guards::runnable(cx.tenant(), self.id.uuid(), Some(&viewer)).await?;
+        self.stuck = match guards::stuck(cx.tenant(), self.id.uuid(), Some(&viewer)).await? {
+            Some((source, cause)) => {
+                Some(Stuck::new(cx.tenant(), see_private, source, cause).await?)
+            }
+            None => None,
+        };
         Ok(self)
     }
 
@@ -264,9 +310,15 @@ async fn hydrate_rows(
         .issues_needing_recovery(&ids)
         .await
         .map_err(internal)?;
+    let mut stuck = BTreeMap::new();
+    for (issue, source, cause) in tenant.issues_stuck(&ids).await.map_err(internal)? {
+        let cause = serde_json::from_value(cause).map_err(internal)?;
+        stuck.insert(issue, Stuck::new(tenant, see_private, source, cause).await?);
+    }
     rows.into_iter()
         .map(|row| {
             let needs_recovery = recovering.contains(&row.id);
+            let stuck = stuck.remove(&row.id);
             let mut listed = Vec::new();
             for relation in &relations {
                 let (kind, other) = if relation.issue_id == row.id {
@@ -297,6 +349,7 @@ async fn hydrate_rows(
             let routing = routing.remove(&row.id).unwrap_or_default();
             Issue::from_row(row, listed, routing).map(|issue| Issue {
                 needs_recovery,
+                stuck,
                 ..issue
             })
         })

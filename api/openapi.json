@@ -6241,6 +6241,17 @@
             "$ref": "#/components/schemas/StatusType",
             "description": "Whether the status is an open or a closed one."
           },
+          "stuck": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Stuck"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the issue, which waits on other issues, cannot move: the first issue along its chain\nof waits whose team cannot run it, and why (TEAM-21). Null when nothing it waits on is\nstuck."
+          },
           "title": {
             "description": "The title.",
             "type": "string"
@@ -11805,6 +11816,60 @@
         ],
         "type": "object"
       },
+      "Stuck": {
+        "description": "What keeps an issue that waits on other issues from moving (TEAM-21).",
+        "properties": {
+          "cause": {
+            "$ref": "#/components/schemas/CannotRun",
+            "description": "Why that issue's team cannot run it, with the action that clears it."
+          },
+          "issue_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssueId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The issue the cause is on, which this one waits on directly or through other issues.\nNull when the caller may not see it."
+          },
+          "issue_key": {
+            "description": "That issue's key. Null when the caller may not see it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "cause"
+        ],
+        "type": "object"
+      },
+      "StuckEntry": {
+        "description": "One of a team's waiting issues that cannot move.",
+        "properties": {
+          "issue_id": {
+            "$ref": "#/components/schemas/IssueId",
+            "description": "The waiting issue."
+          },
+          "issue_key": {
+            "description": "The waiting issue's key.",
+            "type": "string"
+          },
+          "stuck": {
+            "$ref": "#/components/schemas/Stuck",
+            "description": "What keeps it from moving."
+          }
+        },
+        "required": [
+          "issue_id",
+          "issue_key",
+          "stuck"
+        ],
+        "type": "object"
+      },
       "Team": {
         "description": "A team: a lead and a roster on one harness, in one project.",
         "properties": {
@@ -12423,6 +12488,13 @@
             "$ref": "#/components/schemas/QueueState",
             "description": "What the team does next."
           },
+          "stuck": {
+            "description": "The team's issues that wait on other issues and cannot move, oldest first, each with the\ncause found along its chain of waits (TEAM-21). Issues the caller may not see are left\nout.",
+            "items": {
+              "$ref": "#/components/schemas/StuckEntry"
+            },
+            "type": "array"
+          },
           "team_id": {
             "$ref": "#/components/schemas/TeamId",
             "description": "The team."
@@ -12432,7 +12504,8 @@
           "team_id",
           "state",
           "holds",
-          "entries"
+          "entries",
+          "stuck"
         ],
         "type": "object"
       },

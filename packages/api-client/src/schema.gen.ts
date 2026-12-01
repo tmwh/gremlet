@@ -4874,6 +4874,12 @@ export interface components {
             status: components["schemas"]["IssueStatus"];
             /** @description Whether the status is an open or a closed one. */
             status_type: components["schemas"]["StatusType"];
+            /**
+             * @description Why the issue, which waits on other issues, cannot move: the first issue along its chain
+             *     of waits whose team cannot run it, and why (TEAM-21). Null when nothing it waits on is
+             *     stuck.
+             */
+            stuck?: components["schemas"]["Stuck"] | null;
             /** @description The title. */
             title: string;
             /**
@@ -6903,6 +6909,27 @@ export interface components {
             /** @description The topic the event belongs to: `issue:<id>`. */
             topic: string;
         };
+        /** @description What keeps an issue that waits on other issues from moving (TEAM-21). */
+        Stuck: {
+            /** @description Why that issue's team cannot run it, with the action that clears it. */
+            cause: components["schemas"]["CannotRun"];
+            /**
+             * @description The issue the cause is on, which this one waits on directly or through other issues.
+             *     Null when the caller may not see it.
+             */
+            issue_id?: components["schemas"]["IssueId"] | null;
+            /** @description That issue's key. Null when the caller may not see it. */
+            issue_key?: string | null;
+        };
+        /** @description One of a team's waiting issues that cannot move. */
+        StuckEntry: {
+            /** @description The waiting issue. */
+            issue_id: components["schemas"]["IssueId"];
+            /** @description The waiting issue's key. */
+            issue_key: string;
+            /** @description What keeps it from moving. */
+            stuck: components["schemas"]["Stuck"];
+        };
         /** @description A team: a lead and a roster on one harness, in one project. */
         Team: {
             /** @description The roster that is not archived: the lead first, then the subagents by position. */
@@ -7115,6 +7142,12 @@ export interface components {
             holds: components["schemas"]["Hold"][];
             /** @description What the team does next. */
             state: components["schemas"]["QueueState"];
+            /**
+             * @description The team's issues that wait on other issues and cannot move, oldest first, each with the
+             *     cause found along its chain of waits (TEAM-21). Issues the caller may not see are left
+             *     out.
+             */
+            stuck: components["schemas"]["StuckEntry"][];
             /** @description The team. */
             team_id: components["schemas"]["TeamId"];
         };

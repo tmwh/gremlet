@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE issue SET stuck_source_issue_id = $2, stuck_cause = $3\n            WHERE id = $1\n              AND (stuck_source_issue_id IS DISTINCT FROM $2 OR stuck_cause IS DISTINCT FROM $3)\n            RETURNING responsible_member_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "responsible_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "responsible_member_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "913120d7f1d70fe21b270305d2ab90c3113ab622ebb9c22a0817c79eae4cc2ab"
+}

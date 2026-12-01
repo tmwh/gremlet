@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT issue_id AS \"issue_id!\" FROM wait\n            WHERE kind = 'issue' AND resolved_at IS NULL\n            UNION\n            SELECT id FROM issue WHERE stuck_source_issue_id IS NOT NULL\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "issue_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "8f9190c9d70c64f71de45c79de20b763fff8aeedcd6ea6bec7e55fc43db56ace"
+}

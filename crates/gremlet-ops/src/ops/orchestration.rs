@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
 
-use super::issue::find_row;
+use super::issue::{Stuck, find_row};
 use super::structure::{optional, sees_private};
 use super::worker::limit;
 use crate::accounts::model_provider;
@@ -417,6 +417,21 @@ pub struct TeamQueue {
     /// the age of the oldest pending trigger. Held issues, issues another run holds, and issues
     /// the caller may not see are left out.
     pub entries: Vec<QueueEntry>,
+    /// The team's issues that wait on other issues and cannot move, oldest first, each with the
+    /// cause found along its chain of waits (TEAM-21). Issues the caller may not see are left
+    /// out.
+    pub stuck: Vec<StuckEntry>,
+}
+
+/// One of a team's waiting issues that cannot move.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct StuckEntry {
+    /// The waiting issue.
+    pub issue_id: IssueId,
+    /// The waiting issue's key.
+    pub issue_key: String,
+    /// What keeps it from moving.
+    pub stuck: Stuck,
 }
 
 /// The team whose queue to read.
@@ -504,6 +519,26 @@ impl Operation for TeamQueueGet {
                     .map_err(internal)?,
             });
         }
+        let waiting = tenant.team_stuck_issues(team.id).await.map_err(internal)?;
+        let waiting_keys: BTreeMap<Uuid, String> = tenant
+            .issue_keys(&waiting, see_private)
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .collect();
+        let mut stuck = Vec::new();
+        for (issue, source, cause) in tenant.issues_stuck(&waiting).await.map_err(internal)? {
+            let Some(issue_key) = waiting_keys.get(&issue).cloned() else {
+                continue;
+            };
+            let cause = serde_json::from_value(cause).map_err(internal)?;
+            stuck.push(StuckEntry {
+                issue_id: IssueId::from_uuid(issue),
+                issue_key,
+                stuck: Stuck::new(tenant, see_private, source, cause).await?,
+            });
+        }
+        stuck.sort_by_key(|entry| waiting.iter().position(|id| *id == entry.issue_id.uuid()));
         let state = if active_run.is_some() {
             QueueState::Running
         } else if !holds.is_empty() {
@@ -519,6 +554,7 @@ impl Operation for TeamQueueGet {
             active_run,
             holds,
             entries,
+            stuck,
         })
     }
 }

@@ -423,4 +423,92 @@ impl Tenant {
         .fetch_one(self.conn())
         .await
     }
+
+    /// The issues `issue_id` waits on through its open waits on other issues, oldest wait first.
+    pub async fn waited_issues(&mut self, issue_id: Uuid) -> Result<Vec<Uuid>, Error> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT waited_issue_id AS "waited_issue_id!" FROM wait
+            WHERE issue_id = $1 AND kind = 'issue' AND resolved_at IS NULL
+            ORDER BY created_at, id
+            "#,
+            issue_id,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    /// The issues whose stuck cause the orchestrator keeps: those with an open wait on another
+    /// issue, and those that still show a cause.
+    pub async fn issues_to_unstick(&mut self) -> Result<Vec<Uuid>, Error> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT issue_id AS "issue_id!" FROM wait
+            WHERE kind = 'issue' AND resolved_at IS NULL
+            UNION
+            SELECT id FROM issue WHERE stuck_source_issue_id IS NOT NULL
+            "#,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    /// Stores why the issue cannot move and the issue the cause is on, or clears both. Returns
+    /// the issue's responsible member when that changed anything.
+    pub async fn set_stuck(
+        &mut self,
+        issue_id: Uuid,
+        stuck: Option<(Uuid, &serde_json::Value)>,
+    ) -> Result<Option<Uuid>, Error> {
+        let (source, cause) =
+            stuck.map_or((None, None), |(source, cause)| (Some(source), Some(cause)));
+        sqlx::query_scalar!(
+            r#"
+            UPDATE issue SET stuck_source_issue_id = $2, stuck_cause = $3
+            WHERE id = $1
+              AND (stuck_source_issue_id IS DISTINCT FROM $2 OR stuck_cause IS DISTINCT FROM $3)
+            RETURNING responsible_member_id
+            "#,
+            issue_id,
+            source,
+            cause,
+        )
+        .fetch_optional(self.conn())
+        .await
+    }
+
+    /// The stored stuck causes of `issue_ids`: each issue, the issue its cause is on, and the
+    /// cause.
+    pub async fn issues_stuck(
+        &mut self,
+        issue_ids: &[Uuid],
+    ) -> Result<Vec<(Uuid, Uuid, serde_json::Value)>, Error> {
+        let rows = sqlx::query!(
+            r#"
+            SELECT id, stuck_source_issue_id AS "source!", stuck_cause AS "cause!" FROM issue
+            WHERE id = ANY($1) AND stuck_source_issue_id IS NOT NULL
+            "#,
+            issue_ids,
+        )
+        .fetch_all(self.conn())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.id, row.source, row.cause))
+            .collect())
+    }
+
+    /// The issues assigned to `team_id` that show a stuck cause, oldest first.
+    pub async fn team_stuck_issues(&mut self, team_id: Uuid) -> Result<Vec<Uuid>, Error> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT id FROM issue
+            WHERE assignee_team_id = $1 AND stuck_source_issue_id IS NOT NULL
+            ORDER BY created_at, id
+            "#,
+            team_id,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
 }

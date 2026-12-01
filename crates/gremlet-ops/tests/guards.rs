@@ -672,3 +672,100 @@ async fn us_25_4_with_the_worker_gone_ending_the_run_frees_the_team_and_fences_t
             .unwrap()
     );
 }
+
+/// US-25.3 (the cause; the card follows with the notifications): a parent issue waiting on a
+/// sub-issue whose team is paused shows that cause and the sub-issue it is on, and so does an
+/// issue that waits on the parent in turn, in issue.get, the issue list, and the waiting team's
+/// queue. Releasing the hold clears it on every issue at the next pass.
+#[tokio::test]
+async fn us_25_3_an_issue_waiting_on_a_paused_team_s_sub_issue_shows_that_cause() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let leads = w.team("Leads").await;
+    let builders = w.team("Builders").await;
+    w.worker("builder").await;
+    let parent = id(&w.issue(&leads).await);
+    let sibling = id(&w.issue(&leads).await);
+    let top = id(&w.issue(&leads).await);
+    let sub = w.issue(&builders).await;
+    let wait = |issue: &str, waited: &str| WaitSpec {
+        issue_id: issue.parse::<IssueId>().unwrap(),
+        kind: WaitKind::Issue,
+        created_by_run_id: None,
+        waited_issue_id: Some(waited.parse::<IssueId>().unwrap()),
+        reference: None,
+        note: None,
+        due_at: None,
+        max_age: None,
+    };
+    for (issue, waited) in [
+        (&parent, id(&sub)),
+        (&sibling, id(&sub)),
+        (&top, parent.clone()),
+    ] {
+        w.platform()
+            .add_wait(w.org.id, wait(issue, &waited))
+            .await
+            .unwrap();
+    }
+    w.pass().await;
+    assert!(
+        w.call("issue.get", json!({ "issue": parent })).await["stuck"].is_null(),
+        "nothing is stuck while the sub-issue's team can run"
+    );
+
+    let hold = w
+        .call(
+            "hold.place",
+            json!({ "team_id": builders, "note": "Paused for review." }),
+        )
+        .await;
+    w.pass().await;
+    let got = w.call("issue.get", json!({ "issue": parent })).await;
+    let stuck = &got["stuck"];
+    assert_eq!(stuck["issue_id"], id(&sub));
+    assert_eq!(stuck["issue_key"], sub["key"]);
+    assert_eq!(stuck["cause"]["cause"], "team_held");
+    assert_eq!(stuck["cause"]["hold_id"], hold["id"]);
+    assert_eq!(stuck["cause"]["action"], "hold.release");
+    assert_eq!(stuck["cause"]["may_act"], true);
+    let through = w.call("issue.get", json!({ "issue": top })).await;
+    assert_eq!(
+        through["stuck"]["issue_key"], sub["key"],
+        "the cause passes up the chain"
+    );
+    assert_eq!(through["stuck"]["cause"]["cause"], "team_held");
+    let listed = w.call("issue.list", json!({})).await["items"]
+        .as_array()
+        .unwrap()
+        .clone();
+    let row = listed
+        .iter()
+        .find(|item| item["id"] == parent.as_str())
+        .unwrap();
+    assert_eq!(row["stuck"]["cause"]["cause"], "team_held", "lists show it");
+    let queue = w.call("team.queue", json!({ "team_id": leads })).await;
+    let shown: Vec<&str> = queue["stuck"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["issue_id"].as_str().unwrap())
+        .collect();
+    assert_eq!(shown, [parent.as_str(), sibling.as_str(), top.as_str()]);
+    assert_eq!(queue["stuck"][0]["stuck"]["issue_key"], sub["key"]);
+
+    w.call("hold.release", json!({ "hold_id": hold["id"] }))
+        .await;
+    w.pass().await;
+    for issue in [&parent, &sibling, &top] {
+        assert!(
+            w.call("issue.get", json!({ "issue": issue })).await["stuck"].is_null(),
+            "{issue}: released"
+        );
+    }
+    assert_eq!(
+        w.call("team.queue", json!({ "team_id": leads })).await["stuck"],
+        json!([])
+    );
+}

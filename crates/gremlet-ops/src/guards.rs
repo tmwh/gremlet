@@ -203,7 +203,7 @@ impl GuardSettings {
 }
 
 /// Why a team cannot start an issue now (ISS-15), with the one action that clears it.
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct CannotRun {
     /// The cause.
     pub cause: CannotRunCause,
@@ -444,6 +444,40 @@ pub(crate) async fn runnable(
     );
     answer.queue_position = Some(u32::try_from(index + 1).unwrap_or(u32::MAX));
     Ok(Some(answer))
+}
+
+/// How many issues deep the chain of waits is followed (TEAM-21).
+const MAX_WAIT_DEPTH: usize = 16;
+
+/// Why an issue that waits on other issues cannot move (TEAM-21): following its open waits on
+/// other issues, nearest first, to a depth of 16 and visiting each issue once, the first waited
+/// issue whose team cannot run it, and why. An issue that its team can run, or that nothing is
+/// queued on, passes the search on to the issues it waits on in turn. Nothing when no issue
+/// along the chain is stuck.
+pub(crate) async fn stuck(
+    tenant: &mut Tenant,
+    issue_id: Uuid,
+    viewer: Option<&Principal>,
+) -> Result<Option<(Uuid, CannotRun)>> {
+    let mut seen = std::collections::HashSet::from([issue_id]);
+    let mut level = tenant.waited_issues(issue_id).await.map_err(internal)?;
+    for _ in 0..MAX_WAIT_DEPTH {
+        let mut next = Vec::new();
+        for waited in level {
+            if !seen.insert(waited) {
+                continue;
+            }
+            if let Some(cause) = runnable(tenant, waited, viewer).await? {
+                return Ok(Some((waited, cause)));
+            }
+            next.extend(tenant.waited_issues(waited).await.map_err(internal)?);
+        }
+        if next.is_empty() {
+            break;
+        }
+        level = next;
+    }
+    Ok(None)
 }
 
 /// The scheduler's answer for a run of the issue that does not exist yet, reserving nothing.
