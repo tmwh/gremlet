@@ -1,6 +1,9 @@
 //! The issue topic of the stream (architecture section 11.5): an issue's transcript replayed
 //! from Postgres, resumed from a cursor without a gap or a duplicate, then live with deltas;
-//! and another organization's issue not found.
+//! and another organization's issue not found. The org topic carries what changes around a
+//! working run: comment deliveries, attempts, and a member's own accounts.
+
+#![allow(clippy::unwrap_used)]
 
 use std::time::Duration;
 
