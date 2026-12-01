@@ -747,7 +747,7 @@ msgstr "A file is already at that path. Open it and edit it instead."
 msgid "a finished command"
 msgstr "a finished command"
 
-#: src/company/teams/team-settings.tsx:347
+#: src/company/teams/team-settings.tsx:352
 msgid "A JSON object. Saving replaces all additional settings."
 msgstr "A JSON object. Saving replaces all additional settings."
 
@@ -776,7 +776,7 @@ msgstr "a member"
 #: src/company/staffing/hiring-policy.tsx:158
 #: src/company/staffing/on-demand-banner.tsx:63
 #: src/company/teams/team-context.tsx:453
-#: src/company/teams/team-settings.tsx:412
+#: src/company/teams/team-settings.tsx:417
 #: src/drive/drive-people.tsx:19
 #: src/inbox/inbox-page.tsx:538
 #: src/issue-view/issue-view.tsx:148
@@ -1144,7 +1144,7 @@ msgstr "Added {0}"
 msgid "Added {0}."
 msgstr "Added {0}."
 
-#: src/company/teams/team-settings.tsx:346
+#: src/company/teams/team-settings.tsx:351
 msgid "Additional settings"
 msgstr "Additional settings"
 
@@ -1180,7 +1180,7 @@ msgstr "Administrator"
 msgid "Advanced filters"
 msgstr "Advanced filters"
 
-#: src/company/teams/team-settings.tsx:322
+#: src/company/teams/team-settings.tsx:327
 msgid "Advanced settings"
 msgstr "Advanced settings"
 
@@ -1321,7 +1321,7 @@ msgstr "an approval"
 msgid "An approval"
 msgstr "An approval"
 
-#: src/company/teams/team-settings.tsx:449
+#: src/company/teams/team-settings.tsx:454
 msgid "An archived team takes no new work and leaves the sidebar and the tree. Its issues, conversations and sessions stay readable."
 msgstr "An archived team takes no new work and leaves the sidebar and the tree. Its issues, conversations and sessions stay readable."
 
@@ -1512,7 +1512,7 @@ msgstr "Approving"
 
 #: src/company/teams/context-editors.tsx:283
 #: src/company/teams/team-roster.tsx:496
-#: src/company/teams/team-settings.tsx:446
+#: src/company/teams/team-settings.tsx:451
 #: src/company/templates/templates-page.tsx:461
 msgid "Archive"
 msgstr "Archive"
@@ -1520,7 +1520,7 @@ msgstr "Archive"
 #. placeholder {0}: team.name
 #. placeholder {0}: template.name
 #: src/company/teams/team-line-dialogs.tsx:255
-#: src/company/teams/team-settings.tsx:455
+#: src/company/teams/team-settings.tsx:460
 #: src/company/templates/templates-page.tsx:531
 msgid "Archive {0}"
 msgstr "Archive {0}"
@@ -1949,7 +1949,7 @@ msgstr "Canceled"
 msgid "Cannot hire yet · {teamName}"
 msgstr "Cannot hire yet · {teamName}"
 
-#: src/company/teams/team-settings.tsx:327
+#: src/company/teams/team-settings.tsx:332
 msgid "Capability grants"
 msgstr "Capability grants"
 
@@ -1966,7 +1966,7 @@ msgstr "Carved from {0}'s budget. Empty: no budget of its own."
 msgid "carved from {managingName}"
 msgstr "carved from {managingName}"
 
-#: src/company/teams/team-settings.tsx:417
+#: src/company/teams/team-settings.tsx:422
 msgid "Change"
 msgstr "Change"
 
@@ -2010,7 +2010,7 @@ msgid "Changes"
 msgstr "Changes"
 
 #: src/company/teams/team-roster.tsx:422
-#: src/company/teams/team-settings.tsx:364
+#: src/company/teams/team-settings.tsx:369
 msgid "Changes apply from the team’s next run."
 msgstr "Changes apply from the team’s next run."
 
@@ -3128,7 +3128,7 @@ msgid "Dialog"
 msgstr "Dialog"
 
 #: src/company/teams/team-roster.tsx:452
-#: src/company/teams/team-settings.tsx:390
+#: src/company/teams/team-settings.tsx:395
 #: src/company/templates/child-entries.tsx:217
 msgid "Discard"
 msgstr "Discard"
@@ -5669,7 +5669,7 @@ msgstr "On since {since}. This device is \"{0}\"."
 msgid "On the workers now"
 msgstr "On the workers now"
 
-#: src/company/teams/team-settings.tsx:329
+#: src/company/teams/team-settings.tsx:334
 msgid "One capability per line. To limit its scope, use a colon followed by the scope."
 msgstr "One capability per line. To limit its scope, use a colon followed by the scope."
 
@@ -6027,7 +6027,7 @@ msgstr "Pairing id"
 msgid "Parent issue key or ID"
 msgstr "Parent issue key or ID"
 
-#: src/company/teams/team-settings.tsx:472
+#: src/company/teams/team-settings.tsx:477
 msgid "Parent team"
 msgstr "Parent team"
 
@@ -6605,7 +6605,7 @@ msgstr "Report to {targetName}"
 
 #: src/company/staffing/hire-card.tsx:207
 #: src/company/teams/hire-dialog.tsx:215
-#: src/company/teams/team-settings.tsx:316
+#: src/company/teams/team-settings.tsx:321
 msgid "Reports to"
 msgstr "Reports to"
 
@@ -7032,7 +7032,7 @@ msgstr "Save rule"
 msgid "Save secret"
 msgstr "Save secret"
 
-#: src/company/teams/team-settings.tsx:378
+#: src/company/teams/team-settings.tsx:383
 msgid "Save settings"
 msgstr "Save settings"
 
@@ -7139,7 +7139,7 @@ msgstr "Sections"
 msgid "Security"
 msgstr "Security"
 
-#: src/company/teams/team-settings.tsx:425
+#: src/company/teams/team-settings.tsx:430
 msgid "See it in the tree"
 msgstr "See it in the tree"
 
@@ -7272,7 +7272,7 @@ msgstr "Set values"
 msgid "Settings"
 msgstr "Settings"
 
-#: src/company/teams/team-settings.tsx:373
+#: src/company/teams/team-settings.tsx:378
 msgid "Settings saved."
 msgstr "Settings saved."
 
@@ -8548,9 +8548,9 @@ msgstr "This issue’s live conversation is not available to you."
 msgid "This link was used before, has expired, or was not issued by this instance. Start again from this page."
 msgstr "This link was used before, has expired, or was not issued by this instance. Start again from this page."
 
-#: src/company/teams/team-settings.tsx:303
-msgid "This member’s accounts pay for the team’s runs."
-msgstr "This member’s accounts pay for the team’s runs."
+#: src/company/teams/team-settings.tsx:304
+msgid "This member answers the team’s asks and approvals unless another member is named, and the team’s runs count against their budget."
+msgstr "This member answers the team’s asks and approvals unless another member is named, and the team’s runs count against their budget."
 
 #: src/issue-view/composer.tsx:62
 msgid "This model’s provider works only with a worker’s login. Give the lead a model of a provider that takes a key, or run on a worker whose login can be used."

@@ -300,7 +300,12 @@ function TeamSettingsForm({ team, projectVisibility }: TeamSettingsProps) {
             <Field
               id="team-responsible"
               label={<Trans>Responsible member ID</Trans>}
-              hint={<Trans>This member’s accounts pay for the team’s runs.</Trans>}
+              hint={
+                <Trans>
+                  This member answers the team’s asks and approvals unless another member is named,
+                  and the team’s runs count against their budget.
+                </Trans>
+              }
             >
               <Input
                 id="team-responsible"
