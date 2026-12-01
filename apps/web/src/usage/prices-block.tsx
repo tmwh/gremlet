@@ -130,46 +130,67 @@ export function PricesBlock({
           </Trans>
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border">
-          <table className="w-full min-w-[32rem] text-sm">
-            <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
-              <tr>
-                <th scope="col" className="px-3 py-2 font-medium">
-                  <Trans>Model</Trans>
-                </th>
-                <th scope="col" className="px-3 py-2 text-end font-medium">
-                  <Trans>Input</Trans>
-                </th>
-                <th scope="col" className="px-3 py-2 text-end font-medium">
-                  <Trans>Output</Trans>
-                </th>
-                <th scope="col" className="px-3 py-2 text-end font-medium">
-                  <Trans>Cached input</Trans>
-                </th>
-                <th scope="col" className="px-3 py-2 font-medium">
-                  <Trans>From</Trans>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {prices.data.map((price) => (
-                <tr key={price.id} data-price={price.id}>
-                  <th scope="row" className="px-3 py-2 text-left font-medium wrap-anywhere">
-                    {price.provider} / {price.model}
+        <>
+          <div className="hidden overflow-x-auto rounded-xl border sm:block">
+            <table className="w-full min-w-[32rem] text-sm">
+              <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+                <tr>
+                  <th scope="col" className="px-3 py-2 font-medium">
+                    <Trans>Model</Trans>
                   </th>
-                  <td className="px-3 py-2 text-end tabular-nums">${price.input_per_mtok}</td>
-                  <td className="px-3 py-2 text-end tabular-nums">${price.output_per_mtok}</td>
-                  <td className="px-3 py-2 text-end tabular-nums">
-                    ${price.cached_input_per_mtok}
-                  </td>
-                  <td className="px-3 py-2 text-xs text-muted-foreground">
-                    {price.effective_from.slice(0, 10)}
-                  </td>
+                  <th scope="col" className="px-3 py-2 text-end font-medium">
+                    <Trans>Input</Trans>
+                  </th>
+                  <th scope="col" className="px-3 py-2 text-end font-medium">
+                    <Trans>Output</Trans>
+                  </th>
+                  <th scope="col" className="px-3 py-2 text-end font-medium">
+                    <Trans>Cached input</Trans>
+                  </th>
+                  <th scope="col" className="px-3 py-2 font-medium">
+                    <Trans>From</Trans>
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y">
+                {prices.data.map((price) => (
+                  <tr key={price.id} data-price={price.id}>
+                    <th scope="row" className="px-3 py-2 text-left font-medium wrap-anywhere">
+                      {price.provider} / {price.model}
+                    </th>
+                    <td className="px-3 py-2 text-end tabular-nums">${price.input_per_mtok}</td>
+                    <td className="px-3 py-2 text-end tabular-nums">${price.output_per_mtok}</td>
+                    <td className="px-3 py-2 text-end tabular-nums">
+                      ${price.cached_input_per_mtok}
+                    </td>
+                    <td className="px-3 py-2 text-xs text-muted-foreground">
+                      {price.effective_from.slice(0, 10)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <ul className="grid gap-2 sm:hidden">
+            {prices.data.map((price) => (
+              <li
+                key={price.id}
+                data-price-card={price.id}
+                className="rounded-xl border p-3 text-sm"
+              >
+                <p className="font-medium wrap-anywhere">
+                  {price.provider} / {price.model}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+                  <Trans>
+                    Input ${price.input_per_mtok} · output ${price.output_per_mtok} · cached $
+                    {price.cached_input_per_mtok}
+                  </Trans>
+                </p>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       {admin ? (
         <AddPrice />

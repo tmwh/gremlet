@@ -59,47 +59,84 @@ function UsageTable({
           <Trans>Nothing has been used in this period.</Trans>
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border">
-          <table className="w-full min-w-[28rem] text-sm">
-            <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
-              <tr>
-                <th scope="col" className="px-3 py-2 font-medium">
-                  <Trans>Name</Trans>
-                </th>
-                <th scope="col" className="px-3 py-2 text-end font-medium">
-                  <Trans>Run time</Trans>
-                </th>
-                <th scope="col" className="px-3 py-2 text-end font-medium">
-                  <Trans>Tokens</Trans>
-                </th>
-                <th scope="col" className="px-3 py-2 text-end font-medium">
-                  <Trans>Cost</Trans>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {usage.data.map((row: UsageSum) => (
-                <tr key={row.key ?? "unknown"} data-usage-row={row.key ?? ""}>
-                  <th scope="row" className="px-3 py-2 text-left font-medium wrap-anywhere">
-                    {row.key ? label(row.key) : <Trans>Not attributed</Trans>}
+        <>
+          <div className="hidden overflow-x-auto rounded-xl border sm:block">
+            <table className="w-full min-w-[28rem] text-sm">
+              <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+                <tr>
+                  <th scope="col" className="px-3 py-2 font-medium">
+                    <Trans>Name</Trans>
                   </th>
-                  <td className="px-3 py-2 text-end tabular-nums">
-                    {formatRunTime(row.duration_ms)}
-                  </td>
-                  <td className="px-3 py-2 text-end tabular-nums">{formatTokens(tokensOf(row))}</td>
-                  <td className="px-3 py-2 text-end tabular-nums">
-                    {formatCost(costOf(row))}
-                    {(row.cost_estimated ?? 0) > 0 && (
-                      <span className="ms-1 text-xs text-muted-foreground">
-                        <Trans>Estimate</Trans>
-                      </span>
-                    )}
-                  </td>
+                  <th scope="col" className="px-3 py-2 text-end font-medium">
+                    <Trans>Run time</Trans>
+                  </th>
+                  <th scope="col" className="px-3 py-2 text-end font-medium">
+                    <Trans>Tokens</Trans>
+                  </th>
+                  <th scope="col" className="px-3 py-2 text-end font-medium">
+                    <Trans>Cost</Trans>
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y">
+                {usage.data.map((row: UsageSum) => (
+                  <tr key={row.key ?? "unknown"} data-usage-row={row.key ?? ""}>
+                    <th scope="row" className="px-3 py-2 text-left font-medium wrap-anywhere">
+                      {row.key ? label(row.key) : <Trans>Not attributed</Trans>}
+                    </th>
+                    <td className="px-3 py-2 text-end tabular-nums">
+                      {formatRunTime(row.duration_ms)}
+                    </td>
+                    <td className="px-3 py-2 text-end tabular-nums">
+                      {formatTokens(tokensOf(row))}
+                    </td>
+                    <td className="px-3 py-2 text-end tabular-nums">
+                      {formatCost(costOf(row))}
+                      {(row.cost_estimated ?? 0) > 0 && (
+                        <span className="ms-1 text-xs text-muted-foreground">
+                          <Trans>Estimate</Trans>
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <ul className="grid gap-2 sm:hidden">
+            {usage.data.map((row: UsageSum) => (
+              <li
+                key={row.key ?? "unknown"}
+                data-usage-card={row.key ?? ""}
+                className="rounded-xl border p-3"
+              >
+                <p className="font-medium wrap-anywhere">
+                  {row.key ? label(row.key) : <Trans>Not attributed</Trans>}
+                </p>
+                <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
+                  <div>
+                    <dt className="text-muted-foreground">
+                      <Trans>Run time</Trans>
+                    </dt>
+                    <dd className="tabular-nums">{formatRunTime(row.duration_ms)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">
+                      <Trans>Tokens</Trans>
+                    </dt>
+                    <dd className="tabular-nums">{formatTokens(tokensOf(row))}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">
+                      <Trans>Cost</Trans>
+                    </dt>
+                    <dd className="tabular-nums">{formatCost(costOf(row))}</dd>
+                  </div>
+                </dl>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );
