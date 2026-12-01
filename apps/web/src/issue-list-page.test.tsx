@@ -133,3 +133,16 @@ test("the list appends a server cursor page and preserves the first page", async
   expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
+
+test("an issue with unread comments and mentions shows how many of each", async () => {
+  await showIssues(() =>
+    Promise.resolve(
+      Response.json({
+        items: [{ ...issue, unread_comments: 2, unread_mentions: 1 }],
+        next_cursor: null,
+      }),
+    ),
+  );
+  expect(await screen.findByText("2 unread comments")).toBeTruthy();
+  expect(screen.getByText("1 unread mention")).toBeTruthy();
+});

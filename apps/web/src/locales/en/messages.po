@@ -8,7 +8,7 @@ msgstr ""
 "Language: en\n"
 
 #. placeholder {0}: issue.unread_comments
-#: src/issues/list-rows.tsx:218
+#: src/issues/list-rows.tsx:217
 msgid "{0, plural, one {# unread comment} other {# unread comments}}"
 msgstr "{0, plural, one {# unread comment} other {# unread comments}}"
 
@@ -267,7 +267,7 @@ msgstr "Accounts"
 #: src/issues/command-palette.tsx:140
 #: src/issues/command-palette.tsx:203
 #: src/issues/command-palette.tsx:209
-#: src/issues/list-rows.tsx:57
+#: src/issues/list-rows.tsx:56
 msgid "Actions"
 msgstr "Actions"
 
@@ -501,7 +501,7 @@ msgid "Archive subagent"
 msgstr "Archive subagent"
 
 #: src/company/teams/teams-page.tsx:153
-#: src/issues/list-rows.tsx:210
+#: src/issues/list-rows.tsx:209
 msgid "Archived"
 msgstr "Archived"
 
@@ -518,7 +518,7 @@ msgstr "Assigned member"
 msgid "Assigned member ID"
 msgstr "Assigned member ID"
 
-#: src/issues/list-rows.tsx:187
+#: src/issues/list-rows.tsx:186
 msgid "Assigned to me"
 msgstr "Assigned to me"
 
@@ -1816,7 +1816,7 @@ msgstr "Keep the first line to 500 characters or fewer."
 msgid "Keep the last workspaces warm"
 msgstr "Keep the last workspaces warm"
 
-#: src/issues/list-rows.tsx:51
+#: src/issues/list-rows.tsx:50
 msgid "Key"
 msgstr "Key"
 
@@ -2020,11 +2020,11 @@ msgstr "Manage the teams that take on work in this workspace."
 msgid "Manage your preferences and workspace configuration."
 msgstr "Manage your preferences and workspace configuration."
 
-#: src/issues/list-rows.tsx:240
+#: src/issues/list-rows.tsx:241
 msgid "Mark {key} as read"
 msgstr "Mark {key} as read"
 
-#: src/issues/list-rows.tsx:241
+#: src/issues/list-rows.tsx:242
 msgid "Mark read (E)"
 msgstr "Mark read (E)"
 
@@ -2043,7 +2043,7 @@ msgstr "Medium"
 msgid "Member"
 msgstr "Member"
 
-#: src/issues/list-rows.tsx:190
+#: src/issues/list-rows.tsx:189
 msgid "Member ID:"
 msgstr "Member ID:"
 
@@ -2548,7 +2548,7 @@ msgstr "Organization"
 msgid "Organization · By project"
 msgstr "Organization · By project"
 
-#: src/issues/list-rows.tsx:42
+#: src/issues/list-rows.tsx:41
 msgid "Organization issues"
 msgstr "Organization issues"
 
@@ -2752,7 +2752,7 @@ msgstr "Project sections"
 msgid "Project Workspace"
 msgstr "Project Workspace"
 
-#: src/issues/list-rows.tsx:172
+#: src/issues/list-rows.tsx:171
 msgid "Project:"
 msgstr "Project:"
 
@@ -3514,7 +3514,7 @@ msgstr "Team sections"
 msgid "Team settings"
 msgstr "Team settings"
 
-#: src/issues/list-rows.tsx:182
+#: src/issues/list-rows.tsx:181
 msgid "Team:"
 msgstr "Team:"
 
@@ -3792,7 +3792,7 @@ msgstr "Thought"
 msgid "Timer"
 msgstr "Timer"
 
-#: src/issues/list-rows.tsx:54
+#: src/issues/list-rows.tsx:53
 msgid "Title"
 msgstr "Title"
 
@@ -3874,7 +3874,7 @@ msgstr "Try the building blocks of the Gremlet workspace. Changes affect only th
 msgid "Type {0} exactly to accept the risk."
 msgstr "Type {0} exactly to accept the risk."
 
-#: src/issues/list-rows.tsx:193
+#: src/issues/list-rows.tsx:192
 #: src/issues/new-issue-dialog.tsx:198
 msgid "Unassigned"
 msgstr "Unassigned"
@@ -3913,7 +3913,7 @@ msgstr "Up next"
 msgid "Updated {0}"
 msgstr "Updated {0}"
 
-#: src/issues/list-rows.tsx:204
+#: src/issues/list-rows.tsx:203
 msgid "Updated:"
 msgstr "Updated:"
 

@@ -8,8 +8,7 @@ import {
   TableHeader,
   TableRow,
 } from "@gremlet/ui/components/table";
-import { plural } from "@lingui/core/macro";
-import { Trans, useLingui } from "@lingui/react/macro";
+import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { Check, Circle, Folder, Users } from "lucide-react";
 import { useId } from "react";
@@ -215,18 +214,20 @@ function IssueRow({
           <div className="mt-2 flex flex-wrap gap-1.5">
             {issue.unread_comments > 0 && (
               <Badge variant="secondary">
-                {plural(issue.unread_comments, {
-                  one: "# unread comment",
-                  other: "# unread comments",
-                })}
+                <Plural
+                  value={issue.unread_comments}
+                  one="# unread comment"
+                  other="# unread comments"
+                />
               </Badge>
             )}
             {issue.unread_mentions > 0 && (
               <Badge variant="outline" className="text-status-needs-you">
-                {plural(issue.unread_mentions, {
-                  one: "# unread mention",
-                  other: "# unread mentions",
-                })}
+                <Plural
+                  value={issue.unread_mentions}
+                  one="# unread mention"
+                  other="# unread mentions"
+                />
               </Badge>
             )}
           </div>
