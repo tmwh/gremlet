@@ -856,6 +856,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/issues/{issue}/changes/document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a changed document's texts before and after
+         * @description Returns both texts of one document file listed by issue.changes (an entry whose document field is set: Markdown or another text format, each side at most 256 KiB), from the latest report or the given run's, so a client can render what changed. A file the report keeps no texts of is not found. Anyone who may read the issue may read it.
+         */
+        get: operations["issue_change_document"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/issues/{issue}/comments": {
         parameters: {
             query?: never;
@@ -3389,6 +3409,24 @@ export interface components {
             size_bytes?: number | null;
             /** @description Whether the text is here; when it is not, why. */
             state: components["schemas"]["DiffState"];
+            /** @description How the file changed. */
+            status: components["schemas"]["FileStatus"];
+        };
+        /**
+         * @description A changed document's two texts, for a rendered view of what changed. The platform renders
+         *     nothing: the texts are raw.
+         */
+        ChangeDocument: {
+            /** @description The text after the change; null for a deleted file. */
+            after?: string | null;
+            /** @description The text the change replaced; null for a new file. */
+            before?: string | null;
+            /** @description The path before a rename or a copy. */
+            old_path?: string | null;
+            /** @description The file's path in the checkout. */
+            path: string;
+            /** @description The list of the checkout the file is in. */
+            scope: components["schemas"]["ChangeScope"];
             /** @description How the file changed. */
             status: components["schemas"]["FileStatus"];
         };
@@ -10250,6 +10288,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChangeDiff"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    issue_change_document: {
+        parameters: {
+            query: {
+                /**
+                 * @description The file's path in the checkout, as the report lists it.
+                 * @example docs/plan.md
+                 */
+                path: string;
+                /**
+                 * @description The checkout's repository; null for a checkout the worker did not name.
+                 * @example rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+                 */
+                repository_id?: components["schemas"]["ProjectRepositoryId"] | null;
+                /** @description The run whose report to read; without it, the latest. */
+                run_id?: components["schemas"]["RunId"] | null;
+                /**
+                 * @description `committed` (from the base to the head) or `uncommitted`.
+                 * @example committed
+                 */
+                scope: components["schemas"]["ChangeScope"];
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The issue's identifier (iss_…) or a key it has had. */
+                issue: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get a changed document's texts before and after */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeDocument"];
                 };
             };
             default: components["responses"]["Problem"];

@@ -62,8 +62,9 @@ pub use ops::{
 pub use ops::{Approval, Ask, GatePolicy};
 pub use ops::{Budget, ModelPrice, UsageSum, UsageSummary};
 pub use ops::{
-    ChangeDiff, ChangeScope, CommitSummary, DIFF_LIMIT_BYTES, DiffState, FileChange, FileStatus,
-    IssueChanges, REPORT_DIFF_LIMIT_BYTES, ReportedChanges, RepositoryChanges, WorkspaceState,
+    ChangeDiff, ChangeDocument, ChangeScope, CommitSummary, DIFF_LIMIT_BYTES, DiffState,
+    DocumentTexts, FileChange, FileStatus, IssueChanges, REPORT_DIFF_LIMIT_BYTES, ReportedChanges,
+    RepositoryChanges, WorkspaceState,
 };
 pub use ops::{
     ClosedTerminal, OpenTerminal, TERMINAL_FEATURE, WORKSPACE_TERMINAL_PATH, WorkspaceTerminal,

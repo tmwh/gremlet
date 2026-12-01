@@ -151,6 +151,7 @@ impl Registry {
             .with::<crate::ops::IssueGet>()
             .with::<crate::ops::IssueChangesGet>()
             .with::<crate::ops::IssueChangeDiff>()
+            .with::<crate::ops::IssueChangeDocument>()
             .with::<crate::ops::DeliverableSubmit>()
             .with::<crate::ops::DeliverableList>()
             .with::<crate::ops::DeliverableGet>()

@@ -1172,9 +1172,9 @@ impl TestPlatform {
     }
 
     /// An ended run of `team` on `issue`, on `worker`, whose changes report lists README.md
-    /// of `repository` with a stored diff; `marker` is in the branch and the diff. Called with
-    /// the issue, team, worker and repository of the examples, it is what issue.changes and
-    /// issue.change_diff read.
+    /// of `repository` with a stored diff and docs/plan.md with its two texts; `marker` is in
+    /// the branch, the diff and the texts. Called with the issue, team, worker and repository of
+    /// the examples, it is what issue.changes, issue.change_diff and issue.change_document read.
     pub async fn change_report(
         &self,
         org: &TestOrganization,
@@ -1184,7 +1184,21 @@ impl TestPlatform {
         repository: gremlet_core::id::ProjectRepositoryId,
         marker: &str,
     ) {
-        use crate::ops::{DiffState, FileChange, FileStatus, RepositoryChanges};
+        use crate::ops::{DiffState, DocumentTexts, FileChange, FileStatus, RepositoryChanges};
+        let mut document = Vec::new();
+        for text in [
+            format!("# Plan\n\n{marker}\n"),
+            format!("# Plan\n\n{marker}, revised\n"),
+        ] {
+            let hash = gremlet_core::blob::BlobHash::digest(text.as_bytes());
+            self.platform
+                .blobs()
+                .expect("a content store")
+                .put(org.id, hash, text.into_bytes().into())
+                .await
+                .expect("a document's text is stored");
+            document.push(Some(hash.to_string()));
+        }
         let mut tenant = self
             .platform
             .db()
@@ -1221,20 +1235,39 @@ impl TestPlatform {
             pushed_sha: None,
             commits: Vec::new(),
             commits_truncated: false,
-            committed: vec![FileChange {
-                path: "README.md".to_owned(),
-                old_path: None,
-                status: FileStatus::Modified,
-                additions: Some(1),
-                deletions: Some(0),
-                binary: false,
-                diff: DiffState::Stored,
-                diff_bytes: Some(diff.len() as u64),
-                text: None,
-                document: None,
-                before_text: None,
-                after_text: None,
-            }],
+            committed: vec![
+                FileChange {
+                    path: "README.md".to_owned(),
+                    old_path: None,
+                    status: FileStatus::Modified,
+                    additions: Some(1),
+                    deletions: Some(0),
+                    binary: false,
+                    diff: DiffState::Stored,
+                    diff_bytes: Some(diff.len() as u64),
+                    text: None,
+                    document: None,
+                    before_text: None,
+                    after_text: None,
+                },
+                FileChange {
+                    path: "docs/plan.md".to_owned(),
+                    old_path: None,
+                    status: FileStatus::Modified,
+                    additions: Some(1),
+                    deletions: Some(1),
+                    binary: false,
+                    diff: DiffState::NotStored,
+                    diff_bytes: None,
+                    text: None,
+                    document: Some(DocumentTexts {
+                        before: document[0].take(),
+                        after: document[1].take(),
+                    }),
+                    before_text: None,
+                    after_text: None,
+                },
+            ],
             uncommitted: Vec::new(),
             files_truncated: false,
         }])

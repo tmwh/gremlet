@@ -1,14 +1,15 @@
 //! What runs changed in their issues' workspaces (architecture section 6.5, WP-21): the worker
 //! that holds a run's workspace reports each checkout's branch, commits, files and diffs at the
 //! run's end, the platform keeps the report, and anyone who may read the issue reads it with
-//! issue.changes and issue.change_diff while the worker is offline. The report sent by a real
-//! worker at a run's end is in the gateway's tests.
+//! issue.changes, issue.change_diff and issue.change_document while the worker is offline. The
+//! report sent by a real worker at a run's end is in the gateway's tests.
 
 #![allow(clippy::unwrap_used)]
 
 use gremlet_core::ErrorCode;
-use gremlet_core::id::{IssueId, RunId};
-use gremlet_core::model::Via;
+use gremlet_core::id::{IssueId, MemberId, RunId, UserId};
+use gremlet_core::model::{Role, Via};
+use gremlet_core::principal::Principal;
 use gremlet_core::worker::WorkerCredential;
 use gremlet_ops::testing::{OneWorker, TestOrganization, TestPlatform};
 use gremlet_ops::{
@@ -81,6 +82,77 @@ impl World {
         self.call(name, input)
             .await
             .unwrap_or_else(|error| panic!("{name}: {error}"))
+    }
+
+    /// A member of the organization who is neither its owner nor an admin.
+    async fn member(&self, name: &str) -> Principal {
+        let org_id = self.org.principal.org_id();
+        let (user_id, member_id) = (UserId::new(), MemberId::new());
+        let system = self.test.database().system();
+        system
+            .create_user(user_id.uuid(), &format!("{name}@example.com"), name, None)
+            .await
+            .unwrap();
+        system
+            .add_member(member_id.uuid(), org_id.uuid(), user_id.uuid(), "member")
+            .await
+            .unwrap();
+        Principal::Member {
+            org_id,
+            member_id,
+            user_id,
+            role: Role::Member,
+        }
+    }
+
+    /// An ended run on a new issue whose report lists a changed, an added and a deleted
+    /// document with their texts, beside README.md, whose texts a report never carries.
+    async fn documents(&self) -> String {
+        let issue = self.issue("Write the plan").await;
+        let run = self.start(&issue).await;
+        let mut report = self.report(&issue, run, &["e1"]);
+        let document =
+            |path: &str, status: FileStatus, before: Option<&str>, after: Option<&str>| {
+                FileChange {
+                    path: path.to_owned(),
+                    old_path: None,
+                    status,
+                    additions: Some(1),
+                    deletions: Some(1),
+                    binary: false,
+                    diff: DiffState::NotStored,
+                    diff_bytes: None,
+                    text: None,
+                    document: None,
+                    before_text: before.map(str::to_owned),
+                    after_text: after.map(str::to_owned),
+                }
+            };
+        let checkout = &mut report.repositories[0];
+        checkout.committed.push(document(
+            "docs/plan.md",
+            FileStatus::Modified,
+            Some("# Plan\n\nShip in May.\n"),
+            Some("# Plan\n\nShip in June.\n"),
+        ));
+        checkout.committed.push(document(
+            "docs/old.md",
+            FileStatus::Deleted,
+            Some("# Old\n"),
+            None,
+        ));
+        checkout.uncommitted.push(document(
+            "notes.txt",
+            FileStatus::Untracked,
+            None,
+            Some("A draft.\n"),
+        ));
+        self.platform()
+            .accept_changes(&self.worker, report)
+            .await
+            .unwrap();
+        self.end(run).await;
+        issue
     }
 
     fn repository(&self) -> String {
@@ -458,5 +530,137 @@ async fn an_issue_routed_to_another_team_between_runs_keeps_its_reports() {
     let commits = &changes["repositories"][0]["commits"];
     assert_eq!(commits[0]["run_id"], second.to_string());
     assert_eq!(commits[1]["run_id"], first.to_string());
+    w.test.drop().await;
+}
+
+/// What reads a changed document's texts.
+fn document(issue: &str, repository: &str, scope: &str, path: &str) -> Value {
+    json!({ "issue": issue, "repository_id": repository, "scope": scope, "path": path })
+}
+
+/// TMW-144: a member who may read the issue reads both texts of each document its report
+/// lists, by file, for a rendered view of what changed: before and after for a changed one,
+/// only before for a deleted one, only after for a new one. A file the report keeps no texts of
+/// is not found.
+#[tokio::test]
+async fn a_member_reads_both_texts_of_a_changed_document() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let issue = w.documents().await;
+    let bea = w.member("bea").await;
+    let read = async |input: Value| {
+        w.platform()
+            .call(bea.clone(), Via::Api, "issue.change_document", input)
+            .await
+    };
+    let repository = w.repository();
+
+    let changes = w.ok("issue.changes", json!({ "issue": issue })).await;
+    let entry = &changes["repositories"][0]["committed"][1];
+    assert_eq!(entry["path"], "docs/plan.md");
+    assert!(entry["document"]["before"].is_string(), "{entry}");
+
+    let plan = read(document(&issue, &repository, "committed", "docs/plan.md"))
+        .await
+        .unwrap();
+    assert_eq!(plan["path"], "docs/plan.md");
+    assert_eq!(plan["scope"], "committed");
+    assert_eq!(plan["status"], "modified");
+    assert_eq!(plan["before"], "# Plan\n\nShip in May.\n");
+    assert_eq!(plan["after"], "# Plan\n\nShip in June.\n");
+
+    let old = read(document(&issue, &repository, "committed", "docs/old.md"))
+        .await
+        .unwrap();
+    assert_eq!(old["before"], "# Old\n");
+    assert_eq!(old["after"], Value::Null);
+    let notes = read(document(&issue, &repository, "uncommitted", "notes.txt"))
+        .await
+        .unwrap();
+    assert_eq!(notes["before"], Value::Null);
+    assert_eq!(notes["after"], "A draft.\n");
+
+    for (scope, path) in [
+        ("committed", "README.md"),
+        ("uncommitted", "docs/plan.md"),
+        ("committed", "docs/missing.md"),
+    ] {
+        let refused = read(document(&issue, &repository, scope, path))
+            .await
+            .unwrap_err();
+        assert_eq!(
+            refused.code,
+            ErrorCode::NotFound,
+            "{scope} {path}: {refused}"
+        );
+    }
+    w.test.drop().await;
+}
+
+/// TMW-144: the texts follow the issue's visibility. A member who cannot see the issue's
+/// project is told the issue is not found, as is anyone in another organization, by the
+/// issue's id or by its key.
+#[tokio::test]
+async fn a_changed_document_is_not_read_across_projects_or_tenants() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let issue = w.documents().await;
+    let key = w.ok("issue.get", json!({ "issue": issue })).await["key"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let repository = w.repository();
+    let bea = w.member("bea").await;
+    let input = document(&issue, &repository, "committed", "docs/plan.md");
+    w.platform()
+        .call(
+            bea.clone(),
+            Via::Api,
+            "issue.change_document",
+            input.clone(),
+        )
+        .await
+        .unwrap();
+
+    w.ok(
+        "project.update",
+        json!({ "project_id": w.project["id"], "visibility": "private" }),
+    )
+    .await;
+    for reference in [&issue, &key] {
+        let refused = w
+            .platform()
+            .call(
+                bea.clone(),
+                Via::Api,
+                "issue.change_document",
+                document(reference, &repository, "committed", "docs/plan.md"),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code, ErrorCode::NotFound, "{reference}: {refused}");
+    }
+    let owner = w.ok("issue.change_document", input.clone()).await;
+    assert_eq!(
+        owner["after"], "# Plan\n\nShip in June.\n",
+        "the owner sees a private project"
+    );
+
+    let foreign = w.test.organization("bravo", "BRV").await;
+    for reference in [&issue, &key] {
+        let refused = w
+            .platform()
+            .call(
+                foreign.principal.clone(),
+                Via::Api,
+                "issue.change_document",
+                document(reference, &repository, "committed", "docs/plan.md"),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code, ErrorCode::NotFound, "{reference}: {refused}");
+    }
     w.test.drop().await;
 }

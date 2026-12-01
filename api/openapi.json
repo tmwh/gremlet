@@ -2173,6 +2173,50 @@
         ],
         "type": "object"
       },
+      "ChangeDocument": {
+        "description": "A changed document's two texts, for a rendered view of what changed. The platform renders\nnothing: the texts are raw.",
+        "properties": {
+          "after": {
+            "description": "The text after the change; null for a deleted file.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "before": {
+            "description": "The text the change replaced; null for a new file.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "old_path": {
+            "description": "The path before a rename or a copy.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "The file's path in the checkout.",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ChangeScope",
+            "description": "The list of the checkout the file is in."
+          },
+          "status": {
+            "$ref": "#/components/schemas/FileStatus",
+            "description": "How the file changed."
+          }
+        },
+        "required": [
+          "path",
+          "scope",
+          "status"
+        ],
+        "type": "object"
+      },
       "ChangeReportEntry": {
         "description": "One run attempt of the issue with a report.",
         "properties": {
@@ -19495,6 +19539,113 @@
           }
         ],
         "summary": "Get one file's diff from what a run changed",
+        "tags": [
+          "issue"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/issues/{issue}/changes/document": {
+      "get": {
+        "description": "Returns both texts of one document file listed by issue.changes (an entry whose document field is set: Markdown or another text format, each side at most 256 KiB), from the latest report or the given run's, so a client can render what changed. A file the report keeps no texts of is not found. Anyone who may read the issue may read it.",
+        "operationId": "issue_change_document",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "in": "path",
+            "name": "issue",
+            "required": true,
+            "schema": {
+              "description": "The issue's identifier (iss_…) or a key it has had.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The file's path in the checkout, as the report lists it.",
+            "example": "docs/plan.md",
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "description": "The file's path in the checkout, as the report lists it.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The checkout's repository; null for a checkout the worker did not name.",
+            "example": "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+            "in": "query",
+            "name": "repository_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ProjectRepositoryId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The checkout's repository; null for a checkout the worker did not name."
+            }
+          },
+          {
+            "description": "The run whose report to read; without it, the latest.",
+            "in": "query",
+            "name": "run_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RunId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The run whose report to read; without it, the latest."
+            }
+          },
+          {
+            "description": "`committed` (from the base to the head) or `uncommitted`.",
+            "example": "committed",
+            "in": "query",
+            "name": "scope",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ChangeScope",
+              "description": "`committed` (from the base to the head) or `uncommitted`."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeDocument"
+                }
+              }
+            },
+            "description": "Get a changed document's texts before and after"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Get a changed document's texts before and after",
         "tags": [
           "issue"
         ],

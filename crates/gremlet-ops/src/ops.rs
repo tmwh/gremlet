@@ -32,9 +32,9 @@ mod workspace_terminal;
 pub use agent::{Agent, AgentAdd, AgentArchive, AgentGet, AgentList, AgentUpdate};
 pub use attachment::{AttachmentAdd, AttachmentList, AttachmentRead};
 pub use change::{
-    ChangeDiff, ChangeScope, CommitSummary, DIFF_LIMIT_BYTES, DiffState, FileChange, FileStatus,
-    IssueChangeDiff, IssueChanges, IssueChangesGet, REPORT_DIFF_LIMIT_BYTES, ReportedChanges,
-    RepositoryChanges, WorkspaceState,
+    ChangeDiff, ChangeDocument, ChangeScope, CommitSummary, DIFF_LIMIT_BYTES, DiffState,
+    DocumentTexts, FileChange, FileStatus, IssueChangeDiff, IssueChangeDocument, IssueChanges,
+    IssueChangesGet, REPORT_DIFF_LIMIT_BYTES, ReportedChanges, RepositoryChanges, WorkspaceState,
 };
 pub use deliverable::{
     DeliverableGet, DeliverableList, DeliverableReviewDecide, DeliverableSubmit,
