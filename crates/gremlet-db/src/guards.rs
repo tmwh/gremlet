@@ -1,11 +1,12 @@
 //! The guards on wakes and retries (architecture section 5.9, RUN-16 and ISS-15): the settings
-//! they read, the runs a cap counts, the progress a run made, and the holds that stop an issue.
+//! they read, the runs a cap counts, the progress a run made, the holds that stop an issue, and
+//! ending a run without its worker (RUN-17).
 
 use serde_json::Value;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::{Error, HoldRow, PlacementRunRow, Tenant};
+use crate::{Error, HoldRow, PlacementRunRow, RunRow, Tenant};
 
 impl Tenant {
     /// The `guards` objects of the organization's settings and of the team's, each null when it
@@ -285,6 +286,141 @@ impl Tenant {
             team_id,
         )
         .fetch_optional(self.conn())
+        .await
+    }
+
+    /// Ends the run's current attempt as lost and moves the run to a new attempt number that no
+    /// placement holds, so whatever the old attempt still sends is fenced (section 5.6). Returns
+    /// the attempt that was lost, or None when the run has ended.
+    pub async fn force_attempt_lost(&mut self, run_id: Uuid) -> Result<Option<i32>, Error> {
+        let lost = sqlx::query_scalar!(
+            r#"
+            UPDATE run SET current_attempt = current_attempt + 1
+            WHERE id = $1 AND state <> 'ended'
+            RETURNING current_attempt - 1 AS "attempt!"
+            "#,
+            run_id,
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        if let Some(attempt) = lost {
+            sqlx::query!(
+                r#"
+                UPDATE run_attempt SET phase = 'lost', end_reason = 'forced', ended_at = now()
+                WHERE run_id = $1 AND attempt = $2
+                  AND phase NOT IN ('ended', 'rejected', 'fenced', 'lost')
+                "#,
+                run_id,
+                attempt,
+            )
+            .execute(self.conn())
+            .await?;
+        }
+        Ok(lost)
+    }
+
+    /// Sets the detail of an ended run's outcome.
+    pub async fn set_outcome_detail(&mut self, run_id: Uuid, detail: &str) -> Result<(), Error> {
+        sqlx::query!(
+            "UPDATE run SET outcome_detail = $2 WHERE id = $1 AND state = 'ended'",
+            run_id,
+            detail,
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+
+    /// Marks the runs stuck in a state that should be brief (section 5.9): starting or ending
+    /// longer than `brief`, or running while the worker's link has been offline past its pool's
+    /// grace period. Clears the mark of runs that moved on. Returns the runs newly marked.
+    pub async fn mark_needs_recovery(
+        &mut self,
+        brief: time::Duration,
+    ) -> Result<Vec<RunRow>, Error> {
+        let seconds = brief.as_seconds_f64();
+        sqlx::query!(
+            r#"
+            UPDATE run SET needs_recovery_since = NULL
+            WHERE needs_recovery_since IS NOT NULL
+              AND NOT (
+                  (state IN ('starting', 'ending')
+                    AND state_changed_at <= now() - make_interval(secs => $1))
+                  OR (state = 'running' AND EXISTS (
+                      SELECT 1 FROM run_attempt a
+                      JOIN worker w ON w.id = a.worker_id
+                      LEFT JOIN worker_pool p ON p.org_id = w.org_id AND p.name = w.pool
+                      WHERE a.run_id = run.id AND a.attempt = run.current_attempt
+                        AND a.worker_link = 'offline'
+                        AND a.worker_offline_since
+                            <= now() - make_interval(secs => coalesce(p.grace_seconds, 600)))))
+            "#,
+            seconds,
+        )
+        .execute(self.conn())
+        .await?;
+        sqlx::query_as!(
+            RunRow,
+            r#"
+            UPDATE run SET needs_recovery_since = now()
+            WHERE needs_recovery_since IS NULL
+              AND ((state IN ('starting', 'ending')
+                    AND state_changed_at <= now() - make_interval(secs => $1))
+                OR (state = 'running' AND EXISTS (
+                    SELECT 1 FROM run_attempt a
+                    JOIN worker w ON w.id = a.worker_id
+                    LEFT JOIN worker_pool p ON p.org_id = w.org_id AND p.name = w.pool
+                    WHERE a.run_id = run.id AND a.attempt = run.current_attempt
+                      AND a.worker_link = 'offline'
+                      AND a.worker_offline_since
+                          <= now() - make_interval(secs => coalesce(p.grace_seconds, 600)))))
+            RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
+            "#,
+            seconds,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    /// Which of `issue_ids` have a run that needs recovery.
+    pub async fn issues_needing_recovery(
+        &mut self,
+        issue_ids: &[Uuid],
+    ) -> Result<Vec<Uuid>, Error> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT DISTINCT issue_id AS "issue_id!" FROM run
+            WHERE issue_id = ANY($1) AND needs_recovery_since IS NOT NULL AND state <> 'ended'
+            "#,
+            issue_ids,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    /// Whether the attempt was placed on `worker_id` and the platform has moved on without it:
+    /// it is fenced or lost. Such a worker may still store what it held as a leftover checkpoint.
+    pub async fn attempt_left_behind(
+        &mut self,
+        run_id: Uuid,
+        attempt: i32,
+        worker_id: Uuid,
+    ) -> Result<bool, Error> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (
+                SELECT 1 FROM run_attempt
+                WHERE run_id = $1 AND attempt = $2 AND worker_id = $3
+                  AND phase IN ('fenced', 'lost')
+            ) AS "exists!"
+            "#,
+            run_id,
+            attempt,
+            worker_id,
+        )
+        .fetch_one(self.conn())
         .await
     }
 }

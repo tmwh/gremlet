@@ -366,7 +366,7 @@ impl TestPlatform {
             })
             .await
             .expect("a repository is stored");
-        for suffix in ["30", "31", "32"] {
+        for suffix in ["30", "31", "32", "35"] {
             let team: TeamId = format!("team_{}", id(suffix)).parse().expect("a team id");
             tenant
                 .insert_team(&NewTeam {
@@ -437,7 +437,7 @@ impl TestPlatform {
                 .expect("an agent is stored");
         }
         let issue_project: ProjectId = format!("prj_{}", id("30")).parse().expect("a project id");
-        for suffix in ["30", "31", "32"] {
+        for suffix in ["30", "31", "32", "35"] {
             let issue: gremlet_core::id::IssueId =
                 format!("iss_{}", id(suffix)).parse().expect("an issue id");
             tenant
@@ -514,14 +514,19 @@ impl TestPlatform {
             .await
             .expect("an attachment is stored");
         // The runs, the hold, and the wait in the orchestration operations' examples: an ended
-        // run on the first issue, a queued one on the second for run.stop, a paused team for
-        // hold.release, and a timer on the first issue.
+        // run on the first issue, a queued one on the second for run.stop, one on an issue and a
+        // team of its own for run.force_end, a paused team for hold.release, and a timer on the
+        // first issue.
         let first_team: TeamId = format!("team_{}", id("30")).parse().expect("a team id");
         let second_team: TeamId = format!("team_{}", id("31")).parse().expect("a team id");
         let third_team: TeamId = format!("team_{}", id("32")).parse().expect("a team id");
+        let forced_issue: gremlet_core::id::IssueId =
+            format!("iss_{}", id("35")).parse().expect("an issue id");
+        let forced_team: TeamId = format!("team_{}", id("35")).parse().expect("a team id");
         for (suffix, issue, team) in [
             ("30", first_issue, first_team),
             ("31", second_issue, second_team),
+            ("35", forced_issue, forced_team),
         ] {
             let run: gremlet_core::id::RunId =
                 format!("run_{}", id(suffix)).parse().expect("a run id");

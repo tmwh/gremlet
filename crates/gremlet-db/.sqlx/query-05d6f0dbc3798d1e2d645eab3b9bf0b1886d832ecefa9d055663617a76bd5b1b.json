@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,\n                not_before, failed_attempts, made_progress, started_at, ended_at\n            FROM run WHERE id = $1\n            ",
+  "query": "\n            INSERT INTO run (id, org_id, issue_id, team_id, responsible_member_id)\n            VALUES ($1, $2, $3, $4, $5)\n            RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,\n                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at\n            ",
   "describe": {
     "columns": [
       {
@@ -192,6 +192,17 @@
       },
       {
         "ordinal": 17,
+        "name": "needs_recovery_since",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "run",
+            "name": "needs_recovery_since"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
         "name": "started_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -202,7 +213,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "ended_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -215,6 +226,10 @@
     ],
     "parameters": {
       "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
         "Uuid"
       ]
     },
@@ -236,9 +251,10 @@
       true,
       false,
       true,
+      true,
       false,
       true
     ]
   },
-  "hash": "d300b73d2dea5be0209713b88bb8acac058f805e57261d72a3cf9e3d6acf4ee3"
+  "hash": "05d6f0dbc3798d1e2d645eab3b9bf0b1886d832ecefa9d055663617a76bd5b1b"
 }

@@ -118,6 +118,10 @@ pub struct Issue {
     /// (ISS-15): the issue's status line. issue.get, issue.create, and issue.assign fill it; it is
     /// null in lists and change feeds, and null when the team can start the issue.
     pub cannot_run: Option<CannotRun>,
+    /// Whether the issue's run has stayed too long in a state that should be brief (starting,
+    /// ending, or running with its worker away past the grace period) and a person should end
+    /// it with run.force_end (RUN-17).
+    pub needs_recovery: bool,
 }
 
 fn format_date(date: Date) -> String {
@@ -185,6 +189,7 @@ impl Issue {
             assigned_by,
             unrouted,
             cannot_run: None,
+            needs_recovery: false,
         })
     }
 
@@ -255,8 +260,13 @@ async fn hydrate_rows(
         .map_err(internal)?
         .into_iter()
         .collect();
+    let recovering = tenant
+        .issues_needing_recovery(&ids)
+        .await
+        .map_err(internal)?;
     rows.into_iter()
         .map(|row| {
+            let needs_recovery = recovering.contains(&row.id);
             let mut listed = Vec::new();
             for relation in &relations {
                 let (kind, other) = if relation.issue_id == row.id {
@@ -285,7 +295,10 @@ async fn hydrate_rows(
                 }
             }
             let routing = routing.remove(&row.id).unwrap_or_default();
-            Issue::from_row(row, listed, routing)
+            Issue::from_row(row, listed, routing).map(|issue| Issue {
+                needs_recovery,
+                ..issue
+            })
         })
         .collect()
 }

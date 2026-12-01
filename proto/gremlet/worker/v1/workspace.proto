@@ -310,6 +310,10 @@ enum CheckpointKind {
   CHECKPOINT_KIND_RUN_END = 2;
   CHECKPOINT_KIND_MOVE = 3;
   CHECKPOINT_KIND_MANUAL = 4;
+  // What a worker still held of an attempt the platform fenced, stored when it
+  // reconnects (section 5.6, RUN-17). It names that attempt's run and number,
+  // is kept beside the workspace's checkpoints, and never becomes its latest.
+  CHECKPOINT_KIND_LEFTOVER = 5;
 }
 
 // Platform to worker: the checkpoint was stored.

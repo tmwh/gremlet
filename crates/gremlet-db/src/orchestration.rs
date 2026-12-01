@@ -27,6 +27,7 @@ pub struct RunRow {
     pub not_before: Option<OffsetDateTime>,
     pub failed_attempts: i32,
     pub made_progress: Option<bool>,
+    pub needs_recovery_since: Option<OffsetDateTime>,
     pub started_at: OffsetDateTime,
     pub ended_at: Option<OffsetDateTime>,
 }
@@ -325,7 +326,7 @@ impl Tenant {
             VALUES ($1, $2, $3, $4, $5)
             RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
                 stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
-                not_before, failed_attempts, made_progress, started_at, ended_at
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
             "#,
             id,
             org_id,
@@ -374,7 +375,7 @@ impl Tenant {
             r#"
             SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
                 stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
-                not_before, failed_attempts, made_progress, started_at, ended_at
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
             FROM run WHERE id = $1
             "#,
             id,
@@ -390,7 +391,7 @@ impl Tenant {
             r#"
             SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
                 stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
-                not_before, failed_attempts, made_progress, started_at, ended_at
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
             FROM run WHERE id = $1 FOR UPDATE
             "#,
             id,
@@ -406,7 +407,7 @@ impl Tenant {
             r#"
             SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
                 stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
-                not_before, failed_attempts, made_progress, started_at, ended_at
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
             FROM run WHERE issue_id = $1 AND state <> 'ended'
             "#,
             issue_id,
@@ -422,7 +423,7 @@ impl Tenant {
             r#"
             SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
                 stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
-                not_before, failed_attempts, made_progress, started_at, ended_at
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
             FROM run WHERE team_id = $1 AND state <> 'ended'
             "#,
             team_id,
@@ -443,7 +444,7 @@ impl Tenant {
             r#"
             SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
                 stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
-                not_before, failed_attempts, made_progress, started_at, ended_at
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
             FROM run
             WHERE ($1::uuid IS NULL OR issue_id = $1) AND ($2::uuid IS NULL OR team_id = $2)
             ORDER BY started_at DESC, id DESC
@@ -479,7 +480,7 @@ impl Tenant {
             WHERE id = $1 AND state <> 'ended'
             RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
                 stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
-                not_before, failed_attempts, made_progress, started_at, ended_at
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
             "#,
             id,
             reason,
@@ -535,7 +536,7 @@ impl Tenant {
             r#"
             SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
                 stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
-                not_before, failed_attempts, made_progress, started_at, ended_at
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
             FROM run WHERE state = 'queued' AND stop_reason IS NULL
               AND (not_before IS NULL OR not_before <= now())
             ORDER BY started_at, id
@@ -558,7 +559,7 @@ impl Tenant {
             WHERE id = $1 AND state = 'queued' AND stop_reason IS NULL
             RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
                 stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
-                not_before, failed_attempts, made_progress, started_at, ended_at
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
             "#,
             id,
         )
@@ -699,7 +700,7 @@ impl Tenant {
             )
             RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
                 stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
-                not_before, failed_attempts, made_progress, started_at, ended_at
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
             "#,
             limit,
         )
@@ -719,11 +720,11 @@ impl Tenant {
             RunRow,
             r#"
             UPDATE run SET state = 'ended', outcome = $2, outcome_detail = $3, note = coalesce($4, note),
-                ended_at = clock_timestamp()
+                ended_at = clock_timestamp(), needs_recovery_since = NULL
             WHERE id = $1
             RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
                 stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
-                not_before, failed_attempts, made_progress, started_at, ended_at
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
             "#,
             id,
             outcome,

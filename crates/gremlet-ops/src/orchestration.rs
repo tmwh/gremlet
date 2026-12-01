@@ -45,6 +45,8 @@ const PLACEMENT_RETRY: Duration = Duration::seconds(5);
 /// A wait's maximum age when its creator names none (section 5.8).
 pub const WAIT_MAX_AGE: Duration = Duration::days(7);
 const BATCH: i64 = 100;
+/// How long a run may stay starting or ending before it needs recovery (section 5.9).
+const RECOVERY_AFTER: Duration = Duration::minutes(10);
 /// How far down its queue the dispatcher looks for an issue that is not at its run cap.
 const DISPATCH_LOOKAHEAD: i64 = 20;
 
@@ -890,6 +892,7 @@ impl Platform {
         self.sweep_approvals(org).await?;
         self.sweep_budgets(org).await?;
         self.reclaim_lost_attempts(org).await?;
+        self.mark_needs_recovery(org).await?;
         self.poll_pull_requests(org).await?;
         let teams = self
             .tenant(org.uuid())
@@ -927,6 +930,40 @@ impl Platform {
             next = next.min(now + PLACEMENT_RETRY);
         }
         Ok(next)
+    }
+
+    /// Marks the runs stuck in a state that should be brief, and says so once on each issue
+    /// with the way out, run.force_end (section 5.9, RUN-17). Returns how many it marked.
+    pub async fn mark_needs_recovery(&self, org: OrganizationId) -> Result<usize> {
+        let mut work = self.work(org.uuid()).await?;
+        let marked = work
+            .tenant
+            .mark_needs_recovery(RECOVERY_AFTER)
+            .await
+            .map_err(internal)?;
+        for run in &marked {
+            let text = if run.state == "running" {
+                "The run's worker has been away longer than its pool's grace period. If it is \
+                 gone, end the run now with run.force_end."
+                    .to_owned()
+            } else {
+                format!(
+                    "The run has been {} for longer than it should be. If its worker is gone, end \
+                     the run now with run.force_end.",
+                    run.state
+                )
+            };
+            notice(&mut work.tenant, run, "warning", "needs_recovery", &text).await?;
+            let change = run_change(&mut work.tenant, run, ChangeKind::Updated).await?;
+            work.changes.push(change);
+            if let Some(issue) =
+                issue_view(&mut work.tenant, run.issue_id, run.responsible_member_id).await?
+            {
+                work.changes.push(issue.change(ChangeKind::Updated)?);
+            }
+        }
+        self.commit(work).await?;
+        Ok(marked.len())
     }
 
     /// Resolves the waits that came due or expired, each once, with its trigger (section 5.8).

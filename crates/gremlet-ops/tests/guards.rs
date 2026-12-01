@@ -592,3 +592,83 @@ async fn us_12_the_assignment_says_why_the_team_cannot_start() {
     let owner = w.call("issue.get", json!({ "issue": id(&second) })).await;
     assert_eq!(owner["cannot_run"]["may_act"], true);
 }
+
+/// US-25.4: with the worker gone, the run is marked as needing recovery once, and "end the run
+/// now" ends it, frees the team and the issue, and fences the old attempt: a report the old
+/// attempt sends later changes nothing.
+#[tokio::test]
+async fn us_25_4_with_the_worker_gone_ending_the_run_frees_the_team_and_fences_the_attempt() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let team = w.team("Builders").await;
+    let worker = w.worker("builder").await;
+    let issue = id(&w.issue(&team).await);
+    let next = id(&w.issue(&team).await);
+    w.pass().await;
+    let run_id: RunId = w.active(&issue).await.unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    w.status(worker, run_id, 1, None).await;
+
+    w.sql(
+        "UPDATE run_attempt SET worker_link = 'offline',
+             worker_offline_since = now() - interval '1 hour'
+         WHERE run_id = $1",
+        run_id.uuid(),
+    )
+    .await;
+    w.pass().await;
+    w.pass().await;
+    assert!(w.run(run_id).await["needs_recovery_since"].is_string());
+    let listed = w.call("issue.list", json!({})).await["items"]
+        .as_array()
+        .unwrap()
+        .clone();
+    let row = listed
+        .iter()
+        .find(|item| item["id"] == issue.as_str())
+        .unwrap();
+    assert_eq!(row["needs_recovery"], true, "issue lists show it");
+    assert_eq!(w.notices(&issue, "needs_recovery").await, 1, "one card");
+
+    let forced = w
+        .call_as(
+            w.member(),
+            "run.force_end",
+            json!({ "run_id": run_id, "note": "The worker is gone." }),
+        )
+        .await;
+    assert_eq!(forced["run"]["state"], "ended");
+    assert_eq!(forced["run"]["outcome"], "stopped");
+    assert_eq!(forced["run"]["outcome_detail"], "forced");
+    assert_eq!(forced["run"]["attempt"], 2);
+    assert!(forced["run"]["needs_recovery_since"].is_null());
+    assert_eq!(forced["hold"]["reason"], "stopped");
+    let phase: String =
+        sqlx::query_scalar("SELECT phase FROM run_attempt WHERE run_id = $1 AND attempt = 1")
+            .bind(run_id.uuid())
+            .fetch_one(w.test.database().pool())
+            .await
+            .unwrap();
+    assert_eq!(phase, "lost");
+
+    w.pass().await;
+    assert!(
+        w.active(&next).await.is_some(),
+        "the team is free and takes its next issue"
+    );
+    w.end(worker, run_id, 1, "completed", false).await;
+    let after = w.run(run_id).await;
+    assert_eq!(
+        after["outcome_detail"], "forced",
+        "the old attempt's end is fenced"
+    );
+    assert!(
+        !w.call("issue.get", json!({ "issue": issue })).await["needs_recovery"]
+            .as_bool()
+            .unwrap()
+    );
+}

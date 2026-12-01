@@ -1716,6 +1716,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/runs/{run_id}/force_end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End a run now, without its worker
+         * @description Ends a run at once, whether or not its worker can be reached: the current attempt is marked lost and fenced, so nothing its worker sends later is accepted; the run ends as stopped with outcome_detail forced; the team and the issue are free; the issue's checkout on the worker is released; and the issue is held as run.stop holds it. When the worker comes back, what it still held of the attempt is stored as a separate leftover checkpoint. A queued run, which no worker holds, ends as run.stop ends it. Nothing on the platform is deleted. Whoever may stop the run may end it this way.
+         */
+        post: operations["run_force_end"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/runs/{run_id}/stop": {
         parameters: {
             query?: never;
@@ -4830,6 +4850,12 @@ export interface components {
             /** @description The labels, by name. */
             labels: string[];
             /**
+             * @description Whether the issue's run has stayed too long in a state that should be brief (starting,
+             *     ending, or running with its worker away past the grace period) and a person should end
+             *     it with run.force_end (RUN-17).
+             */
+            needs_recovery: boolean;
+            /**
              * Format: int64
              * @description The issue's number, unique in its project.
              */
@@ -6300,6 +6326,13 @@ export interface components {
              *     ask, or approval, or the workspace. Null until it ends.
              */
             made_progress?: boolean | null;
+            /**
+             * Format: date-time
+             * @description Since when the run has stayed too long in a state that should be brief: starting or
+             *     ending past its timeout, or running with its worker away past the pool's grace period.
+             *     run.force_end ends it (RUN-17). Null while nothing is stuck.
+             */
+            needs_recovery_since?: string | null;
             /**
              * Format: date-time
              * @description With `backoff`: the run is not offered to a worker before this time (RUN-16).
@@ -12141,6 +12174,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Run"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    run_force_end: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The run's identifier. */
+                run_id: components["schemas"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "note": "The worker is gone; ending it.",
+                 *       "run_id": "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d35"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description Why, up to 500 characters: kept on the hold. */
+                    note?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description End a run now, without its worker */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunStopped"];
                 };
             };
             default: components["responses"]["Problem"];

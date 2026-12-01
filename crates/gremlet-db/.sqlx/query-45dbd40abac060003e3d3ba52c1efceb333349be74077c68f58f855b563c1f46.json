@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE run SET needs_recovery_since = NULL\n            WHERE needs_recovery_since IS NOT NULL\n              AND NOT (\n                  (state IN ('starting', 'ending')\n                    AND state_changed_at <= now() - make_interval(secs => $1))\n                  OR (state = 'running' AND EXISTS (\n                      SELECT 1 FROM run_attempt a\n                      JOIN worker w ON w.id = a.worker_id\n                      LEFT JOIN worker_pool p ON p.org_id = w.org_id AND p.name = w.pool\n                      WHERE a.run_id = run.id AND a.attempt = run.current_attempt\n                        AND a.worker_link = 'offline'\n                        AND a.worker_offline_since\n                            <= now() - make_interval(secs => coalesce(p.grace_seconds, 600)))))\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "45dbd40abac060003e3d3ba52c1efceb333349be74077c68f58f855b563c1f46"
+}

@@ -11189,6 +11189,10 @@
             },
             "type": "array"
           },
+          "needs_recovery": {
+            "description": "Whether the issue's run has stayed too long in a state that should be brief (starting,\nending, or running with its worker away past the grace period) and a person should end\nit with run.force_end (RUN-17).",
+            "type": "boolean"
+          },
           "number": {
             "description": "The issue's number, unique in its project.",
             "format": "int64",
@@ -11401,7 +11405,8 @@
           "unread_comments",
           "unread_mentions",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "needs_recovery"
         ],
         "type": "object"
       },
@@ -12268,6 +12273,10 @@
             },
             "type": "array"
           },
+          "needs_recovery": {
+            "description": "Whether the issue's run has stayed too long in a state that should be brief (starting,\nending, or running with its worker away past the grace period) and a person should end\nit with run.force_end (RUN-17).",
+            "type": "boolean"
+          },
           "number": {
             "description": "The issue's number, unique in its project.",
             "format": "int64",
@@ -12480,7 +12489,8 @@
           "unread_comments",
           "unread_mentions",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "needs_recovery"
         ],
         "type": "object"
       },
@@ -13026,6 +13036,10 @@
             },
             "type": "array"
           },
+          "needs_recovery": {
+            "description": "Whether the issue's run has stayed too long in a state that should be brief (starting,\nending, or running with its worker away past the grace period) and a person should end\nit with run.force_end (RUN-17).",
+            "type": "boolean"
+          },
           "number": {
             "description": "The issue's number, unique in its project.",
             "format": "int64",
@@ -13238,7 +13252,8 @@
           "unread_comments",
           "unread_mentions",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "needs_recovery"
         ],
         "type": "object"
       },
@@ -13985,6 +14000,10 @@
                   },
                   "type": "array"
                 },
+                "needs_recovery": {
+                  "description": "Whether the issue's run has stayed too long in a state that should be brief (starting,\nending, or running with its worker away past the grace period) and a person should end\nit with run.force_end (RUN-17).",
+                  "type": "boolean"
+                },
                 "number": {
                   "description": "The issue's number, unique in its project.",
                   "format": "int64",
@@ -14197,7 +14216,8 @@
                 "unread_comments",
                 "unread_mentions",
                 "created_at",
-                "updated_at"
+                "updated_at",
+                "needs_recovery"
               ],
               "type": "object"
             },
@@ -14763,6 +14783,10 @@
             },
             "type": "array"
           },
+          "needs_recovery": {
+            "description": "Whether the issue's run has stayed too long in a state that should be brief (starting,\nending, or running with its worker away past the grace period) and a person should end\nit with run.force_end (RUN-17).",
+            "type": "boolean"
+          },
           "number": {
             "description": "The issue's number, unique in its project.",
             "format": "int64",
@@ -14975,7 +14999,8 @@
           "unread_comments",
           "unread_mentions",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "needs_recovery"
         ],
         "type": "object"
       },
@@ -16202,6 +16227,10 @@
             },
             "type": "array"
           },
+          "needs_recovery": {
+            "description": "Whether the issue's run has stayed too long in a state that should be brief (starting,\nending, or running with its worker away past the grace period) and a person should end\nit with run.force_end (RUN-17).",
+            "type": "boolean"
+          },
           "number": {
             "description": "The issue's number, unique in its project.",
             "format": "int64",
@@ -16414,7 +16443,8 @@
           "unread_comments",
           "unread_mentions",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "needs_recovery"
         ],
         "type": "object"
       },
@@ -16981,6 +17011,10 @@
             },
             "type": "array"
           },
+          "needs_recovery": {
+            "description": "Whether the issue's run has stayed too long in a state that should be brief (starting,\nending, or running with its worker away past the grace period) and a person should end\nit with run.force_end (RUN-17).",
+            "type": "boolean"
+          },
           "number": {
             "description": "The issue's number, unique in its project.",
             "format": "int64",
@@ -17193,7 +17227,8 @@
           "unread_comments",
           "unread_mentions",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "needs_recovery"
         ],
         "type": "object"
       },
@@ -17760,6 +17795,10 @@
             },
             "type": "array"
           },
+          "needs_recovery": {
+            "description": "Whether the issue's run has stayed too long in a state that should be brief (starting,\nending, or running with its worker away past the grace period) and a person should end\nit with run.force_end (RUN-17).",
+            "type": "boolean"
+          },
           "number": {
             "description": "The issue's number, unique in its project.",
             "format": "int64",
@@ -17972,7 +18011,8 @@
           "unread_comments",
           "unread_mentions",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "needs_recovery"
         ],
         "type": "object"
       },
@@ -24592,6 +24632,527 @@
         "gremlet/exposure": [
           "api",
           "mcp_remote",
+          "cli"
+        ],
+        "gremlet/operation": "run.force_end"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Ends a run at once, whether or not its worker can be reached: the current attempt is marked lost and fenced, so nothing its worker sends later is accepted; the run ends as stopped with outcome_detail forced; the team and the issue are free; the issue's checkout on the worker is released; and the issue is held as run.stop holds it. When the worker comes back, what it still held of the attempt is stored as a separate leftover checkpoint. A queued run, which no worker holds, ends as run.stop ends it. Nothing on the platform is deleted. Whoever may stop the run may end it this way.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The run to stop.",
+        "properties": {
+          "note": {
+            "description": "Why, up to 500 characters: kept on the hold.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "run_id": {
+            "description": "The run's identifier.",
+            "examples": [
+              "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^run_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id"
+        ],
+        "type": "object"
+      },
+      "name": "run_force_end",
+      "outputSchema": {
+        "description": "A run asked to stop, and the hold that keeps its issue from starting again.",
+        "properties": {
+          "hold": {
+            "description": "The hold on the issue, released with hold.release.",
+            "properties": {
+              "created_at": {
+                "description": "When it was placed.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "id": {
+                "description": "The hold's identifier.",
+                "examples": [
+                  "hold_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^hold_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "note": {
+                "description": "What the person who placed it said.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reason": {
+                "description": "Why it was placed.",
+                "oneOf": [
+                  {
+                    "const": "stopped",
+                    "description": "A person stopped a run.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "paused",
+                    "description": "A person paused the scope.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "budget",
+                    "description": "A budget ran out.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "no_progress",
+                    "description": "The issue's runs stopped making progress.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "released_at": {
+                "description": "When it was released. Null while it holds.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "released_by_member_id": {
+                "description": "Who released it.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "scope_id": {
+                "description": "The organization, project, team, or issue it covers.",
+                "type": "string"
+              },
+              "scope_type": {
+                "description": "What the hold covers.",
+                "oneOf": [
+                  {
+                    "const": "organization",
+                    "description": "Every team of the organization: the global stop.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "project",
+                    "description": "Every team of one project.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "team",
+                    "description": "One team.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "issue",
+                    "description": "One issue.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "budget",
+                    "description": "Everything charged to one budget.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "set_by_member_id": {
+                "description": "Who placed it. Null when the platform did.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "scope_type",
+              "scope_id",
+              "reason",
+              "created_at"
+            ],
+            "type": "object"
+          },
+          "run": {
+            "description": "The run: ended at once if no worker had it, else ending until the worker confirms.",
+            "properties": {
+              "attempt": {
+                "description": "The number of the current placement on a worker; 0 before the first.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "blocked_by_issue_id": {
+                "description": "With `checkout_busy`: the issue whose run holds the project's one checkout on the worker.",
+                "examples": [
+                  "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^iss_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "blocked_provider": {
+                "description": "With `provider_key_missing` or `provider_login_only`: the provider of the lead's model,\nwhose key is missing or which takes only a worker's login. Null when the lead's model\nnames no provider.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "blocked_reason": {
+                "anyOf": [
+                  {
+                    "description": "Why a queued run has not started (section 5.4).",
+                    "oneOf": [
+                      {
+                        "const": "no_worker",
+                        "description": "No worker can take the run.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "worker_offline",
+                        "description": "The run is pinned to a worker that is away.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "account_missing",
+                        "description": "No worker the run may use has a login for the team's harness, and the organization\nhas no key for it.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "account_limited",
+                        "description": "The logins that would pay for the run are at their limit.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "capacity",
+                        "description": "Every suitable worker is busy.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "disk_pressure",
+                        "description": "The worker refused it: its disk is too full.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "workspace_limit",
+                        "description": "The worker refused it: the project is at its workspace limit.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_busy",
+                        "description": "The shared checkout on the worker is held by another issue (section 7.7).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_dirty",
+                        "description": "The worker refused it: the member's checkout has changes of the member's own.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_unfinished",
+                        "description": "The worker refused it: the member's checkout is in the middle of a merge or rebase.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "harness_missing",
+                        "description": "No worker the run may use offers the team's harness at a version it accepts.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "host_runtime_shared",
+                        "description": "The worker refused it: it is shared and would have to run the attempt on the host.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "container_runtime_missing",
+                        "description": "No shared worker the run may use runs attempts in containers, and a shared worker never\nruns one on the host.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "container_login_unsupported",
+                        "description": "The run would use the worker's own login of a harness whose login cannot serve a run\nin a container (oh-my-pi), on a worker that runs attempts in containers, and the\norganization has no key for the harness.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "provider_key_missing",
+                        "description": "The provider of the lead's model takes an organization key, and the organization\nhas none for it, or the lead's model names no provider and the organization has\nseveral keys for the harness.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "provider_login_only",
+                        "description": "The provider of the lead's model takes only a worker's login, and no worker the run\nmay use has a login that can serve it.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "login_provider_mismatch",
+                        "description": "A model the team names is of another provider than the worker's chosen oh-my-pi\nlogin, and no organization key serves the run instead. Nothing switches the chosen\nlogin by itself (D28 with D67).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "backoff",
+                        "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Why a queued run has not started. Null when nothing stops it."
+              },
+              "compactions": {
+                "description": "How many times the harness compacted the conversation during the run (D69).",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "ended_at": {
+                "description": "When the run ended. Null while it has not.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "failed_attempts": {
+                "description": "Attempts that failed to start or hit a transient harness error and were tried again.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "id": {
+                "description": "The run's identifier.",
+                "examples": [
+                  "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^run_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "issue_id": {
+                "description": "The issue the run works on.",
+                "examples": [
+                  "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^iss_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "issue_key": {
+                "description": "The issue's key.",
+                "type": "string"
+              },
+              "made_progress": {
+                "description": "Whether the ended run changed anything: a status, a comment, a deliverable, a new issue,\nask, or approval, or the workspace. Null until it ends.",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "needs_recovery_since": {
+                "description": "Since when the run has stayed too long in a state that should be brief: starting or\nending past its timeout, or running with its worker away past the pool's grace period.\nrun.force_end ends it (RUN-17). Null while nothing is stuck.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "not_before": {
+                "description": "With `backoff`: the run is not offered to a worker before this time (RUN-16).",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "note": {
+                "description": "The run's one-line note.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "outcome": {
+                "anyOf": [
+                  {
+                    "description": "How a run ended (RUN-8).",
+                    "oneOf": [
+                      {
+                        "const": "finished",
+                        "description": "The lead replied and declared nothing further.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "waiting",
+                        "description": "At least one wait is open: the issue wakes when it resolves.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "needs_you",
+                        "description": "A question or an approval created in the run is still open.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "failed",
+                        "description": "The harness failed or the start failed for good.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "stopped",
+                        "description": "A person stopped the run, a hold was placed, or the issue was reassigned or closed.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "How the run ended. Null until it has."
+              },
+              "outcome_detail": {
+                "description": "The error of a failed run, or why a stopped one stopped.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "responsible_member_id": {
+                "description": "The member whose accounts pay for the run and whose permissions bound it.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "started_at": {
+                "description": "When the team took the issue.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "state": {
+                "description": "Where the run is: queued, starting, running, ending, or ended.",
+                "oneOf": [
+                  {
+                    "const": "queued",
+                    "description": "The run holds both locks but has no live attempt yet.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "starting",
+                    "description": "A worker is preparing the workspace and launching the harness.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "running",
+                    "description": "The harness is working.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "ending",
+                    "description": "The turn is over or was cut; the worker is finishing up.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "ended",
+                    "description": "Terminal: the run has an outcome.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "stop_reason": {
+                "anyOf": [
+                  {
+                    "description": "Why a run was asked to stop.",
+                    "oneOf": [
+                      {
+                        "const": "stopped",
+                        "description": "A person stopped the run; the issue is held until a person resumes it.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "held",
+                        "description": "A hold was placed on the issue, its team, its project, or the organization.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "reassigned",
+                        "description": "The issue was given to another assignee.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "closed",
+                        "description": "The issue was closed.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Why the run was asked to stop, if it was."
+              },
+              "team_id": {
+                "description": "The team that runs.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "issue_id",
+              "issue_key",
+              "team_id",
+              "responsible_member_id",
+              "state",
+              "attempt",
+              "compactions",
+              "failed_attempts",
+              "started_at"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "run",
+          "hold"
+        ],
+        "type": "object"
+      },
+      "title": "End a run now, without its worker"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
           "mcp_injected",
           "cli"
         ],
@@ -24797,6 +25358,14 @@
             "description": "Whether the ended run changed anything: a status, a comment, a deliverable, a new issue,\nask, or approval, or the workspace. Null until it ends.",
             "type": [
               "boolean",
+              "null"
+            ]
+          },
+          "needs_recovery_since": {
+            "description": "Since when the run has stayed too long in a state that should be brief: starting or\nending past its timeout, or running with its worker away past the pool's grace period.\nrun.force_end ends it (RUN-17). Null while nothing is stuck.",
+            "format": "date-time",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -25194,6 +25763,14 @@
                   "description": "Whether the ended run changed anything: a status, a comment, a deliverable, a new issue,\nask, or approval, or the workspace. Null until it ends.",
                   "type": [
                     "boolean",
+                    "null"
+                  ]
+                },
+                "needs_recovery_since": {
+                  "description": "Since when the run has stayed too long in a state that should be brief: starting or\nending past its timeout, or running with its worker away past the pool's grace period.\nrun.force_end ends it (RUN-17). Null while nothing is stuck.",
+                  "format": "date-time",
+                  "type": [
+                    "string",
                     "null"
                   ]
                 },
@@ -25605,6 +26182,14 @@
                 "description": "Whether the ended run changed anything: a status, a comment, a deliverable, a new issue,\nask, or approval, or the workspace. Null until it ends.",
                 "type": [
                   "boolean",
+                  "null"
+                ]
+              },
+              "needs_recovery_since": {
+                "description": "Since when the run has stayed too long in a state that should be brief: starting or\nending past its timeout, or running with its worker away past the pool's grace period.\nrun.force_end ends it (RUN-17). Null while nothing is stuck.",
+                "format": "date-time",
+                "type": [
+                  "string",
                   "null"
                 ]
               },
@@ -26118,6 +26703,14 @@
                 "description": "Whether the ended run changed anything: a status, a comment, a deliverable, a new issue,\nask, or approval, or the workspace. Null until it ends.",
                 "type": [
                   "boolean",
+                  "null"
+                ]
+              },
+              "needs_recovery_since": {
+                "description": "Since when the run has stayed too long in a state that should be brief: starting or\nending past its timeout, or running with its worker away past the pool's grace period.\nrun.force_end ends it (RUN-17). Null while nothing is stuck.",
+                "format": "date-time",
+                "type": [
+                  "string",
                   "null"
                 ]
               },
@@ -29326,6 +29919,14 @@
                 "description": "Whether the ended run changed anything: a status, a comment, a deliverable, a new issue,\nask, or approval, or the workspace. Null until it ends.",
                 "type": [
                   "boolean",
+                  "null"
+                ]
+              },
+              "needs_recovery_since": {
+                "description": "Since when the run has stayed too long in a state that should be brief: starting or\nending past its timeout, or running with its worker away past the pool's grace period.\nrun.force_end ends it (RUN-17). Null while nothing is stuck.",
+                "format": "date-time",
+                "type": [
+                  "string",
                   "null"
                 ]
               },

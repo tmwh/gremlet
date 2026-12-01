@@ -232,6 +232,7 @@ fn kind(kind: v1::CheckpointKind) -> CheckpointKind {
         v1::CheckpointKind::RunEnd => CheckpointKind::RunEnd,
         v1::CheckpointKind::Move => CheckpointKind::Move,
         v1::CheckpointKind::Manual => CheckpointKind::Manual,
+        v1::CheckpointKind::Leftover => CheckpointKind::Leftover,
         v1::CheckpointKind::Auto | v1::CheckpointKind::Unspecified => CheckpointKind::Auto,
     }
 }
@@ -242,6 +243,7 @@ fn proto_kind(kind: CheckpointKind) -> v1::CheckpointKind {
         CheckpointKind::RunEnd => v1::CheckpointKind::RunEnd,
         CheckpointKind::Move => v1::CheckpointKind::Move,
         CheckpointKind::Manual => v1::CheckpointKind::Manual,
+        CheckpointKind::Leftover => v1::CheckpointKind::Leftover,
     }
 }
 

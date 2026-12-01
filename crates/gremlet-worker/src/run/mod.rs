@@ -716,6 +716,19 @@ impl Supervisor {
                     drop(flow);
                     tracing::info!(run_id = %attempt.key.0, attempt = attempt.key.1, action = ?answer.action(), "the platform moved on without this attempt");
                     self.inner.discard(attempt);
+                    if answer.action() == v1::RunReconcileAction::Fenced {
+                        let record = lock(&attempt.record).clone();
+                        let inner = self.inner.clone();
+                        tokio::spawn(async move {
+                            inner
+                                .store_leftover(
+                                    &record.workspace_id,
+                                    &record.run_id,
+                                    record.attempt,
+                                )
+                                .await;
+                        });
+                    }
                 }
                 v1::RunReconcileAction::Unspecified => {}
             }
@@ -1315,9 +1328,36 @@ impl Inner {
         });
     }
 
+    /// What a fenced attempt left in its workspace, stored as a leftover checkpoint of that
+    /// attempt (sections 5.6 and 5.9): the platform ended the run without this worker, and the
+    /// work done after the last checkpoint may exist only here.
+    async fn store_leftover(&self, workspace_id: &str, run_id: &str, attempt: u32) {
+        let ready = v1::CheckpointReady {
+            run_id: run_id.to_owned(),
+            attempt,
+            workspace_id: workspace_id.to_owned(),
+            kind: v1::CheckpointKind::Leftover.into(),
+            ..v1::CheckpointReady::default()
+        };
+        self.store_checkpoint(ready).await;
+    }
+
     /// `WorkspaceCommand` checkpoint: store the workspace's uncommitted work now (section 6.5).
     /// Not acknowledged when it fails, so the platform sends it again.
     async fn checkpoint_workspace(&self, id: &str) -> bool {
+        let ready = v1::CheckpointReady {
+            workspace_id: id.to_owned(),
+            kind: v1::CheckpointKind::Manual.into(),
+            ..v1::CheckpointReady::default()
+        };
+        self.store_checkpoint(ready).await
+    }
+
+    /// Stores a checkpoint of `ready.workspace_id` as `ready` describes it. True when it is
+    /// stored or nothing changed since the last one.
+    async fn store_checkpoint(&self, ready: v1::CheckpointReady) -> bool {
+        let id = ready.workspace_id.clone();
+        let id = id.as_str();
         let Some(remote) = self.config.sessions.clone() else {
             tracing::warn!(workspace_id = %id, "no session storage: cannot checkpoint");
             return false;
@@ -1332,11 +1372,6 @@ impl Inner {
             return false;
         }
         let checkpointer = Checkpointer::new(self.config.root.join("meta").join(id), root, id);
-        let ready = v1::CheckpointReady {
-            workspace_id: id.to_owned(),
-            kind: v1::CheckpointKind::Manual.into(),
-            ..v1::CheckpointReady::default()
-        };
         match checkpointer.store(remote.as_ref(), ready).await {
             Ok(Some(receipt)) => {
                 tracing::info!(workspace_id = %id, checkpoint_id = %receipt.checkpoint_id, "checkpointed a workspace");

@@ -243,6 +243,7 @@ impl Registry {
             .with::<crate::ops::RunGet>()
             .with::<crate::ops::RunList>()
             .with::<crate::ops::RunStop>()
+            .with::<crate::ops::RunForceEnd>()
             .with::<crate::ops::HoldPlace>()
             .with::<crate::ops::HoldRelease>()
             .with::<crate::ops::HoldList>()

@@ -34,6 +34,7 @@ const recent: Issue = {
   responsible_member_id: session.memberId,
   unread_comments: 0,
   unread_mentions: 0,
+  needs_recovery: false,
   created_at: "2026-12-01T00:00:00Z",
   updated_at: "2026-12-01T00:00:00Z",
 };

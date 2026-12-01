@@ -86,6 +86,8 @@ pub enum CheckpointKind {
     RunEnd,
     Move,
     Manual,
+    /// What a worker still held of an attempt the platform fenced (RUN-17).
+    Leftover,
 }
 
 impl CheckpointKind {
@@ -95,6 +97,7 @@ impl CheckpointKind {
             Self::RunEnd => "run_end",
             Self::Move => "move",
             Self::Manual => "manual",
+            Self::Leftover => "leftover",
         }
     }
 
@@ -103,6 +106,7 @@ impl CheckpointKind {
             "run_end" => Self::RunEnd,
             "move" => Self::Move,
             "manual" => Self::Manual,
+            "leftover" => Self::Leftover,
             _ => Self::Auto,
         }
     }
@@ -337,7 +341,10 @@ impl SessionService {
     }
 
     /// Store a checkpoint as the workspace's latest. Accepted only from the worker that holds
-    /// the workspace and, during a run, the run's current attempt on the workspace's issue.
+    /// the workspace and, during a run, the run's current attempt on the workspace's issue. A
+    /// leftover is accepted instead from the worker an attempt of the workspace's issue was
+    /// placed on and that the platform moved on without (fenced or lost), and is stored beside
+    /// the workspace's checkpoints (section 5.6, RUN-17).
     pub async fn accept_checkpoint(
         &self,
         worker: &WorkerCredential,
@@ -361,10 +368,24 @@ impl SessionService {
             .lock_workspace(checkpoint.workspace_id.uuid())
             .await?
             .ok_or(SyncError::NotFound)?;
-        if workspace.worker_id != Some(worker_id) {
+        if checkpoint.kind == CheckpointKind::Leftover {
+            let run_id = checkpoint
+                .run_id
+                .ok_or(SyncError::Invalid("a leftover names its run and attempt"))?;
+            let run = tenant
+                .run_holder(run_id.uuid())
+                .await?
+                .ok_or(SyncError::NotFound)?;
+            if run.issue_id != workspace.issue_id
+                || !tenant
+                    .attempt_left_behind(run_id.uuid(), attempt, worker_id)
+                    .await?
+            {
+                return Err(SyncError::Stale);
+            }
+        } else if workspace.worker_id != Some(worker_id) {
             return Err(SyncError::Stale);
-        }
-        if let Some(run_id) = checkpoint.run_id {
+        } else if let Some(run_id) = checkpoint.run_id {
             let run = tenant
                 .run_holder(run_id.uuid())
                 .await?

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,\n                not_before, failed_attempts, made_progress, started_at, ended_at\n            FROM run WHERE issue_id = $1 AND state <> 'ended'\n            ",
+  "query": "\n            UPDATE run SET needs_recovery_since = now()\n            WHERE needs_recovery_since IS NULL\n              AND ((state IN ('starting', 'ending')\n                    AND state_changed_at <= now() - make_interval(secs => $1))\n                OR (state = 'running' AND EXISTS (\n                    SELECT 1 FROM run_attempt a\n                    JOIN worker w ON w.id = a.worker_id\n                    LEFT JOIN worker_pool p ON p.org_id = w.org_id AND p.name = w.pool\n                    WHERE a.run_id = run.id AND a.attempt = run.current_attempt\n                      AND a.worker_link = 'offline'\n                      AND a.worker_offline_since\n                          <= now() - make_interval(secs => coalesce(p.grace_seconds, 600)))))\n            RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,\n                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at\n            ",
   "describe": {
     "columns": [
       {
@@ -192,6 +192,17 @@
       },
       {
         "ordinal": 17,
+        "name": "needs_recovery_since",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "run",
+            "name": "needs_recovery_since"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
         "name": "started_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -202,7 +213,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "ended_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -215,7 +226,7 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Float8"
       ]
     },
     "nullable": [
@@ -236,9 +247,10 @@
       true,
       false,
       true,
+      true,
       false,
       true
     ]
   },
-  "hash": "21ecefa2fadd556ef9915833cd127968fdec61663765951a5808a0fb72530008"
+  "hash": "4656f9e8b040983f36e33a675fc68f226a65f42b9099acd99d130196effebf11"
 }

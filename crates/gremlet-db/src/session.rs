@@ -398,7 +398,8 @@ impl Tenant {
         .await
     }
 
-    /// Store a checkpoint as the workspace's latest. Returns its sequence number.
+    /// Store a checkpoint as the workspace's latest, or beside it when it is a leftover. Returns
+    /// its sequence number.
     pub async fn insert_checkpoint(&mut self, new: &NewCheckpoint<'_>) -> Result<i64, Error> {
         let org = self.org_id;
         let seq = sqlx::query_scalar!(
@@ -428,13 +429,15 @@ impl Tenant {
         )
         .fetch_one(self.conn())
         .await?;
-        sqlx::query!(
-            "UPDATE workspace SET last_checkpoint_id = $2, updated_at = now() WHERE id = $1",
-            new.workspace_id,
-            new.id,
-        )
-        .execute(self.conn())
-        .await?;
+        if new.kind != "leftover" {
+            sqlx::query!(
+                "UPDATE workspace SET last_checkpoint_id = $2, updated_at = now() WHERE id = $1",
+                new.workspace_id,
+                new.id,
+            )
+            .execute(self.conn())
+            .await?;
+        }
         self.touch_blobs(new.chunks).await?;
         Ok(seq)
     }
@@ -496,8 +499,8 @@ impl Tenant {
         Ok(removed.into_iter().flatten().collect())
     }
 
-    /// Retention: every checkpoint except each workspace's latest, the run-end checkpoints
-    /// taken after `run_end_after`, and every checkpoint those build on. Returns the freed
+    /// Retention: every checkpoint except each workspace's latest, the run-end and leftover
+    /// checkpoints taken after `run_end_after`, and every checkpoint those build on. Returns the freed
     /// chunks.
     pub async fn prune_checkpoints(
         &mut self,
@@ -508,7 +511,8 @@ impl Tenant {
             WITH RECURSIVE kept (id, base_id) AS (
                 SELECT c.id, c.base_id
                 FROM workspace_checkpoint c JOIN workspace w ON w.id = c.workspace_id
-                WHERE c.id = w.last_checkpoint_id OR (c.kind = 'run_end' AND c.created_at > $1)
+                WHERE c.id = w.last_checkpoint_id
+                   OR (c.kind IN ('run_end', 'leftover') AND c.created_at > $1)
                 UNION
                 SELECT b.id, b.base_id
                 FROM workspace_checkpoint b JOIN kept k ON b.id = k.base_id

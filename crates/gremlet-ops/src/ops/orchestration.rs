@@ -26,8 +26,9 @@ use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
 };
-use crate::orchestration::{Source, add_trigger, stop_run};
+use crate::orchestration::{Source, add_trigger, end_run, run_change, stop_run};
 use crate::platform::internal;
+use crate::runs::notice;
 
 const NOTE_MAX_CHARS: usize = 500;
 
@@ -81,6 +82,10 @@ pub struct Run {
     /// Whether the ended run changed anything: a status, a comment, a deliverable, a new issue,
     /// ask, or approval, or the workspace. Null until it ends.
     pub made_progress: Option<bool>,
+    /// Since when the run has stayed too long in a state that should be brief: starting or
+    /// ending past its timeout, or running with its worker away past the pool's grace period.
+    /// run.force_end ends it (RUN-17). Null while nothing is stuck.
+    pub needs_recovery_since: Option<Timestamp>,
     /// When the team took the issue.
     pub started_at: Timestamp,
     /// When the run ended. Null while it has not.
@@ -123,6 +128,7 @@ impl Run {
             not_before: row.not_before.map(Into::into),
             failed_attempts: u32::try_from(row.failed_attempts).map_err(internal)?,
             made_progress: row.made_progress,
+            needs_recovery_since: row.needs_recovery_since.map(Into::into),
             started_at: row.started_at.into(),
             ended_at: row.ended_at.map(Into::into),
         })
@@ -688,6 +694,111 @@ impl Operation for RunStop {
         Ok(RunStopped { run, hold })
     }
 }
+
+pub struct RunForceEnd;
+
+impl Operation for RunForceEnd {
+    type Input = RunStopInput;
+    type Output = RunStopped;
+
+    const DEF: OperationDef = OperationDef {
+        name: "run.force_end",
+        summary: "End a run now, without its worker",
+        description: "Ends a run at once, whether or not its worker can be reached: the current \
+            attempt is marked lost and fenced, so nothing its worker sends later is accepted; the \
+            run ends as stopped with outcome_detail forced; the team and the issue are free; the \
+            issue's checkout on the worker is released; and the issue is held as run.stop holds \
+            it. When the worker comes back, what it still held of the attempt is stored as a \
+            separate leftover checkpoint. A queued run, which no worker holds, ends as run.stop \
+            ends it. Nothing on the platform is deleted. Whoever may stop the run may end it \
+            this way.",
+        http: HttpBinding::post("/v1/runs/{run_id}/force_end"),
+        capability: Capability::Issues,
+        effect: Effect::Write,
+        exposure: PEOPLE,
+        example: r#"{"run_id": "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d35", "note": "The worker is gone; ending it."}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let note = optional("note", input.note.as_deref(), NOTE_MAX_CHARS)?;
+        let (row, _) = visible_run(cx, input.run_id).await?;
+        if row.state == RunState::Ended.as_str() {
+            return Err(Error::conflict("the run has ended already"));
+        }
+        let (member_id, _) = member(cx);
+        let hold = place(
+            cx,
+            HoldScope::Issue,
+            row.issue_id,
+            HoldReason::Stopped,
+            StopReason::Stopped,
+            note,
+            member_id,
+        )
+        .await?;
+        let mut changes = Vec::new();
+        let tenant = cx.tenant();
+        let locked = tenant
+            .lock_run(row.id)
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| Error::not_found("no run has this id"))?;
+        if locked.state != RunState::Ended.as_str() {
+            let lost = tenant
+                .force_attempt_lost(locked.id)
+                .await
+                .map_err(internal)?;
+            let current = tenant
+                .get_run(locked.id)
+                .await
+                .map_err(internal)?
+                .ok_or_else(|| Error::internal("the run is gone"))?;
+            end_run(tenant, &mut changes, &current, None, None).await?;
+            tenant
+                .set_outcome_detail(locked.id, FORCED)
+                .await
+                .map_err(internal)?;
+            tenant
+                .release_checkout_lease(locked.issue_id)
+                .await
+                .map_err(internal)?;
+            notice(
+                tenant,
+                &current,
+                "warning",
+                "run_forced",
+                &match lost {
+                    Some(attempt) if attempt > 0 => format!(
+                        "The run was ended without its worker. Attempt {attempt} is fenced; \
+                         what its worker still holds is kept as a separate checkpoint when it \
+                         returns."
+                    ),
+                    _ => "The run was ended before any worker took it.".to_owned(),
+                },
+            )
+            .await?;
+        }
+        let ended = tenant
+            .get_run(row.id)
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| Error::internal("the run is gone"))?;
+        changes.push(run_change(tenant, &ended, ChangeKind::Updated).await?);
+        for change in changes {
+            cx.changed(change);
+        }
+        let see_private = sees_private(cx);
+        let run = Run::load(cx.tenant(), ended, see_private).await?;
+        Ok(RunStopped { run, hold })
+    }
+}
+
+/// The outcome detail of a run a person ended without its worker.
+const FORCED: &str = "forced";
 
 /// Places a hold and stops the active runs it covers.
 async fn place(

@@ -1721,3 +1721,120 @@ async fn a_run_s_changes_are_kept_on_the_platform_and_read_without_the_worker() 
     }
     w.finish().await;
 }
+
+/// US-25.4, the worker's side: a person ends a run while its worker is cut off. The platform
+/// fences the attempt, and the worker that comes back is told so: it stops the attempt and stores
+/// what it still held, including the work after its last checkpoint, as a separate leftover
+/// checkpoint of that attempt. The leftover never becomes the workspace's latest checkpoint.
+#[tokio::test]
+async fn us_25_4_a_worker_that_returns_after_a_forced_end_keeps_its_leftover_apart() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let source = tempfile::tempdir().unwrap();
+    let url = repository(source.path());
+    let issue = w.issue(&w.alpha).await;
+    let mut a = w.worker(&w.alpha, 1).await;
+
+    let first = w.place(&w.alpha, &a).await;
+    let mut assign = w.assign(first, "lost-1");
+    let workspace = assign.workspace.as_mut().unwrap();
+    workspace.repositories = vec![v1::RepositorySpec {
+        url,
+        path: "app".into(),
+        fetch: v1::FetchShape::Blobless.into(),
+        sparse_paths: vec!["apps/web".into()],
+        ..Default::default()
+    }];
+    let id = workspace.workspace_id.clone();
+    a.supervisor.disconnected();
+    a.send("assign-1", platform_frame::Frame::Assign(assign))
+        .await;
+    tokio::time::timeout(WAIT, a.supervisor.idle())
+        .await
+        .expect("the attempt ends on the worker, cut off from the platform");
+    assert_eq!(
+        a.supervisor.resumes().len(),
+        1,
+        "the worker still holds the attempt's end"
+    );
+    std::fs::write(
+        a.workspace(&id).join("app/apps/web/lost.txt"),
+        "after the last checkpoint\n",
+    )
+    .unwrap();
+
+    let forced = w
+        .ok(
+            &w.alpha,
+            "run.force_end",
+            json!({ "run_id": first.0.to_string(), "note": "The worker is unreachable." }),
+        )
+        .await;
+    assert_eq!(forced["run"]["state"], "ended");
+    assert_eq!(forced["run"]["outcome"], "stopped");
+    assert_eq!(forced["run"]["outcome_detail"], "forced");
+    assert_eq!(
+        forced["run"]["attempt"],
+        first.1 + 1,
+        "no placement holds the new number"
+    );
+    assert_eq!(forced["hold"]["reason"], "stopped");
+
+    let answer = w
+        .platform
+        .reconcile_worker(
+            &a.credential,
+            &[gremlet_ops::runs::HeldAttempt {
+                run_id: first.0.to_string(),
+                attempt: first.1,
+                last_seq: 0,
+            }],
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        answer.runs[0].action,
+        gremlet_ops::runs::ReconcileAction::Fenced,
+        "the old attempt is fenced"
+    );
+    a.rx = a.supervisor.connected(&v1::Welcome {
+        connection_id: "worker-1-again".into(),
+        runs: vec![v1::RunReconcile {
+            run_id: first.0.to_string(),
+            attempt: first.1,
+            action: v1::RunReconcileAction::Fenced.into(),
+            resume_from_seq: 0,
+        }],
+        ..Default::default()
+    });
+
+    let pool = w.test.database().pool().clone();
+    let deadline = Instant::now() + WAIT;
+    let (leftover, run_id, attempt): (uuid::Uuid, Option<uuid::Uuid>, Option<i32>) = loop {
+        let found = sqlx::query_as(
+            "SELECT id, run_id, attempt FROM workspace_checkpoint WHERE kind = 'leftover'",
+        )
+        .fetch_optional(&pool)
+        .await
+        .unwrap();
+        if let Some(found) = found {
+            break found;
+        }
+        assert!(Instant::now() < deadline, "the leftover checkpoint arrives");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    assert_eq!(run_id, Some(first.0.uuid()));
+    assert_eq!(attempt, Some(i32::try_from(first.1).unwrap()));
+    let (_, latest) = w
+        .sessions()
+        .hold_workspace(w.alpha.id, issue, a.id)
+        .await
+        .unwrap();
+    assert_ne!(
+        latest.map(|id| id.uuid()),
+        Some(leftover),
+        "the leftover is kept apart from the workspace's latest checkpoint"
+    );
+    w.finish().await;
+}

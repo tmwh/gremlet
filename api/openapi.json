@@ -6194,6 +6194,10 @@
             },
             "type": "array"
           },
+          "needs_recovery": {
+            "description": "Whether the issue's run has stayed too long in a state that should be brief (starting,\nending, or running with its worker away past the grace period) and a person should end\nit with run.force_end (RUN-17).",
+            "type": "boolean"
+          },
           "number": {
             "description": "The issue's number, unique in its project.",
             "format": "int64",
@@ -6280,7 +6284,8 @@
           "unread_comments",
           "unread_mentions",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "needs_recovery"
         ],
         "type": "object"
       },
@@ -10211,6 +10216,14 @@
             "description": "Whether the ended run changed anything: a status, a comment, a deliverable, a new issue,\nask, or approval, or the workspace. Null until it ends.",
             "type": [
               "boolean",
+              "null"
+            ]
+          },
+          "needs_recovery_since": {
+            "description": "Since when the run has stayed too long in a state that should be brief: starting or\nending past its timeout, or running with its worker away past the pool's grace period.\nrun.force_end ends it (RUN-17). Null while nothing is stuck.",
+            "format": "date-time",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -23313,6 +23326,82 @@
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/runs/{run_id}/force_end": {
+      "post": {
+        "description": "Ends a run at once, whether or not its worker can be reached: the current attempt is marked lost and fenced, so nothing its worker sends later is accepted; the run ends as stopped with outcome_detail forced; the team and the issue are free; the issue's checkout on the worker is released; and the issue is held as run.stop holds it. When the worker comes back, what it still held of the attempt is stored as a separate leftover checkpoint. A queued run, which no worker holds, ends as run.stop ends it. Nothing on the platform is deleted. Whoever may stop the run may end it this way.",
+        "operationId": "run_force_end",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The run's identifier.",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RunId",
+              "description": "The run's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "note": "The worker is gone; ending it.",
+                "run_id": "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d35"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The run to stop.",
+                "properties": {
+                  "note": {
+                    "description": "Why, up to 500 characters: kept on the hold.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunStopped"
+                }
+              }
+            },
+            "description": "End a run now, without its worker"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "End a run now, without its worker",
+        "tags": [
+          "run"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
       }
     },
     "/v1/runs/{run_id}/stop": {

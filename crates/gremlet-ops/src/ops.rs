@@ -60,8 +60,8 @@ pub use issue::{
 };
 pub use memory::{MemoryDelete, MemoryGet, MemoryList, MemoryRestore, MemoryWrite};
 pub use orchestration::{
-    Hold, HoldList, HoldPlace, HoldRelease, QueueEntry, QueueState, Run, RunGet, RunList, RunStop,
-    RunStopped, TeamQueue, TeamQueueGet, TeamWaitsList, Wait, WaitList,
+    Hold, HoldList, HoldPlace, HoldRelease, QueueEntry, QueueState, Run, RunForceEnd, RunGet,
+    RunList, RunStop, RunStopped, TeamQueue, TeamQueueGet, TeamWaitsList, Wait, WaitList,
 };
 pub use organization::{MemberList, Organization, OrganizationGet, OrganizationSettingsUpdate};
 pub use organization_key::{
