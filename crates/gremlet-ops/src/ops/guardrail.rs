@@ -318,7 +318,7 @@ fn wait_note(prompt: &str) -> String {
 }
 
 /// Stores an ask on the run's issue with the wait it holds.
-async fn ask(
+pub(super) async fn ask(
     cx: &mut Cx,
     kind: AskKind,
     prompt: &str,

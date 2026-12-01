@@ -1506,15 +1506,48 @@ impl TemplateInstantiateInput {
 }
 
 /// A preview and what applying it needs that the preview does not show.
-struct Plan {
-    preview: InstantiatePreview,
+pub(crate) struct Plan {
+    pub(crate) preview: InstantiatePreview,
     /// For each team: the node it is made from, and the index of the project it lands in
     /// among the preview's new projects.
-    teams: Vec<(TemplateNode, Option<usize>)>,
+    pub(crate) teams: Vec<(TemplateNode, Option<usize>)>,
     closure: Vec<Resolved>,
 }
 
-async fn plan(cx: &mut Cx, input: &TemplateInstantiatePreviewInput) -> Result<Plan> {
+/// The child entry `key` of a template version: its stored identifier and what it lists.
+pub(crate) async fn child_entry(
+    cx: &mut Cx,
+    template: &str,
+    version: u32,
+    key: &str,
+) -> Result<Option<(Uuid, TemplateChild)>> {
+    let Some((_, version_id, content)) = stored(cx, template, version).await? else {
+        return Ok(None);
+    };
+    let Some(child) = content.children.into_iter().find(|child| child.key == key) else {
+        return Ok(None);
+    };
+    let id = cx
+        .tenant()
+        .template_children(version_id)
+        .await
+        .map_err(internal)?
+        .into_iter()
+        .find(|row| row.key == key)
+        .map(|row| row.id)
+        .ok_or_else(|| Error::internal("a child entry has no stored row"))?;
+    Ok(Some((id, child)))
+}
+
+/// The stored identifier of a template version.
+pub(crate) async fn version_id(cx: &mut Cx, template: &str, version: u32) -> Result<Uuid> {
+    stored(cx, template, version)
+        .await?
+        .map(|(_, id, _)| id)
+        .ok_or_else(|| Error::not_found(format!("there is no version {version} of {template}")))
+}
+
+pub(crate) async fn plan(cx: &mut Cx, input: &TemplateInstantiatePreviewInput) -> Result<Plan> {
     let slug = check_slug("template", &input.template)?.to_owned();
     let template = load_template(cx, &slug).await?;
     if template.archived_at.is_some() {
@@ -2309,134 +2342,146 @@ impl Operation for TemplateInstantiate {
                 "the preview changed since it was shown; preview the instantiation again",
             ));
         }
-        if plan
-            .closure
-            .iter()
-            .any(|resolved| resolved.source == TemplateSource::Builtin)
-        {
-            store_builtins(cx).await?;
-        }
-        let mut projects = Vec::new();
-        for declared in &plan.preview.projects {
-            projects.push(
-                ProjectCreate::execute(
-                    cx,
-                    ProjectCreateInput {
-                        name: declared.name.clone(),
-                        key: Some(declared.key.clone()),
-                        instructions: declared.instructions.clone(),
-                        default_pool: None,
-                        visibility: None,
-                        settings: None,
-                        repository: None,
-                    },
-                )
-                .await?,
-            );
-        }
-        let mut created: BTreeMap<String, Team> = BTreeMap::new();
-        let mut teams = Vec::new();
-        for (preview, (node, project_index)) in plan.preview.teams.iter().zip(&plan.teams) {
-            let (_, version_id, _) = stored(cx, &preview.template, preview.version)
-                .await?
-                .ok_or_else(|| Error::internal("an instantiated template version is missing"))?;
-            let child_id = match (&preview.parent_path, &preview.child_key) {
-                (Some(parent), Some(key)) => {
-                    let parent_team = &created[parent];
-                    let parent_link = parent_team
-                        .template
-                        .as_ref()
-                        .ok_or_else(|| Error::internal("a parent team lost its template"))?;
-                    let (_, parent_version_id, _) =
-                        stored(cx, &parent_link.template, parent_link.version)
-                            .await?
-                            .ok_or_else(|| Error::internal("a parent's version is missing"))?;
-                    cx.tenant()
-                        .template_children(parent_version_id)
-                        .await
-                        .map_err(internal)?
-                        .into_iter()
-                        .find(|child| &child.key == key)
-                        .map(|child| child.id)
-                }
-                _ => None,
-            };
-            let project_id = match project_index {
-                Some(index) => projects[*index].id,
-                None => preview
-                    .project
-                    .id
-                    .ok_or_else(|| Error::internal("a preview's project has no id"))?,
-            };
-            let parent_team_id = match &preview.parent_path {
-                Some(parent) => Some(created[parent].id),
-                None => preview.parent_team_id,
-            };
-            let defaults: Vec<&AppliedDefault> = plan
-                .preview
-                .defaults
-                .iter()
-                .filter(|d| d.path == preview.path)
-                .collect();
-            let team = create_team(
+        apply(cx, plan, TeamOrigin::Standing, None).await
+    }
+}
+
+/// Creates the teams of a plan, each with `origin`. The root team fills `root_child_id` of its parent's
+/// template when a hire makes it.
+pub(crate) async fn apply(
+    cx: &mut Cx,
+    plan: Plan,
+    origin: TeamOrigin,
+    root_child_id: Option<Uuid>,
+) -> Result<TemplateInstantiation> {
+    if plan
+        .closure
+        .iter()
+        .any(|resolved| resolved.source == TemplateSource::Builtin)
+    {
+        store_builtins(cx).await?;
+    }
+    let mut projects = Vec::new();
+    for declared in &plan.preview.projects {
+        projects.push(
+            ProjectCreate::execute(
                 cx,
-                TeamCreateInput {
-                    project_id,
-                    name: preview.name.clone(),
-                    slug: Some(preview.slug.clone()),
-                    purpose: node.purpose.clone(),
-                    harness: node.harness,
-                    harness_version_pin: node.harness_version_pin.clone(),
-                    disciplines: Some(node.disciplines.clone()),
-                    instructions: node.instructions.clone(),
-                    repo_access: Some(preview.repo_access),
-                    origin: Some(TeamOrigin::Standing),
-                    parent_team_id,
-                    reports_to_member_id: preview.reports_to_member_id,
-                    target_worker_id: preview.target_worker_id,
-                    target_pool: preview.target_pool.clone(),
-                    responsible_member_id: Some(preview.responsible_member_id),
+                ProjectCreateInput {
+                    name: declared.name.clone(),
+                    key: Some(declared.key.clone()),
+                    instructions: declared.instructions.clone(),
+                    default_pool: None,
                     visibility: None,
-                    settings: Some(json!({ "defaults_applied": defaults })),
-                    grants: Some(preview.grants.clone()),
-                    lead: node.lead.clone(),
+                    settings: None,
+                    repository: None,
                 },
-                &node.roster,
-                Some(TemplateLink {
-                    version_id,
-                    child_id,
-                }),
+            )
+            .await?,
+        );
+    }
+    let mut created: BTreeMap<String, Team> = BTreeMap::new();
+    let mut teams = Vec::new();
+    for (preview, (node, project_index)) in plan.preview.teams.iter().zip(&plan.teams) {
+        let (_, version_id, _) = stored(cx, &preview.template, preview.version)
+            .await?
+            .ok_or_else(|| Error::internal("an instantiated template version is missing"))?;
+        let child_id = match (&preview.parent_path, &preview.child_key) {
+            (Some(parent), Some(key)) => {
+                let parent_team = &created[parent];
+                let parent_link = parent_team
+                    .template
+                    .as_ref()
+                    .ok_or_else(|| Error::internal("a parent team lost its template"))?;
+                let (_, parent_version_id, _) =
+                    stored(cx, &parent_link.template, parent_link.version)
+                        .await?
+                        .ok_or_else(|| Error::internal("a parent's version is missing"))?;
+                cx.tenant()
+                    .template_children(parent_version_id)
+                    .await
+                    .map_err(internal)?
+                    .into_iter()
+                    .find(|child| &child.key == key)
+                    .map(|child| child.id)
+            }
+            (None, _) => root_child_id,
+            _ => None,
+        };
+        let project_id = match project_index {
+            Some(index) => projects[*index].id,
+            None => preview
+                .project
+                .id
+                .ok_or_else(|| Error::internal("a preview's project has no id"))?,
+        };
+        let parent_team_id = match &preview.parent_path {
+            Some(parent) => Some(created[parent].id),
+            None => preview.parent_team_id,
+        };
+        let defaults: Vec<&AppliedDefault> = plan
+            .preview
+            .defaults
+            .iter()
+            .filter(|d| d.path == preview.path)
+            .collect();
+        let team = create_team(
+            cx,
+            TeamCreateInput {
+                project_id,
+                name: preview.name.clone(),
+                slug: Some(preview.slug.clone()),
+                purpose: node.purpose.clone(),
+                harness: node.harness,
+                harness_version_pin: node.harness_version_pin.clone(),
+                disciplines: Some(node.disciplines.clone()),
+                instructions: node.instructions.clone(),
+                repo_access: Some(preview.repo_access),
+                origin: Some(origin),
+                parent_team_id,
+                reports_to_member_id: preview.reports_to_member_id,
+                target_worker_id: preview.target_worker_id,
+                target_pool: preview.target_pool.clone(),
+                responsible_member_id: Some(preview.responsible_member_id),
+                visibility: None,
+                settings: Some(json!({ "defaults_applied": defaults })),
+                grants: Some(preview.grants.clone()),
+                lead: node.lead.clone(),
+            },
+            &node.roster,
+            Some(TemplateLink {
+                version_id,
+                child_id,
+            }),
+        )
+        .await?;
+        let author = member_of(cx).uuid();
+        for rule in &node.rules {
+            let selector = serde_json::to_value(rule.selector.selector()).map_err(internal)?;
+            create_team_rule(
+                cx,
+                team.id,
+                &rule.key,
+                &NewRuleVersion {
+                    description: rule.description.trim(),
+                    selector: &selector,
+                    load_mode: rule.load_mode.as_str(),
+                    enabled: rule.enabled,
+                    body: &rule.body,
+                    restored_from_version: None,
+                    author_member_id: author,
+                    author_run_id: None,
+                },
             )
             .await?;
-            let author = member_of(cx).uuid();
-            for rule in &node.rules {
-                let selector = serde_json::to_value(rule.selector.selector()).map_err(internal)?;
-                create_team_rule(
-                    cx,
-                    team.id,
-                    &rule.key,
-                    &NewRuleVersion {
-                        description: rule.description.trim(),
-                        selector: &selector,
-                        load_mode: rule.load_mode.as_str(),
-                        enabled: rule.enabled,
-                        body: &rule.body,
-                        restored_from_version: None,
-                        author_member_id: author,
-                        author_run_id: None,
-                    },
-                )
-                .await?;
-            }
-            created.insert(preview.path.clone(), team.clone());
-            teams.push(team);
         }
-        Ok(TemplateInstantiation {
-            teams,
-            projects,
-            preview: plan.preview,
-        })
+        created.insert(preview.path.clone(), team.clone());
+        teams.push(team);
     }
+    Ok(TemplateInstantiation {
+        teams,
+        projects,
+        preview: plan.preview,
+    })
 }
 
 /// The template version to export.

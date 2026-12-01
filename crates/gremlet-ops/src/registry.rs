@@ -221,6 +221,8 @@ impl Registry {
             .with::<crate::ops::HireDraft>()
             .with::<crate::ops::HireUpdate>()
             .with::<crate::ops::HireWithdraw>()
+            .with::<crate::ops::HireSubmit>()
+            .with::<crate::ops::HireExecute>()
             .with::<crate::ops::HireGet>()
             .with::<crate::ops::HireList>()
             .with::<crate::ops::WorkspacePolicyGet>()
@@ -543,7 +545,7 @@ impl Registry {
     }
 
     /// The hash of what an operation is to a model: its name, its text, and its input schema.
-    fn definition_hash(&self, def: &OperationDef) -> String {
+    pub(crate) fn definition_hash(&self, def: &OperationDef) -> String {
         let mut generator = schemars::generate::SchemaSettings::draft2020_12().into_generator();
         let input = self
             .schemas(def.name, &mut generator)

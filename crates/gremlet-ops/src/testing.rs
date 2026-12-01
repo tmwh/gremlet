@@ -320,7 +320,7 @@ impl TestPlatform {
     /// in the organization: projects prj_..6d30 (with the repository rep_..6d30) and
     /// prj_..6d31, teams team_..6d30 to team_..6d32 (all in the first project, reporting to the
     /// organization's owner), teams team_..6d33 and team_..6d34 hired on demand below the first,
-    /// the draft hire requests hire_..6d30 and hire_..6d31 of the first team, the lead agt_..6d30 of the first team, and its subagent agt_..6d31;
+    /// the draft hire requests hire_..6d30 to hire_..6d32 of the first team, the lead agt_..6d30 of the first team, and its subagent agt_..6d31;
     /// issues iss_..6d30 to iss_..6d32 in the first project, the first blocking the second, and
     /// two pending comments cmt_..6d30 and cmt_..6d31 on the first; team_..6d31 is the first
     /// project's intake team, so issue.send_back's example has somewhere to send.
@@ -609,7 +609,7 @@ impl TestPlatform {
                 .await
                 .expect("a hired team is stored");
         }
-        for suffix in ["30", "31"] {
+        for suffix in ["30", "31", "32"] {
             let hire: gremlet_core::id::HireRequestId = format!("hire_{}", id(suffix))
                 .parse()
                 .expect("a hire request id");

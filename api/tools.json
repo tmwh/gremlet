@@ -8497,6 +8497,278 @@
           "mcp_injected",
           "cli"
         ],
+        "gremlet/operation": "hire.submit"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Submits a draft, or a request whose capacity ask was answered, and runs the hiring checks in order. It is refused (state denied, with the code in refusal) with staffing_off, project_closed, free_team_exists naming the free team, account_limited, budget_exceeds_parent, or over_max_budget_per_hire. When no worker could run the new team, it waits on an ask that names what is missing. Under the propose mode or past any limit, a team's request waits for a person to approve the stored hire; otherwise the team is made, hired on demand under the managing team, with its carved budgets, or a dismissed team of the same entry comes back with its memory. The preview shows what it makes, who pays, and every limit with its count.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The request to submit.",
+        "properties": {
+          "hire_request_id": {
+            "description": "The request's identifier.",
+            "examples": [
+              "hire_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^hire_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hire_request_id"
+        ],
+        "type": "object"
+      },
+      "name": "hire_submit",
+      "outputSchema": {
+        "description": "A managing team's request to hire a child entry of its template (ORG-15).",
+        "properties": {
+          "approval_id": {
+            "description": "The approval it waits for.",
+            "examples": [
+              "apr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^apr_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ask_id": {
+            "description": "The ask it waits for.",
+            "examples": [
+              "ask_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^ask_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "budgets": {
+            "description": "The budgets the hire carves for the new team.",
+            "items": {
+              "additionalProperties": false,
+              "description": "A budget a hire carves for the new team.",
+              "properties": {
+                "limit": {
+                  "description": "The limit, a positive number in the metric's unit.",
+                  "format": "double",
+                  "type": "number"
+                },
+                "metric": {
+                  "description": "What it counts.",
+                  "oneOf": [
+                    {
+                      "const": "tokens",
+                      "description": "Input, cached input, and output tokens.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "run_seconds",
+                      "description": "The wall time of the runs' attempts, in seconds.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "runs",
+                      "description": "Runs started.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "cost",
+                      "description": "US dollars: the cost a harness reports, else the estimate from the price table.",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "period": {
+                  "description": "The period its counter covers.",
+                  "oneOf": [
+                    {
+                      "enum": [
+                        "day",
+                        "week",
+                        "month"
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "const": "total",
+                      "description": "Never resets.",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "metric",
+                "period",
+                "limit"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "child_key": {
+            "description": "The child entry of the managing team's template the hire instantiates.",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "When it was drafted.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_team_id": {
+            "description": "The team it made or brought back.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decided_at": {
+            "description": "When it became ready, denied, or failed.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "The request's identifier.",
+            "examples": [
+              "hire_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^hire_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "issue_id": {
+            "description": "The issue the hire is for. Its responsible member pays for the new team's runs.",
+            "examples": [
+              "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^iss_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "managing_team_id": {
+            "description": "The team that hires: the new team reports to it.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "preview": {
+            "description": "The resolved result of the hire, stored at submit; the approval card renders it unchanged."
+          },
+          "refusal": {
+            "description": "Why it was refused: a code, a message, and what the code names."
+          },
+          "requested_by_agent": {
+            "description": "The agent that drafted it, if a team did.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requested_by_member_id": {
+            "description": "The person who drafted it, if a person did.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revived": {
+            "description": "Whether it brought back a dismissed team.",
+            "type": "boolean"
+          },
+          "state": {
+            "description": "Where it stands.",
+            "oneOf": [
+              {
+                "const": "draft",
+                "description": "Being written; nothing is checked yet.",
+                "type": "string"
+              },
+              {
+                "const": "pending",
+                "description": "Submitted and waiting for a person: an approval or an ask.",
+                "type": "string"
+              },
+              {
+                "const": "ready",
+                "description": "The team exists.",
+                "type": "string"
+              },
+              {
+                "const": "denied",
+                "description": "Refused by a limit or by a person.",
+                "type": "string"
+              },
+              {
+                "const": "withdrawn",
+                "description": "Withdrawn before it was decided.",
+                "type": "string"
+              },
+              {
+                "const": "failed",
+                "description": "Approved, but the team could not be made.",
+                "type": "string"
+              }
+            ]
+          },
+          "submitted_at": {
+            "description": "When it was submitted.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "When it last changed.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "managing_team_id",
+          "child_key",
+          "budgets",
+          "revived",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "title": "Submit a hire"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "staffing",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
         "gremlet/operation": "hire.update"
       },
       "annotations": {

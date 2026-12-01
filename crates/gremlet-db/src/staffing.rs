@@ -430,26 +430,68 @@ impl Tenant {
         Ok(updated.rows_affected() > 0)
     }
 
-    /// The most recently dismissed team that a hire of this entry by this managing team made.
+    /// The most recently dismissed team under this managing team that filled this child entry.
     pub async fn dismissed_team_for_entry(
         &mut self,
         managing_team_id: Uuid,
-        child_key: &str,
+        template_child_id: Uuid,
     ) -> Result<Option<Uuid>, Error> {
         sqlx::query_scalar!(
             r#"
             SELECT t.id FROM team t
-            JOIN hire_request h ON h.id = t.hire_request_id
-            WHERE t.parent_team_id = $1 AND h.child_key = $2
+            WHERE t.parent_team_id = $1 AND t.template_child_id = $2
               AND t.dismissed_at IS NOT NULL
             ORDER BY t.dismissed_at DESC, t.id
             LIMIT 1
             "#,
             managing_team_id,
-            child_key,
+            template_child_id,
         )
         .fetch_optional(self.conn())
         .await
+    }
+
+    /// The live teams under this managing team that fill this child entry, with what each
+    /// still has: open issues and runs that have not ended.
+    pub async fn entry_children(
+        &mut self,
+        managing_team_id: Uuid,
+        template_child_id: Uuid,
+    ) -> Result<Vec<SubtreeTeamRow>, Error> {
+        sqlx::query_as!(
+            SubtreeTeamRow,
+            r#"
+            SELECT t.id, t.name, t.origin, 1 AS "depth!",
+                (SELECT count(*) FROM issue i
+                 WHERE i.assignee_team_id = t.id AND i.closed_at IS NULL
+                   AND i.archived_at IS NULL) AS "open_issues!",
+                (SELECT count(*) FROM run r WHERE r.team_id = t.id AND r.state <> 'ended')
+                    AS "active_runs!"
+            FROM team t
+            WHERE t.parent_team_id = $1 AND t.template_child_id = $2 AND t.archived_at IS NULL
+            ORDER BY t.created_at, t.id
+            "#,
+            managing_team_id,
+            template_child_id,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    /// Moves a revived team to the template version its entry pins now.
+    pub async fn set_team_template_version(
+        &mut self,
+        team_id: Uuid,
+        template_version_id: Uuid,
+    ) -> Result<(), Error> {
+        sqlx::query!(
+            "UPDATE team SET template_version_id = $2, updated_at = now() WHERE id = $1",
+            team_id,
+            template_version_id,
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
     }
 
     /// Teams hired on demand with no open issue and no run that has not ended, and since when

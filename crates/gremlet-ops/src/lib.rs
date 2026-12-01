@@ -68,7 +68,7 @@ pub use ops::{
     ClosedTerminal, OpenTerminal, TERMINAL_FEATURE, WORKSPACE_TERMINAL_PATH, WorkspaceTerminal,
     WorkspaceTerminalListing,
 };
-pub use ops::{EffectiveHiringPolicy, HireRequest, HiringPolicy, TeamDismissal};
+pub use ops::{EffectiveHiringPolicy, HirePreview, HireRequest, HiringPolicy, TeamDismissal};
 pub use ops::{Hold, QueueEntry, QueueState, Run, RunStopped, TeamQueue, Wait};
 pub use orchestration::{
     AnyOnlineWorker, ChannelError, Placement, PlacementRequest, RunAssignment, RunCancel,

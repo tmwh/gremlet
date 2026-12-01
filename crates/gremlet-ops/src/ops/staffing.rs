@@ -3,16 +3,21 @@
 //! child entry of its template, and dismissal and keeping of teams hired on demand. Submitting a
 //! hire instantiates the child's template, so it joins once templates do (WP-24).
 
+use gremlet_core::id::WorkerId;
 use gremlet_core::id::{
     ApprovalId, AskId, BudgetId, HireRequestId, HiringPolicyId, IssueId, MemberId, OrganizationId,
     ProjectId, TeamId,
 };
 use gremlet_core::model::{
-    BudgetMetric, BudgetPeriod, HireState, HiresPeriod, HiringMode, HiringScope, TeamOrigin,
+    ApprovalState, AskKind, BudgetMetric, BudgetPeriod, ChildProject, Gate, HireState, HiresPeriod,
+    HiringMode, HiringScope, RunBlockedReason, TeamOrigin,
 };
 use gremlet_core::timestamp::Timestamp;
-use gremlet_core::{Error, Result};
-use gremlet_db::{HireRequestRow, HiringPolicyRow, NewHireRequest, NewHiringPolicy, TeamRow};
+use gremlet_core::{Error, ErrorCode, Result};
+use gremlet_db::{
+    HireRequestRow, HiringPolicyRow, NewBudget, NewHireRequest, NewHiringPolicy, PlacementRunRow,
+    TeamRow,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -29,6 +34,7 @@ use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
 };
+use crate::orchestration::Placement;
 use crate::platform::internal;
 
 /// How long a team hired on demand may have nothing to do before it is dismissed, when no
@@ -811,6 +817,30 @@ impl HireRequest {
         })
     }
 
+    /// The request as it stands: a pending one whose approval was rejected or expired is denied,
+    /// and one whose approved hire failed has failed.
+    async fn load(cx: &mut Cx, row: HireRequestRow) -> Result<Self> {
+        let mut hire = Self::from_row(row)?;
+        if hire.state == HireState::Pending
+            && let Some(approval) = hire.approval_id
+        {
+            let state = cx
+                .tenant()
+                .get_approval(approval.uuid())
+                .await
+                .map_err(internal)?
+                .map(|row| row.state);
+            if state.as_deref() == Some(ApprovalState::Rejected.as_str())
+                || state.as_deref() == Some(ApprovalState::Expired.as_str())
+            {
+                hire.state = HireState::Denied;
+            } else if state.as_deref() == Some(ApprovalState::Failed.as_str()) {
+                hire.state = HireState::Failed;
+            }
+        }
+        Ok(hire)
+    }
+
     fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
         cx.changed(Change::new(
             "hire_request",
@@ -1190,7 +1220,8 @@ impl Operation for HireGet {
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
-        HireRequest::from_row(visible_hire(cx, input.hire_request_id, false).await?)
+        let row = visible_hire(cx, input.hire_request_id, false).await?;
+        HireRequest::load(cx, row).await
     }
 }
 
@@ -1273,7 +1304,7 @@ impl Operation for HireList {
                     .map_err(internal)?
                     .is_some();
             if visible {
-                items.push(HireRequest::from_row(row)?);
+                items.push(HireRequest::load(cx, row).await?);
             }
         }
         Ok(HireListing { items })
@@ -1441,5 +1472,780 @@ impl Operation for TeamKeep {
             ));
         }
         record_revision(cx, input.team_id).await
+    }
+}
+
+/// A limit a submitted hire was checked against.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct HireLimit {
+    /// The limit: max_total, max_on_demand_teams, max_depth, or max_hires_per_period.
+    pub name: String,
+    /// Where it is set: entry, organization, project, or team.
+    pub scope: String,
+    /// The child entry's key, or the organization, project, or team.
+    pub scope_id: String,
+    /// The limit's value.
+    pub limit: u32,
+    /// What the hire would make the count.
+    pub count: i64,
+    /// Whether the hire goes past it.
+    pub exceeded: bool,
+}
+
+/// A budget a submitted hire carves, with what it is carved from.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct CarvedBudget {
+    /// What it counts.
+    pub metric: BudgetMetric,
+    /// The period its counter covers.
+    pub period: BudgetPeriod,
+    /// The limit.
+    pub limit: f64,
+    /// The subtree or project budget it is carved from.
+    pub carved_from_budget_id: BudgetId,
+}
+
+/// What a submitted hire would do, stored on the request and shown on its approval card.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct HirePreview {
+    /// The managing team the new team reports to.
+    pub managing_team_id: TeamId,
+    /// The child entry it fills.
+    pub child_key: String,
+    /// The child's template.
+    pub template: String,
+    /// The child's pinned version.
+    pub version: u32,
+    /// The managing team's effective mode when it was submitted.
+    pub mode: HiringMode,
+    /// A dismissed team the hire brings back instead of making a new one.
+    pub revives_team_id: Option<TeamId>,
+    /// The teams a new instantiation creates, every one hired on demand.
+    pub instantiation: super::template::InstantiatePreview,
+    /// The member who pays for the new team's runs: the issue's responsible member, else the
+    /// managing team's.
+    pub payer_member_id: MemberId,
+    /// The budgets it carves.
+    pub budgets: Vec<CarvedBudget>,
+    /// Every limit it was checked against.
+    pub limits: Vec<HireLimit>,
+}
+
+/// What submitting found.
+enum Assessment {
+    /// Refused: a code, a message, and what the code names.
+    Refused(Value),
+    /// Nothing could run the new team; why.
+    NoCapacity(String),
+    /// It can go ahead, after a person's approval when that is needed.
+    Ready {
+        preview: Box<HirePreview>,
+        child_id: Uuid,
+        needs_approval: bool,
+    },
+}
+
+fn refusal(code: &str, message: impl Into<String>) -> Value {
+    serde_json::json!({ "code": code, "message": message.into() })
+}
+
+/// The code an error from a check starts with, when it is a refusal of the hire.
+fn refusal_of(error: &Error) -> Option<Value> {
+    let (code, _) = error.message.split_once(':')?;
+    matches!(code, "budget_exceeds_parent" | "over_max_budget_per_hire")
+        .then(|| refusal(code, error.message.clone()))
+}
+
+/// Why no worker could run a team of this harness for this payer, if none could: the
+/// scheduler's predicate with a run that does not exist yet, reserving nothing (section 9.11).
+async fn capacity_gap(
+    cx: &mut Cx,
+    managing: &TeamRow,
+    plan: &super::template::Plan,
+    issue_id: Option<Uuid>,
+    payer: Uuid,
+) -> Result<Option<RunBlockedReason>> {
+    let (Some((node, None)), Some(team)) = (plan.teams.first(), plan.preview.teams.first()) else {
+        return Ok(None);
+    };
+    let project = managing.project_id;
+    let default_pool = cx
+        .tenant()
+        .get_project(project, true)
+        .await
+        .map_err(internal)?
+        .and_then(|row| row.default_pool);
+    let workers = cx
+        .tenant()
+        .placement_workers(project, node.harness.as_str())
+        .await
+        .map_err(internal)?;
+    let ids: Vec<WorkerId> = workers.iter().map(|w| WorkerId::from_uuid(w.id)).collect();
+    let credentials =
+        crate::accounts::credentials(cx.tenant(), node.harness, managing.id, &ids).await?;
+    let policies = super::workspace::placement_policies(
+        cx.tenant(),
+        ProjectId::from_uuid(project),
+        TeamId::from_uuid(managing.id),
+        &ids,
+    )
+    .await?
+    .into_iter()
+    .collect();
+    let now = OffsetDateTime::now_utc();
+    let placement = crate::scheduler::place(&crate::scheduler::PlacementInput {
+        run: PlacementRunRow {
+            id: Uuid::nil(),
+            issue_id: issue_id.unwrap_or(Uuid::nil()),
+            team_id: managing.id,
+            project_id: project,
+            responsible_member_id: payer,
+            harness: node.harness.as_str().to_owned(),
+            harness_version_pin: node.harness_version_pin.clone(),
+            target_worker_id: team.target_worker_id.map(WorkerId::uuid),
+            target_pool: team.target_pool.clone(),
+            default_pool,
+            queued_at: now,
+            last_worker_id: None,
+        },
+        workers,
+        credentials,
+        policies,
+        now,
+    });
+    Ok(match placement {
+        Placement::Worker(_) => None,
+        Placement::Blocked(
+            RunBlockedReason::WorkerOffline
+            | RunBlockedReason::Capacity
+            | RunBlockedReason::DiskPressure
+            | RunBlockedReason::WorkspaceLimit
+            | RunBlockedReason::CheckoutBusy
+            | RunBlockedReason::CheckoutDirty
+            | RunBlockedReason::CheckoutUnfinished,
+        ) => None,
+        Placement::Blocked(reason) => Some(reason),
+    })
+}
+
+/// The plan of a hired team under its managing team. The team takes the entry's key as its
+/// slug, or the key with the next free number when a team of the project already has it.
+async fn hire_plan(
+    cx: &mut Cx,
+    managing: &TeamRow,
+    template: &str,
+    version: u32,
+    project_id: Option<ProjectId>,
+    key: &str,
+) -> Result<super::template::Plan> {
+    let mut number = 1;
+    loop {
+        let slug = if number == 1 {
+            key.to_owned()
+        } else {
+            format!("{key}-{number}")
+        };
+        let planned = super::template::plan(
+            cx,
+            &super::template::TemplateInstantiatePreviewInput {
+                template: template.to_owned(),
+                version: Some(version),
+                project_id,
+                parent_team_id: Some(TeamId::from_uuid(managing.id)),
+                reports_to_member_id: None,
+                name: None,
+                slug: Some(slug),
+                responsible_member_id: Some(MemberId::from_uuid(managing.responsible_member_id)),
+                target_worker_id: None,
+                target_pool: None,
+            },
+        )
+        .await;
+        match planned {
+            Err(error)
+                if error.code == ErrorCode::Conflict
+                    && error.message.contains("already has the slug")
+                    && number < 100 =>
+            {
+                number += 1;
+            }
+            other => return other,
+        }
+    }
+}
+
+/// Runs the checks of hire.submit in order (section 9.11). With approved set, a limit that is
+/// exceeded no longer needs approval: a person approved it.
+async fn assess(cx: &mut Cx, row: &HireRequestRow, approved: bool) -> Result<Assessment> {
+    let managing = visible_team(cx, TeamId::from_uuid(row.managing_team_id)).await?;
+    if managing.archived_at.is_some() {
+        return Ok(Assessment::Refused(refusal(
+            "team_archived",
+            "the managing team is archived",
+        )));
+    }
+    let team = super::team::load_team(cx, TeamId::from_uuid(managing.id)).await?;
+    let Some(link) = team.template else {
+        return Ok(Assessment::Refused(refusal(
+            "no_template",
+            "the managing team was not made from a template, so it lists no child to hire",
+        )));
+    };
+    let Some((child_id, entry)) =
+        super::template::child_entry(cx, &link.template, link.version, &row.child_key).await?
+    else {
+        return Ok(Assessment::Refused(refusal(
+            "no_child_entry",
+            format!(
+                "{}@{} lists no child entry {}",
+                link.template, link.version, row.child_key
+            ),
+        )));
+    };
+    let effective = effective_policy(cx, &managing).await?;
+    let mode = effective.mode.value.unwrap_or(HiringMode::Propose);
+    if mode == HiringMode::Off {
+        return Ok(Assessment::Refused(refusal(
+            "staffing_off",
+            "the managing team's hiring mode is off",
+        )));
+    }
+    let inherits = entry.project == ChildProject::Inherit;
+    if inherits && effective.accepts_hires.value == Some(false) {
+        return Ok(Assessment::Refused(refusal(
+            "project_closed",
+            "the managing team's project takes no hires",
+        )));
+    }
+    let children = cx
+        .tenant()
+        .entry_children(managing.id, child_id)
+        .await
+        .map_err(internal)?;
+    if let Some(free) = children
+        .iter()
+        .find(|child| child.open_issues == 0 && child.active_runs == 0)
+    {
+        let id = TeamId::from_uuid(free.id);
+        let mut refused = refusal(
+            "free_team_exists",
+            format!(
+                "{} ({id}) fills this entry and is free: file the work to it",
+                free.name
+            ),
+        );
+        refused["team_id"] = serde_json::json!(id);
+        return Ok(Assessment::Refused(refused));
+    }
+    let payer = match row.issue_id {
+        Some(issue) => {
+            find_row(cx, &IssueId::from_uuid(issue).to_string())
+                .await?
+                .responsible_member_id
+        }
+        None => managing.responsible_member_id,
+    };
+    let plan = hire_plan(
+        cx,
+        &managing,
+        &entry.template,
+        entry.version,
+        inherits.then(|| ProjectId::from_uuid(managing.project_id)),
+        &row.child_key,
+    )
+    .await?;
+    if let Some(reason) = capacity_gap(cx, &managing, &plan, row.issue_id, payer).await? {
+        if reason == RunBlockedReason::AccountLimited {
+            return Ok(Assessment::Refused(refusal(
+                "account_limited",
+                format!(
+                    "every credential for {} that could run the new team is inside a limit \
+                     window; hire again after it resets",
+                    plan.teams[0].0.harness
+                ),
+            )));
+        }
+        return Ok(Assessment::NoCapacity(format!(
+            "staffing_capacity: the hire of {} ({}@{}) cannot run anywhere: {reason}. A worker \
+             in the team's pool needs {} with a login or the organization's key for it.",
+            row.child_key, entry.template, entry.version, plan.teams[0].0.harness
+        )));
+    }
+    let mut limits = vec![HireLimit {
+        name: "max_total".to_owned(),
+        scope: "entry".to_owned(),
+        scope_id: row.child_key.clone(),
+        limit: entry.max_total,
+        count: i64::try_from(children.len()).unwrap_or(i64::MAX) + 1,
+        exceeded: children.len() >= entry.max_total as usize,
+    }];
+    let rows = cx
+        .tenant()
+        .hiring_policies_for(managing.id, managing.project_id)
+        .await
+        .map_err(internal)?;
+    for policy_row in rows {
+        let (scope_type, scope_uuid) = (policy_row.scope_type.clone(), policy_row.scope_id);
+        let policy = HiringPolicy::from_row(policy_row)?;
+        let mut check = |name: &str, limit: u32, count: i64| {
+            limits.push(HireLimit {
+                name: name.to_owned(),
+                scope: scope_type.clone(),
+                scope_id: policy.scope_id.clone(),
+                limit,
+                count,
+                exceeded: count > i64::from(limit),
+            });
+        };
+        if let Some(max) = policy.max_depth {
+            check("max_depth", max, i64::from(effective.counts.depth) + 1);
+        }
+        if let Some(max) = policy.max_on_demand_teams {
+            let count = cx
+                .tenant()
+                .count_on_demand_teams(&scope_type, scope_uuid)
+                .await
+                .map_err(internal)?;
+            limits.push(HireLimit {
+                name: "max_on_demand_teams".to_owned(),
+                scope: scope_type.clone(),
+                scope_id: policy.scope_id.clone(),
+                limit: max,
+                count: count + 1,
+                exceeded: count + 1 > i64::from(max),
+            });
+        }
+        if let (Some(max), Some(period)) = (policy.max_hires_per_period, policy.hires_period) {
+            let period = match period {
+                HiresPeriod::Day => BudgetPeriod::Day,
+                HiresPeriod::Week => BudgetPeriod::Week,
+                HiresPeriod::Month => BudgetPeriod::Month,
+            };
+            let since = budgets::period_start(period, OffsetDateTime::now_utc());
+            let count = cx
+                .tenant()
+                .count_hires_since(&scope_type, scope_uuid, since)
+                .await
+                .map_err(internal)?;
+            limits.push(HireLimit {
+                name: "max_hires_per_period".to_owned(),
+                scope: scope_type.clone(),
+                scope_id: policy.scope_id.clone(),
+                limit: max,
+                count: count + 1,
+                exceeded: count + 1 > i64::from(max),
+            });
+        }
+    }
+    let items: Vec<HireBudget> = serde_json::from_value(row.budgets.clone()).map_err(internal)?;
+    let mut carved = Vec::with_capacity(items.len());
+    if let Err(error) = check_hire_budgets(cx, &managing, &items).await {
+        return refusal_of(&error).map(Assessment::Refused).ok_or(error);
+    }
+    for item in items {
+        match super::usage::carve_below(
+            cx,
+            Some(managing.id),
+            managing.project_id,
+            (item.metric, item.period, item.limit),
+            None,
+        )
+        .await
+        {
+            Ok(source) => carved.push(CarvedBudget {
+                metric: item.metric,
+                period: item.period,
+                limit: item.limit,
+                carved_from_budget_id: BudgetId::from_uuid(source),
+            }),
+            Err(error) => return refusal_of(&error).map(Assessment::Refused).ok_or(error),
+        }
+    }
+    let revives = cx
+        .tenant()
+        .dismissed_team_for_entry(managing.id, child_id)
+        .await
+        .map_err(internal)?;
+    let exceeded = limits.iter().any(|limit| limit.exceeded);
+    Ok(Assessment::Ready {
+        needs_approval: !approved && (mode == HiringMode::Propose || exceeded),
+        child_id,
+        preview: Box::new(HirePreview {
+            managing_team_id: TeamId::from_uuid(managing.id),
+            child_key: row.child_key.clone(),
+            template: entry.template,
+            version: entry.version,
+            mode,
+            revives_team_id: revives.map(TeamId::from_uuid),
+            instantiation: plan.preview,
+            payer_member_id: MemberId::from_uuid(payer),
+            budgets: carved,
+            limits,
+        }),
+    })
+}
+
+/// Makes or brings back the team a hire is for, carves its budgets, and marks the request ready.
+async fn hire(
+    cx: &mut Cx,
+    row: &HireRequestRow,
+    preview: &HirePreview,
+    child_id: Uuid,
+) -> Result<()> {
+    let managing = row.managing_team_id;
+    let (team_id, revived) = match preview.revives_team_id {
+        Some(team) => {
+            cx.tenant()
+                .revive_team(team.uuid())
+                .await
+                .map_err(internal)?;
+            let version =
+                super::template::version_id(cx, &preview.template, preview.version).await?;
+            cx.tenant()
+                .set_team_template_version(team.uuid(), version)
+                .await
+                .map_err(internal)?;
+            (team, true)
+        }
+        None => {
+            let managing_row = visible_team(cx, TeamId::from_uuid(managing)).await?;
+            let project_id = preview
+                .instantiation
+                .teams
+                .first()
+                .and_then(|team| team.project.id);
+            let plan = hire_plan(
+                cx,
+                &managing_row,
+                &preview.template,
+                preview.version,
+                project_id,
+                &preview.child_key,
+            )
+            .await?;
+            let made =
+                super::template::apply(cx, plan, TeamOrigin::OnDemand, Some(child_id)).await?;
+            let root = made
+                .teams
+                .first()
+                .ok_or_else(|| Error::internal("a hire made no team"))?;
+            (root.id, false)
+        }
+    };
+    let member = cx.principal().member_id().uuid();
+    for budget in &preview.budgets {
+        cx.tenant()
+            .set_budget(&NewBudget {
+                id: BudgetId::new().uuid(),
+                scope_type: "team",
+                scope_id: team_id.uuid(),
+                metric: budget.metric.as_str(),
+                period: budget.period.as_str(),
+                limit_value: budget.limit,
+                thresholds: &budgets::DEFAULT_THRESHOLDS[..],
+                set_by_member_id: Some(member),
+                carved_from_budget_id: Some(budget.carved_from_budget_id.uuid()),
+            })
+            .await
+            .map_err(internal)?;
+    }
+    cx.tenant()
+        .link_team_hire(team_id.uuid(), row.id)
+        .await
+        .map_err(internal)?;
+    record_revision(cx, team_id).await?;
+    let stored = serde_json::to_value(preview).map_err(internal)?;
+    cx.tenant()
+        .settle_hire(
+            row.id,
+            &gremlet_db::HireOutcome {
+                state: HireState::Ready.as_str(),
+                preview: Some(&stored),
+                refusal: None,
+                approval_id: None,
+                ask_id: None,
+                created_team_id: Some(team_id.uuid()),
+                revived,
+            },
+        )
+        .await
+        .map_err(internal)?;
+    Ok(())
+}
+
+async fn settle_state(
+    cx: &mut Cx,
+    id: Uuid,
+    state: HireState,
+    preview: Option<&Value>,
+    refused: Option<&Value>,
+    approval_id: Option<Uuid>,
+    ask_id: Option<Uuid>,
+) -> Result<()> {
+    cx.tenant()
+        .settle_hire(
+            id,
+            &gremlet_db::HireOutcome {
+                state: state.as_str(),
+                preview,
+                refusal: refused,
+                approval_id,
+                ask_id,
+                created_team_id: None,
+                revived: false,
+            },
+        )
+        .await
+        .map_err(internal)
+}
+
+/// The request to submit.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HireSubmitInput {
+    /// The request's identifier.
+    pub hire_request_id: HireRequestId,
+}
+
+pub struct HireSubmit;
+
+impl Operation for HireSubmit {
+    type Input = HireSubmitInput;
+    type Output = HireRequest;
+
+    const DEF: OperationDef = OperationDef {
+        name: "hire.submit",
+        summary: "Submit a hire",
+        description: "Submits a draft, or a request whose capacity ask was answered, and runs the \
+            hiring checks in order. It is refused (state denied, with the code in refusal) with \
+            staffing_off, project_closed, free_team_exists naming the free team, account_limited, \
+            budget_exceeds_parent, or over_max_budget_per_hire. When no worker could run the new \
+            team, it waits on an ask that names what is missing. Under the propose mode or past \
+            any limit, a team's request waits for a person to approve the stored hire; otherwise \
+            the team is made, hired on demand under the managing team, with its carved budgets, \
+            or a dismissed team of the same entry comes back with its memory. The preview shows \
+            what it makes, who pays, and every limit with its count.",
+        http: HttpBinding::post("/v1/hires/{hire_request_id}/submit"),
+        capability: Capability::Staffing,
+        effect: Effect::Write,
+        exposure: Exposure::ALL,
+        example: r#"{"hire_request_id": "hire_019ad6a0c3e47b2a9f1d5e8c4b7a6d32"}"#,
+    };
+
+    async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(hire_writer(cx))
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let row = visible_hire(cx, input.hire_request_id, true).await?;
+        let caller = cx.principal().team().cloned();
+        if let Some(caller) = &caller
+            && caller.team_id.uuid() != row.managing_team_id
+        {
+            return Err(Error::forbidden("only the managing team submits its hire"));
+        }
+        let resubmit = row.state == HireState::Pending.as_str()
+            && row.ask_id.is_some()
+            && row.approval_id.is_none();
+        if row.state != HireState::Draft.as_str() && !resubmit {
+            return Err(Error::conflict(format!(
+                "this request is {}; only a draft, or one whose capacity ask was answered, is \
+                 submitted",
+                row.state
+            )));
+        }
+        match assess(cx, &row, false).await? {
+            Assessment::Refused(refused) => {
+                settle_state(
+                    cx,
+                    row.id,
+                    HireState::Denied,
+                    None,
+                    Some(&refused),
+                    None,
+                    None,
+                )
+                .await?;
+            }
+            Assessment::NoCapacity(message) => match &caller {
+                Some(_) => {
+                    let ask = super::guardrail::ask(
+                        cx,
+                        AskKind::ManualStep,
+                        &message,
+                        Vec::new(),
+                        None,
+                        None,
+                        Some(format!("capacity for the hire of {}", row.child_key)),
+                    )
+                    .await?;
+                    settle_state(
+                        cx,
+                        row.id,
+                        HireState::Pending,
+                        None,
+                        None,
+                        None,
+                        Some(ask.id.uuid()),
+                    )
+                    .await?;
+                }
+                None => {
+                    let refused = refusal("staffing_capacity", message);
+                    settle_state(
+                        cx,
+                        row.id,
+                        HireState::Denied,
+                        None,
+                        Some(&refused),
+                        None,
+                        None,
+                    )
+                    .await?;
+                }
+            },
+            Assessment::Ready {
+                preview,
+                child_id,
+                needs_approval,
+            } => match &caller {
+                Some(caller) if needs_approval => {
+                    let stored = serde_json::to_value(&*preview).map_err(internal)?;
+                    let output = crate::guardrails::request_approval(
+                        cx,
+                        caller,
+                        crate::guardrails::CallRequest {
+                            def: HireExecute::DEF,
+                            input: serde_json::json!({ "hire_request_id": input.hire_request_id }),
+                            summary: Some(format!(
+                                "Hire {} ({}@{}) on demand under this team",
+                                preview.child_key, preview.template, preview.version
+                            )),
+                            gate: Some(Gate::Hire),
+                            definition_hash: crate::Registry::standard()
+                                .definition_hash(&HireExecute::DEF),
+                            base: Some(stored.clone()),
+                        },
+                    )
+                    .await?;
+                    let approval: ApprovalId = output["approval_id"]
+                        .as_str()
+                        .and_then(|id| id.parse().ok())
+                        .ok_or_else(|| Error::internal("an approval has no id"))?;
+                    settle_state(
+                        cx,
+                        row.id,
+                        HireState::Pending,
+                        Some(&stored),
+                        None,
+                        Some(approval.uuid()),
+                        None,
+                    )
+                    .await?;
+                }
+                _ => hire(cx, &row, &preview, child_id).await?,
+            },
+        }
+        let row = visible_hire(cx, input.hire_request_id, false).await?;
+        let hire = HireRequest::load(cx, row).await?;
+        hire.changed(cx, ChangeKind::Updated)?;
+        Ok(hire)
+    }
+}
+
+/// The approved hire to carry out.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HireExecuteInput {
+    /// The request's identifier.
+    pub hire_request_id: HireRequestId,
+}
+
+pub struct HireExecute;
+
+impl Operation for HireExecute {
+    type Input = HireExecuteInput;
+    type Output = HireRequest;
+
+    const DEF: OperationDef = OperationDef {
+        name: "hire.execute",
+        summary: "Carry out an approved hire",
+        description: "The call a hire's approval stores: it runs once, as the managing team, \
+            when a person approves the request. It checks the hire again, except the limits the \
+            person approved past, and makes or brings back the team.",
+        http: HttpBinding::post("/v1/hires/{hire_request_id}/execute"),
+        capability: Capability::Staffing,
+        effect: Effect::Write,
+        exposure: Exposure {
+            api: false,
+            mcp_remote: false,
+            mcp_injected: false,
+            cli: false,
+        },
+        example: r#"{"hire_request_id": "hire_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"}"#,
+    };
+
+    async fn authorize(cx: &mut Cx, input: &Self::Input) -> Result<Decision> {
+        let deny = || Decision::Deny("hire.execute runs only as an approved hire".to_owned());
+        let Some(row) = cx
+            .tenant()
+            .hire_request(input.hire_request_id.uuid())
+            .await
+            .map_err(internal)?
+        else {
+            return Ok(deny());
+        };
+        let Some(approval) = row.approval_id else {
+            return Ok(deny());
+        };
+        let approved = cx
+            .tenant()
+            .get_approval(approval)
+            .await
+            .map_err(internal)?
+            .is_some_and(|approval| approval.state == ApprovalState::Approved.as_str());
+        Ok(if approved && row.state == HireState::Pending.as_str() {
+            Decision::Allow
+        } else {
+            deny()
+        })
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let row = visible_hire(cx, input.hire_request_id, true).await?;
+        match assess(cx, &row, true).await? {
+            Assessment::Refused(refused) => {
+                settle_state(
+                    cx,
+                    row.id,
+                    HireState::Denied,
+                    None,
+                    Some(&refused),
+                    None,
+                    None,
+                )
+                .await?;
+            }
+            Assessment::NoCapacity(message) => {
+                let refused = refusal("staffing_capacity", message);
+                settle_state(
+                    cx,
+                    row.id,
+                    HireState::Failed,
+                    None,
+                    Some(&refused),
+                    None,
+                    None,
+                )
+                .await?;
+            }
+            Assessment::Ready {
+                preview, child_id, ..
+            } => hire(cx, &row, &preview, child_id).await?,
+        }
+        let row = visible_hire(cx, input.hire_request_id, false).await?;
+        let hire = HireRequest::load(cx, row).await?;
+        hire.changed(cx, ChangeKind::Updated)?;
+        Ok(hire)
     }
 }

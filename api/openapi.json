@@ -4902,6 +4902,20 @@
           }
         ]
       },
+      "HireSubmitInput": {
+        "additionalProperties": false,
+        "description": "The request to submit.",
+        "properties": {
+          "hire_request_id": {
+            "$ref": "#/components/schemas/HireRequestId",
+            "description": "The request's identifier."
+          }
+        },
+        "required": [
+          "hire_request_id"
+        ],
+        "type": "object"
+      },
       "HireUpdateInput": {
         "additionalProperties": false,
         "description": "The draft to change.",
@@ -17592,6 +17606,73 @@
         ],
         "x-gremlet-capability": "staffing",
         "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/hires/{hire_request_id}/submit": {
+      "post": {
+        "description": "Submits a draft, or a request whose capacity ask was answered, and runs the hiring checks in order. It is refused (state denied, with the code in refusal) with staffing_off, project_closed, free_team_exists naming the free team, account_limited, budget_exceeds_parent, or over_max_budget_per_hire. When no worker could run the new team, it waits on an ask that names what is missing. Under the propose mode or past any limit, a team's request waits for a person to approve the stored hire; otherwise the team is made, hired on demand under the managing team, with its carved budgets, or a dismissed team of the same entry comes back with its memory. The preview shows what it makes, who pays, and every limit with its count.",
+        "operationId": "hire_submit",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The request's identifier.",
+            "in": "path",
+            "name": "hire_request_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/HireRequestId",
+              "description": "The request's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "hire_request_id": "hire_019ad6a0c3e47b2a9f1d5e8c4b7a6d32"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The request to submit.",
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HireRequest"
+                }
+              }
+            },
+            "description": "Submit a hire"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Submit a hire",
+        "tags": [
+          "hire"
+        ],
+        "x-gremlet-capability": "staffing",
+        "x-gremlet-effect": "write"
       }
     },
     "/v1/hires/{hire_request_id}/update": {

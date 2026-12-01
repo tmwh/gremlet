@@ -81,9 +81,9 @@ pub(crate) use rule::rule_base;
 pub use rule::{ContextEffective, RuleArchive, RuleGet, RuleList, RuleRollback, RuleUpsert};
 pub use secret::{Secret, SecretDelete, SecretList, SecretSet};
 pub use staffing::{
-    EffectiveHiringPolicy, HireDraft, HireGet, HireList, HireRequest, HireUpdate, HireWithdraw,
-    HiringPolicy, HiringPolicyEffective, HiringPolicyList, HiringPolicySet, TeamDismiss,
-    TeamDismissal, TeamKeep,
+    EffectiveHiringPolicy, HireDraft, HireExecute, HireGet, HireList, HirePreview, HireRequest,
+    HireSubmit, HireUpdate, HireWithdraw, HiringPolicy, HiringPolicyEffective, HiringPolicyList,
+    HiringPolicySet, TeamDismiss, TeamDismissal, TeamKeep,
 };
 pub(crate) use team::compaction_threshold_tokens;
 pub use team::{Team, TeamArchive, TeamCreate, TeamGet, TeamGrant, TeamList, TeamMove, TeamUpdate};

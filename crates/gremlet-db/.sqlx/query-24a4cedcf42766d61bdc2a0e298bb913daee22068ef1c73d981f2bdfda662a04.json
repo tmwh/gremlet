@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT t.id, t.name, t.origin, 1 AS \"depth!\",\n                (SELECT count(*) FROM issue i\n                 WHERE i.assignee_team_id = t.id AND i.closed_at IS NULL\n                   AND i.archived_at IS NULL) AS \"open_issues!\",\n                (SELECT count(*) FROM run r WHERE r.team_id = t.id AND r.state <> 'ended')\n                    AS \"active_runs!\"\n            FROM team t\n            WHERE t.parent_team_id = $1 AND t.template_child_id = $2 AND t.archived_at IS NULL\n            ORDER BY t.created_at, t.id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "team",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "team",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "origin",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "team",
+            "name": "origin"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "depth!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "open_issues!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "active_runs!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "24a4cedcf42766d61bdc2a0e298bb913daee22068ef1c73d981f2bdfda662a04"
+}

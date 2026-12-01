@@ -580,6 +580,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/hires/{hire_request_id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit a hire
+         * @description Submits a draft, or a request whose capacity ask was answered, and runs the hiring checks in order. It is refused (state denied, with the code in refusal) with staffing_off, project_closed, free_team_exists naming the free team, account_limited, budget_exceeds_parent, or over_max_budget_per_hire. When no worker could run the new team, it waits on an ask that names what is missing. Under the propose mode or past any limit, a team's request waits for a person to approve the stored hire; otherwise the team is made, hired on demand under the managing team, with its carved budgets, or a dismissed team of the same entry comes back with its memory. The preview shows what it makes, who pays, and every limit with its count.
+         */
+        post: operations["hire_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/hires/{hire_request_id}/update": {
         parameters: {
             query?: never;
@@ -4347,6 +4367,11 @@ export interface components {
         HireRequestId: string;
         /** @description Where a hire request stands (ORG-15). */
         HireState: "draft" | "pending" | "ready" | "denied" | "withdrawn" | "failed";
+        /** @description The request to submit. */
+        HireSubmitInput: {
+            /** @description The request's identifier. */
+            hire_request_id: components["schemas"]["HireRequestId"];
+        };
         /** @description The draft to change. */
         HireUpdateInput: {
             /** @description The budgets to carve, replacing the draft's. */
@@ -9341,6 +9366,42 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Read a hire request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HireRequest"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    hire_submit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The request's identifier. */
+                hire_request_id: components["schemas"]["HireRequestId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "hire_request_id": "hire_019ad6a0c3e47b2a9f1d5e8c4b7a6d32"
+                 *     }
+                 */
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Submit a hire */
             200: {
                 headers: {
                     [name: string]: unknown;

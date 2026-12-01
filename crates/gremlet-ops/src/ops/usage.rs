@@ -216,11 +216,38 @@ pub(crate) async fn carve(
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::not_found("no team has this id"))?;
+    let existing = cx
+        .tenant()
+        .budgets(Some((BudgetScope::Team.as_str(), team_id)))
+        .await
+        .map_err(internal)?
+        .into_iter()
+        .find(|row| row.metric == metric.as_str() && row.period == period.as_str())
+        .map(|row| row.id);
+    carve_below(
+        cx,
+        team.parent_team_id,
+        team.project_id,
+        (metric, period, limit),
+        existing,
+    )
+    .await
+}
+
+/// Finds the budget a team below `parent` in `project` carves from and checks it has room for
+/// `limit` more, not counting the budget `except` that the carve replaces.
+pub(crate) async fn carve_below(
+    cx: &mut Cx,
+    parent: Option<Uuid>,
+    project: Uuid,
+    (metric, period, limit): (BudgetMetric, BudgetPeriod, f64),
+    except: Option<Uuid>,
+) -> Result<Uuid> {
     let source = cx
         .tenant()
         .lock_carve_source(
-            team.parent_team_id.unwrap_or(Uuid::nil()),
-            team.project_id,
+            parent.unwrap_or(Uuid::nil()),
+            project,
             metric.as_str(),
             period.as_str(),
         )
@@ -232,17 +259,9 @@ pub(crate) async fn carve(
                  to carve from: set one on a team above it, or on its project"
             ))
         })?;
-    let existing = cx
-        .tenant()
-        .budgets(Some((BudgetScope::Team.as_str(), team_id)))
-        .await
-        .map_err(internal)?
-        .into_iter()
-        .find(|row| row.metric == metric.as_str() && row.period == period.as_str())
-        .map(|row| row.id);
     let (_, carved) = cx
         .tenant()
-        .carved_from(source.id, existing)
+        .carved_from(source.id, except)
         .await
         .map_err(internal)?;
     if carved + limit > source.limit_value {
