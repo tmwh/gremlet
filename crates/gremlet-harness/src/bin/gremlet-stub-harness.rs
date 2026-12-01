@@ -62,25 +62,32 @@ fn config_root() -> Result<PathBuf> {
     Ok(PathBuf::from(home).join(".stub"))
 }
 
-fn read_login(root: &Path) -> Option<Login> {
-    let text = fs::read_to_string(root.join("login.json")).ok()?;
-    serde_json::from_str(&text).ok()
+/// The logins in the config root, one per provider. A file that holds a single login still reads.
+fn read_logins(root: &Path) -> BTreeMap<String, Login> {
+    let Ok(text) = fs::read_to_string(root.join("login.json")) else {
+        return BTreeMap::new();
+    };
+    serde_json::from_str::<Login>(&text)
+        .map(|login| BTreeMap::from([(login.provider.clone(), login)]))
+        .or_else(|_| serde_json::from_str(&text))
+        .unwrap_or_default()
 }
 
 fn status() -> Result<()> {
     let root = config_root()?;
-    let status = match read_login(&root) {
+    let logins = read_logins(&root);
+    let status = match logins.values().next() {
         Some(login) => AccountStatus {
             signed_in: true,
-            identity_hint: Some(login.identity),
-            plan: Some(login.plan),
+            identity_hint: Some(login.identity.clone()),
+            plan: Some(login.plan.clone()),
             limits: vec![LimitWindow {
                 name: "five_hour".into(),
                 used_fraction: Some(0.25),
                 resets_at: Some("2026-12-01T00:00:00Z".into()),
                 status: Some("allowed".into()),
             }],
-            providers: vec![login.provider],
+            providers: logins.keys().cloned().collect(),
             ..Default::default()
         },
         None => AccountStatus::default(),
@@ -100,14 +107,16 @@ fn login(args: &[String]) -> Result<()> {
         bail!("no code entered");
     }
     fs::create_dir_all(&root)?;
+    let mut logins = read_logins(&root);
     let login = Login {
-        provider,
+        provider: provider.clone(),
         identity: "member@example.test".into(),
         plan: "stub-pro".into(),
         token: format!("token-{code}"),
     };
-    fs::write(root.join("login.json"), serde_json::to_string(&login)?)?;
-    println!("Signed in as {}", login.identity);
+    logins.insert(provider.clone(), login);
+    fs::write(root.join("login.json"), serde_json::to_string(&logins)?)?;
+    println!("Signed in as {}", logins[&provider].identity);
     Ok(())
 }
 
@@ -231,7 +240,7 @@ fn read_json<T: serde::de::DeserializeOwned + Default>(path: Option<String>) -> 
 fn run(args: &[String]) -> Result<()> {
     let root = config_root()?;
     let cwd = std::env::current_dir()?;
-    if read_login(&root).is_none() && std::env::var(API_KEY_ENV).map_or(true, |k| k.is_empty()) {
+    if read_logins(&root).is_empty() && std::env::var(API_KEY_ENV).map_or(true, |k| k.is_empty()) {
         print_frame(&Frame::Error {
             code: "auth_required".into(),
             message: "not signed in".into(),
