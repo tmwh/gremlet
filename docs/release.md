@@ -4,18 +4,25 @@
 
 Run **Release → Run workflow** in GitHub Actions to do a dry run. Pull
 requests that change the release workflow, dist configuration, Dockerfile,
-or `.dockerignore` also run it. Run it manually after changing the workspace
-release profile in `Cargo.toml` or the Rust toolchain. Both triggers
-build the same binaries and container as a tag, but neither gets permission
-to publish a release, push to GHCR, or request a signing identity.
+or `.dockerignore` also run it, building the four Linux binary targets and
+both container platforms without a macOS runner. Manual runs include both
+macOS targets by default; turn off **Include both macOS targets** for a
+Linux-only run. Run the full dry run manually after changing the workspace
+release profile in `Cargo.toml` or the Rust toolchain, and before tagging.
+A tag always builds all six binary targets. Neither dry-run trigger can
+publish a release, push to GHCR, or request a signing identity.
 
 The run summary inventories `release-bundle` (the archives, checksums, SBOMs,
 and planned image digest) and `image-multiarch` (the OCI archive). The
-per-target `binaries-*` and intermediate `image-*` artifacts are available for
-diagnostics. The jobs execute both binaries with `--help` on each target and
-start the built amd64 image against Postgres 17 to check that `/healthz`
-returns HTTP 200. To inspect the binary release plan without compiling, put
-dist 0.34.0 on your PATH and run `just release-plan`.
+per-target Linux `binaries-*`, combined `binaries-macos` (when enabled), and
+intermediate `image-*` artifacts are available for diagnostics. Assembly
+requires both archives for every target selected by the trigger. Both
+macOS architectures build in one job on Apple Silicon: arm64 runs natively
+and the Intel binary runs under Rosetta for its `--help` check. The Linux
+jobs also execute both binaries with `--help` and start the built amd64
+image against Postgres 17 to check that `/healthz` returns HTTP 200. To
+inspect the binary release plan without compiling, put dist 0.34.0 on your
+PATH and run `just release-plan`.
 
 ## Cut a release
 
@@ -23,7 +30,7 @@ dist 0.34.0 on your PATH and run `just release-plan`.
    `Cargo.lock` with `cargo update --workspace` and land both changes on
    `master`. Don't tag a commit with a different Cargo version.
 2. Confirm that repository Actions policy allows the pinned actions and the
-   standard Linux amd64, Linux arm64, macOS Intel, and macOS arm64 runners.
+   standard Linux amd64, Linux arm64, and macOS Apple Silicon runners.
    The tag-only job uses the repository's `GITHUB_TOKEN` with
    `contents: write` to create the release and `packages: write` to push to
    GHCR, plus `id-token: write` for GitHub OIDC and Sigstore. No PAT or
