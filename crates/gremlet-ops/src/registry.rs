@@ -802,6 +802,7 @@ impl Registry {
             terminals: services.terminals,
             pairing_lookups: services.pairing_lookups.clone(),
             github: services.github.cloned(),
+            push: services.push.clone(),
         };
         let Some(summary) = crate::ops::dismiss_if_idle(&mut cx, idle).await? else {
             return Ok(false);
