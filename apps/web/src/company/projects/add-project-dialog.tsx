@@ -16,9 +16,11 @@ import { Plus } from "lucide-react";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { type Project, useCreateProject } from "../queries";
 import { HireDialog, useCanAddTeam } from "../teams/hire-dialog";
+import { ProjectSetupStep } from "./project-setup-step";
 
-// Adding a project in two steps: the project itself, then who works on it. A person who may
-// hire picks a team or a managing team with teams under it in the hire dialog, or nobody yet.
+// Adding a project in three steps: the project itself; who works on it, where a person who may
+// hire picks a managing team with teams under it or one team in the hire dialog, or nobody yet;
+// and what its teams use, the intake team and the project's budget.
 export function AddProjectDialog({ onCreated }: { onCreated: (project: Project) => void }) {
   const { t } = useLingui();
   const id = useId();
@@ -29,6 +31,7 @@ export function AddProjectDialog({ onCreated }: { onCreated: (project: Project) 
   const [failed, setFailed] = useState(false);
   const [created, setCreated] = useState<Project | null>(null);
   const [hiring, setHiring] = useState(false);
+  const [step, setStep] = useState<"staffing" | "setup">("staffing");
   const canHire = useCanAddTeam();
   const createProject = useCreateProject();
   const pending = createProject.isPending;
@@ -37,6 +40,7 @@ export function AddProjectDialog({ onCreated }: { onCreated: (project: Project) 
     setOpen(false);
     setCreated(null);
     setHiring(false);
+    setStep("staffing");
     onCreated(project);
   }
 
@@ -105,16 +109,20 @@ export function AddProjectDialog({ onCreated }: { onCreated: (project: Project) 
               <Trans>Add a project</Trans>
             </DialogTitle>
             <DialogDescription>
-              {created ? (
-                <Trans>Step 2 of 2: who works on {created.name}.</Trans>
+              {created && step === "setup" ? (
+                <Trans>Step 3 of 3: what the teams of {created.name} use, now and later.</Trans>
+              ) : created ? (
+                <Trans>Step 2 of 3: who works on {created.name}.</Trans>
               ) : canHire ? (
-                <Trans>Step 1 of 2: the project. A repository is optional.</Trans>
+                <Trans>Step 1 of 3: the project. A repository is optional.</Trans>
               ) : (
                 <Trans>Set up a place for your teams and issues. A repository is optional.</Trans>
               )}
             </DialogDescription>
           </DialogHeader>
-          {created ? (
+          {created && step === "setup" ? (
+            <ProjectSetupStep project={created} onDone={() => finish(created)} />
+          ) : created ? (
             <section aria-label={t`Staffing`} className="space-y-4" data-step="staffing">
               <p className="text-sm">
                 <Trans>
@@ -137,7 +145,7 @@ export function AddProjectDialog({ onCreated }: { onCreated: (project: Project) 
                 </li>
               </ul>
               <DialogFooter>
-                <Button variant="outline" onClick={() => finish(created)}>
+                <Button variant="outline" onClick={() => setStep("setup")}>
                   <Trans>Not now</Trans>
                 </Button>
                 <Button onClick={() => setHiring(true)}>
@@ -255,7 +263,9 @@ export function AddProjectDialog({ onCreated }: { onCreated: (project: Project) 
           projectId={created.id}
           open={hiring}
           onOpenChange={(next) => {
-            if (!next) finish(created);
+            if (next) return;
+            setHiring(false);
+            setStep("setup");
           }}
           onCreated={() => undefined}
         />

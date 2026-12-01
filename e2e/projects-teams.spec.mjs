@@ -62,7 +62,7 @@ test("smoke/US-08.1 creates projects with a plain remote and without a repositor
     await page.goto(`${platform.origin}/projects`);
     const main = page.getByRole("main");
     await main.getByRole("button", { name: "Add a project", exact: true }).click();
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByRole("dialog", { name: "Add a project", exact: true });
     await dialog.getByLabel("Project name", { exact: true }).fill(name);
     await dialog.getByLabel("Issue key prefix", { exact: true }).fill(key);
     if (remote) {
@@ -76,8 +76,15 @@ test("smoke/US-08.1 creates projects with a plain remote and without a repositor
       const hire = page.getByRole("dialog", { name: `Hire into ${name}`, exact: true });
       await expect(hire.getByRole("radio", { name: /^Blank team/ })).toBeChecked();
       await hire.getByRole("button", { name: "Cancel", exact: true }).click();
+      const setup = dialog.locator('[data-step="setup"]');
+      await expect(setup).toContainText("issues nobody assigns wait unassigned");
+      await setup.getByLabel("Measure").selectOption({ label: "Run time (hours)" });
+      await setup.getByLabel("Period").selectOption({ label: "Week" });
+      await setup.getByLabel("Limit").fill("10");
+      await setup.getByRole("button", { name: `Save and open ${name}`, exact: true }).click();
     } else {
       await dialog.getByRole("button", { name: "Not now", exact: true }).click();
+      await dialog.getByRole("button", { name: "Skip", exact: true }).click();
     }
     await expect(dialog).toBeHidden();
 
@@ -88,6 +95,14 @@ test("smoke/US-08.1 creates projects with a plain remote and without a repositor
       default_pool: remote ? "mac-workers" : null,
       repositories: remote ? [expect.objectContaining(repository)] : [],
     });
+    const budgets = (await api("/v1/budgets")).items.filter(
+      (budget) => budget.scope === "project" && budget.scope_id === saved.id,
+    );
+    expect(budgets).toEqual(
+      remote
+        ? [expect.objectContaining({ metric: "run_seconds", period: "week", limit: 36000 })]
+        : [],
+    );
     await expect(page).toHaveURL(`${platform.origin}/projects/${saved.id}`);
     await expect(main.getByRole("heading", { name, exact: true })).toBeVisible();
     await expect(main.getByText(key, { exact: true })).toBeVisible();
@@ -512,6 +527,7 @@ test("smoke/TMW-115 a new organization pairs a computer, adds a project and a te
   await projectDialog.getByLabel("Issue key prefix").fill("SHOP");
   await projectDialog.getByRole("button", { name: "Create project", exact: true }).click();
   await projectDialog.getByRole("button", { name: "Not now", exact: true }).click();
+  await projectDialog.getByRole("button", { name: "Skip", exact: true }).click();
   await expect(main.getByRole("heading", { name: "Shop", level: 1 })).toBeVisible();
   await expect(main.getByText(/^No teams yet\./)).toBeVisible();
 

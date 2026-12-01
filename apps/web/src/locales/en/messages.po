@@ -169,7 +169,7 @@ msgid "{0} is archived with its agents, and its budgets return to what they were
 msgstr "{0} is archived with its agents, and its budgets return to what they were carved from. Its issues, conversations and sessions are kept, and hiring this kind of team again brings it back with its memory."
 
 #. placeholder {0}: created.name
-#: src/company/projects/add-project-dialog.tsx:120
+#: src/company/projects/add-project-dialog.tsx:128
 msgid "{0} is created. A team is hired into a project, and its issues wait until one is."
 msgstr "{0} is created. A team is hired into a project, and its issues wait until one is."
 
@@ -759,7 +759,7 @@ msgstr "A later one was submitted at"
 msgid "A login stays where the harness keeps it on this computer and also works outside Gremlet."
 msgstr "A login stays where the harness keeps it on this computer and also works outside Gremlet."
 
-#: src/company/projects/add-project-dialog.tsx:127
+#: src/company/projects/add-project-dialog.tsx:135
 msgid "A managing team with teams under it, from a template: it hires the teams it needs as work comes in."
 msgstr "A managing team with teams under it, from a template: it hires the teams it needs as work comes in."
 
@@ -1078,8 +1078,8 @@ msgstr "Add a note for the team (optional)"
 msgid "Add a note to your choice, or answer in your own words"
 msgstr "Add a note to your choice, or answer in your own words"
 
-#: src/company/projects/add-project-dialog.tsx:96
-#: src/company/projects/add-project-dialog.tsx:105
+#: src/company/projects/add-project-dialog.tsx:100
+#: src/company/projects/add-project-dialog.tsx:109
 msgid "Add a project"
 msgstr "Add a project"
 
@@ -1822,6 +1822,11 @@ msgstr "Budget"
 msgid "Budget limit reached"
 msgstr "Budget limit reached"
 
+#. placeholder {0}: project.name
+#: src/company/projects/project-setup-step.tsx:115
+msgid "Budget of {0}"
+msgstr "Budget of {0}"
+
 #. placeholder {0}: scope(parts.budget)
 #. placeholder {1}: parts.threshold
 #. placeholder {2}: limit(parts.budget)
@@ -1894,7 +1899,7 @@ msgstr "Cached input (optional)"
 
 #: src/company/guards/run-guards.tsx:139
 #: src/company/orchestration/controls.tsx:351
-#: src/company/projects/add-project-dialog.tsx:243
+#: src/company/projects/add-project-dialog.tsx:251
 #: src/company/projects/project-intake.tsx:357
 #: src/company/staffing/staffing-dialogs.tsx:144
 #: src/company/staffing/staffing-dialogs.tsx:232
@@ -2393,6 +2398,7 @@ msgstr "cost"
 msgid "Cost"
 msgstr "Cost"
 
+#: src/company/projects/project-setup-step.tsx:134
 #: src/usage/budgets-block.tsx:178
 msgid "Cost (US dollars)"
 msgstr "Cost (US dollars)"
@@ -2477,7 +2483,7 @@ msgstr "Could not create an enrollment token. Try again."
 msgid "Could not create the issue. Try again."
 msgstr "Could not create the issue. Try again."
 
-#: src/company/projects/add-project-dialog.tsx:238
+#: src/company/projects/add-project-dialog.tsx:246
 msgid "Could not create the project. Check the details and try again."
 msgstr "Could not create the project. Check the details and try again."
 
@@ -2797,6 +2803,11 @@ msgstr "Could not save the key. Enter it again to retry."
 msgid "Could not save the secret. Enter the value again to retry."
 msgstr "Could not save the secret. Enter the value again to retry."
 
+#. placeholder {0}: project.name
+#: src/company/projects/project-setup-step.tsx:64
+msgid "Could not save the setup of {0}. Try again."
+msgstr "Could not save the setup of {0}. Try again."
+
 #: src/company/templates/save-team.tsx:52
 msgid "Could not save the template. Try again."
 msgstr "Could not save the template. Try again."
@@ -2919,7 +2930,7 @@ msgstr "Create enrollment token"
 msgid "Create issue"
 msgstr "Create issue"
 
-#: src/company/projects/add-project-dialog.tsx:246
+#: src/company/projects/add-project-dialog.tsx:254
 msgid "Create project"
 msgstr "Create project"
 
@@ -2939,7 +2950,7 @@ msgstr "Created"
 msgid "Creating issue…"
 msgstr "Creating issue…"
 
-#: src/company/projects/add-project-dialog.tsx:246
+#: src/company/projects/add-project-dialog.tsx:254
 msgid "Creating project…"
 msgstr "Creating project…"
 
@@ -2976,6 +2987,7 @@ msgstr "Dark"
 msgid "Data and states"
 msgstr "Data and states"
 
+#: src/company/projects/project-setup-step.tsx:144
 #: src/usage/budgets-block.tsx:188
 msgid "Day"
 msgstr "Day"
@@ -2999,11 +3011,11 @@ msgstr "Decline"
 msgid "Default"
 msgstr "Default"
 
-#: src/company/projects/add-project-dialog.tsx:223
+#: src/company/projects/add-project-dialog.tsx:231
 msgid "Default branch"
 msgstr "Default branch"
 
-#: src/company/projects/add-project-dialog.tsx:187
+#: src/company/projects/add-project-dialog.tsx:195
 #: src/company/projects/project-page.tsx:53
 msgid "Default worker pool"
 msgstr "Default worker pool"
@@ -3419,6 +3431,10 @@ msgstr "Every team inherits these. A team or a project can replace one with a ru
 msgid "Every team that runs here uses this worker's login for its harness."
 msgstr "Every team that runs here uses this worker's login for its harness."
 
+#: src/company/projects/project-setup-step.tsx:118
+msgid "Every team's budget, including teams hired on demand, comes from inside it. Leave the limit empty for no budget; it can be set later on Usage and budgets."
+msgstr "Every team's budget, including teams hired on demand, comes from inside it. Leave the limit empty for no budget; it can be set later on Usage and budgets."
+
 #: src/workers/organization-keys.tsx:79
 msgid "Every worker with {name} is signed in, so only workers created on demand use this key."
 msgstr "Every worker with {name} is signed in, so only workers created on demand use this key."
@@ -3817,7 +3833,7 @@ msgid "Hire again"
 msgstr "Hire again"
 
 #. placeholder {0}: created.name
-#: src/company/projects/add-project-dialog.tsx:144
+#: src/company/projects/add-project-dialog.tsx:152
 msgid "Hire into {0}"
 msgstr "Hire into {0}"
 
@@ -4127,6 +4143,7 @@ msgid "Intake decides"
 msgstr "Intake decides"
 
 #: src/company/projects/project-intake.tsx:139
+#: src/company/projects/project-setup-step.tsx:86
 msgid "Intake team"
 msgstr "Intake team"
 
@@ -4161,7 +4178,7 @@ msgstr "Issue context"
 msgid "Issue filters"
 msgstr "Issue filters"
 
-#: src/company/projects/add-project-dialog.tsx:167
+#: src/company/projects/add-project-dialog.tsx:175
 #: src/routes/setup.tsx:147
 msgid "Issue key prefix"
 msgstr "Issue key prefix"
@@ -4193,7 +4210,16 @@ msgstr "Issue views"
 msgid "Issues"
 msgstr "Issues"
 
+#: src/company/projects/project-setup-step.tsx:74
+msgid "Issues nobody assigns"
+msgstr "Issues nobody assigns"
+
+#: src/company/projects/project-setup-step.tsx:89
+msgid "Issues nobody assigns go to {intakeName} first, and its lead passes each one on."
+msgstr "Issues nobody assigns go to {intakeName} first, and its lead passes each one on."
+
 #: src/company/projects/project-intake.tsx:220
+#: src/company/projects/project-setup-step.tsx:93
 msgid "Issues nobody assigns wait unassigned."
 msgstr "Issues nobody assigns wait unassigned."
 
@@ -4441,7 +4467,7 @@ msgstr "Leave blank for the harness's own default."
 msgid "Leave blank to generate it from the name."
 msgstr "Leave blank to generate it from the name."
 
-#: src/company/projects/add-project-dialog.tsx:196
+#: src/company/projects/add-project-dialog.tsx:204
 msgid "Leave blank to use any worker pool."
 msgstr "Leave blank to use any worker pool."
 
@@ -4466,6 +4492,7 @@ msgstr "Levels of teams below a managing team"
 msgid "Light"
 msgstr "Light"
 
+#: src/company/projects/project-setup-step.tsx:150
 #: src/company/staffing/hiring-policy.tsx:427
 #: src/usage/budgets-block.tsx:195
 msgid "Limit"
@@ -4746,6 +4773,7 @@ msgstr "Marked {0} as read."
 msgid "may: {0}"
 msgstr "may: {0}"
 
+#: src/company/projects/project-setup-step.tsx:124
 #: src/usage/budgets-block.tsx:169
 msgid "Measure"
 msgstr "Measure"
@@ -4843,6 +4871,7 @@ msgstr "Model of {agent}"
 msgid "Model prices"
 msgstr "Model prices"
 
+#: src/company/projects/project-setup-step.tsx:146
 #: src/usage/budgets-block.tsx:190
 msgid "Month"
 msgstr "Month"
@@ -5216,6 +5245,11 @@ msgstr "No team is assigned to this issue."
 msgid "No team is assigned. People on this issue see your message."
 msgstr "No team is assigned. People on this issue see your message."
 
+#. placeholder {0}: project.name
+#: src/company/projects/project-setup-step.tsx:78
+msgid "No team works on {0} yet, so issues nobody assigns wait unassigned. Choose an intake team in the project's settings once one is hired."
+msgstr "No team works on {0} yet, so issues nobody assigns wait unassigned. Choose an intake team in the project's settings once one is hired."
+
 #: src/company/workspace/project-workspace.tsx:366
 msgid "No teams are available to add."
 msgstr "No teams are available to add."
@@ -5330,9 +5364,13 @@ msgstr "Nobody is picked. {intakeSay}"
 msgid "Nobody is signed in to the team’s harness on its worker."
 msgstr "Nobody is signed in to the team’s harness on its worker."
 
-#: src/company/projects/add-project-dialog.tsx:136
+#: src/company/projects/add-project-dialog.tsx:144
 msgid "Nobody yet: hire later from the project's page."
 msgstr "Nobody yet: hire later from the project's page."
+
+#: src/company/projects/project-setup-step.tsx:103
+msgid "Nobody: they wait unassigned"
+msgstr "Nobody: they wait unassigned"
 
 #: src/company/teams/team-context.tsx:343
 msgid "None for this choice. Choose a label to see what an issue with it adds."
@@ -5392,7 +5430,7 @@ msgstr "Not hired"
 msgid "Not holding the team"
 msgstr "Not holding the team"
 
-#: src/company/projects/add-project-dialog.tsx:141
+#: src/company/projects/add-project-dialog.tsx:149
 #: src/inbox/push-settings.tsx:110
 msgid "Not now"
 msgstr "Not now"
@@ -5655,7 +5693,7 @@ msgstr "One sentence is enough. A team starts a run on it."
 msgid "One shared checkout"
 msgstr "One shared checkout"
 
-#: src/company/projects/add-project-dialog.tsx:133
+#: src/company/projects/add-project-dialog.tsx:141
 msgid "One team, from a template or set up by hand."
 msgstr "One team, from a template or set up by hand."
 
@@ -6066,6 +6104,7 @@ msgstr "Pending"
 msgid "Pending triggers:"
 msgstr "Pending triggers:"
 
+#: src/company/projects/project-setup-step.tsx:137
 #: src/company/staffing/hiring-policy.tsx:349
 #: src/usage/budgets-block.tsx:182
 #: src/usage/usage-page.tsx:185
@@ -6158,7 +6197,7 @@ msgstr "Project"
 msgid "Project default pool"
 msgstr "Project default pool"
 
-#: src/company/projects/add-project-dialog.tsx:153
+#: src/company/projects/add-project-dialog.tsx:161
 msgid "Project name"
 msgstr "Project name"
 
@@ -6585,7 +6624,7 @@ msgstr "Repository access"
 msgid "repository access not stated"
 msgstr "repository access not stated"
 
-#: src/company/projects/add-project-dialog.tsx:202
+#: src/company/projects/add-project-dialog.tsx:210
 msgid "Repository URL"
 msgstr "Repository URL"
 
@@ -6873,6 +6912,7 @@ msgstr "Run this in the directory containing the token file:"
 msgid "Run time"
 msgstr "Run time"
 
+#: src/company/projects/project-setup-step.tsx:131
 #: src/usage/budgets-block.tsx:175
 msgid "Run time (hours)"
 msgstr "Run time (hours)"
@@ -6902,6 +6942,7 @@ msgstr "Running elsewhere"
 msgid "runs"
 msgstr "runs"
 
+#: src/company/projects/project-setup-step.tsx:133
 #: src/company/staffing/hiring-policy.tsx:374
 #: src/company/staffing/hiring-policy.tsx:375
 #: src/usage/budgets-block.tsx:177
@@ -6957,6 +6998,11 @@ msgstr "Save address"
 #: src/company/teams/team-roster.tsx:444
 msgid "Save agent"
 msgstr "Save agent"
+
+#. placeholder {0}: project.name
+#: src/company/projects/project-setup-step.tsx:174
+msgid "Save and open {0}"
+msgstr "Save and open {0}"
 
 #: src/company/templates/save-team.tsx:85
 msgid "Save as"
@@ -7034,6 +7080,7 @@ msgstr "Saved. It applies from the next run."
 msgid "Saves the team's setup, its lead and roster, and the rules it owns, so the same team can be hired again. Its worker, members, avatars and memory are not saved."
 msgstr "Saves the team's setup, its lead and roster, and the rules it owns, so the same team can be hired again. Its worker, members, avatars and memory are not saved."
 
+#: src/company/projects/project-setup-step.tsx:174
 #: src/company/staffing/hiring-policy.tsx:513
 #: src/company/templates/save-team.tsx:153
 msgid "Saving…"
@@ -7202,7 +7249,7 @@ msgstr "Set the organization's key for {name}"
 msgid "Set threshold"
 msgstr "Set threshold"
 
-#: src/company/projects/add-project-dialog.tsx:113
+#: src/company/projects/add-project-dialog.tsx:119
 msgid "Set up a place for your teams and issues. A repository is optional."
 msgstr "Set up a place for your teams and issues. A repository is optional."
 
@@ -7443,6 +7490,10 @@ msgstr "Signing out…"
 msgid "Size on disk"
 msgstr "Size on disk"
 
+#: src/company/projects/project-setup-step.tsx:171
+msgid "Skip"
+msgstr "Skip"
+
 #: src/routes/__root.tsx:25
 msgid "Skip to content"
 msgstr "Skip to content"
@@ -7497,7 +7548,7 @@ msgstr "Source"
 msgid "Specific worker"
 msgstr "Specific worker"
 
-#: src/company/projects/add-project-dialog.tsx:118
+#: src/company/projects/add-project-dialog.tsx:126
 #: src/company/staffing/team-staffing.tsx:28
 msgid "Staffing"
 msgstr "Staffing"
@@ -7510,7 +7561,7 @@ msgstr "Start it on that computer with <0>gremlet worker run</0>."
 msgid "Start with a capital letter, like OPS."
 msgstr "Start with a capital letter, like OPS."
 
-#: src/company/projects/add-project-dialog.tsx:179
+#: src/company/projects/add-project-dialog.tsx:187
 msgid "Start with a letter, up to 10 letters and digits. Leave blank to generate one."
 msgstr "Start with a letter, up to 10 letters and digits. Leave blank to generate one."
 
@@ -7553,14 +7604,19 @@ msgstr "Steer · read after the current step"
 msgid "Steer {teamName} on {key}"
 msgstr "Steer {teamName} on {key}"
 
-#: src/company/projects/add-project-dialog.tsx:111
-msgid "Step 1 of 2: the project. A repository is optional."
-msgstr "Step 1 of 2: the project. A repository is optional."
+#: src/company/projects/add-project-dialog.tsx:117
+msgid "Step 1 of 3: the project. A repository is optional."
+msgstr "Step 1 of 3: the project. A repository is optional."
 
 #. placeholder {0}: created.name
-#: src/company/projects/add-project-dialog.tsx:109
-msgid "Step 2 of 2: who works on {0}."
-msgstr "Step 2 of 2: who works on {0}."
+#: src/company/projects/add-project-dialog.tsx:115
+msgid "Step 2 of 3: who works on {0}."
+msgstr "Step 2 of 3: who works on {0}."
+
+#. placeholder {0}: created.name
+#: src/company/projects/add-project-dialog.tsx:113
+msgid "Step 3 of 3: what the teams of {0} use, now and later."
+msgstr "Step 3 of 3: what the teams of {0} use, now and later."
 
 #: src/company/orchestration/controls.tsx:283
 #: src/company/orchestration/controls.tsx:360
@@ -8643,6 +8699,7 @@ msgstr "Token used. Waiting for the worker to appear…"
 msgid "tokens"
 msgstr "tokens"
 
+#: src/company/projects/project-setup-step.tsx:132
 #: src/company/staffing/hiring-policy.tsx:370
 #: src/company/staffing/hiring-policy.tsx:371
 #: src/company/teams/compaction-block.tsx:82
@@ -8691,6 +8748,7 @@ msgstr "Tooltip"
 msgid "total"
 msgstr "total"
 
+#: src/company/projects/project-setup-step.tsx:147
 #: src/usage/budgets-block.tsx:191
 msgid "Total"
 msgstr "Total"
@@ -8884,7 +8942,7 @@ msgstr "Usage, notifications, accounts, and settings appear here on a phone."
 msgid "Use a member’s checkout without resetting their uncommitted work."
 msgstr "Use a member’s checkout without resetting their uncommitted work."
 
-#: src/company/projects/add-project-dialog.tsx:215
+#: src/company/projects/add-project-dialog.tsx:223
 msgid "Use a plain git remote without credentials, or leave blank for no repository."
 msgstr "Use a plain git remote without credentials, or leave blank for no repository."
 
@@ -9102,6 +9160,7 @@ msgstr "Waiting on {list}."
 msgid "was {0} tokens"
 msgstr "was {0} tokens"
 
+#: src/company/projects/project-setup-step.tsx:145
 #: src/usage/budgets-block.tsx:189
 msgid "Week"
 msgstr "Week"

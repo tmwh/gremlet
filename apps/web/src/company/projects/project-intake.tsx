@@ -40,7 +40,7 @@ export function useProjectIntake(projectId: string) {
   });
 }
 
-function useSetProjectIntake(projectId: string) {
+export function useSetProjectIntake(projectId: string) {
   const company = useCompany();
   const cache = useQueryClient();
   return useMutation({
