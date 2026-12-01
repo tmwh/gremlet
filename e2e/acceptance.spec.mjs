@@ -21,6 +21,70 @@ function acceptance(id, title, run) {
   test(`${id} ${title}`, run);
 }
 
+// A shared worker enrolled into `pool` and running with the stub harness; returns its id once
+// it is online.
+async function stubWorker(platform, api, name, pool, stub, script = stub.script) {
+  const { token } = await api("/v1/enrollment-tokens", {
+    method: "POST",
+    status: 201,
+    data: { pool },
+  });
+  const worker = platform.worker(name);
+  await worker.enroll(token);
+  worker.run("--stub-harness", stub.program, "--stub-script", script);
+  const id = (await worker.cli("status")).match(/Worker:\s+(\S+)/)[1];
+  await expect
+    .poll(async () => (await api("/v1/workers")).items.find((w) => w.id === id)?.status)
+    .toBe("online");
+  return id;
+}
+
+// Signs an account in on a worker through the sign-in terminal, typing the stub's code.
+async function signInOnWorker(platform, api, accountId, workerId) {
+  const terminal = await api("/v1/accounts/sign-in", {
+    method: "POST",
+    status: 201,
+    data: { account_id: accountId, worker_id: workerId },
+  });
+  const socket = new WebSocket(platform.origin.replace(/^http/, "ws") + terminal.stream_path, [
+    "gremlet-terminal.v1",
+    terminal.ticket,
+  ]);
+  socket.binaryType = "arraybuffer";
+  return new Promise((resolve, reject) => {
+    let seen = "";
+    socket.onerror = () => reject(new Error(`terminal failed after: ${seen}`));
+    socket.onmessage = ({ data }) => {
+      if (typeof data === "string") return resolve({ end: JSON.parse(data), seen });
+      seen += Buffer.from(data).toString();
+      if (seen.includes("paste the code here") && !seen.includes("\u0000typed")) {
+        seen += "\u0000typed";
+        socket.send(Buffer.from("4321\r"));
+      }
+    };
+  });
+}
+
+// The team, account and issue of one run: a codex team in a new project whose issue's title is
+// what the stub's script answers to.
+async function stubRun(api, { pool, title }) {
+  const create = (path, data) => api(path, { method: "POST", status: 201, data });
+  const project = await create("/v1/projects", { name: "Core", key: "CORE", default_pool: pool });
+  await create("/v1/accounts", {
+    harness: "codex",
+    kind: "api_key",
+    label: "Stub key",
+    api_key: "e2e-not-a-real-key",
+  });
+  const team = await create("/v1/teams", {
+    project_id: project.id,
+    name: "Builders",
+    harness: "codex",
+    lead: { name: "Lead" },
+  });
+  return create("/v1/issues", { project_id: project.id, title, assignee_team_id: team.id });
+}
+
 test("smoke/config rejects missing and malformed settings at startup", async ({
   configServer,
   scratch,
@@ -451,29 +515,7 @@ test("smoke/US-07 signs an account in through the sign-in terminal and forbids u
     method: "POST",
     data: { account_id: account.id, notice_version: account.notice.version },
   });
-  const terminal = await api("/v1/accounts/sign-in", {
-    method: "POST",
-    status: 201,
-    data: { account_id: account.id, worker_id: workerId },
-  });
-  const socket = new WebSocket(platform.origin.replace(/^http/, "ws") + terminal.stream_path, [
-    "gremlet-terminal.v1",
-    terminal.ticket,
-  ]);
-  socket.binaryType = "arraybuffer";
-  const ended = new Promise((resolve, reject) => {
-    let seen = "";
-    socket.onerror = () => reject(new Error(`terminal failed after: ${seen}`));
-    socket.onmessage = ({ data }) => {
-      if (typeof data === "string") return resolve({ end: JSON.parse(data), seen });
-      seen += Buffer.from(data).toString();
-      if (seen.includes("paste the code here") && !seen.includes("\u0000typed")) {
-        seen += "\u0000typed";
-        socket.send(Buffer.from("4321\r"));
-      }
-    };
-  });
-  const { end, seen } = await ended;
+  const { end, seen } = await signInOnWorker(platform, api, account.id, workerId);
   expect(end).toEqual({ closed: true, exit_code: 0 });
   expect(seen).toContain("Signed in as");
   const presence = async () =>
@@ -514,6 +556,121 @@ test("smoke/US-07 signs an account in through the sign-in terminal and forbids u
     data: { harness: "oh_my_pi", provider: "openai", kind: "subscription", label: "Pi GPT" },
   });
 });
+
+acceptance(
+  "US-06.2",
+  "sends a project's issues to the workers of its default pool",
+  async ({ platform, stub }) => {
+    const api = await platform.setup();
+    const elsewhere = await stubWorker(platform, api, "elsewhere", "mac", stub);
+    const pooled = await stubWorker(platform, api, "pooled", "linux", stub);
+    const issue = await stubRun(api, { pool: "linux", title: "Build it" });
+    const workers = async () =>
+      (await api(`/v1/issues/${issue.id}/session`)).runs.flatMap((run) =>
+        run.attempts.map((attempt) => attempt.worker_id),
+      );
+    await expect.poll(workers, { timeout: 30_000 }).toContain(pooled);
+    expect(await workers()).not.toContain(elsewhere);
+  },
+);
+
+acceptance(
+  "US-07.4",
+  "does not use oh-my-pi subscription accounts for new runs once unofficial clients are forbidden",
+  async ({ platform, stub }) => {
+    const api = await platform.setup();
+    const create = (path, data) => api(path, { method: "POST", status: 201, data });
+    const workerId = await stubWorker(platform, api, "pi", "linux", stub);
+    const pi = await create("/v1/accounts", {
+      harness: "oh_my_pi",
+      provider: "anthropic",
+      kind: "subscription",
+      label: "Pi Claude",
+    });
+    await api("/v1/accounts/acknowledge", {
+      method: "POST",
+      data: {
+        account_id: pi.id,
+        notice_version: pi.notice.version,
+        confirmation: pi.notice.confirmation,
+      },
+    });
+    const { end } = await signInOnWorker(platform, api, pi.id, workerId);
+    expect(end).toEqual({ closed: true, exit_code: 0 });
+    await expect
+      .poll(async () => (await api("/v1/accounts")).items.find((a) => a.id === pi.id).presence)
+      .toEqual([expect.objectContaining({ worker_id: workerId, state: "signed_in" })]);
+    await api("/v1/organization/settings", {
+      method: "POST",
+      data: { unofficial_client_logins: "forbidden" },
+    });
+
+    const project = await create("/v1/projects", { name: "Pi", key: "PI", default_pool: "linux" });
+    const team = await create("/v1/teams", {
+      project_id: project.id,
+      name: "Pi team",
+      harness: "oh_my_pi",
+      lead: { name: "Lead" },
+    });
+    const issue = await create("/v1/issues", {
+      project_id: project.id,
+      title: "Use the forbidden account",
+      assignee_team_id: team.id,
+    });
+    const run = async () => (await api(`/v1/runs?issue=${issue.id}`)).items[0];
+    await expect
+      .poll(async () => (await run())?.blocked_reason, { timeout: 30_000 })
+      .toBe("account_missing");
+    expect((await run()).state).toBe("queued");
+    expect((await api(`/v1/issues/${issue.id}/session`)).runs.flatMap((r) => r.attempts)).toEqual(
+      [],
+    );
+  },
+);
+
+acceptance(
+  "US-26.1",
+  "keeps a run working through a lost connection and replays its spool once",
+  async ({ platform, stub, scratch }) => {
+    const api = await platform.setup();
+    const script = resolve(scratch, "slow-script.json");
+    await writeFile(
+      script,
+      JSON.stringify({
+        lead: [
+          {
+            when: "slow",
+            steps: [
+              { do: "say", text: "one" },
+              { do: "tool", name: "shell", input: { command: "sleep 4" } },
+              { do: "say", text: "two" },
+              { do: "tool", name: "shell", input: { command: "sleep 0.3" } },
+              { do: "say", text: "three" },
+            ],
+          },
+        ],
+        subagents: [],
+      }),
+    );
+    await stubWorker(platform, api, "steady", "linux", stub, script);
+    const issue = await stubRun(api, { pool: "linux", title: "slow and steady" });
+    const transcript = async () =>
+      (await api(`/v1/issues/${issue.id}/transcript?limit=200`)).items;
+    const said = async () =>
+      (await transcript()).filter((e) => e.kind === "message").map((e) => e.payload.text);
+    await expect.poll(said, { timeout: 30_000 }).toContain("one");
+
+    await platform.restart();
+    await expect
+      .poll(async () => (await api(`/v1/runs?issue=${issue.id}`)).items[0].state, {
+        timeout: 30_000,
+      })
+      .toBe("ended");
+    expect(await said()).toEqual(["one", "two", "three"]);
+    const seqs = (await transcript()).map((e) => e.seq);
+    expect(seqs).toEqual(seqs.map((_, i) => seqs[0] + i));
+  },
+);
 
 assert.deepEqual(
   [...implemented].sort(),
