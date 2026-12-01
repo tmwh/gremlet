@@ -611,14 +611,14 @@ Sixty-four packages, each sized for one agent thread (one pull request, or a sho
 | WP-09 | Container runtime: Docker on Linux servers, the workspace base image, no host home or Docker socket, the Codex sandbox settings, resource limits | US-06 | nothing new (builds on master) | 1.5 | hard | Rust |
 | WP-10 | Claude Code adapter on the landed contract, ported from the spike: roster, permission prompts, usage and limits, session layout and import | US-09, US-10, US-14, US-15, US-22 | nothing new (builds on master) | 1.5 | hard | Rust |
 | WP-11 | Codex CLI adapter, the same scope | US-10, US-18, US-22 | nothing new (builds on master) | 1.5 | hard | Rust |
-| WP-12 | oh-my-pi adapter, the same scope, with subscription logins in account homes | US-09, US-10, US-15, US-22 | nothing new (builds on master) | 1.5 | hard | Rust |
+| WP-12 | oh-my-pi adapter, the same scope, with its subscription logins at oh-my-pi's standard location (D70) and the organization's key only in a container (D72) | US-09, US-10, US-15, US-22 | nothing new (builds on master) | 1.5 | hard | Rust |
 | WP-13 | Session store and sync: manifests and chunks, encryption, which copy is current, restore on another worker, checkpoint storage | US-22, US-26 | WP-03, WP-04, WP-08 | 2 | hard | Rust |
-| WP-14 | Moving an issue or a team: preflight, export and import, the session seeded from the transcript, the team move | US-22 | WP-13, WP-06, W6 | 1.5 | hard | Rust |
+| WP-14 | Moving an issue or a team to another worker: preflight, export and import, the session seeded from the transcript, the team move. Its operations are named apart from `issue.move`, which moves an issue to another project, and `team.move`, which changes whom a team reports to | US-22 | WP-13, WP-06, W6 | 1.5 | hard | Rust |
 | WP-15 | Accounts and sign-in: harness accounts, presence, provider notices and acknowledgement, the terminal restricted to a sign-in command, the switch for unofficial clients | US-07 | WP-04, WP-08 | 1.5 | hard | Rust |
-| WP-16 | Limits on a worker's login (D67): limit detection, marking the login limited until the reset or a backoff, runs waiting as `account_limited` and starting again by themselves, the stub harness's limit step, and the fix for waking requeued runs | US-23 | WP-15, WP-06 | 1 | hard | Rust |
+| WP-16 | Limits on a worker's login (D67): limit detection, marking the login limited until the reset or a backoff, a run held only by a limited login ending as waiting while its issue waits on a timer until the limit lifts, then starting a new run by itself, the stub harness's limit step, and the fix for waking requeued runs | US-23 | WP-15, WP-06 | 1 | hard | Rust |
 | WP-17 | Usage ledger and budgets: usage rows, counters, thresholds, holds, raise and resume, the worker's allowance, the price table | US-09, US-23, US-24 | WP-05, WP-07 | 1.5 | routine | Rust |
 | WP-18 | Injected toolset I: platform tool routing with the run's principal and idempotency keys; issue, comment, delegation, wait, and run-report tools; audiences per agent; write rate limits | US-12, US-15 | WP-05, WP-07, WP-08 | 1.5 | hard | Rust |
-| WP-19 | Injected toolset II: deliverables, Drive, memory, rule reading and proposals, repository reading for teams without a checkout, management tools, the effective-context operation, the worker's web fetch | US-11, US-16, US-20 | WP-18 | 1.5 | routine | Rust |
+| WP-19 | Injected toolset II: deliverables, Drive, memory, rule reading (proposals are WP-23's), repository reading for teams without a checkout, management tools, the effective-context operation, the worker's web fetch | US-11, US-16, US-20 | WP-18 | 1.5 | routine | Rust |
 | WP-20 | Asks, approvals, and guardrails: every ask kind, approvals as stored calls, the self-escalation check and its tests, gates as policy rows, default autonomy | US-17, US-18 | WP-18 | 1.5 | hard | Rust |
 | WP-21 | Deliverables and review; rendered previews and diffs for documents as code | US-15, US-16 | WP-18, WP-03 | 1 | routine | Rust |
 | WP-22 | Context compiler I: rules, versions, selectors, precedence, compilation per run and per subagent, effective context | US-11 | WP-01 | 1.5 | hard | Rust |
@@ -664,6 +664,8 @@ Sixty-four packages, each sized for one agent thread (one pull request, or a sho
 | G5 | Stuck causes along waits | US-25 | G1 | 0.4 | hard | Rust |
 | G6 | Unknown usage and late reports | US-24 | WP-17 | 0.2 | routine | Rust |
 | G7 | A contract test with input larger than the argument limit, per adapter | US-15 | WP-10, WP-11, WP-12 | 0.6 | routine | Rust |
+
+Still owed by packages that are otherwise built: WP-18's write rate limits for the team toolset, which no acceptance case checks yet.
 
 Totals: 64 packages and about 84 weeks (83.7): 37 hard packages (50.4 weeks) and 27 routine ones (33.3 weeks).
 

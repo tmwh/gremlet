@@ -68,7 +68,16 @@
       "gremlet-worker::workspace us_08_3_one_mirror_serves_every_workspace_of_a_repository"
     ]
   },
-  { "id": "US-08.4", "tag": "stub", "waitsFor": ["G1"] },
+  {
+    "id": "US-08.4",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-worker::workspace us_08_4_the_least_recently_used_waiting_workspace_is_parked_and_restored",
+      "gremlet-worker::workspace us_08_4_disk_pressure_and_the_workspace_limit_are_named_causes",
+      "gremlet-worker::supervisor us_08_4_a_project_at_its_limit_refuses_with_a_named_cause"
+    ]
+  },
   { "id": "US-08.5", "tag": "stub", "waitsFor": ["WP-44"] },
   { "id": "US-08.6", "tag": "stub", "waitsFor": ["WP-21"] },
   { "id": "US-09.1", "tag": "stub", "waitsFor": ["WP-24", "WP-39"] },
@@ -84,14 +93,45 @@
     "waitsFor": [],
     "needs": "its nightly real-harness case, which can run once the repository has the provider keys"
   },
-  { "id": "US-11.1", "tag": "stub", "waitsFor": ["WP-23"] },
+  {
+    "id": "US-11.1",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::context us_11_1_rules_reach_the_disciplines_and_labels_they_address"
+    ]
+  },
   { "id": "US-11.2", "tag": "stub", "waitsFor": ["WP-38"] },
-  { "id": "US-11.3", "tag": "stub", "waitsFor": ["WP-23"] },
+  {
+    "id": "US-11.3",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::context us_11_3_native_instruction_files_reach_only_their_addressee",
+      "gremlet-gateway::runs us_11_3_a_team_outside_the_native_files_addressee_runs_without_a_checkout"
+    ]
+  },
   { "id": "US-11.4", "tag": "stub", "waitsFor": ["WP-23"] },
-  { "id": "US-11.5", "tag": "stub", "waitsFor": ["WP-19", "WP-20", "WP-38"] },
-  { "id": "US-11.6", "tag": "stub", "waitsFor": ["WP-19", "WP-38"] },
+  {
+    "id": "US-11.5",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::context us_11_5_every_rule_has_versions_and_one_rolls_back",
+      "gremlet-ops::toolset us_11_5_a_teams_rule_change_takes_effect_only_after_approval"
+    ]
+  },
+  { "id": "US-11.6", "tag": "stub", "waitsFor": ["WP-38"] },
   { "id": "US-12.1", "tag": "stub", "waitsFor": [] },
-  { "id": "US-12.2", "tag": "stub", "waitsFor": ["WP-37"] },
+  {
+    "id": "US-12.2",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::toolset us_12_2_lead_delegates_a_sub_issue_and_its_team_takes_the_next_issue",
+      "gremlet-gateway::toolset us_12_2_the_lead_delegates_through_the_toolset_and_wakes_when_the_sub_issue_is_done"
+    ]
+  },
   { "id": "US-12.3", "tag": "stub", "waitsFor": [] },
   { "id": "US-12.4", "tag": "stub", "waitsFor": ["G1"] },
   { "id": "US-12.5", "tag": "stub", "waitsFor": ["WP-37"] },
@@ -104,7 +144,7 @@
   { "id": "US-13.2", "tag": "stub", "waitsFor": [] },
   { "id": "US-13.3", "tag": "stub", "waitsFor": ["WP-17", "WP-35"] },
   { "id": "US-13.4", "tag": "stub", "waitsFor": [] },
-  { "id": "US-13.5", "tag": "stub", "waitsFor": ["WP-16", "WP-17", "WP-37"] },
+  { "id": "US-13.5", "tag": "stub", "waitsFor": ["WP-17", "WP-37"] },
   { "id": "US-13.6", "tag": "stub", "waitsFor": [] },
   {
     "id": "US-13.7",
@@ -158,7 +198,7 @@
     ]
   },
   { "id": "US-15.5", "tag": "stub", "waitsFor": [] },
-  { "id": "US-15.6", "tag": "stub", "waitsFor": ["WP-20", "WP-27"] },
+  { "id": "US-15.6", "tag": "stub", "waitsFor": ["WP-27"] },
   { "id": "US-15.7", "tag": "real", "waitsFor": ["WP-19"] },
   { "id": "US-15.8", "tag": "real", "waitsFor": ["G7"] },
   { "id": "US-16.1", "tag": "stub", "waitsFor": ["WP-21", "WP-27", "WP-35"] },
@@ -209,7 +249,7 @@
   { "id": "US-18.3", "tag": "stub", "waitsFor": ["WP-25", "WP-39"] },
   { "id": "US-18.4", "tag": "stub", "waitsFor": ["WP-25"] },
   { "id": "US-18.5", "tag": "stub", "waitsFor": ["WP-19", "WP-25"] },
-  { "id": "US-18.6", "tag": "stub", "waitsFor": ["WP-23", "WP-25"] },
+  { "id": "US-18.6", "tag": "stub", "waitsFor": ["WP-25"] },
   { "id": "US-18.7", "tag": "stub", "waitsFor": ["WP-25", "WP-39"] },
   { "id": "US-19.1", "tag": "stub", "waitsFor": ["W7"] },
   { "id": "US-19.2", "tag": "stub", "waitsFor": ["W5"] },
@@ -225,8 +265,15 @@
     ]
   },
   { "id": "US-19.4", "tag": "mac", "waitsFor": ["W5"] },
-  { "id": "US-20.1", "tag": "stub", "waitsFor": ["WP-19", "WP-23"] },
-  { "id": "US-20.2", "tag": "stub", "waitsFor": ["WP-23", "WP-38"] },
+  {
+    "id": "US-20.1",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::toolset us_20_1_the_lead_keeps_team_memory_without_approval_and_a_subagent_does_not"
+    ]
+  },
+  { "id": "US-20.2", "tag": "stub", "waitsFor": ["WP-38"] },
   { "id": "US-20.3", "tag": "stub", "waitsFor": ["WP-19", "WP-38"] },
   { "id": "US-20.4", "tag": "stub", "waitsFor": ["WP-48", "WP-35"] },
   { "id": "US-20.5", "tag": "stub", "waitsFor": ["WP-48"] },
@@ -263,7 +310,15 @@
   { "id": "US-25.2", "tag": "stub", "waitsFor": ["G2"] },
   { "id": "US-25.3", "tag": "stub", "waitsFor": ["WP-29", "G5"] },
   { "id": "US-25.4", "tag": "stub", "waitsFor": ["G4"] },
-  { "id": "US-25.5", "tag": "stub", "waitsFor": ["WP-37", "WP-41"] },
+  {
+    "id": "US-25.5",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::orchestration us_25_5_stop_pause_and_the_global_stop_hold_until_a_person_resumes",
+      "gremlet-ops::placement us_25_5_a_queued_run_a_hold_stops_hands_its_triggers_to_the_run_after_the_release"
+    ]
+  },
   {
     "id": "US-26.1",
     "tag": "stub",
