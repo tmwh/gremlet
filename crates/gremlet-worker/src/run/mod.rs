@@ -26,7 +26,7 @@ mod workspace;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use base64::Engine as _;
 use futures_util::StreamExt as _;
@@ -63,6 +63,9 @@ const DEFAULT_WINDOW_BYTES: usize = 4 * 1024 * 1024;
 const DEFAULT_SPOOL_CAP: u64 = 1024 * 1024 * 1024;
 const BATCH_EVENTS: usize = 256;
 const BATCH_BYTES: usize = 1024 * 1024;
+/// How long sent events may wait for an acknowledgement before they are sent again: a batch the
+/// platform could not store is left unacknowledged (section 4.5).
+const RESEND_AFTER: Duration = Duration::from_secs(5);
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
 const APPLIED_KEPT: usize = 10_000;
 const LINK_CAPACITY: usize = 256;
@@ -226,6 +229,8 @@ struct Flow {
     sent: u64,
     /// The phase last reported on it, and whether the end was among them.
     reported: Option<i32>,
+    /// The acknowledged mark, and since when the events sent past it have waited for more.
+    waiting: Option<(u64, Instant)>,
 }
 
 enum Control {
@@ -1018,27 +1023,15 @@ impl Inner {
                 .retain(|s| !acked.contains(s.signal_id.as_str()));
             self.save_signals();
         }
-        let epoch = lock(&self.state).epoch;
         for run in &ack.runs {
             let Some(attempt) = self.attempt(&run.run_id, run.attempt) else {
                 continue;
             };
-            let last = {
-                let mut spool = lock(&attempt.spool);
-                if let Err(error) = spool.ack(run.acked_seq) {
-                    tracing::warn!(%error, "could not record an acknowledgement");
-                }
-                spool.last_seq()
-            };
+            if let Err(error) = lock(&attempt.spool).ack(run.acked_seq) {
+                tracing::warn!(%error, "could not record an acknowledgement");
+            }
             attempt.space.notify_waiters();
             attempt.wake.notify_one();
-            let done = {
-                let flow = lock(&attempt.flow);
-                flow.epoch == epoch && flow.reported == Some(v1::RunPhase::Ended.into())
-            };
-            if done && run.acked_seq >= last {
-                self.finish(&attempt);
-            }
         }
     }
 
@@ -1227,8 +1220,9 @@ impl Inner {
 }
 
 /// Sends an attempt's phase changes and spooled events on the current connection, within the
-/// event window, until the attempt is forgotten (section 4.5). The end is reported only after the
-/// last event, so that the platform has every event of an attempt when it learns the attempt ended.
+/// event window, until the attempt is forgotten (section 4.5). Events not acknowledged in time are
+/// sent again. The end is reported only once the platform acknowledged the last event, so that it
+/// has every event of an attempt when it learns the attempt ended; the attempt is then forgotten.
 async fn sender(inner: Arc<Inner>, attempt: Arc<Attempt>) {
     let mut links = inner.link.subscribe();
     loop {
@@ -1239,13 +1233,26 @@ async fn sender(inner: Arc<Inner>, attempt: Arc<Attempt>) {
             return;
         }
         let link = links.borrow_and_update().clone();
+        let mut sent = Sent::Nothing;
         if let Some(link) = link
             && !*lock(&attempt.discarded)
         {
-            step(&attempt, &link).await;
+            sent = step(&attempt, &link).await;
         }
+        if sent == Sent::End {
+            inner.finish(&attempt);
+            return;
+        }
+        let resend = async {
+            if sent == Sent::Unacknowledged {
+                tokio::time::sleep(RESEND_AFTER).await;
+            } else {
+                std::future::pending::<()>().await;
+            }
+        };
         tokio::select! {
             () = &mut woken => {}
+            () = resend => {}
             changed = links.changed() => {
                 if changed.is_err() {
                     return;
@@ -1256,16 +1263,27 @@ async fn sender(inner: Arc<Inner>, attempt: Arc<Attempt>) {
     }
 }
 
-async fn step(attempt: &Attempt, link: &Link) {
+/// What one step left on the connection.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Sent {
+    /// Nothing waits for the platform.
+    Nothing,
+    /// Events wait for an acknowledgement.
+    Unacknowledged,
+    /// The end was reported after every event was acknowledged.
+    End,
+}
+
+async fn step(attempt: &Attempt, link: &Link) -> Sent {
     let (resumed, sent, reported) = {
         let flow = lock(&attempt.flow);
         if flow.epoch != link.epoch {
-            return;
+            return Sent::Nothing;
         }
         (flow.resumed, flow.sent, flow.reported)
     };
     if !resumed {
-        return;
+        return Sent::Nothing;
     }
     let (phase, end) = {
         let record = lock(&attempt.record);
@@ -1283,7 +1301,7 @@ async fn step(attempt: &Attempt, link: &Link) {
     };
     if phase != v1::RunPhase::Ended && reported != Some(phase.into()) {
         if link.tx.send(status(phase, None)).await.is_err() {
-            return;
+            return Sent::Nothing;
         }
         lock(&attempt.flow).reported = Some(phase.into());
     }
@@ -1292,10 +1310,24 @@ async fn step(attempt: &Attempt, link: &Link) {
         (spool.acked(), spool.last_seq())
     };
     let mut sent = sent.max(acked);
+    {
+        let mut flow = lock(&attempt.flow);
+        match flow.waiting {
+            Some((mark, since)) if mark == acked && sent > acked => {
+                if since.elapsed() >= RESEND_AFTER {
+                    tracing::warn!(run_id = %attempt.key.0, attempt = attempt.key.1, acked, sent, "events were not acknowledged: sending them again");
+                    sent = acked;
+                    flow.sent = acked;
+                    flow.waiting = Some((acked, Instant::now()));
+                }
+            }
+            _ => flow.waiting = Some((acked, Instant::now())),
+        }
+    }
     while sent < last {
         let in_flight = usize::try_from(sent - acked).unwrap_or(usize::MAX);
         if in_flight >= link.window_events {
-            return;
+            return Sent::Unacknowledged;
         }
         let room = (link.window_events - in_flight).min(BATCH_EVENTS);
         let events =
@@ -1303,7 +1335,11 @@ async fn step(attempt: &Attempt, link: &Link) {
                 Ok(events) => events,
                 Err(error) => {
                     tracing::error!(%error, "could not read the spool");
-                    return;
+                    return if sent > acked {
+                        Sent::Unacknowledged
+                    } else {
+                        Sent::Nothing
+                    };
                 }
             };
         let Some(next) = events.last().map(|e| e.seq) else {
@@ -1320,20 +1356,31 @@ async fn step(attempt: &Attempt, link: &Link) {
             .await
             .is_err()
         {
-            return;
+            return Sent::Nothing;
         }
         sent = next;
         let mut flow = lock(&attempt.flow);
         if flow.epoch != link.epoch {
-            return;
+            return Sent::Nothing;
         }
         flow.sent = sent;
     }
-    if phase == v1::RunPhase::Ended && reported != Some(phase.into()) && sent >= last {
+    let (acked, last) = {
+        let spool = lock(&attempt.spool);
+        (spool.acked(), spool.last_seq())
+    };
+    if phase == v1::RunPhase::Ended && reported != Some(phase.into()) && acked >= last {
         lock(&attempt.flow).reported = Some(phase.into());
         if link.tx.send(status(phase, end)).await.is_err() {
             lock(&attempt.flow).reported = reported;
+            return Sent::Nothing;
         }
+        return Sent::End;
+    }
+    if sent > acked {
+        Sent::Unacknowledged
+    } else {
+        Sent::Nothing
     }
 }
 

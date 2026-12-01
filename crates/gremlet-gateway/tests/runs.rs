@@ -600,6 +600,66 @@ async fn us_14_1_a_cancel_is_idempotent_and_stops_the_run() {
     test.drop().await;
 }
 
+/// US-13.1: a batch the store fails to take once is not acknowledged and is sent again, and the
+/// worker reports the end only once every event of the attempt is acknowledged, so the run's end
+/// is still the last event of its transcript and no event is lost.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_13_1_the_end_comes_after_a_last_batch_the_store_failed_once() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test, "alpha", "ALP", "summarize").await;
+    sqlx::raw_sql(
+        "CREATE SEQUENCE fail_usage_once;
+         CREATE FUNCTION fail_usage_once() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$
+         BEGIN
+             IF NEW.kind = 'usage' AND nextval('fail_usage_once') = 1 THEN
+                 RAISE EXCEPTION 'the store fails this batch once';
+             END IF;
+             RETURN NEW;
+         END $$;
+         CREATE TRIGGER fail_usage_once BEFORE INSERT ON transcript_event
+             FOR EACH ROW EXECUTE FUNCTION fail_usage_once();",
+    )
+    .execute(test.database().pool())
+    .await
+    .unwrap();
+    let platform = test.platform.clone();
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let worker = real_worker(&platform, &company.org, &format!("http://{addr}")).await;
+    connected(&test, &company, worker.id).await;
+
+    start(&platform, &company, &AnyOnlineWorker).await;
+    let run = ended(&platform, &company).await;
+    assert_eq!(run["outcome"], "finished");
+    let failed: i64 = sqlx::query_scalar("SELECT last_value FROM fail_usage_once")
+        .fetch_one(test.database().pool())
+        .await
+        .unwrap();
+    assert!(
+        failed >= 1,
+        "the store failed the batch with the usage once"
+    );
+
+    let events = transcript(&platform, &company).await;
+    let kinds: Vec<&str> = events.iter().map(|e| e["kind"].as_str().unwrap()).collect();
+    assert_complete(&events);
+    assert!(
+        kinds.contains(&"usage"),
+        "the failed batch was sent again: {kinds:?}"
+    );
+    assert_eq!(kinds.last(), Some(&"run.ended"), "{kinds:?}");
+    assert_eq!(said(&events), ["summary"]);
+    drop(worker);
+    served.stop().await;
+    test.drop().await;
+}
+
 /// US-26.1 and US-26.2: the platform goes away mid-run. The run keeps its state and its current
 /// attempt's worker link goes offline, which is what the scheduler acts on; the worker keeps working and spooling; a
 /// restarted platform reconciles the attempt at Welcome and the spool replays without loss or
