@@ -9,6 +9,7 @@ import {
   firstScope,
   pushState,
   type RepositoryChanges,
+  repositoryKey,
   repositoryName,
   sumLines,
 } from "./changes-model";
@@ -16,14 +17,14 @@ import { FileDiff } from "./diff-view";
 import { type FileChange, unifiedHunks } from "./file-changes";
 
 export type LoadDiff = (request: {
-  repositoryId: string;
+  repositoryId: string | null;
   scope: ChangeScope;
   path: string;
   runId: string | null;
 }) => Promise<ChangeDiff>;
 
-const kib = (bytes: number | null) =>
-  bytes === null ? null : Math.max(1, Math.round(bytes / 1024));
+const kib = (bytes: number | null | undefined) =>
+  bytes == null ? null : Math.max(1, Math.round(bytes / 1024));
 
 function fileChangeOf(diff: ChangeDiff): FileChange {
   const kind =
@@ -69,11 +70,12 @@ function DiffBody({
   const { t } = useLingui();
   const enabled = file.diff === "stored";
   const query = useQuery({
-    queryKey: ["issue-change-diff", runId, repository.repository_id, scope, file.path],
+    queryKey: ["issue-change-diff", runId, repositoryKey(repository), scope, file.path],
     enabled,
     retry: false,
     staleTime: Number.POSITIVE_INFINITY,
-    queryFn: () => load({ repositoryId: repository.repository_id, scope, path: file.path, runId }),
+    queryFn: () =>
+      load({ repositoryId: repository.repository_id ?? null, scope, path: file.path, runId }),
   });
   const note = (text: string) => (
     <p className="px-3 py-2 text-xs text-muted-foreground" data-diff-note={file.diff}>
@@ -178,7 +180,7 @@ function Repository({
   const nothing = repository.committed.length === 0 && repository.uncommitted.length === 0;
   return (
     <section
-      data-repository={repository.repository_id}
+      data-repository={repositoryKey(repository)}
       className="flex flex-col gap-3 px-3 py-4 sm:px-5"
     >
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -319,7 +321,7 @@ export function ChangesView({
 }) {
   const { i18n, t } = useLingui();
   const when = (iso: string) => new Date(iso).toLocaleString(i18n.locale);
-  if (report.run_id === null)
+  if (!report.run_id || !report.reported_at)
     return (
       <p
         role="status"
@@ -334,18 +336,16 @@ export function ChangesView({
   const note =
     report.workspace === "released"
       ? t`The workspace is released. This is the report stored when it ended.`
-      : report.workspace === "parked"
-        ? t`The workspace is parked and comes back at the next run.`
-        : workerOffline
-          ? t`${workerName ?? t`The worker`} is offline. This is its report; later edits arrive when it reconnects.`
-          : report.workspace === "live"
-            ? t`New edits appear here when the next run ends.`
-            : undefined;
+      : workerOffline
+        ? t`${workerName ?? t`The worker`} is offline. This is its report; later edits arrive when it reconnects.`
+        : report.workspace === "held"
+          ? t`New edits appear here when the next run ends.`
+          : undefined;
   return (
     <div data-changes-state="report" className="flex flex-col divide-y divide-border">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-3 text-xs text-muted-foreground sm:px-5">
         <span>
-          <Trans>As of the report at {when(report.reported_at)}</Trans>
+          <Trans>As of the report at {when(report.reported_at ?? "")}</Trans>
         </span>
         {report.reports.length > 1 && onRun && (
           <label className="flex items-baseline gap-1">
@@ -374,9 +374,9 @@ export function ChangesView({
       ) : (
         report.repositories.map((repository) => (
           <Repository
-            key={repository.repository_id + repository.path}
+            key={repositoryKey(repository) + repository.path}
             repository={repository}
-            runId={report.run_id}
+            runId={report.run_id ?? null}
             load={load}
           />
         ))

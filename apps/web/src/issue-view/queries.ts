@@ -190,6 +190,50 @@ export function useWorkers() {
   });
 }
 
+export function useIssueChanges(issueId: string, runId?: string) {
+  const company = useCompany();
+  return useQuery({
+    queryKey: viewKey(company, issueId, "changes", runId ?? "latest"),
+    enabled: Boolean(company.scope),
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const { client, header } = company.request();
+      return result(
+        await client.GET("/v1/issues/{issue}/changes", {
+          params: { header, path: { issue: issueId }, query: { run_id: runId } },
+          signal,
+        }),
+      );
+    },
+  });
+}
+
+export function useChangeDiff(issueId: string) {
+  const company = useCompany();
+  return async ({
+    repositoryId,
+    scope,
+    path,
+    runId,
+  }: {
+    repositoryId: string | null;
+    scope: "committed" | "uncommitted";
+    path: string;
+    runId: string | null;
+  }) => {
+    const { client, header } = company.request();
+    return result(
+      await client.GET("/v1/issues/{issue}/changes/diff", {
+        params: {
+          header,
+          path: { issue: issueId },
+          query: { repository_id: repositoryId, scope, path, run_id: runId },
+        },
+      }),
+    );
+  };
+}
+
 const emptyFeed: FeedSnapshot = { events: [], live: [], status: "loading" };
 
 export function useTranscript(issueId: string) {

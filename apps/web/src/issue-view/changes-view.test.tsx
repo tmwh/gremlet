@@ -40,6 +40,7 @@ const repository = (extra: Partial<RepositoryChanges> = {}): RepositoryChanges =
       author_email: "rivet@example.com",
       authored_at: "2026-12-01T10:00:00Z",
       subject: "Add the pairing code",
+      run_id: "run_2",
     },
   ],
   commits_truncated: false,
@@ -55,7 +56,7 @@ const report = (extra: Partial<ChangesReport> = {}): ChangesReport => ({
   attempt: 1,
   reported_at: "2026-12-01T17:02:11Z",
   worker_id: "wkr_1",
-  workspace: "live",
+  workspace: "held",
   reports: [
     { run_id: "run_2", attempt: 1, reported_at: "2026-12-01T17:02:11Z" },
     { run_id: "run_1", attempt: 1, reported_at: "2026-12-01T12:00:00Z" },
@@ -175,13 +176,13 @@ test("a diff that fails to load says so", async () => {
   expect(await screen.findByText("Could not load this diff.")).toBeTruthy();
 });
 
-test("an offline worker, a parked workspace and a released one each explain the report", () => {
+test("an offline worker, a held workspace and a released one each explain the report", () => {
   const { unmount } = show(report(), { workerOffline: true });
   expect(screen.getByText(/mira-mbp is offline/)).toBeTruthy();
   unmount();
-  const parked = show(report({ workspace: "parked" }));
-  expect(screen.getByText(/parked and comes back at the next run/)).toBeTruthy();
-  parked.unmount();
+  const held = show(report());
+  expect(screen.getByText(/New edits appear here when the next run ends/)).toBeTruthy();
+  held.unmount();
   show(report({ workspace: "released" }));
   expect(screen.getByText(/workspace is released/)).toBeTruthy();
 });

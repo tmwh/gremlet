@@ -9,13 +9,17 @@ import { ApiSessionContext } from "../api-session";
 import { useTeam } from "../company/queries";
 import { statusColors, statusLabels } from "../issues/list-status";
 import type { Issue } from "../use-issue-list";
+import { changedFileCount } from "./changes-model";
+import { ChangesView } from "./changes-view";
 import { Composer, PendingStrip, StatusLine } from "./composer";
 import { Conversation, type Names, PersonMessage } from "./conversation";
 import { buildConversation, type Comment, isUnread } from "./conversation-model";
 import {
   type Attachment,
   useActiveHolds,
+  useChangeDiff,
   useIssueAttachments,
+  useIssueChanges,
   useIssueComments,
   useIssueSession,
   useIssueWaits,
@@ -71,6 +75,11 @@ export function IssueView({
   const workers = useWorkers().data ?? [];
   const open = useOpenRequests(issue.id);
   const firstRequest = open.requests.at(0);
+  const [tab, setTab] = useState<"conversation" | "changes">("conversation");
+  const [changesRun, setChangesRun] = useState<string>();
+  const changes = useIssueChanges(issue.id, changesRun);
+  const loadDiff = useChangeDiff(issue.id);
+  const changeCount = changedFileCount(changes.data);
   const [editing, setEditing] = useState<Comment>();
   const [draft, setDraft] = useState({ text: "", version: 0 });
   const [notice, setNotice] = useState<string>();
@@ -241,6 +250,23 @@ export function IssueView({
             <Trans>Open issue</Trans>
           </Link>
         )}
+        <div role="tablist" aria-label={t`Show`} className="flex gap-1">
+          {(["conversation", "changes"] as const).map((id) => (
+            <Button
+              key={id}
+              role="tab"
+              variant={tab === id ? "secondary" : "ghost"}
+              size="sm"
+              aria-selected={tab === id}
+              onClick={() => setTab(id)}
+            >
+              {id === "conversation" ? t`Conversation` : t`Changes`}
+              {id === "changes" && changeCount > 0 && (
+                <span className="ms-1 tabular-nums">{changeCount}</span>
+              )}
+            </Button>
+          ))}
+        </div>
         {access && onPane && (
           <Button
             variant="ghost"
@@ -274,7 +300,28 @@ export function IssueView({
               : t`This issue’s live conversation is not available to you.`}
         </p>
       )}
-      {feed.status === "loading" && feed.events.length === 0 ? (
+      {tab === "changes" ? (
+        changes.isError ? (
+          <p role="alert" className="px-5 py-10 text-center text-sm text-muted-foreground">
+            <Trans>Could not load what this issue changed.</Trans>
+          </p>
+        ) : changes.data ? (
+          <ChangesView
+            report={changes.data}
+            load={loadDiff}
+            workerName={workspaceWorker?.hostname}
+            workerOffline={
+              Boolean(workers.find((worker) => worker.id === changes.data.worker_id)) &&
+              workers.find((worker) => worker.id === changes.data.worker_id)?.status !== "online"
+            }
+            onRun={setChangesRun}
+          />
+        ) : (
+          <p role="status" className="px-5 py-10 text-center text-sm text-muted-foreground">
+            <Trans>Loading the changes…</Trans>
+          </p>
+        )
+      ) : feed.status === "loading" && feed.events.length === 0 ? (
         <p role="status" className="px-5 py-10 text-center text-sm text-muted-foreground">
           <Trans>Loading the conversation…</Trans>
         </p>

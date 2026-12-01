@@ -1,73 +1,12 @@
-export type ChangeStatus =
-  | "added"
-  | "modified"
-  | "deleted"
-  | "renamed"
-  | "copied"
-  | "type_changed"
-  | "untracked";
+import type { components } from "@gremlet/api-client";
 
-export type DiffState = "stored" | "too_large" | "binary" | "not_stored";
-
-export type ChangedFile = {
-  path: string;
-  old_path: string | null;
-  status: ChangeStatus;
-  additions: number | null;
-  deletions: number | null;
-  binary: boolean;
-  diff: DiffState;
-  diff_bytes: number | null;
-};
-
-export type ChangedCommit = {
-  sha: string;
-  author_name: string;
-  author_email: string;
-  authored_at: string;
-  subject: string;
-};
-
-export type RepositoryChanges = {
-  repository_id: string;
-  remote_url: string;
-  path: string;
-  branch: string | null;
-  base_ref: string;
-  base_sha: string;
-  head_sha: string;
-  pushed_sha: string | null;
-  commits: ChangedCommit[];
-  commits_truncated: boolean;
-  committed: ChangedFile[];
-  uncommitted: ChangedFile[];
-  files_truncated: boolean;
-};
-
-export type ChangesReport = {
-  issue_id: string;
-  run_id: string | null;
-  attempt: number;
-  reported_at: string;
-  worker_id: string;
-  workspace: "live" | "parked" | "released" | "unknown";
-  reports: { run_id: string; attempt: number; reported_at: string }[];
-  repositories: RepositoryChanges[];
-};
-
-export type ChangeScope = "committed" | "uncommitted";
-
-export type ChangeDiff = {
-  path: string;
-  old_path: string | null;
-  scope: ChangeScope;
-  status: ChangeStatus;
-  binary: boolean;
-  state: DiffState;
-  size_bytes: number | null;
-  limit_bytes: number;
-  diff: string | null;
-};
+type Schemas = components["schemas"];
+export type ChangedFile = Schemas["FileChange"];
+export type ChangedCommit = Schemas["CommitSummary"];
+export type RepositoryChanges = Schemas["RepositoryChanges"];
+export type ChangesReport = Schemas["IssueChanges"];
+export type ChangeDiff = Schemas["ChangeDiff"];
+export type ChangeScope = Schemas["ChangeScope"];
 
 export const repositoryName = (remoteUrl: string) =>
   remoteUrl
@@ -88,6 +27,9 @@ export function sumLines(files: ChangedFile[]) {
 }
 
 /** The scope to open first: what the run left uncommitted is what is still moving. */
+export const repositoryKey = (repository: RepositoryChanges) =>
+  repository.repository_id ?? repository.path;
+
 export const firstScope = (repository: RepositoryChanges): ChangeScope =>
   repository.committed.length === 0 && repository.uncommitted.length > 0
     ? "uncommitted"
@@ -96,7 +38,7 @@ export const firstScope = (repository: RepositoryChanges): ChangeScope =>
 export type PushState = "never" | "behind" | "pushed";
 
 export const pushState = (repository: RepositoryChanges): PushState =>
-  repository.pushed_sha === null
+  !repository.pushed_sha
     ? "never"
     : repository.pushed_sha === repository.head_sha
       ? "pushed"
@@ -107,6 +49,6 @@ export function changedFileCount(report: ChangesReport | undefined) {
   const paths = new Set<string>();
   for (const repository of report?.repositories ?? [])
     for (const file of [...repository.committed, ...repository.uncommitted])
-      paths.add(repository.repository_id + "\0" + file.path);
+      paths.add(repositoryKey(repository) + "\0" + file.path);
   return paths.size;
 }
