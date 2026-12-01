@@ -74,8 +74,13 @@ function neverReaches(name, forbidden, rule) {
 dependsOnlyOn("gremlet-core", [], "gremlet-core depends on nothing in the workspace");
 dependsOnlyOn(
   "gremlet-ops",
-  ["gremlet-core", "gremlet-db", "gremlet-store"],
-  "gremlet-ops depends on core, db, and store only",
+  ["gremlet-core", "gremlet-db", "gremlet-store", "gremlet-integrations"],
+  "gremlet-ops depends on core, db, store, and integrations only",
+);
+dependsOnlyOn(
+  "gremlet-integrations",
+  ["gremlet-core"],
+  "gremlet-integrations depends on core only",
 );
 
 for (const role of roles) {

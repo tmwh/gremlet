@@ -82,7 +82,7 @@ reason = "Role crates never depend on each other; only gremlet-server wires them
 
 [[bans.deny]]
 crate = "gremlet-integrations"
-wrappers = ["gremlet-server"]
+wrappers = ["gremlet-ops", "gremlet-server"]
 reason = "Integrations hold platform credentials; the worker never links them."
 
 [sources]
