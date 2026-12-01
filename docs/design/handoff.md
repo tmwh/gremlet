@@ -346,6 +346,10 @@ ux.md 6.14 specifies them, inventory rows 78 to 80 list their states and routes,
 | The scope checkboxes and the organization | `tkScopes()`, `tkOrgs()` | The scopes with their names and sentences as the platform sends them | One component for the consent page, the device page and New token. |
 | Revoke tokens and connected apps | `EndAccessBtn()`, `Dialogs["end-access"]` in `screens-tokens.js`, placed by `MembersSettings()` | `member.revoke_credentials` | Owners and admins; on an owner's row only for an owner. It ends tokens, connected apps and CLI sign-ins, not browser sessions, and the dialog says so. |
 
+### 2.15 Where the web client and the drawing differ
+
+ux.md 17.13 (rows 146 to 159) lists, for the issue filters, the team's settings, the roster, the project page, the inbox and the notification settings, what the web client has, what the design shows, and which side gives way. Eight rows ask something of the build: a picker by name in place of a typed ID (146, 148, 149), the question before a team becomes private (150), named capabilities (151), tool names for each harness (153), two project tabs (155), and who raised a card (157). Seven rows take the build's answer into the design; the prototype still shows the earlier drawing there (146, 152, 153, 154, 156, 158, 159).
+
 ## 3. Build order for M1
 
 Ordered so that each step ends in something a person can use, and so that the path "empty instance to a team that works" is whole as early as possible. The prototype route for each screen is in ux.md section 5.
