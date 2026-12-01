@@ -8,6 +8,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronRight, Folder, UsersRound } from "lucide-react";
 import { PauseControls } from "../orchestration/controls";
 import { type Team, useProject, useProjects, useTeam, useTeams } from "../queries";
+import { OnDemandBanner } from "../staffing/on-demand-banner";
 import { accessLabels, harnessLabels } from "./fields";
 import { Gremlin } from "./gremlin";
 import { HireDialog, useCanAddTeam } from "./hire-dialog";
@@ -175,6 +176,7 @@ function TeamDetails({ team, tab, onTabChange }: TeamTabs & { team: Team }) {
           )}
         </div>
       </header>
+      <OnDemandBanner team={team} />
       <Tabs
         value={tab}
         onValueChange={(value) => {

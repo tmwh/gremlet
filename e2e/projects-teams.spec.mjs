@@ -70,6 +70,15 @@ test("smoke/US-08.1 creates projects with a plain remote and without a repositor
       await dialog.getByLabel("Repository URL", { exact: true }).fill(remote);
     }
     await dialog.getByRole("button", { name: "Create project", exact: true }).click();
+    await expect(dialog.locator('[data-step="staffing"]')).toContainText(`${name} is created.`);
+    if (remote) {
+      await dialog.getByRole("button", { name: `Hire into ${name}`, exact: true }).click();
+      const hire = page.getByRole("dialog", { name: `Hire into ${name}`, exact: true });
+      await expect(hire.getByRole("radio", { name: /^Blank team/ })).toBeChecked();
+      await hire.getByRole("button", { name: "Cancel", exact: true }).click();
+    } else {
+      await dialog.getByRole("button", { name: "Not now", exact: true }).click();
+    }
     await expect(dialog).toBeHidden();
 
     const { items } = await api("/v1/projects");
@@ -502,6 +511,7 @@ test("smoke/TMW-115 a new organization pairs a computer, adds a project and a te
   await projectDialog.getByLabel("Project name").fill("Shop");
   await projectDialog.getByLabel("Issue key prefix").fill("SHOP");
   await projectDialog.getByRole("button", { name: "Create project", exact: true }).click();
+  await projectDialog.getByRole("button", { name: "Not now", exact: true }).click();
   await expect(main.getByRole("heading", { name: "Shop", level: 1 })).toBeVisible();
   await expect(main.getByText(/^No teams yet\./)).toBeVisible();
 
