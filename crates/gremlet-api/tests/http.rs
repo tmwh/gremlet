@@ -112,6 +112,7 @@ async fn the_generated_routes_serve_the_operations() {
         .await;
     // The projects, teams, and agents the structure operations' examples name.
     test.structure_fixtures(&alpha).await;
+    test.context_fixtures(&alpha).await;
     test.secret_fixtures(&alpha).await;
     // The worker and accounts the account operations' examples name.
     test.account_fixtures(&alpha).await;
