@@ -417,3 +417,145 @@ async fn an_existing_checkout_is_given_back_as_the_member_left_it() {
         .unwrap();
     assert_eq!(holding.checkout_path, member.display().to_string());
 }
+
+/// The recovery refs of a repository, oldest first.
+fn recovery_refs(dir: &Path, workspace_id: &str) -> Vec<String> {
+    let refs = git(
+        dir,
+        &[
+            "for-each-ref",
+            "--sort=refname",
+            "--format=%(refname)",
+            &format!("refs/gremlet/recovery/{workspace_id}"),
+        ],
+    );
+    refs.lines().map(str::to_owned).collect()
+}
+
+/// TMW-65, existing mode: a file the member creates in their own checkout while an issue holds
+/// it is never lost. Giving the checkout back and closing the issue each save it under a
+/// recovery ref first, take out only what was saved, and the member restores it from that ref.
+/// Recovery refs older than 30 days go when the next one is made.
+#[tokio::test]
+async fn a_file_the_member_creates_while_an_issue_holds_the_checkout_is_kept_under_a_recovery_ref()
+{
+    let fixture = Fixture::new();
+    let member = fixture.member().await;
+    let old = git(&member, &["rev-parse", "HEAD"]);
+    git(
+        &member,
+        &["update-ref", "refs/gremlet/recovery/ws-old/1000-0", &old],
+    );
+    let before = state_of(&member);
+
+    let root = fixture.ready(&fixture.spec("ws-1", existing()), &[]).await;
+    let app = root.join("app");
+    std::fs::write(app.join("agent.txt"), "the agent's notes\n").unwrap();
+    std::fs::write(member.join("member-notes.txt"), "written by the member\n").unwrap();
+
+    fixture
+        .preparer
+        .settle(&fixture.runtime, &BTreeSet::new())
+        .await;
+    assert_eq!(state_of(&member), before, "the checkout is given back");
+    assert!(
+        recovery_refs(&member, "ws-old").is_empty(),
+        "a recovery ref older than 30 days goes"
+    );
+    let given_back = recovery_refs(&member, "ws-1");
+    assert_eq!(given_back.len(), 1, "{given_back:?}");
+    assert_eq!(
+        git(
+            &member,
+            &["show", &format!("{}:member-notes.txt", given_back[0])]
+        ),
+        "written by the member"
+    );
+    git(
+        &member,
+        &[
+            "restore",
+            "--source",
+            &given_back[0],
+            "--",
+            "member-notes.txt",
+        ],
+    );
+    assert_eq!(
+        read(&member.join("member-notes.txt")),
+        "written by the member\n"
+    );
+    std::fs::remove_file(member.join("member-notes.txt")).unwrap();
+
+    fixture.ready(&fixture.spec("ws-1", existing()), &[]).await;
+    assert_eq!(read(&app.join("agent.txt")), "the agent's notes\n");
+    std::fs::write(member.join("second.txt"), "also the member's\n").unwrap();
+    fixture
+        .preparer
+        .release(
+            &fixture.runtime,
+            &gremlet_harness::WorkspaceHandle { key: "ws-1".into() },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        state_of(&member),
+        before,
+        "a closed issue gives the checkout back"
+    );
+    let refs = recovery_refs(&member, "ws-1");
+    assert_eq!(refs.len(), 2, "{refs:?}");
+    let released = refs.iter().find(|r| **r != given_back[0]).unwrap();
+    assert_eq!(
+        git(&member, &["show", &format!("{released}:second.txt")]),
+        "also the member's"
+    );
+    assert_eq!(
+        git(&member, &["show", &format!("{released}:agent.txt")]),
+        "the agent's notes"
+    );
+    git(
+        &member,
+        &["restore", "--source", released, "--", "second.txt"],
+    );
+    assert_eq!(read(&member.join("second.txt")), "also the member's\n");
+    assert_eq!(git(&member, &["for-each-ref", "refs/gremlet/parked"]), "");
+}
+
+/// TMW-65, shared mode: a closed issue's uncommitted work leaves Gremlet's own checkout only
+/// after a copy is saved under a recovery ref in the repository's mirror.
+#[tokio::test]
+async fn a_closed_issues_uncommitted_work_in_the_shared_checkout_is_kept_under_a_recovery_ref() {
+    let fixture = Fixture::new();
+    let policy = shared(v1::IgnoredFiles::Keep);
+    let root = fixture.ready(&fixture.spec("ws-a", policy), &[]).await;
+    let app = root.join("app");
+    std::fs::write(app.join("README.md"), "changed by a\n").unwrap();
+    std::fs::write(app.join("a-notes.txt"), "a's scratch\n").unwrap();
+
+    fixture
+        .preparer
+        .release(
+            &fixture.runtime,
+            &gremlet_harness::WorkspaceHandle { key: "ws-a".into() },
+        )
+        .await
+        .unwrap();
+    assert_eq!(git(&app, &["status", "--porcelain"]), "");
+    let mirror = std::fs::read_dir(fixture.root.join("repos"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let refs = recovery_refs(&mirror, "ws-a");
+    assert_eq!(refs.len(), 1, "{refs:?}");
+    assert_eq!(
+        git(&mirror, &["show", &format!("{}:a-notes.txt", refs[0])]),
+        "a's scratch"
+    );
+    assert_eq!(
+        git(&mirror, &["show", &format!("{}:README.md", refs[0])]),
+        "changed by a"
+    );
+}

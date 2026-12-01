@@ -67,6 +67,14 @@ const SCRIPT: &str = r#"{
       {"do": "tool", "name": "shell", "input": {"command": "sleep 30"}},
       {"do": "say", "text": "unreachable"}
     ]},
+    {"when": "hold the checkout", "steps": [
+      {"do": "tool", "name": "shell", "input": {"command": "for d in */; do echo held > \"$d/a-notes.txt\"; echo changed > \"$d/README.md\"; done; sleep 3"}},
+      {"do": "say", "text": "held"}
+    ]},
+    {"when": "take the checkout next", "steps": [
+      {"do": "tool", "name": "shell", "input": {"command": "for d in */; do git -C \"$d\" branch --show-current; echo b > \"$d/b-notes.txt\"; done"}},
+      {"do": "say", "text": "took"}
+    ]},
     {"when": "summarize", "steps": [{"do": "say", "text": "summary"}]}
   ],
   "subagents": []
@@ -232,7 +240,7 @@ async fn enrollment_token(platform: &Platform, org: &TestOrganization) -> String
 
 /// A real worker with the stub harness serving runs of the codex harness.
 struct RealWorker {
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
     id: WorkerId,
     stop: CancellationToken,
 }
@@ -289,7 +297,7 @@ async fn real_worker(platform: &Platform, org: &TestOrganization, origin: &str) 
     let stop = CancellationToken::new();
     tokio::spawn(worker.run(stop.clone()));
     RealWorker {
-        _dir: dir,
+        dir,
         id: registration.worker_id.parse().unwrap(),
         stop,
     }
@@ -1173,5 +1181,198 @@ async fn us_13_3_the_full_session_is_not_found_from_another_organization() {
     )
     .await;
     assert_eq!(own["runs"], json!([]));
+    test.drop().await;
+}
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let output = std::process::Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .env("GIT_AUTHOR_NAME", "Test")
+        .env("GIT_AUTHOR_EMAIL", "test@example.invalid")
+        .env("GIT_COMMITTER_NAME", "Test")
+        .env("GIT_COMMITTER_EMAIL", "test@example.invalid")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+/// The run of an issue, as `run.list` shows it.
+async fn run_of(platform: &Platform, org: &TestOrganization, issue: &str) -> Value {
+    call(platform, org, "run.list", json!({ "issue": issue })).await["items"][0].clone()
+}
+
+/// US-19.3 through the gateway: with the shared-checkout mode, the orchestrator places the first
+/// writing team's run on the real worker, and the second team's run waits as `checkout_busy`
+/// naming the first issue while it holds the lease. When the first run ends, the second is
+/// placed; at the hand-over the worker checkpoints the first team's tracked and untracked work
+/// and cleans the tree, and the second runs on its own branch with nothing of the first visible.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_19_3_writing_teams_take_turns_on_the_shared_checkout_through_the_gateway() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let platform = test.platform.clone();
+    let org = test.organization("alpha", "ALP").await;
+    let scratch = tempfile::tempdir().unwrap();
+    let source = scratch.path().join("app");
+    std::fs::create_dir_all(&source).unwrap();
+    git(&source, &["init", "--quiet", "-b", "main"]);
+    std::fs::write(source.join("README.md"), "readme\n").unwrap();
+    git(&source, &["add", "--all"]);
+    git(&source, &["commit", "--quiet", "-m", "first"]);
+    let project = call(
+        &platform,
+        &org,
+        "project.create",
+        json!({ "name": "Runs", "key": "RUN", "repository": {
+            "provider": "git", "remote_url": format!("file://{}", source.display()),
+            "default_branch": "main" } }),
+    )
+    .await;
+    let team = |name: &'static str| {
+        let platform = platform.clone();
+        let org = &org;
+        let project = project["id"].clone();
+        async move {
+            call(
+                &platform,
+                org,
+                "team.create",
+                json!({ "project_id": project, "name": name, "harness": "codex",
+                    "repo_access": "write",
+                    "lead": { "name": format!("{name} lead"), "model": "stub-lead" } }),
+            )
+            .await["id"]
+                .clone()
+        }
+    };
+    let core = team("Core").await;
+    let web = team("Web").await;
+
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let worker = real_worker(&platform, &org, &format!("http://{addr}")).await;
+    eventually("the worker to be online", || async {
+        let workers = call(&platform, &org, "worker.list", json!({})).await;
+        let online = workers["items"].as_array().unwrap().iter().any(|w| {
+            w["id"] == worker.id.to_string()
+                && w["status"] == "online"
+                && w["workspace_modes"]
+                    .as_array()
+                    .is_some_and(|modes| modes.iter().any(|m| m == "shared"))
+        });
+        online.then_some(())
+    })
+    .await;
+    call(
+        &platform,
+        &org,
+        "workspace_policy.set",
+        json!({ "project_id": project["id"], "worker_id": worker.id, "mode": "shared" }),
+    )
+    .await;
+    let chooser = On(worker.id);
+    let first = call(
+        &platform,
+        &org,
+        "issue.create",
+        json!({ "title": "hold the checkout", "project_id": project["id"], "assignee_team_id": core }),
+    )
+    .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let second = call(
+        &platform,
+        &org,
+        "issue.create",
+        json!({ "title": "take the checkout next", "project_id": project["id"], "assignee_team_id": web }),
+    )
+    .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    platform
+        .orchestrate(org.id, &chooser, platform.runs())
+        .await
+        .unwrap();
+
+    let waiting = run_of(&platform, &org, &second).await;
+    assert_eq!(waiting["state"], "queued");
+    assert_eq!(waiting["blocked_reason"], "checkout_busy");
+    assert_eq!(waiting["blocked_by_issue_id"], first.as_str());
+    let checkout = eventually("the first run to write in the checkout", || async {
+        let workspaces = worker.dir.path().join("runs").join("ws");
+        let shared = std::fs::read_dir(&workspaces)
+            .ok()?
+            .flatten()
+            .find(|e| e.file_name().to_string_lossy().starts_with("shared-"))?;
+        let app = std::fs::read_dir(shared.path())
+            .ok()?
+            .flatten()
+            .next()?
+            .path();
+        app.join("a-notes.txt").exists().then_some(app)
+    })
+    .await;
+    assert_eq!(
+        git(&checkout, &["branch", "--show-current"]),
+        format!("gremlet/{first}")
+    );
+    platform
+        .orchestrate(org.id, &chooser, platform.runs())
+        .await
+        .unwrap();
+    assert_eq!(
+        run_of(&platform, &org, &second).await["blocked_reason"],
+        "checkout_busy",
+        "the holder still runs"
+    );
+
+    eventually("the second run to start after the first ends", || async {
+        platform
+            .orchestrate(org.id, &chooser, platform.runs())
+            .await
+            .unwrap();
+        let run = run_of(&platform, &org, &second).await;
+        (run["state"] == "ended").then_some(())
+    })
+    .await;
+    assert_eq!(run_of(&platform, &org, &first).await["outcome"], "finished");
+    assert_eq!(
+        run_of(&platform, &org, &second).await["outcome"],
+        "finished"
+    );
+    assert_eq!(
+        git(&checkout, &["branch", "--show-current"]),
+        format!("gremlet/{second}"),
+        "the second team runs on its own branch"
+    );
+    assert!(checkout.join("b-notes.txt").exists());
+    assert!(!checkout.join("a-notes.txt").exists());
+    assert_eq!(
+        std::fs::read_to_string(checkout.join("README.md")).unwrap(),
+        "readme\n"
+    );
+    let parked = format!("refs/gremlet/parked/{first}/0");
+    assert_eq!(
+        git(&checkout, &["show", &format!("{parked}:a-notes.txt")]),
+        "held"
+    );
+    assert_eq!(
+        git(&checkout, &["show", &format!("{parked}:README.md")]),
+        "changed"
+    );
+    served.stop().await;
     test.drop().await;
 }

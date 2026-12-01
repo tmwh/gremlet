@@ -4,9 +4,16 @@
 //!
 //! The platform gives the checkout to one run at a time (its lease); this side keeps every issue
 //! apart. When another issue takes the checkout, the holder's tracked and untracked files are
-//! saved as a commit under `refs/gremlet/parked/` (the same parking as the worktree mode), the
-//! tree is reset and cleaned, and the next issue's branch is switched to and its own parked work
-//! restored. A holder with a running attempt or a live background command keeps the checkout,
+//! saved as a commit under `refs/gremlet/parked/` (the same parking as the worktree mode), and
+//! the next issue's branch is switched to and its own parked work restored.
+//!
+//! Nothing is taken out of a checkout without a copy first. Before Gremlet puts an issue's work
+//! away or discards a closed issue's work, it saves the tracked and untracked files as a commit
+//! under `refs/gremlet/recovery/<workspace>/<milliseconds>-<repository>`, kept for at least
+//! [`RECOVERY_KEPT_MS`], and then takes out of the tree exactly the paths in that commit, each
+//! only while it is still as saved. There is no `git reset --hard` and no blanket `git clean`
+//! of non-ignored files: a file that appears or changes after the save stays where it is. The
+//! worker's log names the ref. A holder with a running attempt or a live background command keeps the checkout,
 //! and the assignment is refused as `CHECKOUT_BUSY`.
 //!
 //! In the `existing` mode the checkout is one a member already has, registered on this machine
@@ -19,8 +26,8 @@
 //!   `CHECKOUT_DIRTY`, so the member's own work is never reset, cleaned, or stashed over;
 //! - a clean tree on any branch is taken: the branch (or detached commit) is recorded, the issue's
 //!   branch is switched to, and once no attempt or command of the issue lives, the issue's work
-//!   is parked, the tree reset and cleaned of what was just saved (ignored files are never
-//!   cleaned), and the member's branch switched back to;
+//!   is parked, exactly what was just saved is taken out of the tree (ignored files are never
+//!   touched), and the member's branch switched back to;
 //! - when the member moved the checkout off the issue's branch meanwhile, Gremlet leaves it as it
 //!   is and the issue continues from its branch's last commit.
 
@@ -35,12 +42,17 @@ use sha2::{Digest as _, Sha256};
 use super::{
     Checkout, Kept, Limits, Mode, PARKED_REFS, PlainWorktrees, PrepareError, Shape, State,
     Workspace, checkouts_of, dir_size, git, git_output, now_ms, ref_exists, resolve_base, restore,
-    snapshot,
+    run_git, snapshot,
 };
 
 const REGISTRY_FILE: &str = "checkouts.json";
 /// How many changed paths a `CHECKOUT_DIRTY` refusal names.
 const DIRTY_PATHS_SHOWN: usize = 10;
+/// Where a copy of everything Gremlet takes out of a shared or existing checkout is kept.
+const RECOVERY_REFS: &str = "refs/gremlet/recovery";
+/// How long a recovery ref is kept at least: 30 days. An older one is removed the next time work
+/// is saved in the same repository.
+const RECOVERY_KEPT_MS: u64 = 30 * 24 * 60 * 60 * 1000;
 
 /// A member's checkout that the machine's owner registered for Gremlet to use as it is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -324,8 +336,8 @@ impl PlainWorktrees {
         )
     }
 
-    /// Park the holder of a project's checkout: save its work, reset and clean the tree of
-    /// exactly what was saved, and in the existing mode switch back to the member's branch.
+    /// Park the holder of a project's checkout: save its work, take exactly what was saved out
+    /// of the tree, and in the existing mode switch back to the member's branch.
     async fn put_away(
         &self,
         state: &mut State,
@@ -352,19 +364,17 @@ impl PlainWorktrees {
                     checkout.parked = None;
                     continue;
                 }
-                let commit = snapshot(&dir, &self.root.join(format!("park-{holder}.idx"))).await?;
+                let scratch = self.root.join(format!("park-{holder}.idx"));
+                let saved = save_and_clear(&dir, &scratch, &holder, index).await?;
                 let name = format!("{PARKED_REFS}/{holder}/{index}");
-                git(&dir, &["update-ref", &name, &commit]).await?;
-                checkout.parked = Some(commit);
-                git(&dir, &["reset", "--quiet", "--hard"]).await?;
-                let clean = if !shared.existing && workspace.limits.clean_ignored {
-                    "-fdx"
-                } else {
-                    "-fd"
-                };
-                git(&dir, &["clean", "--quiet", clean]).await?;
+                git(&dir, &["update-ref", &name, &saved.commit]).await?;
+                checkout.parked = Some(saved.commit.clone());
+                if !shared.existing && workspace.limits.clean_ignored {
+                    git(&dir, &["clean", "--quiet", "-fdX"]).await?;
+                }
+                saved.log(&holder, &dir, "put the issue's work away");
                 if let Some(to) = shared.return_to.get(&checkout.url) {
-                    switch_back(&dir, to).await?;
+                    give_back(&dir, to).await;
                 }
             }
             workspace.kept = Kept::Parked;
@@ -592,8 +602,9 @@ impl PlainWorktrees {
         Ok(handle)
     }
 
-    /// The issue closed: its uncommitted work is discarded, as a closed worktree's is, and its
-    /// parked state removed. Its branch stays.
+    /// The issue closed: its uncommitted work leaves the checkout, as a closed worktree's does,
+    /// but only after a copy is saved under a recovery ref; its parked state is removed. Its
+    /// branch stays.
     pub(super) async fn release_shared(
         &self,
         state: &mut State,
@@ -613,10 +624,11 @@ impl PlainWorktrees {
                 && let Some(dir) = dir.as_ref().filter(|d| d.join(".git").exists())
                 && current_head(dir).await? == format!("refs/heads/{}", checkout.branch)
             {
-                git(dir, &["reset", "--quiet", "--hard"]).await?;
-                git(dir, &["clean", "--quiet", "-fd"]).await?;
+                let scratch = self.root.join(format!("release-{id}.idx"));
+                let saved = save_and_clear(dir, &scratch, id, index).await?;
+                saved.log(id, dir, "the issue closed; took its uncommitted work out");
                 if let Some(to) = shared.return_to.get(&checkout.url) {
-                    switch_back(dir, to).await?;
+                    give_back(dir, to).await;
                 }
             }
             if checkout.parked.is_some() {
@@ -661,6 +673,252 @@ impl PlainWorktrees {
     }
 }
 
+/// What [`save_and_clear`] did to one checkout.
+struct Saved {
+    /// The commit of the checkout's tracked and untracked files on top of its `HEAD`.
+    commit: String,
+    /// The recovery ref that keeps it, when anything differed from `HEAD`.
+    recovery: Option<String>,
+    /// How many paths were taken out of the tree.
+    taken: usize,
+    /// Paths that changed after the save, left as they are.
+    left: Vec<String>,
+}
+
+impl Saved {
+    fn log(&self, workspace_id: &str, dir: &Path, what: &str) {
+        if let Some(recovery) = &self.recovery {
+            tracing::info!(
+                %workspace_id,
+                dir = %dir.display(),
+                recovery_ref = %recovery,
+                paths = self.taken,
+                "{what}; a copy is kept under {recovery} (git restore --source {recovery} -- <path> brings a file back)"
+            );
+        }
+        if !self.left.is_empty() {
+            tracing::warn!(
+                %workspace_id,
+                dir = %dir.display(),
+                left = ?self.left,
+                "paths that changed after the save were left in the checkout as they are"
+            );
+        }
+    }
+}
+
+/// Save a checkout's tracked and untracked files under a recovery ref, then take out of the tree
+/// exactly what was saved. Recovery refs older than [`RECOVERY_KEPT_MS`] go first.
+async fn save_and_clear(
+    dir: &Path,
+    scratch: &Path,
+    workspace_id: &str,
+    index: usize,
+) -> Result<Saved, PrepareError> {
+    prune_recovery(dir).await;
+    let commit = snapshot(dir, scratch).await?;
+    let changed = git(dir, &["diff", "--quiet", "HEAD", &commit])
+        .await
+        .is_err();
+    let recovery = if changed {
+        let name = format!("{RECOVERY_REFS}/{workspace_id}/{}-{index}", now_ms());
+        git(dir, &["update-ref", &name, &commit]).await?;
+        Some(name)
+    } else {
+        None
+    };
+    let taken = clear_saved(dir, &commit).await?;
+    let left = dirty_paths(dir).await?;
+    Ok(Saved {
+        commit,
+        recovery,
+        taken,
+        left,
+    })
+}
+
+/// Take a saved commit's changes out of the checkout: each path the commit changes from `HEAD`
+/// goes back to `HEAD` (a new one is removed) only while the tree still has it exactly as the
+/// commit saved it. Returns how many paths were taken out.
+async fn clear_saved(dir: &Path, commit: &str) -> Result<usize, PrepareError> {
+    let raw = git_output(
+        dir,
+        &[
+            "diff",
+            "-z",
+            "--raw",
+            "--no-renames",
+            "--no-abbrev",
+            "HEAD",
+            commit,
+        ],
+    )
+    .await?;
+    let mut fields = raw.split('\0');
+    let mut entries = Vec::new();
+    while let Some(meta) = fields.next() {
+        let Some(path) = fields.next() else {
+            break;
+        };
+        let parts: Vec<&str> = meta.trim_start_matches(':').split(' ').collect();
+        if let [_, mode, _, blob, status, ..] = parts.as_slice() {
+            entries.push((
+                status.starts_with('A'),
+                status.starts_with('D'),
+                (*mode).to_owned(),
+                (*blob).to_owned(),
+                path.to_owned(),
+            ));
+        }
+    }
+    let mut files = Vec::new();
+    let mut as_saved = vec![false; entries.len()];
+    for (at, (_, deleted, mode, _, path)) in entries.iter().enumerate() {
+        let file = dir.join(path);
+        let metadata = tokio::fs::symlink_metadata(&file).await.ok();
+        as_saved[at] = match metadata {
+            None => *deleted,
+            Some(_) if *deleted => false,
+            Some(metadata) if mode == "120000" => {
+                metadata.file_type().is_symlink()
+                    && link_blob(dir, &file).await.as_deref() == Some(entries[at].3.as_str())
+            }
+            Some(metadata) => {
+                if metadata.is_file() && !path.contains('\n') {
+                    files.push(at);
+                }
+                false
+            }
+        };
+    }
+    if !files.is_empty() {
+        let input: String = files
+            .iter()
+            .map(|&at| format!("{}\n", entries[at].4))
+            .collect();
+        let ids = run_git(
+            dir,
+            &["hash-object", "--stdin-paths"],
+            &[],
+            Some(input.as_bytes()),
+        )
+        .await?;
+        for (&at, id) in files.iter().zip(ids.lines()) {
+            as_saved[at] = id.trim() == entries[at].3;
+        }
+    }
+    let mut tracked = Vec::new();
+    let mut added = Vec::new();
+    for ((is_new, _, _, _, path), as_saved) in entries.into_iter().zip(as_saved) {
+        if !as_saved {
+            continue;
+        }
+        if is_new {
+            added.push(path);
+        } else {
+            tracked.push(path);
+        }
+    }
+    let list = |paths: &[String]| {
+        paths
+            .iter()
+            .flat_map(|p| [p.as_bytes(), b"\0"])
+            .flatten()
+            .copied()
+            .collect::<Vec<u8>>()
+    };
+    if !tracked.is_empty() {
+        run_git(
+            dir,
+            &[
+                "--literal-pathspecs",
+                "checkout",
+                "--quiet",
+                "HEAD",
+                "--pathspec-from-file=-",
+                "--pathspec-file-nul",
+            ],
+            &[],
+            Some(&list(&tracked)),
+        )
+        .await?;
+    }
+    if !added.is_empty() {
+        run_git(
+            dir,
+            &[
+                "--literal-pathspecs",
+                "rm",
+                "--cached",
+                "--quiet",
+                "--ignore-unmatch",
+                "--pathspec-from-file=-",
+                "--pathspec-file-nul",
+            ],
+            &[],
+            Some(&list(&added)),
+        )
+        .await?;
+        for path in &added {
+            let file = dir.join(path);
+            if tokio::fs::remove_file(&file).await.is_err() {
+                continue;
+            }
+            let mut parent = file.parent();
+            while let Some(next) = parent.filter(|p| *p != dir) {
+                if tokio::fs::remove_dir(next).await.is_err() {
+                    break;
+                }
+                parent = next.parent();
+            }
+        }
+    }
+    Ok(tracked.len() + added.len())
+}
+
+/// The blob id `git add` would store for a symbolic link as it is now.
+async fn link_blob(dir: &Path, file: &Path) -> Option<String> {
+    let target = tokio::fs::read_link(file).await.ok()?;
+    let target = target.to_str()?.to_owned();
+    run_git(
+        dir,
+        &["hash-object", "--stdin"],
+        &[],
+        Some(target.as_bytes()),
+    )
+    .await
+    .ok()
+    .map(|id| id.trim().to_owned())
+}
+
+/// Remove the recovery refs older than [`RECOVERY_KEPT_MS`].
+async fn prune_recovery(dir: &Path) {
+    let Ok(refs) = git_output(dir, &["for-each-ref", "--format=%(refname)", RECOVERY_REFS]).await
+    else {
+        return;
+    };
+    let cutoff = now_ms().saturating_sub(RECOVERY_KEPT_MS);
+    for name in refs.lines() {
+        let saved_ms = name
+            .rsplit('/')
+            .next()
+            .and_then(|last| last.split('-').next())
+            .and_then(|ms| ms.parse::<u64>().ok());
+        if saved_ms.is_some_and(|ms| ms < cutoff) {
+            let _ = git(dir, &["update-ref", "-d", name]).await;
+        }
+    }
+}
+
+/// Switch a member's checkout back to where it was. When something left in the tree is in the
+/// way, the checkout stays on the issue's branch, and the next assignment is refused as
+/// `CHECKOUT_DIRTY` until the member deals with it.
+async fn give_back(dir: &Path, to: &str) {
+    if let Err(error) = switch_back(dir, to).await {
+        tracing::warn!(%error, dir = %dir.display(), "could not switch the member's checkout back; it stays on the issue's branch");
+    }
+}
+
 /// The link in the existing mode's workspace that leads to the member's checkout.
 async fn link(target: &Path, member: &Path) -> Result<(), PrepareError> {
     match tokio::fs::read_link(target).await {
@@ -692,7 +950,77 @@ async fn link(target: &Path, member: &Path) -> Result<(), PrepareError> {
 
 #[cfg(test)]
 mod tests {
-    use super::same_repository;
+    #![allow(clippy::unwrap_used)]
+
+    use super::{clear_saved, same_repository, snapshot};
+
+    fn git(dir: &std::path::Path, args: &[&str]) -> String {
+        let output = std::process::Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .env("GIT_AUTHOR_NAME", "Test")
+            .env("GIT_AUTHOR_EMAIL", "test@example.invalid")
+            .env("GIT_COMMITTER_NAME", "Test")
+            .env("GIT_COMMITTER_EMAIL", "test@example.invalid")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "git {args:?}");
+        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    }
+
+    /// What changes between the save and the clean stays: only paths still exactly as saved
+    /// leave the tree.
+    #[tokio::test]
+    async fn only_what_was_saved_leaves_the_tree() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("repo");
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        git(&dir, &["init", "--quiet", "-b", "main"]);
+        for (path, text) in [("a.txt", "a\n"), ("b.txt", "b\n"), ("gone.txt", "gone\n")] {
+            std::fs::write(dir.join(path), text).unwrap();
+        }
+        git(&dir, &["add", "--all"]);
+        git(&dir, &["commit", "--quiet", "-m", "first"]);
+
+        std::fs::write(dir.join("a.txt"), "a changed\n").unwrap();
+        std::fs::write(dir.join("b.txt"), "b changed\n").unwrap();
+        std::fs::remove_file(dir.join("gone.txt")).unwrap();
+        std::fs::write(dir.join("src/new.rs"), "new\n").unwrap();
+        std::fs::write(dir.join("later.txt"), "will change\n").unwrap();
+        let commit = snapshot(&dir, &temp.path().join("scratch.idx"))
+            .await
+            .unwrap();
+
+        std::fs::write(dir.join("b.txt"), "b changed again\n").unwrap();
+        std::fs::write(dir.join("later.txt"), "changed after the save\n").unwrap();
+        std::fs::write(dir.join("created-after.txt"), "not saved\n").unwrap();
+
+        let taken = clear_saved(&dir, &commit).await.unwrap();
+        assert_eq!(taken, 3, "a.txt, gone.txt and src/new.rs");
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "a\n");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("gone.txt")).unwrap(),
+            "gone\n"
+        );
+        assert!(!dir.join("src").exists(), "an emptied directory goes");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("b.txt")).unwrap(),
+            "b changed again\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("later.txt")).unwrap(),
+            "changed after the save\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("created-after.txt")).unwrap(),
+            "not saved\n"
+        );
+        assert_eq!(
+            git(&dir, &["show", &format!("{commit}:src/new.rs")]),
+            "new",
+            "the saved commit has everything"
+        );
+    }
 
     #[test]
     fn remote_urls_of_one_repository_match() {
