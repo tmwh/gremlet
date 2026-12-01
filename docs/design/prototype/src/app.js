@@ -69,7 +69,7 @@ function href(path, extra) {
   ["theme", "mode", "chrome"].forEach(function (k) { if (state.q[k] != null) q[k] = state.q[k]; });
   Object.keys(extra || {}).forEach(function (k) { q[k] = extra[k]; });
   var qs = Object.keys(q).map(function (k) { return k + "=" + encodeURIComponent(q[k]); }).join("&");
-  return "#/" + path + (qs ? "?" + qs : "");
+  return "#/" + path + (qs ? (path.indexOf("?") < 0 ? "?" : "&") + qs : "");
 }
 function go(path, extra) { location.hash = href(path, extra); }
 function act(name, arg) { return ' data-act="' + name + '"' + (arg != null ? ' data-arg="' + esc(arg) + '"' : ""); }
@@ -145,6 +145,7 @@ function Sidebar() {
     '<a class="nav" href="' + href("inbox") + '"' + cur("inbox") + ">" + icon("inbox") + "Inbox" + (n ? '<span class="count hot">' + n + "</span>" : "") + "</a>" +
     '<a class="nav" href="' + href("issues") + '"' + cur("issues") + ">" + icon("issues") + "Issues</a>" +
     '<a class="nav" href="' + href("org") + '"' + cur("org") + ">" + icon("teams") + "Organization</a>" +
+    '<a class="nav" href="' + href("drive") + '"' + cur("drive") + ">" + icon("drive") + "Drive</a>" +
     '<div class="sb-sec"><div class="sb-h"><a class="sb-ha" href="' + href("projects") + '"' + cur("projects") + '>Projects</a><button class="btn btn-ghost btn-sm btn-icon" title="Add a project"' + act("dialog", "project") + ">" + icon("plus", "sm") + '<span class="sr">Add a project</span></button></div>' + projects + "</div>" +
     "</div>" +
     '<div class="sb-foot">' +
@@ -184,7 +185,7 @@ function BottomBar() {
     item("issues", "issues", "Issues", r === "issues" || r === "issue") +
     item("org", "teams", "Organization", r === "projects" || r === "project" || r === "teams" || r === "team" || r === "org") +
     item("workers", "server", "Workers", r === "workers" || r === "worker") +
-    item("more", "menu", "More", r === "more" || r === "usage" || r === "settings") + "</nav>";
+    item("more", "menu", "More", r === "more" || r === "usage" || r === "settings" || r === "drive") + "</nav>";
 }
 
 function DemoBar() {

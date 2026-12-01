@@ -4,6 +4,8 @@ var ICONS = {
   issues: '<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.3" fill="currentColor" stroke="none"/>',
   teams: '<circle cx="6" cy="6" r="2.2"/><path d="M2 13c.4-2.2 2-3.3 4-3.3s3.6 1.1 4 3.3"/><circle cx="11.3" cy="5.2" r="1.7"/><path d="M11.6 9.3c1.4.2 2.2 1.2 2.5 2.7"/>',
   folder: '<path d="M2 4.5h4l1.3 1.5H14v6.5H2z"/>',
+  download: '<path d="M8 2.5v8M4.8 7.5 8 10.7l3.2-3.2M3 13.5h10"/>',
+  drive: '<path d="M2.5 9.5 4.3 3.5h7.4l1.8 6"/><rect x="2.5" y="9.5" width="11" height="3.5" rx="1"/><path d="M11 11.3h.01"/>',
   server: '<rect x="2.5" y="3" width="11" height="4" rx="1"/><rect x="2.5" y="9" width="11" height="4" rx="1"/><path d="M5 5h.01M5 11h.01"/>',
   laptop: '<rect x="3" y="3.5" width="10" height="7" rx="1"/><path d="M1.5 12.5h13"/>',
   chart: '<path d="M3 13V8M8 13V3M13 13V6"/>',

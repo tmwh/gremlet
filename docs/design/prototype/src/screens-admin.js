@@ -122,7 +122,7 @@ Screens.more = {
   render: function () {
     var row = function (path, ic, label, sub) { return '<a class="setrow" style="grid-template-columns:20px minmax(0,1fr) 16px" href="' + href(path) + '">' + icon(ic) + '<span class="col"><b style="font-weight:600">' + label + "</b>" + (sub ? '<span class="muted" style="font-size:13px">' + sub + "</span>" : "") + "</span>" + icon("right", "sm") + "</a>"; };
     return '<header class="vh"><h1>More</h1></header><div class="page"><div class="page-in stack-v" style="gap:16px"><div class="row" style="gap:12px">' + personAv("mira", 44) + '<div class="col"><b style="font-weight:600;font-size:16px">Mira Kovač</b><span class="muted">Owner · Gremlet HQ</span></div></div>' +
-      '<div class="block">' + row("usage", "gauge", "Usage and budgets", "Core team is at 80% of its week") + row("settings/notifications", "bell", "Notifications", "Push is on for this phone") + row("settings", "gear", "Settings") + "</div>" +
+      '<div class="block">' + row("drive", "drive", "Drive", "Files of Gremlet HQ, its projects, its teams, and yours") + row("usage", "gauge", "Usage and budgets", "Core team is at 80% of its week") + row("settings/notifications", "bell", "Notifications", "Push is on for this phone") + row("settings", "gear", "Settings") + "</div>" +
       '<div class="block"><button class="setrow" style="grid-template-columns:20px minmax(0,1fr);width:100%;color:var(--destructive)"' + act("dialog", "stop-all") + ">" + icon("pause") + '<span class="col"><b style="font-weight:600">Pause all teams</b><span class="muted" style="font-size:13px">Stops every run in Gremlet HQ</span></span></button></div></div></div>';
   },
 };

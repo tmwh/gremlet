@@ -108,7 +108,7 @@ Three regions, left to right:
 
 | Region | Width | Holds |
 | - | - | - |
-| Sidebar | 248 px, collapsible to hidden with `⌘B` | Organization switcher, search, new issue. Inbox (with the count of what needs me), Issues, Organization (the chart). Then **Projects** as a tree. Each project is a row (repository or folder icon, name, open issues, a button that hires a team into it) that opens the project and can be folded. Under it are its **teams** in reporting order, a team indented under the team it reports to, each as a row: lead avatar, name, one status line, time of last change. A team hired on demand has a small bolt after its name. The heading opens the page of all projects and carries "Add a project". At the bottom: Workers (count online), Usage and budgets, Settings, me. |
+| Sidebar | 248 px, collapsible to hidden with `⌘B` | Organization switcher, search, new issue. Inbox (with the count of what needs me), Issues, Organization (the chart), Drive (6.12). Then **Projects** as a tree. Each project is a row (repository or folder icon, name, open issues, a button that hires a team into it) that opens the project and can be folded. Under it are its **teams** in reporting order, a team indented under the team it reports to, each as a row: lead avatar, name, one status line, time of last change. A team hired on demand has a small bolt after its name. The heading opens the page of all projects and carries "Add a project". At the bottom: Workers (count online), Usage and budgets, Settings, me. |
 | Main | fluid, content column capped at 820 px for conversation and 920 px for pages | A strip of open tabs, then the view: a 44 px header (title, status, primary action) and the body. |
 | Context pane | 400 px, toggled with `⌘\` | Only on an issue. Overview, Session, Changes, Context. |
 
@@ -118,7 +118,7 @@ The sidebar's team rows are the product's heartbeat: without opening anything a 
 
 ### 3.4 The shell on a phone (under 760 px)
 
-- The sidebar becomes a bottom bar: **Inbox** (with the count), **Issues**, **Organization** (the chart as an outline, with a switch to the same teams by project), **Workers**, **More** (usage, notifications, accounts, settings, pause all).
+- The sidebar becomes a bottom bar: **Inbox** (with the count), **Issues**, **Organization** (the chart as an outline, with a switch to the same teams by project), **Workers**, **More** (the Drive, usage, notifications, accounts, settings, pause all).
 - A view is one column. Lists push to detail; the header gets a back button.
 - The context pane becomes a sheet from the header's pane button; on an issue that needs the person, the ask is in the conversation and pinned above the composer, so the sheet is never required to act.
 - Tables become cards with labelled values. The tab strip is gone. Touch targets are at least 44 px; text inputs are 16 px so the browser does not zoom.
@@ -299,8 +299,12 @@ Every P0 surface, its layout, what it holds, its states, and its route in the pr
 | 58 | **Inbox rows and read state** | One row per notification in Needs you and in Updates; a bar of two controls over Updates | The read mark, who asks or a word for the kind, the title, the issue, an excerpt, what the row offers; Mark as read and unread; Unread only; Mark all as read (6.3) | a run that needs me, a failed run, a refused run, a budget used up; rows from the notification alone; settled while I look; a new card; more than a page; Updates with unread, all read, unread only with none, none at all | NTF-1, NTF-3 | `/inbox` with `?ntf=plain`, `settled`, `new`, `more` or `loadingmore`; `/inbox?tab=updates` with `&upd=unread`, `allread`, `caughtup` or `empty` |
 | 59 | **Turning push on** | One line above the inbox's list; the first block of Settings → Notifications | The offer; the state of push in this browser, the device's name, one button (6.3, section 8) | offered; an iPhone without the app installed; off; asking; on; blocked; not available; could not turn on; ended | NTF-2, WEB-4 | `/inbox?push=offer`, `?push=iphone`; `/settings/notifications` with `?push=off`, `asking`, `blocked`, `unsupported`, `iphone`, `failed` or `ended` |
 | 60 | **Notification settings** | Stacked blocks | The member's devices; what is pushed, a switch per kind in two groups; what a push shows (section 8) | no device; a device whose pushes fail; rules as the defaults and changed | NTF-2 | `/settings/notifications` with `?dev=none` or `failing`, `?rules=changed` |
+| 61 | **Drive: the Drives and a folder** | A column of Drives beside the folder; on a phone a list that pushes | Which Drive; what it is and who reads it; the path, New file, Upload, Show deleted; folders and files with who wrote the current version; the names kept by Gremlet (6.12) | the organization's as an owner and as a member, a project's, a team's, mine; a folder, with deleted files, three deep; nothing written yet; loading; failed; more than 1,000 files; full, after a refusal and with a meter; a file whose version replaced a newer one; offline | DRV-1, WEB-3 | `/drive`, `/drive/organization`, `/drive/project/GRM`, `/drive/team/core`, `/drive/member` with `?dir=reports/`, `&del=1`, `?as=member`, `?drv=empty`, `loading`, `error`, `many`, `full`, `meter` or `replaced`, `?scenario=offline` |
+| 62 | **Drive: a file** | The file in the folder's place; on a phone its own screen with a bar of actions | Name, version, size, who wrote it; Edit, History, Download, Replace with a file, Delete; the text rendered or as written (6.12) | Markdown as a document and as source; other text; not text; too large to show; an earlier version; changed while open; a version that replaced a newer one; deleted; loading; failed; no such file; as a member who cannot write; Delete while the Drive is full | DRV-1 | `/drive/project/GRM?f=reports/plan.md` with `&dview=source`, `&v=2`, `&drv=newer`, `replaced`, `loading`, `error`; `?f=reports/costs.csv`, `research/session-dump.log`, `reports/old-plan.md`, `reports/plam.md`; `/drive/organization?f=brand/logo.png`; `&drv=full&dialog=drive-delete` |
+| 63 | **Drive: history** | A column beside the file; on a phone its own screen | Every version, who wrote it, when, its size, what it came from; View and Restore (6.12) | versions with a restore among them; a version that replaced a newer one; more than 50; a restore refused because the Drive is full; a deleted file; as a member who cannot write; an earlier version open beside it | DRV-1 | `/drive/project/GRM?f=reports/plan.md&hist=1` with `&drv=replaced`, `older` or `nofit`, `&v=2`; `?f=reports/old-plan.md&hist=1`; `/drive/organization?f=handbook/how-we-work.md&hist=1&as=member` |
+| 64 | **Drive: writing** | The field in the file's place; on a phone the whole screen with Save in its header | Edit, New file with its path, Upload and Replace with a file (6.12) | editing; saving; someone wrote meanwhile; deleted meanwhile; the Drive is full; no longer allowed; a new file; a path that is not allowed; a kept name; a path that exists; empty; a file chosen; a file too large; replacing; leaving with unsaved text | DRV-1 | `?f=reports/plan.md&ed=edit` with `&drv=saving`, `conflict`, `gone`, `nofit` or `readonly`, `&dialog=drive-leave`; `?dir=reports/&ed=new` with `&drv=badpath`, `reserved`, `exists` or `zero`; `?dir=reports/&ed=upload` with `&drv=big`; `?f=reports/costs.csv&ed=upload` |
 
-Specified here but not drawn in the prototype: the sign-in page of the instance (exists in the app shell already), the member invitation page, the Drive browser (P1), the effective-permissions view (GOV-13, P1; 6.8), and the one rule for what is a member's (NTF-4, P1; 6.3), which changes what the inbox lists and no layout. Of the first release's screens (rows 44 to 50), the lists cut at 200 commits and 1,000 files and a checkout with no branch are specified in 6.1 and not drawn.
+Specified here but not drawn in the prototype: the sign-in page of the instance (exists in the app shell already), the member invitation page, the effective-permissions view (GOV-13, P1; 6.8), and the one rule for what is a member's (NTF-4, P1; 6.3), which changes what the inbox lists and no layout. Of the first release's screens (rows 44 to 50), the lists cut at 200 commits and 1,000 files and a checkout with no branch are specified in 6.1 and not drawn.
 
 ## 6. Flows
 
@@ -973,6 +977,79 @@ Afterwards the status line reads *Ended by you*, the issue's status is "Run ende
 
 **Who sees what** follows one split. A cause that needs a person raises a card for the people who can clear it and, for everyone else, a statement with their name and no button. A cause that clears with time raises nothing and is only stated. Colour follows the split: amber and the alert icon for the first, neutral and the clock for the second. Red stays with failure and with *Needs recovery*.
 
+### 6.12 The Drive
+
+(DRV-1, WEB-3.) A Drive holds files outside git and keeps every version of them. There is one for the organization, one for each project, one for each team and one for each member. People keep notes, plans and reports there; a team reads the Drives of its run, and its lead writes its own team's Drive and its project's. The Drive has an entry of its own in the sidebar's first group, under Organization. On a phone it is the first row of More. The palette goes to it and finds a file by its path.
+
+One screen has three parts: which Drive, a folder, a file. On a desktop the Drives are a column beside the folder, as the sections of Settings are, and a file takes the folder's place with the path above it leading back. On a phone each part is its own screen. The address names the Drive, the folder and the file, so a comment can link any of them: `/drive/organization/…`, `/drive/project/<id>/…`, `/drive/team/<id>/…`, `/drive/member/…`. A folder's address ends with a slash. A member's Drive carries no id, because nobody else can open it.
+
+**Which Drive.** The organization's first, then each project the person sees with its teams under it, then **Mine**. A project or team the person cannot see is not listed, and another member's Drive never is. A Drive nothing was written to is listed like the others; the platform makes it on its first write.
+
+**What a Drive is** stands above its files in two lines that never fold away: who reads and writes it, and where a team finds it in its workspace.
+
+| Drive | Who reads and writes | In a workspace |
+| - | - | - |
+| Organization | "Everyone in Gremlet HQ reads it. Owners and admins write." A member who is neither reads: "…so you read here and change nothing." | "Every team sees it at drive/organization/ and cannot change it." |
+| Project | "Everyone who sees Gremlet reads and writes it. So do the leads of its teams." | "Gremlet's teams see it at drive/project/." |
+| Team | "Everyone who sees Core team reads and writes it. So does Rivet, its lead." | "Core team sees it at drive/team/." |
+| Mine | "Only you read and write it; owners and admins do not. **A team working on an issue you are responsible for can read it**, and what it reads can show in the run's transcript to everyone who sees that issue." | "Such a team sees it at drive/member/ and cannot change it." |
+
+The line on a member's Drive is a disclosure, so it is set apart from the others and is there on every visit: an owner cannot open this Drive, but what a team read from it can appear in a transcript that others read.
+
+**A folder.** The platform has no folders. A folder is the beginning of a path, and the client makes folders from the paths it lists. Above the rows: where this is, as links back up; **New file**; **Upload**; and **Show deleted**. The rows are folders first, each with the number of files under it, then files by name. A file's row has its name, who wrote the current version (a person, or the agent with its team, the run and the issue), when, its size and "v5". With Show deleted, a deleted file is struck through, says "Deleted Mon 12:00. Its 3 versions are kept." and opens its history. A member on the organization's Drive has no New file and no Upload.
+
+**Kept by Gremlet.** The names `rules/`, `skills/` and `memory/` are taken at the top level of every Drive: the platform keeps the owner's rules, skills and memory under them, not as files a person writes, and refuses every write, delete and restore there. They are shown as what they are: a block of its own after the files, "Kept by Gremlet, not as files", with three locked rows that say what each holds and open the Context of that owner (a team's Context tab, a project's, Settings → Rules for the organization). On Mine the rows are names only. Typing one of these names as the start of a path says so under the field before anything is sent.
+
+| State of a Drive or a folder | Says |
+| - | - |
+| Nothing written yet | "Nothing in Gremlet's Drive yet. A file written here keeps every version, and Gremlet's teams can read it." with **New file** for whoever may write. The block of kept names follows it |
+| Loading; failed | Skeleton rows; "The Drive could not be loaded. Nothing in it changed." with **Try again** |
+| More than 1,000 files | "The first 1,000 files are listed. Open a folder to see the rest of it." A folder lists by its own path, so it has its own 1,000 |
+| A folder with nothing under it | "Nothing at reports/2025/" with the way back |
+| The Drive is full | The card below, above the path |
+| Offline | The banner of 4.6; New file and Upload are off, "Not while you are offline." |
+
+**A file.** Its name; under it "Version 5 · 2.1 KB · Rivet of Core team wrote it in run 3 on GRM-142, Mon 17:43", the run a link to the issue. Then **Edit** (a text file, for whoever may write), **History**, **Download**, and a menu with **Replace with a file** and **Delete**. On a phone the name is the screen's title and the actions are a bar at the bottom: Edit, History, and the menu.
+
+| The file is | Shown as |
+| - | - |
+| Markdown | A switch, **Document · Source**. Document renders it by the rules of the document view in 6.1: Markdown only, no HTML from the text, a picture as a frame with its name |
+| Other text | The text as written, in the fixed-width face, lines wrapped |
+| Text over 1 MB | "Larger than 1 MB, so it is not shown here. A team cannot read it with drive_read either: it reads it from its workspace." with **Download** |
+| Not text | "Not a text file. image/png, 184 KB. Download it to open it." Pictures and PDFs shown in place come later (DRV-3) |
+| An earlier version | A bar above the text: "Version 2 of 5, written by Mira Kovač on Fri 16:10." with **Restore as version 6** and **Back to the current version**. Edit is off |
+| Changed while it is open | A bar: "Rivet of Core team wrote version 6 just now, in run 4 on GRM-142. This is still version 5." with **Show version 6**. The text on the screen never changes under the reader |
+| Deleted | "Deleted Mon 12:00. Its 3 versions are kept; restore one to bring the file back." with **History** |
+| Loading; failed; no such file | A skeleton; "The file could not be loaded." with **Try again**; "No file at reports/plam.md. Nothing in Gremlet's Drive has this path." with the way to the folder |
+
+**Delete** applies at once and says "Deleted. Its 5 versions are kept." with **Undo**, which restores the last version as a new one. Teams stop seeing the file from their next run.
+
+**Writing.** **Edit** turns the text into a field in place, with **Save as version 6** and **Cancel**, and the line "You are editing version 5. It is kept when you save." **New file** is the same field with a path above it, filled with the folder; **Upload** and **Replace with a file** take one file from the device. On a phone the editor is the whole screen with Save in its header. Every save names the version it started from, so it can never silently cover a version the person has not seen.
+
+| State | Says |
+| - | - |
+| Saving; saved | "Saving…"; the file at its new version and "Saved as version 6." |
+| Leaving with unsaved text | Asks once: "Leave without saving? Your text is not kept." |
+| Someone wrote meanwhile | Above the field, which keeps the text: "Rivet of Core team wrote version 6 in run 4 while you were editing, at 14:31. Your text is not saved yet." with **See version 6** and **Save mine as version 7**. Both versions are kept either way. The same bar appears as soon as the newer version arrives, without waiting for the save |
+| The file was deleted meanwhile | "reports/plan.md was deleted while you were editing. Your text is not saved yet. Saving brings the file back with its history." |
+| A path that is not allowed | Under the path: "A path has 1 to 32 parts separated by /, no part named . or .., and no backslash." |
+| A kept name | Under the path: "rules/ is kept by Gremlet. Change a rule under Context." Save is off |
+| New file on a path that exists | "reports/plan.md is already here. Open it to edit it." |
+| New file on the path of a deleted file | Saved as its next version: "Saved as version 4. reports/old-plan.md had been deleted; its earlier versions are in History." |
+| Too large; empty | "A file holds up to 10 MB. This one is 14 MB."; "An empty file cannot be saved." Both before anything is sent |
+| The Drive is full | "Not saved: the Drive is full. Your text is still here." and the rest of the card below |
+| No longer allowed | "Only owners and admins change Gremlet HQ's Drive. Your text is not saved. Copy it if you need it." |
+
+**History** lists the versions newest first, 50 at a time with **Show older versions**. On a desktop it is a column beside the file; on a phone its own screen. A row has "Version 5", **Current** on the newest, who wrote it and when, its size, and what it came from: "Restored from version 2". Every row but the current has **View** and **Restore**. Restoring makes a new version with that content, "Restored as version 6.", so nothing is rewritten and a restore is undone by restoring another. It also brings a deleted file back. People restore; a team does not. A person who cannot write the Drive reads every version and has no Restore.
+
+**A version that replaced a newer one.** A run works on the files as they were when its workspace was prepared, and what it changed is written back when it ends. If a person wrote the file meanwhile, the run's file still becomes the current version, and the person's version is kept under it. That is never silent. It shows in three places, with one sentence: "**Version 5 replaced version 4.** Run 3 started from version 3; Mira Kovač wrote version 4 at 14:02 while it was going, and the run's file took its place when the run ended. Version 4 is kept." with **See version 4** and **Restore version 4**: on that version's row in History, in a bar on the file while that version is current, and as a mark on the file's row in its folder. The run's summary on the issue names the file too.
+
+**"Drive is full."** The quota is the operator's: one figure for all the Drives of an organization, counted over every version they keep. Nobody in the organization can raise it from the interface, and deleting does not help, so the card says both: "**Drive is full.** A write to Gremlet HQ's Drives was refused at 14:02. Nothing more fits until the operator of this instance raises the quota. Deleting a file frees nothing, because its versions stay restorable." It stands above the path of every Drive and above the field of a write that was refused, which keeps its text. New file, Upload and Edit stay, because a small file may still fit. A restore keeps one more version, so it is refused too: "Version 2 could not be restored: the Drive is full." And while the Drive is full, Delete asks first, because its Undo is a restore: "Delete reports/plan.md? The Drive is full, so the file cannot be brought back until the operator of this instance raises the quota." On the issue, a run whose files could not be written back ends with the same card, naming the files and saying they are still in the workspace (DRV-1).
+
+**Sizes** are counted in units of 1024 and written B, KB and MB. Where the platform's own sentence is quoted, it says MiB.
+
+**Live.** What others write arrives while the screen is open. A row in a folder changes in place. An open file and an open field never change under the person: they get the bars above.
+
 ## 7. Keyboard and the command palette
 
 One model on web and desktop. Shortcuts never fire while a text field has focus, except the ones with a modifier.
@@ -981,7 +1058,7 @@ One model on web and desktop. Shortcuts never fire while a text field has focus,
 | - | - |
 | `⌘K` | Command palette |
 | `C` | New issue |
-| `G` then `I` / `S` / `O` / `P` / `W` / `U` / `,` | Go to Inbox / Issues / Organization / Projects / Workers / Usage / Settings |
+| `G` then `I` / `S` / `O` / `D` / `P` / `W` / `U` / `,` | Go to Inbox / Issues / Organization / Drive / Projects / Workers / Usage / Settings |
 | `/` | Focus the composer |
 | `⏎` · `⇧⏎` | Send (steer while a run works) · new line |
 | `⌘⇧⏎` | Send as an interrupt |
@@ -1163,7 +1240,7 @@ These are not M1, and the layout already has a place for each, so adding them mo
 | Run panel: processes, previews (RUN-12), inline diff comments (RUN-13) | New tabs of the context pane; Changes gains a comment gutter. |
 | Team digest and the organization digest (TEAM-12) | The top of the team's Chat tab and of the inbox. |
 | Pins, folders, bulk actions, saved views (ISS-2 P1) | The filter row of Issues; pinned issues above the Teams section of the sidebar. |
-| Goals, routines, Drive (WEB-3) | New entries in the sidebar's first group and new tabs on a team. |
+| Goals, routines (WEB-3) | New entries in the sidebar's first group, where the Drive already has its own (6.12), and new tabs on a team. |
 | An editor for deeper template trees (ORG-2 P1) | Settings → Team templates: "Change the tree" (6.4) goes below the first level, to nest a tree under a tree and change a child's own entries in place. The first release changes one level and takes deeper trees by file. |
 | Routines in a template | "In it" on a template, and "What goes in" when a team is saved as one. |
 | Bringing an archived team back | "Bring back" on a row of the Archived list on a project's Teams tab. The first release archives for good. |
@@ -1436,3 +1513,35 @@ The drawing also shows things the platform does not carry yet. They stay drawn, 
 | Quiet hours | Left out. Nothing holds the hours, and delivery does not know them. |
 | Answering from the push; several events on an issue as one push; a push withdrawn when its card is settled elsewhere | A push opens the issue. Every card is pushed, and the newest on an issue is the one on the screen. |
 | Renaming a device | The name is set when push is turned on |
+
+### 17.7 The Drive as the platform has it
+
+The platform now has a Drive per organization, project, team and member, with versions, history, restore, the reserved names and the operator's quota. The drawing follows it. Nobody has judged the rows below. None of them changes what the platform does; row 80 is a priority, because DRV-3 lists previews at P1.
+
+| # | Open | The design shows | Where it shows | Status |
+| - | - | - | - | - |
+| 79 | Where the Drive lives. | An entry of its own in the sidebar's first group, the first row of More on a phone, and one screen for every Drive. | The shell; 6.12 | Assumed. Section 14 gave it this place. |
+| 80 | Whether a Markdown file is shown rendered. | Yes, with a switch to its source, by the rules of the document view. | A file | Assumed. Source alone satisfies DRV-1 if the first release stays inside P0. |
+| 81 | Whether a save may cover a version the person has not seen. | No. Every save from the interface names the version it started from. A newer one stops it and shows who wrote it; the person may then save theirs on top, and both are kept. | Writing | The platform refuses a stale write when the version is named. Always naming it is the design's choice. |
+| 82 | Whether deleting a file asks first. | No. It applies at once with Undo, because every version is kept. It asks only while the Drive is known to be full, because then the undo would be refused. | A file → Delete | Assumed |
+| 83 | Whether restoring asks first. | No. It makes a new version and says which. Restoring another undoes it. | History | Assumed |
+| 84 | What someone sees on a Drive they read and cannot write. | Everything, history included, without New file, Upload, Edit, Delete and Restore. | The organization's Drive as a member | As built |
+| 85 | Whether the kept names are shown. | Yes: three locked rows in a block of their own after the files, at the top level of every Drive, leading to Context. | A Drive | Assumed. As built they hold no files, and every write under them is refused. |
+| 86 | How a member's Drive says who else reads it. | In a line set apart above its files, on every visit. | Mine | Assumed. The platform's own descriptions say the same. |
+| 87 | What a full Drive still lets a person do. | Read everything and try a write, since a small file may fit. The card says the quota is the operator's and that deleting frees nothing. | The Drive | As built |
+| 88 | The units of a size. | 1024, written B, KB and MB. | Everywhere | Assumed. The platform's sentences say MiB. |
+
+The drawing also shows things the platform does not carry yet. They stay drawn, and the web client shows the fallback until the platform has them:
+
+| Drawn | Until the platform carries it |
+| - | - |
+| The "Drive is full" card before anything was refused, and a meter of what is used (`?drv=meter`) | There is no read of the bytes used or of the quota. The card appears after a write or a restore was refused in this session, with the platform's sentence under it as it was sent (`?drv=full`). |
+| The mark on a folder's row that the current version replaced a newer one | A listing does not say so. The bar on the file and the row in History stand, because reading a file returns its version. |
+| A version that replaced a newer one at all; the Drives' paths in a workspace; the card on the issue for files a run could not write back | Drives reach workspaces in a later package. Until then no version replaces a newer one, the second line of a Drive's heading is left out, and a run's note is text. |
+| "Run 3 started from version 3" | The version a run started from is not kept. "Run 3 wrote this while version 4 was current. Version 4 is kept." |
+| Who deleted a file | "Deleted Mon 12:00." |
+| Which teams can read my Drive, by name | The sentence without names |
+| How many files a Drive holds beyond the first 1,000 | The sentence about the first 1,000 |
+| Renaming or moving a file with its history | Not offered. Writing it under a new name starts a new history. |
+| What changed between two versions | Not drawn. The client can read both texts when it is wanted. |
+| Pictures, PDFs and pages shown in place; comments on a passage; share links | Download (DRV-3 is P1, DRV-2 is P2) |

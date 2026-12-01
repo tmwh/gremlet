@@ -212,12 +212,13 @@ Actions["create-issue"] = function () {
 Dialogs.palette = function () {
   var q = (state.palQ || "").toLowerCase();
   var rows = [
-    ["Go to", "inbox", "Inbox", "inbox", "G I"], ["Go to", "issues", "Issues", "issues", "G S"], ["Go to", "org", "Organization", "teams", "G O"], ["Go to", "projects", "Projects", "folder", "G P"], ["Go to", "project/GRM", "Gremlet", "branch", ""], ["Go to", "project/LCH", "Launch", "folder", ""], ["Go to", "workers", "Workers", "server", "G W"], ["Go to", "usage", "Usage and budgets", "gauge", "G U"], ["Go to", "settings", "Settings", "gear", "G ,"],
+    ["Go to", "inbox", "Inbox", "inbox", "G I"], ["Go to", "issues", "Issues", "issues", "G S"], ["Go to", "org", "Organization", "teams", "G O"], ["Go to", "drive", "Drive", "drive", "G D"], ["Go to", "projects", "Projects", "folder", "G P"], ["Go to", "project/GRM", "Gremlet", "branch", ""], ["Go to", "project/LCH", "Launch", "folder", ""], ["Go to", "workers", "Workers", "server", "G W"], ["Go to", "usage", "Usage and budgets", "gauge", "G U"], ["Go to", "settings", "Settings", "gear", "G ,"],
     ["Teams", "team/core", "Chat with Core team", "teams", ""], ["Teams", "team/mgmt", "Chat with Management", "teams", ""], ["Teams", "team/web", "Chat with Web team", "teams", ""], ["Teams", "team/core2", "Chat with Core team 2", "teams", ""], ["Teams", "team/launch", "Chat with Launch team", "teams", ""],
     ["Issues", "issue/GRM-142", "GRM-142 Worker pairing by short-lived code", "issues", ""], ["Issues", "issue/LCH-12", "LCH-12 Launch post: why a company of gremlins", "issues", ""], ["Issues", "issue/GRM-139", "GRM-139 Restore a Codex session after a move", "issues", ""],
+    ["Files", "drive/project/GRM?f=reports/plan.md", "reports/plan.md · Gremlet’s Drive", "file", ""], ["Files", "drive/organization?f=handbook/how-we-work.md", "handbook/how-we-work.md · Gremlet HQ’s Drive", "file", ""],
   ].filter(function (r) { return !q || r[2].toLowerCase().indexOf(q) >= 0; });
   var last = "";
-  return '<div class="dialog palette" role="dialog" aria-modal="true" aria-label="Search and commands"><input id="pal" placeholder="Search issues and teams, or type a command" value="' + esc(state.palQ || "") + '" autocomplete="off"><div class="res">' +
+  return '<div class="dialog palette" role="dialog" aria-modal="true" aria-label="Search and commands"><input id="pal" placeholder="Search issues, teams and files, or type a command" value="' + esc(state.palQ || "") + '" autocomplete="off"><div class="res">' +
     (q ? '<button class="mi"' + act("pal-create") + ">" + icon("plus") + "<span><b>Create issue: “" + esc(state.palQ) + "”</b><small>Pick the team next</small></span>" + kbd("Tab") + "</button>" : "") +
     rows.map(function (r) { var g = r[0] !== last ? '<div class="gh">' + r[0] + "</div>" : ""; last = r[0]; return g + '<button class="mi"' + act("pal-go", r[1]) + ">" + icon(r[3]) + "<span><b>" + esc(r[2]) + "</b></span>" + (r[4] ? '<span class="row" style="gap:3px">' + r[4].split(" ").map(kbd).join("") + "</span>" : "<span></span>") + "</button>"; }).join("") +
     (!q ? '<div class="gh">Actions</div><button class="mi"' + act("dialog", "new-issue") + ">" + icon("edit") + "<span><b>New issue</b></span>" + kbd("C") + '</button><button class="mi"' + act("dialog", "hire") + ">" + icon("plus") + '<span><b>Hire a team</b></span><span></span></button><button class="mi"' + act("dialog", "pair") + ">" + icon("server") + '<span><b>Add a worker</b></span><span></span></button><button class="mi"' + act("dialog", "stop-all") + ">" + icon("pause") + '<span><b>Pause all teams</b></span><span></span></button><button class="mi"' + act("pal-go", "settings/appearance") + ">" + icon("sun") + "<span><b>Change the theme</b></span><span></span></button>" : "") +
@@ -239,7 +240,7 @@ function onKey(ev) {
   if (tag === "input" || tag === "textarea" || tag === "select" || ev.metaKey || ev.ctrlKey || ev.altKey || state.dialog) return;
   var k = ev.key.toLowerCase();
   if (goKey && Date.now() - goKey < 1200) {
-    var map = { i: "inbox", s: "issues", t: "teams", w: "workers", u: "usage", ",": "settings" };
+    var map = { i: "inbox", s: "issues", t: "teams", d: "drive", w: "workers", u: "usage", ",": "settings" };
     goKey = 0;
     if (map[k]) { ev.preventDefault(); go(map[k]); }
     return;
@@ -250,6 +251,6 @@ function onKey(ev) {
   if (k === "?") { ev.preventDefault(); state.dialog = { name: "keys" }; render(); }
 }
 Dialogs.keys = function () {
-  var rows = [["⌘ K", "Search and commands"], ["C", "New issue"], ["G then I", "Inbox"], ["G then S", "Issues"], ["G then O", "Organization"], ["G then P", "Projects"], ["G then W", "Workers"], ["/", "Write to the team"], ["⏎", "Send: steer while a run is working"], ["⌘ ⇧ ⏎", "Send as an interrupt"], ["⌘ .", "Stop the run"], ["J / K", "Next and previous in a list"], ["A / D", "Approve or deny the selected ask"], ["1 to 9", "Choose an option of a question"], ["⌘ \\", "Show or hide the context pane"], ["?", "This list"]];
+  var rows = [["⌘ K", "Search and commands"], ["C", "New issue"], ["G then I", "Inbox"], ["G then S", "Issues"], ["G then O", "Organization"], ["G then P", "Projects"], ["G then D", "Drive"], ["G then W", "Workers"], ["/", "Write to the team"], ["⏎", "Send: steer while a run is working"], ["⌘ ⇧ ⏎", "Send as an interrupt"], ["⌘ .", "Stop the run"], ["J / K", "Next and previous in a list"], ["A / D", "Approve or deny the selected ask"], ["1 to 9", "Choose an option of a question"], ["⌘ \\", "Show or hide the context pane"], ["?", "This list"]];
   return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="k-h"><div class="dlg-h"><h2 id="k-h">Keyboard</h2><span class="grow"></span><button class="btn btn-ghost btn-icon"' + act("close-dialog", "force") + ' aria-label="Close">' + icon("x") + '</button></div><div class="dlg-b"><dl class="facts" style="grid-template-columns:120px 1fr;row-gap:8px">' + rows.map(function (r) { return "<dt>" + r[0].split(" ").map(function (p) { return p.length <= 2 || p === "Tab" ? kbd(p) : p; }).join(" ") + "</dt><dd>" + r[1] + "</dd>"; }).join("") + "</dl></div></div>";
 };
