@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // One real run end to end on this machine: a local platform, a CLI worker paired as the member's own,
 // a team on a real harness, an issue whose run speaks, runs tools, takes a steer and commits on
-// the issue's branch, and a second run that resumes the session. It spends model turns on the
+// the issue's branch without leaving anything in the workspace root outside its checkout, and a
+// second run that resumes the session. It spends model turns on the
 // harness's own login, so it never runs in CI.
 //
 //   node e2e/real-run.mjs prepare   creates the instance once and acknowledges the login notice
@@ -28,7 +29,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -472,6 +473,14 @@ async function run() {
     const repeated = [...items].filter(([, count]) => count > 1);
     step("items stored more than once: " + repeated.length);
 
+    const workspaces = join(workerDir, "ws");
+    const workspaceRoot =
+      worktree && join(workspaces, relative(workspaces, worktree).split(sep)[0]);
+    const stray = workspaceRoot
+      ? readdirSync(workspaceRoot).filter((name) => !existsSync(join(workspaceRoot, name, ".git")))
+      : [];
+    step("left in the workspace root outside its checkouts: " + (stray.join(", ") || "nothing"));
+
     const results = {
       harness: harnessName,
       tool_calls: events.filter((e) => e.kind === "tool.call").length,
@@ -479,6 +488,7 @@ async function run() {
       first_outcome: first.outcome,
       steer: steered?.delivery_state,
       committed: Boolean(worktree && git(worktree, "log", "--oneline").includes("add hello")),
+      root_clean: Boolean(workspaceRoot) && stray.length === 0,
       second_outcome: second.outcome,
       one_session: sessions.size === 1,
       repeated_items: repeated.length,
@@ -492,6 +502,7 @@ async function run() {
       results.first_outcome === "finished" &&
       results.steer === "accepted" &&
       results.committed &&
+      results.root_clean &&
       results.second_outcome === "finished" &&
       results.one_session &&
       results.repeated_items === 0;

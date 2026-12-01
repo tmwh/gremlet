@@ -198,6 +198,11 @@ async fn us_08_3_one_mirror_serves_every_workspace_of_a_repository() {
             .ready(&fixture.spec(id, v1::WorkspacePolicy::default()), &[])
             .await;
         assert!(fixture.checkout(id).join("README.md").exists());
+        assert_eq!(
+            fixture.preparer.directory(&fixture.runtime, id).await,
+            Some(fixture.checkout(id)),
+            "TMW-116: the terminal opens in the workspace's one checkout"
+        );
     }
     let mirrors = fixture.mirrors();
     assert_eq!(mirrors.len(), 1);

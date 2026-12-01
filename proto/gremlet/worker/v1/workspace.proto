@@ -209,6 +209,10 @@ message SessionOrigin {
   string harness_version = 9;
   string harness_session_id = 10;
   string session_key = 11;
+  // Where the harness started, relative to the workspace root: the
+  // workspace's one checkout, or empty for the root itself (section 7.2). A
+  // restore starts the session there again.
+  string start_dir = 12;
 }
 
 // Worker to platform: the worker restored the platform's copy over session

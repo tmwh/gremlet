@@ -812,12 +812,35 @@ fn checkouts_of(spec: &v1::WorkspaceSpec) -> Result<Vec<Checkout>, PrepareError>
         .collect()
 }
 
-/// What every agent of a run is told about its workspace: one line per checkout present under
-/// `root`, with its directory relative to the root, its repository, its branch, and whether the
-/// team may change it. `None` when no checkout is there.
+/// The workspace's one checkout, relative to its root, when exactly one of the paths is a
+/// checkout there: where a new session and the workspace's terminal start (section 7.2). A link
+/// to a member's existing checkout does not count: a harness started through it would be in the
+/// member's own directory tree and read the instruction files above it.
+fn only_checkout<'a>(root: &Path, paths: impl IntoIterator<Item = &'a Path>) -> Option<PathBuf> {
+    let mut present = paths.into_iter().filter(|path| {
+        let dir = root.join(path);
+        dir.join(".git").exists() && !dir.is_symlink()
+    });
+    match (present.next(), present.next()) {
+        (Some(path), None) => Some(path.to_path_buf()),
+        _ => None,
+    }
+}
+
+/// [`only_checkout`] of the checkouts the spec names.
+pub(crate) fn single_checkout(spec: &v1::WorkspaceSpec, root: &Path) -> Option<PathBuf> {
+    let checkouts = checkouts_of(spec).ok()?;
+    only_checkout(root, checkouts.iter().map(|c| c.path.as_path()))
+}
+
+/// What every agent of a run is told about its workspace: where it starts (`start`, relative to
+/// `root`), and one line per checkout present under `root`, with its directory relative to the
+/// root, its repository, its branch, and whether the team may change it. `None` when no
+/// checkout is there.
 pub(crate) fn checkouts_text(
     spec: &v1::WorkspaceSpec,
     root: &Path,
+    start: &Path,
     repo_access: &str,
 ) -> Option<String> {
     let access = match repo_access {
@@ -852,9 +875,17 @@ pub(crate) fn checkouts_text(
     if lines.is_empty() {
         return None;
     }
+    let start = if start.as_os_str().is_empty() {
+        "You start in the workspace root, which is not itself a repository.".to_owned()
+    } else {
+        format!(
+            "You start in `{}/`, the workspace's one checkout. The workspace root above it is not \
+             itself a repository.",
+            start.display()
+        )
+    };
     Some(format!(
-        "# Workspace\n\nYou start in the workspace root, which is not itself a repository. Its \
-         checkouts, relative to it:\n\n{}",
+        "# Workspace\n\n{start} The workspace's checkouts, relative to its root:\n\n{}",
         lines.join("\n")
     ))
 }
@@ -888,13 +919,18 @@ impl WorkspacePreparer for PlainWorktrees {
     ) -> Option<PathBuf> {
         let state = self.state().await;
         let workspace = state.workspaces.get(workspace_id)?;
+        let paths = workspace.checkouts.iter().map(|c| c.path.as_path());
         let dir = match workspace.mode {
             Mode::Worktree if workspace.kept != Kept::Parked => {
-                runtime
+                let root = runtime
                     .paths(&WorkspaceHandle {
                         key: workspace_id.to_owned(),
                     })
-                    .outside
+                    .outside;
+                match only_checkout(&root, paths) {
+                    Some(checkout) => root.join(checkout),
+                    None => root,
+                }
             }
             Mode::Worktree => return None,
             Mode::Shared | Mode::Existing => {
@@ -909,11 +945,15 @@ impl WorkspacePreparer for PlainWorktrees {
                         _ => return None,
                     }
                 } else {
-                    runtime
+                    let root = runtime
                         .paths(&WorkspaceHandle {
                             key: checkout.key.clone(),
                         })
-                        .outside
+                        .outside;
+                    match only_checkout(&root, paths) {
+                        Some(checkout) => root.join(checkout),
+                        None => root,
+                    }
                 }
             }
         };
@@ -1412,26 +1452,79 @@ mod tests {
             ],
             ..Default::default()
         };
-        let text = checkouts_text(&spec, dir.path(), "write").unwrap();
+        let text = checkouts_text(&spec, dir.path(), Path::new(""), "write").unwrap();
         assert!(text.starts_with("# Workspace\n"));
         assert!(text.ends_with(
             "- `app/`: the repository app, on the branch `gremlet/ws-1`; this team may commit to it."
         ));
         assert!(!text.contains("absent"));
         assert!(
-            checkouts_text(&spec, dir.path(), "read")
+            checkouts_text(&spec, dir.path(), Path::new(""), "read")
                 .unwrap()
                 .ends_with("; this team may read it but must not change it.")
         );
         assert!(
-            checkouts_text(&spec, dir.path(), "")
+            checkouts_text(&spec, dir.path(), Path::new(""), "")
                 .unwrap()
                 .ends_with("on the branch `gremlet/ws-1`.")
         );
         assert_eq!(
-            checkouts_text(&spec, &dir.path().join("none"), "write"),
+            checkouts_text(&spec, &dir.path().join("none"), Path::new(""), "write"),
             None
         );
+    }
+
+    /// TMW-116: a workspace with one checkout starts its sessions in that checkout and says so;
+    /// with several or none they start in the root.
+    #[test]
+    fn a_workspace_with_one_checkout_starts_in_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let repository = |url: &str, path: &str| v1::RepositorySpec {
+            url: url.into(),
+            path: path.into(),
+            ..Default::default()
+        };
+        let mut spec = v1::WorkspaceSpec {
+            workspace_id: "ws-1".into(),
+            repositories: vec![
+                repository("git@example.test:acme/app.git", "app"),
+                repository("https://example.test/acme/absent", ""),
+            ],
+            ..Default::default()
+        };
+        assert_eq!(
+            single_checkout(&spec, dir.path()),
+            None,
+            "nothing checked out yet"
+        );
+        std::fs::create_dir_all(dir.path().join("app/.git")).unwrap();
+        assert_eq!(
+            single_checkout(&spec, dir.path()),
+            Some(PathBuf::from("app")),
+            "a repository that is not checked out does not count"
+        );
+        let text = checkouts_text(&spec, dir.path(), Path::new("app"), "write").unwrap();
+        assert!(
+            text.starts_with(
+                "# Workspace\n\nYou start in `app/`, the workspace's one checkout. The workspace \
+                 root above it is not itself a repository."
+            ),
+            "{text}"
+        );
+        std::fs::create_dir_all(dir.path().join("absent/.git")).unwrap();
+        assert_eq!(single_checkout(&spec, dir.path()), None, "two checkouts");
+        std::fs::remove_dir_all(dir.path().join("absent")).unwrap();
+        let member = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(member.path().join(".git")).unwrap();
+        std::fs::remove_dir_all(dir.path().join("app")).unwrap();
+        std::os::unix::fs::symlink(member.path(), dir.path().join("app")).unwrap();
+        assert_eq!(
+            single_checkout(&spec, dir.path()),
+            None,
+            "a link to a member's existing checkout"
+        );
+        spec.repositories.clear();
+        assert_eq!(single_checkout(&spec, dir.path()), None, "no repository");
     }
 
     #[test]

@@ -64,12 +64,20 @@ const SCRIPT: &str = r#"{
       {"do": "say", "text": "asked"}
     ]},
     {"when": "first", "steps": [
-      {"do": "tool", "name": "write", "input": {"path": "app/notes.txt", "text": "from run one"}},
+      {"do": "tool", "name": "write", "input": {"path": "notes.txt", "text": "from run one"}},
       {"do": "say", "text": "wrote"}
     ]},
     {"when": "second", "steps": [
-      {"do": "tool", "name": "read", "input": {"path": "app/notes.txt"}},
+      {"do": "tool", "name": "read", "input": {"path": "notes.txt"}},
       {"do": "say", "text": "session began with: {{first_prompt}}"}
+    ]},
+    {"when": "into app", "steps": [
+      {"do": "tool", "name": "write", "input": {"path": "app/notes.txt", "text": "from run one"}},
+      {"do": "say", "text": "wrote"}
+    ]},
+    {"when": "from app", "steps": [
+      {"do": "tool", "name": "read", "input": {"path": "app/notes.txt"}},
+      {"do": "say", "text": "read"}
     ]},
     {"when": "where", "steps": [
       {"do": "subagent", "handle": "helper", "task": "Where am I?"},
@@ -1016,6 +1024,17 @@ async fn us_15_4_every_run_resumes_the_same_session_and_workspace() {
     let checkout = fixture.root.join("ws").join("ws-1").join("app");
     assert!(checkout.join("README.md").exists());
     assert_eq!(
+        std::fs::read_to_string(checkout.join("notes.txt")).unwrap(),
+        "from run one",
+        "TMW-116: a new session in a workspace with one checkout starts in that checkout"
+    );
+    let mut left: Vec<_> = std::fs::read_dir(fixture.root.join("ws").join("ws-1"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    left.sort();
+    assert_eq!(left, ["app"], "nothing is left in the workspace root");
+    assert_eq!(
         git(&checkout, &["rev-parse", "--abbrev-ref", "HEAD"]),
         "gremlet/iss-1"
     );
@@ -1058,6 +1077,77 @@ async fn us_15_4_every_run_resumes_the_same_session_and_workspace() {
         git(&mirror, &["worktree", "list"]).lines().count(),
         1,
         "the worktree is pruned"
+    );
+}
+
+/// TMW-116: a session that began in the workspace root before a session's start was kept resumes
+/// there, even once the workspace has one checkout, so that no existing session moves.
+#[tokio::test]
+async fn a_session_that_began_in_the_workspace_root_stays_there() {
+    let fixture = Fixture::new().await;
+    let seed = fixture.root.parent().unwrap().join("seed");
+    std::fs::create_dir_all(&seed).unwrap();
+    git(&seed, &["init", "--quiet", "--initial-branch=main"]);
+    std::fs::write(seed.join("README.md"), "hello\n").unwrap();
+    git(&seed, &["add", "README.md"]);
+    git(&seed, &["commit", "--quiet", "-m", "Seed"]);
+    git(
+        seed.parent().unwrap(),
+        &["clone", "--quiet", "--bare", "seed", "origin.git"],
+    );
+    let origin = fixture.root.parent().unwrap().join("origin.git");
+
+    let mut platform = Platform::new(fixture.supervisor());
+    platform
+        .send(
+            "cmd-1",
+            platform_frame::Frame::Assign(assign("run-1", "ws-1", "first")),
+        )
+        .await;
+    let first = platform.ended("run-1").await;
+    assert_eq!(first.reason, "completed");
+    let root = fixture.root.join("ws").join("ws-1");
+    assert!(root.join("notes.txt").exists());
+    let starts = fixture.root.join("meta").join("ws-1").join("starts");
+    assert_eq!(
+        std::fs::read_to_string(starts.join("session-ws-1")).unwrap(),
+        ""
+    );
+    std::fs::remove_dir_all(&starts).unwrap();
+
+    let mut resumed = assign("run-2", "ws-1", "second");
+    if let Some(workspace) = resumed.workspace.as_mut() {
+        workspace.repositories = vec![v1::RepositorySpec {
+            url: origin.display().to_string(),
+            base_ref: "main".into(),
+            path: "app".into(),
+            ..Default::default()
+        }];
+    }
+    if let Some(reference) = resumed.session.as_mut() {
+        reference.harness_session_id = first.harness_session_id.clone();
+    }
+    platform
+        .send("cmd-2", platform_frame::Frame::Assign(resumed))
+        .await;
+    let second = platform.ended("run-2").await;
+    assert_eq!(second.harness_session_id, first.harness_session_id);
+    assert!(root.join("app").join("README.md").exists());
+    platform
+        .event("run-2", |e, p| {
+            e.kind == "tool.result" && p["output"] == "from run one"
+        })
+        .await;
+    assert!(
+        !platform.events("run-2").iter().any(|e| {
+            let payload: Value = serde_json::from_slice(&e.payload_json).unwrap_or_default();
+            payload["code"] == "relocated"
+        }),
+        "the session did not move"
+    );
+    assert_eq!(
+        std::fs::read_to_string(starts.join("session-ws-1")).unwrap(),
+        ""
     );
 }
 
@@ -1469,7 +1559,7 @@ async fn a_members_existing_checkout_survives_a_full_run_and_a_refused_run() {
     platform
         .send(
             "cmd-1",
-            platform_frame::Frame::Assign(in_member("run-1", "first")),
+            platform_frame::Frame::Assign(in_member("run-1", "into app")),
         )
         .await;
     assert_eq!(platform.ended("run-1").await.reason, "completed");
@@ -1490,7 +1580,7 @@ async fn a_members_existing_checkout_survives_a_full_run_and_a_refused_run() {
     platform
         .send(
             "cmd-2",
-            platform_frame::Frame::Assign(in_member("run-2", "second")),
+            platform_frame::Frame::Assign(in_member("run-2", "from app")),
         )
         .await;
     let refused = platform
@@ -1511,7 +1601,7 @@ async fn a_members_existing_checkout_survives_a_full_run_and_a_refused_run() {
     );
 
     git(&member, &["checkout", "--quiet", "--", "README.md"]);
-    let mut retry = in_member("run-3", "second");
+    let mut retry = in_member("run-3", "from app");
     retry.attempt = 1;
     platform
         .send("cmd-3", platform_frame::Frame::Assign(retry))

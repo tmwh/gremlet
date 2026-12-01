@@ -62,6 +62,8 @@ pub(crate) struct Rules {
     harness: String,
     /// The workspace root as the harness sees it.
     inside: PathBuf,
+    /// Where the harness starts, as it sees it: what a relative path is taken from.
+    start: PathBuf,
     /// The same directory on the worker's filesystem.
     outside: PathBuf,
     /// `outside` with symbolic links resolved; `None` when it cannot be resolved, and then no
@@ -83,11 +85,18 @@ impl Rules {
         Self {
             harness: harness.to_owned(),
             inside: paths.inside.clone(),
+            start: paths.inside.clone(),
             outside: paths.outside.clone(),
             root: paths.outside.canonicalize().ok(),
             isolation,
             toolset: toolset.to_owned(),
         }
+    }
+
+    /// The harness starts in `dir`, a directory inside the workspace, rather than in its root.
+    pub(crate) fn starting_in(mut self, dir: PathBuf) -> Self {
+        self.start = dir;
+        self
     }
 
     fn is_toolset(&self, server: &str) -> bool {
@@ -309,7 +318,7 @@ impl Rules {
         let absolute = if path.is_absolute() {
             path.to_path_buf()
         } else {
-            self.inside.join(path)
+            self.start.join(path)
         };
         let on_worker = match absolute.strip_prefix(&self.inside) {
             Ok(rest) => self.outside.join(rest),
@@ -1020,6 +1029,23 @@ mod tests {
                 "{outside}"
             );
         }
+        let started = Rules::new("claude-code", &paths, isolation, "gremlet")
+            .starting_in(paths.inside.join("app"));
+        for (path, expected) in [
+            ("../notes.md", "write_in_workspace"),
+            ("src/lib.rs", "write_in_workspace"),
+            ("../../etc/passwd", "outside_workspace"),
+        ] {
+            assert_eq!(
+                rule(started.decide("Write", &json!({ "file_path": path }))),
+                Some(expected),
+                "a relative path is taken from where the harness starts: {path}"
+            );
+        }
+        assert_eq!(
+            rule(claude.decide("Write", &json!({ "file_path": "../notes.md" }))),
+            Some("outside_workspace")
+        );
         let codex = Rules::new("codex", &paths, isolation, "gremlet");
         assert_eq!(
             rule(codex.decide("shell", &json!({"cwd": "/workspace/app"}))),
@@ -1039,7 +1065,14 @@ mod tests {
             }],
             ..Default::default()
         };
-        let text = super::super::workspace::checkouts_text(&spec, &paths.outside, "write").unwrap();
+        let text = super::super::workspace::checkouts_text(
+            &spec,
+            &paths.outside,
+            Path::new("app"),
+            "write",
+        )
+        .unwrap();
+        assert!(text.contains("You start in `app/`"), "{text}");
         assert!(
             text.contains("- `app/`: the repository app, on the branch `gremlet/ws-1`"),
             "{text}"

@@ -52,12 +52,12 @@ const CANARY: &str = "kestrel-41";
 const SCRIPT: &str = r#"{
   "lead": [
     {"when": "lost-1", "steps": [
-      {"do": "tool", "name": "write", "input": {"path": "app/apps/web/feature.txt", "text": "from run one\n"}},
-      {"do": "tool", "name": "write", "input": {"path": "notes.md", "text": "the workspace's own notes\n"}},
+      {"do": "tool", "name": "write", "input": {"path": "apps/web/feature.txt", "text": "from run one\n"}},
+      {"do": "tool", "name": "write", "input": {"path": "../notes.md", "text": "the workspace's own notes\n"}},
       {"do": "say", "text": "wrote"}
     ]},
     {"when": "lost-2", "steps": [
-      {"do": "tool", "name": "write", "input": {"path": "app/apps/web/more.txt", "text": "from run two\n"}},
+      {"do": "tool", "name": "write", "input": {"path": "apps/web/more.txt", "text": "from run two\n"}},
       {"do": "say", "text": "wrote more"}
     ]},
     {"when": "first", "steps": [{"do": "say", "text": "noted"}]},
@@ -976,8 +976,9 @@ async fn us_22_4_uploads_resume_and_incomplete_or_corrupt_copies_are_refused() {
     let mismatched = mismatching_server(stored.clone()).await;
     let liar = ApiRemote::with_token(Api::new(&mismatched.0).unwrap(), "token");
     let scratch = tempfile::tempdir().unwrap();
-    let elsewhere = stub_session(scratch.path(), "elsewhere", 0);
-    let restored = sync::restore_session(&liar, &stub, &elsewhere, &target, scratch.path()).await;
+    let mut elsewhere = stub_session(scratch.path(), "elsewhere", 0);
+    let restored =
+        sync::restore_session(&liar, &stub, &mut elsewhere, &target, scratch.path()).await;
     assert!(
         matches!(restored, Err(SyncError::Corrupt(_))),
         "the worker refuses bytes that do not match the manifest: {restored:?}"

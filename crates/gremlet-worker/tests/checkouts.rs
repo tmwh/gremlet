@@ -183,6 +183,11 @@ async fn us_19_3_writing_teams_take_turns_on_one_shared_checkout() {
     let root_a = fixture.ready(&fixture.spec("ws-a", policy), &[]).await;
     let app = root_a.join("app");
     assert_eq!(git(&app, &["branch", "--show-current"]), "gremlet/ws-a");
+    assert_eq!(
+        fixture.preparer.directory(&fixture.runtime, "ws-a").await,
+        Some(app.clone()),
+        "TMW-116: the terminal opens in the one checkout"
+    );
 
     std::fs::write(app.join("README.md"), "changed by a\n").unwrap();
     std::fs::write(app.join("src/lib.rs"), "pub fn a() {}\n").unwrap();

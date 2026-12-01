@@ -25,7 +25,7 @@ mod toolset;
 mod workspace;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -1688,6 +1688,18 @@ async fn run(
         harness_session_id: Some(session_ref.harness_session_id.clone())
             .filter(|id| !id.is_empty()),
     };
+    let existing = session.harness_session_id.is_some()
+        || (!session_ref.session_id.is_empty()
+            && sync::load_state(&meta_dir, &session_ref.session_id)
+                .is_some_and(|state| !state.harness_session_id.is_empty()));
+    let single = workspace::single_checkout(&spec, &runtime.paths(&handle).outside);
+    if let Err(error) = sync::session_start(&mut session, existing, single) {
+        return convert::worker_error(
+            "session_start",
+            &format!("the session's start could not be kept: {error}"),
+            true,
+        );
+    }
     let remote = inner
         .config
         .sessions
@@ -1749,9 +1761,17 @@ async fn run(
         )
     });
     let mut team_cx = convert::team(&team, attempt.context.as_deref());
-    if let Some(text) =
-        workspace::checkouts_text(&spec, &runtime.paths(&handle).outside, &team.repo_access)
-    {
+    let start = session
+        .workspace_root
+        .strip_prefix(runtime.paths(&handle).inside)
+        .unwrap_or(Path::new(""))
+        .to_path_buf();
+    if let Some(text) = workspace::checkouts_text(
+        &spec,
+        &runtime.paths(&handle).outside,
+        &start,
+        &team.repo_access,
+    ) {
         for instructions in std::iter::once(&mut team_cx.lead.instructions).chain(
             team_cx
                 .roster
@@ -1791,7 +1811,8 @@ async fn run(
         &runtime.paths(&handle),
         runtime.isolation(),
         TOOLSET_SERVER,
-    );
+    )
+    .starting_in(session.workspace_root.clone());
     let mut emitted = EmittedIndex::default();
     if session.harness_session_id.is_some() {
         match adapter.backfill(&session, &EmittedIndex::default()).await {

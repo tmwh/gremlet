@@ -340,7 +340,58 @@ fn origin(adapter: &dyn HarnessAdapter, cx: &SessionCx) -> SessionOrigin {
         harness_version: descriptor.tested_versions,
         harness_session_id: cx.harness_session_id.clone().unwrap_or_default(),
         session_key: cx.session_key.clone(),
+        start_dir: cx
+            .workspace_root
+            .strip_prefix(cx.runtime.paths(&cx.workspace).inside)
+            .map(text)
+            .unwrap_or_default(),
     }
+}
+
+fn start_path(meta_dir: &Path, session_key: &str) -> PathBuf {
+    meta_dir.join("starts").join(session_key)
+}
+
+/// Where a session's harness starts (section 7.2): fixed when the session is created, kept in
+/// `<meta>/starts/<session key>` and in the bundle's origin, so that every later run of the
+/// session, on this worker or another, starts where the first one did. A new session starts in
+/// `single`, the workspace's one checkout, or in the workspace root when there is none; a
+/// session that exists without a kept start began in the root and stays there.
+pub fn session_start(
+    cx: &mut SessionCx,
+    existing: bool,
+    single: Option<PathBuf>,
+) -> Result<(), SyncError> {
+    let kept = std::fs::read_to_string(start_path(&cx.meta_dir, &cx.session_key))
+        .ok()
+        .map(|text| safe_relative(text.trim()).unwrap_or_default());
+    let start = match kept {
+        Some(start) => start,
+        None if existing => PathBuf::new(),
+        None => single.unwrap_or_default(),
+    };
+    start_in(cx, &start)
+}
+
+/// Starts the session in `start` below the workspace root, or in the root when that directory
+/// is not there, and keeps the choice.
+fn start_in(cx: &mut SessionCx, start: &Path) -> Result<(), SyncError> {
+    let paths = cx.runtime.paths(&cx.workspace);
+    let start = if !start.as_os_str().is_empty() && paths.outside.join(start).is_dir() {
+        start
+    } else {
+        Path::new("")
+    };
+    cx.workspace_root = if start.as_os_str().is_empty() {
+        paths.inside
+    } else {
+        paths.inside.join(start)
+    };
+    let path = start_path(&cx.meta_dir, &cx.session_key);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(io("create the session start directory"))?;
+    }
+    std::fs::write(&path, start.display().to_string()).map_err(io("keep the session's start"))
 }
 
 /// Sync the session's bundle as the version after this worker's last one: upload the chunks
@@ -483,7 +534,7 @@ pub(crate) async fn download(
 pub async fn restore_session(
     remote: &dyn SessionRemote,
     adapter: &dyn HarnessAdapter,
-    cx: &SessionCx,
+    cx: &mut SessionCx,
     target: &Target,
     scratch: &Path,
 ) -> Result<Option<(u64, ImportReport)>, SyncError> {
@@ -494,6 +545,7 @@ pub async fn restore_session(
         return Ok(None);
     };
     let origin = manifest.origin.clone().unwrap_or_default();
+    start_in(cx, &safe_relative(&origin.start_dir).unwrap_or_default())?;
     let dir = scratch.join(format!(
         "restore-{}-{}",
         target.session_id, manifest.version
