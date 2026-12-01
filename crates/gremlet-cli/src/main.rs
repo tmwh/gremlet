@@ -211,7 +211,10 @@ fn supervisor(
         .collect();
     let mut config = SupervisorConfig::host(dir, shim, base_env);
     if let Some((program, script)) = stub {
-        config = config.with_adapter("stub", Arc::new(StubAdapter::new(program, script)));
+        let stub: Arc<dyn HarnessAdapter> = Arc::new(StubAdapter::new(program, script));
+        for harness in ["stub", "claude-code", "codex", "omp"] {
+            config = config.with_adapter(harness, stub.clone());
+        }
     }
     if let Some(remote) = sessions {
         config = config.with_sessions(remote);
