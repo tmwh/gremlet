@@ -52,10 +52,7 @@ Screens.settings = {
     var sec = a[0] || (window.innerWidth <= 760 ? null : "notifications");
     var body = "";
     if (sec === "notifications") {
-      var ev = [["Needs you: approvals, questions, secrets", 1, 1], ["A deliverable is ready for your review", 1, 1], ["A run failed on an issue you are responsible for", 1, 1], ["A budget reached 80% or paused work", 1, 1], ["A limit made a team wait", 1, 0], ["An issue you are responsible for finished", 1, 0], ["Someone mentioned you", 1, 1]];
-      body = '<h2 class="h2">Notifications</h2><p class="lead">You are interrupted only for decisions. Every notification says what you need to do.</p><div class="block"><table class="tbl matrix"><thead><tr><th>When</th><th>Inbox</th><th>Push</th><th>Email</th></tr></thead><tbody>' + ev.map(function (e) {
-        return "<tr><td>" + e[0] + "</td><td>" + sw(e[1], e[0] + ", inbox") + "</td><td>" + sw(e[2], e[0] + ", push") + '</td><td><span class="faint" style="font-size:12px">Later</span></td></tr>';
-      }).join("") + '</tbody></table></div><div class="block"><div class="setrow"><span><b style="font-weight:600">Push on this device</b></span><button class="btn btn-outline btn-sm"' + act("toast", "The browser asks for permission next") + '>Turn on</button><span class="d">On an iPhone, add Gremlet to the Home Screen first; then push works from your own instance with no other service.</span></div><div class="setrow"><span>Quiet hours</span><span class="row"><input class="input" style="width:76px" value="22:00" aria-label="From"><span class="muted">to</span><input class="input" style="width:76px" value="08:00" aria-label="To"></span><span class="d">Nothing is pushed in these hours. It still waits in the inbox.</span></div></div>';
+      body = NotificationSettings();
     } else if (sec === "api-keys") {
       body = ApiKeysSettings();
     } else if (sec === "approvals") {

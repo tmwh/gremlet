@@ -188,7 +188,7 @@ The kinds are fixed (ISS-9), so that every client draws the same cards:
 
 **A harness prompt is an approval.** When a harness stops at a prompt that its worker's rules do not cover, the run ends and the platform raises an approval on the issue. The card reads as what the agent tried to do ("Wick tried to fetch a page from docs.rs"), gives the tool and its exact input as facts, and says what approving allows: that exact call, once, the next time the agent makes it. Any other call asks again.
 
-Three approvals carry a body of their own: a **deliverable to review** (Open draft · Approve; opening comes first), a **rule change** proposed by an agent (the diff of the rule text; Decline · Approve; a proposal never applies itself, CTX-13), and a **hire request** (everything the hire creates and every limit it counts against; 6.4).
+Three approvals carry a body of their own: a **deliverable to review** (Read or Changes · Request changes · Approve; 6.1), a **rule change** proposed by an agent (the diff of the rule text; Decline · Approve; a proposal never applies itself, CTX-13), and a **hire request** (everything the hire creates and every limit it counts against; 6.4).
 
 Three more cards have this anatomy and are not questions from a team. The platform raises them when a guard trips: **Cannot run** for a cause below one of the member's issues, **Held: no progress**, and **Needs recovery** (6.11). Their buttons are the actions that clear the cause, and the card leaves when the cause clears, whoever cleared it.
 
@@ -239,7 +239,7 @@ Every P0 surface, its layout, what it holds, its states, and its route in the pr
 
 | # | Screen | Layout | Holds | States | Requirements | Prototype route |
 | - | - | - | - | - | - | - |
-| 1 | **Inbox** | Tabs over a list of ask cards; on wide screens the selected item's issue opens beside the list | Needs you · Waiting on others · Updates | empty, loading, error, offline; confirm-on-second-press; undo | NTF-1, NTF-3, ISS-9, GOV-3 | `/inbox`, `?tab=others`, `?tab=updates` |
+| 1 | **Inbox** | Tabs over a list of cards; on wide screens the selected item's issue opens beside the list | Needs you · Waiting on others · Updates; rows with their read state (row 58) | empty, loading, error, offline; confirm-on-second-press; undo | NTF-1, NTF-3, ISS-9, GOV-3 | `/inbox`, `?tab=others`, `?tab=updates` |
 | 2 | **Issues: list** | Filter chips (projects; then the chosen project's teams), then rows grouped by status | Key, title, the status sentence, team, age | empty, loading, error, offline | ISS-1, ISS-2, ISS-8 | `/issues` |
 | 3 | **Issues: board** | Columns by status, cards with key, title, sentence, team | Same data as the list | as the list | ISS-2 (P1 since D65) | `/issues?view=board` |
 | 4 | **Issue** | Header; conversation; status line and composer; context pane; the Changes view (rows 49 and 50) | Section 6.1 | live, needs you, stopped, worker offline, waiting on a limit, paused by budget, session re-seeded; waiting for the checkout, held by a full disk, holding triggers, held for no progress, needs recovery, ended without its worker (rows 36 to 42) | ISS-3, ISS-7, ISS-9, ISS-11, RUN-4, RUN-5, RUN-8, RUN-10, RUN-11 | `/issue/GRM-142`, `?run=…`, `?pane=…` |
@@ -296,6 +296,9 @@ Every P0 surface, its layout, what it holds, its states, and its route in the pr
 | 55 | **A document, rendered** | A view of the issue in the conversation's place; a pushed screen on a phone | The text as submitted; what changed, marked by block and by word; the source diff; the review (6.1) | new; unchanged; not here yet; too large; not text; plain text; markup shown as text; a later version; reviewing; reviewed; loading; failed | US-16 | `/issue/GRM-142/doc` with `?doc=changed` or `source`; `?docs=new`, `same`, `pending`, `large`, `binary`, `plain`, `markup`, `later`, `loading` or `error`; `?rev=` and `?dlv=` as in row 54 |
 | 56 | **The pull request and documents in Changes** | A line in the strip of the Changes view and in the pane's Changes tab; a chip and a link on a document's block | The number, the state, the commit and how it stands against the report; the review state of its deliverable; Document and Read rendered (6.1) | open, merged, closed; behind the report, ahead of it; two pull requests; none | US-15, US-16 | `/issue/GRM-142/changes` with `?pr=merged`, `closed`, `behind`, `ahead`, `two` or `none`; `?scope=committed&file=7`; `/issue/GRM-142?pane=changes` |
 | 57 | **Compaction: the event and the team's size** | The event in an agent's full session; a row in the team's settings | What the harness reported, and what became of the standing context; the size at which a session is compacted (6.1) | on request; no sizes; still in force; delivered with the next request; not checked yet; failed; not reported. The setting: empty, set, out of range, not available, read by a member | AGT-22, D69 | `/issue/GRM-142?agent=Rivet` with `&compact=manual`, `nosize`, `inforce`, `steer`, `unchecked`, `failed` or `unseen`; `/team/core/settings` with `?cmp=set`, `range` or `none`, `?as=member` |
+| 58 | **Inbox rows and read state** | One row per notification in Needs you and in Updates; a bar of two controls over Updates | The read mark, who asks or a word for the kind, the title, the issue, an excerpt, what the row offers; Mark as read and unread; Unread only; Mark all as read (6.3) | a run that needs me, a failed run, a refused run, a budget used up; rows from the notification alone; settled while I look; a new card; more than a page; Updates with unread, all read, unread only with none, none at all | NTF-1, NTF-3 | `/inbox` with `?ntf=plain`, `settled`, `new`, `more` or `loadingmore`; `/inbox?tab=updates` with `&upd=unread`, `allread`, `caughtup` or `empty` |
+| 59 | **Turning push on** | One line above the inbox's list; the first block of Settings → Notifications | The offer; the state of push in this browser, the device's name, one button (6.3, section 8) | offered; an iPhone without the app installed; off; asking; on; blocked; not available; could not turn on; ended | NTF-2, WEB-4 | `/inbox?push=offer`, `?push=iphone`; `/settings/notifications` with `?push=off`, `asking`, `blocked`, `unsupported`, `iphone`, `failed` or `ended` |
+| 60 | **Notification settings** | Stacked blocks | The member's devices; what is pushed, a switch per kind in two groups; what a push shows (section 8) | no device; a device whose pushes fail; rules as the defaults and changed | NTF-2 | `/settings/notifications` with `?dev=none` or `failing`, `?rules=changed` |
 
 Specified here but not drawn in the prototype: the sign-in page of the instance (exists in the app shell already), the member invitation page, the Drive browser (P1), the effective-permissions view (GOV-13, P1; 6.8), and the one rule for what is a member's (NTF-4, P1; 6.3), which changes what the inbox lists and no layout. Of the first release's screens (rows 44 to 50), the lists cut at 200 commits and 1,000 files and a checkout with no branch are specified in 6.1 and not drawn.
 
@@ -469,24 +472,57 @@ Three tabs, in the order of urgency:
 
 | Tab | Contains | An item is |
 | - | - | - |
-| **Needs you** | Every open ask addressed to me, newest first. The count on the sidebar and the app icon is this number. | An ask card with its buttons (4.3). |
-| **Waiting on others** | Things I am responsible for that are stuck on another person or on a failure: an ask only Tomás can answer, a run that failed after its retries. | A card with the reason and who it waits on; an ask is its ask card, disabled (4.3). A person who may update the issue gets **Take over this issue**. |
-| **Updates** | What finished or changed on issues I follow: done, merged, mentioned, issues created under mine. | One line each. Unread ones are bold; opening or `E` marks read. |
+| **Needs you** | Every card that asks me to act and is not settled, read or not, newest first. The count on the sidebar, the bottom bar and the app icon is this number. | An ask card with its buttons (4.3), or one of the cards the platform raises (below). |
+| **Waiting on others** | Things I am responsible for that are stuck on another person or on a failure: an ask only Tomás can answer, a run that failed after its retries. Drawn ahead of the platform (17.6). | A card with the reason and who it waits on; an ask is its ask card, disabled (4.3). A person who may update the issue gets **Take over this issue**. |
+| **Updates** | What tells me something and asks nothing: a mention, a review someone gave on my issue, a budget at a threshold. Also the cards that needed me and are settled. | One row each (below). Unread ones are semibold with a dot; opening or `E` marks read. |
 
 Acting from the inbox:
 
 - A reversible answer applies at once, the card leaves the list, and a toast offers Undo for 5 seconds. The next card takes focus.
 - An irreversible approval needs the second press on the same card (4.5).
-- "Open draft" or clicking the title opens the issue. On screens wider than 1100 px the issue opens beside the list, at the ask, so a person can read the last message and the ask together and answer without leaving the inbox.
-- Keys: `J`/`K` move, `A` approves, `D` denies, `1` to `9` choose an option, `O` or `⏎` opens.
+- **Read**, **Open the issue** or clicking the title opens the issue. On screens wider than 1100 px the issue opens beside the list, at the ask, so a person can read the last message and the ask together and answer without leaving the inbox.
+- Keys: `J`/`K` move, `A` approves, `D` denies, `1` to `9` choose an option, `O` or `⏎` opens, `E` marks the focused row read or unread.
 
 Empty: "Nothing needs you. The gremlins have it. Anything that needs a decision shows up here and on your phone."
 
 Read state and the three lists are kept on the server per member, so the phone, the desktop app and the CLI agree.
 
+**A row.** Every card is a notification the platform keeps for the member, and every row has the same parts on a desktop and a phone: a dot and a semibold title while it is unread; the avatar of the issue's team, or the gauge icon where the card has no issue, as a budget's has none; who asks or, where the platform does not say, a word for the kind; the title; the issue; the start of the question, the error or the comment, on two lines at most; the time; and what the row offers.
+
+| Card | The row says | It offers |
+| - | - | - |
+| A question, a secret, a step by hand; an approval, a hire request among them | The ask card of 4.3 | Its answers |
+| A deliverable to review | "Launch team submitted for review", the title and the team's note | Read · Request changes · Approve (6.1) |
+| A run that ended needing me | "Needs you" · "A run needs you: portable-pty needs a newer Rust than the workspace pins" | **Open the issue** |
+| A run that failed | "Run failed" · "A run failed: Codex CLI exited with code 1 after 14s", with the start of the error | **Open the issue**, where Retry is |
+| A run a worker refused to start | "Could not start" · "A worker refused to start the run: atlas is draining and takes no new runs" | **Open the issue** |
+| A budget that is used up | "Budget used up" · "Raise the budget of Web team: its runs limit is used up" · "Used 40 of 40 runs." It has no issue and names Usage and budgets instead | Open usage · **Raise the limit** |
+| An issue that is held | The card of 6.11 | Its buttons |
+| In Updates: a mention; a review someone gave; a budget at a threshold | "Mention", "Reviewed" or "Budget", the title, and the start of the comment | It opens the issue, or Usage |
+| In Updates: a card that is settled | Its word with "settled 11:02", and the title in grey | It opens the issue |
+
+**Read and unread.** Opening an issue marks its cards read, in every client. A row also has a button, shown on hover and on focus on a desktop and always on a phone: **Mark as read**, or **Mark as unread**. Reading a card in Needs you does not remove it; it stays until it is settled. Updates has **Unread only** and, while one of its rows is unread, **Mark all as read**, which marks what was on the screen when it was pressed and says how many ("2 marked as read."). The Updates tab carries a dot while one of its rows is unread. It never carries a number: the number in the inbox is what needs me.
+
+**While I look.** A card that someone else settles folds in place to one line, "Settled at 14:09. It no longer needs you.", loses its buttons, and is in Updates from the next load. A card that arrives is added at the top and announced ("1 new in Needs you"); when the list is scrolled a pill, "1 new", takes the person there, so nothing moves under the pointer. A list longer than a page ends with **Show earlier**.
+
+**Turning push on.** While this browser gets no push, one line stands above the list: "Get what needs you on this device." with **Turn on push** and **Not now**. The browser's own question comes only after that press (section 8). On an iPhone where the app is not installed the line says how: "To get what needs you on this iPhone, add Gremlet to the Home Screen: Share, then Add to Home Screen. Then turn push on there."
+
+States of the inbox, beyond those of 4.6 (in the prototype under `?ntf=`, `?upd=` and `?push=`):
+
+| State | The inbox shows |
+| - | - |
+| Rows from the notification alone (`ntf=plain`) | What the web client draws until it can tell which ask a card is about (17.6): the word, the title as the platform wrote it, the excerpt and **Open the issue** |
+| Settled while I look (`ntf=settled`) | The folded line |
+| A new card (`ntf=new`) | The pill |
+| More than a page (`ntf=more`, `loadingmore`) | **Show earlier**; skeleton rows while it loads |
+| Updates, unread only (`upd=unread`) | The unread rows; with none (`upd=caughtup`): "Nothing unread. Everything here has been seen." with **Show all** |
+| Updates, all read (`upd=allread`) | No dot on the tab and no Mark all as read |
+| No updates (`upd=empty`) | "Nothing new. Nothing has happened that you have not seen." |
+| Push is not on for this browser (`push=offer`, `push=iphone`) | The line above the list |
+
 **Cards the platform raises.** Three cards in Needs you are not questions from a team: *Cannot run*, for a cause under one of my issues; *Held: no progress*; and *Needs recovery* (6.11). They look like asks, their buttons are the actions that clear the cause, and they leave the list when the cause clears, whoever cleared it. One cause is one card for a member, however many of their issues wait on it; the card lists them. A hire request that waits for a person (6.4) is an approval with a body of its own.
 
-**What is mine, written once** (NTF-4, P1; specified here, not drawn). The three tabs are readings of one rule that the server holds. An issue is a member's when they created it, it is assigned to them, they are its responsible member, they commented on it, they were mentioned in it, an open ask or approval on it names them among those who may answer, or they follow it. *Needs you* is what needs the member: the asks and approvals they may answer; failed runs on their issues, each with an excerpt of the error; mentions; budget, stuck-delegation and recovery cards; and their own workers and connections that need reconnecting. One query on the server defines that list, and the number on the sidebar, the tab, the app icon and the phone is its count, so two clients cannot disagree. The rule changes what the lists hold and no layout. When it ships, a failed run on my issue moves from *Waiting on others* to *Needs you* as a card with the error's excerpt and Retry, a worker of mine that needs reconnecting becomes a card there, and *Updates* becomes "what changed on what is mine", which makes following (P1) one more way for an issue to be mine and nothing else.
+**What is mine, written once** (NTF-4, P1; specified here, not drawn). The three tabs are readings of one rule that the server holds. An issue is a member's when they created it, it is assigned to them, they are its responsible member, they commented on it, they were mentioned in it, an open ask or approval on it names them among those who may answer, or they follow it. *Needs you* is what needs the member: the asks and approvals they may answer; failed runs on their issues, each with an excerpt of the error; mentions; budget, stuck-delegation and recovery cards; and their own workers and connections that need reconnecting. One query on the server defines that list, and the number on the sidebar, the tab, the app icon and the phone is its count, so two clients cannot disagree. The rule changes what the lists hold and no layout. The first release already has a failed run on my issue in *Needs you*, as a card with the start of the error. When the rule ships, a worker of mine that needs reconnecting becomes a card there, and *Updates* becomes "what changed on what is mine", which makes following (P1) one more way for an issue to be mine and nothing else.
 
 ### 6.4 Projects and teams
 
@@ -797,7 +833,7 @@ Two groups, so that nobody has to wonder whether a switch is theirs or everybody
 | Section | Holds |
 | - | - |
 | Appearance | Mode (system, light, dark); the theme, picked from a gallery (below); gremlin motion; the tab strip on the web. |
-| Notifications | A matrix of events by channel (section 8); push on this device; quiet hours. |
+| Notifications | Push on this device, with its states; the member's devices; what is pushed, a switch per kind of card; what a push shows (section 8). |
 | API keys (organization, owners and admins) | One key per harness, and for oh-my-pi one per provider that takes a key (Anthropic, Google, OpenAI), each a row of its own with its limit as last seen (AGT-4; section 16, question 23). A run of oh-my-pi uses the key for the provider of its team lead's model, and each oh-my-pi row says so: "atlas runs oh-my-pi on the organization's keys, and on this one when the team lead's model is Anthropic's." A row without a key names its provider ("No Google key") and says what waits for it. **Add key**, **Replace key**, **Remove key** on each row; the provider is fixed by the row and is not typed ("Add a Google key for oh-my-pi"). Removing asks first and says who runs on the key ("Workers that are not signed in to Codex CLI can no longer run its teams.", or for oh-my-pi "oh-my-pi teams whose lead's model is Anthropic's can no longer run on workers that are not signed in."). The oh-my-pi block also names the workers in containers, which run oh-my-pi on these keys only (6.5). The lead sentence: "A worker that is not signed in to a harness uses the organization's key for it. Workers created on demand use only these. oh-my-pi takes a key per provider, and a run uses the one for the provider of its team lead's model." Member accounts, their order, the fallback switch and same-provider routing are gone (D67). |
 
 **Themes** (the owner's decision of 2026-12-01, which replaced the choice of one visual direction). Gremlet has many themes and a person switches between them. Appearance opens with the sentence "How Gremlet looks to you. Nobody else sees your choice."
@@ -965,25 +1001,46 @@ On Windows and Linux `⌘` is `Ctrl`. Shortcuts are shown next to their command 
 
 ## 8. Notifications
 
-The rule is PRD principle and NTF-1: a notification names exactly what the person must do, or it is not sent as a push.
+The rule is PRD principle and NTF-1: a notification names exactly what the person must do, or it is not sent as a push. Every card in the inbox is a notification the platform raised for one member; a rule per kind says whether it is also pushed to their devices.
 
-| Event | Inbox | Push | Default wording |
+| Card | Inbox | Push by default | Its title, as the platform writes it |
 | - | - | - | - |
-| An ask for me (approval, question, secret, manual step, limit, budget, hire) | Needs you | on | "Core team asks to merge gremlet#31 · GRM-142 · 5 of 5 checks passed" |
-| A deliverable is ready for my review | Needs you | on | "Management submitted the launch post, second draft · LCH-12" |
-| A run failed on an issue I am responsible for, after its retries | Waiting on others / Needs you | on | "Web team's run failed on GRM-139 · Codex CLI exited with code 1" |
-| A budget reached 80% or paused work | Updates / Needs you | on | "Web team is paused: 40 of 40 runs today · 2 issues wait" |
-| A limit made a team wait | Updates | off | "Core team waits on your Claude Max limit until 16:40" |
-| An issue I am responsible for finished | Updates | off | "Core team finished GRM-137 · gremlet#28 merged" |
-| Someone mentioned me | Updates | on | "Web team mentioned you on GRM-141" |
+| An ask for me: a question, a secret, a step by hand | Needs you | on | "Answer: Which pool should the teams I hire on demand run on?", "Provide a secret: …", "Do a step: …" |
+| An approval, a hire request among them | Needs you | on | "Approve or deny: Merge gremlet#31 into master" |
+| A deliverable is ready for my review | Needs you | on | "Review: Launch post, second draft" |
+| A run failed, ended needing me, or was refused by its worker, on an issue I am responsible for | Needs you | on | "A run failed: Codex CLI exited with code 1 after 14s" |
+| A budget I can raise is used up; an issue of mine is held | Needs you | on | "Raise the budget of Web team: its runs limit is used up" |
+| Someone mentioned me | Updates | off | "Mentioned: Mira, the bar turns amber at 80%. Is that the threshold you meant?" |
+| Someone reviewed a deliverable on my issue | Updates | off | "Approved: Budget bar on the team page" |
+| A budget I can raise reached a threshold | Updates | off | "Budget of Core team at 80% of its run-time limit" |
 
-- **Channels in M1**: the inbox and web push (NTF-2). The settings matrix shows email as "Later" so the model is visible from the start.
-- **Actions on a push** (where the platform allows them): the reversible answer and Open. An irreversible approval is never a push action; its button is "Review and merge", which opens the ask.
-- **Grouping**: several events on one issue within a minute become one notification with the latest state. An ask that was answered elsewhere withdraws its notification.
-- **Quiet hours**: nothing is pushed between the hours the person sets; it still waits in the inbox. Asks are never dropped.
-- **Web push on an iPhone** works only for an installed web app. Settings says so in one sentence and shows the two taps: "On an iPhone, add Gremlet to the Home Screen first; then push works from your own instance with no other service."
+- **Channels in M1**: the inbox and web push (NTF-2). Settings says that e-mail comes later.
+- **What a push shows**: the title and the issue's key, and nothing else. The text of a question, an error or a comment stays on the instance until the person opens it. Tapping the push opens the issue at the card; a person who is signed out signs in first and lands there.
+- **One push per issue** is on the screen at a time: a newer one on the same issue takes the older one's place.
+- **A push has no buttons** in the first release. Answering from the push, several events as one push, and withdrawing a push whose card was settled elsewhere are in section 14.
+- **Web push on an iPhone** works only for an installed web app. Settings says so and shows the two taps: "On an iPhone, add Gremlet to the Home Screen first: Share, then Add to Home Screen. Open it from there and turn push on."
 - **Permission** is asked for only after the person presses "Turn on", never on first load.
-- The app icon badge and the desktop tray show the count of open asks, and nothing else.
+- The app icon badge and the desktop tray show the count of what needs the person, and nothing else.
+
+**Settings → Notifications** has four blocks, in one column on a phone.
+
+*Push on this device* is a row with its state as a chip and one button. Push is a subscription of one browser, so each browser has its own state:
+
+| State | The row says | Button |
+| - | - | - |
+| Off | "What needs you waits in the inbox." Under it, **Name of this device**, a field the client fills from the browser and the machine ("Chrome on mira-mbp"): "So you can tell your devices apart. It is set when push is turned on." | **Turn on** |
+| Asking | "Answer the browser's question." | |
+| On | "On since 28 Nov. This device is 'Chrome on mira-mbp'." | **Turn off** |
+| Blocked | "The browser blocks notifications for gremlet.example.org. Allow them in the browser's settings for this site, then turn push on here." | |
+| Not available | "This browser cannot receive push." On an iPhone where the app is not installed, the sentence above | |
+| Could not turn on | "Push could not be turned on: the browser's push service did not answer." | **Try again** |
+| Ended | "Push stopped on this device: the browser ended its subscription. Turn it on again." | **Turn on** |
+
+*Your devices* lists every browser the member gets pushes on, oldest first: its name, "This device" on the one in hand, "Added 28 Nov", and "Last push reached it at 14:02" or "No push has reached it yet". A device whose pushes fail says so: "3 pushes in a row did not reach it. Gremlet waits longer before each try, and removes the device if its push service says it is gone." **Remove** takes a device off the list at once; turning push on there again brings it back. With none: "No device gets pushes yet."
+
+*What is pushed* has a switch per kind of card, in two groups, under "Everything is in your inbox either way. These choose what also reaches your devices." *Asks you to act*, on by default: a question, a secret or a step by hand; an approval; a deliverable to review; a run failed; a run ended needing you; a worker refused to start a run; a budget is used up; an issue is held. *Tells you something*, off by default: someone mentioned you; someone reviewed a deliverable on your issue; a budget reached a threshold. A switch saves at once. The block ends with "These are the defaults." or "You changed these." and **Back to the defaults**.
+
+*What a push shows* is a sample of one, with the sentence about what stays on the instance.
 
 ## 9. Voice and microcopy
 
@@ -1115,7 +1172,8 @@ These are not M1, and the layout already has a place for each, so adding them mo
 | Pan and zoom on the chart, moving a team by dragging | The chart's own canvas. M1 folds branches and falls back to the outline. |
 | Effective permissions (GOV-13 P1) | A view on a team's settings and on a member's row, in the layout of Effective context (6.8). |
 | Recent history only, as a fetch shape (WRK-23 P1) | The third choice of "What is fetched" on a project's Workspace tab, drawn disabled in M1. |
-| The inbox by one written rule (NTF-4 P1) | The same three tabs; failed runs with an excerpt and workers to reconnect join Needs you (6.3). |
+| The inbox by one written rule (NTF-4 P1) | The same three tabs; workers to reconnect join Needs you, and Waiting on others gets its read (6.3). |
+| Quiet hours; answering from a push; several events as one push; e-mail | Settings → Notifications gets a Quiet hours row and an E-mail column; a push gets the reversible answer as a button; the platform groups what happens on one issue within a minute (section 8, 17.6). |
 | Per-event wake policy (RUN-2 P1) | A table in team settings, with the personal override under You. |
 | Plugins (section 8.20 of the PRD) | Settings → Plugins for the organization, a Plugins block on project and team settings. The **install review** is a dialog with the anatomy of the hire review: what the plugin adds (its skills, its MCP servers and the commands they start, the environment variables and headers they set, the endpoints they reach), a field for each credential the installer has to bind to a secret or to the connection's own sign-in, what was ignored and why, the D34 statement in the words for this kind of worker, and the button "Install for Core team". An update that adds a server, an environment variable or header, a credential binding or an endpoint arrives as an Approval ask with the difference. The effective context names the plugin and its pinned version as a rule's source. |
 | Sharing a personal worker (WRK-20 P1) | The worker page's "Who may run here", with the owner's approve / deny / always allow as an ask. |
@@ -1349,3 +1407,32 @@ The drawing also shows things the platform does not carry yet. They stay drawn, 
 | A document as the deliverable of an issue in a project without a repository (LCH-12) | A document deliverable is a file in a repository. In a project without one a team submits a link, until the Drive exists. |
 | "Changes since draft 1" on a document | What changed compares with the text the change replaced |
 | Pictures in a rendered document | A frame with the picture's name |
+
+### 17.6 Notifications and the inbox as the platform has them
+
+The platform now keeps a notification per card and member with its read and settled state, the two counts, a push rule per kind, and a push subscription per browser. The drawing follows it. Nobody has judged the rows below. Rows 72 and 73 say how the product works, so a different rule would be the owner's decision.
+
+| # | Open | The design shows | Where it shows | Status |
+| - | - | - | - | - |
+| 72 | Which number the badge shows: what needs the person, or everything unread. | What needs the person, on the sidebar, the bottom bar, the tab and the app icon. Unread updates show as a dot on the Updates tab. | The shell; the inbox | As 6.3 and section 8 already say. The platform serves both counts. |
+| 73 | Whether a mention is pushed by default. | No. It is in Updates, and the member can turn its push on. | Settings → Notifications | As built. The first drawing had it on. |
+| 74 | Whether reading a card that asks me to act removes it from Needs you. | No. It stays until it is settled; reading only takes its mark away. | The inbox | As built |
+| 75 | What Updates holds. | What asks nothing, and the cards that needed me and are settled. A card that still needs me is only in Needs you. | The inbox → Updates | Assumed. The platform lists everything in one list; the client leaves out the cards that are in Needs you. |
+| 76 | Whether marking everything read can be undone. | No. It says how many it marked, and each row can be marked unread again. | Updates → Mark all as read | Assumed |
+| 77 | Whether removing a device asks first. | No. Turning push on there again brings it back. | Settings → Your devices | Assumed |
+| 78 | How much of a card a push carries. | Its title and the issue's key. The excerpt stays on the instance. | A push | As built |
+
+The drawing also shows things the platform does not carry yet. They stay drawn, and the web client shows the fallback until the platform has them:
+
+| Drawn | Until the platform carries it |
+| - | - |
+| The answers of an ask, an approval, a review or a hold on its row in the inbox | A notification does not say which ask, approval, deliverable or hold it is about. The client matches it to the member's open requests on that issue by kind; where more than one fits, the row has **Open the issue** (`/inbox?ntf=plain`). |
+| Who asks: "Core team asks to merge" | The avatar of the issue's team, a word for the kind, and the title as the platform wrote it |
+| Titles in the person's language | The title as sent, which is English |
+| **Waiting on others** | Two tabs. Nothing lists what is mine and waits on someone else (NTF-4, P1). |
+| A number of unread updates | A dot on the tab |
+| How a card was settled, and by whom | "Settled at 14:09." |
+| Updates that no kind of card carries: an issue finished, a team was hired, issues were created under mine, a limit made a team wait; the card for a worker that needs signing in | Not listed |
+| Quiet hours | Left out. Nothing holds the hours, and delivery does not know them. |
+| Answering from the push; several events on an issue as one push; a push withdrawn when its card is settled elsewhere | A push opens the issue. Every card is pushed, and the newest on an issue is the one on the screen. |
+| Renaming a device | The name is set when push is turned on |

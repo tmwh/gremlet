@@ -108,7 +108,7 @@ function applyTheme() {
 
 function freshInstance() { return state.route.name === "welcome" && (state.wstep || 1) < 5; }
 function needsCount() {
-  return DATA.inbox.filter(function (n) { return !waitsOn(n) && !n.fyi && !state.answered[n.id] && (!n.runs || n.runs.indexOf(state.run) >= 0); }).length;
+  return DATA.inbox.filter(function (n) { return !waitsOn(n) && !n.fyi && !state.answered[n.id] && (!n.runs || n.runs.indexOf(state.run) >= 0) && ntfListed(n) && !ntfSettled(n); }).length;
 }
 
 function Sidebar() {
