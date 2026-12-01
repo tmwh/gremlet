@@ -406,6 +406,23 @@
           "text": "OK"
         }
       ]
+    },
+    {
+      "when": "Delivery.",
+      "steps": [
+        {
+          "do": "tool",
+          "name": "rule_read",
+          "server": "gremlet",
+          "input": {
+            "key": "delivery-index"
+          }
+        },
+        {
+          "do": "say",
+          "text": "{{canaries}}"
+        }
+      ]
     }
   ],
   "subagents": [

@@ -11,6 +11,9 @@ pub const VERSION: &str = "1.0.0";
 pub const CONFIG_DIR_ENV: &str = "STUB_CONFIG_DIR";
 /// An API key; when set, the stub needs no login.
 pub const API_KEY_ENV: &str = "STUB_API_KEY";
+/// What the stub toolset's `rule_read` answers with, followed by the key: the contract suite's
+/// proof that an index rule reached the agent on demand (S12).
+pub const RULE_CANARY: &str = "CANARY-K-INDEX";
 
 /// Written by the adapter to standard input.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

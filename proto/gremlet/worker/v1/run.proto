@@ -35,6 +35,17 @@ message Assign {
   // harness's environment and to its background commands, and drops them when
   // the attempt ends (section 10.5).
   map<string, string> environment = 13;
+  // The context compiled for this attempt (section 20.5). The worker delivers it
+  // instead of the instruction layers and the agents' own instructions, which an
+  // older platform still sends.
+  ContextBundle context = 14;
+}
+
+message ContextBundle {
+  // The SHA-256 of bundle_json, which the attempt records on the platform.
+  bytes hash = 1;
+  // The bundle as JSON, byte for byte as it was hashed.
+  bytes bundle_json = 2;
 }
 
 message TeamSnapshot {

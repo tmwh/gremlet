@@ -269,6 +269,8 @@ struct Attempt {
     permissions: Mutex<HashMap<String, v1::PermissionRequest>>,
     /// Steers and interrupts delivered and not yet acknowledged, oldest first: text and comment id.
     delivered: Mutex<VecDeque<(String, String, DeliverMode)>>,
+    /// The compiled context the assignment carried, which `rule_read` answers from.
+    context: Option<Arc<gremlet_core::context::Bundle>>,
 }
 
 /// The key of the MCP server the worker creates for a run's injected toolset.
@@ -469,6 +471,7 @@ impl Supervisor {
                 tool_calls: Mutex::new(HashMap::new()),
                 permissions: Mutex::new(HashMap::new()),
                 delivered: Mutex::new(VecDeque::new()),
+                context: None,
             });
             attempt.set_phase(
                 v1::RunPhase::Ended,
@@ -815,6 +818,13 @@ impl Inner {
             self.reject(&assign, &reason).await;
             return;
         }
+        let context = match assign.context.as_ref().map(convert::context).transpose() {
+            Ok(context) => context.map(Arc::new),
+            Err(reason) => {
+                self.reject(&assign, &reason).await;
+                return;
+            }
+        };
         let spec = assign.workspace.clone().unwrap_or_default();
         let in_use = self.in_use();
         if let Err(error) = self
@@ -884,6 +894,7 @@ impl Inner {
             tool_calls: Mutex::new(HashMap::new()),
             permissions: Mutex::new(HashMap::new()),
             delivered: Mutex::new(VecDeque::new()),
+            context,
         });
         attempt.save_record();
         {
@@ -1569,7 +1580,7 @@ async fn run(
             inner.config.checkpoint_interval,
         )
     });
-    let mut team_cx = convert::team(&team);
+    let mut team_cx = convert::team(&team, attempt.context.as_deref());
     if let Some(text) =
         workspace::checkouts_text(&spec, &runtime.paths(&handle).outside, &team.repo_access)
     {
@@ -1626,7 +1637,7 @@ async fn run(
         }
     }
     let started = tokio::select! {
-        started = adapter.start(&cx, Input::Prompt(convert::input(assign.input.as_ref()))) => started,
+        started = adapter.start(&cx, Input::Prompt(convert::input(assign.input.as_ref(), attempt.context.as_deref()))) => started,
         () = attempt.cancelled.cancelled() => return cancelled(),
     };
     let mut harness: Box<dyn HarnessSession> = match started {

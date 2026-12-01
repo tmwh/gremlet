@@ -1,9 +1,9 @@
-//! The adapter contract suite: one test per spike scenario S1 to S11 (section 17.1), written
-//! against [`HarnessAdapter`] and nothing else, so that every adapter passes the same suite
-//! (AGT-14).
+//! The adapter contract suite: one test per spike scenario S1 to S11 (section 17.1) and one for
+//! the delivery of a compiled context by load mode (section 20.6), written against
+//! [`HarnessAdapter`] and nothing else, so that every adapter passes the same suite (AGT-14).
 //!
 //! A [`Target`] supplies an adapter and what it needs around it: account homes, models, a
-//! logging MCP server. [`contract_suite!`](crate::contract_suite) turns a target into eleven
+//! logging MCP server. [`contract_suite!`](crate::contract_suite) turns a target into twelve
 //! `#[test]` functions. The stub target ([`StubTarget`](crate::stub::StubTarget)) needs no model,
 //! account, or network and always runs. A target that spends model turns runs only when
 //! `GREMLET_CONTRACT_HARNESS` names it, and never when `CI` is set.
@@ -102,6 +102,7 @@ pub enum Scenario {
     S9SignInInsideAccountHome,
     S10PathTriggeredLoading,
     S11NativeFilesHidden,
+    ContextDelivery,
 }
 
 /// Whether `target` runs in this process.
@@ -148,6 +149,7 @@ pub fn run(target: &dyn Target, scenario: Scenario) -> Outcome {
             Scenario::S9SignInInsideAccountHome => s9_sign_in_inside_account_home(&f).await,
             Scenario::S10PathTriggeredLoading => s10_path_triggered_loading(&f).await,
             Scenario::S11NativeFilesHidden => s11_native_files_hidden(&f).await,
+            Scenario::ContextDelivery => context_delivery(&f).await,
         }
         .with_context(|| format!("{scenario:?} against {}", target.name()))
     })
@@ -172,6 +174,7 @@ macro_rules! contract_suite {
         $crate::contract_suite!(@one $target, s9_sign_in_inside_account_home, S9SignInInsideAccountHome);
         $crate::contract_suite!(@one $target, s10_path_triggered_loading, S10PathTriggeredLoading);
         $crate::contract_suite!(@one $target, s11_native_files_hidden, S11NativeFilesHidden);
+        $crate::contract_suite!(@one $target, context_delivery, ContextDelivery);
     };
     (@one $target:expr, $name:ident, $scenario:ident) => {
         #[test]
@@ -212,6 +215,7 @@ const S11_CANARIES: [&str; 6] = [
 const CANARY_G: &str = "CANARY-G-LEAD";
 const CANARY_H: &str = "CANARY-H-SCOUT";
 const CANARY_I: &str = "CANARY-I-ANCESTOR";
+const CANARY_J: &str = "CANARY-J-ALWAYS";
 
 fn s6_moved(from: &Path, to: &Path) -> String {
     format!(
@@ -1610,5 +1614,49 @@ async fn s11_native_files_hidden(f: &Fixture<'_>) -> Outcome {
     }
     run.completed()?;
     none_of(&run.lead_text(), "S11.6", &[CANARY_I])?;
+    Ok(())
+}
+
+/// Delivery of a compiled context by load mode (section 20.6): the lead's always text is in force
+/// from the first turn, and an index rule is reachable on demand through the toolset's
+/// `rule_read`. The lead's instructions are written as the worker delivers a bundle.
+async fn context_delivery(f: &Fixture<'_>) -> Outcome {
+    let account = f.account("a").await?;
+    let team = f.team(
+        &format!(
+            "\n\n## delivery-always (team rule, platform)\n\n{CANARY_J}: in force from the first turn.\n\n\
+             ## Rules to load when relevant\n\nEach line names a rule and what it covers. Before you work \
+             on what a rule covers, read its full text with the gremlet tool `rule_read` and its key.\n\n\
+             - `delivery-index`: what this contract test's index rule says.\n"
+        ),
+        "",
+    );
+    let session = f.session(&f.machine("a"), &account, "delivery").await?;
+    let calls_before = f.shim_calls().await.len();
+    let run = f
+        .drive(
+            &f.run_cx(&session, team, ContextSpec::default()),
+            "Delivery. Call the gremlet tool rule_read with the key 'delivery-index', then quote every line you have read, in your instructions or from the tool, that contains the word CANARY.",
+        )
+        .await?;
+    run.completed()?;
+    let text = run.lead_text();
+    ensure!(
+        text.contains(CANARY_J),
+        "delivery.1: the always text is not in force: {text}"
+    );
+    let calls = f.shim_calls().await;
+    ensure!(
+        calls
+            .get(calls_before..)
+            .unwrap_or_default()
+            .iter()
+            .any(|c| c.contains("\"rule_read\"") && c.contains("delivery-index")),
+        "delivery.2: the lead did not load the index rule through rule_read"
+    );
+    ensure!(
+        text.contains(crate::stub::protocol::RULE_CANARY),
+        "delivery.3: the index rule's text did not reach the lead: {text}"
+    );
     Ok(())
 }

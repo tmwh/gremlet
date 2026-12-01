@@ -1,12 +1,14 @@
 //! Translations between the adapter contract (gremlet-harness) and the run frames of the worker
 //! protocol (proto/gremlet/worker/v1/run.proto).
 
+use gremlet_core::context::{AgentBundle, Bundle, LEAD};
 use gremlet_harness::{
     AgentRef, Delta, DeltaKind, EndReason, EndReport, EventKind, LeadAgent, RosterAgent,
     TeamSnapshot,
 };
 use gremlet_proto::v1;
 use serde_json::Value;
+use sha2::{Digest as _, Sha256};
 
 /// The agent id a frame carries for an [`AgentRef`]: `lead` for the session's main agent and
 /// `subagent:<native reference>` for a subagent instance. The platform maps these to its
@@ -95,20 +97,33 @@ fn parse_time(text: &str) -> Option<prost_types::Timestamp> {
 
 /// The team as the adapter contract describes it. The instruction layers come first in the
 /// lead's appended text, in the order the platform sent them (AGT-7).
-pub(crate) fn team(team: &v1::TeamSnapshot) -> TeamSnapshot {
-    let lead = team.lead.clone().unwrap_or_default();
-    let mut instructions: Vec<&str> = team
-        .instructions
-        .iter()
-        .map(|layer| layer.text.as_str())
-        .filter(|text| !text.is_empty())
-        .collect();
-    if !lead.instructions.is_empty() {
-        instructions.push(&lead.instructions);
+/// The compiled bundle an assignment carries, checked against its hash (section 20.5).
+pub(crate) fn context(context: &v1::ContextBundle) -> Result<Bundle, String> {
+    let hash: [u8; 32] = Sha256::digest(&context.bundle_json).into();
+    if hash.as_slice() != context.hash.as_slice() {
+        return Err("the context bundle does not match its hash".to_owned());
     }
+    serde_json::from_slice(&context.bundle_json)
+        .map_err(|error| format!("the context bundle could not be read: {error}"))
+}
+
+/// The team as the adapter receives it. With a compiled bundle, each agent's instructions are
+/// its delivered text (section 20.6); without one, an older platform's instruction layers.
+pub(crate) fn team(team: &v1::TeamSnapshot, context: Option<&Bundle>) -> TeamSnapshot {
+    let delivered = |handle: &str| context?.agent(handle).map(AgentBundle::delivered_text);
+    let lead = team.lead.clone().unwrap_or_default();
+    let lead_instructions = delivered(LEAD).unwrap_or_else(|| {
+        team.instructions
+            .iter()
+            .map(|layer| layer.text.as_str())
+            .chain([lead.instructions.as_str()])
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    });
     TeamSnapshot {
         lead: LeadAgent {
-            instructions: instructions.join("\n\n"),
+            instructions: lead_instructions,
             model: lead.model,
             effort: Some(lead.effort).filter(|e| !e.is_empty()),
         },
@@ -118,7 +133,8 @@ pub(crate) fn team(team: &v1::TeamSnapshot) -> TeamSnapshot {
             .map(|agent| RosterAgent {
                 handle: agent.handle.clone(),
                 description: agent.description.clone(),
-                instructions: agent.instructions.clone(),
+                instructions: delivered(&agent.handle)
+                    .unwrap_or_else(|| agent.instructions.clone()),
                 model: Some(agent.model.clone()).filter(|m| !m.is_empty()),
                 effort: Some(agent.effort.clone()).filter(|e| !e.is_empty()),
                 tools: Some(agent.tools.clone()).filter(|t| !t.is_empty()),
@@ -127,19 +143,23 @@ pub(crate) fn team(team: &v1::TeamSnapshot) -> TeamSnapshot {
     }
 }
 
-/// The first input of a run: the items the platform assembled from its triggers, in order.
-pub(crate) fn input(input: Option<&v1::RunInput>) -> String {
-    input
-        .map(|input| {
+/// The first input of a run: the lead's trigger rules that the issue's labels already match,
+/// then the items the platform assembled from its triggers, in order.
+pub(crate) fn input(input: Option<&v1::RunInput>, context: Option<&Bundle>) -> String {
+    let opening = context
+        .and_then(|bundle| bundle.agent(LEAD))
+        .and_then(AgentBundle::opening_text);
+    opening
+        .into_iter()
+        .chain(
             input
-                .items
-                .iter()
-                .map(|item| item.text.as_str())
-                .filter(|text| !text.is_empty())
-                .collect::<Vec<_>>()
-                .join("\n\n")
-        })
-        .unwrap_or_default()
+                .into_iter()
+                .flat_map(|input| &input.items)
+                .map(|item| item.text.clone()),
+        )
+        .filter(|text| !text.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n")
 }
 
 #[cfg(test)]

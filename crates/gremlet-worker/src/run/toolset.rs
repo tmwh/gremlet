@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use gremlet_core::context::RULE_READ_TOOL;
 use gremlet_harness::WorkspaceHandle;
 use gremlet_proto::v1::{self, worker_frame};
 use serde_json::{Value, json};
@@ -203,6 +204,18 @@ async fn answer(inner: &Arc<Inner>, workspace: &Workspace, request: &Value) -> O
 fn tool_list(workspace: &Workspace) -> Vec<Value> {
     let mut tools = super::commands::definitions();
     if let Some(attempt) = workspace.current() {
+        if attempt.context.is_some() {
+            tools.push(json!({
+                "name": RULE_READ_TOOL,
+                "description": "Read the full text of a rule from the list of rules to load when relevant, by its key.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {"key": {"type": "string", "description": "The rule's key, as the list names it."}},
+                    "required": ["key"],
+                    "additionalProperties": false,
+                },
+            }));
+        }
         tools.extend(attempt.toolset.iter().map(|name| {
             match attempt
                 .tool_definitions
@@ -238,6 +251,22 @@ async fn call(inner: &Arc<Inner>, workspace: &Workspace, params: &Value) -> Valu
         .cloned()
         .unwrap_or_else(|| json!({}));
     let attempt = workspace.current();
+    if name == RULE_READ_TOOL {
+        let key = arguments
+            .get("key")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        return match attempt
+            .as_ref()
+            .and_then(|attempt| attempt.context.as_ref()?.rule_text(key))
+        {
+            Some(text) => text_result(text, false),
+            None => text_result(
+                &format!("There is no rule {key:?} to load in this run."),
+                true,
+            ),
+        };
+    }
     if super::commands::is_local(name) {
         let starter = attempt
             .as_ref()

@@ -27,6 +27,7 @@ use tokio::sync::{broadcast, watch};
 use uuid::Uuid;
 
 use crate::accounts;
+use crate::context;
 use crate::keys::Keyring;
 use crate::operation::Change;
 use crate::ops::{
@@ -104,6 +105,16 @@ pub struct AssignCommand {
     /// Their definitions, as the worker lists them to the harness.
     #[serde(default)]
     pub tool_definitions: Vec<ToolDefinition>,
+    /// The context compiled for this attempt (section 20.5).
+    #[serde(default)]
+    pub context: Option<AssignedContext>,
+}
+
+/// A compiled bundle as the worker receives it: the JSON text exactly as it was hashed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AssignedContext {
+    pub hash: [u8; 32],
+    pub bundle_json: String,
 }
 
 /// A run id as text on the wire.
@@ -869,6 +880,8 @@ impl RunService {
             .set_attempt_account(run.id, number, account.account_id.uuid())
             .await
             .map_err(internal)?;
+        let compiled =
+            context::context_for_attempt(&mut tenant, RunId::from_uuid(run.id), number).await?;
         let (manifest_version, checkpoint) = tenant
             .assign_copies(session.id, run.issue_id, assignment.worker_id.uuid())
             .await
@@ -975,6 +988,10 @@ impl RunService {
             input,
             toolset: tools.iter().map(|tool| tool.name.clone()).collect(),
             tool_definitions: tools,
+            context: Some(AssignedContext {
+                hash: compiled.hash,
+                bundle_json: serde_json::to_string(&compiled.bundle).map_err(internal)?,
+            }),
         }));
         queue(
             &mut tenant,

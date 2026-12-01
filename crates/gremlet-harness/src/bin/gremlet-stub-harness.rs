@@ -2,7 +2,7 @@
 //!
 //! `gremlet-stub-harness run --script <file> [options]` speaks the protocol of
 //! `gremlet_harness::stub::protocol` on standard input and output; `status` and `login` act on
-//! the config root; `mcp-shim --log <file>` is a stdio MCP server with two tools that logs every
+//! the config root; `mcp-shim --log <file>` is a stdio MCP server with three tools that logs every
 //! call, standing in for the Gremlet toolset.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,7 +15,8 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
 use gremlet_harness::stub::protocol::{
-    API_KEY_ENV, CONFIG_DIR_ENV, Command, Entry, Frame, Login, Script, Step, StubAgent, VERSION,
+    API_KEY_ENV, CONFIG_DIR_ENV, Command, Entry, Frame, Login, RULE_CANARY, Script, Step,
+    StubAgent, VERSION,
 };
 use gremlet_harness::{AccountStatus, LimitWindow, McpServer, PathTrigger};
 use serde_json::{Value, json};
@@ -136,11 +137,23 @@ fn mcp_shim(args: &[String]) -> Result<()> {
                  "inputSchema": {"type": "object", "properties": {"body": {"type": "string"}}, "required": ["body"]}},
                 {"name": "wait_timer", "description": "Wait for a number of seconds.",
                  "inputSchema": {"type": "object", "properties": {"seconds": {"type": "number"}}, "required": ["seconds"]}},
+                {"name": "rule_read", "description": "Read the full text of a rule from the list of rules to load when relevant, by its key.",
+                 "inputSchema": {"type": "object", "properties": {"key": {"type": "string"}}, "required": ["key"]}},
             ]}}),
             "tools/call" => {
                 let mut file = OpenOptions::new().create(true).append(true).open(&log)?;
                 writeln!(file, "{}", serde_json::to_string(&params)?)?;
-                json!({"jsonrpc": "2.0", "id": id, "result": {"content": [{"type": "text", "text": "ok"}]}})
+                let text = match params.get("name").and_then(Value::as_str) {
+                    Some("rule_read") => format!(
+                        "{RULE_CANARY}: the full text of the rule {}.",
+                        params
+                            .pointer("/arguments/key")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                    ),
+                    _ => "ok".to_owned(),
+                };
+                json!({"jsonrpc": "2.0", "id": id, "result": {"content": [{"type": "text", "text": text}]}})
             }
             "ping" => json!({"jsonrpc": "2.0", "id": id, "result": {}}),
             other => {
@@ -824,6 +837,9 @@ impl Stub {
             }
             (None, other) => Err(anyhow!("no tool {other}")),
         };
+        if let (Some(_), Ok(output)) = (server, &outcome) {
+            agent.context.extend(output.lines().map(str::to_string));
+        }
         let (status, output) = match outcome {
             Ok(output) => {
                 if let Some(id) = serde_json::from_str::<Value>(&output)

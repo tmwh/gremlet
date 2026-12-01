@@ -386,6 +386,56 @@ impl Bundle {
     pub fn hash(&self) -> [u8; 32] {
         Sha256::digest(serde_json::to_vec(self).expect("a bundle serializes")).into()
     }
+
+    pub fn agent(&self, handle: &str) -> Option<&AgentBundle> {
+        self.agents.iter().find(|agent| agent.handle == handle)
+    }
+
+    /// The full text of an index or trigger rule, the lead's first: what `rule_read` returns.
+    pub fn rule_text(&self, key: &str) -> Option<&str> {
+        self.agents
+            .iter()
+            .flat_map(|agent| &agent.items)
+            .find(|item| item.key == key)
+            .map(|item| item.body.as_str())
+    }
+}
+
+/// The toolset tool that returns an index rule's full text (section 20.6, index fallback).
+pub const RULE_READ_TOOL: &str = "rule_read";
+
+impl AgentBundle {
+    /// The agent's standing instructions as the harness receives them: the always text, then
+    /// one line per index rule naming the tool that loads it (section 20.6).
+    pub fn delivered_text(&self) -> String {
+        let mut text = self.always_text.clone();
+        if !self.index.is_empty() {
+            text.push_str(&format!(
+                "\n## Rules to load when relevant\n\nEach line names a rule and what it covers. \
+                 Before you work on what a rule covers, read its full text with the gremlet tool \
+                 `{RULE_READ_TOOL}` and its key.\n\n"
+            ));
+            for entry in &self.index {
+                text.push_str(&format!("- `{}`: {}\n", entry.key, entry.description));
+            }
+        }
+        text
+    }
+
+    /// The trigger rules whose labels the issue already carries, as the run's opening input
+    /// leads with them (section 20.6, trigger on labels).
+    pub fn opening_text(&self) -> Option<String> {
+        let texts: Vec<String> = self
+            .triggers
+            .iter()
+            .filter(|trigger| trigger.now)
+            .filter_map(|trigger| {
+                let item = self.items.iter().find(|item| item.key == trigger.key)?;
+                Some(format!("## {}\n\n{}", item.key, item.body.trim_end()))
+            })
+            .collect();
+        (!texts.is_empty()).then(|| texts.join("\n\n"))
+    }
 }
 
 /// The compiler's result: the explanation and the bundle it describes.
@@ -1096,5 +1146,69 @@ mod tests {
             .description;
         assert_eq!(line.chars().count(), DESCRIPTION_LIMIT_CHARS);
         assert!(line.ends_with('…'));
+    }
+
+    #[test]
+    fn delivered_text_is_the_always_text_with_an_index_that_names_rule_read() {
+        let candidates = [
+            rule(
+                1,
+                OwnerType::Team,
+                "style",
+                LoadMode::Always,
+                json!({}),
+                "Write plainly.",
+            ),
+            rule(
+                2,
+                OwnerType::Team,
+                "deploy",
+                LoadMode::Index,
+                json!({}),
+                "Deploy with care.",
+            ),
+            rule(
+                3,
+                OwnerType::Team,
+                "security",
+                LoadMode::Trigger,
+                json!({ "labels": ["security"] }),
+                "Check the threat model.",
+            ),
+            rule(
+                4,
+                OwnerType::Team,
+                "billing",
+                LoadMode::Trigger,
+                json!({ "labels": ["billing"] }),
+                "Ask finance.",
+            ),
+        ];
+        let bundle = compile(&candidates, &facts(&[], Some(&["security"]))).bundle;
+        let lead = bundle.agent(LEAD).expect("the lead");
+        let text = lead.delivered_text();
+        assert!(text.starts_with(&lead.always_text));
+        assert!(text.contains("Write plainly."));
+        assert!(text.contains(&format!("`{RULE_READ_TOOL}`")));
+        assert!(text.contains("- `deploy`: About deploy\n"));
+        assert!(
+            !text.contains("Deploy with care."),
+            "an index rule's text is loaded on demand"
+        );
+        assert_eq!(bundle.rule_text("deploy"), Some("Deploy with care."));
+        assert_eq!(
+            bundle.rule_text("style"),
+            None,
+            "always text is not served again"
+        );
+        assert_eq!(
+            lead.opening_text().as_deref(),
+            Some("## security\n\nCheck the threat model."),
+            "only the trigger rules the labels already match open the run"
+        );
+        let plain = compile(&candidates[..1], &facts(&[], None)).bundle;
+        let plain = plain.agent(LEAD).expect("the lead");
+        assert_eq!(plain.delivered_text(), plain.always_text);
+        assert_eq!(plain.opening_text(), None);
     }
 }

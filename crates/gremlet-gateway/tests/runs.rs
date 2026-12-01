@@ -26,6 +26,7 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tokio_util::sync::CancellationToken;
 
+use gremlet_core::context::LEAD;
 use gremlet_core::id::{IssueId, RunId, TeamId, WorkerId};
 use gremlet_core::model::{Via, WaitKind};
 use gremlet_gateway::{Gateway, GatewayConfig};
@@ -75,7 +76,12 @@ const SCRIPT: &str = r#"{
       {"do": "tool", "name": "shell", "input": {"command": "for d in */; do git -C \"$d\" branch --show-current; echo b > \"$d/b-notes.txt\"; done"}},
       {"do": "say", "text": "took"}
     ]},
-    {"when": "summarize", "steps": [{"do": "say", "text": "summary"}]}
+    {"when": "summarize", "steps": [{"do": "say", "text": "summary"}]},
+    {"when": "show the context", "steps": [
+      {"do": "say", "text": "{{instructions}}"},
+      {"do": "tool", "name": "rule_read", "server": "gremlet", "input": {"key": "deploy"}},
+      {"do": "say", "text": "{{canaries}}"}
+    ]}
   ],
   "subagents": []
 }"#;
@@ -1775,6 +1781,71 @@ async fn a_backfilled_event_for_a_stored_item_is_not_stored_again() {
     );
     let events = transcript(&platform, &company).await;
     assert_eq!(said(&events), ["live", "missed"]);
+    served.stop().await;
+    test.drop().await;
+}
+
+/// US-20.1, platform side of WP-23: the run assignment compiles the run's context and records it
+/// on the attempt, the bundle travels to the worker byte for byte, the lead's instructions are
+/// exactly the lead's delivered text (always rules, then the index naming `rule_read`), and an
+/// index rule's text is served on demand by the worker's `rule_read` from the same bundle.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_20_1_the_lead_receives_exactly_the_compiled_context() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test, "delta", "DLT", "show the context").await;
+    let platform = test.platform.clone();
+    for (key, mode, body) in [
+        ("style", "always", "CANARY-ALWAYS-STYLE: write plainly."),
+        ("deploy", "index", "CANARY-INDEX-DEPLOY: deploy with care."),
+    ] {
+        call(
+            &platform,
+            &company.org,
+            "rule.upsert",
+            json!({ "owner_type": "team", "team_id": company.team, "key": key,
+                "description": format!("How to {key}"), "load_mode": mode, "body": body }),
+        )
+        .await;
+    }
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let worker = real_worker(&platform, &company.org, &format!("http://{addr}")).await;
+    connected(&test, &company, worker.id).await;
+
+    let run = start(&platform, &company, &AnyOnlineWorker).await;
+    ended(&platform, &company).await;
+    let mut tenant = test
+        .database()
+        .begin_tenant(company.org.id.uuid())
+        .await
+        .unwrap();
+    let recorded = gremlet_ops::context::recorded_context(&mut tenant, run, 1)
+        .await
+        .unwrap()
+        .expect("the attempt records its context");
+    drop(tenant);
+    let lead = recorded.bundle.agent(LEAD).unwrap();
+    let said = said(&transcript(&platform, &company).await);
+    assert_eq!(
+        said[0],
+        lead.delivered_text(),
+        "the lead received the compiled text"
+    );
+    assert!(said[0].contains("CANARY-ALWAYS-STYLE"));
+    assert!(said[0].contains("- `deploy`: How to deploy"));
+    assert!(!said[0].contains("CANARY-INDEX-DEPLOY"));
+    assert!(
+        said[1].contains("CANARY-INDEX-DEPLOY: deploy with care."),
+        "rule_read served the index rule: {}",
+        said[1]
+    );
+    drop(worker);
     served.stop().await;
     test.drop().await;
 }

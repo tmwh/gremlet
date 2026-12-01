@@ -455,6 +455,10 @@ fn encode(
                 }),
                 caps: None,
                 environment: environment.into_iter().collect(),
+                context: assign.context.map(|context| v1::ContextBundle {
+                    hash: context.hash.to_vec(),
+                    bundle_json: context.bundle_json.into_bytes(),
+                }),
             })
         }
         Command::Deliver(deliver) => platform_frame::Frame::Deliver(v1::Deliver {
