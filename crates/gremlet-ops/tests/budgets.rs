@@ -710,3 +710,128 @@ async fn only_owners_and_admins_set_budgets_and_prices() {
         .await;
     assert!(invalid.is_err());
 }
+
+/// An event as a worker sends it in a batch.
+fn event(seq: u64, kind: &str, payload: Value) -> IncomingEvent {
+    IncomingEvent {
+        seq,
+        agent: "lead".to_owned(),
+        kind: kind.to_owned(),
+        item_id: String::new(),
+        occurred_at: None,
+        payload,
+        backfilled: false,
+    }
+}
+
+/// US-24.3 and G6: a run that ends without a usage report shows its usage as unknown and holds
+/// nothing; a late report is counted when it arrives, and raising the budget it exhausts
+/// resumes work at once. After a forced end, the fenced attempt's usage events still count,
+/// each once, within the window after the run ended; its other events, its usage after the
+/// window, and a batch for a run the worker never held are refused.
+#[tokio::test]
+async fn us_24_3_unknown_usage_holds_nothing_and_a_late_report_is_counted_once() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let team = w.team("Builders").await;
+    let worker = w.worker("builder").await;
+    w.budget(json!({ "team_id": team, "metric": "tokens", "period": "day", "limit": 100 }))
+        .await;
+    let first = w.issue(&team).await;
+    w.pass().await;
+    let run = w.run_id(&first).await;
+    w.running(&worker, run).await;
+    assert_eq!(w.runs_of(&first).await[0]["usage_state"], "pending");
+    w.end(&worker, run, 1, "completed", Value::Null).await;
+    assert_eq!(w.runs_of(&first).await[0]["usage_state"], "unknown");
+
+    let second = w.issue(&team).await;
+    w.pass().await;
+    let forced = w.run_id(&second).await;
+    w.running(&worker, forced).await;
+    w.call(
+        "run.force_end",
+        json!({ "run_id": forced, "note": "Gone." }),
+    )
+    .await;
+    assert_eq!(w.runs_of(&second).await[0]["usage_state"], "unknown");
+    let credential = w.credential(&worker).await;
+    let send = async |run: RunId, events: Vec<IncomingEvent>| {
+        w.platform()
+            .runs()
+            .store_events(&credential, &run.to_string(), 1, &events)
+            .await
+            .unwrap()
+    };
+    let late = send(
+        forced,
+        vec![
+            event(1, "usage", tokens(30, 30)),
+            event(2, "message", json!({ "text": "Still here." })),
+        ],
+    )
+    .await;
+    assert!(matches!(late, BatchOutcome::Fenced), "{late:?}");
+    assert_eq!(
+        w.budgets().await[0]["used"],
+        60.0,
+        "the fenced attempt's usage counts"
+    );
+    assert_eq!(w.runs_of(&second).await[0]["usage_state"], "reported");
+    let messages: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM transcript_event WHERE run_id = $1 AND kind = 'message'",
+    )
+    .bind(forced.uuid())
+    .fetch_one(w.test.database().pool())
+    .await
+    .unwrap();
+    assert_eq!(messages, 0, "nothing else from a fenced attempt is taken");
+    send(forced, vec![event(1, "usage", tokens(30, 30))]).await;
+    assert_eq!(w.budgets().await[0]["used"], 60.0, "a report counts once");
+    w.sql(
+        "UPDATE run SET ended_at = now() - interval '8 days' WHERE id = $1",
+        forced.uuid(),
+    )
+    .await;
+    send(forced, vec![event(3, "usage", tokens(30, 30))]).await;
+    assert_eq!(
+        w.budgets().await[0]["used"],
+        60.0,
+        "nothing counts past the window"
+    );
+    let stranger = w.worker("stranger").await;
+    let foreign = w
+        .platform()
+        .runs()
+        .store_events(
+            &w.credential(&stranger).await,
+            &forced.to_string(),
+            1,
+            &[event(4, "usage", tokens(30, 30))],
+        )
+        .await
+        .unwrap();
+    assert!(matches!(foreign, BatchOutcome::Unknown), "{foreign:?}");
+    assert_eq!(
+        w.budgets().await[0]["used"],
+        60.0,
+        "only the attempt's own worker reports"
+    );
+
+    w.usage(&worker, run, 1, 1, tokens(30, 30)).await;
+    assert_eq!(w.runs_of(&first).await[0]["usage_state"], "reported");
+    assert_eq!(w.budgets().await[0]["used"], 120.0);
+    assert_eq!(w.budgets().await[0]["held"], true);
+    let raised = w
+        .budget(json!({ "team_id": team, "metric": "tokens", "period": "day", "limit": 10000 }))
+        .await;
+    assert_eq!(raised["held"], false);
+    let third = w.issue(&team).await;
+    w.pass().await;
+    assert_eq!(
+        w.runs_of(&third).await.len(),
+        1,
+        "work resumes at once, whatever any report's state"
+    );
+}

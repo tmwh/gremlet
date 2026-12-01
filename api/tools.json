@@ -27730,6 +27730,31 @@
                 ],
                 "pattern": "^team_[0-9a-f]{32}$",
                 "type": "string"
+              },
+              "usage_state": {
+                "description": "What the platform knows of the run's usage: unknown when it ended without a report, until\na late one arrives (AGT-19).",
+                "oneOf": [
+                  {
+                    "const": "pending",
+                    "description": "The run goes on and nothing was reported yet.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "reported",
+                    "description": "A usage event, or an end report carrying usage, was recorded.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "unknown",
+                    "description": "The run ended and no report arrived; a late one turns it to reported.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "none",
+                    "description": "The run ended without any attempt, so nothing ran.",
+                    "type": "string"
+                  }
+                ]
               }
             },
             "required": [
@@ -27742,6 +27767,7 @@
               "attempt",
               "compactions",
               "failed_attempts",
+              "usage_state",
               "started_at"
             ],
             "type": "object"
@@ -28120,6 +28146,31 @@
             ],
             "pattern": "^team_[0-9a-f]{32}$",
             "type": "string"
+          },
+          "usage_state": {
+            "description": "What the platform knows of the run's usage: unknown when it ended without a report, until\na late one arrives (AGT-19).",
+            "oneOf": [
+              {
+                "const": "pending",
+                "description": "The run goes on and nothing was reported yet.",
+                "type": "string"
+              },
+              {
+                "const": "reported",
+                "description": "A usage event, or an end report carrying usage, was recorded.",
+                "type": "string"
+              },
+              {
+                "const": "unknown",
+                "description": "The run ended and no report arrived; a late one turns it to reported.",
+                "type": "string"
+              },
+              {
+                "const": "none",
+                "description": "The run ended without any attempt, so nothing ran.",
+                "type": "string"
+              }
+            ]
           }
         },
         "required": [
@@ -28132,6 +28183,7 @@
           "attempt",
           "compactions",
           "failed_attempts",
+          "usage_state",
           "started_at"
         ],
         "type": "object"
@@ -28525,6 +28577,31 @@
                   ],
                   "pattern": "^team_[0-9a-f]{32}$",
                   "type": "string"
+                },
+                "usage_state": {
+                  "description": "What the platform knows of the run's usage: unknown when it ended without a report, until\na late one arrives (AGT-19).",
+                  "oneOf": [
+                    {
+                      "const": "pending",
+                      "description": "The run goes on and nothing was reported yet.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "reported",
+                      "description": "A usage event, or an end report carrying usage, was recorded.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "unknown",
+                      "description": "The run ended and no report arrived; a late one turns it to reported.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "none",
+                      "description": "The run ended without any attempt, so nothing ran.",
+                      "type": "string"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -28537,6 +28614,7 @@
                 "attempt",
                 "compactions",
                 "failed_attempts",
+                "usage_state",
                 "started_at"
               ],
               "type": "object"
@@ -28944,6 +29022,31 @@
                 ],
                 "pattern": "^team_[0-9a-f]{32}$",
                 "type": "string"
+              },
+              "usage_state": {
+                "description": "What the platform knows of the run's usage: unknown when it ended without a report, until\na late one arrives (AGT-19).",
+                "oneOf": [
+                  {
+                    "const": "pending",
+                    "description": "The run goes on and nothing was reported yet.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "reported",
+                    "description": "A usage event, or an end report carrying usage, was recorded.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "unknown",
+                    "description": "The run ended and no report arrived; a late one turns it to reported.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "none",
+                    "description": "The run ended without any attempt, so nothing ran.",
+                    "type": "string"
+                  }
+                ]
               }
             },
             "required": [
@@ -28956,6 +29059,7 @@
               "attempt",
               "compactions",
               "failed_attempts",
+              "usage_state",
               "started_at"
             ],
             "type": "object"
@@ -29465,6 +29569,31 @@
                 ],
                 "pattern": "^team_[0-9a-f]{32}$",
                 "type": "string"
+              },
+              "usage_state": {
+                "description": "What the platform knows of the run's usage: unknown when it ended without a report, until\na late one arrives (AGT-19).",
+                "oneOf": [
+                  {
+                    "const": "pending",
+                    "description": "The run goes on and nothing was reported yet.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "reported",
+                    "description": "A usage event, or an end report carrying usage, was recorded.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "unknown",
+                    "description": "The run ended and no report arrived; a late one turns it to reported.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "none",
+                    "description": "The run ended without any attempt, so nothing ran.",
+                    "type": "string"
+                  }
+                ]
               }
             },
             "required": [
@@ -29477,6 +29606,7 @@
               "attempt",
               "compactions",
               "failed_attempts",
+              "usage_state",
               "started_at"
             ],
             "type": "object"
@@ -32681,6 +32811,31 @@
                 ],
                 "pattern": "^team_[0-9a-f]{32}$",
                 "type": "string"
+              },
+              "usage_state": {
+                "description": "What the platform knows of the run's usage: unknown when it ended without a report, until\na late one arrives (AGT-19).",
+                "oneOf": [
+                  {
+                    "const": "pending",
+                    "description": "The run goes on and nothing was reported yet.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "reported",
+                    "description": "A usage event, or an end report carrying usage, was recorded.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "unknown",
+                    "description": "The run ended and no report arrived; a late one turns it to reported.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "none",
+                    "description": "The run ended without any attempt, so nothing ran.",
+                    "type": "string"
+                  }
+                ]
               }
             },
             "required": [
@@ -32693,6 +32848,7 @@
               "attempt",
               "compactions",
               "failed_attempts",
+              "usage_state",
               "started_at"
             ],
             "type": [

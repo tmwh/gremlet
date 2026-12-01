@@ -10298,6 +10298,10 @@
           "team_id": {
             "$ref": "#/components/schemas/TeamId",
             "description": "The team that runs."
+          },
+          "usage_state": {
+            "$ref": "#/components/schemas/UsageState",
+            "description": "What the platform knows of the run's usage: unknown when it ended without a report, until\na late one arrives (AGT-19)."
           }
         },
         "required": [
@@ -10310,6 +10314,7 @@
           "attempt",
           "compactions",
           "failed_attempts",
+          "usage_state",
           "started_at"
         ],
         "type": "object"
@@ -14074,6 +14079,31 @@
           {
             "const": "account",
             "description": "The credential that paid: a worker's login or the organization's key.",
+            "type": "string"
+          }
+        ]
+      },
+      "UsageState": {
+        "description": "What the platform knows of a run's usage (section 5.9, AGT-19). For display only: no hold,\ndispatch, or resume reads it.",
+        "oneOf": [
+          {
+            "const": "pending",
+            "description": "The run goes on and nothing was reported yet.",
+            "type": "string"
+          },
+          {
+            "const": "reported",
+            "description": "A usage event, or an end report carrying usage, was recorded.",
+            "type": "string"
+          },
+          {
+            "const": "unknown",
+            "description": "The run ended and no report arrived; a late one turns it to reported.",
+            "type": "string"
+          },
+          {
+            "const": "none",
+            "description": "The run ended without any attempt, so nothing ran.",
             "type": "string"
           }
         ]

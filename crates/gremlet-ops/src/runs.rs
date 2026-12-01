@@ -1608,7 +1608,10 @@ impl RunService {
             return Ok(BatchOutcome::Unknown);
         };
         if self.fenced(&mut tenant, worker, &run, &attempt).await? {
+            let changes = late_usage(&mut tenant, &run, &attempt, events).await?;
+            publish(&mut tenant, &changes).await?;
             tenant.commit().await.map_err(internal)?;
+            self.published(&changes);
             self.wake();
             self.changed();
             return Ok(BatchOutcome::Fenced);
@@ -1696,7 +1699,9 @@ impl RunService {
                 .append_events(run.issue_id, run.id, &new)
                 .await
                 .map_err(internal)?;
+            let mut reported = false;
             for event in fresh.iter().filter(|event| event.kind == "usage") {
+                reported = true;
                 let source = UsageSource {
                     run_id: run.id,
                     attempt: attempt.attempt,
@@ -1712,6 +1717,9 @@ impl RunService {
                     &ReportedUsage::from_value(&event.payload),
                 )
                 .await?;
+            }
+            if reported && tenant.mark_usage_reported(run.id).await.map_err(internal)? {
+                accepted.push(session_run_change(&mut tenant, run.id).await?);
             }
             let compactions = new
                 .iter()
@@ -1827,6 +1835,9 @@ impl RunService {
                     &ReportedUsage::from_value(&end.usage),
                 )
                 .await?;
+                if !end.usage.is_null() {
+                    tenant.mark_usage_reported(run.id).await.map_err(internal)?;
+                }
                 let wait_until = match attempt.account_id {
                     Some(account) if end.reason == "limit" => Some(
                         self.login_limited(
@@ -2668,6 +2679,65 @@ pub(crate) async fn session_runs(
     let mut changes = Vec::new();
     for run in runs.into_iter().collect::<BTreeSet<_>>() {
         changes.push(session_run_change(tenant, run).await?);
+    }
+    Ok(changes)
+}
+
+/// How long after its run ended the platform still counts the usage a fenced attempt reports
+/// (section 5.9, AGT-19).
+pub const LATE_USAGE_WINDOW: time::Duration = time::Duration::days(7);
+
+/// Counts the usage events in a batch from an attempt the platform fenced: the one kind of event
+/// it still takes from such an attempt, because the spending it reports happened (AGT-19). Each
+/// counts once, by the attempt's sequence number, and only within LATE_USAGE_WINDOW of the
+/// run's end. Every other event of the batch is dropped.
+async fn late_usage(
+    tenant: &mut Tenant,
+    run: &RunRow,
+    attempt: &AttemptRow,
+    events: &[IncomingEvent],
+) -> Result<Vec<Change>> {
+    let mut changes = Vec::new();
+    let now = OffsetDateTime::now_utc();
+    if run
+        .ended_at
+        .is_some_and(|ended| now - ended > LATE_USAGE_WINDOW)
+    {
+        return Ok(changes);
+    }
+    let mut reported = false;
+    for event in events
+        .iter()
+        .filter(|event| event.kind == "usage" && event.seq > 0)
+    {
+        let native = if event.agent.is_empty() {
+            "lead"
+        } else {
+            event.agent.as_str()
+        };
+        let agent = tenant
+            .session_agent(attempt.session_id, native, None, run.id)
+            .await
+            .map_err(internal)?;
+        let source = UsageSource {
+            run_id: run.id,
+            attempt: attempt.attempt,
+            seq: i64::try_from(event.seq).map_err(internal)?,
+            session_agent_id: Some(agent),
+            duration_ms: 0,
+            at: event.occurred_at.unwrap_or(now),
+        };
+        budgets::record(
+            tenant,
+            &mut changes,
+            &source,
+            &ReportedUsage::from_value(&event.payload),
+        )
+        .await?;
+        reported = true;
+    }
+    if reported && tenant.mark_usage_reported(run.id).await.map_err(internal)? {
+        changes.push(session_run_change(tenant, run.id).await?);
     }
     Ok(changes)
 }

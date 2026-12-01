@@ -455,6 +455,21 @@ vocabulary!(
 );
 
 vocabulary!(
+    /// What the platform knows of a run's usage (section 5.9, AGT-19). For display only: no hold,
+    /// dispatch, or resume reads it.
+    UsageState, "usage state" {
+        /// The run goes on and nothing was reported yet.
+        Pending => "pending",
+        /// A usage event, or an end report carrying usage, was recorded.
+        Reported => "reported",
+        /// The run ended and no report arrived; a late one turns it to reported.
+        Unknown => "unknown",
+        /// The run ended without any attempt, so nothing ran.
+        None => "none",
+    }
+);
+
+vocabulary!(
     /// Why a team cannot start an issue now (section 5.9, ISS-15).
     CannotRunCause, "cannot-run cause" {
         /// The team is paused.

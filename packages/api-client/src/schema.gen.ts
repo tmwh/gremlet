@@ -6363,6 +6363,11 @@ export interface components {
             stop_reason?: components["schemas"]["StopReason"] | null;
             /** @description The team that runs. */
             team_id: components["schemas"]["TeamId"];
+            /**
+             * @description What the platform knows of the run's usage: unknown when it ended without a report, until
+             *     a late one arrives (AGT-19).
+             */
+            usage_state: components["schemas"]["UsageState"];
         };
         /** @description One attempt of a run on a worker. */
         RunAttempt: {
@@ -7734,6 +7739,11 @@ export interface components {
         UnofficialClientLogins: "allowed" | "forbidden";
         /** @description What a usage summary groups by (AGT-9). */
         UsageDimension: ("organization" | "project" | "team" | "issue" | "run" | "provider" | "model") | "agent" | "member" | "account";
+        /**
+         * @description What the platform knows of a run's usage (section 5.9, AGT-19). For display only: no hold,
+         *     dispatch, or resume reads it.
+         */
+        UsageState: "pending" | "reported" | "unknown" | "none";
         /** @description Usage summed over one value of the dimension. */
         UsageSum: {
             /**

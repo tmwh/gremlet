@@ -715,6 +715,16 @@ impl Supervisor {
                 v1::RunReconcileAction::Fenced | v1::RunReconcileAction::Unknown => {
                     drop(flow);
                     tracing::info!(run_id = %attempt.key.0, attempt = attempt.key.1, action = ?answer.action(), "the platform moved on without this attempt");
+                    if answer.action() == v1::RunReconcileAction::Fenced {
+                        let usage = unsent_usage(attempt);
+                        if !usage.is_empty() {
+                            let _ = tx.try_send(worker_frame::Frame::EventBatch(v1::EventBatch {
+                                run_id: attempt.key.0.clone(),
+                                attempt: attempt.key.1,
+                                events: usage,
+                            }));
+                        }
+                    }
                     self.inner.discard(attempt);
                     if answer.action() == v1::RunReconcileAction::Fenced {
                         let record = lock(&attempt.record).clone();
@@ -1547,6 +1557,24 @@ enum Sent {
     Unacknowledged,
     /// The end was reported after every event was acknowledged.
     End,
+}
+
+/// The usage events of an attempt the platform fenced that it has not acknowledged: the one
+/// kind of event it still takes from such an attempt, because the spending happened (section
+/// 5.9, AGT-19). At most one batch's worth.
+fn unsent_usage(attempt: &Attempt) -> Vec<v1::Event> {
+    let spool = lock(&attempt.spool);
+    match spool.read_after(spool.acked(), usize::MAX, usize::MAX) {
+        Ok(events) => events
+            .into_iter()
+            .filter(|event| event.kind == "usage")
+            .take(BATCH_EVENTS)
+            .collect(),
+        Err(error) => {
+            tracing::warn!(%error, "could not read the spool for a fenced attempt's usage");
+            Vec::new()
+        }
+    }
 }
 
 async fn step(attempt: &Attempt, link: &Link) -> Sent {

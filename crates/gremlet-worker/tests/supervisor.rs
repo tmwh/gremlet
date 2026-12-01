@@ -1519,6 +1519,54 @@ async fn a_fenced_attempt_is_stopped_and_forgotten() {
     assert!(fixture.root.join("ws").join("ws-1").exists());
 }
 
+/// G6 (AGT-19): an attempt the platform fenced while the worker was cut off still sends what it
+/// spent, its usage events and nothing else, before the worker forgets it.
+#[tokio::test]
+async fn a_fenced_attempt_still_sends_its_usage_and_nothing_else() {
+    let fixture = Fixture::new().await;
+    let mut platform = Platform::new(fixture.supervisor());
+    platform.disconnect();
+    platform
+        .send(
+            "cmd-1",
+            platform_frame::Frame::Assign(assign("run-1", "ws-1", "slow")),
+        )
+        .await;
+    wait_for(|| platform.supervisor.active() == 0).await;
+    platform.connect(vec![v1::RunReconcile {
+        run_id: "run-1".into(),
+        attempt: 1,
+        action: v1::RunReconcileAction::Fenced.into(),
+        resume_from_seq: 0,
+    }]);
+    let mut rx = platform.rx.take().unwrap();
+    let batch = loop {
+        let frame = tokio::time::timeout(Duration::from_secs(10), rx.recv())
+            .await
+            .expect("the usage arrives")
+            .expect("the link is open");
+        match frame {
+            worker_frame::Frame::EventBatch(batch) => break batch,
+            worker_frame::Frame::RunStatus(status) => {
+                assert_ne!(status.phase(), v1::RunPhase::Ended, "no end is reported");
+            }
+            _ => {}
+        }
+    };
+    assert_eq!((batch.run_id.as_str(), batch.attempt), ("run-1", 1));
+    assert!(!batch.events.is_empty());
+    assert!(
+        batch.events.iter().all(|event| event.kind == "usage"),
+        "only usage: {:?}",
+        batch
+            .events
+            .iter()
+            .map(|event| &event.kind)
+            .collect::<Vec<_>>()
+    );
+    wait_for(|| platform.supervisor.resumes().is_empty()).await;
+}
+
 /// Commands are applied once (section 4.5), and a worker that is paused or lacks the harness
 /// rejects an assignment instead of taking it.
 #[tokio::test]

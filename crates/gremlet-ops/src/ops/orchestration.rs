@@ -8,7 +8,7 @@ use gremlet_core::id::{
 };
 use gremlet_core::model::{
     HoldReason, HoldScope, IssuePriority, Role, RunBlockedReason, RunOutcome, RunState, StopReason,
-    TriggerKind, WaitKind, WaitResolution,
+    TriggerKind, UsageState, WaitKind, WaitResolution,
 };
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
@@ -86,6 +86,9 @@ pub struct Run {
     /// ending past its timeout, or running with its worker away past the pool's grace period.
     /// run.force_end ends it (RUN-17). Null while nothing is stuck.
     pub needs_recovery_since: Option<Timestamp>,
+    /// What the platform knows of the run's usage: unknown when it ended without a report, until
+    /// a late one arrives (AGT-19).
+    pub usage_state: UsageState,
     /// When the team took the issue.
     pub started_at: Timestamp,
     /// When the run ended. Null while it has not.
@@ -129,6 +132,7 @@ impl Run {
             failed_attempts: u32::try_from(row.failed_attempts).map_err(internal)?,
             made_progress: row.made_progress,
             needs_recovery_since: row.needs_recovery_since.map(Into::into),
+            usage_state: UsageState::Pending,
             started_at: row.started_at.into(),
             ended_at: row.ended_at.map(Into::into),
         })
@@ -155,6 +159,18 @@ impl Run {
                 Some(Self::from_row(row, key))
             })
             .collect::<Result<_>>()?;
+        let ids: Vec<Uuid> = runs.iter().map(|run| run.id.uuid()).collect();
+        let usage: BTreeMap<Uuid, String> = tenant
+            .runs_usage_state(&ids)
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .collect();
+        for run in &mut runs {
+            if let Some(state) = usage.get(&run.id.uuid()) {
+                run.usage_state = state.parse().map_err(internal)?;
+            }
+        }
         let by_provider = |run: &Self| {
             matches!(
                 run.blocked_reason,

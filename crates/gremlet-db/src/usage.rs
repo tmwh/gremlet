@@ -126,6 +126,34 @@ pub struct UsageFilter {
 }
 
 impl Tenant {
+    /// Notes that the run's usage was reported. Returns whether that changed its state.
+    pub async fn mark_usage_reported(&mut self, run_id: Uuid) -> Result<bool, Error> {
+        let updated = sqlx::query!(
+            "UPDATE run SET usage_state = 'reported' WHERE id = $1 AND usage_state <> 'reported'",
+            run_id,
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(updated.rows_affected() > 0)
+    }
+
+    /// What the platform knows of each run's usage: pending, reported, unknown, or none.
+    pub async fn runs_usage_state(
+        &mut self,
+        run_ids: &[Uuid],
+    ) -> Result<Vec<(Uuid, String)>, Error> {
+        let rows = sqlx::query!(
+            "SELECT id, usage_state FROM run WHERE id = ANY($1)",
+            run_ids,
+        )
+        .fetch_all(self.conn())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.id, row.usage_state))
+            .collect())
+    }
+
     /// Records one usage report once: a report already recorded for the same attempt and
     /// sequence number records nothing and returns None. The provider is the part of the model
     /// before its "/", else the provider of the team's harness; the estimated cost uses the
