@@ -477,6 +477,22 @@ impl Tenant {
         .await
     }
 
+    /// Whether any issue shows this cause on this issue.
+    pub async fn stuck_on(&mut self, source_issue_id: Uuid, cause: &str) -> Result<bool, Error> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (
+                SELECT 1 FROM issue
+                WHERE stuck_source_issue_id = $1 AND stuck_cause->>'cause' = $2
+            ) AS "exists!"
+            "#,
+            source_issue_id,
+            cause,
+        )
+        .fetch_one(self.conn())
+        .await
+    }
+
     /// The stored stuck causes of `issue_ids`: each issue, the issue its cause is on, and the
     /// cause.
     pub async fn issues_stuck(

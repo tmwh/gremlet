@@ -11,7 +11,7 @@ use gremlet_core::id::{
     ApprovalId, AskId, BudgetId, DeliverableId, HoldId, IssueId, MemberId, NotificationId, TeamId,
 };
 use gremlet_core::model::{
-    AskKind, BudgetMetric, BudgetPeriod, BudgetScope, HoldReason, RunBlockedReason,
+    AskKind, BudgetMetric, BudgetPeriod, BudgetScope, CannotRunCause, HoldReason, RunBlockedReason,
 };
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
@@ -56,10 +56,12 @@ pub enum NotificationKind {
     BudgetExhausted,
     /// The orchestrator held the member's issue, such as after runs that changed nothing.
     Hold,
+    /// An issue the member's issue waits on cannot run, so the member's issue cannot move.
+    Stuck,
 }
 
 impl NotificationKind {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Ask,
         Self::Approval,
         Self::ReviewRequested,
@@ -71,6 +73,7 @@ impl NotificationKind {
         Self::BudgetThreshold,
         Self::BudgetExhausted,
         Self::Hold,
+        Self::Stuck,
     ];
 
     /// What pushes for a member who has not set push rules: what asks the member to act.
@@ -109,6 +112,7 @@ impl NotificationKind {
             Self::BudgetThreshold => "budget_threshold",
             Self::BudgetExhausted => "budget_exhausted",
             Self::Hold => "hold",
+            Self::Stuck => "stuck",
         }
     }
 
@@ -177,6 +181,8 @@ pub enum ReferenceKind {
     Hold,
     /// A budget.
     Budget,
+    /// An issue other issues wait on, which cannot run.
+    Issue,
 }
 
 /// The thing a card is about: its kind and its identifier, such as an ask and `ask_…`.
@@ -202,6 +208,7 @@ impl NotificationReference {
             Some("run" | "refused") => ReferenceKind::Run,
             Some("hold") => ReferenceKind::Hold,
             Some("budget") => ReferenceKind::Budget,
+            Some("stuck") => ReferenceKind::Issue,
             _ => {
                 return Err(internal(format!(
                     "a notification with an unknown cause {stored}"
@@ -334,6 +341,15 @@ pub enum NotificationParts {
         /// Why the issue is held.
         reason: HoldReason,
     },
+    /// "<issue> cannot run, and your issue waits on it: <text>".
+    Stuck {
+        /// The key of the issue that cannot run.
+        issue: String,
+        /// Why its team cannot run it.
+        cause: CannotRunCause,
+        /// The statement that issue shows, in plain words.
+        text: String,
+    },
 }
 
 /// Describes the tag every variant of NotificationParts carries.
@@ -367,6 +383,7 @@ impl NotificationParts {
             Self::BudgetThreshold { .. } => NotificationKind::BudgetThreshold,
             Self::BudgetExhausted { .. } => NotificationKind::BudgetExhausted,
             Self::Hold { .. } => NotificationKind::Hold,
+            Self::Stuck { .. } => NotificationKind::Stuck,
         }
     }
 
@@ -414,6 +431,9 @@ impl NotificationParts {
                 budget.limit_name()
             ),
             Self::Hold { .. } => "The issue is held: release the hold to resume it".to_owned(),
+            Self::Stuck { issue, text, .. } => {
+                format!("{issue} cannot run, and your issue waits on it: {text}")
+            }
         }
     }
 }
@@ -674,6 +694,91 @@ pub(crate) async fn issue_held(
         },
     )
     .await
+}
+
+/// The start of the cause of every stuck card about one cause on one issue: a card's cause adds
+/// a mark of its own, so the same cause raises a new card after an earlier one was resolved.
+fn stuck_prefix(source: Uuid, cause: CannotRunCause) -> String {
+    format!("stuck:{}:{}:", IssueId::from_uuid(source), cause.as_str())
+}
+
+/// The card for the responsible member of `issue`, which waits on `source`, when `source`
+/// cannot run: one open card per cause and member, however many of the member's issues wait
+/// on it. A cause that clears with time (the team busy, the run caps, a limit with a known
+/// reset) raises nothing.
+pub(crate) async fn issue_stuck(
+    tenant: &mut Tenant,
+    changes: &mut Vec<Change>,
+    issue: Uuid,
+    member: Uuid,
+    source: Uuid,
+    cause: &crate::guards::CannotRun,
+) -> Result<()> {
+    let clears_with_time = match cause.cause {
+        CannotRunCause::Busy | CannotRunCause::Capped => true,
+        CannotRunCause::AccountLimited => cause.until.is_some(),
+        _ => false,
+    };
+    if clears_with_time {
+        return Ok(());
+    }
+    let prefix = stuck_prefix(source, cause.cause);
+    if tenant
+        .open_notification_like(member, &prefix)
+        .await
+        .map_err(internal)?
+    {
+        return Ok(());
+    }
+    let key = tenant
+        .issue_keys(&[source], true)
+        .await
+        .map_err(internal)?
+        .pop()
+        .map(|(_, key)| key)
+        .unwrap_or_default();
+    raise(
+        tenant,
+        changes,
+        Raise {
+            parts: NotificationParts::Stuck {
+                issue: key,
+                cause: cause.cause,
+                text: headline(&cause.text),
+            },
+            member,
+            issue: Some(issue),
+            team: None,
+            reference: format!("{prefix}{}", Uuid::now_v7().simple()),
+            excerpt: None,
+            actor: None,
+        },
+    )
+    .await
+}
+
+/// Resolves the stuck cards whose cause no issue shows any more.
+pub(crate) async fn settle_stuck(tenant: &mut Tenant, changes: &mut Vec<Change>) -> Result<()> {
+    for reference in tenant
+        .open_references(NotificationKind::Stuck.as_str())
+        .await
+        .map_err(internal)?
+    {
+        let mut segments = reference.split(':').skip(1);
+        let source = segments.next().and_then(|id| id.parse::<IssueId>().ok());
+        let cause = segments.next();
+        let (Some(source), Some(cause)) = (source, cause) else {
+            continue;
+        };
+        if !tenant
+            .stuck_on(source.uuid(), cause)
+            .await
+            .map_err(internal)?
+        {
+            resolve(tenant, changes, &reference, None, None).await?;
+        }
+    }
+    Ok(())
 }
 
 /// A budget as its cards name it, with the name of what it covers.

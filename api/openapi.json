@@ -8715,6 +8715,11 @@
             "const": "hold",
             "description": "The orchestrator held the member's issue, such as after runs that changed nothing.",
             "type": "string"
+          },
+          {
+            "const": "stuck",
+            "description": "An issue the member's issue waits on cannot run, so the member's issue cannot move.",
+            "type": "string"
           }
         ]
       },
@@ -9091,6 +9096,35 @@
             "required": [
               "kind",
               "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "\"<issue> cannot run, and your issue waits on it: <text>\".",
+            "properties": {
+              "cause": {
+                "$ref": "#/components/schemas/CannotRunCause",
+                "description": "Why its team cannot run it."
+              },
+              "issue": {
+                "description": "The key of the issue that cannot run.",
+                "type": "string"
+              },
+              "kind": {
+                "const": "stuck",
+                "description": "The card's kind, the same as the notification's.",
+                "type": "string"
+              },
+              "text": {
+                "description": "The statement that issue shows, in plain words.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "issue",
+              "cause",
+              "text"
             ],
             "type": "object"
           }
@@ -11022,6 +11056,11 @@
           {
             "const": "budget",
             "description": "A budget.",
+            "type": "string"
+          },
+          {
+            "const": "issue",
+            "description": "An issue other issues wait on, which cannot run.",
             "type": "string"
           }
         ]

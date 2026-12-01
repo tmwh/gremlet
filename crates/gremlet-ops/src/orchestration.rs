@@ -1038,19 +1038,41 @@ impl Platform {
                 .as_ref()
                 .zip(cause.as_ref())
                 .map(|((source, _), cause)| (*source, cause));
-            let Some(responsible) = work
+            let updated = work
                 .tenant
                 .set_stuck(issue, stored)
                 .await
-                .map_err(internal)?
-            else {
+                .map_err(internal)?;
+            if let Some(responsible) = updated {
+                changed += 1;
+                if let Some(view) = issue_view(&mut work.tenant, issue, responsible).await? {
+                    work.changes.push(view.change(ChangeKind::Updated)?);
+                }
+            }
+            let Some((source, cause)) = &stuck else {
                 continue;
             };
-            changed += 1;
-            if let Some(view) = issue_view(&mut work.tenant, issue, responsible).await? {
-                work.changes.push(view.change(ChangeKind::Updated)?);
+            let responsible = match updated {
+                Some(member) => Some(member),
+                None => work
+                    .tenant
+                    .issue_responsible(issue)
+                    .await
+                    .map_err(internal)?,
+            };
+            if let Some(member) = responsible {
+                notifications::issue_stuck(
+                    &mut work.tenant,
+                    &mut work.changes,
+                    issue,
+                    member,
+                    *source,
+                    cause,
+                )
+                .await?;
             }
         }
+        notifications::settle_stuck(&mut work.tenant, &mut work.changes).await?;
         self.commit(work).await?;
         Ok(changed)
     }

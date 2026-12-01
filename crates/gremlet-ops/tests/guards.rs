@@ -246,11 +246,16 @@ impl World {
 
     /// The owner's cards about the orchestrator holding an issue, oldest first.
     async fn hold_cards(&self) -> Vec<Value> {
+        self.cards("hold").await
+    }
+
+    /// The owner's cards of this kind, oldest first.
+    async fn cards(&self, kind: &str) -> Vec<Value> {
         let mut cards: Vec<Value> = self.call("notification.list", json!({})).await["items"]
             .as_array()
             .unwrap()
             .iter()
-            .filter(|card| card["kind"] == "hold")
+            .filter(|card| card["kind"] == kind)
             .cloned()
             .collect();
         cards.reverse();
@@ -782,6 +787,34 @@ async fn us_25_3_an_issue_waiting_on_a_paused_team_s_sub_issue_shows_that_cause(
     assert_eq!(shown, [parent.as_str(), sibling.as_str(), top.as_str()]);
     assert_eq!(queue["stuck"][0]["stuck"]["issue_key"], sub["key"]);
 
+    let cards = w.cards("stuck").await;
+    assert_eq!(
+        cards.len(),
+        1,
+        "one card for the cause and its member, however many of the member's issues wait: \
+         {cards:?}"
+    );
+    let card = &cards[0];
+    assert_eq!(card["reference"]["kind"], "issue");
+    assert_eq!(card["reference"]["id"], id(&sub));
+    assert_eq!(card["parts"]["cause"], "team_held");
+    assert_eq!(card["parts"]["issue"], sub["key"]);
+    assert!(
+        card["title"]
+            .as_str()
+            .unwrap()
+            .starts_with(&format!("{} cannot run", sub["key"].as_str().unwrap())),
+        "{card}"
+    );
+    assert_eq!(card["action_required"], true);
+    assert!(card["resolved_at"].is_null());
+    w.pass().await;
+    assert_eq!(
+        w.cards("stuck").await.len(),
+        1,
+        "raised once while it lasts"
+    );
+
     w.call("hold.release", json!({ "hold_id": hold["id"] }))
         .await;
     w.pass().await;
@@ -795,4 +828,16 @@ async fn us_25_3_an_issue_waiting_on_a_paused_team_s_sub_issue_shows_that_cause(
         w.call("team.queue", json!({ "team_id": leads })).await["stuck"],
         json!([])
     );
+    let cards = w.cards("stuck").await;
+    assert_eq!(cards.len(), 1);
+    assert!(
+        cards[0]["resolved_at"].is_string(),
+        "the card is resolved once no issue shows its cause: {cards:?}"
+    );
+
+    w.call("hold.place", json!({ "team_id": builders })).await;
+    w.pass().await;
+    let cards = w.cards("stuck").await;
+    assert_eq!(cards.len(), 2, "the same cause again raises a new card");
+    assert!(cards[1]["resolved_at"].is_null());
 }

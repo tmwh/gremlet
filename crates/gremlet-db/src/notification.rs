@@ -308,6 +308,41 @@ impl Tenant {
         .await
     }
 
+    /// Whether the member has an open card whose cause starts with `prefix`.
+    pub async fn open_notification_like(
+        &mut self,
+        member_id: Uuid,
+        prefix: &str,
+    ) -> Result<bool, Error> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (
+                SELECT 1 FROM notification
+                WHERE member_id = $1 AND resolved_at IS NULL
+                  AND starts_with(reference, $2)
+            ) AS "exists!"
+            "#,
+            member_id,
+            prefix,
+        )
+        .fetch_one(self.conn())
+        .await
+    }
+
+    /// The causes of the open cards of this kind, each once.
+    pub async fn open_references(&mut self, kind: &str) -> Result<Vec<String>, Error> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT DISTINCT reference AS "reference!" FROM notification
+            WHERE kind = $1 AND resolved_at IS NULL
+            ORDER BY 1
+            "#,
+            kind,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
     /// Resolves the open action cards of every member raised by one cause, settled by a member
     /// or a team, or by the platform when neither is given.
     pub async fn resolve_notifications(

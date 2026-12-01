@@ -6135,7 +6135,7 @@ export interface components {
             title: string;
         };
         /** @description What a notification is about. */
-        NotificationKind: "ask" | "approval" | "review_requested" | "review_decided" | "mention" | "run_failed" | "run_needs_you" | "assignment_refused" | "budget_threshold" | "budget_exhausted" | "hold";
+        NotificationKind: "ask" | "approval" | "review_requested" | "review_decided" | "mention" | "run_failed" | "run_needs_you" | "assignment_refused" | "budget_threshold" | "budget_exhausted" | "hold" | "stuck";
         /** @description Which notifications to list. */
         NotificationListFilter: "all" | "unread" | "action_required" | "updates";
         /** @description Which of your notifications to list. */
@@ -6285,6 +6285,18 @@ export interface components {
             kind: "hold";
             /** @description Why the issue is held. */
             reason: components["schemas"]["HoldReason"];
+        } | {
+            /** @description Why its team cannot run it. */
+            cause: components["schemas"]["CannotRunCause"];
+            /** @description The key of the issue that cannot run. */
+            issue: string;
+            /**
+             * @description The card's kind, the same as the notification's.
+             * @constant
+             */
+            kind: "stuck";
+            /** @description The statement that issue shows, in plain words. */
+            text: string;
         };
         /** @description The thing a card is about: its kind and its identifier, such as an ask and `ask_…`. */
         NotificationReference: {
@@ -6999,7 +7011,7 @@ export interface components {
         /** @description Why a rule does not reach the agent. */
         Reason: "discipline" | "team" | "role" | "label" | "replaced" | "switched_off" | "disabled" | "invalid_selector" | "too_large";
         /** @description What a card's cause is. */
-        ReferenceKind: "ask" | "approval" | "deliverable" | "deliverable_review" | "comment" | "run" | "hold" | "budget";
+        ReferenceKind: "ask" | "approval" | "deliverable" | "deliverable_review" | "comment" | "run" | "hold" | "budget" | "issue";
         /** @description Which way a relation points, as seen from the issue that lists it. */
         RelationDirection: "blocks" | "blocked_by" | "relates";
         /** @description How two issues relate. */
