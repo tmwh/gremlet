@@ -1276,3 +1276,125 @@ async fn team_memory_holds_two_hundred_entries() {
         .expect_err("no room to restore");
     assert_eq!(refused.code, ErrorCode::Conflict, "{refused}");
 }
+
+/// US-11.5: a team's change to a rule is a proposal that takes effect only after a person
+/// approves it; the gate cannot be turned off, a subagent cannot propose, a team never proposes a
+/// member's own rules, and the approval names the version a change would replace.
+#[tokio::test]
+async fn us_11_5_a_teams_rule_change_takes_effect_only_after_approval() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let run = w.run("Write down how we work", &w.management).await;
+    let rule = |body: &str| {
+        json!({ "owner_type": "team", "team_id": w.management, "key": "style",
+            "description": "How the team writes", "load_mode": "always", "body": body })
+    };
+    let proposed = w
+        .tool(&run, "lead", "r-1", "rule_upsert", rule("Write plainly."))
+        .await
+        .unwrap();
+    assert_eq!(proposed["status"], "approval_required", "{proposed}");
+    assert_eq!(proposed["approval"]["gate"], "context_change");
+    assert!(
+        proposed["approval"]["base"].is_null(),
+        "a new rule has no base"
+    );
+    let rules = w.ok("rule.list", json!({ "team_id": w.management })).await;
+    assert!(
+        rules["items"].as_array().unwrap().is_empty(),
+        "nothing is written before approval"
+    );
+
+    let (code_, message) = code(
+        w.tool(&run, "g-scout", "r-2", "rule_upsert", rule("Mine."))
+            .await,
+    );
+    assert_eq!(code_, ErrorCode::Forbidden, "{message}");
+    assert!(message.contains("lead"), "{message}");
+    let (code_, message) = code(
+        w.tool(
+            &run,
+            "lead",
+            "r-3",
+            "rule_upsert",
+            json!({ "owner_type": "member", "key": "mine", "description": "Mine",
+                "load_mode": "always", "body": "Mine." }),
+        )
+        .await,
+    );
+    assert_eq!(code_, ErrorCode::Forbidden, "{message}");
+    assert!(message.contains("member's own"), "{message}");
+    let refused = w
+        .platform()
+        .call(w.org.principal.clone(), Via::Api, "gate_policy.set",
+            json!({ "scope": "team", "scope_id": w.management, "gate": "context_change", "mode": "off" }))
+        .await
+        .expect_err("the gate is always on");
+    assert_eq!(refused.code, ErrorCode::InvalidInput, "{refused}");
+
+    let approved = w
+        .ok(
+            "approval.decide",
+            json!({ "id": proposed["approval_id"], "decision": "approve" }),
+        )
+        .await;
+    assert_eq!(approved["state"], "executed", "{approved}");
+    assert_eq!(approved["result"]["version"]["body"], "Write plainly.");
+    let rule_id = approved["result"]["id"].clone();
+    let effective = w
+        .ok("context.effective", json!({ "team_id": w.management }))
+        .await;
+    assert!(
+        effective_agent(&effective, "lead")["always_text"]
+            .as_str()
+            .unwrap()
+            .contains("Write plainly."),
+        "the approved rule applies"
+    );
+
+    let changed = w
+        .tool(
+            &run,
+            "lead",
+            "r-4",
+            "rule_upsert",
+            rule("Write plainly and briefly."),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        changed["approval"]["base"],
+        json!({ "rule_id": rule_id, "version": 1 }),
+        "the card diffs the proposal against the current version"
+    );
+    let archive = w
+        .tool(
+            &run,
+            "lead",
+            "r-5",
+            "rule_archive",
+            json!({ "rule_id": rule_id }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(archive["status"], "approval_required", "{archive}");
+    assert_eq!(archive["approval"]["base"]["version"], 1);
+    let rejected = w
+        .ok(
+            "approval.decide",
+            json!({ "id": archive["approval_id"], "decision": "reject" }),
+        )
+        .await;
+    assert_eq!(rejected["state"], "rejected");
+    let current = w.ok("rule.get", json!({ "rule_id": rule_id })).await;
+    assert_eq!(
+        current["current_version"], 1,
+        "a pending change writes nothing"
+    );
+    assert!(
+        current["archived_at"].is_null(),
+        "a rejected archive never runs"
+    );
+    w.end(&run).await;
+}

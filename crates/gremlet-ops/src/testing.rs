@@ -489,6 +489,7 @@ impl TestPlatform {
                 definition_hash: &"0".repeat(64),
                 summary: prompt,
                 expires_at: OffsetDateTime::now_utc() + Duration::days(1),
+                base: None,
             })
             .await
             .expect("an approval is stored");

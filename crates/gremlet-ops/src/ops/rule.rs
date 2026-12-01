@@ -12,7 +12,7 @@ use gremlet_core::{Error, Result};
 use gremlet_db::{NewRuleVersion, RuleFilter, RuleOwner, RuleRow, RuleViewer, unique_violation};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::agent::member_of;
@@ -27,14 +27,6 @@ use crate::operation::{
 use crate::platform::internal;
 
 const RULE: &str = "rule";
-
-/// Every surface but the agents' own toolset: a team proposes a rule change instead (D49).
-const PEOPLE: Exposure = Exposure {
-    api: true,
-    mcp_remote: true,
-    mcp_injected: false,
-    cli: true,
-};
 
 /// One version of a rule. Versions never change; an edit or a rollback adds one.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -182,10 +174,14 @@ fn allow_if(allowed: bool, reason: &str) -> Decision {
 }
 
 /// Who may edit a rule follows its owner (CTX-2). An owner the caller cannot see is not found.
+/// A team acts for its run's responsible member: it may propose what that member may edit,
+/// and the change runs once the issue's responsible member approves it (D49).
 pub(super) async fn may_edit(cx: &mut Cx, owner: Owner) -> Result<Decision> {
-    if cx.principal().team().is_some() {
+    if cx.principal().team().is_some() && owner.owner_type == OwnerType::Member {
         return Ok(Decision::Deny(
-            "a team changes rules only through a proposal a person approves".to_owned(),
+            "a team proposes rules for the organization, a project, or a team, never a \
+             member's own rules"
+                .to_owned(),
         ));
     }
     let (role, member_id) = (cx.principal().role(), cx.principal().member_id());
@@ -497,11 +493,14 @@ impl Operation for RuleUpsert {
             the current content again changes nothing. The selector is checked against the load \
             mode: paths only with trigger, and a trigger needs labels or paths. Organization and \
             project rules are written by owners and admins, a team's by its responsible member \
-            and admins, and a member's own rules by that member.",
+            and admins, and a member's own rules by that member. A team's call is a proposal \
+            (D49): it returns approval_required, and the change is written exactly as proposed \
+            once the issue's responsible member approves it; a team never proposes a member's \
+            own rules.",
         http: HttpBinding::post("/v1/rules"),
-        capability: Capability::Teams,
+        capability: Capability::Issues,
         effect: Effect::Write,
-        exposure: PEOPLE,
+        exposure: Exposure::ALL,
         example: r#"{"owner_type": "team", "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "key": "error-handling", "description": "How errors are typed in the Rust crates", "selector": {"disciplines": ["engineering"]}, "load_mode": "always", "body": "Errors are thiserror enums per crate."}"#,
     };
 
@@ -573,6 +572,42 @@ impl Operation for RuleUpsert {
     }
 }
 
+/// The rule a team's proposed change would change, as it stands now: the base the approval
+/// card shows the stored call against. None for a new rule and for other operations.
+pub(crate) async fn rule_base(
+    cx: &mut Cx,
+    operation: &str,
+    input: &Value,
+) -> Result<Option<Value>> {
+    let id = match operation {
+        "rule.upsert" => {
+            let input: RuleUpsertInput = serde_json::from_value(input.clone())
+                .map_err(|error| Error::invalid_input(error.to_string()))?;
+            let owner = input.owner(cx)?;
+            cx.tenant()
+                .rule_id_by_key(owner.stored(), RULE, input.key.trim())
+                .await
+                .map_err(internal)?
+        }
+        "rule.archive" | "rule.rollback" => input
+            .get("rule_id")
+            .and_then(Value::as_str)
+            .and_then(|id| id.parse::<RuleId>().ok())
+            .map(RuleId::uuid),
+        _ => None,
+    };
+    let Some(id) = id else {
+        return Ok(None);
+    };
+    let viewer = viewer(cx);
+    let row = cx
+        .tenant()
+        .get_rule(id, None, viewer)
+        .await
+        .map_err(internal)?;
+    Ok(row.map(|row| json!({ "rule_id": RuleId::from_uuid(row.id), "version": row.version })))
+}
+
 /// The rule to archive.
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -592,11 +627,12 @@ impl Operation for RuleArchive {
         summary: "Retire a rule",
         description: "Archives a rule: it reaches no agent from the next compilation, and its \
             versions stay. Writing its key again or rolling it back restores it. Archiving an \
-            archived rule changes nothing. Allowed to whoever may edit the rule.",
+            archived rule changes nothing. Allowed to whoever may edit the rule; a team's call \
+            is a proposal that runs once the issue's responsible member approves it.",
         http: HttpBinding::post("/v1/rules/{rule_id}/archive"),
-        capability: Capability::Teams,
+        capability: Capability::Issues,
         effect: Effect::Write,
-        exposure: PEOPLE,
+        exposure: Exposure::ALL,
         example: r#"{"rule_id": "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"}"#,
     };
 
@@ -636,11 +672,12 @@ impl Operation for RuleRollback {
         name: "rule.rollback",
         summary: "Roll a rule back",
         description: "Adds a new version with the content of an earlier one (CTX-14); nothing is \
-            rewritten, and an archived rule comes back. Allowed to whoever may edit the rule.",
+            rewritten, and an archived rule comes back. Allowed to whoever may edit the rule; a \
+            team's call is a proposal that runs once the issue's responsible member approves it.",
         http: HttpBinding::post("/v1/rules/{rule_id}/rollback"),
-        capability: Capability::Teams,
+        capability: Capability::Issues,
         effect: Effect::Write,
-        exposure: PEOPLE,
+        exposure: Exposure::ALL,
         example: r#"{"rule_id": "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "version": 1}"#,
     };
 

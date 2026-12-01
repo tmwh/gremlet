@@ -50,6 +50,7 @@ pub use project::{
     ProjectRepository, ProjectRepositoryAdd, ProjectRepositoryList, ProjectRepositoryRemove,
     ProjectUpdate,
 };
+pub(crate) use rule::rule_base;
 pub use rule::{ContextEffective, RuleArchive, RuleGet, RuleList, RuleRollback, RuleUpsert};
 pub use secret::{Secret, SecretDelete, SecretList, SecretSet};
 pub use team::{Team, TeamArchive, TeamCreate, TeamGet, TeamGrant, TeamList, TeamMove, TeamUpdate};

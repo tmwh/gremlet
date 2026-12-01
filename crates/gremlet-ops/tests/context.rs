@@ -536,8 +536,8 @@ async fn us_11_6_the_effective_context_explains_every_rule_and_is_a_toolset_oper
             .find(|def| def.name == name)
             .expect("registered");
         assert!(
-            !def.exposure.mcp_injected,
-            "{name}: a team proposes a rule change instead of making it (D49)"
+            def.exposure.mcp_injected,
+            "{name}: a team's call is a proposal under the context_change gate (D49)"
         );
     }
     test.drop().await;

@@ -339,7 +339,7 @@ export interface paths {
         put?: never;
         /**
          * Turn an approval gate on or off
-         * @description Sets a gate on or off for the organization, a project, or a team, and returns the setting. The most specific setting wins. Owners and admins only; never a team.
+         * @description Sets a gate on or off for the organization, a project, or a team, and returns the setting. The most specific setting wins. context_change cannot be set: a team's rule changes always wait for approval. Owners and admins only; never a team.
          */
         post: operations["gate_policy_set"];
         delete?: never;
@@ -1119,7 +1119,7 @@ export interface paths {
         put?: never;
         /**
          * Write a rule
-         * @description Creates a rule, or adds the next version of the rule with the same owner and key; an archived rule comes back. Versions are never overwritten, and writing the current content again changes nothing. The selector is checked against the load mode: paths only with trigger, and a trigger needs labels or paths. Organization and project rules are written by owners and admins, a team's by its responsible member and admins, and a member's own rules by that member.
+         * @description Creates a rule, or adds the next version of the rule with the same owner and key; an archived rule comes back. Versions are never overwritten, and writing the current content again changes nothing. The selector is checked against the load mode: paths only with trigger, and a trigger needs labels or paths. Organization and project rules are written by owners and admins, a team's by its responsible member and admins, and a member's own rules by that member. A team's call is a proposal (D49): it returns approval_required, and the change is written exactly as proposed once the issue's responsible member approves it; a team never proposes a member's own rules.
          */
         post: operations["rule_upsert"];
         delete?: never;
@@ -1159,7 +1159,7 @@ export interface paths {
         put?: never;
         /**
          * Retire a rule
-         * @description Archives a rule: it reaches no agent from the next compilation, and its versions stay. Writing its key again or rolling it back restores it. Archiving an archived rule changes nothing. Allowed to whoever may edit the rule.
+         * @description Archives a rule: it reaches no agent from the next compilation, and its versions stay. Writing its key again or rolling it back restores it. Archiving an archived rule changes nothing. Allowed to whoever may edit the rule; a team's call is a proposal that runs once the issue's responsible member approves it.
          */
         post: operations["rule_archive"];
         delete?: never;
@@ -1179,7 +1179,7 @@ export interface paths {
         put?: never;
         /**
          * Roll a rule back
-         * @description Adds a new version with the content of an earlier one (CTX-14); nothing is rewritten, and an archived rule comes back. Allowed to whoever may edit the rule.
+         * @description Adds a new version with the content of an earlier one (CTX-14); nothing is rewritten, and an archived rule comes back. Allowed to whoever may edit the rule; a team's call is a proposal that runs once the issue's responsible member approves it.
          */
         post: operations["rule_rollback"];
         delete?: never;
@@ -2001,6 +2001,12 @@ export interface components {
             arguments: unknown;
             /** @description The SHA-256 of the arguments in canonical form: approval covers this call only. */
             arguments_hash: string;
+            /**
+             * @description For a team's change to a rule (gate context_change): `{rule_id, version}`, the rule
+             *     and its current version when the call was stored, to show the stored call as a diff
+             *     against it with rule.get. Null when the rule did not exist yet, and for other calls.
+             */
+            base?: unknown;
             /** @description Whether the caller may decide it now. */
             can_decide: boolean;
             /** @description Why the caller may not decide it, naming what would let them. */
@@ -2584,7 +2590,7 @@ export interface components {
         /** @description How much of a repository is fetched. */
         FetchShape: "full" | "blobless" | "shallow";
         /** @description A kind of action that needs a person's approval while its gate is on (GOV-3, section 9.5). */
-        Gate: "hire" | "permission_change" | "delete" | "spend" | "merge" | "publish" | "external_message" | "deploy" | "harness_permission";
+        Gate: "hire" | "permission_change" | "delete" | "spend" | "merge" | "publish" | "external_message" | "deploy" | "harness_permission" | "context_change";
         /** @description A gate's mode where no setting applies. */
         GateDefault: {
             /** @description The gate. */

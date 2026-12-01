@@ -789,7 +789,7 @@ async fn us_17_4_work_inside_the_issue_runs_without_asking_and_gates_follow_poli
     let gates = w.ok("gate_policy.list", json!({})).await;
     assert!(gates["items"].as_array().unwrap().is_empty());
     let defaults = gates["defaults"].as_array().unwrap();
-    assert_eq!(defaults.len(), 9);
+    assert_eq!(defaults.len(), 10);
     assert!(defaults.iter().all(|gate| gate["mode"] == "on"));
 
     let run = w.run("Plan the release", &w.management).await;

@@ -2955,6 +2955,14 @@ Operations in the registry (section 9.1): `rule.list`, `rule.get`, `rule.upsert`
 
 Every change writes a new `context_item_version` and, for platform rules, a new Drive file version, in the same transaction as the audit row. Rollback writes a new version with an earlier content; nothing is rewritten. A run's `context_bundle_hash` with the versions in its manifest makes every run's context reproducible after the fact. Team templates (ORG-2) carry the rules the team owns, and not its memory.
 
+**As built (WP-23).**
+
+- **Proposals.** `rule.upsert`, `rule.archive`, and `rule.rollback` are on every surface, the injected toolset included. A team holds them through its `issues` group, as the tools `rule_upsert`, `rule_archive`, and `rule_rollback`. The toolset names each tool after its operation, so there is no separate `rule_propose`: a team's `rule_upsert` is the proposal.
+- **The gate.** A team's call always falls under the gate `context_change`. `gate_policy.set` refuses to set it, so no setting turns it off. The call returns `approval_required`, and the issue's responsible member decides it like any stored call (section 9.12). Approved, the stored call runs exactly as proposed, as the team, bounded by the person who approved it.
+- **Who may propose what.** A team may propose what its run's responsible member may edit (CTX-2), and the approver must be allowed to edit the same owner when the call runs. A team never proposes a member's own rules. Only the lead proposes, unless the roster grants a subagent the tool.
+- **The diff.** The approval stores `base`: `{rule_id, version}`, the rule and the version the proposal would change, read when the call was stored. It is null for a new rule. The card reads that version with `rule.get` and shows the stored call as a diff against it.
+- **Migration 20261201260000.** It adds `context_change` to whatever the approval gate constraint allows when the migration runs, and adds `approval.base`.
+
 ### 20.11 The effective-context operation (D51)
 
 `context.effective` is the compiler run in explain mode. It is an operation like any other (section 9.1), so the interface, the API, the remote MCP server, and a team holding `teams.manage` all read the same answer.

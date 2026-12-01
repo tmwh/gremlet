@@ -63,6 +63,7 @@ pub struct ApprovalRow {
     pub decided_at: Option<OffsetDateTime>,
     pub note: Option<String>,
     pub result: Option<Value>,
+    pub base: Option<Value>,
     pub finished_at: Option<OffsetDateTime>,
     pub created_at: OffsetDateTime,
     /// The issue's responsible member: the one person who decides.
@@ -84,6 +85,8 @@ pub struct NewApproval<'a> {
     pub definition_hash: &'a str,
     pub summary: &'a str,
     pub expires_at: OffsetDateTime,
+    /// What the call changes as it stood when the call was stored, for a diff.
+    pub base: Option<&'a Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -227,8 +230,8 @@ impl Tenant {
             r#"
             INSERT INTO approval (id, org_id, issue_id, run_id, requested_by_team_id,
                 requested_by_agent_id, requested_by_agent, gate, operation, arguments,
-                arguments_hash, definition_hash, summary, expires_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                arguments_hash, definition_hash, summary, expires_at, base)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
             ON CONFLICT (issue_id, operation, arguments_hash) WHERE state = 'pending' DO NOTHING
             RETURNING id
             "#,
@@ -246,6 +249,7 @@ impl Tenant {
             new.definition_hash,
             new.summary,
             new.expires_at,
+            new.base,
         )
         .fetch_optional(self.conn())
         .await?;
@@ -278,7 +282,7 @@ impl Tenant {
             SELECT a.id, a.issue_id, a.run_id, a.requested_by_team_id, a.requested_by_agent_id,
                 a.requested_by_agent, a.gate, a.operation, a.arguments, a.arguments_hash,
                 a.definition_hash, a.summary, a.state, a.expires_at, a.decided_by_member_id,
-                a.decided_at, a.note, a.result, a.finished_at, a.created_at,
+                a.decided_at, a.note, a.result, a.base, a.finished_at, a.created_at,
                 i.responsible_member_id
             FROM approval a JOIN issue i ON i.id = a.issue_id
             WHERE a.id = $1
@@ -308,7 +312,7 @@ impl Tenant {
             SELECT a.id, a.issue_id, a.run_id, a.requested_by_team_id, a.requested_by_agent_id,
                 a.requested_by_agent, a.gate, a.operation, a.arguments, a.arguments_hash,
                 a.definition_hash, a.summary, a.state, a.expires_at, a.decided_by_member_id,
-                a.decided_at, a.note, a.result, a.finished_at, a.created_at,
+                a.decided_at, a.note, a.result, a.base, a.finished_at, a.created_at,
                 i.responsible_member_id
             FROM approval a JOIN issue i ON i.id = a.issue_id
             WHERE ($1::uuid IS NULL OR a.issue_id = $1)

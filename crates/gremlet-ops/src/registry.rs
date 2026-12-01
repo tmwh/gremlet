@@ -461,6 +461,10 @@ impl Registry {
         if let Decision::Deny(reason) = entry.authorize(cx, input.clone()).await? {
             return Ok(Outcome::Denied(reason));
         }
+        let base = match gate {
+            Some(Gate::ContextChange) => crate::ops::rule_base(cx, def.name, &input).await?,
+            _ => None,
+        };
         let output = guardrails::request_approval(
             cx,
             caller,
@@ -470,6 +474,7 @@ impl Registry {
                 summary,
                 gate: gate.filter(|_| gated),
                 definition_hash: self.definition_hash(&def),
+                base,
             },
         )
         .await?;

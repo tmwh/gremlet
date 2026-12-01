@@ -669,6 +669,8 @@ vocabulary!(
         Deploy => "deploy",
         /// A harness permission prompt the worker's own rules did not answer (section 3.8).
         HarnessPermission => "harness_permission",
+        /// A team's change to a rule (D49, CTX-13). Always on for teams: no setting turns it off.
+        ContextChange => "context_change",
     }
 );
 

@@ -40,6 +40,7 @@ const BATCH: i64 = 100;
 pub(crate) fn gate_of(operation: &str, input: &Value) -> Option<Gate> {
     match operation {
         "team.create" => Some(Gate::Hire),
+        "rule.upsert" | "rule.archive" | "rule.rollback" => Some(Gate::ContextChange),
         "team.update" if changes_permissions(input) => Some(Gate::PermissionChange),
         "team.archive" | "project.archive" | "agent.archive" | "project_repository.remove" => {
             Some(Gate::Delete)
@@ -71,6 +72,9 @@ fn changes_permissions(input: &Value) -> bool {
 /// Whether a gate stops this team's calls: its own setting, else its project's, else the
 /// organization's; on without one.
 pub(crate) async fn gate_on(tenant: &mut Tenant, team: Uuid, gate: Gate) -> Result<bool> {
+    if gate == Gate::ContextChange {
+        return Ok(true);
+    }
     let mode = tenant
         .gate_mode(team, gate.as_str())
         .await
@@ -225,6 +229,8 @@ pub(crate) struct CallRequest {
     pub summary: Option<String>,
     pub gate: Option<Gate>,
     pub definition_hash: String,
+    /// What the call changes as it stands now, for the person's diff.
+    pub base: Option<Value>,
 }
 
 fn truncate(text: &str, max: usize) -> String {
@@ -268,6 +274,7 @@ pub(crate) async fn request_approval(
             definition_hash: &request.definition_hash,
             summary: &summary,
             expires_at: OffsetDateTime::now_utc() + APPROVAL_LIFETIME,
+            base: request.base.as_ref(),
         })
         .await
         .map_err(internal)?;
@@ -482,6 +489,7 @@ impl Platform {
                 definition_hash: &digest(&format!("{}:{}", team.harness, prompt.tool)),
                 summary: &summary,
                 expires_at: OffsetDateTime::now_utc() + APPROVAL_LIFETIME,
+                base: None,
             })
             .await
             .map_err(internal)?;

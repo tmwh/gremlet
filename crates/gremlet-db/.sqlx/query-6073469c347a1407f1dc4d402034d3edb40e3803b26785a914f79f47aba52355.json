@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT a.id, a.issue_id, a.run_id, a.requested_by_team_id, a.requested_by_agent_id,\n                a.requested_by_agent, a.gate, a.operation, a.arguments, a.arguments_hash,\n                a.definition_hash, a.summary, a.state, a.expires_at, a.decided_by_member_id,\n                a.decided_at, a.note, a.result, a.finished_at, a.created_at,\n                i.responsible_member_id\n            FROM approval a JOIN issue i ON i.id = a.issue_id\n            WHERE a.id = $1\n            ",
+  "query": "\n            SELECT a.id, a.issue_id, a.run_id, a.requested_by_team_id, a.requested_by_agent_id,\n                a.requested_by_agent, a.gate, a.operation, a.arguments, a.arguments_hash,\n                a.definition_hash, a.summary, a.state, a.expires_at, a.decided_by_member_id,\n                a.decided_at, a.note, a.result, a.base, a.finished_at, a.created_at,\n                i.responsible_member_id\n            FROM approval a JOIN issue i ON i.id = a.issue_id\n            WHERE ($1::uuid IS NULL OR a.issue_id = $1)\n              AND ($2::text IS NULL OR a.state = $2)\n            ORDER BY a.created_at DESC, a.id DESC\n            LIMIT 200\n            ",
   "describe": {
     "columns": [
       {
@@ -203,6 +203,17 @@
       },
       {
         "ordinal": 18,
+        "name": "base",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "base"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
         "name": "finished_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -213,7 +224,7 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 20,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -224,7 +235,7 @@
         }
       },
       {
-        "ordinal": 20,
+        "ordinal": 21,
         "name": "responsible_member_id",
         "type_info": "Uuid",
         "origin": {
@@ -237,7 +248,8 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Text"
       ]
     },
     "nullable": [
@@ -260,9 +272,10 @@
       true,
       true,
       true,
+      true,
       false,
       false
     ]
   },
-  "hash": "b568dbeb2cbb96f42012eeb998f489741d65d5d7a5cbcbbbc9ea2db9d9d33f99"
+  "hash": "6073469c347a1407f1dc4d402034d3edb40e3803b26785a914f79f47aba52355"
 }

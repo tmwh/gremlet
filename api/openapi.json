@@ -574,6 +574,9 @@
             "description": "The SHA-256 of the arguments in canonical form: approval covers this call only.",
             "type": "string"
           },
+          "base": {
+            "description": "For a team's change to a rule (gate context_change): `{rule_id, version}`, the rule\nand its current version when the call was stored, to show the stored call as a diff\nagainst it with rule.get. Null when the rule did not exist yet, and for other calls."
+          },
           "can_decide": {
             "description": "Whether the caller may decide it now.",
             "type": "boolean"
@@ -2279,6 +2282,11 @@
           {
             "const": "harness_permission",
             "description": "A harness permission prompt the worker's own rules did not answer (section 3.8).",
+            "type": "string"
+          },
+          {
+            "const": "context_change",
+            "description": "A team's change to a rule (D49, CTX-13). Always on for teams: no setting turns it off.",
             "type": "string"
           }
         ]
@@ -11146,7 +11154,7 @@
     },
     "/v1/gate_policies/set": {
       "post": {
-        "description": "Sets a gate on or off for the organization, a project, or a team, and returns the setting. The most specific setting wins. Owners and admins only; never a team.",
+        "description": "Sets a gate on or off for the organization, a project, or a team, and returns the setting. The most specific setting wins. context_change cannot be set: a team's rule changes always wait for approval. Owners and admins only; never a team.",
         "operationId": "gate_policy_set",
         "parameters": [
           {
@@ -15001,7 +15009,7 @@
         "x-gremlet-effect": "read"
       },
       "post": {
-        "description": "Creates a rule, or adds the next version of the rule with the same owner and key; an archived rule comes back. Versions are never overwritten, and writing the current content again changes nothing. The selector is checked against the load mode: paths only with trigger, and a trigger needs labels or paths. Organization and project rules are written by owners and admins, a team's by its responsible member and admins, and a member's own rules by that member.",
+        "description": "Creates a rule, or adds the next version of the rule with the same owner and key; an archived rule comes back. Versions are never overwritten, and writing the current content again changes nothing. The selector is checked against the load mode: paths only with trigger, and a trigger needs labels or paths. Organization and project rules are written by owners and admins, a team's by its responsible member and admins, and a member's own rules by that member. A team's call is a proposal (D49): it returns approval_required, and the change is written exactly as proposed once the issue's responsible member approves it; a team never proposes a member's own rules.",
         "operationId": "rule_upsert",
         "parameters": [
           {
@@ -15058,7 +15066,7 @@
         "tags": [
           "rule"
         ],
-        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-capability": "issues",
         "x-gremlet-effect": "write"
       }
     },
@@ -15128,7 +15136,7 @@
     },
     "/v1/rules/{rule_id}/archive": {
       "post": {
-        "description": "Archives a rule: it reaches no agent from the next compilation, and its versions stay. Writing its key again or rolling it back restores it. Archiving an archived rule changes nothing. Allowed to whoever may edit the rule.",
+        "description": "Archives a rule: it reaches no agent from the next compilation, and its versions stay. Writing its key again or rolling it back restores it. Archiving an archived rule changes nothing. Allowed to whoever may edit the rule; a team's call is a proposal that runs once the issue's responsible member approves it.",
         "operationId": "rule_archive",
         "parameters": [
           {
@@ -15189,13 +15197,13 @@
         "tags": [
           "rule"
         ],
-        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-capability": "issues",
         "x-gremlet-effect": "write"
       }
     },
     "/v1/rules/{rule_id}/rollback": {
       "post": {
-        "description": "Adds a new version with the content of an earlier one (CTX-14); nothing is rewritten, and an archived rule comes back. Allowed to whoever may edit the rule.",
+        "description": "Adds a new version with the content of an earlier one (CTX-14); nothing is rewritten, and an archived rule comes back. Allowed to whoever may edit the rule; a team's call is a proposal that runs once the issue's responsible member approves it.",
         "operationId": "rule_rollback",
         "parameters": [
           {
@@ -15265,7 +15273,7 @@
         "tags": [
           "rule"
         ],
-        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-capability": "issues",
         "x-gremlet-effect": "write"
       }
     },

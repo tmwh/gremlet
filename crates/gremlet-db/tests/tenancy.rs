@@ -708,6 +708,7 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
             definition_hash: &"0".repeat(64),
             summary: "seed",
             expires_at: OffsetDateTime::now_utc() + Duration::days(1),
+            base: None,
         })
         .await
         .expect("approval");

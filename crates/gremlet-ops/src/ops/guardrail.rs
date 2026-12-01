@@ -244,6 +244,10 @@ pub struct Approval {
     pub note: Option<String>,
     /// What the call returned when it ran, or the error it failed with.
     pub result: Option<Value>,
+    /// For a team's change to a rule (gate context_change): `{rule_id, version}`, the rule
+    /// and its current version when the call was stored, to show the stored call as a diff
+    /// against it with rule.get. Null when the rule did not exist yet, and for other calls.
+    pub base: Option<Value>,
     /// When it was asked.
     pub created_at: Timestamp,
 }
@@ -290,6 +294,7 @@ impl Approval {
             decided_at: row.decided_at.map(Into::into),
             note: row.note,
             result: row.result,
+            base: row.base,
             created_at: row.created_at.into(),
         })
     }
@@ -1381,8 +1386,9 @@ impl Operation for GatePolicySet {
         name: "gate_policy.set",
         summary: "Turn an approval gate on or off",
         description: "Sets a gate on or off for the organization, a project, or a team, and \
-            returns the setting. The most specific setting wins. Owners and admins only; never \
-            a team.",
+            returns the setting. The most specific setting wins. context_change cannot be set: \
+            a team's rule changes always wait for approval. Owners and admins only; never a \
+            team.",
         http: HttpBinding::post("/v1/gate_policies/set"),
         capability: Capability::Teams,
         effect: Effect::Write,
@@ -1398,6 +1404,12 @@ impl Operation for GatePolicySet {
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        if input.gate == Gate::ContextChange {
+            return Err(Error::invalid_input(
+                "the context_change gate cannot be turned off: a team's rule changes always \
+                 wait for a person's approval (D49)",
+            ));
+        }
         let see_private = sees_private(cx);
         let reference = input.scope_id.as_deref().map(str::trim);
         let (project, team) = match (input.scope, reference) {
