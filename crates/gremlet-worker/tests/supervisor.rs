@@ -13,7 +13,14 @@ use std::process::Stdio;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
+use async_trait::async_trait;
 use gremlet_harness::stub::StubAdapter;
+use gremlet_harness::{
+    AccountHome, AccountStatus, Bundle, ChildProcess, EmittedIndex, Event, HarnessAdapter,
+    HarnessDescriptor, HarnessSession, ImportReport, Input, Installation, IsolationLevel,
+    LoginMethod, ProcessSpec, RunCx, SessionCx, SessionLayout, WorkspaceHandle, WorkspacePaths,
+    WorkspaceRuntime, WorkspaceSpec,
+};
 use gremlet_proto::v1::{self, platform_frame, worker_frame};
 use gremlet_worker::{Supervisor, SupervisorConfig};
 use serde_json::{Value, json};
@@ -1507,6 +1514,160 @@ async fn a_resumed_session_backfills_only_what_its_stream_missed() {
         repeated.is_empty(),
         "the second run repeated the first run's items: {repeated:?}"
     );
+}
+
+/// The host runtime reporting itself as a container runtime: what the worker decides before an
+/// attempt depends only on the isolation its runtime reports.
+struct Contained(Arc<dyn WorkspaceRuntime>);
+
+#[async_trait]
+impl WorkspaceRuntime for Contained {
+    async fn ensure(&self, spec: &WorkspaceSpec) -> gremlet_harness::Result<WorkspaceHandle> {
+        self.0.ensure(spec).await
+    }
+
+    async fn spawn(
+        &self,
+        ws: &WorkspaceHandle,
+        cmd: ProcessSpec,
+    ) -> gremlet_harness::Result<Box<dyn ChildProcess>> {
+        self.0.spawn(ws, cmd).await
+    }
+
+    fn paths(&self, ws: &WorkspaceHandle) -> WorkspacePaths {
+        self.0.paths(ws)
+    }
+
+    async fn suspend(&self, ws: &WorkspaceHandle) -> gremlet_harness::Result<()> {
+        self.0.suspend(ws).await
+    }
+
+    async fn destroy(&self, ws: &WorkspaceHandle) -> gremlet_harness::Result<()> {
+        self.0.destroy(ws).await
+    }
+
+    fn isolation(&self) -> IsolationLevel {
+        IsolationLevel::Container
+    }
+}
+
+/// The stub, with a login that cannot serve a run in a container, as oh-my-pi's.
+struct NoLoginInContainer(StubAdapter);
+
+#[async_trait]
+impl HarnessAdapter for NoLoginInContainer {
+    fn descriptor(&self) -> HarnessDescriptor {
+        self.0.descriptor()
+    }
+
+    async fn probe(&self, rt: &dyn WorkspaceRuntime) -> gremlet_harness::Result<Installation> {
+        self.0.probe(rt).await
+    }
+
+    fn login_in_container(&self) -> bool {
+        false
+    }
+
+    fn login_home(&self, worker_root: &Path) -> gremlet_harness::Result<PathBuf> {
+        self.0.login_home(worker_root)
+    }
+
+    async fn account_status(&self, home: &AccountHome) -> gremlet_harness::Result<AccountStatus> {
+        self.0.account_status(home).await
+    }
+
+    fn login_command(&self, home: &AccountHome, method: LoginMethod) -> ProcessSpec {
+        self.0.login_command(home, method)
+    }
+
+    fn session_layout(&self, cx: &SessionCx) -> gremlet_harness::Result<SessionLayout> {
+        self.0.session_layout(cx)
+    }
+
+    async fn import_session(
+        &self,
+        cx: &SessionCx,
+        bundle: &Bundle,
+    ) -> gremlet_harness::Result<ImportReport> {
+        self.0.import_session(cx, bundle).await
+    }
+
+    async fn start(
+        &self,
+        cx: &RunCx,
+        input: Input,
+    ) -> gremlet_harness::Result<Box<dyn HarnessSession>> {
+        self.0.start(cx, input).await
+    }
+
+    async fn backfill(
+        &self,
+        cx: &SessionCx,
+        emitted: &EmittedIndex,
+    ) -> gremlet_harness::Result<Vec<Event>> {
+        self.0.backfill(cx, emitted).await
+    }
+}
+
+/// Section 7.3, worker side: a worker in containers refuses a run that would use the worker's
+/// own login of a harness whose login cannot serve a container (oh-my-pi's), with
+/// `container_login_unsupported` and before anything is prepared; the same run on the
+/// organization's key starts and completes.
+#[tokio::test]
+async fn a_worker_in_containers_refuses_a_login_that_cannot_serve_it_and_runs_on_the_key() {
+    let fixture = Fixture::new().await;
+    let mut config = fixture.config().with_adapter(
+        "stub",
+        Arc::new(NoLoginInContainer(StubAdapter::new(
+            stub_bin(),
+            &fixture.script,
+        ))),
+    );
+    config.runtime = Arc::new(Contained(config.runtime.clone()));
+    let mut platform = Platform::new(Supervisor::new(config).unwrap());
+    assert!(platform.supervisor.runs_in_containers());
+    platform
+        .send(
+            "cmd-1",
+            platform_frame::Frame::Assign(assign("run-1", "ws-1", "hello")),
+        )
+        .await;
+    let refused = platform
+        .until(|f| match f {
+            worker_frame::Frame::RunStatus(s)
+                if s.run_id == "run-1" && s.phase() == v1::RunPhase::Rejected =>
+            {
+                Some(s.clone())
+            }
+            _ => None,
+        })
+        .await;
+    assert_eq!(
+        refused.blocked_reason(),
+        v1::BlockedReason::ContainerLoginUnsupported,
+        "{refused:?}"
+    );
+    assert!(
+        refused.reason.contains("add an organization key"),
+        "the refusal says what to do: {refused:?}"
+    );
+    assert!(
+        !fixture.root.join("ws").join("ws-1").exists(),
+        "nothing was prepared"
+    );
+
+    let mut keyed = assign("run-2", "ws-2", "hello");
+    keyed.accounts = vec![v1::AccountChoice {
+        account_id: "key".into(),
+        harness: "stub".into(),
+        kind: "api_key".into(),
+        provider: "stub".into(),
+        api_key: "STUB-KEY".into(),
+    }];
+    platform
+        .send("cmd-2", platform_frame::Frame::Assign(keyed))
+        .await;
+    assert_eq!(platform.ended("run-2").await.reason, "completed");
 }
 
 /// Section 7.2, worker side: once a Welcome says the worker is shared, a worker that runs

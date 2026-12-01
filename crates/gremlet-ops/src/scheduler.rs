@@ -105,18 +105,32 @@ pub fn accepts(pin: Option<&str>, version: &str) -> bool {
     })
 }
 
+/// Whether a worker's own login of `harness` can serve a run there: always on the host, and in
+/// a container only for a harness whose login works there (section 7.3).
+pub fn login_serves(harness: Harness, features: &[String]) -> bool {
+    harness.login_in_container() || !features.iter().any(|f| f == RUNTIME_CONTAINER)
+}
+
 /// The credential a run uses on a worker (D67, section 10.4): the worker's login for the
 /// team's harness when it is usable and not limited; else the organization's key for the
 /// harness when the worker has no usable login; else none, with the cause. The key never takes
 /// over from a limited login on the same worker. A run that reaches a login's limit ends and
 /// its issue waits for the reset (D31, section 10.4): while the limit lasts there is no run of
-/// the issue to move to another login or to the key.
+/// the issue to move to another login or to the key. A login that cannot serve a run on the
+/// worker (`login_serves` false) counts as none, except that without a key the cause is
+/// `container_login_unsupported`.
 pub fn credential(
     credentials: &Credentials,
     worker: WorkerId,
+    login_serves: bool,
     now: OffsetDateTime,
 ) -> std::result::Result<Credential, RunBlockedReason> {
     match credentials.logins.get(&worker) {
+        Some(_) if !login_serves => credentials
+            .key
+            .clone()
+            .map(Credential::OrganizationKey)
+            .ok_or(RunBlockedReason::ContainerLoginUnsupported),
         Some(login) if login.limited_at(now) => Err(RunBlockedReason::AccountLimited),
         Some(login) => Ok(Credential::Login(login.clone())),
         None => credentials
@@ -201,20 +215,27 @@ pub fn place(input: &PlacementInput) -> Placement {
             RunBlockedReason::NoWorker
         });
     }
+    let harness = run.harness.parse::<Harness>().ok();
     let mut account_reason = RunBlockedReason::AccountMissing;
     let usable: Vec<_> = fitting
         .into_iter()
-        .filter(
-            |w| match credential(&input.credentials, WorkerId::from_uuid(w.id), input.now) {
+        .filter(|w| {
+            let serves = harness.is_none_or(|h| login_serves(h, &w.features));
+            match credential(
+                &input.credentials,
+                WorkerId::from_uuid(w.id),
+                serves,
+                input.now,
+            ) {
                 Ok(_) => true,
                 Err(reason) => {
-                    if reason == RunBlockedReason::AccountLimited {
+                    if reason != RunBlockedReason::AccountMissing {
                         account_reason = reason;
                     }
                     false
                 }
-            },
-        )
+            }
+        })
         .collect();
     if usable.is_empty() {
         return Placement::Blocked(account_reason);
@@ -295,20 +316,20 @@ mod tests {
             key: None,
         };
         assert_eq!(
-            credential(&credentials, signed_in, now),
+            credential(&credentials, signed_in, true, now),
             Ok(Credential::Login(own.clone()))
         );
         assert_eq!(
-            credential(&credentials, bare, now),
+            credential(&credentials, bare, true, now),
             Err(RunBlockedReason::AccountMissing)
         );
         credentials.key = Some(key());
         assert_eq!(
-            credential(&credentials, bare, now),
+            credential(&credentials, bare, true, now),
             Ok(Credential::OrganizationKey(key_of(&credentials))),
         );
         assert_eq!(
-            credential(&credentials, signed_in, now),
+            credential(&credentials, signed_in, true, now),
             Ok(Credential::Login(own)),
             "a worker's own login comes before the organization's key"
         );
@@ -327,11 +348,39 @@ mod tests {
             key: Some(key()),
         };
         assert_eq!(
-            credential(&credentials, worker, now),
+            credential(&credentials, worker, true, now),
             Err(RunBlockedReason::AccountLimited)
         );
         assert!(matches!(
-            credential(&credentials, worker, now + Duration::hours(2)),
+            credential(&credentials, worker, true, now + Duration::hours(2)),
+            Ok(Credential::Login(_))
+        ));
+    }
+
+    #[test]
+    fn an_oh_my_pi_login_does_not_serve_a_worker_in_containers_and_the_key_does() {
+        let worker = WorkerId::new();
+        let now = OffsetDateTime::now_utc();
+        let contained = vec![RUNTIME_CONTAINER.to_owned()];
+        assert!(!login_serves(Harness::OhMyPi, &contained));
+        assert!(login_serves(Harness::OhMyPi, &[]));
+        assert!(login_serves(Harness::Codex, &contained));
+        assert!(login_serves(Harness::ClaudeCode, &contained));
+        let mut credentials = Credentials {
+            logins: BTreeMap::from([(worker, login("openai-codex", None))]),
+            key: None,
+        };
+        assert_eq!(
+            credential(&credentials, worker, false, now),
+            Err(RunBlockedReason::ContainerLoginUnsupported)
+        );
+        credentials.key = Some(key());
+        assert_eq!(
+            credential(&credentials, worker, false, now),
+            Ok(Credential::OrganizationKey(key_of(&credentials))),
+        );
+        assert!(matches!(
+            credential(&credentials, worker, true, now),
             Ok(Credential::Login(_))
         ));
     }

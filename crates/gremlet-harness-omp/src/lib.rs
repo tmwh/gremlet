@@ -128,6 +128,14 @@ impl HarnessAdapter for Omp {
         }
     }
 
+    /// The login is `agent.db`, a SQLite database in write-ahead mode: its `-wal` and `-shm`
+    /// files and oh-my-pi's locks sit beside it in the standard directory, which a container is
+    /// not given, and on Docker Desktop the database would be shared by two kernels. So a run in a
+    /// container uses the organization's key (section 7.3).
+    fn login_in_container(&self) -> bool {
+        false
+    }
+
     /// A root of Gremlet's own, `<worker_root>/homes/omp`, whose `agent.db` is a link to the
     /// standard agent directory's: the login is kept there, and oh-my-pi writes a refreshed one
     /// through the link (D70). The standard directory's configuration, extensions, agents,
@@ -476,5 +484,10 @@ mod tests {
             sent[..prompt].contains("set_subagent_subscription"),
             "{sent}"
         );
+    }
+
+    #[test]
+    fn the_login_does_not_serve_a_run_in_a_container() {
+        assert!(!Omp::new(PathBuf::from("omp")).login_in_container());
     }
 }

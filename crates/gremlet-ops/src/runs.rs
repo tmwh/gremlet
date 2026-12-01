@@ -829,9 +829,16 @@ impl RunService {
         let harness: Harness = team.harness.parse().map_err(internal)?;
         let credentials =
             accounts::credentials(&mut tenant, harness, &[assignment.worker_id]).await?;
+        let features = tenant
+            .worker(assignment.worker_id.uuid())
+            .await
+            .map_err(internal)?
+            .map(|worker| worker.features)
+            .unwrap_or_default();
         let credential = match scheduler::credential(
             &credentials,
             assignment.worker_id,
+            scheduler::login_serves(harness, &features),
             OffsetDateTime::now_utc(),
         ) {
             Ok(credential) => credential,

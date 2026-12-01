@@ -75,6 +75,7 @@ const blockingLabels = {
   harness_missing: msg`No worker offers the team's harness`,
   host_runtime_shared: msg`Shared worker cannot run on the host`,
   container_runtime_missing: msg`No shared worker runs containers`,
+  container_login_unsupported: msg`oh-my-pi needs an organization key in a container`,
 };
 
 export function IssueRunControls({ issue }: { issue: Issue }) {

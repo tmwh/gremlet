@@ -37,6 +37,13 @@ pub trait HarnessAdapter: Send + Sync {
         Ok(dir)
     }
 
+    /// Whether the worker's own login can serve a run in a container (section 7.3). When it
+    /// cannot, a worker in containers refuses a run that would use the login, before anything is
+    /// prepared, and a container is never given the login's targets for this harness.
+    fn login_in_container(&self) -> bool {
+        true
+    }
+
     /// Is this account home signed in, as whom, on what plan, with what limit state?
     /// Must not read or return credential material.
     async fn account_status(&self, home: &AccountHome) -> Result<AccountStatus>;

@@ -56,6 +56,7 @@ const blockedSentences = {
   harness_missing: msg`No worker offers the team’s harness. The run starts when one does.`,
   host_runtime_shared: msg`The worker is shared and runs attempts only in containers. The run starts when it does.`,
   container_runtime_missing: msg`No shared worker runs attempts in containers. The run starts when one does.`,
+  container_login_unsupported: msg`oh-my-pi cannot use the worker’s login in a container. Add an organization key for oh-my-pi, or run the team on a personal worker without a container.`,
 } satisfies Record<Schemas["RunBlockedReason"], ReturnType<typeof msg>>;
 
 const holdWords = {

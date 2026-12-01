@@ -3536,7 +3536,7 @@ export interface components {
             worker_offline_since?: string | null;
         };
         /** @description Why a queued run has not started (section 5.4). */
-        RunBlockedReason: "no_worker" | "worker_offline" | "account_missing" | "account_limited" | "capacity" | "disk_pressure" | "workspace_limit" | "checkout_busy" | "checkout_dirty" | "checkout_unfinished" | "harness_missing" | "host_runtime_shared" | "container_runtime_missing";
+        RunBlockedReason: "no_worker" | "worker_offline" | "account_missing" | "account_limited" | "capacity" | "disk_pressure" | "workspace_limit" | "checkout_busy" | "checkout_dirty" | "checkout_unfinished" | "harness_missing" | "host_runtime_shared" | "container_runtime_missing" | "container_login_unsupported";
         /** @description The run to read. */
         RunGetInput: {
             /** @description The run's identifier. */

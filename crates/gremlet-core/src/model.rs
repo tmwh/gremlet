@@ -227,6 +227,16 @@ vocabulary!(
     }
 );
 
+impl Harness {
+    /// Whether the worker's own login of this harness can serve an attempt in a container
+    /// (section 7.3). oh-my-pi's cannot: it is a SQLite database in write-ahead mode whose files
+    /// sit beside it in the harness's standard directory, which a container is not given, and
+    /// on Docker Desktop the database would be shared by two kernels.
+    pub fn login_in_container(self) -> bool {
+        self != Self::OhMyPi
+    }
+}
+
 vocabulary!(
     /// Who can see a project or a team.
     Visibility, "visibility" {
@@ -372,6 +382,10 @@ vocabulary!(
         /// No shared worker the run may use runs attempts in containers, and a shared worker never
         /// runs one on the host.
         ContainerRuntimeMissing => "container_runtime_missing",
+        /// The run would use the worker's own login of a harness whose login cannot serve a run
+        /// in a container (oh-my-pi), on a worker that runs attempts in containers, and the
+        /// organization has no key for the harness.
+        ContainerLoginUnsupported => "container_login_unsupported",
     }
 );
 

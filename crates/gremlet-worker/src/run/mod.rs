@@ -899,6 +899,28 @@ impl Inner {
             .await;
             return;
         }
+        let login_refused = !on_host
+            && self
+                .config
+                .adapters
+                .get(&harness)
+                .is_some_and(|adapter| !adapter.login_in_container())
+            && matches!(
+                credential(&assign, &harness),
+                Credential::Subscription { .. }
+            );
+        if login_refused {
+            self.refuse(
+                &assign,
+                &format!(
+                    "container_login_unsupported: the worker runs attempts in containers, where {harness}'s login cannot serve a run; add an organization key for {harness}, or run the team on a personal worker without a container"
+                ),
+                v1::BlockedReason::ContainerLoginUnsupported,
+                Vec::new(),
+            )
+            .await;
+            return;
+        }
         let context = match assign.context.as_ref().map(convert::context).transpose() {
             Ok(context) => context.map(Arc::new),
             Err(reason) => {
@@ -1316,31 +1338,39 @@ impl Inner {
         harness: &str,
         adapter: &dyn HarnessAdapter,
     ) -> gremlet_harness::Result<AccountHome> {
-        let choice = assign
-            .accounts
-            .iter()
-            .find(|a| a.harness == harness || a.harness.is_empty());
-        let account = choice.map_or_else(|| harness.to_owned(), |a| a.account_id.clone());
-        let provider = choice
-            .map(|a| a.provider.as_str())
-            .filter(|provider| !provider.is_empty())
-            .unwrap_or(harness);
-        let credential = match choice {
-            Some(choice) if choice.kind == "api_key" && !choice.api_key.is_empty() => {
-                Credential::ApiKey {
-                    provider: provider.to_owned(),
-                    key: Secret::new(choice.api_key.clone()),
-                }
-            }
-            _ => Credential::Subscription {
-                provider: provider.to_owned(),
-            },
-        };
         Ok(AccountHome {
-            label: account,
+            label: account_choice(assign, harness)
+                .map_or_else(|| harness.to_owned(), |a| a.account_id.clone()),
             dir: adapter.login_home(&self.config.root)?,
-            credential,
+            credential: credential(assign, harness),
         })
+    }
+}
+
+fn account_choice<'a>(assign: &'a v1::Assign, harness: &str) -> Option<&'a v1::AccountChoice> {
+    assign
+        .accounts
+        .iter()
+        .find(|a| a.harness == harness || a.harness.is_empty())
+}
+
+/// The credential the platform chose for the attempt: the organization's key when it delivered
+/// one, else the worker's own login.
+fn credential(assign: &v1::Assign, harness: &str) -> Credential {
+    let choice = account_choice(assign, harness);
+    let provider = choice
+        .map(|a| a.provider.as_str())
+        .filter(|provider| !provider.is_empty())
+        .unwrap_or(harness)
+        .to_owned();
+    match choice {
+        Some(choice) if choice.kind == "api_key" && !choice.api_key.is_empty() => {
+            Credential::ApiKey {
+                provider,
+                key: Secret::new(choice.api_key.clone()),
+            }
+        }
+        _ => Credential::Subscription { provider },
     }
 }
 

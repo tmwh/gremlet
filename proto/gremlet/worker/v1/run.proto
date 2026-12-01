@@ -231,6 +231,11 @@ enum BlockedReason {
   // The worker is shared and would have to run the attempt on the host, which
   // only a personal worker may (architecture section 7.2).
   BLOCKED_REASON_HOST_RUNTIME_SHARED = 6;
+  // The worker runs attempts in containers and the run would use the worker's
+  // own login of a harness whose login cannot serve a container: oh-my-pi
+  // keeps it in a SQLite database whose write-ahead files sit beside it
+  // (architecture section 7.3).
+  BLOCKED_REASON_CONTAINER_LOGIN_UNSUPPORTED = 7;
 }
 
 enum RunPhase {

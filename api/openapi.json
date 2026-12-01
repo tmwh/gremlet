@@ -5637,6 +5637,11 @@
             "const": "container_runtime_missing",
             "description": "No shared worker the run may use runs attempts in containers, and a shared worker never\nruns one on the host.",
             "type": "string"
+          },
+          {
+            "const": "container_login_unsupported",
+            "description": "The run would use the worker's own login of a harness whose login cannot serve a run\nin a container (oh-my-pi), on a worker that runs attempts in containers, and the\norganization has no key for the harness.",
+            "type": "string"
           }
         ]
       },
