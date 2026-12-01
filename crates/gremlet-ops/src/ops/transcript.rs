@@ -598,6 +598,7 @@ pub(crate) async fn session_run_change(tenant: &mut Tenant, run_id: Uuid) -> Res
         format!("run {}", run.id),
         &run,
     )
+    .map(|change| change.on_issue(run.issue_id))
 }
 
 fn run_of(run: RunRow, attempts: &[AttemptRow]) -> SessionRun {

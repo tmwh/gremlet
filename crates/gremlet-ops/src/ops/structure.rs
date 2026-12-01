@@ -54,6 +54,11 @@ pub(super) fn sight(cx: &Cx) -> Sight {
     sight
 }
 
+/// The rule behind [`sight`], for the change feed as well.
+pub(crate) fn sees_every_private(role: Role) -> bool {
+    matches!(role, Role::Owner | Role::Admin)
+}
+
 /// What `principal` sees, as [sight] says.
 pub(crate) fn sight_of(principal: &Principal) -> Sight {
     match principal {

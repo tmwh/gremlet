@@ -138,6 +138,7 @@ impl Budget {
             format!("{} {} budget", self.scope, self.metric),
             self,
         )
+        .map(|change| change.within(self.scope.as_str(), &self.scope_id))
     }
 }
 

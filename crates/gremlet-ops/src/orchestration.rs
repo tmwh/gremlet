@@ -442,6 +442,7 @@ pub(crate) async fn run_change(
         format!("run on {}", run.issue_key),
         &run,
     )
+    .map(|change| change.on_issue(run.issue_id))
 }
 
 /// How routing made an assignment (D68): `rule`, `intake`, or `send_back`, with the comment a
@@ -1703,13 +1704,16 @@ impl Platform {
             )
             .await?,
         )?;
-        work.changes.push(Change::new(
-            "wait",
-            wait.id.uuid(),
-            ChangeKind::Created,
-            format!("{} wait", wait.kind),
-            &wait,
-        )?);
+        work.changes.push(
+            Change::new(
+                "wait",
+                wait.id.uuid(),
+                ChangeKind::Created,
+                format!("{} wait", wait.kind),
+                &wait,
+            )?
+            .on_issue(wait.issue_id),
+        );
         end_run(&mut work.tenant, &mut work.changes, run, None, None).await?;
         Ok(true)
         })
@@ -1940,13 +1944,16 @@ impl Platform {
         self.in_work(org, async |work| {
             let row = insert_wait(&mut work.tenant, &spec).await?;
             let wait = Wait::from_row(row)?;
-            work.changes.push(Change::new(
-                "wait",
-                wait.id.uuid(),
-                ChangeKind::Created,
-                format!("{} wait", wait.kind),
-                &wait,
-            )?);
+            work.changes.push(
+                Change::new(
+                    "wait",
+                    wait.id.uuid(),
+                    ChangeKind::Created,
+                    format!("{} wait", wait.kind),
+                    &wait,
+                )?
+                .on_issue(wait.issue_id),
+            );
             Ok(wait)
         })
         .await

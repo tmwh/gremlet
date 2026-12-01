@@ -101,7 +101,8 @@ impl PullRequest {
             kind,
             format!("{}#{}", self.repository, self.number),
             self,
-        )?;
+        )?
+        .on_issue(self.issue_id);
         cx.changed(change);
         Ok(())
     }

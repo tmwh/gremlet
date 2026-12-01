@@ -314,13 +314,16 @@ impl Operation for ProjectIntakeSet {
             .await
             .map_err(internal)?;
         let intake = load_intake(cx, input.project_id).await?;
-        cx.changed(Change::new(
-            "project_intake",
-            project.id.uuid(),
-            ChangeKind::Updated,
-            format!("intake of {}", project.key),
-            &intake,
-        )?);
+        cx.changed(
+            Change::new(
+                "project_intake",
+                project.id.uuid(),
+                ChangeKind::Updated,
+                format!("intake of {}", project.key),
+                &intake,
+            )?
+            .in_project(input.project_id),
+        );
         Ok(intake)
     }
 }

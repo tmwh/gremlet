@@ -123,26 +123,28 @@ async fn grants(cx: &mut Cx, target: GrantTarget) -> Result<AccessGrantPage> {
 }
 
 fn changed(cx: &mut Cx, target: AccessTarget, member: MemberId, kind: ChangeKind) -> Result<()> {
-    let id = target
-        .project_id
-        .map(ProjectId::uuid)
-        .or(target.team_id.map(TeamId::uuid))
-        .ok_or_else(|| internal("a grant names a project or a team"))?;
     let label = match kind {
         ChangeKind::Deleted => format!("access of {member} removed"),
         _ => format!("access given to {member}"),
     };
-    cx.changed(Change::new(
-        "access_grant",
-        id,
-        kind,
-        label,
-        &serde_json::json!({
-            "project_id": target.project_id,
-            "team_id": target.team_id,
-            "member_id": member,
-        }),
-    )?);
+    let change = |id| {
+        Change::new(
+            "access_grant",
+            id,
+            kind,
+            label,
+            &serde_json::json!({
+                "project_id": target.project_id,
+                "team_id": target.team_id,
+                "member_id": member,
+            }),
+        )
+    };
+    cx.changed(match (target.project_id, target.team_id) {
+        (Some(project), _) => change(project.uuid())?.in_project(project),
+        (None, Some(team)) => change(team.uuid())?.in_team(team),
+        (None, None) => return Err(internal("a grant names a project or a team")),
+    });
     Ok(())
 }
 

@@ -435,13 +435,16 @@ async fn hold_wait(
     )
     .await?;
     let wait = crate::ops::Wait::from_row(wait)?;
-    changes.push(Change::new(
-        "wait",
-        wait.id.uuid(),
-        ChangeKind::Created,
-        "approval wait",
-        &wait,
-    )?);
+    changes.push(
+        Change::new(
+            "wait",
+            wait.id.uuid(),
+            ChangeKind::Created,
+            "approval wait",
+            &wait,
+        )?
+        .on_issue(wait.issue_id),
+    );
     notifications::approval_raised(tenant, changes, row).await
 }
 

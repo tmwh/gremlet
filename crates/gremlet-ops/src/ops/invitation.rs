@@ -162,7 +162,7 @@ impl Operation for InvitationCreate {
                 format!("{} invitation", invitation.role),
                 &invitation,
             )?
-            .for_member(inviter),
+            .for_managers(),
         );
         Ok(InvitationCreated {
             invitation,
@@ -272,7 +272,7 @@ impl Operation for InvitationRevoke {
                 format!("{} invitation", invitation.role),
                 &invitation,
             )?
-            .for_member(cx.principal().member_id()),
+            .for_managers(),
         );
         Ok(invitation)
     }

@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use gremlet_core::id::{IssueId, MemberId, RunId};
+use gremlet_core::id::{IssueId, RunId};
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::ChangeRow;
@@ -158,10 +158,9 @@ pub struct FeedStart {
     pub reset: bool,
 }
 
-/// One read of the feed for a reader: the changes of the whole organization, and those only
-/// `member` may see when the reader is that member.
-pub(crate) fn batch(rows: Vec<ChangeRow>, after: i64, member: Option<MemberId>) -> FeedBatch {
-    let own = member.map(|member| format!("member:{member}"));
+/// One read of the feed for a reader: the changes the reader may see. A transaction whose last
+/// change is hidden puts its cursor on the last change it shows.
+pub(crate) fn batch(rows: Vec<ChangeRow>, after: i64) -> FeedBatch {
     let transactions = {
         let mut txids: Vec<i64> = rows.iter().map(|row| row.txid).collect();
         txids.dedup();
@@ -169,12 +168,20 @@ pub(crate) fn batch(rows: Vec<ChangeRow>, after: i64, member: Option<MemberId>) 
     };
     let position = rows.last().map_or(after, |row| row.txid);
     let mut changes: Vec<FeedChange> = Vec::with_capacity(rows.len());
+    let mut shown_in = None;
     let mut rows = rows.into_iter().peekable();
     while let Some(row) = rows.next() {
         let last_of_transaction = rows.peek().is_none_or(|next| next.txid != row.txid);
-        if row.audience != "organization" && Some(&row.audience) != own.as_ref() {
+        if !row.visible {
+            if last_of_transaction
+                && shown_in == Some(row.txid)
+                && let Some(previous) = changes.last_mut()
+            {
+                previous.cursor = Some(format_cursor(row.txid));
+            }
             continue;
         }
+        shown_in = Some(row.txid);
         let entity_id = row
             .data
             .get("id")

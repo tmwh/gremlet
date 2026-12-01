@@ -59,13 +59,16 @@ pub(super) fn note(value: Option<&str>) -> Result<Option<String>> {
 async fn register(cx: &mut Cx, spec: WaitSpec) -> Result<Wait> {
     let row = insert_wait(cx.tenant(), &spec).await?;
     let wait = Wait::from_row(row)?;
-    cx.changed(Change::new(
-        "wait",
-        wait.id.uuid(),
-        ChangeKind::Created,
-        format!("{} wait", wait.kind),
-        &wait,
-    )?);
+    cx.changed(
+        Change::new(
+            "wait",
+            wait.id.uuid(),
+            ChangeKind::Created,
+            format!("{} wait", wait.kind),
+            &wait,
+        )?
+        .on_issue(wait.issue_id),
+    );
     Ok(wait)
 }
 
@@ -263,13 +266,16 @@ impl Operation for WaitCancel {
             .ok_or_else(|| Error::internal("a cancelled wait is gone"))?;
         let wait = Wait::from_row(row)?;
         debug_assert_eq!(wait.resolution, Some(WaitResolution::Canceled));
-        cx.changed(Change::new(
-            "wait",
-            wait.id.uuid(),
-            ChangeKind::Updated,
-            format!("{} wait", wait.kind),
-            &wait,
-        )?);
+        cx.changed(
+            Change::new(
+                "wait",
+                wait.id.uuid(),
+                ChangeKind::Updated,
+                format!("{} wait", wait.kind),
+                &wait,
+            )?
+            .on_issue(wait.issue_id),
+        );
         Ok(wait)
     }
 }

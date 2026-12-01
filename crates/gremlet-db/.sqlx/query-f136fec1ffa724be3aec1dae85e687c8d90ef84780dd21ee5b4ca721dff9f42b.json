@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            WITH batch AS (\n                SELECT DISTINCT c.txid\n                FROM change_event c\n                WHERE c.txid > $1::text::xid8 AND c.txid < $3::text::xid8\n                ORDER BY c.txid\n                LIMIT $2\n            )\n            SELECT\n                c.txid::text AS \"txid!\", c.entity_type, c.entity_id, c.operation,\n                c.data, c.audience, c.occurred_at\n            FROM change_event c\n            JOIN batch b ON b.txid = c.txid\n            ORDER BY c.txid, c.id\n            ",
+  "query": "\n            WITH batch AS (\n                SELECT DISTINCT c.txid\n                FROM change_event c\n                WHERE c.txid > $1::text::xid8 AND c.txid < $3::text::xid8\n                ORDER BY c.txid\n                LIMIT $2\n            )\n            SELECT\n                c.txid::text AS \"txid!\", c.entity_type, c.entity_id, c.operation,\n                c.data, c.occurred_at,\n                CASE split_part(c.audience, ':', 1)\n                    WHEN 'organization' THEN true\n                    WHEN 'managers' THEN $4\n                    WHEN 'member' THEN right(c.audience, 32)::uuid = $5\n                    WHEN 'project' THEN project_visible($4, right(c.audience, 32)::uuid)\n                    WHEN 'team' THEN team_visible($4, right(c.audience, 32)::uuid)\n                    WHEN 'issue' THEN $4 OR EXISTS (\n                        SELECT 1 FROM issue i\n                        WHERE i.id = right(c.audience, 32)::uuid\n                          AND issue_visible(false, i.project_id, i.assignee_team_id))\n                    ELSE false\n                END AS \"visible!\"\n            FROM change_event c\n            JOIN batch b ON b.txid = c.txid\n            ORDER BY c.txid, c.id\n            ",
   "describe": {
     "columns": [
       {
@@ -55,17 +55,6 @@
       },
       {
         "ordinal": 5,
-        "name": "audience",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "change_event",
-            "name": "audience"
-          }
-        }
-      },
-      {
-        "ordinal": 6,
         "name": "occurred_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -74,13 +63,21 @@
             "name": "occurred_at"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "visible!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
         "Text",
         "Int8",
-        "Text"
+        "Text",
+        "Bool",
+        "Uuid"
       ]
     },
     "nullable": [
@@ -90,8 +87,8 @@
       false,
       false,
       false,
-      false
+      null
     ]
   },
-  "hash": "1396724394544ff821ab53f78b2cd76f19b9d560b70f6ef30ccdff91598fc43f"
+  "hash": "f136fec1ffa724be3aec1dae85e687c8d90ef84780dd21ee5b4ca721dff9f42b"
 }

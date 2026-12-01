@@ -65,13 +65,16 @@ impl EnrollmentToken {
     }
 
     fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
-        cx.changed(Change::new(
-            "enrollment_token",
-            self.id.uuid(),
-            kind,
-            format!("{} {}", self.id, self.description),
-            self,
-        )?);
+        cx.changed(
+            Change::new(
+                "enrollment_token",
+                self.id.uuid(),
+                kind,
+                format!("{} {}", self.id, self.description),
+                self,
+            )?
+            .for_managers(),
+        );
         Ok(())
     }
 }

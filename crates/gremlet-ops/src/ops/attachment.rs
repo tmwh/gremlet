@@ -301,13 +301,16 @@ impl Operation for AttachmentAdd {
             .await
             .map_err(internal)?;
         let attachment = Attachment::from_row(stored)?;
-        cx.changed(Change::new(
-            "attachment",
-            attachment.id.uuid(),
-            ChangeKind::Created,
-            attachment.id.to_string(),
-            &attachment,
-        )?);
+        cx.changed(
+            Change::new(
+                "attachment",
+                attachment.id.uuid(),
+                ChangeKind::Created,
+                attachment.id.to_string(),
+                &attachment,
+            )?
+            .on_issue(attachment.issue_id),
+        );
         Ok(attachment)
     }
 }

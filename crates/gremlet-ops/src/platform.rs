@@ -770,16 +770,25 @@ impl Platform {
             .begin_tenant(principal.org_id().uuid())
             .await
             .map_err(internal)?;
+        tenant
+            .read_as(principal.member_id().uuid())
+            .await
+            .map_err(internal)?;
+        let member = match principal {
+            Principal::Member { member_id, .. } => Some(member_id.uuid()),
+            Principal::Team(_) => None,
+        };
         let rows = tenant
-            .released_changes(position, feed::TRANSACTIONS_PER_BATCH)
+            .released_changes(
+                position,
+                feed::TRANSACTIONS_PER_BATCH,
+                crate::ops::sees_every_private(principal.role()),
+                member,
+            )
             .await
             .map_err(internal)?;
         tenant.commit().await.map_err(internal)?;
-        let member = match principal {
-            Principal::Member { member_id, .. } => Some(*member_id),
-            Principal::Team(_) => None,
-        };
-        Ok(feed::batch(rows, position, member))
+        Ok(feed::batch(rows, position))
     }
 
     /// Changes whenever an operation on this replica commits a write, so streams

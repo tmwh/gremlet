@@ -92,8 +92,9 @@ pub struct ChangeRow {
     pub entity_id: Uuid,
     pub operation: String,
     pub data: serde_json::Value,
-    pub audience: String,
     pub occurred_at: OffsetDateTime,
+    /// Whether the reader may see it.
+    pub visible: bool,
 }
 
 fn parse_txid(text: &str) -> Result<i64, Error> {
@@ -247,10 +248,16 @@ impl Tenant {
     /// before them (architecture section 11.3): every transaction below it had finished
     /// when it was read, so this later statement sees all of them. Every event of a
     /// transaction comes in the same batch.
+    ///
+    /// Each row says whether the reader may see it, by its audience: `see_all` for owners and
+    /// admins, `member` the reader's own member (`member:<id>` audiences), and the member
+    /// set with [`Tenant::read_as`] for the visibility of projects, teams, and issues.
     pub async fn released_changes(
         &mut self,
         after: i64,
         transactions: i64,
+        see_all: bool,
+        member: Option<Uuid>,
     ) -> Result<Vec<ChangeRow>, Error> {
         let horizon = self.change_feed_horizon().await?;
         let rows = sqlx::query!(
@@ -264,7 +271,19 @@ impl Tenant {
             )
             SELECT
                 c.txid::text AS "txid!", c.entity_type, c.entity_id, c.operation,
-                c.data, c.audience, c.occurred_at
+                c.data, c.occurred_at,
+                CASE split_part(c.audience, ':', 1)
+                    WHEN 'organization' THEN true
+                    WHEN 'managers' THEN $4
+                    WHEN 'member' THEN right(c.audience, 32)::uuid = $5
+                    WHEN 'project' THEN project_visible($4, right(c.audience, 32)::uuid)
+                    WHEN 'team' THEN team_visible($4, right(c.audience, 32)::uuid)
+                    WHEN 'issue' THEN $4 OR EXISTS (
+                        SELECT 1 FROM issue i
+                        WHERE i.id = right(c.audience, 32)::uuid
+                          AND issue_visible(false, i.project_id, i.assignee_team_id))
+                    ELSE false
+                END AS "visible!"
             FROM change_event c
             JOIN batch b ON b.txid = c.txid
             ORDER BY c.txid, c.id
@@ -272,6 +291,8 @@ impl Tenant {
             after.to_string(),
             transactions,
             horizon.to_string(),
+            see_all,
+            member,
         )
         .fetch_all(self.conn())
         .await?;
@@ -283,8 +304,8 @@ impl Tenant {
                     entity_id: row.entity_id,
                     operation: row.operation,
                     data: row.data,
-                    audience: row.audience,
                     occurred_at: row.occurred_at,
+                    visible: row.visible,
                 })
             })
             .collect()

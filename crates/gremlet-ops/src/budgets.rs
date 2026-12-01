@@ -191,6 +191,7 @@ fn budget_change(row: &BudgetRow, used: f64, crossed: &[i32]) -> Result<Change> 
             "crossed_thresholds": crossed,
         }),
     )
+    .map(|change| change.within(&row.scope_type, &row.scope_id.simple().to_string()))
 }
 
 /// Counts a charge against every budget that covers a run of this issue, team, and project,

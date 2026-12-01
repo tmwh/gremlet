@@ -69,9 +69,11 @@ impl Secret {
             format!("{} ({})", self.name, self.scope),
             self,
         )?;
-        cx.changed(match self.member_id {
-            Some(member) => change.for_member(member),
-            None => change,
+        cx.changed(match (self.member_id, self.issue_id, self.project_id) {
+            (Some(member), _, _) => change.for_member(member),
+            (None, Some(issue), _) => change.on_issue(issue),
+            (None, None, Some(project)) => change.in_project(project),
+            (None, None, None) => change,
         });
         Ok(())
     }

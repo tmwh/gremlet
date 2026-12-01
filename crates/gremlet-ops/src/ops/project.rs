@@ -112,13 +112,16 @@ impl Project {
     }
 
     fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
-        cx.changed(Change::new(
-            "project",
-            self.id.uuid(),
-            kind,
-            format!("{} {}", self.key, self.name),
-            self,
-        )?);
+        cx.changed(
+            Change::new(
+                "project",
+                self.id.uuid(),
+                kind,
+                format!("{} {}", self.key, self.name),
+                self,
+            )?
+            .in_project(self.id),
+        );
         Ok(())
     }
 }
@@ -270,13 +273,16 @@ async fn attach_repository(
             _ => internal(error),
         })?;
     let repository = ProjectRepository::from_row(row)?;
-    cx.changed(Change::new(
-        "project_repository",
-        repository.id.uuid(),
-        ChangeKind::Created,
-        format!("{} {}", repository.id, repository.remote_url),
-        &repository,
-    )?);
+    cx.changed(
+        Change::new(
+            "project_repository",
+            repository.id.uuid(),
+            ChangeKind::Created,
+            format!("{} {}", repository.id, repository.remote_url),
+            &repository,
+        )?
+        .in_project(repository.project_id),
+    );
     Ok(repository)
 }
 
@@ -931,13 +937,16 @@ impl Operation for ProjectRepositoryRemove {
             })?
             .ok_or_else(|| Error::not_found("no repository has this id"))?;
         let repository = ProjectRepository::from_row(row)?;
-        cx.changed(Change::new(
-            "project_repository",
-            repository.id.uuid(),
-            ChangeKind::Deleted,
-            format!("{} {}", repository.id, repository.remote_url),
-            &repository,
-        )?);
+        cx.changed(
+            Change::new(
+                "project_repository",
+                repository.id.uuid(),
+                ChangeKind::Deleted,
+                format!("{} {}", repository.id, repository.remote_url),
+                &repository,
+            )?
+            .in_project(repository.project_id),
+        );
         Ok(repository)
     }
 }

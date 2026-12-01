@@ -465,13 +465,16 @@ impl Operation for HiringPolicySet {
             .await
             .map_err(internal)?;
         let policy = HiringPolicy::from_row(row)?;
-        cx.changed(Change::new(
-            "hiring_policy",
-            policy.id.uuid(),
-            ChangeKind::Updated,
-            format!("{} {} hiring policy", policy.scope, policy.scope_id),
-            &policy,
-        )?);
+        cx.changed(
+            Change::new(
+                "hiring_policy",
+                policy.id.uuid(),
+                ChangeKind::Updated,
+                format!("{} {} hiring policy", policy.scope, policy.scope_id),
+                &policy,
+            )?
+            .within(policy.scope.as_str(), &policy.scope_id),
+        );
         Ok(policy)
     }
 }
@@ -867,13 +870,16 @@ impl HireRequest {
     }
 
     fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
-        cx.changed(Change::new(
-            "hire_request",
-            self.id.uuid(),
-            kind,
-            format!("hire {} ({})", self.child_key, self.state),
-            self,
-        )?);
+        cx.changed(
+            Change::new(
+                "hire_request",
+                self.id.uuid(),
+                kind,
+                format!("hire {} ({})", self.child_key, self.state),
+                self,
+            )?
+            .in_team(self.managing_team_id),
+        );
         Ok(())
     }
 }

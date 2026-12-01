@@ -129,13 +129,19 @@ impl Rule {
     }
 
     pub(super) fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
-        cx.changed(Change::new(
+        let change = Change::new(
             "rule",
             self.id.uuid(),
             kind,
             format!("{} {} {}", self.id, self.owner_type, self.key),
             self,
-        )?);
+        )?;
+        cx.changed(match (self.project_id, self.team_id, self.member_id) {
+            (_, Some(team), _) => change.in_team(team),
+            (Some(project), None, _) => change.in_project(project),
+            (None, None, Some(member)) => change.for_member(member),
+            (None, None, None) => change,
+        });
         Ok(())
     }
 }

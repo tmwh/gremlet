@@ -328,6 +328,7 @@ impl Hold {
             format!("{} {} hold", self.scope_type, self.reason),
             self,
         )
+        .map(|change| change.within(self.scope_type.as_str(), &self.scope_id))
     }
 }
 

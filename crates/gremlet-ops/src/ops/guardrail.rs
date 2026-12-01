@@ -219,6 +219,7 @@ impl Ask {
             format!("{} ask", self.kind),
             &seen,
         )
+        .map(|change| change.on_issue(self.issue_id))
     }
 }
 
@@ -330,6 +331,7 @@ pub(crate) fn approval_change(row: ApprovalRow, kind: ChangeKind) -> Result<Chan
         format!("approval of {}", approval.operation),
         &approval,
     )
+    .map(|change| change.on_issue(approval.issue_id))
 }
 
 fn wait_note(prompt: &str) -> String {
@@ -400,13 +402,16 @@ pub(super) async fn ask(
     )
     .await?;
     let wait = Wait::from_row(wait)?;
-    cx.changed(Change::new(
-        "wait",
-        wait.id.uuid(),
-        ChangeKind::Created,
-        "ask wait",
-        &wait,
-    )?);
+    cx.changed(
+        Change::new(
+            "wait",
+            wait.id.uuid(),
+            ChangeKind::Created,
+            "ask wait",
+            &wait,
+        )?
+        .on_issue(wait.issue_id),
+    );
     notifications::ask_raised(&mut cx.tenant, &mut cx.changes, &row).await?;
     let ask = Ask::from_row(row, None)?;
     cx.changed(ask.change(ChangeKind::Created)?);
@@ -1543,16 +1548,22 @@ impl Operation for GatePolicySet {
             .map_err(internal)?;
         let id = row.id;
         let policy = GatePolicy::from_row(row)?;
-        cx.changed(Change::new(
-            "gate_policy",
-            id,
-            ChangeKind::Updated,
-            format!(
-                "{} gate {} for the {}",
-                policy.gate, policy.mode, policy.scope
+        cx.changed(
+            Change::new(
+                "gate_policy",
+                id,
+                ChangeKind::Updated,
+                format!(
+                    "{} gate {} for the {}",
+                    policy.gate, policy.mode, policy.scope
+                ),
+                &policy,
+            )?
+            .within(
+                policy.scope.as_str(),
+                policy.scope_id.as_deref().unwrap_or_default(),
             ),
-            &policy,
-        )?);
+        );
         Ok(policy)
     }
 }

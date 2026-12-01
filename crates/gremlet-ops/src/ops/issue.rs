@@ -272,13 +272,16 @@ impl Issue {
     }
 
     fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
-        cx.changed(Change::new(
-            "issue",
-            self.id.uuid(),
-            kind,
-            format!("{} {}", self.key, self.title),
-            self,
-        )?);
+        cx.changed(
+            Change::new(
+                "issue",
+                self.id.uuid(),
+                kind,
+                format!("{} {}", self.key, self.title),
+                self,
+            )?
+            .on_issue(self.id),
+        );
         Ok(())
     }
 }
@@ -307,13 +310,14 @@ pub(crate) async fn issue_view(
 impl Issue {
     /// The issue as a change-feed entry.
     pub(crate) fn change(&self, kind: ChangeKind) -> Result<Change> {
-        Change::new(
+        Ok(Change::new(
             "issue",
             self.id.uuid(),
             kind,
             format!("{} {}", self.key, self.title),
             self,
-        )
+        )?
+        .on_issue(self.id))
     }
 }
 
@@ -686,13 +690,16 @@ impl Operation for IssueCreate {
             )
             .await?;
             let wait = Wait::from_row(row)?;
-            cx.changed(Change::new(
-                "wait",
-                wait.id.uuid(),
-                ChangeKind::Created,
-                format!("{} wait", wait.kind),
-                &wait,
-            )?);
+            cx.changed(
+                Change::new(
+                    "wait",
+                    wait.id.uuid(),
+                    ChangeKind::Created,
+                    format!("{} wait", wait.kind),
+                    &wait,
+                )?
+                .on_issue(wait.issue_id),
+            );
         }
         changed(cx, id, ChangeKind::Created)
             .await?
@@ -1333,13 +1340,16 @@ impl Operation for IssueMarkRead {
             member_id: member,
             unread_comments: 0,
         };
-        cx.changed(Change::new(
-            "issue_read_state",
-            row.id,
-            ChangeKind::Updated,
-            format!("{}-{}", row.project_key, row.number),
-            &state,
-        )?);
+        cx.changed(
+            Change::new(
+                "issue_read_state",
+                row.id,
+                ChangeKind::Updated,
+                format!("{}-{}", row.project_key, row.number),
+                &state,
+            )?
+            .for_member(member),
+        );
         Ok(state)
     }
 }
@@ -1545,16 +1555,14 @@ impl Comment {
             comment.id.to_string(),
             &comment,
         )
+        .map(|change| change.on_issue(comment.issue_id))
     }
 
     pub(super) fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
-        cx.changed(Change::new(
-            "comment",
-            self.id.uuid(),
-            kind,
-            self.id.to_string(),
-            self,
-        )?);
+        cx.changed(
+            Change::new("comment", self.id.uuid(), kind, self.id.to_string(), self)?
+                .on_issue(self.issue_id),
+        );
         Ok(())
     }
 }

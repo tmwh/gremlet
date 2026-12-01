@@ -83,13 +83,16 @@ impl Agent {
     }
 
     fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
-        cx.changed(Change::new(
-            "agent",
-            self.id.uuid(),
-            kind,
-            format!("{} {}", self.id, self.handle),
-            self,
-        )?);
+        cx.changed(
+            Change::new(
+                "agent",
+                self.id.uuid(),
+                kind,
+                format!("{} {}", self.id, self.handle),
+                self,
+            )?
+            .in_team(self.team_id),
+        );
         Ok(())
     }
 }

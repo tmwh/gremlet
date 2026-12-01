@@ -1,6 +1,6 @@
 use std::future::Future;
 
-use gremlet_core::id::MemberId;
+use gremlet_core::id::{IssueId, MemberId, ProjectId, TeamId};
 use gremlet_core::principal::Principal;
 use gremlet_core::{Error, Result};
 use gremlet_db::{Grants, Tenant};
@@ -246,8 +246,11 @@ pub struct Change {
     /// A short human description for the audit log, such as the issue key and title.
     pub label: String,
     pub data: serde_json::Value,
-    /// Who the change feed shows it to: "organization", "member:<member id>" for what only
-    /// that member may see, which the organization's stream leaves out, or "none".
+    /// Who the change feed shows it to, the people who may read the entity through the API:
+    /// "organization"; "managers" (owners and admins); "member:<member id>"; "project:<id>",
+    /// "team:<id>", or "issue:<id>" for whoever may see that project, team, or issue by the
+    /// visibility rule (architecture section 10.2), judged when the feed is read; or "none"
+    /// for a change shown in no feed at all.
     pub audience: String,
 }
 
@@ -283,6 +286,50 @@ impl Change {
     #[must_use]
     pub fn unannounced(mut self) -> Self {
         self.audience = "none".to_owned();
+        self
+    }
+
+    /// Shown only to owners and admins, such as an enrollment token or an invitation.
+    #[must_use]
+    pub fn for_managers(mut self) -> Self {
+        "managers".clone_into(&mut self.audience);
+        self
+    }
+
+    /// Shown to whoever may see the project.
+    #[must_use]
+    pub fn in_project(mut self, project: ProjectId) -> Self {
+        self.audience = format!("project:{project}");
+        self
+    }
+
+    /// Shown to whoever may see the team.
+    #[must_use]
+    pub fn in_team(mut self, team: TeamId) -> Self {
+        self.audience = format!("team:{team}");
+        self
+    }
+
+    /// Shown to whoever may see the issue, as everything about an issue is.
+    #[must_use]
+    pub fn on_issue(mut self, issue: IssueId) -> Self {
+        self.audience = format!("issue:{issue}");
+        self
+    }
+
+    /// Shown to whoever may read what a scope names, by the scope's kind as stored
+    /// (`organization`, `project`, `team` or `subtree`, `issue`, or `member`) and its id
+    /// as the API names it. Any other kind is shown to owners and admins only.
+    #[must_use]
+    pub fn within(mut self, kind: &str, id: &str) -> Self {
+        self.audience = match kind {
+            "organization" => return self,
+            "project" | "team" | "issue" | "member" => format!("{kind}:{id}"),
+            "subtree" => format!("team:{id}"),
+            _ => "managers".to_owned(),
+        };
+        self
+    }
         self
     }
 }

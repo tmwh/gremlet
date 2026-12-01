@@ -317,6 +317,7 @@ impl Deliverable {
             format!("deliverable {}", self.title),
             self,
         )
+        .map(|change| change.on_issue(self.issue_id))
     }
 }
 
@@ -789,13 +790,16 @@ impl Operation for DeliverableSubmit {
                 )
                 .await?;
                 let wait = Wait::from_row(wait)?;
-                cx.changed(Change::new(
-                    "wait",
-                    wait.id.uuid(),
-                    ChangeKind::Created,
-                    "deliverable wait",
-                    &wait,
-                )?);
+                cx.changed(
+                    Change::new(
+                        "wait",
+                        wait.id.uuid(),
+                        ChangeKind::Created,
+                        "deliverable wait",
+                        &wait,
+                    )?
+                    .on_issue(wait.issue_id),
+                );
             }
             None if row.content.is_some() => {
                 let latest = cx

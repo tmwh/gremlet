@@ -227,13 +227,16 @@ impl Team {
     }
 
     fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
-        cx.changed(Change::new(
-            "team",
-            self.id.uuid(),
-            kind,
-            format!("{} {}", self.key, self.name),
-            self,
-        )?);
+        cx.changed(
+            Change::new(
+                "team",
+                self.id.uuid(),
+                kind,
+                format!("{} {}", self.key, self.name),
+                self,
+            )?
+            .in_team(self.id),
+        );
         Ok(())
     }
 }
