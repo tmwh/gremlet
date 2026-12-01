@@ -62,7 +62,7 @@ pub(super) fn definitions() -> Vec<Value> {
             "name": "command_start_background",
             "description": "Start a shell command in the workspace that keeps running after this turn and this run end. Its exit wakes the issue. The only way to leave something running.",
             "inputSchema": {"type": "object", "properties": {
-                "command": {"type": "string", "description": "A shell command line, run with /bin/sh -c in the workspace root."},
+                "command": {"type": "string", "description": "A shell command line, run with /bin/sh -c where the session started."},
                 "name": {"type": "string", "description": "A short label for the command."}
             }, "required": ["command"]},
         }),
@@ -137,11 +137,13 @@ impl Commands {
     }
 
     /// Answer one call of a worker-local tool.
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn call(
         &self,
         inner: &Arc<Inner>,
         workspace_id: &str,
         handle: &WorkspaceHandle,
+        cwd: Option<PathBuf>,
         starter: Option<Key>,
         name: &str,
         arguments: &Value,
@@ -171,6 +173,7 @@ impl Commands {
                         inner,
                         workspace_id,
                         handle,
+                        cwd,
                         (run_id, attempt),
                         label,
                         command,
@@ -227,11 +230,13 @@ impl Commands {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn start(
         &self,
         inner: &Arc<Inner>,
         workspace_id: &str,
         handle: &WorkspaceHandle,
+        cwd: Option<PathBuf>,
         starter: Key,
         name: &str,
         command: &str,
@@ -253,7 +258,7 @@ impl Commands {
                 .attempt(&starter.0, starter.1)
                 .map(|attempt| lock(&attempt.git_env).clone())
                 .unwrap_or_default(),
-            cwd: None,
+            cwd,
         };
         let confinement = lock(&inner.state).confined.get(workspace_id).cloned();
         let spec = gremlet_harness::confine::confine(spec, confinement.as_deref())

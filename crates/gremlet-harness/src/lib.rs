@@ -41,7 +41,7 @@ pub use contract::{HarnessAdapter, HarnessSession, Installation};
 pub use error::{Error, Result};
 pub use event::{
     AdapterOutput, AgentRef, Brief, CompactionTrigger, Delta, DeltaKind, EndReason, EndReport,
-    Event, EventKind, InputSource, NoticeLevel, PermissionDecision, PermissionId,
+    Event, EventKind, FileChange, InputSource, NoticeLevel, PermissionDecision, PermissionId,
     PermissionRequest, RestoreOutcome, RestoreVia, ToolOrigin, ToolStatus, Usage, UsageTotals,
 };
 pub use run::{

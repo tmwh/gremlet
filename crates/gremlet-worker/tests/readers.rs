@@ -305,7 +305,7 @@ const SCRIPT: &str = r#"{
       {"do": "tool", "name": "shell", "input": {"command": "git commit --quiet --allow-empty -m probe"}},
       {"do": "tool", "name": "shell", "input": {"command": "/bin/sh -c 'echo BUILD > build.out'"}},
       {"do": "subagent", "handle": "scout", "task": "write into the tree"},
-      {"do": "tool", "name": "command_start_background", "server": "gremlet", "input": {"command": "echo background >> app/README.md", "name": "probe"}},
+      {"do": "tool", "name": "command_start_background", "server": "gremlet", "input": {"command": "echo background >> README.md", "name": "probe"}},
       {"do": "tool", "name": "write", "input": {"path": "SCRATCH/DONE", "text": "done\n"}},
       {"do": "say", "text": "probed"}
     ]},

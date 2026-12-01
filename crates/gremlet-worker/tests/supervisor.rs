@@ -67,6 +67,10 @@ const SCRIPT: &str = r#"{
       {"do": "tool", "name": "write", "input": {"path": "notes.txt", "text": "from run one"}},
       {"do": "say", "text": "wrote"}
     ]},
+    {"when": "build in place", "steps": [
+      {"do": "tool", "name": "command_start_background", "server": "gremlet", "input": {"command": "echo built > built.txt", "name": "build"}},
+      {"do": "say", "text": "started"}
+    ]},
     {"when": "second", "steps": [
       {"do": "tool", "name": "read", "input": {"path": "notes.txt"}},
       {"do": "say", "text": "session began with: {{first_prompt}}"}
@@ -1131,6 +1135,14 @@ async fn us_15_4_every_run_resumes_the_same_session_and_workspace() {
         "from run one",
         "TMW-116: a new session in a workspace with one checkout starts in that checkout"
     );
+    let wrote = platform
+        .event("run-1", |e, _| e.kind == "tool.result")
+        .await;
+    assert_eq!(
+        payload(&wrote)["changes"],
+        json!([{"path": "notes.txt", "kind": "add", "diff": "from run one"}]),
+        "a tool result carries the change its harness made"
+    );
     let mut left: Vec<_> = std::fs::read_dir(fixture.root.join("ws").join("ws-1"))
         .unwrap()
         .map(|entry| entry.unwrap().file_name())
@@ -1140,6 +1152,35 @@ async fn us_15_4_every_run_resumes_the_same_session_and_workspace() {
     assert_eq!(
         git(&checkout, &["rev-parse", "--abbrev-ref", "HEAD"]),
         "gremlet/iss-1"
+    );
+
+    platform
+        .send(
+            "cmd-bg",
+            platform_frame::Frame::Assign(with_repo(
+                "run-bg",
+                "build in place",
+                &first.harness_session_id,
+            )),
+        )
+        .await;
+    assert_eq!(platform.ended("run-bg").await.reason, "completed");
+    let exited = |f: &worker_frame::Frame| matches!(f, worker_frame::Frame::Signal(s) if s.run_id == "run-bg" && s.kind == "command_exit");
+    if !platform.frames.iter().any(exited) {
+        platform.until(|f| exited(f).then_some(())).await;
+    }
+    assert_eq!(
+        std::fs::read_to_string(checkout.join("built.txt")).unwrap(),
+        "built\n",
+        "a background command starts where its session starts"
+    );
+    assert!(
+        !fixture
+            .root
+            .join("ws")
+            .join("ws-1")
+            .join("built.txt")
+            .exists()
     );
 
     platform

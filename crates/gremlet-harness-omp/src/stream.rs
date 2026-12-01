@@ -18,8 +18,8 @@ use std::time::Instant;
 use gremlet_harness::process::JsonlWriter;
 use gremlet_harness::{
     AdapterOutput, AgentRef, Brief, CompactionTrigger, ContextRestore, Delta, DeltaKind, EndReason,
-    EndReport, Event, EventKind, InputSource, NoticeLevel, PermissionId, PermissionRequest,
-    RestoreVia, ToolOrigin, ToolStatus, Usage, UsageTotals,
+    EndReport, Event, EventKind, FileChange, InputSource, NoticeLevel, PermissionId,
+    PermissionRequest, RestoreVia, ToolOrigin, ToolStatus, Usage, UsageTotals,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -153,6 +153,82 @@ pub(crate) fn tool_origin(name: &str, servers: &[String]) -> ToolOrigin {
     }
 }
 
+/// The files an `edit` changed, from its result's details: one file's `path`, `op`, `sourcePath`
+/// (when it moved) and `diff`, or several under `perFileResults`. oh-my-pi's diff numbers every
+/// line (`+3|text` by the new file, `-3|text` and ` 3|text` by the old one) and starts a new hunk
+/// where the numbers jump (or after a `…` line); it becomes unified hunks. The input of an `edit` names lines without the text they replace, so
+/// this is the only place the removed lines appear.
+fn file_changes(details: &Value) -> Vec<FileChange> {
+    let files = match details["perFileResults"].as_array() {
+        Some(files) => files.iter().collect(),
+        None => vec![details],
+    };
+    FileChange::within_limit(files.into_iter().filter_map(file_change).collect())
+}
+
+fn file_change(file: &Value) -> Option<FileChange> {
+    let path = file["path"].as_str()?;
+    let diff = file["diff"].as_str().filter(|diff| !diff.is_empty())?;
+    let mut hunks: Vec<(u64, u64, Vec<String>)> = Vec::new();
+    let mut texts = Vec::new();
+    let (mut next, mut delta) = (None, 0i64);
+    for line in diff.lines() {
+        if line == "\u{2026}" {
+            next = None;
+            continue;
+        }
+        let mark = line
+            .chars()
+            .next()
+            .filter(|c| matches!(c, '+' | '-' | ' '))?;
+        let (number, text) = line[1..].split_once('|')?;
+        let number: u64 = number.trim().parse().ok()?;
+        let at = match mark {
+            '+' => (number.checked_add_signed(-delta)?, number),
+            _ => (number, number.checked_add_signed(delta)?),
+        };
+        if next != Some(at) {
+            hunks.push((at.0, at.1, Vec::new()));
+        }
+        next = Some(match mark {
+            '+' => (at.0, at.1 + 1),
+            '-' => (at.0 + 1, at.1),
+            _ => (at.0 + 1, at.1 + 1),
+        });
+        delta += match mark {
+            '+' => 1,
+            '-' => -1,
+            _ => 0,
+        };
+        hunks.last_mut()?.2.push(format!("{mark}{text}"));
+        texts.push((mark, text));
+    }
+    let kind = match file["op"].as_str() {
+        Some("create" | "add") => "add",
+        Some("delete") => "delete",
+        _ => "update",
+    };
+    let whole = |wanted: char| {
+        texts
+            .iter()
+            .filter(|(mark, _)| *mark == wanted || *mark == ' ')
+            .map(|(_, text)| format!("{text}\n"))
+            .collect::<String>()
+    };
+    let diff = match kind {
+        "add" => whole('+'),
+        "delete" => whole('-'),
+        _ => FileChange::unified(&hunks),
+    };
+    let moved_from = file["sourcePath"].as_str();
+    Some(FileChange {
+        path: moved_from.unwrap_or(path).to_owned(),
+        kind: kind.into(),
+        move_path: moved_from.map(|_| path.to_owned()),
+        diff,
+    })
+}
+
 pub(crate) fn content_text(content: &Value) -> String {
     match content {
         Value::String(s) => s.clone(),
@@ -282,6 +358,7 @@ pub(crate) fn map_message(
                 },
                 output: content_text(&message["content"]),
                 duration_ms: None,
+                changes: file_changes(&message["details"]),
             },
         )),
         _ => {}
@@ -546,6 +623,7 @@ impl Mapper {
                         status,
                         output: content_text(&frame["result"]["content"]),
                         duration_ms,
+                        changes: file_changes(&frame["result"]["details"]),
                     },
                 );
             }
@@ -856,6 +934,74 @@ mod tests {
             compaction_of(&failed),
             Some(EventKind::Notice { code, .. }) if code == "compaction_failed"
         ));
+    }
+
+    /// An edit's result carries the lines it removed, which its input does not; they reach the
+    /// event as unified hunks. The details are oh-my-pi 19.2.1's, from a real run.
+    #[test]
+    fn an_edit_result_carries_its_diff_as_unified_hunks() {
+        let details = json!({
+            "diff": " 1|hello\n 2|steered\n-3|\n 4|again",
+            "firstChangedLine": 3,
+            "op": "update",
+            "path": "/ws/app/hello.txt",
+            "oldText": "hello\nsteered\n\nagain\n",
+            "newText": "hello\nsteered\nagain\n"
+        });
+        assert_eq!(
+            file_changes(&details),
+            [FileChange {
+                path: "/ws/app/hello.txt".into(),
+                kind: "update".into(),
+                move_path: None,
+                diff: "@@ -1,4 +1,3 @@\n hello\n steered\n-\n again\n".into(),
+            }]
+        );
+
+        let several = json!({
+            "diff": "ignored when there are several files",
+            "perFileResults": [
+                {
+                    "path": "/ws/app/b.rs",
+                    "sourcePath": "/ws/app/a.rs",
+                    "op": "update",
+                    "diff": " 1|line1\n+2|first\n 2|line2\n 3|line3\n 39|line39\n-40|line40\n 41|line41\n 61|line61\n+62|added\n 62|line62"
+                },
+                {"path": "/ws/app/new.rs", "op": "create", "diff": "+1|fn main() {}"},
+                {"path": "/ws/app/old.rs", "op": "delete", "diff": "-1|old"}
+            ]
+        });
+        let changes = file_changes(&several);
+        assert_eq!(changes.len(), 3);
+        assert_eq!(
+            (changes[0].path.as_str(), changes[0].move_path.as_deref()),
+            ("/ws/app/a.rs", Some("/ws/app/b.rs"))
+        );
+        assert_eq!(
+            changes[0].diff,
+            concat!(
+                "@@ -1,3 +1,4 @@\n line1\n+first\n line2\n line3\n",
+                "@@ -39,3 +40,2 @@\n line39\n-line40\n line41\n",
+                "@@ -61,2 +61,3 @@\n line61\n+added\n line62\n",
+            ),
+            "a jump in the numbers starts a hunk; the numbers are oh-my-pi 19.2.1's own"
+        );
+        let apart = json!({"path": "/ws/a", "diff": "-3|gone\n\u{2026}\n+9|new"});
+        assert_eq!(
+            file_changes(&apart)[0].diff,
+            "@@ -3,1 +2,0 @@\n-gone\n@@ -9,0 +9,1 @@\n+new\n"
+        );
+        assert_eq!(
+            (changes[1].kind.as_str(), changes[1].diff.as_str()),
+            ("add", "fn main() {}\n")
+        );
+        assert_eq!(
+            (changes[2].kind.as_str(), changes[2].diff.as_str()),
+            ("delete", "old\n")
+        );
+
+        assert!(file_changes(&json!({"resolvedPath": "/ws/app/hello.txt"})).is_empty());
+        assert!(file_changes(&json!({"path": "/x", "diff": "not numbered"})).is_empty());
     }
 
     #[test]

@@ -21,7 +21,7 @@ use crate::contract::{HarnessAdapter, HarnessSession, Installation};
 use crate::error::{Error, IoContext, Result};
 use crate::event::{
     AdapterOutput, AgentRef, Brief, CompactionTrigger, Delta, DeltaKind, EndReason, EndReport,
-    Event, EventKind, InputSource, NoticeLevel, PermissionDecision, PermissionId,
+    Event, EventKind, FileChange, InputSource, NoticeLevel, PermissionDecision, PermissionId,
     PermissionRequest, RestoreVia, ToolOrigin, ToolStatus, Usage, UsageTotals,
 };
 use crate::run::{ContextRestore, DeliverMode, Delivery, Input, Message, NativeFiles, RunCx};
@@ -681,6 +681,7 @@ impl Mapper {
                 item,
                 status,
                 output,
+                changes,
             } => {
                 let status = match status.as_str() {
                     "ok" => ToolStatus::Ok,
@@ -695,6 +696,7 @@ impl Mapper {
                         status,
                         output,
                         duration_ms: None,
+                        changes: FileChange::within_limit(changes),
                     },
                 )]
             }

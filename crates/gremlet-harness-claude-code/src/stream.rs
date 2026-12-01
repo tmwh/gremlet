@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex};
 
 use gremlet_harness::{
     AdapterOutput, AgentRef, Brief, CompactionTrigger, Delta, DeltaKind, EndReason, EndReport,
-    Event, EventKind, InputSource, LimitWindow, NoticeLevel, PermissionId, PermissionRequest,
-    RestoreOutcome, RestoreVia, ToolOrigin, ToolStatus, Usage, UsageTotals,
+    Event, EventKind, FileChange, InputSource, LimitWindow, NoticeLevel, PermissionId,
+    PermissionRequest, RestoreOutcome, RestoreVia, ToolOrigin, ToolStatus, Usage, UsageTotals,
 };
 use serde_json::Value;
 use tokio::sync::mpsc;
@@ -100,6 +100,11 @@ pub(crate) fn map_record(record: &Value, agent: &AgentRef, backfilled: bool) -> 
             }
         }
         Some("user") => {
+            let results = blocks
+                .into_iter()
+                .flatten()
+                .filter(|block| block["type"] == "tool_result")
+                .count();
             for block in blocks.into_iter().flatten() {
                 if block["type"] != "tool_result" {
                     continue;
@@ -115,6 +120,11 @@ pub(crate) fn map_record(record: &Value, agent: &AgentRef, backfilled: bool) -> 
                         status,
                         output: text_of(&block["content"]),
                         duration_ms: None,
+                        changes: if results == 1 {
+                            file_changes(record)
+                        } else {
+                            Vec::new()
+                        },
                     },
                 ));
             }
@@ -122,6 +132,55 @@ pub(crate) fn map_record(record: &Value, agent: &AgentRef, backfilled: bool) -> 
         _ => {}
     }
     out
+}
+
+/// The file an `Edit`, `MultiEdit` or `Write` changed, from the record's `tool_use_result` (in
+/// the stream) or `toolUseResult` (in the session file), which belongs to the record's one tool
+/// result. Its `structuredPatch` numbers the hunks, which the call's input (`old_string`,
+/// `new_string`) does not; a new file's text is its `content`.
+fn file_changes(record: &Value) -> Vec<FileChange> {
+    let result = match &record["tool_use_result"] {
+        Value::Object(_) => &record["tool_use_result"],
+        _ => &record["toolUseResult"],
+    };
+    let Some(path) = result["filePath"].as_str() else {
+        return Vec::new();
+    };
+    let change = |kind: &str, diff: String| {
+        FileChange::within_limit(vec![FileChange {
+            path: path.to_owned(),
+            kind: kind.into(),
+            move_path: None,
+            diff,
+        }])
+    };
+    if result["type"] == "create" {
+        return result["content"]
+            .as_str()
+            .map(|content| change("add", content.to_owned()))
+            .unwrap_or_default();
+    }
+    let hunks: Vec<(u64, u64, Vec<String>)> = result["structuredPatch"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|hunk| {
+            let lines = hunk["lines"]
+                .as_array()?
+                .iter()
+                .filter_map(|line| line.as_str().map(str::to_owned))
+                .collect();
+            Some((
+                hunk["oldStart"].as_u64()?,
+                hunk["newStart"].as_u64()?,
+                lines,
+            ))
+        })
+        .collect();
+    if hunks.is_empty() {
+        return Vec::new();
+    }
+    change("update", FileChange::unified(&hunks))
 }
 
 /// The control request whose answer is the session's usage before this process's first turn:
@@ -714,6 +773,57 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    /// An `Edit`'s result numbers its hunks, which the call's input does not, and a `Write` of a
+    /// new file carries its text; both reach the event, from the stream and from the session file.
+    /// The records are Claude Code 2.1.286's, from a real run.
+    #[test]
+    fn an_edit_or_write_result_carries_its_change() {
+        let edit = json!({
+            "type": "user",
+            "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "The file has been updated.", "is_error": false}]},
+            "tool_use_result": {
+                "filePath": "/ws/app/hello.txt", "oldString": "hello", "newString": "hello\nsteered",
+                "originalFile": "hello",
+                "structuredPatch": [{"oldStart": 1, "oldLines": 1, "newStart": 1, "newLines": 2,
+                    "lines": ["-hello", "\\ No newline at end of file", "+hello", "+steered", "\\ No newline at end of file"]}]
+            }
+        });
+        let changes = |record: &Value| match &map_record(record, &AgentRef::Lead, false)[0].kind {
+            EventKind::ToolResult { changes, .. } => changes.clone(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            changes(&edit),
+            [FileChange {
+                path: "/ws/app/hello.txt".into(),
+                kind: "update".into(),
+                move_path: None,
+                diff: "@@ -1,1 +1,2 @@\n-hello\n\\ No newline at end of file\n+hello\n+steered\n\\ No newline at end of file\n".into(),
+            }]
+        );
+        let mut backfilled = edit.clone();
+        backfilled["toolUseResult"] = backfilled["tool_use_result"].take();
+        assert_eq!(changes(&backfilled), changes(&edit));
+
+        let write = json!({
+            "type": "user",
+            "message": {"content": [{"type": "tool_result", "tool_use_id": "t2", "content": "File created", "is_error": false}]},
+            "tool_use_result": {"type": "create", "filePath": "/ws/app/new.txt", "content": "hello", "structuredPatch": [], "originalFile": null}
+        });
+        assert_eq!(
+            changes(&write)
+                .first()
+                .map(|c| (c.kind.as_str(), c.diff.as_str())),
+            Some(("add", "hello"))
+        );
+        let read = json!({
+            "type": "user",
+            "message": {"content": [{"type": "tool_result", "tool_use_id": "t3", "content": "a.txt", "is_error": false}]},
+            "tool_use_result": {"type": "text", "file": {"filePath": "/ws/app/a.txt"}}
+        });
+        assert!(changes(&read).is_empty());
+    }
 
     fn run(lines: Vec<Value>) -> (Vec<AdapterOutput>, Arc<Mutex<Shared>>) {
         let shared = Arc::new(Mutex::new(Shared {

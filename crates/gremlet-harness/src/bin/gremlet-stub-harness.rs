@@ -18,7 +18,7 @@ use gremlet_harness::stub::protocol::{
     API_KEY_ENV, CONFIG_DIR_ENV, Command, Entry, Frame, Login, RULE_CANARY, Script, Step,
     StubAgent, VERSION,
 };
-use gremlet_harness::{AccountStatus, LimitWindow, McpServer, PathTrigger};
+use gremlet_harness::{AccountStatus, FileChange, LimitWindow, McpServer, PathTrigger};
 use serde_json::{Value, json};
 
 fn main() -> ExitCode {
@@ -344,6 +344,29 @@ fn read_frames(path: &Path) -> Result<Vec<Frame>> {
         .collect())
 }
 
+/// The change a write makes: the whole text of a new file, or one hunk that replaces every line.
+fn written(path: &str, before: Option<&str>, after: &str) -> FileChange {
+    let Some(before) = before else {
+        return FileChange {
+            path: path.to_owned(),
+            kind: "add".into(),
+            move_path: None,
+            diff: after.to_owned(),
+        };
+    };
+    let lines = before
+        .lines()
+        .map(|line| format!("-{line}"))
+        .chain(after.lines().map(|line| format!("+{line}")))
+        .collect();
+    FileChange {
+        path: path.to_owned(),
+        kind: "update".into(),
+        move_path: None,
+        diff: FileChange::unified(&[(1, 1, lines)]),
+    }
+}
+
 fn new_item() -> String {
     uuid::Uuid::now_v7().simple().to_string()
 }
@@ -487,6 +510,7 @@ impl Stub {
                 item,
                 status: "error".into(),
                 output: "No result provided".into(),
+                changes: Vec::new(),
             };
             append(&main, &closed)?;
         }
@@ -857,6 +881,7 @@ impl Stub {
                                 item,
                                 status: "interrupted".into(),
                                 output: String::new(),
+                                changes: Vec::new(),
                             },
                         )?;
                         return Ok(Flow::Interrupted(more));
@@ -882,6 +907,7 @@ impl Stub {
                         item: item.clone(),
                         status: "denied".into(),
                         output,
+                        changes: Vec::new(),
                     },
                 )?;
                 self.usage(agent, &item)?;
@@ -896,6 +922,7 @@ impl Stub {
                 .to_string()
         };
         let mut touched = Vec::new();
+        let mut changes = Vec::new();
         let outcome: Result<String> = match (server, name) {
             (Some(key), _) => self.mcp_call(key, name, &input, agent),
             (None, "read") => {
@@ -915,7 +942,10 @@ impl Stub {
                 if let Some(dir) = full.parent() {
                     fs::create_dir_all(dir)?;
                 }
-                fs::write(&full, text("text"))
+                let before = fs::read_to_string(&full).ok();
+                let after = text("text");
+                changes.push(written(&path, before.as_deref(), &after));
+                fs::write(&full, after)
                     .map(|()| format!("wrote {path}"))
                     .map_err(Into::into)
             }
@@ -951,6 +981,7 @@ impl Stub {
                                 item,
                                 status: "interrupted".into(),
                                 output: String::new(),
+                                changes: Vec::new(),
                             },
                         )?;
                         return Ok(Flow::Interrupted(more));
@@ -961,6 +992,9 @@ impl Stub {
         };
         if let (Some(_), Ok(output)) = (server, &outcome) {
             agent.context.extend(output.lines().map(str::to_string));
+        }
+        if outcome.is_err() {
+            changes.clear();
         }
         let (status, output) = match outcome {
             Ok(output) => {
@@ -981,6 +1015,7 @@ impl Stub {
                 item: item.clone(),
                 status: status.into(),
                 output,
+                changes,
             },
         )?;
         for path in touched {

@@ -1864,6 +1864,7 @@ async fn run(
             true,
         );
     }
+    workspace.starts_in(session.workspace_root.clone());
     let remote = inner
         .config
         .sessions

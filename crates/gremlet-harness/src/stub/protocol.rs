@@ -85,6 +85,9 @@ pub enum Frame {
         item: String,
         status: String,
         output: String,
+        /// The files the tool changed, as [`crate::FileChange`].
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        changes: Vec<crate::FileChange>,
     },
     SubagentStarted {
         native_ref: String,

@@ -81,6 +81,10 @@ pub enum EventKind {
         status: ToolStatus,
         output: String,
         duration_ms: Option<u64>,
+        /// The files the tool changed, as the harness reported them after the change, when its
+        /// result says more than the call's input did (section 11.1). Empty otherwise.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        changes: Vec<FileChange>,
     },
     /// Emitted on the parent; the subagent's own events carry its `agent`.
     #[serde(rename = "subagent.started")]
@@ -179,6 +183,65 @@ pub enum InputSource {
     Steer,
     Interrupt,
     System,
+}
+
+/// One file a tool changed, in the shape of a Codex file change so that a client reads every
+/// harness's the same way: `kind` is `add`, `delete` or `update`; for `add` and `delete`,
+/// `diff` is the file's whole text, and for `update` it is unified diff hunks (`@@ -a,b +c,d @@`
+/// headers, then lines marked ` `, `-` or `+`), with `move_path` when the file was also moved.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileChange {
+    pub path: String,
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub move_path: Option<String>,
+    pub diff: String,
+}
+
+/// The most diff text one tool result carries; changes past it are left out, and a client falls
+/// back to the call's input for them.
+pub const MAX_CHANGES_BYTES: usize = 256 * 1024;
+
+impl FileChange {
+    /// The changes, in order, while their diffs fit in [`MAX_CHANGES_BYTES`].
+    pub fn within_limit(changes: Vec<FileChange>) -> Vec<FileChange> {
+        let mut left = MAX_CHANGES_BYTES;
+        changes
+            .into_iter()
+            .take_while(|change| {
+                let fits = change.diff.len() <= left;
+                left = left.saturating_sub(change.diff.len());
+                fits
+            })
+            .collect()
+    }
+
+    /// Unified diff hunks from each hunk's first old and new line numbers and its marked lines.
+    /// A side with no lines names the line before it, as `diff -u` does.
+    pub fn unified(hunks: &[(u64, u64, Vec<String>)]) -> String {
+        let mut out = String::new();
+        for (old_start, new_start, lines) in hunks {
+            let old = lines.iter().filter(|l| !l.starts_with(['+', '\\'])).count();
+            let new = lines.iter().filter(|l| !l.starts_with(['-', '\\'])).count();
+            let start = |start: &u64, count| {
+                if count == 0 {
+                    start.saturating_sub(1)
+                } else {
+                    *start
+                }
+            };
+            out.push_str(&format!(
+                "@@ -{},{old} +{},{new} @@\n",
+                start(old_start, old),
+                start(new_start, new)
+            ));
+            for line in lines {
+                out.push_str(line);
+                out.push('\n');
+            }
+        }
+        out
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

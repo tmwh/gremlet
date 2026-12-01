@@ -638,6 +638,7 @@ impl Mapper {
                         status: item_status(item),
                         output: item_output(item),
                         duration_ms: item["durationMs"].as_u64(),
+                        changes: Vec::new(),
                     },
                 ),
                 None if !started => self.event(

@@ -266,6 +266,7 @@ fn map_record(line: &Value, agent: &AgentRef) -> Option<Event> {
             status: ToolStatus::Ok,
             output: output_text(&p["output"]),
             duration_ms: None,
+            changes: Vec::new(),
         },
         "reasoning" => {
             let text = texts(&p["summary"]);

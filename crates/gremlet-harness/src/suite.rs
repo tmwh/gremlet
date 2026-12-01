@@ -1490,6 +1490,16 @@ async fn s10_path_triggered_loading(f: &Fixture<'_>) -> Outcome {
             );
         }
     }
+    let created = three.events.iter().any(|e| match &e.kind {
+        EventKind::ToolResult { changes, .. } => changes.iter().any(|c| {
+            c.path.ends_with("src/alpha/new.txt") && c.kind == "add" && c.diff.contains("hello")
+        }),
+        _ => false,
+    });
+    ensure!(
+        created,
+        "S10.3: no tool result names the created file src/alpha/new.txt as an added file"
+    );
     let mut four_session = sessions[3].clone();
     four_session.harness_session_id = four.end()?.harness_session_id.clone().into();
     let resumed = f

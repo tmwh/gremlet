@@ -46,6 +46,9 @@ pub(super) struct Workspace {
     current: Mutex<Option<Arc<Attempt>>>,
     /// The attempt that last held the workspace, for background commands started after a run.
     last: Mutex<Option<Key>>,
+    /// Where that attempt's session starts, as the harness sees it: where a background command
+    /// starts. `None` until the session's start is known, and then the workspace root.
+    start: Mutex<Option<PathBuf>>,
     stop: CancellationToken,
 }
 
@@ -70,6 +73,7 @@ impl Workspace {
             socket,
             current: Mutex::new(None),
             last: Mutex::new(None),
+            start: Mutex::new(None),
             stop: CancellationToken::new(),
         });
         listen(inner, workspace.clone())?;
@@ -82,7 +86,13 @@ impl Workspace {
 
     pub(super) fn attach(&self, attempt: Arc<Attempt>) {
         *lock(&self.last) = Some(attempt.key.clone());
+        *lock(&self.start) = None;
         *lock(&self.current) = Some(attempt);
+    }
+
+    /// The attached attempt's session starts in `dir`.
+    pub(super) fn starts_in(&self, dir: PathBuf) {
+        *lock(&self.start) = Some(dir);
     }
 
     pub(super) fn release(&self, key: &Key) {
@@ -306,12 +316,14 @@ async fn call(inner: &Arc<Inner>, workspace: &Workspace, params: &Value) -> Valu
             .as_ref()
             .map(|a| a.key.clone())
             .or_else(|| lock(&workspace.last).clone());
+        let start = lock(&workspace.start).clone();
         return inner
             .commands
             .call(
                 inner,
                 &workspace.id,
                 &workspace.handle,
+                start,
                 starter,
                 name,
                 &arguments,
