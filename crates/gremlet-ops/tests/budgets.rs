@@ -290,6 +290,45 @@ impl World {
             .expect("an assignment")
     }
 
+    /// A new member of the organization with this role.
+    async fn member(&self, name: &str, role: Role) -> Principal {
+        let (user_id, member_id) = (UserId::new(), MemberId::new());
+        let system = self.test.database().system();
+        system
+            .create_user(user_id.uuid(), &format!("{name}@example.com"), name, None)
+            .await
+            .unwrap();
+        system
+            .add_member(
+                member_id.uuid(),
+                self.org.id.uuid(),
+                user_id.uuid(),
+                role.as_str(),
+            )
+            .await
+            .unwrap();
+        Principal::Member {
+            org_id: self.org.id,
+            member_id,
+            user_id,
+            role,
+        }
+    }
+
+    /// The inbox of `who`, oldest first.
+    async fn inbox(&self, who: &Principal) -> Vec<Value> {
+        let mut items = self
+            .platform()
+            .call(who.clone(), Via::Api, "notification.list", json!({}))
+            .await
+            .unwrap()["items"]
+            .as_array()
+            .unwrap()
+            .clone();
+        items.reverse();
+        items
+    }
+
     async fn sql(&self, sql: &str, id: Uuid) {
         sqlx::query(sqlx::AssertSqlSafe(sql.to_owned()))
             .bind(id)
@@ -429,6 +468,73 @@ async fn us_24_2_raising_the_limit_releases_the_hold_and_resumes_each_stopped_is
         Some(9850),
         "the new run may use what is left"
     );
+}
+
+/// US-24.1, US-24.2: owners and admins, who may raise a budget, get a card at each threshold
+/// short of the limit and one asking them to raise it when it runs out; raising it settles that
+/// card. A member who may not raise it is not told.
+#[tokio::test]
+async fn us_24_1_the_people_who_can_raise_a_budget_get_its_cards() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let admin = w.member("ada", Role::Admin).await;
+    let member = w.member("mia", Role::Member).await;
+    let team = w.team("Builders").await;
+    let worker = w.worker("builder").await;
+    w.budget(json!({ "team_id": team, "metric": "tokens", "period": "day", "limit": 1000 }))
+        .await;
+    let issue = w.issue(&team).await;
+    w.pass().await;
+    let run = w.run_id(&issue).await;
+    w.running(&worker, run).await;
+
+    w.usage(&worker, run, 1, 1, tokens(400, 100)).await;
+    w.usage(&worker, run, 1, 2, tokens(250, 100)).await;
+    for who in [&w.org.principal, &admin] {
+        let inbox = w.inbox(who).await;
+        let titles: Vec<&str> = inbox.iter().map(|n| n["title"].as_str().unwrap()).collect();
+        assert_eq!(
+            titles,
+            [
+                "Budget of team Builders at 50% of its daily tokens limit",
+                "Budget of team Builders at 80% of its daily tokens limit",
+            ]
+        );
+        assert!(inbox.iter().all(|n| n["kind"] == "budget_threshold"
+            && n["action_required"] == false
+            && n["url"] == "/usage"));
+        assert_eq!(inbox[1]["excerpt"], "Used 850 of 1000.");
+    }
+    assert!(w.inbox(&member).await.is_empty());
+
+    w.usage(&worker, run, 1, 3, tokens(100, 100)).await;
+    w.usage(&worker, run, 1, 4, tokens(100, 100)).await;
+    for who in [&w.org.principal, &admin] {
+        let inbox = w.inbox(who).await;
+        assert_eq!(inbox.len(), 3, "the limit is one card, not a 100% one too");
+        let card = &inbox[2];
+        assert_eq!(card["kind"], "budget_exhausted");
+        assert_eq!(
+            card["title"],
+            "Raise the budget of team Builders: its daily tokens limit is used up"
+        );
+        assert_eq!(card["action_required"], true);
+        assert_eq!(card["resolved_at"], Value::Null);
+    }
+    assert!(w.inbox(&member).await.is_empty());
+
+    w.end(&worker, run, 1, "interrupted", tokens(850, 400))
+        .await;
+    w.budget(json!({ "team_id": team, "metric": "tokens", "period": "day", "limit": 10000 }))
+        .await;
+    for who in [&w.org.principal, &admin] {
+        assert_ne!(
+            w.inbox(who).await[2]["resolved_at"],
+            Value::Null,
+            "raising the budget settles its card"
+        );
+    }
 }
 
 /// A budget whose period rolled over releases its hold and resumes what it stopped.

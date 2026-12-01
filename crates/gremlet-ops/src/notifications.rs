@@ -7,11 +7,14 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use gremlet_core::id::{ApprovalId, AskId, DeliverableId, IssueId, MemberId, NotificationId};
+use gremlet_core::id::{
+    ApprovalId, AskId, BudgetId, DeliverableId, HoldId, IssueId, MemberId, NotificationId,
+};
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{
-    ApprovalRow, AskRow, Db, NewNotification, NotificationRow, PushDeliveryRow, PushResult, Tenant,
+    ApprovalRow, AskRow, BudgetRow, Db, NewNotification, NotificationRow, PushDeliveryRow,
+    PushResult, Tenant,
 };
 use gremlet_integrations::webpush::{PushOutcome, Subscription, Urgency, VapidKey, WebPush};
 use schemars::JsonSchema;
@@ -43,10 +46,16 @@ pub enum NotificationKind {
     RunNeedsYou,
     /// A worker refused to start a run on the member's issue.
     AssignmentRefused,
+    /// A budget the member may raise crossed one of its thresholds.
+    BudgetThreshold,
+    /// A budget the member may raise ran out: what it covers is held until it is raised.
+    BudgetExhausted,
+    /// The orchestrator held the member's issue, such as after runs that changed nothing.
+    Hold,
 }
 
 impl NotificationKind {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 11] = [
         Self::Ask,
         Self::Approval,
         Self::ReviewRequested,
@@ -55,16 +64,21 @@ impl NotificationKind {
         Self::RunFailed,
         Self::RunNeedsYou,
         Self::AssignmentRefused,
+        Self::BudgetThreshold,
+        Self::BudgetExhausted,
+        Self::Hold,
     ];
 
     /// What pushes for a member who has not set push rules: what asks the member to act.
-    pub const DEFAULT_PUSH: [Self; 6] = [
+    pub const DEFAULT_PUSH: [Self; 8] = [
         Self::Ask,
         Self::Approval,
         Self::ReviewRequested,
         Self::RunFailed,
         Self::RunNeedsYou,
         Self::AssignmentRefused,
+        Self::BudgetExhausted,
+        Self::Hold,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -77,12 +91,28 @@ impl NotificationKind {
             Self::RunFailed => "run_failed",
             Self::RunNeedsYou => "run_needs_you",
             Self::AssignmentRefused => "assignment_refused",
+            Self::BudgetThreshold => "budget_threshold",
+            Self::BudgetExhausted => "budget_exhausted",
+            Self::Hold => "hold",
         }
     }
 
     /// Whether it asks the member to act, and stays open until the cause is settled.
     pub fn action_required(self) -> bool {
-        !matches!(self, Self::ReviewDecided | Self::Mention)
+        !matches!(
+            self,
+            Self::ReviewDecided | Self::Mention | Self::BudgetThreshold
+        )
+    }
+
+    /// The path that opens a notification of this kind in the web app: a budget's on the
+    /// usage page, any other on its issue, else the inbox.
+    fn url(self, issue_key: Option<&str>) -> String {
+        match (self, issue_key) {
+            (Self::BudgetThreshold | Self::BudgetExhausted, _) => "/usage".to_owned(),
+            (_, Some(key)) => format!("/issues?issue={key}"),
+            (_, None) => "/inbox".to_owned(),
+        }
     }
 }
 
@@ -147,10 +177,11 @@ impl Notification {
             }),
             _ => None,
         };
+        let kind: NotificationKind = row.kind.parse()?;
         Ok(Self {
             id: NotificationId::from_uuid(row.id),
-            kind: row.kind.parse()?,
-            url: issue_url(issue.as_ref().map(|issue| issue.key.as_str())),
+            kind,
+            url: kind.url(issue.as_ref().map(|issue| issue.key.as_str())),
             issue,
             title: row.title,
             excerpt: row.excerpt,
@@ -177,13 +208,6 @@ impl Notification {
     }
 }
 
-fn issue_url(key: Option<&str>) -> String {
-    match key {
-        Some(key) => format!("/issues?issue={key}"),
-        None => "/inbox".to_owned(),
-    }
-}
-
 const TITLE_MAX_CHARS: usize = 200;
 const EXCERPT_MAX_CHARS: usize = 500;
 
@@ -206,7 +230,7 @@ pub(crate) fn headline(text: &str) -> String {
 pub(crate) struct Raise<'a> {
     pub kind: NotificationKind,
     pub member: Uuid,
-    pub issue: Uuid,
+    pub issue: Option<Uuid>,
     /// The cause, such as `ask:<id>`.
     pub reference: String,
     pub title: String,
@@ -237,7 +261,7 @@ pub(crate) async fn raise(
             id: Uuid::now_v7(),
             member_id: new.member,
             kind: new.kind.as_str(),
-            issue_id: Some(new.issue),
+            issue_id: new.issue,
             reference: &new.reference,
             title: &title,
             excerpt: excerpt.as_deref(),
@@ -269,7 +293,7 @@ pub(crate) async fn ask_raised(
         Raise {
             kind: NotificationKind::Ask,
             member: row.responsible_member_id,
-            issue: row.issue_id,
+            issue: Some(row.issue_id),
             reference: ask_reference(row.id),
             title: format!("{action}: {}", headline(&row.prompt)),
             excerpt: Some(&row.prompt),
@@ -295,7 +319,7 @@ pub(crate) async fn approval_raised(
         Raise {
             kind: NotificationKind::Approval,
             member: row.responsible_member_id,
-            issue: row.issue_id,
+            issue: Some(row.issue_id),
             reference: approval_reference(row.id),
             title: format!("Approve or deny: {}", headline(&row.summary)),
             excerpt: Some(&row.summary),
@@ -307,6 +331,153 @@ pub(crate) async fn approval_raised(
 
 pub(crate) fn approval_reference(id: Uuid) -> String {
     format!("approval:{}", ApprovalId::from_uuid(id))
+}
+
+/// The cause of a card about a hold: resolved when the hold is released.
+pub(crate) fn hold_reference(id: Uuid) -> String {
+    format!("hold:{}", HoldId::from_uuid(id))
+}
+
+/// What a budget covers, as a card names it: such as "project Core" or "the organization".
+async fn budget_label(tenant: &mut Tenant, budget: &BudgetRow) -> Result<String> {
+    let id = budget.scope_id;
+    Ok(match budget.scope_type.as_str() {
+        "organization" => "the organization".to_owned(),
+        "project" => match tenant.get_project(id, true).await.map_err(internal)? {
+            Some(project) => format!("project {}", project.name),
+            None => "project".to_owned(),
+        },
+        "team" => match tenant.get_team(id, true).await.map_err(internal)? {
+            Some(team) => format!("team {}", team.name),
+            None => "team".to_owned(),
+        },
+        "issue" => match tenant
+            .issue_keys(&[id], true)
+            .await
+            .map_err(internal)?
+            .pop()
+        {
+            Some((_, key)) => format!("issue {key}"),
+            None => "issue".to_owned(),
+        },
+        other => other.to_owned(),
+    })
+}
+
+/// An amount with at most two decimals and no trailing zeros.
+fn amount(value: f64) -> String {
+    let text = format!("{value:.2}");
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
+fn budget_limit(budget: &BudgetRow) -> String {
+    let metric = match budget.metric.as_str() {
+        "run_seconds" => "run time",
+        other => other,
+    };
+    let period = match budget.period.as_str() {
+        "day" => "daily ",
+        "week" => "weekly ",
+        "month" => "monthly ",
+        _ => "",
+    };
+    format!("{period}{metric}")
+}
+
+/// One card for each member who may raise a budget: owners and admins (section 13.2).
+async fn to_managers(
+    tenant: &mut Tenant,
+    changes: &mut Vec<Change>,
+    budget: &BudgetRow,
+    kind: NotificationKind,
+    reference: String,
+    title: String,
+    excerpt: &str,
+) -> Result<()> {
+    let managers: Vec<Uuid> = tenant
+        .list_members()
+        .await
+        .map_err(internal)?
+        .into_iter()
+        .filter(|member| matches!(member.role.as_str(), "owner" | "admin"))
+        .map(|member| member.id)
+        .collect();
+    let issue = (budget.scope_type == "issue").then_some(budget.scope_id);
+    for member in managers {
+        raise(
+            tenant,
+            changes,
+            Raise {
+                kind,
+                member,
+                issue,
+                reference: reference.clone(),
+                title: title.clone(),
+                excerpt: Some(excerpt),
+                actor: None,
+            },
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+/// The cards for a budget that crossed thresholds short of its limit: the highest one, once
+/// per budget, period, and threshold.
+pub(crate) async fn budget_crossed(
+    tenant: &mut Tenant,
+    changes: &mut Vec<Change>,
+    budget: &BudgetRow,
+    period_start: time::OffsetDateTime,
+    threshold: i32,
+    used: f64,
+) -> Result<()> {
+    let label = budget_label(tenant, budget).await?;
+    to_managers(
+        tenant,
+        changes,
+        budget,
+        NotificationKind::BudgetThreshold,
+        format!(
+            "budget:{}:{}:{threshold}",
+            BudgetId::from_uuid(budget.id),
+            period_start.date()
+        ),
+        format!(
+            "Budget of {label} at {threshold}% of its {} limit",
+            budget_limit(budget)
+        ),
+        &format!("Used {} of {}.", amount(used), amount(budget.limit_value)),
+    )
+    .await
+}
+
+/// The cards asking to raise a budget that ran out and placed `hold`.
+pub(crate) async fn budget_exhausted(
+    tenant: &mut Tenant,
+    changes: &mut Vec<Change>,
+    budget: &BudgetRow,
+    hold: Uuid,
+) -> Result<()> {
+    let label = budget_label(tenant, budget).await?;
+    let held = if budget.metric == "runs" {
+        "No new run starts in what it covers until it is raised or its period ends."
+    } else {
+        "The runs it covers are stopped, and none starts until it is raised or its period ends."
+    };
+    to_managers(
+        tenant,
+        changes,
+        budget,
+        NotificationKind::BudgetExhausted,
+        hold_reference(hold),
+        format!(
+            "Raise the budget of {label}: its {} limit is used up",
+            budget_limit(budget)
+        ),
+        held,
+    )
+    .await
 }
 
 pub(crate) fn deliverable_reference(id: Uuid) -> String {
@@ -517,13 +688,17 @@ impl PushService {
             let in_flight = self.inner.in_flight.clone();
             sends.spawn(async move {
                 let _permit = in_flight.acquire_owned().await;
-                let payload = Payload {
-                    kind: &delivery.kind,
-                    issue: delivery.issue_key.as_deref(),
-                    title: &delivery.title,
-                    url: issue_url(delivery.issue_key.as_deref()),
-                };
-                let outcome = match serde_json::to_vec(&payload) {
+                let payload = delivery
+                    .kind
+                    .parse::<NotificationKind>()
+                    .map(|kind| Payload {
+                        kind: &delivery.kind,
+                        issue: delivery.issue_key.as_deref(),
+                        title: &delivery.title,
+                        url: kind.url(delivery.issue_key.as_deref()),
+                    })
+                    .and_then(|payload| serde_json::to_vec(&payload).map_err(internal));
+                let outcome = match payload {
                     Ok(payload) => {
                         sender
                             .send(

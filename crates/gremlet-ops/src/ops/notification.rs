@@ -107,8 +107,9 @@ impl Operation for NotificationList {
         summary: "List your notifications",
         description: "Lists your inbox, newest first: the asks and approvals you may answer, \
             deliverables waiting for your review and reviews of yours, mentions of you, failed \
-            runs and runs that need you on issues you are responsible for, and runs a worker \
-            refused to start. Each says whether it asks you to act, when you read it, and when \
+            runs and runs that need you on issues you are responsible for, runs a worker \
+            refused to start, issues the orchestrator held, and, for owners and admins, budgets \
+            that crossed a threshold or ran out. Each says whether it asks you to act, when you read it, and when \
             its cause was settled. Filter by unread or action_required; pages with next_cursor. \
             Read state is kept on the server, so every client shows the same.",
         http: HttpBinding::get("/v1/notifications"),

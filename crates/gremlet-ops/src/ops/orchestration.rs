@@ -22,6 +22,7 @@ use super::issue::{Stuck, find_row};
 use super::structure::{optional, sees_private};
 use super::worker::limit;
 use crate::accounts::model_provider;
+use crate::notifications::hold_reference;
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
@@ -1108,6 +1109,7 @@ impl Operation for HoldRelease {
             )
             .await?;
         }
+        cx.resolve_notifications(&hold_reference(row.id)).await?;
         let hold = Hold::from_row(row)?;
         cx.changed(hold.change(ChangeKind::Updated)?);
         Ok(hold)

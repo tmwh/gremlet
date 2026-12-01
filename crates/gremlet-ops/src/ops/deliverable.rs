@@ -818,7 +818,7 @@ impl Operation for DeliverableSubmit {
         cx.notify(Raise {
             kind: NotificationKind::ReviewRequested,
             member: issue.responsible_member_id,
-            issue: issue.id,
+            issue: Some(issue.id),
             reference: notifications::deliverable_reference(id.uuid()),
             title: format!("Review: {}", notifications::headline(&row.title)),
             excerpt: row.note.as_deref(),
@@ -1024,7 +1024,7 @@ impl Operation for DeliverableReviewDecide {
         cx.notify(Raise {
             kind: NotificationKind::ReviewDecided,
             member: issue.responsible_member_id,
-            issue: issue.id,
+            issue: Some(issue.id),
             reference: format!("review:{}", DeliverableReviewId::from_uuid(review.id)),
             title: format!(
                 "{}: {}",

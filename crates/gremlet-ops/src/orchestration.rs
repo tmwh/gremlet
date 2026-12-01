@@ -726,7 +726,7 @@ pub(crate) async fn end_run(
             Raise {
                 kind,
                 member: run.responsible_member_id,
-                issue: run.issue_id,
+                issue: Some(run.issue_id),
                 reference: format!("run:{}", RunId::from_uuid(run.id)),
                 title: match said {
                     Some(said) => format!("{what}: {}", notifications::headline(said)),
@@ -1541,7 +1541,7 @@ impl Platform {
                         Raise {
                             kind: NotificationKind::AssignmentRefused,
                             member: run.responsible_member_id,
-                            issue: run.issue_id,
+                            issue: Some(run.issue_id),
                             reference: format!("refused:{run_id}"),
                             title: format!("A worker refused to start the run: {cause}"),
                             excerpt: None,

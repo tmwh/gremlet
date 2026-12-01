@@ -1595,7 +1595,7 @@ impl Operation for CommentAdd {
             cx.notify(Raise {
                 kind: NotificationKind::Mention,
                 member: *member,
-                issue: row.id,
+                issue: Some(row.id),
                 reference: format!("comment:{}", CommentId::from_uuid(inserted.id)),
                 title: format!("Mentioned: {}", notifications::headline(body)),
                 excerpt: Some(body),
