@@ -33,8 +33,9 @@ pub use enroll::{EnrollError, enroll};
 pub use gremlet_core::model::WorkerAvailability;
 pub use pairing::{PairError, PairingCode, pair};
 pub use run::{
-    ADAPTER_CONTRACT, PlainWorktrees, PrepareError, Supervisor, SupervisorConfig, SupervisorError,
-    WorkspacePreparer, WorkspaceReport, mcp_shim,
+    ADAPTER_CONTRACT, PlainWorktrees, PrepareError, RegisteredCheckout, Supervisor,
+    SupervisorConfig, SupervisorError, WorkspacePreparer, WorkspaceReport, mcp_shim,
+    register_checkout, registered_checkouts, unregister_checkout,
 };
 pub use state::{KeyStore, StateDir, StateError, WorkerState, fingerprint};
 

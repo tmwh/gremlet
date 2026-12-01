@@ -178,6 +178,15 @@ enum BlockedReason {
   // The project's most workspaces on the worker are reached and every one is
   // in use.
   BLOCKED_REASON_WORKSPACE_LIMIT = 2;
+  // In the shared and existing modes: another issue holds the checkout with a
+  // running attempt or a live background command.
+  BLOCKED_REASON_CHECKOUT_BUSY = 3;
+  // In the existing mode: the member's checkout has uncommitted changes or
+  // untracked files that belong to no issue, so it is left untouched.
+  BLOCKED_REASON_CHECKOUT_DIRTY = 4;
+  // In the existing mode: the member's checkout is in the middle of a merge,
+  // rebase, cherry-pick, revert, bisect, or patch series.
+  BLOCKED_REASON_CHECKOUT_UNFINISHED = 5;
 }
 
 enum RunPhase {

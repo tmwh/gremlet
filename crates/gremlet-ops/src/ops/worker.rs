@@ -12,6 +12,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use super::workspace::WorkspaceMode;
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
@@ -67,6 +68,9 @@ pub struct Worker {
     pub last_seen_at: Option<Timestamp>,
     /// When the worker was revoked.
     pub revoked_at: Option<Timestamp>,
+    /// The workspace modes the worker can make, from the features of its last connection
+    /// (section 7.7): `worktree` always, `shared` and `existing` when the worker said so.
+    pub workspace_modes: Vec<WorkspaceMode>,
 }
 
 impl Worker {
@@ -96,8 +100,22 @@ impl Worker {
             connected_at: row.connected_at.map(Into::into),
             last_seen_at: row.last_seen_at.map(Into::into),
             revoked_at: row.revoked_at.map(Into::into),
+            workspace_modes: workspace_modes(&row.features),
         })
     }
+}
+
+/// The modes a worker with these features makes.
+fn workspace_modes(features: &[String]) -> Vec<WorkspaceMode> {
+    let has = |feature: &str| features.iter().any(|f| f == feature);
+    let mut modes = vec![WorkspaceMode::Worktree];
+    if has(gremlet_proto::features::WORKSPACE_SHARED) {
+        modes.push(WorkspaceMode::Shared);
+    }
+    if has(gremlet_proto::features::WORKSPACE_EXISTING) {
+        modes.push(WorkspaceMode::Existing);
+    }
+    modes
 }
 
 /// Who a newly paired worker belongs to.

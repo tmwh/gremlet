@@ -23,6 +23,7 @@ use gremlet_harness_omp::Omp;
 use gremlet_worker::{
     Accounts, ControlClient, ControlError, KeyStore, Outcome, RunError, RunOptions, Snapshot,
     StateDir, Status, Supervisor, SupervisorConfig, Worker, doctor, enroll, mcp_shim, pair,
+    register_checkout, registered_checkouts, unregister_checkout,
 };
 
 #[derive(Parser)]
@@ -119,6 +120,30 @@ enum WorkerCommand {
     Doctor,
     /// Delete this machine's key and registration.
     Forget,
+    /// Checkouts you already have that this worker may use as they are, for projects whose
+    /// workspace mode on this worker is "existing".
+    #[command(subcommand)]
+    Checkout(CheckoutCommand),
+}
+
+#[derive(Subcommand)]
+enum CheckoutCommand {
+    /// Let the worker use the checkout at PATH. Gremlet never resets, cleans, or stashes over
+    /// your own uncommitted work there: a run waits until the checkout is clean.
+    Add {
+        /// The top of the checkout.
+        path: PathBuf,
+        /// The repository's URL as the project names it [default: the checkout's origin].
+        #[arg(long)]
+        url: Option<String>,
+    },
+    /// The checkouts the worker may use.
+    List,
+    /// Stop using the checkout at PATH. Nothing in it is touched.
+    Remove {
+        /// The top of the checkout.
+        path: PathBuf,
+    },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -389,6 +414,7 @@ async fn worker(args: WorkerArgs) -> ExitCode {
                 ExitCode::SUCCESS
             }
         }
+        WorkerCommand::Checkout(command) => checkout(dir.path(), command).await,
         WorkerCommand::Forget => match dir.forget() {
             Ok(true) => {
                 println!("Deleted this machine's worker key and registration.");
@@ -398,6 +424,38 @@ async fn worker(args: WorkerArgs) -> ExitCode {
                 println!("This machine is not paired.");
                 ExitCode::SUCCESS
             }
+            Err(error) => fail(&error.to_string()),
+        },
+    }
+}
+
+async fn checkout(root: &Path, command: CheckoutCommand) -> ExitCode {
+    match command {
+        CheckoutCommand::Add { path, url } => {
+            match register_checkout(root, &path, url.as_deref()).await {
+                Ok(registered) => {
+                    println!(
+                        "The worker may use {} for {}.",
+                        registered.path.display(),
+                        registered.url
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(error) => fail(&error.to_string()),
+            }
+        }
+        CheckoutCommand::List => {
+            for registered in registered_checkouts(root) {
+                println!("{}  {}", registered.path.display(), registered.url);
+            }
+            ExitCode::SUCCESS
+        }
+        CheckoutCommand::Remove { path } => match unregister_checkout(root, &path) {
+            Ok(true) => {
+                println!("The worker no longer uses {}.", path.display());
+                ExitCode::SUCCESS
+            }
+            Ok(false) => fail(&format!("{} is not registered", path.display())),
             Err(error) => fail(&error.to_string()),
         },
     }

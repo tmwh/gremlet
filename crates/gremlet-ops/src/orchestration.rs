@@ -27,6 +27,7 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::operation::{Change, ChangeKind};
+use crate::ops::workspace::{self, WorkspaceMode};
 use crate::ops::{Run, Wait, issue_view};
 use crate::platform::{Platform, internal};
 
@@ -610,6 +611,33 @@ async fn end_run(
     Ok(ended)
 }
 
+/// In the shared and existing modes a writing team's run takes the one checkout of its project
+/// on the worker (section 7.7). Returns the issue that holds it when that is another issue.
+async fn checkout_holder(
+    tenant: &mut Tenant,
+    run: &RunRow,
+    worker: WorkerId,
+) -> Result<Option<Uuid>> {
+    let Some(team) = tenant.get_team(run.team_id, true).await.map_err(internal)? else {
+        return Ok(None);
+    };
+    if team.repo_access != "write" {
+        return Ok(None);
+    }
+    let rows = tenant
+        .list_workspace_policies(team.project_id)
+        .await
+        .map_err(internal)?;
+    let mode = workspace::mode_for(rows, TeamId::from_uuid(team.id), worker)?;
+    if !matches!(mode, WorkspaceMode::Shared | WorkspaceMode::Existing) {
+        return Ok(None);
+    }
+    tenant
+        .take_checkout_lease(worker.uuid(), team.project_id, run.issue_id, run.id)
+        .await
+        .map_err(internal)
+}
+
 fn truncate(text: &str, max: usize) -> &str {
     match text.char_indices().nth(max) {
         Some((at, _)) => &text[..at],
@@ -843,7 +871,7 @@ impl Platform {
                 Placement::Worker(worker) => worker,
                 Placement::Blocked(reason) => {
                     if run.blocked_reason.as_deref() != Some(reason.as_str()) {
-                        self.block(org, run.id, None, reason).await?;
+                        self.block(org, run.id, None, reason, None).await?;
                     }
                     continue;
                 }
@@ -852,6 +880,16 @@ impl Platform {
             let Some(started) = work.tenant.start_attempt(run.id).await.map_err(internal)? else {
                 continue;
             };
+            if let Some(holder) = checkout_holder(&mut work.tenant, &run, worker).await? {
+                drop(work);
+                let reason = RunBlockedReason::CheckoutBusy;
+                if run.blocked_reason.as_deref() != Some(reason.as_str())
+                    || run.blocked_by_issue_id != Some(holder)
+                {
+                    self.block(org, run.id, None, reason, Some(holder)).await?;
+                }
+                continue;
+            }
             let triggers = work
                 .tenant
                 .list_triggers(run.issue_id, Some(run.id))
@@ -902,6 +940,7 @@ impl Platform {
                         run.id,
                         Some(started.current_attempt),
                         RunBlockedReason::WorkerOffline,
+                        None,
                     )
                     .await?;
                 }
@@ -916,11 +955,12 @@ impl Platform {
         run_id: Uuid,
         attempt: Option<i32>,
         reason: RunBlockedReason,
+        blocked_by_issue_id: Option<Uuid>,
     ) -> Result<()> {
         let mut work = self.work(org.uuid()).await?;
         if work
             .tenant
-            .block_run(run_id, attempt, reason.as_str())
+            .block_run(run_id, attempt, reason.as_str(), blocked_by_issue_id)
             .await
             .map_err(internal)?
             && let Some(row) = work.tenant.get_run(run_id).await.map_err(internal)?
@@ -996,7 +1036,7 @@ impl Platform {
             RunReport::Refused { reason } if run.stop_reason.is_none() => {
                 if work
                     .tenant
-                    .block_run(run.id, Some(run.current_attempt), reason.as_str())
+                    .block_run(run.id, Some(run.current_attempt), reason.as_str(), None)
                     .await
                     .map_err(internal)?
                     && let Some(row) = work.tenant.get_run(run.id).await.map_err(internal)?

@@ -46,6 +46,12 @@ pub mod features {
     /// The worker reports pausing, resuming, and draining with the
     /// `Availability` frame.
     pub const AVAILABILITY: &str = "availability.v1";
+    /// The worker makes workspaces in the `shared` mode: one checkout per project that writing
+    /// teams take in turns (section 7.7).
+    pub const WORKSPACE_SHARED: &str = "workspace.shared.v1";
+    /// The worker makes workspaces in the `existing` mode: a checkout its owner registered,
+    /// used as it is (section 7.7).
+    pub const WORKSPACE_EXISTING: &str = "workspace.existing.v1";
 }
 
 /// Domain separation for the authentication signature (section 4.2).

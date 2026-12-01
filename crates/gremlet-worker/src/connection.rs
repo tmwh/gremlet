@@ -37,7 +37,11 @@ use crate::state::{StateDir, StateError, WorkerState};
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 /// Feature strings this worker offers.
-const FEATURES: &[&str] = &[features::AVAILABILITY];
+const FEATURES: &[&str] = &[
+    features::AVAILABILITY,
+    features::WORKSPACE_SHARED,
+    features::WORKSPACE_EXISTING,
+];
 
 /// Used until Welcome says otherwise.
 const DEFAULT_HEARTBEAT: Duration = Duration::from_secs(15);

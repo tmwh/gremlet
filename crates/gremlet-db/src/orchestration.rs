@@ -18,6 +18,7 @@ pub struct RunRow {
     pub blocked_reason: Option<String>,
     pub stop_reason: Option<String>,
     pub stopped_by_hold_id: Option<Uuid>,
+    pub blocked_by_issue_id: Option<Uuid>,
     pub current_attempt: i32,
     pub outcome: Option<String>,
     pub outcome_detail: Option<String>,
@@ -290,7 +291,7 @@ impl Tenant {
             INSERT INTO run (id, org_id, issue_id, team_id, responsible_member_id)
             VALUES ($1, $2, $3, $4, $5)
             RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
             "#,
             id,
             org_id,
@@ -338,7 +339,7 @@ impl Tenant {
             RunRow,
             r#"
             SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
             FROM run WHERE id = $1
             "#,
             id,
@@ -353,7 +354,7 @@ impl Tenant {
             RunRow,
             r#"
             SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
             FROM run WHERE id = $1 FOR UPDATE
             "#,
             id,
@@ -368,7 +369,7 @@ impl Tenant {
             RunRow,
             r#"
             SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
             FROM run WHERE issue_id = $1 AND state <> 'ended'
             "#,
             issue_id,
@@ -383,7 +384,7 @@ impl Tenant {
             RunRow,
             r#"
             SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
             FROM run WHERE team_id = $1 AND state <> 'ended'
             "#,
             team_id,
@@ -403,7 +404,7 @@ impl Tenant {
             RunRow,
             r#"
             SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
             FROM run
             WHERE ($1::uuid IS NULL OR issue_id = $1) AND ($2::uuid IS NULL OR team_id = $2)
             ORDER BY started_at DESC, id DESC
@@ -438,7 +439,7 @@ impl Tenant {
                 ended_at = CASE WHEN state = 'queued' THEN clock_timestamp() ELSE ended_at END
             WHERE id = $1 AND state <> 'ended'
             RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
             "#,
             id,
             reason,
@@ -480,7 +481,7 @@ impl Tenant {
             RunRow,
             r#"
             SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
             FROM run WHERE state = 'queued' AND stop_reason IS NULL
             ORDER BY started_at, id
             LIMIT $1
@@ -497,10 +498,11 @@ impl Tenant {
         sqlx::query_as!(
             RunRow,
             r#"
-            UPDATE run SET state = 'starting', current_attempt = current_attempt + 1, blocked_reason = NULL
+            UPDATE run SET state = 'starting', current_attempt = current_attempt + 1, blocked_reason = NULL,
+                blocked_by_issue_id = NULL
             WHERE id = $1 AND state = 'queued' AND stop_reason IS NULL
             RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
             "#,
             id,
         )
@@ -508,17 +510,19 @@ impl Tenant {
         .await
     }
 
-    /// Records why a queued run, or a starting attempt that was refused, cannot start. A
-    /// refused attempt returns the run to the queue.
+    /// Records why a queued run, or a starting attempt that was refused, cannot start, and with
+    /// `checkout_busy` the issue that holds the checkout. A refused attempt returns the run to
+    /// the queue.
     pub async fn block_run(
         &mut self,
         id: Uuid,
         attempt: Option<i32>,
         reason: &str,
+        blocked_by_issue_id: Option<Uuid>,
     ) -> Result<bool, Error> {
         let updated = sqlx::query!(
             r#"
-            UPDATE run SET state = 'queued', blocked_reason = $3
+            UPDATE run SET state = 'queued', blocked_reason = $3, blocked_by_issue_id = $4
             WHERE id = $1
               AND (($2::integer IS NULL AND state = 'queued')
                 OR (state = 'starting' AND current_attempt = $2))
@@ -526,6 +530,7 @@ impl Tenant {
             id,
             attempt,
             reason,
+            blocked_by_issue_id,
         )
         .execute(self.conn())
         .await?
@@ -543,7 +548,8 @@ impl Tenant {
     ) -> Result<bool, Error> {
         let updated = sqlx::query!(
             r#"
-            UPDATE run SET state = 'queued', current_attempt = current_attempt - 1, blocked_reason = $3
+            UPDATE run SET state = 'queued', current_attempt = current_attempt - 1, blocked_reason = $3,
+                blocked_by_issue_id = NULL
             WHERE id = $1 AND state = 'starting' AND current_attempt = $2
             "#,
             id,
@@ -554,6 +560,51 @@ impl Tenant {
         .await?
         .rows_affected();
         Ok(updated > 0)
+    }
+
+    /// Takes the checkout of a project on a worker for a run (section 7.7), in the transaction
+    /// that starts its attempt. A lease the same issue already holds passes to the run. Returns
+    /// the issue that holds it when that is another issue, and then nothing changes.
+    pub async fn take_checkout_lease(
+        &mut self,
+        worker_id: Uuid,
+        project_id: Uuid,
+        issue_id: Uuid,
+        run_id: Uuid,
+    ) -> Result<Option<Uuid>, Error> {
+        let org_id = self.org_id;
+        loop {
+            let taken = sqlx::query_scalar!(
+                r#"
+                INSERT INTO checkout_lease (org_id, worker_id, project_id, issue_id, run_id)
+                VALUES ($1, $2, $3, $4, $5)
+                ON CONFLICT (worker_id, project_id) DO UPDATE
+                    SET run_id = excluded.run_id, acquired_at = clock_timestamp()
+                    WHERE checkout_lease.issue_id = excluded.issue_id
+                RETURNING issue_id
+                "#,
+                org_id,
+                worker_id,
+                project_id,
+                issue_id,
+                run_id,
+            )
+            .fetch_optional(self.conn())
+            .await?;
+            if taken.is_some() {
+                return Ok(None);
+            }
+            let holder = sqlx::query_scalar!(
+                "SELECT issue_id FROM checkout_lease WHERE worker_id = $1 AND project_id = $2",
+                worker_id,
+                project_id,
+            )
+            .fetch_optional(self.conn())
+            .await?;
+            if holder.is_some() {
+                return Ok(holder);
+            }
+        }
     }
 
     /// The harness of the current attempt took the input.
@@ -583,7 +634,7 @@ impl Tenant {
                 FOR UPDATE SKIP LOCKED
             )
             RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
             "#,
             limit,
         )
@@ -606,7 +657,7 @@ impl Tenant {
                 ended_at = clock_timestamp()
             WHERE id = $1
             RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at
             "#,
             id,
             outcome,

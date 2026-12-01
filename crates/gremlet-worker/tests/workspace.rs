@@ -418,17 +418,17 @@ async fn a_full_fetch_completes_a_blobless_mirror() {
 #[tokio::test]
 async fn an_unsupported_mode_is_refused() {
     let fixture = Fixture::new();
-    let shared = v1::WorkspacePolicy {
-        mode: v1::WorkspaceMode::Shared.into(),
+    let clone = v1::WorkspacePolicy {
+        mode: v1::WorkspaceMode::Clone.into(),
         ..Default::default()
     };
     let error = fixture
         .preparer
-        .prepare(&fixture.runtime, &fixture.spec("ws-1", shared))
+        .prepare(&fixture.runtime, &fixture.spec("ws-1", clone))
         .await
-        .expect_err("shared is W4");
+        .expect_err("clone needs a container runtime");
     assert!(
-        error.to_string().contains("WORKSPACE_MODE_SHARED"),
+        error.to_string().contains("WORKSPACE_MODE_CLONE"),
         "{error}"
     );
 }

@@ -42,7 +42,10 @@ use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 pub use toolset::mcp_shim;
-pub use workspace::{PlainWorktrees, PrepareError, WorkspacePreparer, WorkspaceReport};
+pub use workspace::{
+    PlainWorktrees, PrepareError, RegisteredCheckout, WorkspacePreparer, WorkspaceReport,
+    register_checkout, registered_checkouts, unregister_checkout,
+};
 
 use commands::Commands;
 use spool::Spool;
@@ -489,6 +492,7 @@ impl Supervisor {
 
     /// The repositories held and the disk each project uses, for the heartbeat (section 7.7).
     pub async fn report(&self) -> WorkspaceReport {
+        self.inner.settle().await;
         let in_use = self.inner.in_use();
         self.inner.config.preparer.report(&in_use).await
     }
@@ -855,6 +859,15 @@ impl Inner {
 
     /// Workspaces with an attempt that has not ended or a live background command: never
     /// parked or removed to make room.
+    /// Let the preparer give back what nothing uses any more (section 7.7).
+    async fn settle(&self) {
+        let in_use = self.in_use();
+        self.config
+            .preparer
+            .settle(self.config.runtime.as_ref(), &in_use)
+            .await;
+    }
+
     fn in_use(&self) -> BTreeSet<String> {
         let mut in_use: BTreeSet<String> = lock(&self.state)
             .attempts
@@ -1207,6 +1220,7 @@ async fn drive(
     lock(&attempt.permissions).clear();
     attempt.set_phase(v1::RunPhase::Ended, Some(&end));
     tracing::info!(run_id = %attempt.key.0, attempt = attempt.key.1, reason = %end.reason, "attempt ended");
+    inner.settle().await;
     inner.idle.notify_waiters();
     if *lock(&attempt.discarded) {
         inner.finish(&attempt);

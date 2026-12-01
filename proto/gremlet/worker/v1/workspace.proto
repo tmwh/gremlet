@@ -94,6 +94,10 @@ message RepositoryHolding {
   uint64 clone_millis = 5;
   // A checkout of the default branch kept for copy-on-write copies.
   bool warm_checkout = 6;
+  // Set when this repository is a member's existing checkout that the
+  // machine's owner registered: the absolute path it is used at, as it is,
+  // with no mirror (section 7.7).
+  string checkout_path = 7;
 }
 
 // Worker to platform, in Heartbeat: what one project holds on this worker.

@@ -1228,3 +1228,100 @@ async fn us_08_4_a_project_at_its_limit_refuses_with_a_named_cause() {
         .await;
     platform.ended("run-1").await;
 }
+
+
+/// W4, existing mode, through a whole run: the team works in a member's own checkout on the
+/// issue's branch, and once the run ends the member's branch, ignored files, and stash are as
+/// they were. A later assignment while the member has an uncommitted change is refused with a
+/// named cause and the change survives; once the member is done, the issue's work comes back.
+#[tokio::test]
+async fn a_members_existing_checkout_survives_a_full_run_and_a_refused_run() {
+    let fixture = Fixture::new().await;
+    let base = fixture.root.parent().unwrap();
+    let seed = base.join("seed");
+    std::fs::create_dir_all(&seed).unwrap();
+    git(&seed, &["init", "--quiet", "--initial-branch=main"]);
+    std::fs::write(seed.join("README.md"), "hello\n").unwrap();
+    std::fs::write(seed.join(".gitignore"), ".env\n").unwrap();
+    git(&seed, &["add", "--all"]);
+    git(&seed, &["commit", "--quiet", "-m", "Seed"]);
+    git(base, &["clone", "--quiet", "--bare", "seed", "origin.git"]);
+    let origin = base.join("origin.git").display().to_string();
+    git(base, &["clone", "--quiet", &origin, "member"]);
+    let member = std::fs::canonicalize(base.join("member")).unwrap();
+    git(&member, &["switch", "--quiet", "-c", "feature"]);
+    std::fs::write(member.join(".env"), "TOKEN=local\n").unwrap();
+    std::fs::write(member.join("README.md"), "stashed\n").unwrap();
+    git(&member, &["stash", "--quiet"]);
+    gremlet_worker::register_checkout(&fixture.root, &member, Some(&origin))
+        .await
+        .unwrap();
+
+    let in_member = |run_id: &str, prompt: &str| {
+        let mut assign = assign(run_id, "ws-1", prompt);
+        if let Some(workspace) = assign.workspace.as_mut() {
+            workspace.project_id = "prj-1".into();
+            workspace.policy = Some(v1::WorkspacePolicy {
+                mode: v1::WorkspaceMode::Existing.into(),
+                ..Default::default()
+            });
+            workspace.repositories = vec![v1::RepositorySpec {
+                url: origin.clone(),
+                base_ref: "main".into(),
+                branch: "gremlet/iss-1".into(),
+                path: "app".into(),
+                ..Default::default()
+            }];
+        }
+        assign
+    };
+    let on_feature = || git(&member, &["branch", "--show-current"]) == "feature";
+    let mut platform = Platform::new(fixture.supervisor());
+    platform
+        .send("cmd-1", platform_frame::Frame::Assign(in_member("run-1", "first")))
+        .await;
+    assert_eq!(platform.ended("run-1").await.reason, "completed");
+    wait_for(on_feature).await;
+    assert!(!member.join("notes.txt").exists());
+    assert_eq!(std::fs::read_to_string(member.join(".env")).unwrap(), "TOKEN=local\n");
+    assert_eq!(git(&member, &["stash", "list"]).lines().count(), 1);
+    assert_eq!(git(&member, &["status", "--porcelain"]), "");
+    assert_eq!(std::fs::read_to_string(member.join("README.md")).unwrap(), "hello\n");
+
+    std::fs::write(member.join("README.md"), "the member's own edit\n").unwrap();
+    platform
+        .send("cmd-2", platform_frame::Frame::Assign(in_member("run-2", "second")))
+        .await;
+    let refused = platform
+        .until(|f| match f {
+            worker_frame::Frame::RunStatus(s)
+                if s.run_id == "run-2" && s.phase() == v1::RunPhase::Rejected =>
+            {
+                Some(s.clone())
+            }
+            _ => None,
+        })
+        .await;
+    assert_eq!(refused.blocked_reason(), v1::BlockedReason::CheckoutDirty);
+    assert!(on_feature());
+    assert_eq!(
+        std::fs::read_to_string(member.join("README.md")).unwrap(),
+        "the member's own edit\n"
+    );
+
+    git(&member, &["checkout", "--quiet", "--", "README.md"]);
+    let mut retry = in_member("run-3", "second");
+    retry.attempt = 1;
+    platform
+        .send("cmd-3", platform_frame::Frame::Assign(retry))
+        .await;
+    assert_eq!(platform.ended("run-3").await.reason, "completed");
+    platform
+        .event("run-3", |e, p| {
+            e.kind == "tool.result" && p["output"] == "from run one"
+        })
+        .await;
+    wait_for(on_feature).await;
+    assert_eq!(git(&member, &["status", "--porcelain"]), "");
+    assert_eq!(std::fs::read_to_string(member.join(".env")).unwrap(), "TOKEN=local\n");
+}

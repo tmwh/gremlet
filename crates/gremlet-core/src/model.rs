@@ -358,6 +358,12 @@ vocabulary!(
         DiskPressure => "disk_pressure",
         /// The worker refused it: the project is at its workspace limit.
         WorkspaceLimit => "workspace_limit",
+        /// The shared checkout on the worker is held by another issue (section 7.7).
+        CheckoutBusy => "checkout_busy",
+        /// The worker refused it: the member's checkout has changes of the member's own.
+        CheckoutDirty => "checkout_dirty",
+        /// The worker refused it: the member's checkout is in the middle of a merge or rebase.
+        CheckoutUnfinished => "checkout_unfinished",
     }
 );
 

@@ -41,6 +41,7 @@ pub struct WorkerRow {
     pub connected_at: Option<OffsetDateTime>,
     pub last_seen_at: Option<OffsetDateTime>,
     pub disconnected_at: Option<OffsetDateTime>,
+    pub features: Vec<String>,
 }
 
 /// Where a confirmed worker goes, decided by the member who confirms it.
@@ -146,7 +147,8 @@ impl Tenant {
             SELECT
                 w.id, w.owner_member_id, w.pool, w.labels, w.hostname, w.os, w.arch,
                 k.public_key, w.created_by_member_id, w.created_at, k.revoked_at, w.status,
-                w.availability, w.worker_version, w.connected_at, w.last_seen_at, w.disconnected_at
+                w.availability, w.worker_version, w.connected_at, w.last_seen_at, w.disconnected_at,
+                w.features
             FROM worker w
             JOIN worker_key k ON k.worker_id = w.id
             WHERE w.org_id = $1
@@ -485,7 +487,8 @@ impl WorkerStore for Db {
             r#"
             UPDATE worker
             SET status = 'online', connection_id = $2, gateway_replica = $3, worker_version = $4,
-                connected_at = $5, last_seen_at = $5, disconnected_at = NULL, availability = $6
+                connected_at = $5, last_seen_at = $5, disconnected_at = NULL, availability = $6,
+                features = $7
             WHERE id = $1
             "#,
             worker.worker_id.uuid(),
@@ -494,6 +497,7 @@ impl WorkerStore for Db {
             connection.worker_version,
             at(connection.at),
             connection.availability.as_str(),
+            &connection.features,
         )
         .execute(tenant.conn())
         .await
@@ -591,6 +595,8 @@ impl WorkerStore for Db {
                     .map(|h| i64::try_from(h.clone_millis).unwrap_or(i64::MAX))
                     .collect();
                 let warm: Vec<bool> = holdings.iter().map(|h| h.warm_checkout).collect();
+                let checkouts: Vec<Option<String>> =
+                    holdings.iter().map(|h| h.checkout_path.clone()).collect();
                 sqlx::query!(
                     "DELETE FROM worker_repository WHERE worker_id = $1 AND NOT (remote_url = ANY($2))",
                     worker.worker_id.uuid(),
@@ -603,19 +609,21 @@ impl WorkerStore for Db {
                     r#"
                     INSERT INTO worker_repository (
                         org_id, worker_id, remote_url, fetch_shape, size_bytes, last_fetch_at,
-                        clone_millis, warm_checkout, updated_at
+                        clone_millis, warm_checkout, checkout_path, updated_at
                     )
                     SELECT $1, $2, u.remote_url, u.fetch_shape, u.size_bytes, u.last_fetch_at,
-                        u.clone_millis, u.warm_checkout, $3
+                        u.clone_millis, u.warm_checkout, u.checkout_path, $3
                     FROM unnest($4::text[], $5::text[], $6::int8[], $7::timestamptz[], $8::int8[],
-                        $9::bool[])
-                        AS u(remote_url, fetch_shape, size_bytes, last_fetch_at, clone_millis, warm_checkout)
+                        $9::bool[], $10::text[])
+                        AS u(remote_url, fetch_shape, size_bytes, last_fetch_at, clone_millis,
+                            warm_checkout, checkout_path)
                     ON CONFLICT (worker_id, remote_url) DO UPDATE SET
                         fetch_shape = excluded.fetch_shape,
                         size_bytes = excluded.size_bytes,
                         last_fetch_at = excluded.last_fetch_at,
                         clone_millis = excluded.clone_millis,
                         warm_checkout = excluded.warm_checkout,
+                        checkout_path = excluded.checkout_path,
                         updated_at = excluded.updated_at
                     "#,
                     org_id,
@@ -627,6 +635,7 @@ impl WorkerStore for Db {
                     &fetched as &[Option<OffsetDateTime>],
                     &clones,
                     &warm,
+                    &checkouts as &[Option<String>],
                 )
                 .execute(tenant.conn())
                 .await

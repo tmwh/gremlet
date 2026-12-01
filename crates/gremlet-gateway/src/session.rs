@@ -25,7 +25,11 @@ use gremlet_core::worker::{AccountReport, Connection, Presence, WorkerCredential
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Feature strings this gateway accepts.
-const FEATURES: &[&str] = &[gremlet_proto::features::AVAILABILITY];
+const FEATURES: &[&str] = &[
+    gremlet_proto::features::AVAILABILITY,
+    gremlet_proto::features::WORKSPACE_SHARED,
+    gremlet_proto::features::WORKSPACE_EXISTING,
+];
 
 fn availability(state: AvailabilityState) -> WorkerAvailability {
     match state {
@@ -102,6 +106,7 @@ pub(crate) async fn run(
                 at: SystemTime::now(),
                 worker_version: hello.worker_version.clone(),
                 availability: availability(hello.availability()),
+                features: accepted(&hello.features),
             },
         )
         .await;
@@ -223,12 +228,7 @@ fn welcome(
     });
     Welcome {
         protocol: Some(protocol),
-        features: hello
-            .features
-            .iter()
-            .filter(|feature| FEATURES.contains(&feature.as_str()))
-            .cloned()
-            .collect(),
+        features: accepted(&hello.features),
         min_worker_version: config.min_worker_version.clone(),
         recommended_worker_version: config.recommended_worker_version.clone(),
         limits: Some(Limits {
@@ -243,6 +243,15 @@ fn welcome(
         connection_id: connection_id.to_string(),
         server_time: Some(SystemTime::now().into()),
     }
+}
+
+/// The features of a Hello that this gateway accepts.
+fn accepted(features: &[String]) -> Vec<String> {
+    features
+        .iter()
+        .filter(|feature| FEATURES.contains(&feature.as_str()))
+        .cloned()
+        .collect()
 }
 
 /// A repository a worker reported holding, as the store keeps it (section 7.7).
@@ -261,6 +270,7 @@ fn holding(repository: RepositoryHolding) -> gremlet_core::worker::RepositoryHol
             .and_then(|t| SystemTime::try_from(t).ok()),
         clone_millis: repository.clone_millis,
         warm_checkout: repository.warm_checkout,
+        checkout_path: (!repository.checkout_path.is_empty()).then_some(repository.checkout_path),
     }
 }
 

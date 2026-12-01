@@ -56,6 +56,8 @@ pub struct Run {
     pub state: RunState,
     /// Why a queued run has not started. Null when nothing stops it.
     pub blocked_reason: Option<RunBlockedReason>,
+    /// With `checkout_busy`: the issue whose run holds the project's one checkout on the worker.
+    pub blocked_by_issue_id: Option<IssueId>,
     /// Why the run was asked to stop, if it was.
     pub stop_reason: Option<StopReason>,
     /// The number of the current placement on a worker; 0 before the first.
@@ -87,6 +89,7 @@ impl Run {
                 .map(str::parse)
                 .transpose()
                 .map_err(internal)?,
+            blocked_by_issue_id: row.blocked_by_issue_id.map(IssueId::from_uuid),
             stop_reason: row
                 .stop_reason
                 .as_deref()

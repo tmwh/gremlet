@@ -100,6 +100,8 @@ pub struct Connection {
     pub worker_version: String,
     /// Whether the worker takes new runs, from Hello.
     pub availability: WorkerAvailability,
+    /// The features of Hello that the platform accepted.
+    pub features: Vec<String>,
 }
 
 /// What a heartbeat learns about the connection it arrived on.
@@ -168,6 +170,9 @@ pub struct RepositoryHolding {
     /// How long the mirror's first fetch took.
     pub clone_millis: u64,
     pub warm_checkout: bool,
+    /// A member's existing checkout that the machine's owner registered: the absolute path it
+    /// is used at, with no mirror.
+    pub checkout_path: Option<String>,
 }
 
 /// What a worker reports about one account home it has (WRK-5, section 10.4). Never

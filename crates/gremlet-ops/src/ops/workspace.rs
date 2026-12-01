@@ -331,6 +331,51 @@ impl Layers<'_> {
     }
 }
 
+impl<'a> Layers<'a> {
+    /// The rows that apply to a team on a worker.
+    fn of(
+        rows: &'a [WorkspacePolicy],
+        team_id: Option<TeamId>,
+        worker_id: Option<WorkerId>,
+    ) -> Self {
+        let find = |scope: PolicyScope| {
+            rows.iter()
+                .find(|row| {
+                    row.scope == scope
+                        && match scope {
+                            PolicyScope::Project => true,
+                            PolicyScope::Worker => {
+                                worker_id.is_some() && row.worker_id == worker_id
+                            }
+                            PolicyScope::Team => team_id.is_some() && row.team_id == team_id,
+                        }
+                })
+                .map(|row| &row.settings)
+        };
+        Self {
+            project: find(PolicyScope::Project),
+            worker: find(PolicyScope::Worker),
+            team: find(PolicyScope::Team),
+        }
+    }
+}
+
+/// The mode that applies to a team on a worker, from the project's stored rows: what placement
+/// reads to know whether a run takes the checkout lease (section 7.7).
+pub(crate) fn mode_for(
+    rows: Vec<WorkspacePolicyRow>,
+    team_id: TeamId,
+    worker_id: WorkerId,
+) -> Result<WorkspaceMode> {
+    let rows = rows
+        .into_iter()
+        .map(WorkspacePolicy::from_row)
+        .collect::<Result<Vec<_>>>()?;
+    Ok(Layers::of(&rows, Some(team_id), Some(worker_id))
+        .pick(|f| f.mode, WorkspaceMode::Worktree)
+        .value)
+}
+
 /// Resolve the policy for a team on a worker from the project's rows. Pure, so dispatch and the
 /// interface agree.
 pub fn resolve(
@@ -339,23 +384,7 @@ pub fn resolve(
     team_id: Option<TeamId>,
     worker_id: Option<WorkerId>,
 ) -> ResolvedWorkspacePolicy {
-    let find = |scope: PolicyScope| {
-        rows.iter()
-            .find(|row| {
-                row.scope == scope
-                    && match scope {
-                        PolicyScope::Project => true,
-                        PolicyScope::Worker => worker_id.is_some() && row.worker_id == worker_id,
-                        PolicyScope::Team => team_id.is_some() && row.team_id == team_id,
-                    }
-            })
-            .map(|row| &row.settings)
-    };
-    let layers = Layers {
-        project: find(PolicyScope::Project),
-        worker: find(PolicyScope::Worker),
-        team: find(PolicyScope::Team),
-    };
+    let layers = Layers::of(rows, team_id, worker_id);
     let after_issue = layers.pick(|f| f.after_issue, AfterIssue::Remove);
     let keep_warm = match after_issue.value {
         AfterIssue::Remove => Sourced {
@@ -917,6 +946,9 @@ pub struct WorkerRepository {
     pub clone_millis: u64,
     /// Whether the worker keeps a checkout of the default branch for copy-on-write copies.
     pub warm_checkout: bool,
+    /// Set when the worker uses a member's existing checkout of the repository, registered on
+    /// the machine by its owner: the path it is used at, as it is, with no mirror.
+    pub checkout_path: Option<String>,
     /// When the worker last reported it.
     pub updated_at: Timestamp,
 }
@@ -932,6 +964,7 @@ impl WorkerRepository {
             last_fetch_at: row.last_fetch_at.map(Into::into),
             clone_millis: u64::try_from(row.clone_millis).unwrap_or(0),
             warm_checkout: row.warm_checkout,
+            checkout_path: row.checkout_path,
             updated_at: row.updated_at.into(),
         })
     }

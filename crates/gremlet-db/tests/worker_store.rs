@@ -212,6 +212,7 @@ async fn availability_is_recorded_for_the_current_connection_only() {
             at: SystemTime::now(),
             worker_version: "0.0.0".to_owned(),
             availability: WorkerAvailability::Paused,
+            features: vec!["workspace.shared.v1".to_owned()],
         },
     )
     .await
@@ -226,6 +227,10 @@ async fn availability_is_recorded_for_the_current_connection_only() {
         }
     };
     assert_eq!(availability(db).await, "paused");
+    let mut tenant = db.begin_tenant(alpha).await.expect("tenant");
+    let workers = tenant.list_workers(None, 1).await.expect("workers");
+    tenant.commit().await.expect("commit");
+    assert_eq!(workers[0].features, ["workspace.shared.v1"]);
     assert_eq!(
         db.set_availability(&credential, connection, WorkerAvailability::Accepting)
             .await

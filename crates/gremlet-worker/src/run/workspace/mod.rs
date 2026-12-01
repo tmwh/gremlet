@@ -15,6 +15,11 @@
 //! `refs/gremlet/parked/` in the mirror, removes the directory, and the next run restores it on
 //! its branch. A workspace in use is never touched. When nothing is left to free, the
 //! assignment is refused with a named blocked reason.
+//!
+//! The `shared` and `existing` modes, where an issue's workspace is its branch and its parked
+//! state in one checkout per project, are in [`shared`].
+
+mod shared;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -27,6 +32,10 @@ use gremlet_proto::v1;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 use tokio::io::AsyncWriteExt as _;
+
+pub use shared::{
+    RegisteredCheckout, register_checkout, registered_checkouts, unregister_checkout,
+};
 
 const STATE_FILE: &str = "workspaces.json";
 const PARKED_REFS: &str = "refs/gremlet/parked";
@@ -77,6 +86,32 @@ pub enum PrepareError {
         /// The project's `max_workspaces`.
         limit: u32,
     },
+    /// In the shared and existing modes: another issue holds the project's checkout with a
+    /// running attempt or a live background command.
+    #[error("checkout_busy: the checkout of project {project_id} is in use by workspace {holder}")]
+    CheckoutBusy {
+        /// The project the checkout belongs to.
+        project_id: String,
+        /// The workspace of the issue that holds it.
+        holder: String,
+    },
+    /// In the existing mode: the member's checkout has uncommitted changes or untracked files
+    /// that belong to no issue, so Gremlet leaves it as it is.
+    #[error("checkout_dirty: {path} has changes of its own: {}", paths.join(", "))]
+    CheckoutDirty {
+        /// The member's checkout.
+        path: PathBuf,
+        /// The first of the changed paths.
+        paths: Vec<String>,
+    },
+    /// In the existing mode: the member's checkout is in the middle of an operation.
+    #[error("checkout_unfinished: {path} is in the middle of a {operation}")]
+    CheckoutUnfinished {
+        /// The member's checkout.
+        path: PathBuf,
+        /// `merge`, `rebase`, `cherry-pick`, `revert`, or `bisect`.
+        operation: String,
+    },
 }
 
 impl PrepareError {
@@ -85,6 +120,9 @@ impl PrepareError {
         match self {
             Self::DiskPressure { .. } => v1::BlockedReason::DiskPressure,
             Self::WorkspaceLimit { .. } => v1::BlockedReason::WorkspaceLimit,
+            Self::CheckoutBusy { .. } => v1::BlockedReason::CheckoutBusy,
+            Self::CheckoutDirty { .. } => v1::BlockedReason::CheckoutDirty,
+            Self::CheckoutUnfinished { .. } => v1::BlockedReason::CheckoutUnfinished,
             _ => v1::BlockedReason::Unspecified,
         }
     }
@@ -142,6 +180,11 @@ pub trait WorkspacePreparer: Send + Sync {
     async fn report(&self, _in_use: &BTreeSet<String>) -> WorkspaceReport {
         WorkspaceReport::default()
     }
+
+    /// Give back what no attempt or background command uses any more: in the existing mode the
+    /// member's checkout returns to where the member left it. Called when an attempt ends and
+    /// before every heartbeat.
+    async fn settle(&self, _runtime: &dyn WorkspaceRuntime, _in_use: &BTreeSet<String>) {}
 }
 
 /// The `worktree` mode: git worktrees from bare mirrors kept under `<root>/repos`, with the
@@ -158,6 +201,9 @@ struct State {
     workspaces: BTreeMap<String, Workspace>,
     mirrors: BTreeMap<String, Mirror>,
     projects: BTreeMap<String, Limits>,
+    /// The one checkout per project of the shared and existing modes.
+    #[serde(default)]
+    checkouts: BTreeMap<String, shared::SharedCheckout>,
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
@@ -165,6 +211,9 @@ struct Limits {
     max_workspaces: u32,
     disk_budget_bytes: u64,
     keep_warm: u32,
+    /// In the shared mode: ignored files are cleaned when the checkout passes on.
+    #[serde(default)]
+    clean_ignored: bool,
 }
 
 impl Limits {
@@ -178,6 +227,7 @@ impl Limits {
             } else {
                 0
             },
+            clean_ignored: policy.ignored_files() == v1::IgnoredFiles::Clean,
         }
     }
 }
@@ -193,8 +243,33 @@ enum Kept {
     Warm,
 }
 
+/// How an issue's workspace is made (section 7.7).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Mode {
+    /// A worktree of its own.
+    #[default]
+    Worktree,
+    /// Its branch and parked state in the project's one checkout.
+    Shared,
+    /// Its branch and parked state in a member's checkout.
+    Existing,
+}
+
+impl Mode {
+    fn of(spec: &v1::WorkspaceSpec) -> Self {
+        match spec.policy.as_ref().map(v1::WorkspacePolicy::mode) {
+            Some(v1::WorkspaceMode::Shared) => Self::Shared,
+            Some(v1::WorkspaceMode::Existing) => Self::Existing,
+            _ => Self::Worktree,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Workspace {
+    #[serde(default)]
+    mode: Mode,
     project_id: String,
     kept: Kept,
     limits: Limits,
@@ -532,7 +607,9 @@ impl PlainWorktrees {
         let mut urls = BTreeSet::new();
         let mut parts = Vec::new();
         for (id, workspace) in &state.workspaces {
-            if workspace.project_id != project_id {
+            if workspace.project_id != project_id
+                || (workspace.mode != Mode::Worktree && workspace.kept == Kept::Ready)
+            {
                 continue;
             }
             urls.extend(workspace.checkouts.iter().map(|c| c.url.clone()));
@@ -551,7 +628,20 @@ impl PlainWorktrees {
                 parked_at: workspace.parked_ms.map(timestamp),
             });
         }
+        if let Some(checkout) = state.checkouts.get(project_id).filter(|c| !c.existing) {
+            parts.push(v1::DiskPart {
+                kind: v1::DiskPartKind::Workspace.into(),
+                workspace_id: checkout.key.clone(),
+                bytes: checkout.bytes,
+                in_use: checkout.holder.as_ref().is_some_and(|h| in_use.contains(h)),
+                last_used_at: Some(timestamp(checkout.last_used_ms)),
+                ..Default::default()
+            });
+        }
         for url in urls {
+            if !state.mirrors.contains_key(&url) {
+                continue;
+            }
             let bytes = state.mirrors.get(&url).map_or(0, |m| m.bytes);
             parts.push(v1::DiskPart {
                 kind: v1::DiskPartKind::Mirror.into(),
@@ -581,9 +671,16 @@ impl PlainWorktrees {
                 .workspaces
                 .iter()
                 .filter(|(id, w)| {
-                    w.project_id == project_id && w.kept == Kept::Ready && id.as_str() != target
+                    w.project_id == project_id
+                        && w.mode == Mode::Worktree
+                        && w.kept == Kept::Ready
+                        && id.as_str() != target
                 })
-                .count();
+                .count()
+                + state
+                    .checkouts
+                    .get(project_id)
+                    .map_or(0, |c| usize::from(!c.existing));
             let parts = Self::parts(state, project_id, in_use);
             let used: u64 = parts.iter().map(|p| p.bytes).sum();
             let free = if self.min_free_bytes > 0 {
@@ -607,6 +704,7 @@ impl PlainWorktrees {
                     .iter()
                     .filter(|(id, w)| {
                         w.kept == kept
+                            && w.mode == Mode::Worktree
                             && id.as_str() != target
                             && !in_use.contains(id.as_str())
                             && (anywhere || w.project_id == project_id)
@@ -709,10 +807,7 @@ fn check_spec(spec: &v1::WorkspaceSpec) -> Result<(), PrepareError> {
         .policy
         .as_ref()
         .map_or(v1::WorkspaceMode::Unspecified, v1::WorkspacePolicy::mode);
-    if !matches!(
-        mode,
-        v1::WorkspaceMode::Unspecified | v1::WorkspaceMode::Worktree
-    ) {
+    if mode == v1::WorkspaceMode::Clone {
         return Err(PrepareError::Invalid(format!(
             "workspace mode {} is not supported by this worker yet",
             mode.as_str_name()
@@ -730,6 +825,10 @@ impl WorkspacePreparer for PlainWorktrees {
         in_use: &BTreeSet<String>,
     ) -> Result<(), PrepareError> {
         check_spec(spec)?;
+        let mode = Mode::of(spec);
+        if mode != Mode::Worktree {
+            return self.admit_shared(runtime, spec, in_use, mode).await;
+        }
         let checkouts = checkouts_of(spec)?;
         let mut state = self.state().await;
         let limits = Limits::of(spec.policy.as_ref());
@@ -774,12 +873,17 @@ impl WorkspacePreparer for PlainWorktrees {
         spec: &v1::WorkspaceSpec,
     ) -> Result<WorkspaceHandle, PrepareError> {
         check_spec(spec)?;
+        let mode = Mode::of(spec);
+        if mode != Mode::Worktree {
+            return self.prepare_shared(runtime, spec, mode).await;
+        }
         let wanted = checkouts_of(spec)?;
         let mut state = self.state().await;
         let id = spec.workspace_id.clone();
         let handle = runtime.ensure(&WorkspaceSpec { key: id.clone() }).await?;
         let root = runtime.paths(&handle).outside;
         let mut workspace = state.workspaces.get(&id).cloned().unwrap_or(Workspace {
+            mode,
             project_id: spec.project_id.clone(),
             kept: Kept::Ready,
             limits: Limits::of(spec.policy.as_ref()),
@@ -857,6 +961,11 @@ impl WorkspacePreparer for PlainWorktrees {
         let mut state = self.state().await;
         let id = workspace.key.clone();
         let record = state.workspaces.get(&id).cloned();
+        if record.as_ref().is_some_and(|r| r.mode != Mode::Worktree) {
+            let result = self.release_shared(&mut state, runtime, &id).await;
+            self.save(&state).await;
+            return result;
+        }
         match record {
             Some(record) if record.kept == Kept::Ready && record.limits.keep_warm > 0 => {
                 if let Some(w) = state.workspaces.get_mut(&id) {
@@ -892,7 +1001,7 @@ impl WorkspacePreparer for PlainWorktrees {
 
     async fn report(&self, in_use: &BTreeSet<String>) -> WorkspaceReport {
         let state = self.state().await;
-        let repositories = state
+        let mut repositories: Vec<v1::RepositoryHolding> = state
             .mirrors
             .iter()
             .map(|(url, mirror)| v1::RepositoryHolding {
@@ -902,8 +1011,20 @@ impl WorkspacePreparer for PlainWorktrees {
                 last_fetch_at: (mirror.fetched_ms > 0).then(|| timestamp(mirror.fetched_ms)),
                 clone_millis: mirror.clone_millis,
                 warm_checkout: false,
+                checkout_path: String::new(),
             })
             .collect();
+        for registered in registered_checkouts(&self.root) {
+            let path = registered.path.display().to_string();
+            match repositories.iter_mut().find(|r| r.url == registered.url) {
+                Some(holding) => holding.checkout_path = path,
+                None => repositories.push(v1::RepositoryHolding {
+                    url: registered.url,
+                    checkout_path: path,
+                    ..Default::default()
+                }),
+            }
+        }
         let projects: BTreeSet<&String> = state
             .workspaces
             .values()
@@ -935,6 +1056,10 @@ impl WorkspacePreparer for PlainWorktrees {
             repositories,
             projects,
         }
+    }
+
+    async fn settle(&self, runtime: &dyn WorkspaceRuntime, in_use: &BTreeSet<String>) {
+        self.settle_existing(runtime, in_use).await;
     }
 }
 

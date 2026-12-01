@@ -62,6 +62,7 @@ pub struct WorkerRepositoryRow {
     pub last_fetch_at: Option<OffsetDateTime>,
     pub clone_millis: i64,
     pub warm_checkout: bool,
+    pub checkout_path: Option<String>,
     pub updated_at: OffsetDateTime,
 }
 
@@ -200,7 +201,7 @@ impl Tenant {
             WorkerRepositoryRow,
             r#"
             SELECT wr.worker_id, pr.id AS repository_id, wr.remote_url, wr.fetch_shape AS fetch, wr.size_bytes,
-                wr.last_fetch_at, wr.clone_millis, wr.warm_checkout, wr.updated_at
+                wr.last_fetch_at, wr.clone_millis, wr.warm_checkout, wr.checkout_path, wr.updated_at
             FROM worker_repository wr
             JOIN project_repository pr ON pr.remote_url = wr.remote_url
             WHERE pr.project_id = $1

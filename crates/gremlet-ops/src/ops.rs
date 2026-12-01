@@ -13,7 +13,7 @@ mod structure;
 mod team;
 mod transcript;
 mod worker;
-mod workspace;
+pub(crate) mod workspace;
 
 pub use account::{
     Account, AccountAcknowledge, AccountCreate, AccountDelete, AccountList, AccountPresence,
