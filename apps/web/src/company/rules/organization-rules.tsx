@@ -6,6 +6,7 @@ import { Plus } from "lucide-react";
 import { useContext, useState } from "react";
 import { ApiSessionContext } from "../../api-session";
 import { useMembers } from "../../issue-view/queries";
+import { useCompany } from "../queries";
 import { RuleEditor } from "../teams/context-editors";
 import { type Rule, useOrganizationRules } from "../teams/context-queries";
 import { loadModes, useAddressee } from "../teams/team-context";
@@ -17,6 +18,8 @@ export function OrganizationRules() {
   const addressee = useAddressee();
   const members = useMembers().data ?? [];
   const session = useContext(ApiSessionContext);
+  const company = useCompany();
+  const readOnly = company.role !== "owner" && company.role !== "admin";
   const [editing, setEditing] = useState<{ rule?: Rule } | null>(null);
   const memberName = (id?: string | null) =>
     id === session?.memberId
@@ -30,11 +33,18 @@ export function OrganizationRules() {
         <h2 className="text-lg font-semibold">
           <Trans>Organization rules</Trans>
         </h2>
-        <Button size="sm" variant="outline" onClick={() => setEditing({})}>
-          <Plus aria-hidden />
-          <Trans>New rule</Trans>
-        </Button>
+        {!readOnly && (
+          <Button size="sm" variant="outline" onClick={() => setEditing({})}>
+            <Plus aria-hidden />
+            <Trans>New rule</Trans>
+          </Button>
+        )}
       </div>
+      {readOnly && (
+        <p className="text-sm text-muted-foreground" data-read-only>
+          <Trans>Only owners and admins can change the organization’s rules.</Trans>
+        </p>
+      )}
       <p className="text-sm text-muted-foreground">
         <Trans>
           Every team inherits these. A team or a project can replace one with a rule of the same
@@ -93,7 +103,7 @@ export function OrganizationRules() {
       {editing && (
         <RuleEditor
           rule={editing.rule && (listed.find(({ id }) => id === editing.rule?.id) ?? editing.rule)}
-          readOnly={false}
+          readOnly={readOnly}
           memberName={memberName}
           onClose={() => setEditing(null)}
         />

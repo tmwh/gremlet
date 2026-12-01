@@ -47,7 +47,7 @@ const rule = (extra = {}) => ({
   ...extra,
 });
 
-function show(rules: unknown[]) {
+function show(rules: unknown[], role: ApiSession["role"] = "owner") {
   const writes: { path: string; body: unknown }[] = [];
   const reads: string[] = [];
   vi.stubGlobal("fetch", async (input: Request) => {
@@ -68,7 +68,7 @@ function show(rules: unknown[]) {
   render(
     <I18nProvider i18n={setupI18n({ locale: "en", messages: { en: {} } })}>
       <QueryClientProvider client={new QueryClient()}>
-        <ApiSessionContext.Provider value={session}>
+        <ApiSessionContext.Provider value={{ ...session, role }}>
           <OrganizationRules />
         </ApiSessionContext.Provider>
       </QueryClientProvider>
@@ -127,4 +127,18 @@ test("an existing rule shows its versions and rolls back to an earlier one", asy
   fireEvent.click(await screen.findByRole("button", { name: "Roll back to v1" }));
   await waitFor(() => expect(writes).toHaveLength(1));
   expect(writes[0]).toEqual({ path: "/v1/rules/rul_1/rollback", body: { version: 1 } });
+});
+
+test("a member who is not an owner or admin reads the rules and its versions, and changes nothing", async () => {
+  show([rule()], "member");
+  expect(
+    await screen.findByText("Only owners and admins can change the organization’s rules."),
+  ).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "New rule" })).toBeNull();
+  fireEvent.click(await screen.findByText("tests-first"));
+  await screen.findByText("v1", { selector: "span.font-medium" });
+  expect(screen.queryByRole("button", { name: "Save rule" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Archive" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Roll back to v1" })).toBeNull();
+  expect((screen.getByLabelText("Text") as HTMLTextAreaElement).disabled).toBe(true);
 });

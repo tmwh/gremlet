@@ -2,7 +2,7 @@ import { Button } from "@gremlet/ui/components/button";
 import { Card, CardContent } from "@gremlet/ui/components/card";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { type FormEvent, useId, useState } from "react";
-import { type Team, useTeams, useUpdateTeam } from "../queries";
+import { type Team, useCompany, useTeams, useUpdateTeam } from "../queries";
 import { controlClass } from "../teams/fields";
 import {
   type GuardKey,
@@ -56,6 +56,7 @@ function GuardForm({
   onSave,
   onCancel,
   pending,
+  readOnly,
 }: {
   initial: Values;
   hint: (key: GuardKey) => string;
@@ -63,6 +64,7 @@ function GuardForm({
   onSave: (values: Record<GuardKey, number | null>) => Promise<void>;
   onCancel?: () => void;
   pending: boolean;
+  readOnly: boolean;
 }) {
   const { t } = useLingui();
   const labels = useLabels();
@@ -114,6 +116,7 @@ function GuardForm({
             value={typed[key]}
             placeholder={hint(key)}
             data-guard={key}
+            readOnly={readOnly}
             onChange={(event) => {
               setTyped({ ...typed, [key]: event.target.value });
               setProblem("");
@@ -126,16 +129,18 @@ function GuardForm({
           {problem}
         </p>
       )}
-      <div className="flex gap-2">
-        <Button type="submit" size="sm" disabled={pending}>
-          <Trans>Save</Trans>
-        </Button>
-        {onCancel && (
-          <Button type="button" size="sm" variant="outline" onClick={onCancel}>
-            <Trans>Cancel</Trans>
+      {!readOnly && (
+        <div className="flex gap-2">
+          <Button type="submit" size="sm" disabled={pending}>
+            <Trans>Save</Trans>
           </Button>
-        )}
-      </div>
+          {onCancel && (
+            <Button type="button" size="sm" variant="outline" onClick={onCancel}>
+              <Trans>Cancel</Trans>
+            </Button>
+          )}
+        </div>
+      )}
     </form>
   );
 }
@@ -145,11 +150,13 @@ function TeamRow({
   effective,
   editing,
   onEdit,
+  readOnly,
 }: {
   team: Team;
   effective: GuardSettings;
   editing: boolean;
   onEdit: (open: boolean) => void;
+  readOnly: boolean;
 }) {
   const { t } = useLingui();
   const labels = useLabels();
@@ -168,7 +175,7 @@ function TeamRow({
     <li className="grid gap-2 py-3" data-guard-team={team.id}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="font-medium">{team.name}</span>
-        {!editing && (
+        {!editing && !readOnly && (
           <Button size="sm" variant="ghost" onClick={() => onEdit(true)}>
             <Trans>Edit</Trans>
           </Button>
@@ -180,6 +187,7 @@ function TeamRow({
           hint={(key) => String(effective[key])}
           label={t`Narrower values for ${team.name}`}
           pending={update.isPending}
+          readOnly={readOnly}
           onSave={save}
           onCancel={() => onEdit(false)}
         />
@@ -212,6 +220,8 @@ export function RunGuardsSettings() {
   const guards = useGuards();
   const teams = useTeams();
   const set = useSetGuards();
+  const company = useCompany();
+  const readOnly = company.role !== "owner" && company.role !== "admin";
   const [editing, setEditing] = useState<string>();
   const [adding, setAdding] = useState("");
   const [saved, setSaved] = useState(false);
@@ -243,6 +253,11 @@ export function RunGuardsSettings() {
 
   return (
     <div className="grid gap-4" data-run-guards>
+      {readOnly && (
+        <p className="text-sm text-muted-foreground" data-read-only>
+          <Trans>Only owners and admins can change the run guards.</Trans>
+        </p>
+      )}
       <Card className="py-4">
         <CardContent className="grid gap-3">
           <h2 className="text-lg font-semibold">
@@ -259,6 +274,7 @@ export function RunGuardsSettings() {
             hint={(key) => String(guardDefaults[key])}
             label={t`Organization run guards`}
             pending={set.isPending}
+            readOnly={readOnly}
             onSave={async (values) => {
               setSaved(false);
               await saveOrganization(values);
@@ -296,11 +312,12 @@ export function RunGuardsSettings() {
                   team={team}
                   effective={effective}
                   editing={editing === team.id}
+                  readOnly={readOnly}
                   onEdit={(open) => setEditing(open ? team.id : undefined)}
                 />
               ))}
           </ul>
-          {rest.length > 0 && (
+          {rest.length > 0 && !readOnly && (
             <div className="flex flex-wrap items-end gap-2">
               <label className="grid gap-1 text-sm">
                 <Trans>Give a team values of its own</Trans>

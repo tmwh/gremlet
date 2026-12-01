@@ -13,7 +13,7 @@ msgid " or "
 msgstr " or "
 
 #. placeholder {0}: effective[key]
-#: src/company/guards/run-guards.tsx:198
+#: src/company/guards/run-guards.tsx:206
 msgid "(changes nothing: the organization's is {0})"
 msgstr "(changes nothing: the organization's is {0})"
 
@@ -336,7 +336,7 @@ msgid "{0}, version {1}"
 msgstr "{0}, version {1}"
 
 #. placeholder {0}: labels[key].name
-#: src/company/guards/run-guards.tsx:88
+#: src/company/guards/run-guards.tsx:90
 msgid "{0}: enter a whole number from {min} to {max}, or leave it empty."
 msgstr "{0}: enter a whole number from {min} to {max}, or leave it empty."
 
@@ -700,7 +700,7 @@ msgstr "a member"
 
 #: src/company/approvals/approvals-page.tsx:48
 #: src/company/projects/team-tree.tsx:168
-#: src/company/rules/organization-rules.tsx:24
+#: src/company/rules/organization-rules.tsx:27
 #: src/company/staffing/hire-card.tsx:224
 #: src/company/staffing/hiring-policy.tsx:158
 #: src/company/staffing/on-demand-banner.tsx:63
@@ -757,7 +757,7 @@ msgstr "a one-line description; the agent opens the full text when it needs it"
 msgid "a person"
 msgstr "a person"
 
-#: src/company/guards/run-guards.tsx:342
+#: src/company/guards/run-guards.tsx:359
 msgid "A person can end any run."
 msgstr "A person can end any run."
 
@@ -807,7 +807,7 @@ msgstr "A shell in this issue’s workspace on {worker}. The team keeps working 
 msgid "a sub-issue"
 msgstr "a sub-issue"
 
-#: src/company/rules/organization-rules.tsx:70
+#: src/company/rules/organization-rules.tsx:80
 #: src/issue-view/assignment.ts:34
 msgid "a team"
 msgstr "a team"
@@ -822,7 +822,7 @@ msgstr "A team"
 msgid "A team cannot change any of this. A managing team can ask for one hire beyond a limit, and a person answers that one request. Raising a limit is done here, by a person."
 msgstr "A team cannot change any of this. A managing team can ask for one hire beyond a limit, and a person answers that one request. Raising a limit is done here, by a person."
 
-#: src/company/guards/run-guards.tsx:280
+#: src/company/guards/run-guards.tsx:296
 msgid "A team may keep to smaller values than the organization's. The smaller one holds, so a larger value changes nothing."
 msgstr "A team may keep to smaller values than the organization's. The smaller one holds, so a larger value changes nothing."
 
@@ -1177,7 +1177,7 @@ msgstr "Always in the lead’s system text"
 msgid "Always text"
 msgstr "Always text"
 
-#: src/company/guards/run-guards.tsx:338
+#: src/company/guards/run-guards.tsx:355
 msgid "Always there, not a setting"
 msgstr "Always there, not a setting"
 
@@ -1392,7 +1392,7 @@ msgstr "Archive subagent"
 msgid "Archive team"
 msgstr "Archive team"
 
-#: src/company/rules/organization-rules.tsx:79
+#: src/company/rules/organization-rules.tsx:89
 #: src/company/teams/team-context.tsx:525
 #: src/company/teams/teams-page.tsx:164
 #: src/company/templates/template-parts.tsx:12
@@ -1710,7 +1710,7 @@ msgstr "Cached input"
 msgid "Cached input (optional)"
 msgstr "Cached input (optional)"
 
-#: src/company/guards/run-guards.tsx:135
+#: src/company/guards/run-guards.tsx:139
 #: src/company/orchestration/controls.tsx:351
 #: src/company/projects/add-project-dialog.tsx:243
 #: src/company/projects/project-intake.tsx:357
@@ -1904,7 +1904,7 @@ msgstr "Choose a project."
 msgid "Choose a provider"
 msgstr "Choose a provider"
 
-#: src/company/guards/run-guards.tsx:312
+#: src/company/guards/run-guards.tsx:329
 #: src/company/workspace/project-workspace.tsx:419
 msgid "Choose a team"
 msgstr "Choose a team"
@@ -2392,7 +2392,7 @@ msgstr "Could not load the project's intake."
 msgid "Could not load the provider's notice. Try again."
 msgstr "Could not load the provider's notice. Try again."
 
-#: src/company/guards/run-guards.tsx:222
+#: src/company/guards/run-guards.tsx:232
 msgid "Could not load the run guards."
 msgstr "Could not load the run guards."
 
@@ -2602,7 +2602,7 @@ msgstr "Couldn’t compile this team’s context."
 msgid "Couldn’t load teams."
 msgstr "Couldn’t load teams."
 
-#: src/company/rules/organization-rules.tsx:47
+#: src/company/rules/organization-rules.tsx:57
 msgid "Couldn’t load the organization’s rules."
 msgstr "Couldn’t load the organization’s rules."
 
@@ -2650,7 +2650,7 @@ msgstr "Couldn’t save these settings. Check the fields and try again."
 msgid "Couldn’t save this agent. Check the fields and try again."
 msgstr "Couldn’t save this agent. Check the fields and try again."
 
-#: src/company/guards/run-guards.tsx:96
+#: src/company/guards/run-guards.tsx:98
 msgid "Couldn’t save. Nothing changed. Try again."
 msgstr "Couldn’t save. Nothing changed. Try again."
 
@@ -2959,7 +2959,7 @@ msgstr "Each issue gets its own clone inside a container."
 msgid "Each issue gets its own directory using one copy of the repository on the worker."
 msgstr "Each issue gets its own directory using one copy of the repository on the worker."
 
-#: src/company/guards/run-guards.tsx:173
+#: src/company/guards/run-guards.tsx:180
 #: src/company/projects/project-intake.tsx:201
 #: src/company/workspace/project-workspace.tsx:175
 #: src/issue-view/composer.tsx:394
@@ -3115,7 +3115,7 @@ msgstr "Every login that could run the new team is inside a limit window. Hire a
 msgid "Every team can run on it, each attempt in a container."
 msgstr "Every team can run on it, each attempt in a container."
 
-#: src/company/rules/organization-rules.tsx:39
+#: src/company/rules/organization-rules.tsx:49
 msgid "Every team inherits these. A team or a project can replace one with a rule of the same key, and a team can switch one off for itself."
 msgstr "Every team inherits these. A team or a project can replace one with a rule of the same key, and a team can switch one off for itself."
 
@@ -3224,7 +3224,7 @@ msgstr "For a worker"
 msgid "For example {0}"
 msgstr "For example {0}"
 
-#: src/company/guards/run-guards.tsx:249
+#: src/company/guards/run-guards.tsx:264
 msgid "For the organization"
 msgstr "For the organization"
 
@@ -3303,7 +3303,7 @@ msgstr "GitHub's installation page is not an http or https URL."
 msgid "Give {name} something to do"
 msgstr "Give {name} something to do"
 
-#: src/company/guards/run-guards.tsx:306
+#: src/company/guards/run-guards.tsx:323
 msgid "Give a team values of its own"
 msgstr "Give a team values of its own"
 
@@ -4225,7 +4225,7 @@ msgstr "Loading the document…"
 msgid "Loading the hiring policy…"
 msgstr "Loading the hiring policy…"
 
-#: src/company/guards/run-guards.tsx:228
+#: src/company/guards/run-guards.tsx:238
 msgid "Loading the run guards…"
 msgstr "Loading the run guards…"
 
@@ -4490,7 +4490,7 @@ msgstr "Name"
 msgid "Name one directory per line. These paths add to inherited paths. With no paths at any scope, the whole tree is checked out."
 msgstr "Name one directory per line. These paths add to inherited paths. With no paths at any scope, the whole tree is checked out."
 
-#: src/company/guards/run-guards.tsx:277
+#: src/company/guards/run-guards.tsx:293
 msgid "Narrower for a team"
 msgstr "Narrower for a team"
 
@@ -4499,7 +4499,7 @@ msgid "Narrower in"
 msgstr "Narrower in"
 
 #. placeholder {0}: team.name
-#: src/company/guards/run-guards.tsx:181
+#: src/company/guards/run-guards.tsx:188
 msgid "Narrower values for {0}"
 msgstr "Narrower values for {0}"
 
@@ -4563,7 +4563,7 @@ msgstr "New memory entry"
 msgid "New projects: {0}"
 msgstr "New projects: {0}"
 
-#: src/company/rules/organization-rules.tsx:35
+#: src/company/rules/organization-rules.tsx:39
 #: src/company/teams/context-editors.tsx:119
 #: src/company/teams/team-context.tsx:486
 msgid "New rule"
@@ -4762,7 +4762,7 @@ msgstr "No shared worker runs containers · pair a personal worker"
 msgid "No signed-in account"
 msgstr "No signed-in account"
 
-#: src/company/guards/run-guards.tsx:287
+#: src/company/guards/run-guards.tsx:303
 msgid "No team has values of its own."
 msgstr "No team has values of its own."
 
@@ -5215,6 +5215,14 @@ msgstr "Only its lead."
 msgid "Only owners and admins can change the organization's keys."
 msgstr "Only owners and admins can change the organization's keys."
 
+#: src/company/rules/organization-rules.tsx:45
+msgid "Only owners and admins can change the organization’s rules."
+msgstr "Only owners and admins can change the organization’s rules."
+
+#: src/company/guards/run-guards.tsx:258
+msgid "Only owners and admins can change the run guards."
+msgstr "Only owners and admins can change the run guards."
+
 #: src/secrets/secret-settings.tsx:203
 msgid "Only owners and admins can change these secrets."
 msgstr "Only owners and admins can change these secrets."
@@ -5379,8 +5387,8 @@ msgstr "Organization issues"
 msgid "Organization name"
 msgstr "Organization name"
 
-#: src/company/rules/organization-rules.tsx:28
 #: src/company/rules/organization-rules.tsx:31
+#: src/company/rules/organization-rules.tsx:34
 msgid "Organization rules"
 msgstr "Organization rules"
 
@@ -5388,7 +5396,7 @@ msgstr "Organization rules"
 msgid "Organization rules are written by owners and admins, and project rules live in .gremlet/rules/ in the repository, changed by pull request. A team rule with the same key replaces one for this team, and the team can switch one off for itself."
 msgstr "Organization rules are written by owners and admins, and project rules live in .gremlet/rules/ in the repository, changed by pull request. A team rule with the same key replaces one for this team, and the team can switch one off for itself."
 
-#: src/company/guards/run-guards.tsx:260
+#: src/company/guards/run-guards.tsx:275
 msgid "Organization run guards"
 msgstr "Organization run guards"
 
@@ -6343,7 +6351,7 @@ msgstr "Runs that need this login wait and start again by themselves at {at}. Th
 msgid "runs this call once, exactly as shown, as the team."
 msgstr "runs this call once, exactly as shown, as the team."
 
-#: src/company/guards/run-guards.tsx:131
+#: src/company/guards/run-guards.tsx:135
 #: src/company/teams/context-editors.tsx:594
 #: src/issue-view/request-cards.tsx:391
 msgid "Save"
@@ -6420,7 +6428,7 @@ msgstr "Saved as {0}, version {1}."
 msgid "Saved. It applies from the next hire."
 msgstr "Saved. It applies from the next hire."
 
-#: src/company/guards/run-guards.tsx:269
+#: src/company/guards/run-guards.tsx:285
 msgid "Saved. It applies from the next run."
 msgstr "Saved. It applies from the next run."
 
@@ -6600,7 +6608,7 @@ msgstr "Set up a place for your teams and issues. A repository is optional."
 msgid "Set up Gremlet"
 msgstr "Set up Gremlet"
 
-#: src/company/guards/run-guards.tsx:329
+#: src/company/guards/run-guards.tsx:346
 msgid "Set values"
 msgstr "Set values"
 
@@ -7455,7 +7463,7 @@ msgstr "The organization has no key for the provider of the lead’s model. Add 
 msgid "The organization is held."
 msgstr "The organization is held."
 
-#: src/company/rules/organization-rules.tsx:54
+#: src/company/rules/organization-rules.tsx:64
 msgid "The organization owns no rules yet."
 msgstr "The organization owns no rules yet."
 
@@ -7646,7 +7654,7 @@ msgstr "There is no text to show."
 msgid "These come with Gremlet. Save one of your teams as a template to make your own."
 msgstr "These come with Gremlet. Save one of your teams as a template to make your own."
 
-#: src/company/guards/run-guards.tsx:252
+#: src/company/guards/run-guards.tsx:267
 msgid "These hold for every team. An empty value goes back to the default shown in it. A change applies from the next run."
 msgstr "These hold for every team. An empty value goes back to the default shown in it. A change applies from the next run."
 
@@ -8093,7 +8101,7 @@ msgstr "Usage"
 msgid "Usage and budgets"
 msgstr "Usage and budgets"
 
-#: src/company/guards/run-guards.tsx:345
+#: src/company/guards/run-guards.tsx:362
 msgid "Usage that arrives late never blocks a run."
 msgstr "Usage that arrives late never blocks a run."
 
@@ -8662,7 +8670,7 @@ msgid "you"
 msgstr "you"
 
 #: src/company/approvals/approvals-page.tsx:47
-#: src/company/rules/organization-rules.tsx:23
+#: src/company/rules/organization-rules.tsx:26
 #: src/company/teams/team-context.tsx:452
 #: src/inbox/inbox-page.tsx:84
 #: src/issue-view/issue-view.tsx:147

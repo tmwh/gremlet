@@ -21,7 +21,7 @@ const session: ApiSession = {
   role: "owner",
 };
 
-function show(guards = guardDefaults, teams: unknown[] = []) {
+function show(guards = guardDefaults, teams: unknown[] = [], role: ApiSession["role"] = "owner") {
   const writes: { path: string; body: unknown }[] = [];
   vi.stubGlobal("fetch", async (input: Request) => {
     const path = new URL(input.url).pathname;
@@ -33,7 +33,7 @@ function show(guards = guardDefaults, teams: unknown[] = []) {
   render(
     <I18nProvider i18n={setupI18n({ locale: "en", messages: { en: {} } })}>
       <QueryClientProvider client={new QueryClient()}>
-        <ApiSessionContext.Provider value={session}>
+        <ApiSessionContext.Provider value={{ ...session, role }}>
           <RunGuardsSettings />
         </ApiSessionContext.Provider>
       </QueryClientProvider>
@@ -132,4 +132,31 @@ test("gives a team without values a form from the list", async () => {
   });
   fireEvent.click(screen.getByRole("button", { name: "Set values" }));
   expect(screen.getByRole("form", { name: "Narrower values for Docs team" })).toBeTruthy();
+});
+
+test("a member who is not an owner or admin reads the guards and cannot change them", async () => {
+  show(
+    guardDefaults,
+    [
+      team("tem_1", "Core team", { guards: { issue_runs_per_hour: 6 } }),
+      team("tem_2", "Docs team"),
+    ],
+    "member",
+  );
+  const form = await screen.findByRole("form", { name: "Organization run guards" });
+  expect(screen.getByText("Only owners and admins can change the run guards.")).toBeTruthy();
+  expect((form.querySelector("[data-guard=attempt_limit]") as HTMLInputElement).readOnly).toBe(
+    true,
+  );
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  expect(screen.queryByLabelText("Give a team values of its own")).toBeNull();
+  expect(document.querySelector("[data-guard-chip=issue_runs_per_hour]")).toBeTruthy();
+});
+
+test("an admin gets the controls", async () => {
+  show(guardDefaults, [], "admin");
+  await screen.findByRole("form", { name: "Organization run guards" });
+  expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
+  expect(document.querySelector("[data-read-only]")).toBeNull();
 });
