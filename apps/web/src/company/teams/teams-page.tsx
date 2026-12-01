@@ -12,6 +12,7 @@ import { AddTeamDialog, useCanAddTeam } from "./add-team-dialog";
 import { accessLabels, harnessLabels } from "./fields";
 import { Gremlin } from "./gremlin";
 import { TeamChat } from "./team-chat";
+import { TeamContext } from "./team-context";
 import { TeamQueue } from "./team-queue";
 import { TeamRoster } from "./team-roster";
 import { TeamSettings } from "./team-settings";
@@ -96,7 +97,7 @@ export function TeamsPage() {
   );
 }
 
-export type TeamTab = "chat" | "roster" | "settings" | "queue";
+export type TeamTab = "chat" | "roster" | "context" | "settings" | "queue";
 type TeamTabs = { tab: TeamTab; onTabChange: (tab: TeamTab) => void };
 
 export function TeamPage({ teamId, tab, onTabChange }: TeamTabs & { teamId: string }) {
@@ -177,7 +178,13 @@ function TeamDetails({ team, tab, onTabChange }: TeamTabs & { team: Team }) {
       <Tabs
         value={tab}
         onValueChange={(value) => {
-          if (value === "chat" || value === "queue" || value === "roster" || value === "settings")
+          if (
+            value === "chat" ||
+            value === "queue" ||
+            value === "roster" ||
+            value === "context" ||
+            value === "settings"
+          )
             onTabChange(value);
         }}
         className="gap-5"
@@ -207,6 +214,12 @@ function TeamDetails({ team, tab, onTabChange }: TeamTabs & { team: Team }) {
               <Trans>Roster</Trans>
             </TabsTrigger>
             <TabsTrigger
+              value="context"
+              className="px-3 max-[430px]:flex-1 max-[430px]:px-1 max-[360px]:text-xs"
+            >
+              <Trans>Context</Trans>
+            </TabsTrigger>
+            <TabsTrigger
               value="settings"
               className="px-3 max-[430px]:flex-1 max-[430px]:px-1 max-[360px]:text-xs"
             >
@@ -222,6 +235,9 @@ function TeamDetails({ team, tab, onTabChange }: TeamTabs & { team: Team }) {
         </TabsContent>
         <TabsContent value="roster" keepMounted>
           <TeamRoster team={team} />
+        </TabsContent>
+        <TabsContent value="context">
+          <TeamContext team={team} />
         </TabsContent>
         <TabsContent value="settings" keepMounted>
           <TeamSettings team={team} projectVisibility={project.data?.visibility} />

@@ -3,7 +3,10 @@ import { TeamPage, type TeamTab } from "../company/teams/teams-page";
 
 export const Route = createFileRoute("/_workspace/teams/$teamId")({
   validateSearch: (search): { tab?: TeamTab } =>
-    search.tab === "queue" || search.tab === "roster" || search.tab === "settings"
+    search.tab === "queue" ||
+    search.tab === "roster" ||
+    search.tab === "context" ||
+    search.tab === "settings"
       ? { tab: search.tab }
       : {},
   component: TeamRoute,

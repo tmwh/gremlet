@@ -20,6 +20,7 @@ import {
   type Request,
   requestId,
 } from "./requests";
+import { RuleChange } from "./rule-change";
 
 type Schemas = components["schemas"];
 
@@ -139,6 +140,7 @@ function useAct(issueId: string) {
       setBusy(false);
       void cache.invalidateQueries({ queryKey: viewKey(company, issueId) });
       void cache.invalidateQueries({ queryKey: myRequestsKey(company) });
+      void cache.invalidateQueries({ queryKey: company.key("context") });
     }
   }
   return { busy, error, act, request: () => company.request() };
@@ -548,8 +550,9 @@ function ApprovalCard({
           {expired && <> · {t`This approval expired; the call will not run.`}</>}
         </Fact>
       </Facts>
+      {approval.gate === "context_change" && <RuleChange approval={approval} />}
       {!harness || !tried.target ? (
-        <details className="group" open>
+        <details className="group" open={approval.gate !== "context_change"}>
           <summary className="cursor-pointer text-xs text-muted-foreground">
             <Trans>Arguments</Trans>
           </summary>
@@ -590,7 +593,7 @@ function ApprovalCard({
         ) : (
           <>
             <Button variant="outline" disabled={disabled} onClick={() => void decide("reject")}>
-              <Trans>Deny</Trans>
+              {approval.gate === "context_change" ? <Trans>Decline</Trans> : <Trans>Deny</Trans>}
             </Button>
             <Button
               disabled={disabled}

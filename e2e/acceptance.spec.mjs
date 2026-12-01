@@ -1771,6 +1771,445 @@ test("smoke/TMW-111 lists every oh-my-pi provider login of a worker, chooses one
   expect((await ompLogins()).find((login) => login.chosen)?.provider).toBe("anthropic");
 });
 
+// A development team on the stub harness tagged engineering, with a qa subagent, for the context
+// screens: its lead plays `lead`, where "@team" stands for the team's id, and the browser is signed
+// in on the team's Context tab.
+async function contextTeam(platform, scratch, stub, page, lead = []) {
+  const setup = await stubTeam(platform, scratch, stub, "claude_code", lead);
+  const { api, team } = setup;
+  const script = resolve(scratch, "team-script.json");
+  await writeFile(script, (await readFile(script, "utf8")).replaceAll("@team", team.id));
+  await api(`/v1/teams/${team.id}/update`, {
+    method: "POST",
+    data: { disciplines: ["engineering"] },
+  });
+  await api(`/v1/teams/${team.id}/agents`, {
+    method: "POST",
+    status: 201,
+    data: { name: "Gasket", handle: "qa", role_description: "Tries to break it" },
+  });
+  const rule = (data) =>
+    api("/v1/rules", {
+      method: "POST",
+      data: { load_mode: "always", selector: {}, enabled: true, ...data },
+    });
+  const toolResults = async ({ id }) =>
+    (await api(`/v1/issues/${id}/transcript`)).items
+      .filter((event) => event.kind === "tool.result")
+      .map((event) => JSON.stringify(event.payload));
+  await signIn(page, platform);
+  const open = async (view) => {
+    await page.goto(`${platform.origin}/teams/${team.id}?tab=context`);
+    await page.getByRole("button", { name: view, exact: true }).click();
+  };
+  return { ...setup, rule, toolResults, open };
+}
+
+const ruleRow = (scope, key) => scope.locator(`li[data-rule="${key}"]`);
+
+acceptance(
+  "US-11.6",
+  "the effective context of the lead and a subagent explains every rule that applies and every one that does not, and is a toolset operation",
+  async ({ page, platform, scratch, stub }) => {
+    const { api, team, issue, runs, rule, toolResults, open } = await contextTeam(
+      platform,
+      scratch,
+      stub,
+      page,
+      [
+        {
+          when: "Explain what Gasket is told",
+          steps: [
+            gremlet("context_effective", { team_id: "@team", agent: "qa" }),
+            { do: "say", text: "explained" },
+          ],
+        },
+      ],
+    );
+    await rule({
+      owner_type: "organization",
+      key: "merge-policy",
+      description: "Never merge alone",
+      body: "Ask before merging.",
+    });
+    await rule({
+      owner_type: "organization",
+      key: "eng-style",
+      description: "How engineers write code",
+      body: "Small commits.",
+      selector: { disciplines: ["engineering"] },
+    });
+    await rule({
+      owner_type: "organization",
+      key: "planning",
+      description: "How goals become issues",
+      body: "Plan in issues.",
+      selector: { disciplines: ["management"] },
+    });
+    await rule({
+      owner_type: "organization",
+      key: "lead-notes",
+      description: "How the lead delegates",
+      body: "Delegate with a brief.",
+      load_mode: "index",
+      selector: { roles: ["lead"] },
+    });
+    await rule({
+      owner_type: "organization",
+      key: "bug-triage",
+      description: "Reproduce before fixing",
+      body: "Reproduce it first.",
+      load_mode: "trigger",
+      selector: { labels: ["bug"] },
+    });
+
+    await open("Effective context");
+    const view = page.getByRole("region", { name: "What Dot is told" });
+    const always = view.getByRole("region", { name: "Always", exact: true });
+    for (const chip of [
+      "Organization",
+      "Platform · v1",
+      "to disciplines: engineering",
+      "System text",
+    ]) {
+      await expect(ruleRow(always, "eng-style")).toContainText(chip);
+    }
+    await expect(ruleRow(always, "merge-policy")).toContainText("to Everyone");
+    const index = view.getByRole("region", { name: "Index", exact: true });
+    await expect(ruleRow(index, "lead-notes")).toContainText("to roles: lead");
+    await expect(ruleRow(index, "lead-notes")).toContainText("Toolset: rule_read");
+    await expect(view.getByRole("region", { name: "Trigger", exact: true })).toContainText(
+      "None for this choice",
+    );
+
+    await view.getByRole("button", { name: /^Not applied/ }).click();
+    const notApplied = view.getByRole("list", { name: "Not applied" });
+    await expect(ruleRow(notApplied, "planning")).toContainText(
+      "Addressed to management; Dot is tagged engineering.",
+    );
+    await expect(ruleRow(notApplied, "bug-triage")).toContainText(
+      "Addressed to the labels bug. Choose a label to see it apply.",
+    );
+
+    await page.getByLabel("On an issue labelled").fill("bug");
+    await page.getByRole("button", { name: "Show", exact: true }).click();
+    const trigger = view.getByRole("region", { name: "Trigger", exact: true });
+    await expect(ruleRow(trigger, "bug-triage")).toContainText("Opening message of the run");
+    await expect(ruleRow(trigger, "bug-triage")).toContainText("to labels: bug");
+
+    await page.getByRole("button", { name: /Gasket/ }).click();
+    const gasket = page.getByRole("region", { name: "What Gasket is told" });
+    await expect(
+      ruleRow(gasket.getByRole("region", { name: "Always", exact: true }), "eng-style"),
+    ).toBeVisible();
+    await gasket.getByRole("button", { name: /^Not applied/ }).click();
+    await expect(
+      ruleRow(gasket.getByRole("list", { name: "Not applied" }), "lead-notes"),
+    ).toContainText("Addressed to lead, not to Gasket.");
+
+    const explain = await issue("Explain what Gasket is told");
+    await expect
+      .poll(async () => (await runs(explain))[0]?.state, { timeout: 30_000 })
+      .toBe("ended");
+    const viaToolset = (await toolResults(explain)).join("\n");
+    const viaApi = await api(`/v1/context/effective?team_id=${team.id}&agent=qa`);
+    const qa = viaApi.agents.find((agent) => agent.handle === "qa");
+    expect(qa.applied.map(({ rule }) => rule.key)).toEqual(
+      expect.arrayContaining(["eng-style", "merge-policy"]),
+    );
+    for (const { rule: applied } of qa.applied) expect(viaToolset).toContain(applied.key);
+    for (const { rule: excluded } of qa.excluded) expect(viaToolset).toContain(excluded.key);
+  },
+);
+
+acceptance(
+  "US-11.2",
+  "a team rule replaces a project rule of the same key, and a broader rule switched off shows with its reason",
+  async ({ page, platform, scratch, stub }) => {
+    const { project, rule, open } = await contextTeam(platform, scratch, stub, page);
+    await rule({
+      owner_type: "project",
+      project_id: project.id,
+      key: "review-notes",
+      description: "What a review needs",
+      body: "Project review notes.",
+    });
+    await rule({
+      owner_type: "organization",
+      key: "pr-style",
+      description: "How pull requests are described",
+      body: "One change per pull request.",
+    });
+
+    await open("Rules");
+    const broader = page.getByRole("region", { name: "Rules from broader owners" });
+    await ruleRow(broader, "review-notes")
+      .getByRole("button", { name: "Replace for this team" })
+      .click();
+    const editor = page.getByRole("dialog", { name: "New rule" });
+    await expect(editor.getByLabel("Key")).toHaveValue("review-notes");
+    await editor
+      .getByRole("textbox", { name: "Description" })
+      .fill("What a review needs in this team");
+    await editor.getByRole("textbox", { name: "Text" }).fill("Team review notes.");
+    await expect(editor.getByTestId("who-gets-this")).toContainText(
+      "Dot, Gasket · 2 of 2 agents in Development.",
+    );
+    await editor.getByRole("button", { name: "Save rule" }).click();
+    await expect(editor).toBeHidden();
+    await expect(ruleRow(broader, "review-notes")).toContainText("Replaced for this team");
+    await ruleRow(broader, "pr-style")
+      .getByRole("button", { name: "Switch off for this team" })
+      .click();
+    await expect(ruleRow(broader, "pr-style")).toContainText("Switched off for this team");
+    const own = page.getByRole("region", { name: "Rules Development owns" });
+    await expect(ruleRow(own, "pr-style")).toContainText("Switches off the broader rule");
+
+    await page.getByRole("button", { name: "Effective context", exact: true }).click();
+    const view = page.getByRole("region", { name: "What Dot is told" });
+    const applied = ruleRow(
+      view.getByRole("region", { name: "Always", exact: true }),
+      "review-notes",
+    );
+    await expect(applied).toHaveCount(1);
+    await expect(applied).toContainText("Development");
+    await expect(applied).toContainText("Replaces the project’s rule");
+    await view.getByRole("button", { name: /^Not applied/ }).click();
+    const notApplied = view.getByRole("list", { name: "Not applied" });
+    await expect(
+      ruleRow(notApplied, "review-notes").locator('[data-reason="replaced"]'),
+    ).toHaveText("Replaced by the rule with the same key from Development.");
+    await expect(
+      ruleRow(notApplied, "pr-style").locator('[data-reason="switched_off"]'),
+    ).toHaveText("Switched off by Development for its own runs.");
+
+    await page.getByRole("button", { name: "Rules", exact: true }).click();
+    await ruleRow(broader, "pr-style").getByRole("button", { name: "Switch back on" }).click();
+    await expect(ruleRow(broader, "pr-style")).not.toContainText("Switched off for this team");
+    await page.getByRole("button", { name: "Effective context", exact: true }).click();
+    await expect(
+      ruleRow(view.getByRole("region", { name: "Always", exact: true }), "pr-style"),
+    ).toBeVisible();
+  },
+);
+
+test("smoke/WP-38-rule-versions an agent's rule proposal applies only once a person approves it, and a rule rolls back to an earlier version", async ({
+  page,
+  platform,
+  scratch,
+  stub,
+}) => {
+  const { api, team, issue, runs, open } = await contextTeam(platform, scratch, stub, page, [
+    {
+      when: "Write down how we work",
+      steps: [
+        gremlet("rule_upsert", {
+          owner_type: "team",
+          team_id: "@team",
+          key: "style",
+          description: "How the team writes",
+          load_mode: "always",
+          body: "Write plainly.",
+        }),
+        { do: "say", text: "proposed" },
+      ],
+    },
+  ]);
+  const proposing = await issue("Write down how we work");
+  await expect
+    .poll(async () => (await runs(proposing))[0]?.state, { timeout: 30_000 })
+    .toBe("ended");
+  const [approval] = (await api(`/v1/approvals?issue=${proposing.id}&state=pending`)).items;
+  expect(approval).toMatchObject({ gate: "context_change", requested_by_team_id: team.id });
+
+  await open("Effective context");
+  const view = page.getByRole("region", { name: "What Dot is told" });
+  await expect(view.getByRole("region", { name: "Always", exact: true })).toBeVisible();
+  await expect(ruleRow(view, "style")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Rules", exact: true }).click();
+  const own = page.getByRole("region", { name: "Rules Development owns" });
+  await expect(own).toContainText("The team owns no rules yet.");
+  const waiting = page.getByRole("region", { name: "Waiting for approval" });
+  const card = waiting.locator('[data-request="approval"]');
+  await expect(card).toContainText("Dot asks to change the rules");
+  await expect(card.locator("[data-rule-change]")).toContainText("New rule style.");
+  await expect(card.locator('[data-op="added"]')).toHaveText("+ Write plainly.");
+  await card.getByRole("button", { name: "Approve" }).click();
+  await expect(waiting).toBeHidden();
+  await expect(ruleRow(own, "style")).toContainText("v1 ·");
+  expect((await api(`/v1/approvals/${approval.id}`)).state).toBe("executed");
+
+  await ruleRow(own, "style").getByRole("button").click();
+  const editor = page.getByRole("dialog", { name: "Edit rule" });
+  await editor.getByRole("textbox", { name: "Text" }).fill("Write plainly.\nShort sentences.");
+  await editor.getByRole("button", { name: "Save rule" }).click();
+  await expect(editor).toBeHidden();
+  await expect(ruleRow(own, "style")).toContainText("v2 · You");
+
+  await ruleRow(own, "style").getByRole("button").click();
+  const versions = editor.getByRole("region", { name: "Versions" });
+  await expect(versions.locator("[data-version]")).toHaveCount(2);
+  await versions
+    .locator('[data-version="1"]')
+    .getByRole("button", { name: "Roll back to v1" })
+    .click();
+  await expect(versions.locator('[data-version="3"]')).toContainText("Restored from v1");
+  await expect(versions.locator('[data-version="3"]')).toContainText("Current");
+  await editor.getByRole("button", { name: "Cancel" }).click();
+
+  const [stored] = (await api(`/v1/rules?team_id=${team.id}&kind=rule`)).items;
+  expect(stored).toMatchObject({ key: "style", current_version: 3 });
+  expect(stored.version).toMatchObject({ body: "Write plainly.", restored_from_version: 1 });
+  await page.getByRole("button", { name: "Effective context", exact: true }).click();
+  await expect(
+    ruleRow(view.getByRole("region", { name: "Always", exact: true }), "style"),
+  ).toContainText("Platform · v3");
+});
+
+acceptance(
+  "US-20.2",
+  "a person edits a memory entry on the team page, the next run reads the edit, and the change is versioned",
+  async ({ page, platform, scratch, stub }) => {
+    const { api, team, issue, runs, toolResults, open } = await contextTeam(
+      platform,
+      scratch,
+      stub,
+      page,
+      [
+        {
+          when: "Read the CI notes",
+          steps: [gremlet("memory_get", { key: "ci-notes" }), { do: "say", text: "read" }],
+        },
+        {
+          when: "Note how CI behaves",
+          steps: [
+            gremlet("memory_write", {
+              key: "ci-notes",
+              description: "How CI behaves",
+              body: "Rerun once.",
+            }),
+            { do: "say", text: "noted" },
+          ],
+        },
+      ],
+    );
+    const noting = await issue("Note how CI behaves");
+    await expect
+      .poll(async () => (await runs(noting))[0]?.state, { timeout: 30_000 })
+      .toBe("ended");
+
+    await open("Memory");
+    const entries = page.getByRole("list", { name: "Memory entries" });
+    const entry = entries.locator('li[data-memory="ci-notes"]');
+    await expect(entry).toContainText("Written by Dot in a run");
+    await expect(page.getByTestId("memory-count")).toHaveText("1 of 200 entries");
+    await entry.getByRole("button").click();
+    const dialog = page.getByRole("dialog", { name: "Memory entry" });
+    await expect(dialog.getByLabel("Body")).toHaveValue("Rerun once.");
+    await dialog.getByLabel("Body").fill("Rerun once, then investigate.");
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(entry).toContainText("v2");
+    await expect(entry).toContainText("Written by a person");
+
+    const reading = await issue("Read the CI notes");
+    await expect
+      .poll(async () => (await runs(reading))[0]?.state, { timeout: 30_000 })
+      .toBe("ended");
+    expect((await toolResults(reading)).join("\n")).toContain("Rerun once, then investigate.");
+
+    await entry.getByRole("button").click();
+    const versions = dialog.getByRole("region", { name: "Versions" });
+    await expect(versions.locator('[data-version="2"]')).toContainText("Current");
+    await versions.locator('[data-version="1"] summary').click();
+    await expect(versions.locator('[data-version="1"]')).toContainText("Rerun once.");
+    await expect(versions.locator('[data-version="1"]')).toContainText("the lead");
+    const first = await api(`/v1/memory/ci-notes?team_id=${team.id}&version=1`);
+    expect(first.version.body).toBe("Rerun once.");
+  },
+);
+
+acceptance(
+  "US-20.3",
+  "team rules and memory are managed on the team page and through the toolset",
+  async ({ page, platform, scratch, stub }) => {
+    const { api, team, issue, runs, toolResults, open } = await contextTeam(
+      platform,
+      scratch,
+      stub,
+      page,
+      [
+        {
+          when: "Tidy the memory",
+          steps: [
+            gremlet("rule_list", { team_id: "@team", kind: "rule" }),
+            gremlet("memory_list", { team_id: "@team" }),
+            gremlet("memory_delete", { key: "release-steps" }),
+            { do: "say", text: "tidied" },
+          ],
+        },
+      ],
+    );
+    await open("Rules");
+    await page.getByRole("button", { name: "New rule" }).click();
+    const editor = page.getByRole("dialog", { name: "New rule" });
+    await editor.getByLabel("Key").fill("handback");
+    await editor
+      .getByRole("textbox", { name: "Description" })
+      .fill("What to write when work is handed back");
+    await editor.getByRole("radio", { name: /^Index/ }).check();
+    await editor.getByLabel("Roles").fill("lead");
+    await expect(editor.getByTestId("who-gets-this")).toContainText(
+      "Dot · 1 of 2 agents in Development. Not Gasket.",
+    );
+    await editor.getByRole("textbox", { name: "Text" }).fill("Say what changed and what you ran.");
+    await editor.getByRole("button", { name: "Save rule" }).click();
+    const own = page.getByRole("region", { name: "Rules Development owns" });
+    await expect(ruleRow(own, "handback")).toContainText("Index");
+    await expect(ruleRow(own, "handback")).toContainText("to roles: lead");
+
+    await page.getByRole("button", { name: "Memory", exact: true }).click();
+    await page.getByRole("button", { name: "Add an entry" }).click();
+    const dialog = page.getByRole("dialog", { name: "New memory entry" });
+    await dialog.getByLabel("Key").fill("release-steps");
+    await dialog.getByRole("textbox", { name: "Description" }).fill("What a release needs");
+    await dialog.getByLabel("Body").fill("Tag, then publish.");
+    await dialog.getByLabel("Always in the lead’s system text").check();
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    const entries = page.getByRole("list", { name: "Memory entries" });
+    await expect(entries.locator('li[data-memory="release-steps"]')).toContainText("always");
+
+    const tidy = await issue("Tidy the memory");
+    await expect.poll(async () => (await runs(tidy))[0]?.state, { timeout: 30_000 }).toBe("ended");
+    const results = (await toolResults(tidy)).join("\n");
+    expect(results).toContain("handback");
+    expect(results).toContain("release-steps");
+
+    await page.reload();
+    await page.getByRole("button", { name: "Memory", exact: true }).click();
+    await expect(page.getByText("Nothing yet. The lead adds entries as it learns.")).toBeVisible();
+    await page.getByRole("button", { name: "Deleted (1)" }).click();
+    const deleted = page.getByRole("region", { name: "Deleted entries" });
+    await deleted
+      .locator('li[data-memory="release-steps"]')
+      .getByRole("button", { name: "Restore" })
+      .click();
+    await expect(entries.locator('li[data-memory="release-steps"]')).toBeVisible();
+    expect((await api(`/v1/memory?team_id=${team.id}`)).items.map(({ key }) => key)).toEqual([
+      "release-steps",
+    ]);
+
+    await page.getByRole("button", { name: "Rules", exact: true }).click();
+    await ruleRow(own, "handback").getByRole("button").click();
+    await page
+      .getByRole("dialog", { name: "Edit rule" })
+      .getByRole("button", { name: "Archive" })
+      .click();
+    await expect(ruleRow(own, "handback")).toContainText("Archived");
+  },
+);
+
 assert.deepEqual(
   [...implemented].sort(),
   registry

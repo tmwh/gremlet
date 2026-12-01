@@ -126,7 +126,7 @@
       "gremlet-ops::context us_11_1_rules_reach_the_disciplines_and_labels_they_address"
     ]
   },
-  { "id": "US-11.2", "tag": "stub", "waitsFor": ["WP-38"] },
+  { "id": "US-11.2", "tag": "stub", "waitsFor": [] },
   {
     "id": "US-11.3",
     "tag": "stub",
@@ -146,7 +146,7 @@
       "gremlet-ops::toolset us_11_5_a_teams_rule_change_takes_effect_only_after_approval"
     ]
   },
-  { "id": "US-11.6", "tag": "stub", "waitsFor": ["WP-38"] },
+  { "id": "US-11.6", "tag": "stub", "waitsFor": [] },
   { "id": "US-12.1", "tag": "stub", "waitsFor": [] },
   {
     "id": "US-12.2",
@@ -305,8 +305,8 @@
       "gremlet-ops::toolset us_20_1_the_lead_keeps_team_memory_without_approval_and_a_subagent_does_not"
     ]
   },
-  { "id": "US-20.2", "tag": "stub", "waitsFor": ["WP-38"] },
-  { "id": "US-20.3", "tag": "stub", "waitsFor": ["WP-19", "WP-38"] },
+  { "id": "US-20.2", "tag": "stub", "waitsFor": [] },
+  { "id": "US-20.3", "tag": "stub", "waitsFor": [] },
   { "id": "US-20.4", "tag": "stub", "waitsFor": ["WP-48", "WP-35"] },
   { "id": "US-20.5", "tag": "stub", "waitsFor": ["WP-48"] },
   { "id": "US-20.6", "tag": "stub", "waitsFor": ["WP-48"] },

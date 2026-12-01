@@ -203,6 +203,27 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
     data: { responsible_member_id: member.memberId },
   });
   const [worker] = (await api("/v1/workers")).items;
+  await api("/v1/rules", {
+    method: "POST",
+    data: {
+      owner_type: "organization",
+      key: "review-checklist-for-every-pull-request-in-every-team",
+      description: "What every pull request needs before review, with tests and a written summary",
+      load_mode: "always",
+      selector: { disciplines: ["engineering"] },
+      body: "Tests first.",
+      enabled: true,
+    },
+  });
+  await api("/v1/memory/flaky-proto-check-after-a-rebase", {
+    method: "POST",
+    data: {
+      team_id: team.id,
+      description:
+        "The breaking-change check fails once after a rebase; rerun it before investigating",
+      body: "Rerun once.",
+    },
+  });
   await signIn(page, platform);
 
   const routes = [
@@ -216,6 +237,7 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
     `/teams/${team.id}`,
     `/teams/${team.id}?tab=queue`,
     `/teams/${team.id}?tab=roster`,
+    `/teams/${team.id}?tab=context`,
     `/teams/${team.id}?tab=settings`,
     "/projects",
     `/projects/${project.id}`,
@@ -234,7 +256,17 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
   const askRoutes = new Set(asking.map((asked) => `/issues?issue=${asked.key}`));
   const harnessButton = (page, name) =>
     page.getByRole("list", { name: "Harnesses" }).getByRole("button", { name }).first();
+  const contextView = async (page, view, button) => {
+    await page.getByRole("button", { name: view, exact: true }).click();
+    await page.getByRole("button", { name: button }).click();
+  };
   const dialogs = [
+    [`/teams/${team.id}?tab=context`, "rule", (page) => contextView(page, "Rules", "New rule")],
+    [
+      `/teams/${team.id}?tab=context`,
+      "memory",
+      (page) => contextView(page, "Memory", "Add an entry"),
+    ],
     ["/workers", "add-worker", (page) => page.getByRole("button", { name: "Add worker" }).click()],
     [
       "/workers",
