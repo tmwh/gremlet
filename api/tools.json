@@ -3090,7 +3090,7 @@
       "summary": "List issues"
     },
     {
-      "description": "Marks everything on an issue read for the caller. Read state lives on the server per member, so every client of that member shows the same unread counts.",
+      "description": "Marks everything on an issue read for the caller, its notifications included. Read state lives on the server per member, so every client of that member shows the same unread counts.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "The issue to mark read.",
@@ -3860,6 +3860,241 @@
       "summary": "Choose who reads the repository's instruction files"
     },
     {
+      "description": "Counts your unread notifications, the ones that ask you to act and are not resolved yet, and the unread ones among those that ask nothing or are settled.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "No input: your counts.",
+        "type": "object"
+      },
+      "method": "get",
+      "operation": "notification.count",
+      "operationId": "notification_count",
+      "path": "/v1/notifications/count",
+      "summary": "Count your unread notifications"
+    },
+    {
+      "description": "Lists your inbox, newest first: the asks and approvals you may answer, deliverables waiting for your review and reviews of yours, mentions of you, failed runs and runs that need you on issues you are responsible for, runs a worker refused to start, issues the orchestrator held, and, for owners and admins, budgets that crossed a threshold or ran out. Each says whether it asks you to act, when you read it, and when its cause was settled and by whom, the thing it is about, the team that raised it, and its title's parts for a client to word. Filter by unread, action_required, or updates (what asks nothing or is settled); pages with next_cursor. Read state is kept on the server, so every client shows the same.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Which of your notifications to list.",
+        "properties": {
+          "cursor": {
+            "description": "The `next_cursor` of the previous page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "description": "Which notifications to list.",
+                "oneOf": [
+                  {
+                    "const": "all",
+                    "description": "Every notification.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "unread",
+                    "description": "Those not read yet.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "action_required",
+                    "description": "Those that ask you to act and are not resolved yet, read or not.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "updates",
+                    "description": "Every one action_required leaves out: those that ask nothing, and settled ones.",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "all (the default), unread, action_required, or updates."
+          },
+          "limit": {
+            "description": "How many to return, 1 to 100. Defaults to 50.",
+            "format": "uint32",
+            "maximum": 100,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "method": "get",
+      "operation": "notification.list",
+      "operationId": "notification_list",
+      "path": "/v1/notifications",
+      "summary": "List your notifications"
+    },
+    {
+      "description": "Marks all your unread notifications read, or those raised at or before `before`. What they ask stays in action_required until it is settled.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Which notifications to mark read.",
+        "properties": {
+          "before": {
+            "description": "Only those raised at or before this time, such as when the list was shown, so that one\narriving meanwhile stays unread. Leave out for every one.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "method": "post",
+      "operation": "notification.mark_all_read",
+      "operationId": "notification_mark_all_read",
+      "path": "/v1/notifications/read-all",
+      "summary": "Mark all your notifications read"
+    },
+    {
+      "description": "Marks some of your notifications read, or unread with read set to false. Marking a card read does not settle what it asks: it stays in action_required until its cause is settled.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The notifications to mark.",
+        "properties": {
+          "ids": {
+            "description": "Your notifications, 1 to 100.",
+            "items": {
+              "description": "A notification's identifier.",
+              "examples": [
+                "ntf_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              ],
+              "pattern": "^ntf_[0-9a-f]{32}$",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "read": {
+            "description": "true (the default) marks them read, false marks them unread.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "type": "object"
+      },
+      "method": "post",
+      "operation": "notification.mark_read",
+      "operationId": "notification_mark_read",
+      "path": "/v1/notifications/read",
+      "summary": "Mark notifications read or unread"
+    },
+    {
+      "description": "Returns the kinds of notification that push to your browsers and devices. Until you set them, they are the defaults: what asks you to act.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "No input: your push rules.",
+        "type": "object"
+      },
+      "method": "get",
+      "operation": "notification_rules.get",
+      "operationId": "notification_rules_get",
+      "path": "/v1/notification-rules",
+      "summary": "Get your push rules"
+    },
+    {
+      "description": "Sets the kinds of notification that push to your browsers and devices, or goes back to the defaults with null. Your inbox keeps every kind either way. Applies to notifications raised from now on.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Your new push rules.",
+        "properties": {
+          "push_kinds": {
+            "description": "The kinds that push; an empty list pushes nothing. Null goes back to the defaults.",
+            "items": {
+              "description": "What a notification is about.",
+              "oneOf": [
+                {
+                  "const": "ask",
+                  "description": "A team asks a question the member may answer.",
+                  "type": "string"
+                },
+                {
+                  "const": "approval",
+                  "description": "A call waits for the member's approval.",
+                  "type": "string"
+                },
+                {
+                  "const": "review_requested",
+                  "description": "A deliverable waits for the member's review.",
+                  "type": "string"
+                },
+                {
+                  "const": "review_decided",
+                  "description": "Someone else reviewed a deliverable or a pull request of the member's issue.",
+                  "type": "string"
+                },
+                {
+                  "const": "mention",
+                  "description": "A comment mentions the member.",
+                  "type": "string"
+                },
+                {
+                  "const": "run_failed",
+                  "description": "A run on the member's issue failed.",
+                  "type": "string"
+                },
+                {
+                  "const": "run_needs_you",
+                  "description": "A run on the member's issue ended needing a person for a reason no other card carries.",
+                  "type": "string"
+                },
+                {
+                  "const": "assignment_refused",
+                  "description": "A worker refused to start a run on the member's issue.",
+                  "type": "string"
+                },
+                {
+                  "const": "budget_threshold",
+                  "description": "A budget the member may raise crossed one of its thresholds.",
+                  "type": "string"
+                },
+                {
+                  "const": "budget_exhausted",
+                  "description": "A budget the member may raise ran out: what it covers is held until it is raised.",
+                  "type": "string"
+                },
+                {
+                  "const": "hold",
+                  "description": "The orchestrator held the member's issue, such as after runs that changed nothing.",
+                  "type": "string"
+                }
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "method": "post",
+      "operation": "notification_rules.update",
+      "operationId": "notification_rules_update",
+      "path": "/v1/notification-rules",
+      "summary": "Set your push rules"
+    },
+    {
       "description": "Returns the organization this call is made in: its name, its slug, and the prefix of its issue keys.",
       "inputSchema": {
         "additionalProperties": false,
@@ -4580,6 +4815,107 @@
       "operationId": "project_repository_remove",
       "path": "/v1/repositories/{repository_id}/remove",
       "summary": "Detach a repository from a project"
+    },
+    {
+      "description": "Returns the instance's VAPID public key, which a browser passes as applicationServerKey when it subscribes to web push. The instance generates its key pair on first use and keeps the private key as an instance secret; pushes go straight from the instance to the browser's push service, with no relay.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "No input.",
+        "type": "object"
+      },
+      "method": "get",
+      "operation": "push.public_key",
+      "operationId": "push_public_key",
+      "path": "/v1/push/public-key",
+      "summary": "Get the instance's web push key"
+    },
+    {
+      "description": "Registers a browser or device of yours for web push: post what the browser's PushSubscription.toJSON() gives, after subscribing with the key from push.public_key. Registering an endpoint again keeps the subscription, takes the new keys and label, and clears its failures; an endpoint another member registered is removed from their devices and becomes yours. An endpoint at a loopback, private, link-local, or reserved address is refused, and a member registers at most 30. Which notifications push is set by your push rules.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The subscription to register.",
+        "properties": {
+          "device": {
+            "description": "A label to tell your devices apart, such as \"Phone\", at most 100 characters.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endpoint": {
+            "description": "The push service's URL for this browser, https.",
+            "type": "string"
+          },
+          "keys": {
+            "additionalProperties": false,
+            "description": "The keys pushes are encrypted to.",
+            "properties": {
+              "auth": {
+                "description": "The browser's authentication secret, base64url.",
+                "type": "string"
+              },
+              "p256dh": {
+                "description": "The browser's P-256 public key, base64url.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "p256dh",
+              "auth"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "endpoint",
+          "keys"
+        ],
+        "type": "object"
+      },
+      "method": "post",
+      "operation": "push_subscription.create",
+      "operationId": "push_subscription_create",
+      "path": "/v1/push-subscriptions",
+      "summary": "Register a browser for web push"
+    },
+    {
+      "description": "Stops web push to one of your browsers or devices, such as when you sign out on it. Returns what was removed.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The subscription to remove.",
+        "properties": {
+          "id": {
+            "description": "One of your subscriptions.",
+            "examples": [
+              "psub_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^psub_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "method": "post",
+      "operation": "push_subscription.delete",
+      "operationId": "push_subscription_delete",
+      "path": "/v1/push-subscriptions/delete",
+      "summary": "Remove a web push subscription"
+    },
+    {
+      "description": "Lists the browsers and devices you receive web push on, with when a push last reached each and how many failed since. Their endpoints and keys are never returned.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "No input: your subscriptions.",
+        "type": "object"
+      },
+      "method": "get",
+      "operation": "push_subscription.list",
+      "operationId": "push_subscription_list",
+      "path": "/v1/push-subscriptions",
+      "summary": "List your web push subscriptions"
     },
     {
       "description": "Archives a rule: it reaches no agent from the next compilation, and its versions stay. Writing its key again or rolling it back restores it. Archiving an archived rule changes nothing. Allowed to whoever may edit the rule; a team's call is a proposal that runs once the issue's responsible member approves it.",
