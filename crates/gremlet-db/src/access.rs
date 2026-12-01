@@ -26,7 +26,8 @@ pub struct NewInvitation<'a> {
     pub email: Option<&'a str>,
     pub token_hash: &'a [u8],
     pub invited_by_member_id: Uuid,
-    pub expires_at: OffsetDateTime,
+    /// How long the link lasts from now, by the database's clock that every expiry check uses.
+    pub lifetime_seconds: f64,
 }
 
 /// What the invited person sees before accepting: an invitation that can still be used.
@@ -114,7 +115,7 @@ impl Tenant {
         sqlx::query!(
             r#"
             INSERT INTO invitation (id, org_id, role, email, token_hash, invited_by_member_id, expires_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(secs => $7))
             "#,
             new.id,
             org_id,
@@ -122,7 +123,7 @@ impl Tenant {
             new.email,
             new.token_hash,
             new.invited_by_member_id,
-            new.expires_at,
+            new.lifetime_seconds,
         )
         .execute(self.conn())
         .await

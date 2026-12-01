@@ -9,7 +9,6 @@ use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use time::OffsetDateTime;
 
 use super::structure::managers_only;
 use super::worker::MEMBERS_ONLY;
@@ -136,7 +135,7 @@ impl Operation for InvitationCreate {
                 email,
                 token_hash: &token.hash,
                 invited_by_member_id: inviter.uuid(),
-                expires_at: OffsetDateTime::now_utc() + LIFETIME,
+                lifetime_seconds: LIFETIME.as_seconds_f64(),
             })
             .await
             .map_err(internal)?;

@@ -301,7 +301,7 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
             email: Some(&format!("invitee@{slug}.example")),
             token_hash: &[prefix.as_bytes()[0]; 32],
             invited_by_member_id: org.member_id,
-            expires_at: OffsetDateTime::now_utc() + Duration::days(7),
+            lifetime_seconds: Duration::days(7).as_seconds_f64(),
         })
         .await
         .expect("invitation");
