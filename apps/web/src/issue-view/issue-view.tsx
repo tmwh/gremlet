@@ -271,7 +271,7 @@ export function IssueView({
             <Trans>Open issue</Trans>
           </Link>
         )}
-        <div role="tablist" aria-label={t`Show`} className="flex gap-1">
+        <div role="tablist" aria-label={t`Show`} className="flex flex-wrap gap-1">
           {(["conversation", "changes", "deliverables"] as const).map((id) => (
             <Button
               key={id}
