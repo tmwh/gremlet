@@ -468,6 +468,26 @@ async fn revoking_demoting_or_expiring_counts_from_the_next_request() {
         .send(Method::GET, "/v1/issues", &expiring, None, None)
         .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "expired");
+
+    let last = client.token(&alpha, &["api"], &["read"]).await;
+    let (status, revoked) = client
+        .send(
+            Method::POST,
+            "/v1/members/revoke-credentials",
+            &alpha.token,
+            Some(&org),
+            Some(json!({ "member_id": alpha.principal.member_id().to_string() })),
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "an owner revokes their own: {revoked}"
+    );
+    let (status, _) = client
+        .send(Method::GET, "/v1/issues", &last, None, None)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
     test.drop().await;
 }
 
