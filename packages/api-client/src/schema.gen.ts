@@ -1357,7 +1357,7 @@ export interface paths {
         };
         /**
          * List workers
-         * @description Lists the workers of the current organization, newest first, with whether each is online and when it was last heard from. Pages with next_cursor.
+         * @description Lists the workers of the current organization, newest first, with whether each is online and when it was last heard from, the harness versions it offers, and how many attempts it runs at once. Pages with next_cursor.
          */
         get: operations["worker_list"];
         put?: never;
@@ -3979,6 +3979,11 @@ export interface components {
             created_at: string;
             /** @description The member who confirmed the pairing. */
             created_by_member_id?: components["schemas"]["MemberId"] | null;
+            /**
+             * @description The harnesses the worker offers, with the versions it found, from its last inventory
+             *     (section 7.4). Empty until a worker that reports them connects.
+             */
+            harnesses: components["schemas"]["WorkerHarness"][];
             /** @description The machine's host name, as it reported at pairing. */
             hostname: string;
             /** @description The worker's identifier. */
@@ -3994,6 +3999,12 @@ export interface components {
              * @description When the worker was last heard from.
              */
             last_seen_at?: string | null;
+            /**
+             * Format: uint32
+             * @description How many attempts the worker runs at once, as it last reported it. Null when it
+             *     reported none: the scheduler then assumes the default of the worker protocol.
+             */
+            max_attempts?: number | null;
             /** @description The operating system: `macos`, `linux`, or `windows`. */
             os: string;
             /** @description The member a personal worker belongs to. Null for a worker of the whole organization. */
@@ -4017,6 +4028,13 @@ export interface components {
         };
         /** @description Whether a worker takes new runs, as its host set it (section 12.5). */
         WorkerAvailability: "accepting" | "paused" | "draining";
+        /** @description One harness a worker offers. */
+        WorkerHarness: {
+            /** @description The harness. */
+            harness: components["schemas"]["Harness"];
+            /** @description The versions of it the worker found, in ascending text order. */
+            versions: string[];
+        };
         /**
          * @description A worker's identifier.
          * @example wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30

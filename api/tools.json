@@ -16509,7 +16509,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Lists the workers of the current organization, newest first, with whether each is online and when it was last heard from. Pages with next_cursor.",
+      "description": "Lists the workers of the current organization, newest first, with whether each is online and when it was last heard from, the harness versions it offers, and how many attempts it runs at once. Pages with next_cursor.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "Which workers to list.",
@@ -16591,6 +16591,47 @@
                     "null"
                   ]
                 },
+                "harnesses": {
+                  "description": "The harnesses the worker offers, with the versions it found, from its last inventory\n(section 7.4). Empty until a worker that reports them connects.",
+                  "items": {
+                    "description": "One harness a worker offers.",
+                    "properties": {
+                      "harness": {
+                        "description": "The harness.",
+                        "oneOf": [
+                          {
+                            "const": "claude_code",
+                            "description": "Claude Code.",
+                            "type": "string"
+                          },
+                          {
+                            "const": "codex",
+                            "description": "Codex CLI.",
+                            "type": "string"
+                          },
+                          {
+                            "const": "oh_my_pi",
+                            "description": "oh-my-pi.",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "versions": {
+                        "description": "The versions of it the worker found, in ascending text order.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "harness",
+                      "versions"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
                 "hostname": {
                   "description": "The machine's host name, as it reported at pairing.",
                   "type": "string"
@@ -16619,6 +16660,15 @@
                   "format": "date-time",
                   "type": [
                     "string",
+                    "null"
+                  ]
+                },
+                "max_attempts": {
+                  "description": "How many attempts the worker runs at once, as it last reported it. Null when it\nreported none: the scheduler then assumes the default of the worker protocol.",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": [
+                    "integer",
                     "null"
                   ]
                 },
@@ -16719,7 +16769,8 @@
                 "status",
                 "availability",
                 "created_at",
-                "workspace_modes"
+                "workspace_modes",
+                "harnesses"
               ],
               "type": "object"
             },

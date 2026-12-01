@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT\n                w.id, w.owner_member_id, w.pool, w.labels, w.hostname, w.os, w.arch,\n                k.public_key, w.created_by_member_id, w.created_at, k.revoked_at, w.status,\n                w.availability, w.worker_version, w.connected_at, w.last_seen_at, w.disconnected_at,\n                w.features\n            FROM worker w\n            JOIN worker_key k ON k.worker_id = w.id\n            WHERE w.org_id = $1\n              AND ($2::uuid IS NULL OR w.id < $2)\n            ORDER BY w.id DESC\n            LIMIT $3\n            ",
+  "query": "\n            SELECT\n                w.id, w.owner_member_id, w.pool, w.labels, w.hostname, w.os, w.arch,\n                k.public_key, w.created_by_member_id, w.created_at, k.revoked_at, w.status,\n                w.availability, w.worker_version, w.connected_at, w.last_seen_at, w.disconnected_at,\n                w.features, w.max_attempts\n            FROM worker w\n            JOIN worker_key k ON k.worker_id = w.id\n            WHERE w.org_id = $1\n              AND ($2::uuid IS NULL OR w.id < $2)\n            ORDER BY w.id DESC\n            LIMIT $3\n            ",
   "describe": {
     "columns": [
       {
@@ -200,6 +200,17 @@
             "name": "features"
           }
         }
+      },
+      {
+        "ordinal": 18,
+        "name": "max_attempts",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "max_attempts"
+          }
+        }
       }
     ],
     "parameters": {
@@ -227,8 +238,9 @@
       true,
       true,
       true,
-      false
+      false,
+      true
     ]
   },
-  "hash": "ebe526a898457cace7d8c0ad5cbfada812a019271f44b6479574f310f1135ca8"
+  "hash": "facc0ef27b8153420dba57230d2d03f0dddd3546295b249365de52707bf59c7b"
 }
