@@ -24,6 +24,7 @@ import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useStat
 import { ApiSessionContext } from "../api-session";
 import { Gremlin } from "../company/teams/gremlin";
 import { isInlineImage } from "./attachment-type";
+import { CompactionLine } from "./compaction-line";
 import type { Comment, Entry, RunEntry, Step } from "./conversation-model";
 import { ChangeCounts, FileDiff } from "./diff-view";
 import { type Attachment, useAttachmentContent } from "./queries";
@@ -174,6 +175,16 @@ function EntryView({
       );
     case "notice":
       return <Notice entry={entry} />;
+    case "compaction":
+      return (
+        <CompactionLine
+          trigger={entry.trigger}
+          tokensBefore={entry.tokensBefore}
+          tokensAfter={entry.tokensAfter}
+          summary={entry.summary}
+          at={entry.at}
+        />
+      );
     case "permission":
       return <PermissionLine entry={entry} names={names} />;
   }

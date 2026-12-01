@@ -56,6 +56,15 @@ export type Entry =
   | { type: "comment"; id: string; comment: Comment; readAt?: { runId: string; source: string } }
   | { type: "notice"; id: string; level: string; code: string; text: string; at: string }
   | {
+      type: "compaction";
+      id: string;
+      trigger: "auto" | "manual" | null;
+      tokensBefore: number | null;
+      tokensAfter: number | null;
+      summary: string;
+      at: string;
+    }
+  | {
       type: "permission";
       id: string;
       agent: string | null;
@@ -346,6 +355,21 @@ export function buildConversation({
           at: event.occurred_at,
         });
         break;
+      case "compaction": {
+        work = undefined;
+        const count = (value: unknown) => (typeof value === "number" ? value : null);
+        entries.push({
+          type: "compaction",
+          id: `event-${event.seq}`,
+          trigger:
+            payload.trigger === "auto" || payload.trigger === "manual" ? payload.trigger : null,
+          tokensBefore: count(payload.tokens_before),
+          tokensAfter: count(payload.tokens_after),
+          summary: text(payload.summary),
+          at: event.occurred_at,
+        });
+        break;
+      }
       case "usage": {
         const run = runs.get(event.run_id);
         if (run) {

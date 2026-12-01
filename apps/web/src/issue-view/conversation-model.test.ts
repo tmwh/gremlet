@@ -267,3 +267,31 @@ test("the changes a result reports replace the ones read from the call, includin
     },
   ]);
 });
+
+test("a compaction becomes its own line with the sizes the harness gave, and null where it gave none", () => {
+  seq = 0;
+  const entries = buildConversation({
+    events: [
+      event("run.started", 1, { inputs: [] }),
+      event("compaction", 2, {
+        trigger: "auto",
+        tokens_before: 120000,
+        tokens_after: 18000,
+        summary: "The plan so far.",
+      }),
+      event("compaction", 3, {
+        trigger: null,
+        tokens_before: null,
+        tokens_after: null,
+        summary: null,
+      }),
+    ],
+    comments: [],
+    live: [],
+    hasTeam: true,
+  }).filter((entry) => entry.type === "compaction");
+  expect(entries).toMatchObject([
+    { trigger: "auto", tokensBefore: 120000, tokensAfter: 18000, summary: "The plan so far." },
+    { trigger: null, tokensBefore: null, tokensAfter: null, summary: "" },
+  ]);
+});
