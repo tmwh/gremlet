@@ -149,6 +149,33 @@ impl Tenant {
         .await
     }
 
+    /// A member's open workspace terminals, of one issue or of all, oldest first. A terminal
+    /// whose first ticket expired unused is not one.
+    pub async fn open_member_terminals(
+        &mut self,
+        member_id: Uuid,
+        issue_id: Option<Uuid>,
+        now: OffsetDateTime,
+    ) -> Result<Vec<TerminalRow>, Error> {
+        sqlx::query_as!(
+            TerminalRow,
+            r#"
+            SELECT id, issue_id AS "issue_id!", workspace_id AS "workspace_id!", worker_id,
+                member_id, created_at, opened_at, detached_at, closed_at, close_reason
+            FROM terminal
+            WHERE kind = 'workspace' AND closed_at IS NULL AND member_id = $1
+                AND ($2::uuid IS NULL OR issue_id = $2)
+                AND (opened_at IS NOT NULL OR expires_at > $3)
+            ORDER BY created_at, id
+            "#,
+            member_id,
+            issue_id,
+            now,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
     /// Gives an open workspace terminal a new ticket, for its member to reattach.
     pub async fn renew_terminal_ticket(
         &mut self,

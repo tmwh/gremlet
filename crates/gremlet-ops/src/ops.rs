@@ -75,6 +75,7 @@ pub use workspace::{
     WorkspacePolicyClear, WorkspacePolicyGet, WorkspacePolicyResolve, WorkspacePolicySet, resolve,
 };
 pub use workspace_terminal::{
-    ClosedTerminal, TERMINAL_FEATURE, WORKSPACE_TERMINAL_PATH, WorkspaceTerminal,
-    WorkspaceTerminalAttach, WorkspaceTerminalClose, WorkspaceTerminalOpen,
+    ClosedTerminal, OpenTerminal, TERMINAL_FEATURE, WORKSPACE_TERMINAL_PATH, WorkspaceTerminal,
+    WorkspaceTerminalAttach, WorkspaceTerminalClose, WorkspaceTerminalList,
+    WorkspaceTerminalListing, WorkspaceTerminalOpen,
 };

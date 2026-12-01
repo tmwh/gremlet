@@ -1739,7 +1739,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List your open workspace terminals
+         * @description Lists the workspace terminals you opened that are still open, of one issue or of all, so a client that reloaded can find the ones to reattach to with workspace_terminal.attach. Never lists another member's terminals.
+         */
+        get: operations["workspace_terminal_list"];
         put?: never;
         /**
          * Open a terminal in an issue's workspace
@@ -3135,6 +3139,32 @@ export interface components {
         };
         /** @description What a provider notice asks the member to accept (D28, D33). */
         NoticeKind: "terms" | "risk";
+        /** @description One of your workspace terminals that is open. */
+        OpenTerminal: {
+            /**
+             * Format: date-time
+             * @description When a client first attached to it; null until one does.
+             */
+            attached_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When it was opened.
+             */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When its client went away, if none is attached now: it closes once the grace passes.
+             */
+            detached_at?: string | null;
+            /** @description The issue whose workspace it is in. */
+            issue_id: components["schemas"]["IssueId"];
+            /** @description Where to open its WebSocket, with a ticket from workspace_terminal.attach. */
+            stream_path: string;
+            /** @description The terminal's identifier. */
+            terminal_id: components["schemas"]["TerminalId"];
+            /** @description The worker the shell runs on. */
+            worker_id: components["schemas"]["WorkerId"];
+        };
         /** @description An organization: the tenant that owns teams, projects, issues, and workers. */
         Organization: {
             /**
@@ -5258,6 +5288,16 @@ export interface components {
         WorkspaceTerminalCloseInput: {
             /** @description The terminal. */
             terminal_id: components["schemas"]["TerminalId"];
+        };
+        /** @description Whose terminals to list: the caller's own, of one issue or of all. */
+        WorkspaceTerminalListInput: {
+            /** @description Only this issue's terminals, by id or key. Leave it out for all of yours. */
+            issue?: string | null;
+        };
+        /** @description Your open workspace terminals. */
+        WorkspaceTerminalListing: {
+            /** @description Oldest first. */
+            items: components["schemas"]["OpenTerminal"][];
         };
         /** @description The issue whose workspace to open a terminal in. */
         WorkspaceTerminalOpenInput: {
@@ -8970,6 +9010,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Worker"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    workspace_terminal_list: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Only this issue's terminals, by id or key. Leave it out for all of yours.
+                 * @example iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+                 */
+                issue?: string | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List your open workspace terminals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceTerminalListing"];
                 };
             };
             default: components["responses"]["Problem"];

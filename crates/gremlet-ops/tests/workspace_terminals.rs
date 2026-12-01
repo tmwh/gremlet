@@ -623,3 +623,96 @@ async fn us_13_9_the_issue_closing_and_the_worker_reconnecting_close_its_termina
     }
     test.drop().await;
 }
+
+/// After a reload a client finds the terminals it can reattach to: the caller's own open ones,
+/// of one issue or of all, and never another member's, a closed one, or one whose first ticket
+/// expired unused.
+#[tokio::test]
+async fn a_member_lists_only_their_own_open_terminals() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let platform = &test.platform;
+    let org = test.organization("acme", "ACM").await;
+    let owner = org.principal.clone();
+    let admin = member(&test, &org, "ada", Role::Admin).await;
+    let worker = shared_worker(&test, &org).await;
+    let first = issue_on(&test, &owner, worker.worker_id).await;
+    let second = issue_on(&test, &owner, worker.worker_id).await;
+
+    let on_first = ok(platform, &owner, "workspace_terminal.open", open(first)).await;
+    let on_second = ok(platform, &owner, "workspace_terminal.open", open(second)).await;
+    let closed = ok(platform, &owner, "workspace_terminal.open", open(second)).await;
+    ok(
+        platform,
+        &owner,
+        "workspace_terminal.close",
+        json!({ "terminal_id": terminal_of(&closed) }),
+    )
+    .await;
+    let expired = ok(platform, &owner, "workspace_terminal.open", open(second)).await;
+    let admins = ok(platform, &admin, "workspace_terminal.open", open(first)).await;
+    platform
+        .attach_workspace_terminal(org.id, terminal_of(&on_first), hash_of(&on_first))
+        .await
+        .expect("attach")
+        .expect("attached");
+    let mut tenant = test
+        .database()
+        .begin_tenant(org.id.uuid())
+        .await
+        .expect("tenant");
+    sqlx::query("UPDATE terminal SET expires_at = now() - interval '1 second' WHERE id = $1")
+        .bind(terminal_of(&expired).uuid())
+        .execute(tenant.connection())
+        .await
+        .expect("the ticket expires");
+    tenant.commit().await.expect("commit");
+
+    let ids = |listing: &Value| -> Vec<Value> {
+        listing["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .map(|item| item["terminal_id"].clone())
+            .collect()
+    };
+    let all = ok(platform, &owner, "workspace_terminal.list", json!({})).await;
+    assert_eq!(
+        ids(&all),
+        [
+            on_first["terminal_id"].clone(),
+            on_second["terminal_id"].clone()
+        ],
+        "{all}"
+    );
+    let item = &all["items"][0];
+    assert_eq!(item["issue_id"], json!(first));
+    assert_eq!(item["worker_id"], json!(worker.worker_id));
+    assert_eq!(item["stream_path"], on_first["stream_path"]);
+    assert!(item["attached_at"].is_string(), "{item}");
+    assert!(all["items"][1]["attached_at"].is_null(), "{all}");
+    assert!(
+        !all.to_string().contains("ticket"),
+        "a listing carries no ticket: {all}"
+    );
+    let of_second = ok(
+        platform,
+        &owner,
+        "workspace_terminal.list",
+        json!({ "issue": second.to_string() }),
+    )
+    .await;
+    assert_eq!(ids(&of_second), [on_second["terminal_id"].clone()]);
+    let theirs = ok(platform, &admin, "workspace_terminal.list", json!({})).await;
+    assert_eq!(ids(&theirs), [admins["terminal_id"].clone()]);
+    refused(
+        platform,
+        &team(&org),
+        "workspace_terminal.list",
+        json!({}),
+        ErrorCode::Forbidden,
+    )
+    .await;
+    test.drop().await;
+}

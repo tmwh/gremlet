@@ -218,6 +218,7 @@ impl Registry {
             .with::<crate::ops::WorkerLoginSignIn>()
             .with::<crate::ops::WorkerLoginSignOut>()
             .with::<crate::ops::WorkspaceTerminalOpen>()
+            .with::<crate::ops::WorkspaceTerminalList>()
             .with::<crate::ops::WorkspaceTerminalAttach>()
             .with::<crate::ops::WorkspaceTerminalClose>()
             .with::<crate::ops::OrganizationKeyList>()

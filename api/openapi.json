@@ -3998,6 +3998,56 @@
           }
         ]
       },
+      "OpenTerminal": {
+        "description": "One of your workspace terminals that is open.",
+        "properties": {
+          "attached_at": {
+            "description": "When a client first attached to it; null until one does.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When it was opened.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "detached_at": {
+            "description": "When its client went away, if none is attached now: it closes once the grace passes.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issue_id": {
+            "$ref": "#/components/schemas/IssueId",
+            "description": "The issue whose workspace it is in."
+          },
+          "stream_path": {
+            "description": "Where to open its WebSocket, with a ticket from workspace_terminal.attach.",
+            "type": "string"
+          },
+          "terminal_id": {
+            "$ref": "#/components/schemas/TerminalId",
+            "description": "The terminal's identifier."
+          },
+          "worker_id": {
+            "$ref": "#/components/schemas/WorkerId",
+            "description": "The worker the shell runs on."
+          }
+        },
+        "required": [
+          "terminal_id",
+          "issue_id",
+          "worker_id",
+          "stream_path",
+          "created_at"
+        ],
+        "type": "object"
+      },
       "Organization": {
         "description": "An organization: the tenant that owns teams, projects, issues, and workers.",
         "properties": {
@@ -9794,6 +9844,36 @@
         },
         "required": [
           "terminal_id"
+        ],
+        "type": "object"
+      },
+      "WorkspaceTerminalListInput": {
+        "additionalProperties": false,
+        "description": "Whose terminals to list: the caller's own, of one issue or of all.",
+        "properties": {
+          "issue": {
+            "description": "Only this issue's terminals, by id or key. Leave it out for all of yours.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "WorkspaceTerminalListing": {
+        "description": "Your open workspace terminals.",
+        "properties": {
+          "items": {
+            "description": "Oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/OpenTerminal"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -17367,6 +17447,58 @@
       }
     },
     "/v1/workspace-terminals": {
+      "get": {
+        "description": "Lists the workspace terminals you opened that are still open, of one issue or of all, so a client that reloaded can find the ones to reattach to with workspace_terminal.attach. Never lists another member's terminals.",
+        "operationId": "workspace_terminal_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "Only this issue's terminals, by id or key. Leave it out for all of yours.",
+            "example": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+            "in": "query",
+            "name": "issue",
+            "required": false,
+            "schema": {
+              "description": "Only this issue's terminals, by id or key. Leave it out for all of yours.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceTerminalListing"
+                }
+              }
+            },
+            "description": "List your open workspace terminals"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List your open workspace terminals",
+        "tags": [
+          "workspace_terminal"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      },
       "post": {
         "description": "Opens a live shell in the directory of an issue's workspace on the worker that holds it, beside any run, without interrupting the agent, and returns a single-use ticket to attach to it. On a personal worker that runs workspaces on its host, the shell runs unconfined as the worker's operating-system user, with everything that user can reach, which is why only that worker's owner can open one. On a shared worker, the issue's responsible member and the organization's owners and admins can; the shell runs in a container over the workspace, with none of the run's secrets and no harness login. Nothing typed or printed is stored; the audit log records who opened and closed it. It closes when you close it, after the idle time, when the issue closes, or when its connection stays away past the grace.",
         "operationId": "workspace_terminal_open",

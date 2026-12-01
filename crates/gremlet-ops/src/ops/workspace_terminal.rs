@@ -267,6 +267,97 @@ impl Operation for WorkspaceTerminalOpen {
     }
 }
 
+/// Whose terminals to list: the caller's own, of one issue or of all.
+#[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WorkspaceTerminalListInput {
+    /// Only this issue's terminals, by id or key. Leave it out for all of yours.
+    pub issue: Option<String>,
+}
+
+/// One of your workspace terminals that is open.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct OpenTerminal {
+    /// The terminal's identifier.
+    pub terminal_id: TerminalId,
+    /// The issue whose workspace it is in.
+    pub issue_id: IssueId,
+    /// The worker the shell runs on.
+    pub worker_id: WorkerId,
+    /// Where to open its WebSocket, with a ticket from workspace_terminal.attach.
+    pub stream_path: String,
+    /// When it was opened.
+    pub created_at: Timestamp,
+    /// When a client first attached to it; null until one does.
+    pub attached_at: Option<Timestamp>,
+    /// When its client went away, if none is attached now: it closes once the grace passes.
+    pub detached_at: Option<Timestamp>,
+}
+
+/// Your open workspace terminals.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct WorkspaceTerminalListing {
+    /// Oldest first.
+    pub items: Vec<OpenTerminal>,
+}
+
+pub struct WorkspaceTerminalList;
+
+impl Operation for WorkspaceTerminalList {
+    type Input = WorkspaceTerminalListInput;
+    type Output = WorkspaceTerminalListing;
+
+    const DEF: OperationDef = OperationDef {
+        name: "workspace_terminal.list",
+        summary: "List your open workspace terminals",
+        description: "Lists the workspace terminals you opened that are still open, of one issue \
+            or of all, so a client that reloaded can find the ones to reattach to with \
+            workspace_terminal.attach. Never lists another member's terminals.",
+        http: HttpBinding::get("/v1/workspace-terminals"),
+        capability: Capability::Issues,
+        effect: Effect::Read,
+        exposure: MEMBERS_ONLY,
+        example: r#"{"issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"}"#,
+    };
+
+    async fn authorize(cx: &mut Cx, _input: &Self::Input) -> Result<Decision> {
+        if cx.principal().team().is_some() {
+            return Ok(Decision::Deny("a team has no terminals".to_owned()));
+        }
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let issue = match &input.issue {
+            Some(issue) => Some(find_row(cx, issue).await?.id),
+            None => None,
+        };
+        let member = cx.principal().member_id().uuid();
+        let rows = cx
+            .tenant()
+            .open_member_terminals(member, issue, OffsetDateTime::now_utc())
+            .await
+            .map_err(internal)?;
+        Ok(WorkspaceTerminalListing {
+            items: rows
+                .into_iter()
+                .map(|row| OpenTerminal {
+                    terminal_id: TerminalId::from_uuid(row.id),
+                    issue_id: IssueId::from_uuid(row.issue_id),
+                    worker_id: WorkerId::from_uuid(row.worker_id),
+                    stream_path: format!(
+                        "{WORKSPACE_TERMINAL_PATH}{}",
+                        TerminalId::from_uuid(row.id)
+                    ),
+                    created_at: row.created_at.into(),
+                    attached_at: row.opened_at.map(Into::into),
+                    detached_at: row.detached_at.map(Into::into),
+                })
+                .collect(),
+        })
+    }
+}
+
 /// The terminal to reattach to.
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

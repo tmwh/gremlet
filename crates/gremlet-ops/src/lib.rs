@@ -53,7 +53,10 @@ pub use ops::{
     WorkerList, WorkerOwner, WorkerPairingConfirm, WorkerPool,
 };
 pub use ops::{Approval, Ask, GatePolicy};
-pub use ops::{ClosedTerminal, TERMINAL_FEATURE, WORKSPACE_TERMINAL_PATH, WorkspaceTerminal};
+pub use ops::{
+    ClosedTerminal, OpenTerminal, TERMINAL_FEATURE, WORKSPACE_TERMINAL_PATH, WorkspaceTerminal,
+    WorkspaceTerminalListing,
+};
 pub use ops::{Hold, QueueEntry, QueueState, Run, RunStopped, TeamQueue, Wait};
 pub use orchestration::{
     AnyOnlineWorker, ChannelError, Placement, PlacementRequest, RunAssignment, RunCancel,
