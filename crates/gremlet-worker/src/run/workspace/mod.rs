@@ -42,6 +42,57 @@ pub use shared::{
 const STATE_FILE: &str = "workspaces.json";
 const PARKED_REFS: &str = "refs/gremlet/parked";
 
+/// A size as a person reads it: megabytes below a gigabyte, gigabytes with one decimal above.
+fn readable_size(bytes: u64) -> String {
+    const MB: u64 = 1_000_000;
+    const GB: u64 = 1_000_000_000;
+    if bytes >= GB {
+        let tenths = (bytes + GB / 20) / (GB / 10);
+        format!("{}.{} GB", tenths / 10, tenths % 10)
+    } else {
+        format!("{} MB", ((bytes + MB / 2) / MB).max(1))
+    }
+}
+
+/// Why there is no room for a workspace, and what to do, for the person who reads the refusal on
+/// the issue. The workspace's size is an estimate from an earlier workspace of the same
+/// repository, so it is left out when there is none.
+fn disk_pressure_text(needed: u64, used: u64, budget: u64, free: u64, min_free: u64) -> String {
+    let workspace = if needed > 0 {
+        format!(
+            ", and this run's workspace needs about {} more",
+            readable_size(needed)
+        )
+    } else {
+        String::new()
+    };
+    if budget > 0 && used.saturating_add(needed) > budget {
+        return format!(
+            "this project has used its disk budget on the worker: its workspaces there hold {} of {}{workspace}. Raise the project's disk budget, or wait until its other runs finish; the run starts again once there is room.",
+            readable_size(used),
+            readable_size(budget),
+        );
+    }
+    let total = needed.saturating_add(min_free);
+    let need = if needed > 0 {
+        format!(
+            "{} free before it starts this run: about {} for the run's workspace and {} kept free",
+            readable_size(total),
+            readable_size(needed),
+            readable_size(min_free),
+        )
+    } else {
+        format!(
+            "at least {} free before it starts a run",
+            readable_size(total)
+        )
+    };
+    format!(
+        "the computer running the worker is low on disk space: {} is free, and the worker needs {need}. Free up space on that computer; the run starts again once there is room.",
+        readable_size(free),
+    )
+}
+
 /// Why a workspace could not be prepared.
 #[derive(Debug, thiserror::Error)]
 pub enum PrepareError {
@@ -61,9 +112,7 @@ pub enum PrepareError {
     Invalid(String),
     /// The project's disk budget or the worker's free-disk threshold is reached and nothing
     /// safe to remove is left.
-    #[error(
-        "disk_pressure: project {project_id} needs about {needed_bytes} more bytes; it uses {used_bytes} of a budget of {budget_bytes} and {free_bytes} are free"
-    )]
+    #[error("{}", disk_pressure_text(*needed_bytes, *used_bytes, *budget_bytes, *free_bytes, *min_free_bytes))]
     DiskPressure {
         /// The project the workspace belongs to.
         project_id: String,
@@ -75,6 +124,8 @@ pub enum PrepareError {
         budget_bytes: u64,
         /// Free space on the worker's disk; zero when no threshold is set.
         free_bytes: u64,
+        /// The free space the worker keeps on its disk beside the new workspace; zero for none.
+        min_free_bytes: u64,
         /// What holds the project's space.
         parts: Vec<v1::DiskPart>,
     },
@@ -873,6 +924,7 @@ impl PlainWorktrees {
                 used_bytes: used,
                 budget_bytes: limits.disk_budget_bytes,
                 free_bytes: if free == u64::MAX { 0 } else { free },
+                min_free_bytes: self.min_free_bytes,
                 parts,
             });
         }
