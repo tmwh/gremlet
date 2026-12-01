@@ -20,6 +20,7 @@ function setup(role: ApiSession["role"] = "admin", expiresInMs = 600_000, refuse
   const revoke = vi.fn();
   const list = vi.fn();
   const pairings = vi.fn();
+  const lookups = vi.fn();
   const removals = vi.fn();
   const workers = vi.fn(() => [{ hostname: "unrelated-worker", labels: {}, status: "online" }]);
   const token = {
@@ -33,6 +34,26 @@ function setup(role: ApiSession["role"] = "admin", expiresInMs = 600_000, refuse
     expect(request.headers.get("Gremlet-Organization")).toBe("org_test");
     const path = new URL(request.url).pathname;
     if (path === "/v1/workers") return Response.json({ items: workers() });
+    if (path === "/v1/worker-pairings/lookup") {
+      lookups(await request.json());
+      return refusePairing
+        ? Response.json(
+            {
+              title: "Not found",
+              status: 404,
+              code: "not_found",
+              detail: "the pairing code is unknown, used or expired",
+            },
+            { status: 404 },
+          )
+        : Response.json({
+            hostname: "otter-mac",
+            os: "macos",
+            arch: "aarch64",
+            key_fingerprint: "SHA256:fixture-fingerprint",
+            expires_at: new Date(Date.now() + 600_000).toISOString(),
+          });
+    }
     if (path === "/v1/worker-pairings/confirm") {
       pairings(await request.json());
       return refusePairing
@@ -93,7 +114,19 @@ function setup(role: ApiSession["role"] = "admin", expiresInMs = 600_000, refuse
       </QueryClientProvider>
     </I18nProvider>,
   );
-  return { cache, copy, create, fetcher, list, pairings, removals, revoke, token, workers };
+  return {
+    cache,
+    copy,
+    create,
+    fetcher,
+    list,
+    lookups,
+    pairings,
+    removals,
+    revoke,
+    token,
+    workers,
+  };
 }
 
 afterEach(() => {
@@ -171,10 +204,18 @@ test("offers a browser member only this computer, by pairing, and never a token"
 });
 
 test("pairs this computer from the browser with the printed code, shows its fingerprint, and can remove it", async () => {
-  const { pairings, removals } = setup("admin");
+  const { lookups, pairings, removals } = setup("admin");
   fireEvent.click(screen.getByRole("button", { name: "Add worker" }));
   expect(screen.getByRole("radio", { name: /This computer/ })).toHaveProperty("checked", true);
   fireEvent.change(screen.getByLabelText("Pairing code"), { target: { value: " k7q4-mxab " } });
+  fireEvent.click(screen.getByRole("button", { name: "Look up the computer" }));
+  expect(await screen.findByText("Is this your computer?")).toBeTruthy();
+  expect(lookups).toHaveBeenCalledExactlyOnceWith({ code: "k7q4-mxab" });
+  expect(screen.getByText("otter-mac").closest("p")?.textContent).toBe(
+    "The code k7q4-mxab belongs to otter-mac (macos · aarch64).",
+  );
+  expect(screen.getByText("SHA256:fixture-fingerprint")).toBeTruthy();
+  expect(pairings).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Confirm pairing" }));
   expect(await screen.findByText("Paired as your personal worker")).toBeTruthy();
   expect(pairings).toHaveBeenCalledExactlyOnceWith({ code: "k7q4-mxab" });
@@ -189,7 +230,7 @@ test("a refused pairing code shows the platform's reason", async () => {
   setup("member", 600_000, true);
   fireEvent.click(screen.getByRole("button", { name: "Add worker" }));
   fireEvent.change(screen.getByLabelText("Pairing code"), { target: { value: "AAAA-BBBB" } });
-  fireEvent.click(screen.getByRole("button", { name: "Confirm pairing" }));
+  fireEvent.click(screen.getByRole("button", { name: "Look up the computer" }));
   expect((await screen.findByRole("alert")).textContent).toBe(
     "The pairing code is unknown, used or expired.",
   );

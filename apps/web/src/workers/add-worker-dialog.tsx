@@ -422,6 +422,7 @@ function ServerEnrollment({ origin }: { origin: string }) {
 }
 
 type Paired = components["schemas"]["Worker"];
+type Preview = { code: string; pairing: components["schemas"]["PendingWorkerPairing"] };
 
 export function PairComputer({
   origin,
@@ -432,7 +433,7 @@ export function PairComputer({
   initialCode?: string;
   inDialog?: boolean;
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const company = useCompany();
   const cache = useQueryClient();
   const codeId = useId();
@@ -440,21 +441,58 @@ export function PairComputer({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [paired, setPaired] = useState<Paired>();
+  const [preview, setPreview] = useState<Preview>();
   const [removed, setRemoved] = useState(false);
   const { data: workers } = useWorkers(paired && !removed ? pollMs : undefined);
   const current = paired && workers?.find(({ id }) => id === paired.id);
   const command = `gremlet worker pair --server '${origin.replaceAll("'", "'\"'\"'")}'`;
 
+  async function lookUp(value: string) {
+    if (pending || !value.trim()) return;
+    setPending(true);
+    setError("");
+    try {
+      const { client, header } = company.request();
+      const { data, error: problem } = await client.POST("/v1/worker-pairings/lookup", {
+        params: { header },
+        body: { code: value.trim() },
+        cache: "no-store",
+      });
+      if (!data) {
+        setError(
+          problem?.detail
+            ? sentence(problem.detail)
+            : problem?.status === 404
+              ? t`No computer is waiting with this code. It may have expired or been used: run gremlet worker pair again for a new one.`
+              : t`Could not look up the code. Check it and try again.`,
+        );
+        return;
+      }
+      setPreview({ code: value.trim(), pairing: data });
+    } catch {
+      setError(t`Could not look up the code. Check it and try again.`);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const lookedUp = useRef(false);
+  useEffect(() => {
+    if (lookedUp.current || !initialCode.trim()) return;
+    lookedUp.current = true;
+    void lookUp(initialCode);
+  });
+
   async function confirm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || !code.trim()) return;
+    if (pending || !preview) return;
     setPending(true);
     setError("");
     try {
       const { client, header } = company.request();
       const { data, error: problem } = await client.POST("/v1/worker-pairings/confirm", {
         params: { header },
-        body: { code: code.trim() },
+        body: { code: preview.code },
         cache: "no-store",
       });
       if (!data) {
@@ -557,8 +595,73 @@ export function PairComputer({
     );
   }
 
+  if (preview) {
+    const { pairing } = preview;
+    return (
+      <form onSubmit={confirm} className="min-w-0 space-y-3" aria-busy={pending} data-preview>
+        <div className="space-y-1">
+          <h3 className="font-medium">
+            <Trans>Is this your computer?</Trans>
+          </h3>
+          <p>
+            <Trans>
+              The code {preview.code} belongs to{" "}
+              <strong className="break-all" data-hostname>
+                {pairing.hostname}
+              </strong>{" "}
+              ({pairing.os} · {pairing.arch}).
+            </Trans>
+          </p>
+        </div>
+        <p>
+          <Trans>
+            Check that its terminal printed this key fingerprint beside the code. If it did not, the
+            code came from another machine: do not confirm it.
+          </Trans>
+        </p>
+        <pre className="rounded-md border bg-muted/40 p-3 text-xs break-all whitespace-pre-wrap">
+          <code data-key-fingerprint>{pairing.key_fingerprint}</code>
+        </pre>
+        <p className="text-muted-foreground">
+          <Trans>
+            Confirming makes it your personal worker. The code expires at{" "}
+            {i18n.date(new Date(pairing.expires_at), { timeStyle: "short" })}.
+          </Trans>
+        </p>
+        {error ? (
+          <p role="alert" className="text-destructive">
+            {error}
+          </p>
+        ) : null}
+        <DialogFooterOrRow inDialog={inDialog}>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending}
+            onClick={() => {
+              setPreview(undefined);
+              setError("");
+            }}
+          >
+            <Trans>Use another code</Trans>
+          </Button>
+          <Button type="submit" disabled={pending}>
+            {pending ? t`Confirming…` : t`Confirm pairing`}
+          </Button>
+        </DialogFooterOrRow>
+      </form>
+    );
+  }
+
   return (
-    <form onSubmit={confirm} className="min-w-0 space-y-3" aria-busy={pending}>
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void lookUp(code);
+      }}
+      className="min-w-0 space-y-3"
+      aria-busy={pending}
+    >
       <p className="text-muted-foreground">
         <Trans>
           The computer becomes your personal worker. Only your teams run there, as your user, and
@@ -599,7 +702,7 @@ export function PairComputer({
       <DialogFooterOrRow inDialog={inDialog}>
         {close}
         <Button type="submit" disabled={pending || !code.trim()}>
-          {pending ? t`Confirming…` : t`Confirm pairing`}
+          {pending ? t`Looking up…` : t`Look up the computer`}
         </Button>
       </DialogFooterOrRow>
     </form>

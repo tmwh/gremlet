@@ -108,6 +108,10 @@ test("smoke/TMW-102 pairs this computer from the browser's Add worker dialog and
   const code = first.stdout.match(/Pairing code: (\S+)/)[1];
   const fingerprint = first.stdout.match(/key fingerprint shown there is (\S+)\./)[1];
   await field(dialog, "Pairing code").fill(code);
+  await button(dialog, "Look up the computer").click();
+  await expect(dialog.getByText("Is this your computer?", { exact: true })).toBeVisible();
+  await expect(dialog.locator("[data-key-fingerprint]")).toHaveText(fingerprint);
+  expect((await api("/v1/workers")).items).toHaveLength(0);
   await button(dialog, "Confirm pairing").click();
   await expect(dialog.getByText("Paired as your personal worker", { exact: true })).toBeVisible();
   await expect(dialog.locator("[data-key-fingerprint]")).toHaveText(fingerprint);
@@ -120,8 +124,11 @@ test("smoke/TMW-102 pairs this computer from the browser's Add worker dialog and
   expect(link.startsWith(`${platform.origin}/workers/pair?code=`)).toBe(true);
   await page.goto(link);
   await expect(main(page).getByRole("heading", { name: "Pair a computer" })).toBeVisible();
-  await expect(field(main(page), "Pairing code")).toHaveValue(
-    second.stdout.match(/Pairing code: (\S+)/)[1],
+  await expect(main(page).locator("[data-preview]")).toContainText(
+    `The code ${second.stdout.match(/Pairing code: (\S+)/)[1]} belongs to`,
+  );
+  await expect(main(page).locator("[data-key-fingerprint]")).toHaveText(
+    second.stdout.match(/key fingerprint shown there is (\S+)\./)[1],
   );
   await button(main(page), "Confirm pairing").click();
   await expect(main(page).getByText("Paired as your personal worker")).toBeVisible();
