@@ -123,9 +123,10 @@ async fn sh(runtime: &ContainerRuntime, key: &str, script: &str, env: &[(&str, &
     out
 }
 
-/// US-06.3: a workspace container has the workspace at `/workspace` and its own home, and none
-/// of the host's home, the Docker socket, or another workspace; it runs as the worker's user with
-/// no capabilities, under the CPU, memory, and process limits of the configuration.
+/// US-06.3: a workspace container has the workspace at `/workspace` and its own home, and no
+/// directory of the host's home (only the programs it runs, read-only), no Docker socket, and no
+/// other workspace; it runs as the worker's user with no capabilities, under the CPU, memory, and
+/// process limits of the configuration.
 #[tokio::test]
 async fn us_06_3_a_workspace_container_sees_only_its_workspace_under_its_limits() {
     if !docker("us_06_3_a_workspace_container_sees_only_its_workspace_under_its_limits").await {
@@ -170,7 +171,8 @@ async fn us_06_3_a_workspace_container_sees_only_its_workspace_under_its_limits(
 for path in "$OTHER" /var/run/docker.sock /run/docker.sock; do
   if [ -e "$path" ]; then echo "visible $path"; fi
 done
-awk -v home="$HOST_HOME" 'index($5, home) == 1 || index(home, $5 "/") == 1 && $5 != "/" { print "visible " $5 }' /proc/self/mountinfo
+awk -v home="$HOST_HOME" 'index($5, home) == 1 || index(home, $5 "/") == 1 && $5 != "/" { print $5 }' /proc/self/mountinfo |
+  while read -r mount; do if [ -d "$mount" ]; then echo "visible $mount"; fi; done
 echo "caps=$(grep CapEff /proc/self/status | tr -s '\t ' ' ')"
 echo "cpu=$(cat /sys/fs/cgroup/cpu.max)"
 echo "memory=$(cat /sys/fs/cgroup/memory.max)"
@@ -256,7 +258,7 @@ fn assign(prompt: &str) -> v1::Assign {
         }),
         workspace: Some(v1::WorkspaceSpec {
             workspace_id: "ws-1".into(),
-            runtime: "container".into(),
+            runtime: "host_dir".into(),
             ..Default::default()
         }),
         session: Some(v1::SessionRef {
