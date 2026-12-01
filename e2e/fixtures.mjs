@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -73,7 +74,39 @@ function processHandle(program, args, env, cwd) {
   };
 }
 
+async function freePort() {
+  const probe = createServer();
+  await new Promise((done) => probe.listen(0, "127.0.0.1", done));
+  const { port } = probe.address();
+  await new Promise((done) => probe.close(done));
+  return port;
+}
+
 export const test = base.extend({
+  // Extra environment for the server: an object, or a function of the instance's origin, which
+  // then gets a fixed port chosen before it starts.
+  platformEnv: async ({ browserName: _browserName }, use) => {
+    await use({});
+  },
+  // The fake GitHub of the Rust tests as a process (gremlet-fake-github): creating the App from
+  // a manifest, installing it, and the API the platform calls.
+  githubFake: async ({ scratch }, use) => {
+    const fake = processHandle(bin("gremlet-fake-github"), [], { PATH: "/usr/bin:/bin" }, scratch);
+    try {
+      await expect
+        .poll(
+          () => {
+            assert.equal(fake.status, undefined, "The fake GitHub exited before listening");
+            return fake.stdout.match(/"url":"([^"]+)"/)?.[1];
+          },
+          { message: "The fake GitHub did not announce its address", timeout: 20_000 },
+        )
+        .toBeTruthy();
+      await use({ url: fake.stdout.match(/"url":"([^"]+)"/)[1] });
+    } finally {
+      await fake.stop();
+    }
+  },
   postgres: [
     async ({ browserName: _browserName }, use) => {
       const project = `gremlet-e2e-${randomUUID()}`;
@@ -127,13 +160,18 @@ export const test = base.extend({
       await rm(dir, { recursive: true, force: true });
     }
   },
-  platform: async ({ postgres, scratch }, use) => {
+  platform: async ({ postgres, scratch, platformEnv }, use) => {
     const database = await postgres();
-    const env = { HOME: scratch, PATH: "/usr/bin:/bin" };
+    let port = 0;
+    let extra = platformEnv;
+    if (typeof platformEnv === "function") {
+      port = await freePort();
+      extra = platformEnv(`http://localhost:${port}`);
+    }
+    const env = { HOME: scratch, PATH: "/usr/bin:/bin", ...extra };
     const children = [];
     let daemon;
     let origin;
-    let port = 0;
     let setupCode;
     const run = (program, args, vars = {}) => {
       const child = processHandle(program, args, { ...env, ...vars }, scratch);

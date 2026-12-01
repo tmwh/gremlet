@@ -1,5 +1,6 @@
 //! A fake GitHub for tests (feature `testing`): the App API the platform calls, the OAuth code
-//! exchange, and git over HTTP for its repositories through `git http-backend`. It verifies the
+//! exchange, the two pages a browser passes through (creating the App from a manifest and
+//! installing it), and git over HTTP for its repositories through `git http-backend`. It verifies the
 //! App's tokens against the App's public key, accepts on git only the installation tokens it
 //! minted for that repository, refuses a push with a read token, and records every request.
 //!
@@ -67,6 +68,9 @@ struct Fake {
     git_auth: Vec<String>,
     refused_jwts: usize,
     root: PathBuf,
+    web: String,
+    setup_url: Option<String>,
+    browser_flows: u32,
 }
 
 /// A running fake GitHub, stopped when dropped.
@@ -115,6 +119,11 @@ impl FakeGitHub {
             root: root.path().to_path_buf(),
             ..Fake::default()
         }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("a loopback port");
+        let addr = listener.local_addr().expect("the fake's address");
+        lock(&fake).web = format!("http://{addr}");
         let app = Router::new()
             .route("/app-manifests/{code}/conversions", post(convert))
             .route("/login/oauth/access_token", post(user_token))
@@ -122,12 +131,11 @@ impl FakeGitHub {
             .route("/app/installations/{id}", get(installation))
             .route("/app/installations/{id}/access_tokens", post(access_token))
             .route("/installation/repositories", get(repositories))
+            .route("/settings/apps/new", post(new_app))
+            .route("/organizations/{org}/settings/apps/new", post(new_app))
+            .route("/apps/{slug}/installations/new", get(install_app))
             .route("/{owner}/{repo}/{*rest}", any(git))
             .with_state(fake.clone());
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("a loopback port");
-        let addr = listener.local_addr().expect("the fake's address");
         let task = tokio::spawn(async move {
             let _ = axum::serve(listener, app).await;
         });
@@ -344,11 +352,91 @@ async fn convert(
             "client_secret": fake.client_secret,
             "webhook_secret": fake.webhook_secret,
             "pem": fake.pem,
-            "html_url": "https://github.invalid/apps/gremlet-test",
+            "html_url": format!("{}/apps/gremlet-test", fake.web),
             "owner": {"login": "acme", "type": "Organization"},
         })),
     )
         .into_response()
+}
+
+/// The query of a page the browser reaches with the platform's state.
+#[derive(serde::Deserialize)]
+struct BrowserState {
+    state: String,
+}
+
+/// Where the browser goes next: `to` with `pairs` added to its query.
+fn redirect(to: &str, pairs: &[(&str, &str)]) -> Response {
+    let Ok(mut url) = Url::parse(to) else {
+        return status(StatusCode::BAD_REQUEST, "the manifest names no valid URL");
+    };
+    url.query_pairs_mut().extend_pairs(pairs);
+    (StatusCode::SEE_OTHER, [(header::LOCATION, url.to_string())]).into_response()
+}
+
+/// The page that creates an App from the manifest the browser posts: GitHub asks the person to
+/// confirm and then sends them to the manifest's `redirect_url` with a code. The fake confirms
+/// at once.
+async fn new_app(
+    State(fake): State<Arc<Mutex<Fake>>>,
+    method: Method,
+    uri: Uri,
+    Query(query): Query<BrowserState>,
+    body: Bytes,
+) -> Response {
+    record(&fake, &method, &uri);
+    let manifest: Option<Value> = url::form_urlencoded::parse(&body)
+        .find(|(name, _)| name == "manifest")
+        .and_then(|(_, value)| serde_json::from_str(&value).ok());
+    let Some(manifest) = manifest else {
+        return status(StatusCode::BAD_REQUEST, "the form carries no manifest");
+    };
+    let mut fake = lock(&fake);
+    fake.browser_flows += 1;
+    let code = format!("browsermanifest{}", fake.browser_flows);
+    fake.manifest_codes.insert(code.clone());
+    fake.setup_url = manifest["setup_url"].as_str().map(str::to_owned);
+    redirect(
+        manifest["redirect_url"].as_str().unwrap_or_default(),
+        &[("code", &code), ("state", &query.state)],
+    )
+}
+
+/// The page that installs the App: the fake installs it on the account `acme` for its one
+/// person, `octo-browser`, and, because the App asks for authorization on install, sends the
+/// browser to the App's setup URL with the installation and that person's code.
+async fn install_app(
+    State(fake): State<Arc<Mutex<Fake>>>,
+    method: Method,
+    uri: Uri,
+    Query(query): Query<BrowserState>,
+) -> Response {
+    record(&fake, &method, &uri);
+    let mut fake = lock(&fake);
+    let Some(setup_url) = fake.setup_url.clone() else {
+        return status(StatusCode::NOT_FOUND, "no App was created through this fake");
+    };
+    fake.browser_flows += 1;
+    let id = 9000 + i64::from(fake.browser_flows);
+    let code = format!("browseruser{}", fake.browser_flows);
+    fake.user_codes.insert(code.clone(), "octo-browser".to_owned());
+    fake.installations.push(FakeInstallation {
+        id,
+        account: "acme".to_owned(),
+        account_type: "Organization".to_owned(),
+        repositories: vec!["app".to_owned()],
+        users: vec!["octo-browser".to_owned()],
+        suspended: false,
+    });
+    redirect(
+        &setup_url,
+        &[
+            ("installation_id", &id.to_string()),
+            ("setup_action", "install"),
+            ("code", &code),
+            ("state", &query.state),
+        ],
+    )
 }
 
 async fn user_token(

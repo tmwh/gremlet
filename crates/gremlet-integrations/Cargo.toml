@@ -37,3 +37,7 @@ tokio.workspace = true
 [[test]]
 name = "github"
 required-features = ["testing"]
+
+[[bin]]
+name = "gremlet-fake-github"
+required-features = ["testing"]

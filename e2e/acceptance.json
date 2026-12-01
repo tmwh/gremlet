@@ -26,8 +26,16 @@
   { "id": "US-03.2", "tag": "stub", "waitsFor": ["WP-30"] },
   { "id": "US-03.3", "tag": "stub", "waitsFor": ["WP-30", "WP-31"] },
   { "id": "US-03.4", "tag": "stub", "waitsFor": ["WP-30"] },
-  { "id": "US-04.1", "tag": "manual", "waitsFor": ["WP-26", "WP-41"] },
-  { "id": "US-04.2", "tag": "stub", "waitsFor": ["WP-26"] },
+  { "id": "US-04.1", "tag": "manual", "waitsFor": ["WP-41"] },
+  {
+    "id": "US-04.2",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::github us_04_2_a_token_is_minted_per_attempt_and_refused_for_a_stale_one",
+      "gremlet-gateway::github us_04_2_a_run_clones_and_pushes_through_the_brokered_token"
+    ]
+  },
   {
     "id": "US-05.1",
     "tag": "mac",
@@ -209,9 +217,9 @@
     "waitsFor": [],
     "needs": "its nightly real-harness case, which can run once the repository has the provider keys"
   },
-  { "id": "US-15.1", "tag": "stub", "waitsFor": ["WP-21", "WP-26", "WP-27"] },
+  { "id": "US-15.1", "tag": "stub", "waitsFor": ["WP-21", "WP-27"] },
   { "id": "US-15.2", "tag": "stub", "waitsFor": ["WP-27"] },
-  { "id": "US-15.3", "tag": "stub", "waitsFor": ["WP-26", "WP-27"] },
+  { "id": "US-15.3", "tag": "stub", "waitsFor": ["WP-27"] },
   {
     "id": "US-15.4",
     "tag": "stub",
