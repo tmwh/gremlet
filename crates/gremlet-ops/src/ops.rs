@@ -10,6 +10,7 @@ mod guardrail;
 mod intake;
 mod issue;
 mod memory;
+mod notification;
 mod orchestration;
 mod organization;
 mod organization_key;
@@ -59,6 +60,12 @@ pub use issue::{
     IssueRelationRemove, IssueUpdate, LabelList,
 };
 pub use memory::{MemoryDelete, MemoryGet, MemoryList, MemoryRestore, MemoryWrite};
+pub use notification::{
+    NotificationCount, NotificationCountGet, NotificationList, NotificationListFilter,
+    NotificationMarkAllRead, NotificationMarkRead, NotificationPage, NotificationRules,
+    NotificationRulesGet, NotificationRulesUpdate, PushPublicKey, PushPublicKeyGet,
+    PushSubscription, PushSubscriptionCreate, PushSubscriptionDelete, PushSubscriptionList,
+};
 pub use orchestration::{
     Hold, HoldList, HoldPlace, HoldRelease, QueueEntry, QueueState, Run, RunForceEnd, RunGet,
     RunList, RunStop, RunStopped, TeamQueue, TeamQueueGet, TeamWaitsList, Wait, WaitList,

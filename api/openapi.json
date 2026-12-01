@@ -7771,6 +7771,381 @@
           }
         ]
       },
+      "Notification": {
+        "description": "One card in a member's inbox.",
+        "properties": {
+          "action_required": {
+            "description": "Whether it asks the member to act. Such a card stays open until its cause is settled.",
+            "type": "boolean"
+          },
+          "created_at": {
+            "description": "When it was raised.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "excerpt": {
+            "description": "The start of the question, the error, or the comment.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/NotificationId",
+            "description": "The notification's identifier."
+          },
+          "issue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotificationIssue"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The issue it is about."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NotificationKind",
+            "description": "What it is about."
+          },
+          "read_at": {
+            "description": "When the member read it; null while it is unread.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolved_at": {
+            "description": "When its cause was settled: the ask answered, the approval decided, a later run started.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "description": "What happened and what to do, in one line.",
+            "type": "string"
+          },
+          "url": {
+            "description": "The path that opens it in the web app.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "action_required",
+          "created_at",
+          "url"
+        ],
+        "type": "object"
+      },
+      "NotificationCount": {
+        "description": "The counts behind the badge.",
+        "properties": {
+          "action_required": {
+            "description": "Your notifications that ask you to act and are not resolved, read or not.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unread": {
+            "description": "Your unread notifications: the badge every client shows.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "unread",
+          "action_required"
+        ],
+        "type": "object"
+      },
+      "NotificationCountInput": {
+        "additionalProperties": false,
+        "description": "No input: your counts.",
+        "type": "object"
+      },
+      "NotificationId": {
+        "description": "A notification's identifier.",
+        "examples": [
+          "ntf_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^ntf_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "NotificationIssue": {
+        "description": "The issue a notification is about.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/IssueId",
+            "description": "The issue's identifier."
+          },
+          "key": {
+            "description": "Its key, such as WEB-12.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Its title.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "title"
+        ],
+        "type": "object"
+      },
+      "NotificationKind": {
+        "description": "What a notification is about.",
+        "oneOf": [
+          {
+            "const": "ask",
+            "description": "A team asks a question the member may answer.",
+            "type": "string"
+          },
+          {
+            "const": "approval",
+            "description": "A call waits for the member's approval.",
+            "type": "string"
+          },
+          {
+            "const": "review_requested",
+            "description": "A deliverable waits for the member's review.",
+            "type": "string"
+          },
+          {
+            "const": "review_decided",
+            "description": "Someone else reviewed a deliverable or a pull request of the member's issue.",
+            "type": "string"
+          },
+          {
+            "const": "mention",
+            "description": "A comment mentions the member.",
+            "type": "string"
+          },
+          {
+            "const": "run_failed",
+            "description": "A run on the member's issue failed.",
+            "type": "string"
+          },
+          {
+            "const": "run_needs_you",
+            "description": "A run on the member's issue ended needing a person.",
+            "type": "string"
+          },
+          {
+            "const": "assignment_refused",
+            "description": "A worker refused to start a run on the member's issue.",
+            "type": "string"
+          }
+        ]
+      },
+      "NotificationListFilter": {
+        "description": "Which notifications to list.",
+        "oneOf": [
+          {
+            "const": "all",
+            "description": "Every notification.",
+            "type": "string"
+          },
+          {
+            "const": "unread",
+            "description": "Those not read yet.",
+            "type": "string"
+          },
+          {
+            "const": "action_required",
+            "description": "Those that ask you to act and are not resolved yet, read or not.",
+            "type": "string"
+          }
+        ]
+      },
+      "NotificationListInput": {
+        "additionalProperties": false,
+        "description": "Which of your notifications to list.",
+        "properties": {
+          "cursor": {
+            "description": "The `next_cursor` of the previous page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotificationListFilter"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "all (the default), unread, or action_required."
+          },
+          "limit": {
+            "description": "How many to return, 1 to 100. Defaults to 50.",
+            "format": "uint32",
+            "maximum": 100,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "NotificationMarkAllReadInput": {
+        "additionalProperties": false,
+        "description": "Which notifications to mark read.",
+        "properties": {
+          "before": {
+            "description": "Only those raised at or before this time, such as when the list was shown, so that one\narriving meanwhile stays unread. Leave out for every one.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "NotificationMarkReadInput": {
+        "additionalProperties": false,
+        "description": "The notifications to mark.",
+        "properties": {
+          "ids": {
+            "description": "Your notifications, 1 to 100.",
+            "items": {
+              "$ref": "#/components/schemas/NotificationId"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "read": {
+            "description": "true (the default) marks them read, false marks them unread.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "type": "object"
+      },
+      "NotificationMarked": {
+        "description": "The notifications whose read state changed.",
+        "properties": {
+          "items": {
+            "description": "Each with its new read state. One already in that state is left out.",
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "NotificationPage": {
+        "description": "One page of your notifications, newest first.",
+        "properties": {
+          "items": {
+            "description": "The notifications on this page.",
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` to get the next page. Null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "NotificationRules": {
+        "description": "Your push rules.",
+        "properties": {
+          "default": {
+            "description": "Whether these are the defaults, not rules you set.",
+            "type": "boolean"
+          },
+          "defaults": {
+            "description": "The kinds that push by default: what asks you to act.",
+            "items": {
+              "$ref": "#/components/schemas/NotificationKind"
+            },
+            "type": "array"
+          },
+          "push_kinds": {
+            "description": "The kinds that push to your browsers and devices. Every kind is in your inbox either way.",
+            "items": {
+              "$ref": "#/components/schemas/NotificationKind"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "push_kinds",
+          "default",
+          "defaults"
+        ],
+        "type": "object"
+      },
+      "NotificationRulesGetInput": {
+        "additionalProperties": false,
+        "description": "No input: your push rules.",
+        "type": "object"
+      },
+      "NotificationRulesUpdateInput": {
+        "additionalProperties": false,
+        "description": "Your new push rules.",
+        "properties": {
+          "push_kinds": {
+            "description": "The kinds that push; an empty list pushes nothing. Null goes back to the defaults.",
+            "items": {
+              "$ref": "#/components/schemas/NotificationKind"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "NotificationsMarkedRead": {
+        "description": "How many were marked.",
+        "properties": {
+          "updated": {
+            "description": "How many notifications were unread and are read now.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "updated"
+        ],
+        "type": "object"
+      },
       "OpenTerminal": {
         "description": "One of your workspace terminals that is open.",
         "properties": {
@@ -9306,6 +9681,152 @@
         ],
         "pattern": "^pr_[0-9a-f]{32}$",
         "type": "string"
+      },
+      "PushPublicKey": {
+        "description": "The instance's VAPID public key.",
+        "properties": {
+          "public_key": {
+            "description": "The uncompressed P-256 public key, base64url without padding: the\n`applicationServerKey` a browser subscribes with.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "public_key"
+        ],
+        "type": "object"
+      },
+      "PushPublicKeyInput": {
+        "additionalProperties": false,
+        "description": "No input.",
+        "type": "object"
+      },
+      "PushSubscription": {
+        "description": "A browser or device you receive web push on. Its endpoint and keys are never returned.",
+        "properties": {
+          "created_at": {
+            "description": "When it was registered.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "device": {
+            "description": "The label it was registered with, such as \"Phone\".",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failed_count": {
+            "description": "Pushes that failed since the last one that reached it. It backs off while they last.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "$ref": "#/components/schemas/PushSubscriptionId",
+            "description": "The subscription's identifier."
+          },
+          "last_success_at": {
+            "description": "When a push last reached its push service.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "failed_count"
+        ],
+        "type": "object"
+      },
+      "PushSubscriptionCreateInput": {
+        "additionalProperties": false,
+        "description": "The subscription to register.",
+        "properties": {
+          "device": {
+            "description": "A label to tell your devices apart, such as \"Phone\", at most 100 characters.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endpoint": {
+            "description": "The push service's URL for this browser, https.",
+            "type": "string"
+          },
+          "keys": {
+            "$ref": "#/components/schemas/PushSubscriptionKeys",
+            "description": "The keys pushes are encrypted to."
+          }
+        },
+        "required": [
+          "endpoint",
+          "keys"
+        ],
+        "type": "object"
+      },
+      "PushSubscriptionDeleteInput": {
+        "additionalProperties": false,
+        "description": "The subscription to remove.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/PushSubscriptionId",
+            "description": "One of your subscriptions."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "PushSubscriptionId": {
+        "description": "A push subscription's identifier.",
+        "examples": [
+          "psub_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^psub_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "PushSubscriptionKeys": {
+        "additionalProperties": false,
+        "description": "The browser's subscription keys, as `PushSubscription.toJSON()` gives them.",
+        "properties": {
+          "auth": {
+            "description": "The browser's authentication secret, base64url.",
+            "type": "string"
+          },
+          "p256dh": {
+            "description": "The browser's P-256 public key, base64url.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "p256dh",
+          "auth"
+        ],
+        "type": "object"
+      },
+      "PushSubscriptionListInput": {
+        "additionalProperties": false,
+        "description": "No input: your subscriptions.",
+        "type": "object"
+      },
+      "PushSubscriptionListing": {
+        "description": "Your subscriptions, oldest first.",
+        "properties": {
+          "items": {
+            "description": "The browsers and devices you receive web push on.",
+            "items": {
+              "$ref": "#/components/schemas/PushSubscription"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
       },
       "QueueEntry": {
         "description": "An issue in a team's queue.",
@@ -20161,7 +20682,7 @@
     },
     "/v1/issues/{issue}/read": {
       "post": {
-        "description": "Marks everything on an issue read for the caller. Read state lives on the server per member, so every client of that member shows the same unread counts.",
+        "description": "Marks everything on an issue read for the caller, its notifications included. Read state lives on the server per member, so every client of that member shows the same unread counts.",
         "operationId": "issue_mark_read",
         "parameters": [
           {
@@ -21454,6 +21975,338 @@
           "model_price"
         ],
         "x-gremlet-capability": "budgets.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/notification-rules": {
+      "get": {
+        "description": "Returns the kinds of notification that push to your browsers and devices. Until you set them, they are the defaults: what asks you to act.",
+        "operationId": "notification_rules_get",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationRules"
+                }
+              }
+            },
+            "description": "Get your push rules"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Get your push rules",
+        "tags": [
+          "notification_rules"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Sets the kinds of notification that push to your browsers and devices, or goes back to the defaults with null. Your inbox keeps every kind either way. Applies to notifications raised from now on.",
+        "operationId": "notification_rules_update",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "push_kinds": [
+                  "ask",
+                  "approval",
+                  "run_failed",
+                  "mention"
+                ]
+              },
+              "schema": {
+                "$ref": "#/components/schemas/NotificationRulesUpdateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationRules"
+                }
+              }
+            },
+            "description": "Set your push rules"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Set your push rules",
+        "tags": [
+          "notification_rules"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/notifications": {
+      "get": {
+        "description": "Lists your inbox, newest first: the asks and approvals you may answer, deliverables waiting for your review and reviews of yours, mentions of you, failed runs and runs that need you on issues you are responsible for, and runs a worker refused to start. Each says whether it asks you to act, when you read it, and when its cause was settled. Filter by unread or action_required; pages with next_cursor. Read state is kept on the server, so every client shows the same.",
+        "operationId": "notification_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "The `next_cursor` of the previous page.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "all (the default), unread, or action_required.",
+            "example": "unread",
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/NotificationListFilter"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "all (the default), unread, or action_required."
+            }
+          },
+          {
+            "description": "How many to return, 1 to 100. Defaults to 50.",
+            "example": 20,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "How many to return, 1 to 100. Defaults to 50.",
+              "format": "uint32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPage"
+                }
+              }
+            },
+            "description": "List your notifications"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List your notifications",
+        "tags": [
+          "notification"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/notifications/count": {
+      "get": {
+        "description": "Counts your unread notifications, the badge every client shows, and the ones that ask you to act and are not resolved yet.",
+        "operationId": "notification_count",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationCount"
+                }
+              }
+            },
+            "description": "Count your unread notifications"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Count your unread notifications",
+        "tags": [
+          "notification"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/notifications/read": {
+      "post": {
+        "description": "Marks some of your notifications read, or unread with read set to false. Marking a card read does not settle what it asks: it stays in action_required until its cause is settled.",
+        "operationId": "notification_mark_read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "ids": [
+                  "ntf_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ]
+              },
+              "schema": {
+                "$ref": "#/components/schemas/NotificationMarkReadInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationMarked"
+                }
+              }
+            },
+            "description": "Mark notifications read or unread"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Mark notifications read or unread",
+        "tags": [
+          "notification"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/notifications/read-all": {
+      "post": {
+        "description": "Marks all your unread notifications read, or those raised at or before `before`. What they ask stays in action_required until it is settled.",
+        "operationId": "notification_mark_all_read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "before": "2026-12-01T12:00:00Z"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/NotificationMarkAllReadInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationsMarkedRead"
+                }
+              }
+            },
+            "description": "Mark all your notifications read"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Mark all your notifications read",
+        "tags": [
+          "notification"
+        ],
+        "x-gremlet-capability": "issues",
         "x-gremlet-effect": "write"
       }
     },
@@ -23016,6 +23869,195 @@
         "summary": "Resolve the workspace policy for a team on a worker",
         "tags": [
           "workspace_policy"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/push-subscriptions": {
+      "get": {
+        "description": "Lists the browsers and devices you receive web push on, with when a push last reached each and how many failed since. Their endpoints and keys are never returned.",
+        "operationId": "push_subscription_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushSubscriptionListing"
+                }
+              }
+            },
+            "description": "List your web push subscriptions"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List your web push subscriptions",
+        "tags": [
+          "push_subscription"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Registers a browser or device of yours for web push: post what the browser's PushSubscription.toJSON() gives, after subscribing with the key from push.public_key. Registering an endpoint again keeps the subscription, takes the new keys and label, clears its failures, and makes it yours. Which notifications push is set by your push rules.",
+        "operationId": "push_subscription_create",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "device": "Phone",
+                "endpoint": "https://push.example.net/push/JzLQ3raZJfFBR0aqvOMsLrt54w4rJUsV",
+                "keys": {
+                  "auth": "BTBZMqHH6r4Tts7J_aSIgg",
+                  "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/PushSubscriptionCreateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushSubscription"
+                }
+              }
+            },
+            "description": "Register a browser for web push"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Register a browser for web push",
+        "tags": [
+          "push_subscription"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/push-subscriptions/delete": {
+      "post": {
+        "description": "Stops web push to one of your browsers or devices, such as when you sign out on it. Returns what was removed.",
+        "operationId": "push_subscription_delete",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "id": "psub_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/PushSubscriptionDeleteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushSubscription"
+                }
+              }
+            },
+            "description": "Remove a web push subscription"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Remove a web push subscription",
+        "tags": [
+          "push_subscription"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/push/public-key": {
+      "get": {
+        "description": "Returns the instance's VAPID public key, which a browser passes as applicationServerKey when it subscribes to web push. The instance generates its key pair on first use and keeps the private key as an instance secret; pushes go straight from the instance to the browser's push service, with no relay.",
+        "operationId": "push_public_key",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushPublicKey"
+                }
+              }
+            },
+            "description": "Get the instance's web push key"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Get the instance's web push key",
+        "tags": [
+          "push"
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "read"

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT push_kinds FROM member WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "push_kinds",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "member",
+            "name": "push_kinds"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "06b963764494c8ced9d680df2868f436a85c8f364ea7b7f95cfdef8211bcf8d5"
+}

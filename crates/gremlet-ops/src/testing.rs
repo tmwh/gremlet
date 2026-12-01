@@ -61,6 +61,28 @@ impl TestPlatform {
         Self::build(Registry::standard(), Some(settings)).await
     }
 
+    /// A platform that pushes with `settings`, such as a short timeout.
+    pub async fn with_push(settings: crate::notifications::PushSettings) -> Option<Self> {
+        let database = TestDatabase::migrated().await?;
+        let blobs = tempfile::tempdir().expect("a scratch directory for content");
+        let objects = BlobStore::local(blobs.path()).expect("a local content store");
+        let platform = Platform::new(
+            database.db.clone(),
+            Registry::standard(),
+            Keyring::new(master_key()),
+        )
+        .with_blob_store(objects)
+        .with_push(settings);
+        let platform = Arc::new(platform);
+        platform.serve_toolset();
+        Some(Self {
+            platform,
+            database,
+            _blobs: blobs,
+            fake_github: None,
+        })
+    }
+
     /// A platform that serves the instance's GitHub App against a fake GitHub of its own, at
     /// the public address `https://gremlet.example.test/`.
     pub async fn with_fake_github() -> Option<Self> {
@@ -665,6 +687,96 @@ impl TestPlatform {
             "Which database should the service use?",
         )
         .await;
+    }
+
+    /// The notification and the push subscription in the notification operations' examples:
+    /// ntf_..6d30 and psub_..6d30 of `org`'s owner, on the issue of [Self::guardrail_fixtures].
+    pub async fn notification_fixtures(&self, org: &TestOrganization) {
+        self.notification_fixture(
+            org,
+            "ntf_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+            "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d32",
+            "Answer: Which database should the service use?",
+        )
+        .await;
+        self.push_subscription_fixture(
+            org,
+            "psub_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+            "https://push.example.net/push/fixture",
+        )
+        .await;
+    }
+
+    /// An unread notification of `org`'s owner on an issue.
+    pub async fn notification_fixture(
+        &self,
+        org: &TestOrganization,
+        id: &str,
+        issue: &str,
+        title: &str,
+    ) {
+        use gremlet_core::id::{IssueId, NotificationId};
+        let id: NotificationId = id.parse().expect("a notification id");
+        let issue: IssueId = issue.parse().expect("an issue id");
+        let mut tenant = self
+            .platform
+            .db()
+            .begin_tenant(org.id.uuid())
+            .await
+            .expect("a tenant transaction");
+        tenant
+            .insert_notification(&gremlet_db::NewNotification {
+                id: id.uuid(),
+                member_id: org.principal.member_id().uuid(),
+                kind: "mention",
+                issue_id: Some(issue.uuid()),
+                reference: &format!("fixture:{id}"),
+                title,
+                excerpt: Some(title),
+                action_required: false,
+                push_defaults: &[],
+            })
+            .await
+            .expect("a notification is stored")
+            .expect("the notification is new");
+        tenant
+            .commit()
+            .await
+            .expect("the notification is committed");
+    }
+
+    /// A push subscription of `org`'s owner, with keys nobody holds.
+    pub async fn push_subscription_fixture(
+        &self,
+        org: &TestOrganization,
+        id: &str,
+        endpoint: &str,
+    ) {
+        use gremlet_core::id::PushSubscriptionId;
+        let id: PushSubscriptionId = id.parse().expect("a push subscription id");
+        let mut p256dh = [7; 65];
+        p256dh[0] = 4;
+        let mut tenant = self
+            .platform
+            .db()
+            .begin_tenant(org.id.uuid())
+            .await
+            .expect("a tenant transaction");
+        tenant
+            .upsert_push_subscription(&gremlet_db::NewPushSubscription {
+                id: id.uuid(),
+                member_id: org.principal.member_id().uuid(),
+                endpoint,
+                p256dh: &p256dh,
+                auth: &[9; 16],
+                device: Some("Fixture"),
+            })
+            .await
+            .expect("a push subscription is stored");
+        tenant
+            .commit()
+            .await
+            .expect("the subscription is committed");
     }
 
     /// An open question and a pending harness prompt on an issue of a team.

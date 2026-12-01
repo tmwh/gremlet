@@ -25,6 +25,7 @@ use super::change::{RepositoryChanges, is_document};
 use super::issue::{Comment, find_row};
 use super::orchestration::Wait;
 use super::structure::{optional, required};
+use crate::notifications::{self, NotificationKind, Raise};
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
@@ -814,6 +815,16 @@ impl Operation for DeliverableSubmit {
             }
             None => {}
         }
+        cx.notify(Raise {
+            kind: NotificationKind::ReviewRequested,
+            member: issue.responsible_member_id,
+            issue: issue.id,
+            reference: notifications::deliverable_reference(id.uuid()),
+            title: format!("Review: {}", notifications::headline(&row.title)),
+            excerpt: row.note.as_deref(),
+            actor: team.is_none().then_some(member),
+        })
+        .await?;
         let deliverable = Deliverable::from_row(row, None, None)?;
         cx.changed(deliverable.change(ChangeKind::Created)?);
         Ok(deliverable)
@@ -1008,6 +1019,25 @@ impl Operation for DeliverableReviewDecide {
             ReviewDecision::Approve => DeliverableState::Approved,
             ReviewDecision::RequestChanges => DeliverableState::ChangesRequested,
         };
+        cx.resolve_notifications(&notifications::deliverable_reference(row.id))
+            .await?;
+        cx.notify(Raise {
+            kind: NotificationKind::ReviewDecided,
+            member: issue.responsible_member_id,
+            issue: issue.id,
+            reference: format!("review:{}", DeliverableReviewId::from_uuid(review.id)),
+            title: format!(
+                "{}: {}",
+                match input.decision {
+                    ReviewDecision::Approve => "Approved",
+                    ReviewDecision::RequestChanges => "Changes requested",
+                },
+                notifications::headline(&row.title)
+            ),
+            excerpt: (!body.is_empty()).then_some(body),
+            actor: Some(reviewer),
+        })
+        .await?;
         let row = cx
             .tenant()
             .set_deliverable_state(row.id, state.as_str())
@@ -1110,6 +1140,8 @@ impl Operation for DeliverableWithdraw {
             .set_deliverable_state(row.id, DeliverableState::Withdrawn.as_str())
             .await
             .map_err(internal)?;
+        cx.resolve_notifications(&notifications::deliverable_reference(row.id))
+            .await?;
         let waits = cx
             .tenant()
             .lock_open_waits_on(

@@ -22,6 +22,7 @@ use super::structure::{decode_cursor, encode_cursor, optional, patch, required, 
 use super::worker::limit;
 use crate::guards::{self, CannotRun};
 use crate::intake::{self, Actor};
+use crate::notifications::{self, Notification, NotificationKind, Raise};
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
@@ -1204,8 +1205,9 @@ impl Operation for IssueMarkRead {
     const DEF: OperationDef = OperationDef {
         name: "issue.mark_read",
         summary: "Mark an issue read",
-        description: "Marks everything on an issue read for the caller. Read state lives on the \
-            server per member, so every client of that member shows the same unread counts.",
+        description: "Marks everything on an issue read for the caller, its notifications \
+            included. Read state lives on the server per member, so every client of that member \
+            shows the same unread counts.",
         http: HttpBinding::post("/v1/issues/{issue}/read"),
         capability: Capability::Issues,
         effect: Effect::Write,
@@ -1229,6 +1231,14 @@ impl Operation for IssueMarkRead {
             .mark_issue_read(row.id, member.uuid())
             .await
             .map_err(internal)?;
+        for read in cx
+            .tenant()
+            .mark_all_notifications_read(member.uuid(), Some(row.id), None)
+            .await
+            .map_err(internal)?
+        {
+            cx.changed(Notification::change(read, ChangeKind::Updated)?);
+        }
         let state = IssueReadState {
             issue_id: IssueId::from_uuid(row.id),
             member_id: member,
@@ -1581,6 +1591,18 @@ impl Operation for CommentAdd {
                 }
                 _ => internal(error),
             })?;
+        for member in &mention_ids {
+            cx.notify(Raise {
+                kind: NotificationKind::Mention,
+                member: *member,
+                issue: row.id,
+                reference: format!("comment:{}", CommentId::from_uuid(inserted.id)),
+                title: format!("Mentioned: {}", notifications::headline(body)),
+                excerpt: Some(body),
+                actor: agent.is_none().then(|| author.uuid()),
+            })
+            .await?;
+        }
         if agent.is_none()
             && row
                 .status

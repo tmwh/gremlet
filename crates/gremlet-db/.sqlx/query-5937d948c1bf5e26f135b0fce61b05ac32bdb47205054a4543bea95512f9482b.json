@@ -1,0 +1,119 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH claimed AS (\n                UPDATE notification SET push_pending = false\n                WHERE id IN (\n                    SELECT id FROM notification WHERE push_pending\n                    ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED\n                )\n                RETURNING id, member_id, kind, issue_id, title, action_required\n            )\n            SELECT c.id AS \"notification_id!\", c.kind AS \"kind!\", c.title AS \"title!\",\n                p.key || '-' || i.number AS \"issue_key?\",\n                c.action_required AS \"action_required!\", s.id AS \"subscription_id!\",\n                s.endpoint AS \"endpoint!\", s.p256dh AS \"p256dh!\", s.auth AS \"auth!\"\n            FROM claimed c\n            JOIN push_subscription s ON s.member_id = c.member_id\n            LEFT JOIN issue i ON i.id = c.issue_id\n            LEFT JOIN project p ON p.id = i.project_id\n            WHERE s.retry_after IS NULL OR s.retry_after <= now()\n            ORDER BY c.id, s.id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "notification_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "issue_key?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "action_required!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "action_required"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "subscription_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "push_subscription",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "endpoint!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "push_subscription",
+            "name": "endpoint"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "p256dh!",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "push_subscription",
+            "name": "p256dh"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "auth!",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "push_subscription",
+            "name": "auth"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "5937d948c1bf5e26f135b0fce61b05ac32bdb47205054a4543bea95512f9482b"
+}

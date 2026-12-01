@@ -7,7 +7,7 @@
 //! as a team, from another organization included, are in the toolset suite.
 
 use gremlet_core::ErrorCode;
-use gremlet_core::id::{ApprovalId, AskId, TerminalId};
+use gremlet_core::id::{ApprovalId, AskId, NotificationId, PushSubscriptionId, TerminalId};
 use gremlet_core::model::Via;
 use gremlet_core::principal::Principal;
 use gremlet_db::Db;
@@ -206,6 +206,23 @@ async fn no_operation_reads_or_changes_another_organization() {
         bravo_issue["id"].as_str().expect("id"),
         bravo_team["id"].as_str().expect("id"),
         "bravo-ask-marker",
+    )
+    .await;
+    // The notification and push subscription in the notification operations' examples, and
+    // bravo's own: a notification alpha must not see, and a subscription to the endpoint of
+    // push_subscription.create's example, which alpha's registration must leave alone.
+    test.notification_fixtures(&alpha).await;
+    test.notification_fixture(
+        &bravo,
+        &NotificationId::new().to_string(),
+        bravo_issue["id"].as_str().expect("id"),
+        "bravo-notification-marker",
+    )
+    .await;
+    test.push_subscription_fixture(
+        &bravo,
+        &PushSubscriptionId::new().to_string(),
+        "https://push.example.net/push/JzLQ3raZJfFBR0aqvOMsLrt54w4rJUsV",
     )
     .await;
     // The secret in secret.delete's example, for alpha to delete.
@@ -419,6 +436,7 @@ async fn no_operation_reads_or_changes_another_organization() {
         "bravo-ask-marker".to_owned(),
         "bravo-change-marker".to_owned(),
         "bravo-deliverable-marker".to_owned(),
+        "bravo-notification-marker".to_owned(),
         bravo_deliverable.to_string(),
         "Bravo Warden".to_owned(),
         "BRAVOVAULT".to_owned(),

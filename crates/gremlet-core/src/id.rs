@@ -239,6 +239,18 @@ id_type!(
     "dlr",
     "A deliverable review's identifier."
 );
+id_type!(
+    /// One card in a member's inbox (NTF-1).
+    NotificationId,
+    "ntf",
+    "A notification's identifier."
+);
+id_type!(
+    /// A browser or device a member receives web push on (section 12.3).
+    PushSubscriptionId,
+    "psub",
+    "A push subscription's identifier."
+);
 
 id_type!(
     /// One execution of a team on an issue (section 5.1).

@@ -18,12 +18,14 @@ testing = ["dep:axum", "dep:tempfile", "dep:tokio"]
 axum = { workspace = true, optional = true }
 base64.workspace = true
 gremlet-core.workspace = true
+hkdf.workspace = true
 reqwest.workspace = true
 ring.workspace = true
 rustls.workspace = true
 rustls-platform-verifier.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tempfile = { workspace = true, optional = true }
 thiserror.workspace = true
 time.workspace = true

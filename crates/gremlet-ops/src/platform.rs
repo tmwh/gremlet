@@ -21,6 +21,7 @@ use crate::feed::{self, FeedBatch, FeedStart};
 use crate::github::{GitHubService, GitHubSettings};
 use crate::guardrails;
 use crate::keys::Keyring;
+use crate::notifications::{PushService, PushSettings};
 use crate::operation::{Effect, Operation};
 use crate::ops::{ApprovalDecide, ApprovalGet};
 use crate::registry::{Registry, Services};
@@ -60,6 +61,7 @@ pub struct Platform {
     limits: WriteLimits,
     pub(crate) terminals: TerminalSettings,
     github: Option<GitHubService>,
+    push: PushService,
     sign_in_failures: RateLimiter,
     pairing_lookups: std::sync::Arc<crate::ops::PairingLookups>,
     changes: watch::Sender<u64>,
@@ -69,6 +71,7 @@ impl Platform {
     /// A platform whose secrets and objects are sealed under the keyring's master key.
     pub fn new(db: Db, registry: Registry, keys: Keyring) -> Self {
         let changes = watch::Sender::new(0);
+        let push = PushService::new(db.clone(), keys.clone(), PushSettings::default());
         Self {
             runs: RunService::new(
                 db.clone(),
@@ -84,6 +87,7 @@ impl Platform {
             limits: WriteLimits::default(),
             terminals: TerminalSettings::default(),
             github: None,
+            push,
             sign_in_failures: RateLimiter::default(),
             pairing_lookups: std::sync::Arc::default(),
             changes,
@@ -118,6 +122,17 @@ impl Platform {
     /// The instance's GitHub App, when the platform serves one.
     pub fn github(&self) -> Option<&GitHubService> {
         self.github.as_ref()
+    }
+
+    /// Push with `settings` instead of the defaults (section 12.3).
+    pub fn with_push(mut self, settings: PushSettings) -> Self {
+        self.push = PushService::new(self.db.clone(), self.keys.clone(), settings);
+        self
+    }
+
+    /// The instance's web push.
+    pub fn push(&self) -> &PushService {
+        &self.push
     }
 
     /// Limit workspace terminals by `settings` instead of the defaults.
@@ -527,6 +542,7 @@ impl Platform {
             terminals: self.terminals,
             pairing_lookups: &self.pairing_lookups,
             github: self.github.as_ref(),
+            push: &self.push,
         }
     }
 

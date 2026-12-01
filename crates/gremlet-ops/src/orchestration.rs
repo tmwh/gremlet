@@ -30,6 +30,7 @@ use uuid::Uuid;
 use crate::accounts;
 use crate::budgets::{self, Charge};
 use crate::guards::{self, GuardSettings};
+use crate::notifications::{self, NotificationKind, Raise};
 use crate::operation::{Change, ChangeKind};
 use crate::ops::workspace::{self, WorkspaceMode};
 use crate::ops::{Comment, Run, Wait, issue_view};
@@ -707,6 +708,36 @@ pub(crate) async fn end_run(
         ..ended
     };
     changes.push(run_change(tenant, &ended, ChangeKind::Updated).await?);
+    notifications::resolve_runs(tenant, changes, run.issue_id).await?;
+    let said = detail
+        .as_deref()
+        .or(note)
+        .map(str::trim)
+        .filter(|said| !said.is_empty());
+    let card = match outcome {
+        RunOutcome::Failed => Some((NotificationKind::RunFailed, "A run failed")),
+        RunOutcome::NeedsYou => Some((NotificationKind::RunNeedsYou, "A run needs you")),
+        _ => None,
+    };
+    if let Some((kind, what)) = card {
+        notifications::raise(
+            tenant,
+            changes,
+            Raise {
+                kind,
+                member: run.responsible_member_id,
+                issue: run.issue_id,
+                reference: format!("run:{}", RunId::from_uuid(run.id)),
+                title: match said {
+                    Some(said) => format!("{what}: {}", notifications::headline(said)),
+                    None => what.to_owned(),
+                },
+                excerpt: said,
+                actor: None,
+            },
+        )
+        .await?;
+    }
 
     let status: IssueStatus = tenant
         .issue_status(run.issue_id)
@@ -910,6 +941,9 @@ impl Platform {
         self.place_runs(org, chooser, channel).await?;
         self.send_cancels(org, channel).await?;
         self.mark_stuck(org).await?;
+        if let Err(error) = self.push().deliver(org.uuid()).await {
+            tracing::warn!(%org, %error, "cannot push notifications");
+        }
 
         let mut tenant = self.tenant(org.uuid()).await?;
         let now = OffsetDateTime::now_utc();
@@ -1485,6 +1519,8 @@ impl Platform {
                 {
                     let change = run_change(&mut work.tenant, &row, ChangeKind::Updated).await?;
                     work.changes.push(change);
+                    notifications::resolve_runs(&mut work.tenant, &mut work.changes, run.issue_id)
+                        .await?;
                 }
                 false
             }
@@ -1498,6 +1534,21 @@ impl Platform {
                 {
                     let change = run_change(&mut work.tenant, &row, ChangeKind::Updated).await?;
                     work.changes.push(change);
+                    let cause = reason.as_str().replace('_', " ");
+                    notifications::raise(
+                        &mut work.tenant,
+                        &mut work.changes,
+                        Raise {
+                            kind: NotificationKind::AssignmentRefused,
+                            member: run.responsible_member_id,
+                            issue: run.issue_id,
+                            reference: format!("refused:{run_id}"),
+                            title: format!("A worker refused to start the run: {cause}"),
+                            excerpt: None,
+                            actor: None,
+                        },
+                    )
+                    .await?;
                 }
                 false
             }

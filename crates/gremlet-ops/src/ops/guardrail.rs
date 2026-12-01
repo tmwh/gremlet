@@ -27,6 +27,7 @@ use super::orchestration::Wait;
 use super::secret::{SecretValueInput, check_name, store};
 use super::structure::{managers_only, optional, required, sees_private};
 use super::toolset::{caller, note, team_only};
+use crate::notifications;
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
@@ -401,6 +402,7 @@ pub(super) async fn ask(
         "ask wait",
         &wait,
     )?);
+    notifications::ask_raised(&mut cx.tenant, &mut cx.changes, &row).await?;
     let ask = Ask::from_row(row, None)?;
     cx.changed(ask.change(ChangeKind::Created)?);
     Ok(ask)
@@ -730,6 +732,8 @@ impl Operation for AskWithdraw {
             )
             .await
             .map_err(internal)?;
+        cx.resolve_notifications(&notifications::ask_reference(row.id))
+            .await?;
         let reference = AskId::from_uuid(row.id).to_string();
         let waits = cx
             .tenant()
@@ -1033,6 +1037,8 @@ impl Operation for AskAnswer {
         {
             return Err(Error::conflict("this ask was closed meanwhile"));
         }
+        cx.resolve_notifications(&notifications::ask_reference(row.id))
+            .await?;
         let id = AskId::from_uuid(row.id);
         resolve_waits_on(
             cx.tenant(),
@@ -1256,6 +1262,8 @@ impl Operation for ApprovalDecide {
                 "this approval was decided or expired meanwhile",
             ));
         }
+        cx.resolve_notifications(&notifications::approval_reference(row.id))
+            .await?;
         let harness = row.gate.as_deref() == Some(Gate::HarnessPermission.as_str());
         if state == ApprovalState::Rejected || harness {
             let id = ApprovalId::from_uuid(row.id);

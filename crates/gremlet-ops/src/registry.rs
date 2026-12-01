@@ -133,6 +133,7 @@ pub(crate) struct Services<'a> {
     pub terminals: TerminalSettings,
     pub pairing_lookups: &'a std::sync::Arc<crate::ops::PairingLookups>,
     pub github: Option<&'a GitHubService>,
+    pub push: &'a crate::notifications::PushService,
 }
 
 /// The only way to run an operation. A call validates its input, opens a
@@ -166,6 +167,16 @@ impl Registry {
             .with::<crate::ops::IssueSendBack>()
             .with::<crate::ops::IssueAssignments>()
             .with::<crate::ops::IssueMarkRead>()
+            .with::<crate::ops::NotificationList>()
+            .with::<crate::ops::NotificationCountGet>()
+            .with::<crate::ops::NotificationMarkRead>()
+            .with::<crate::ops::NotificationMarkAllRead>()
+            .with::<crate::ops::NotificationRulesGet>()
+            .with::<crate::ops::NotificationRulesUpdate>()
+            .with::<crate::ops::PushPublicKeyGet>()
+            .with::<crate::ops::PushSubscriptionCreate>()
+            .with::<crate::ops::PushSubscriptionList>()
+            .with::<crate::ops::PushSubscriptionDelete>()
             .with::<crate::ops::IssueRelationAdd>()
             .with::<crate::ops::IssueRelationRemove>()
             .with::<crate::ops::LabelList>()
@@ -425,6 +436,7 @@ impl Registry {
             terminals: services.terminals,
             pairing_lookups: services.pairing_lookups.clone(),
             github: services.github.cloned(),
+            push: services.push.clone(),
         };
         let outcome = match cx.principal.team().cloned() {
             Some(caller) if def.effect == Effect::Write => {
@@ -733,6 +745,7 @@ impl Registry {
             terminals: services.terminals,
             pairing_lookups: services.pairing_lookups.clone(),
             github: services.github.cloned(),
+            push: services.push.clone(),
         };
         Ok(match entry.run(&mut cx, row.arguments.clone()).await {
             Ok(Outcome::Done(output)) => Attempt::Ran {

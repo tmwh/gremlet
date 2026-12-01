@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO instance_secret (name, ciphertext, nonce, master_key_id)\n            VALUES ($1, $2, $3, $4)\n            ON CONFLICT (name) DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bf5d4f149b505ee38deb5bb60f109b392ad7dc2269a088d60eaef3e354e53390"
+}

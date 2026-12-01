@@ -14,6 +14,7 @@ use figment::error::Kind;
 use figment::providers::{Env, Format, Toml};
 use figment::{Error as FigmentError, Figment};
 use gremlet_integrations::github::GitHubUrls;
+use gremlet_ops::PushSettings;
 use gremlet_ops::github::GitHubSettings;
 use gremlet_ops::terminals::TerminalSettings;
 use gremlet_ops::{BlobStore, MasterKey, S3Config};
@@ -303,6 +304,20 @@ impl Config {
                 .map(|url| parse("public_url", url))
                 .transpose()?,
         })
+    }
+
+    /// How the instance pushes (section 12.3): an https public address is the contact push
+    /// services see in the VAPID token.
+    pub fn push_settings(&self) -> anyhow::Result<PushSettings> {
+        let mut settings = PushSettings::default();
+        if let Some(url) = self
+            .github_settings()?
+            .public_url
+            .filter(|url| url.scheme() == "https")
+        {
+            settings.subject = url.origin().ascii_serialization();
+        }
+        Ok(settings)
     }
 
     /// The limits on workspace terminals.

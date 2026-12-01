@@ -1023,6 +1023,32 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("hire request");
+    tenant
+        .upsert_push_subscription(&gremlet_db::NewPushSubscription {
+            id: Uuid::now_v7(),
+            member_id: org.member_id,
+            endpoint: &format!("https://push.example.net/{slug}"),
+            p256dh: &[4; 65],
+            auth: &[1; 16],
+            device: Some(slug),
+        })
+        .await
+        .expect("push subscription");
+    tenant
+        .insert_notification(&gremlet_db::NewNotification {
+            id: Uuid::now_v7(),
+            member_id: org.member_id,
+            kind: "mention",
+            issue_id: Some(run.issue_id),
+            reference: "seed",
+            title: "Seed",
+            excerpt: None,
+            action_required: false,
+            push_defaults: &["mention".to_owned()],
+        })
+        .await
+        .expect("notification")
+        .expect("a new notification");
     tenant.commit().await.expect("commit");
     org
 }

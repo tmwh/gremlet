@@ -955,7 +955,7 @@ export interface paths {
         put?: never;
         /**
          * Mark an issue read
-         * @description Marks everything on an issue read for the caller. Read state lives on the server per member, so every client of that member shows the same unread counts.
+         * @description Marks everything on an issue read for the caller, its notifications included. Read state lives on the server per member, so every client of that member shows the same unread counts.
          */
         post: operations["issue_mark_read"];
         delete?: never;
@@ -1246,6 +1246,110 @@ export interface paths {
          * @description Sets the price per million tokens of a provider's model from a time on, for the estimated cost of usage the harness does not price itself. A price set from the same time replaces it. Owners and admins set prices.
          */
         post: operations["model_price_set"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notification-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get your push rules
+         * @description Returns the kinds of notification that push to your browsers and devices. Until you set them, they are the defaults: what asks you to act.
+         */
+        get: operations["notification_rules_get"];
+        put?: never;
+        /**
+         * Set your push rules
+         * @description Sets the kinds of notification that push to your browsers and devices, or goes back to the defaults with null. Your inbox keeps every kind either way. Applies to notifications raised from now on.
+         */
+        post: operations["notification_rules_update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your notifications
+         * @description Lists your inbox, newest first: the asks and approvals you may answer, deliverables waiting for your review and reviews of yours, mentions of you, failed runs and runs that need you on issues you are responsible for, and runs a worker refused to start. Each says whether it asks you to act, when you read it, and when its cause was settled. Filter by unread or action_required; pages with next_cursor. Read state is kept on the server, so every client shows the same.
+         */
+        get: operations["notification_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count your unread notifications
+         * @description Counts your unread notifications, the badge every client shows, and the ones that ask you to act and are not resolved yet.
+         */
+        get: operations["notification_count"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark notifications read or unread
+         * @description Marks some of your notifications read, or unread with read set to false. Marking a card read does not settle what it asks: it stays in action_required until its cause is settled.
+         */
+        post: operations["notification_mark_read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark all your notifications read
+         * @description Marks all your unread notifications read, or those raised at or before `before`. What they ask stays in action_required until it is settled.
+         */
+        post: operations["notification_mark_all_read"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1584,6 +1688,70 @@ export interface paths {
          * @description Returns the workspace policy that applies to a team of the project on a worker, each value with the scope it comes from: the team, the worker, the project, or the default. This is what a run of that team on that worker receives.
          */
         get: operations["workspace_policy_resolve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/push-subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your web push subscriptions
+         * @description Lists the browsers and devices you receive web push on, with when a push last reached each and how many failed since. Their endpoints and keys are never returned.
+         */
+        get: operations["push_subscription_list"];
+        put?: never;
+        /**
+         * Register a browser for web push
+         * @description Registers a browser or device of yours for web push: post what the browser's PushSubscription.toJSON() gives, after subscribing with the key from push.public_key. Registering an endpoint again keeps the subscription, takes the new keys and label, clears its failures, and makes it yours. Which notifications push is set by your push rules.
+         */
+        post: operations["push_subscription_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/push-subscriptions/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove a web push subscription
+         * @description Stops web push to one of your browsers or devices, such as when you sign out on it. Returns what was removed.
+         */
+        post: operations["push_subscription_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/push/public-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the instance's web push key
+         * @description Returns the instance's VAPID public key, which a browser passes as applicationServerKey when it subscribes to web push. The instance generates its key pair on first use and keeps the private key as an instance secret; pushes go straight from the instance to the browser's push service, with no relay.
+         */
+        get: operations["push_public_key"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5444,6 +5612,135 @@ export interface components {
         };
         /** @description What a provider notice asks the member to accept (D28, D33). */
         NoticeKind: "terms" | "risk";
+        /** @description One card in a member's inbox. */
+        Notification: {
+            /** @description Whether it asks the member to act. Such a card stays open until its cause is settled. */
+            action_required: boolean;
+            /**
+             * Format: date-time
+             * @description When it was raised.
+             */
+            created_at: string;
+            /** @description The start of the question, the error, or the comment. */
+            excerpt?: string | null;
+            /** @description The notification's identifier. */
+            id: components["schemas"]["NotificationId"];
+            /** @description The issue it is about. */
+            issue?: components["schemas"]["NotificationIssue"] | null;
+            /** @description What it is about. */
+            kind: components["schemas"]["NotificationKind"];
+            /**
+             * Format: date-time
+             * @description When the member read it; null while it is unread.
+             */
+            read_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When its cause was settled: the ask answered, the approval decided, a later run started.
+             */
+            resolved_at?: string | null;
+            /** @description What happened and what to do, in one line. */
+            title: string;
+            /** @description The path that opens it in the web app. */
+            url: string;
+        };
+        /** @description The counts behind the badge. */
+        NotificationCount: {
+            /**
+             * Format: int64
+             * @description Your notifications that ask you to act and are not resolved, read or not.
+             */
+            action_required: number;
+            /**
+             * Format: int64
+             * @description Your unread notifications: the badge every client shows.
+             */
+            unread: number;
+        };
+        /** @description No input: your counts. */
+        NotificationCountInput: Record<string, never>;
+        /**
+         * @description A notification's identifier.
+         * @example ntf_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        NotificationId: string;
+        /** @description The issue a notification is about. */
+        NotificationIssue: {
+            /** @description The issue's identifier. */
+            id: components["schemas"]["IssueId"];
+            /** @description Its key, such as WEB-12. */
+            key: string;
+            /** @description Its title. */
+            title: string;
+        };
+        /** @description What a notification is about. */
+        NotificationKind: "ask" | "approval" | "review_requested" | "review_decided" | "mention" | "run_failed" | "run_needs_you" | "assignment_refused";
+        /** @description Which notifications to list. */
+        NotificationListFilter: "all" | "unread" | "action_required";
+        /** @description Which of your notifications to list. */
+        NotificationListInput: {
+            /** @description The `next_cursor` of the previous page. */
+            cursor?: string | null;
+            /** @description all (the default), unread, or action_required. */
+            filter?: components["schemas"]["NotificationListFilter"] | null;
+            /**
+             * Format: uint32
+             * @description How many to return, 1 to 100. Defaults to 50.
+             */
+            limit?: number | null;
+        };
+        /** @description Which notifications to mark read. */
+        NotificationMarkAllReadInput: {
+            /**
+             * Format: date-time
+             * @description Only those raised at or before this time, such as when the list was shown, so that one
+             *     arriving meanwhile stays unread. Leave out for every one.
+             */
+            before?: string | null;
+        };
+        /** @description The notifications to mark. */
+        NotificationMarkReadInput: {
+            /** @description Your notifications, 1 to 100. */
+            ids: components["schemas"]["NotificationId"][];
+            /** @description true (the default) marks them read, false marks them unread. */
+            read?: boolean | null;
+        };
+        /** @description The notifications whose read state changed. */
+        NotificationMarked: {
+            /** @description Each with its new read state. One already in that state is left out. */
+            items: components["schemas"]["Notification"][];
+        };
+        /** @description One page of your notifications, newest first. */
+        NotificationPage: {
+            /** @description The notifications on this page. */
+            items: components["schemas"]["Notification"][];
+            /** @description Pass as `cursor` to get the next page. Null on the last page. */
+            next_cursor?: string | null;
+        };
+        /** @description Your push rules. */
+        NotificationRules: {
+            /** @description Whether these are the defaults, not rules you set. */
+            default: boolean;
+            /** @description The kinds that push by default: what asks you to act. */
+            defaults: components["schemas"]["NotificationKind"][];
+            /** @description The kinds that push to your browsers and devices. Every kind is in your inbox either way. */
+            push_kinds: components["schemas"]["NotificationKind"][];
+        };
+        /** @description No input: your push rules. */
+        NotificationRulesGetInput: Record<string, never>;
+        /** @description Your new push rules. */
+        NotificationRulesUpdateInput: {
+            /** @description The kinds that push; an empty list pushes nothing. Null goes back to the defaults. */
+            push_kinds?: components["schemas"]["NotificationKind"][] | null;
+        };
+        /** @description How many were marked. */
+        NotificationsMarkedRead: {
+            /**
+             * Format: uint
+             * @description How many notifications were unread and are read now.
+             */
+            updated: number;
+        };
         /** @description One of your workspace terminals that is open. */
         OpenTerminal: {
             /**
@@ -6035,6 +6332,71 @@ export interface components {
          * @example pr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
          */
         PullRequestId: string;
+        /** @description The instance's VAPID public key. */
+        PushPublicKey: {
+            /**
+             * @description The uncompressed P-256 public key, base64url without padding: the
+             *     `applicationServerKey` a browser subscribes with.
+             */
+            public_key: string;
+        };
+        /** @description No input. */
+        PushPublicKeyInput: Record<string, never>;
+        /** @description A browser or device you receive web push on. Its endpoint and keys are never returned. */
+        PushSubscription: {
+            /**
+             * Format: date-time
+             * @description When it was registered.
+             */
+            created_at: string;
+            /** @description The label it was registered with, such as "Phone". */
+            device?: string | null;
+            /**
+             * Format: int32
+             * @description Pushes that failed since the last one that reached it. It backs off while they last.
+             */
+            failed_count: number;
+            /** @description The subscription's identifier. */
+            id: components["schemas"]["PushSubscriptionId"];
+            /**
+             * Format: date-time
+             * @description When a push last reached its push service.
+             */
+            last_success_at?: string | null;
+        };
+        /** @description The subscription to register. */
+        PushSubscriptionCreateInput: {
+            /** @description A label to tell your devices apart, such as "Phone", at most 100 characters. */
+            device?: string | null;
+            /** @description The push service's URL for this browser, https. */
+            endpoint: string;
+            /** @description The keys pushes are encrypted to. */
+            keys: components["schemas"]["PushSubscriptionKeys"];
+        };
+        /** @description The subscription to remove. */
+        PushSubscriptionDeleteInput: {
+            /** @description One of your subscriptions. */
+            id: components["schemas"]["PushSubscriptionId"];
+        };
+        /**
+         * @description A push subscription's identifier.
+         * @example psub_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        PushSubscriptionId: string;
+        /** @description The browser's subscription keys, as `PushSubscription.toJSON()` gives them. */
+        PushSubscriptionKeys: {
+            /** @description The browser's authentication secret, base64url. */
+            auth: string;
+            /** @description The browser's P-256 public key, base64url. */
+            p256dh: string;
+        };
+        /** @description No input: your subscriptions. */
+        PushSubscriptionListInput: Record<string, never>;
+        /** @description Your subscriptions, oldest first. */
+        PushSubscriptionListing: {
+            /** @description The browsers and devices you receive web push on. */
+            items: components["schemas"]["PushSubscription"][];
+        };
         /** @description An issue in a team's queue. */
         QueueEntry: {
             /** @description The issue. */
@@ -11227,6 +11589,197 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    notification_rules_get: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get your push rules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationRules"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    notification_rules_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "push_kinds": [
+                 *         "ask",
+                 *         "approval",
+                 *         "run_failed",
+                 *         "mention"
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["NotificationRulesUpdateInput"];
+            };
+        };
+        responses: {
+            /** @description Set your push rules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationRules"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    notification_list: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /**
+                 * @description all (the default), unread, or action_required.
+                 * @example unread
+                 */
+                filter?: components["schemas"]["NotificationListFilter"] | null;
+                /**
+                 * @description How many to return, 1 to 100. Defaults to 50.
+                 * @example 20
+                 */
+                limit?: number | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List your notifications */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    notification_count: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Count your unread notifications */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationCount"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    notification_mark_read: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "ids": [
+                 *         "ntf_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["NotificationMarkReadInput"];
+            };
+        };
+        responses: {
+            /** @description Mark notifications read or unread */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationMarked"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    notification_mark_all_read: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "before": "2026-12-01T12:00:00Z"
+                 *     }
+                 */
+                "application/json": components["schemas"]["NotificationMarkAllReadInput"];
+            };
+        };
+        responses: {
+            /** @description Mark all your notifications read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationsMarkedRead"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     organization_get: {
         parameters: {
             query?: never;
@@ -12038,6 +12591,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResolvedWorkspacePolicy"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    push_subscription_list: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List your web push subscriptions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushSubscriptionListing"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    push_subscription_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "device": "Phone",
+                 *       "endpoint": "https://push.example.net/push/JzLQ3raZJfFBR0aqvOMsLrt54w4rJUsV",
+                 *       "keys": {
+                 *         "auth": "BTBZMqHH6r4Tts7J_aSIgg",
+                 *         "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["PushSubscriptionCreateInput"];
+            };
+        };
+        responses: {
+            /** @description Register a browser for web push */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushSubscription"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    push_subscription_delete: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "psub_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": components["schemas"]["PushSubscriptionDeleteInput"];
+            };
+        };
+        responses: {
+            /** @description Remove a web push subscription */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushSubscription"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    push_public_key: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get the instance's web push key */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushPublicKey"];
                 };
             };
             default: components["responses"]["Problem"];

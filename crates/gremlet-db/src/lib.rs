@@ -19,6 +19,7 @@ mod guards;
 mod identity;
 mod intake;
 mod issue;
+mod notification;
 mod orchestration;
 mod organization;
 mod placement;
@@ -71,6 +72,10 @@ pub use intake::{AssignmentRow, IntakeRow, NewAssignment, RoutingRuleRow};
 pub use issue::{
     CommentRow, IssueChanges, IssueFilter, IssueRelationRow, IssueRow, NewComment, NewIssue,
     issue_tree_violation,
+};
+pub use notification::{
+    NewNotification, NewPushSubscription, NotificationCounts, NotificationFilter, NotificationRow,
+    PushDeliveryRow, PushResult, PushSubscriptionRow,
 };
 pub use orchestration::{
     HoldRow, LockedTeam, NewHold, NewTrigger, NewWait, OrchestrationSignals, QueueEntryRow, RunRow,

@@ -80,7 +80,8 @@ async fn run(config: Config, keys: Keyring, objects: BlobStore) -> anyhow::Resul
             .await?
             .with_blob_store(objects)
             .with_terminal_settings(config.terminal_settings())
-            .with_github(config.github_settings()?)?,
+            .with_github(config.github_settings()?)?
+            .with_push(config.push_settings()?),
     );
     platform.serve_toolset();
     if config.database_migrate {

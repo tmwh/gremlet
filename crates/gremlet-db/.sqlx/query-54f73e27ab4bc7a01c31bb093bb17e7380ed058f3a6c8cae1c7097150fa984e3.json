@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                UPDATE push_subscription\n                SET last_success_at = now(), failed_count = 0, retry_after = NULL\n                WHERE id = $1\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "54f73e27ab4bc7a01c31bb093bb17e7380ed058f3a6c8cae1c7097150fa984e3"
+}

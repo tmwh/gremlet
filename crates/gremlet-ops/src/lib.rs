@@ -14,6 +14,7 @@ pub mod guards;
 mod intake;
 mod keys;
 pub mod lease;
+mod notifications;
 mod operation;
 mod ops;
 pub mod orchestration;
@@ -40,6 +41,9 @@ pub use gremlet_core::{Error, ErrorCode, Result};
 pub use gremlet_db::MasterKeyCheck;
 pub use gremlet_store::{BlobStore, EnvelopeError, MasterKey, S3Config};
 pub use keys::{Keyring, KeyringError};
+pub use notifications::{
+    Notification, NotificationIssue, NotificationKind, PushService, PushSettings,
+};
 pub use operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, HttpMethod,
     Operation, OperationDef,
@@ -72,6 +76,10 @@ pub use ops::{
 };
 pub use ops::{EffectiveHiringPolicy, HirePreview, HireRequest, HiringPolicy, TeamDismissal};
 pub use ops::{Hold, QueueEntry, QueueState, Run, RunStopped, TeamQueue, Wait};
+pub use ops::{
+    NotificationCount, NotificationListFilter, NotificationPage, NotificationRules, PushPublicKey,
+    PushSubscription,
+};
 pub use orchestration::{
     AnyOnlineWorker, ChannelError, Placement, PlacementRequest, RunAssignment, RunCancel,
     RunChannel, RunReport, RunTrigger, WaitSpec, WorkerChooser,

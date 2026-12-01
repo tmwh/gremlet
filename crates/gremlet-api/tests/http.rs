@@ -142,6 +142,8 @@ async fn the_generated_routes_serve_the_operations() {
     test.context_fixtures(&alpha).await;
     test.secret_fixtures(&alpha).await;
     test.guardrail_fixtures(&alpha).await;
+    // The notification and push subscription the notification operations' examples name.
+    test.notification_fixtures(&alpha).await;
     // The worker and accounts the account operations' examples name.
     test.account_fixtures(&alpha).await;
     // The terminal the workspace terminal operations' examples name, in the workspace of the

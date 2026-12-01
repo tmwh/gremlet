@@ -16,6 +16,7 @@ use sha2::{Digest, Sha256};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
+use crate::notifications;
 use crate::operation::{Change, ChangeKind, Cx, OperationDef};
 use crate::ops::{Approval, ApprovalRequired, approval_change};
 use crate::orchestration::{WaitSpec, insert_wait, resolve_waits_on};
@@ -323,7 +324,8 @@ pub(crate) async fn request_approval(
     .map_err(internal)
 }
 
-/// The wait a new approval holds on its issue, so the run ends needing a person.
+/// The wait a new approval holds on its issue, so the run ends needing a person, and the card
+/// for the person who decides.
 async fn hold_wait(
     tenant: &mut Tenant,
     row: &ApprovalRow,
@@ -357,7 +359,7 @@ async fn hold_wait(
         "approval wait",
         &wait,
     )?);
-    Ok(())
+    notifications::approval_raised(tenant, changes, row).await
 }
 
 /// Wakes an approval's issue with how it ended.
@@ -536,6 +538,12 @@ impl Platform {
             .map_err(internal)?;
         for row in &expired {
             settle(&mut work.tenant, row, json!({})).await?;
+            notifications::resolve(
+                &mut work.tenant,
+                &mut work.changes,
+                &notifications::approval_reference(row.id),
+            )
+            .await?;
             work.changes
                 .push(approval_change(row.clone(), ChangeKind::Updated)?);
         }
