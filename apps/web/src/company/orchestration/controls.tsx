@@ -79,6 +79,7 @@ const blockingLabels = {
   provider_key_missing: msg`The lead model’s provider needs an organization key`,
   provider_login_only: msg`The lead model’s provider works only with a worker’s login`,
   login_provider_mismatch: msg`A model’s provider is not the worker’s oh-my-pi login`,
+  backoff: msg`Trying again after a failed start`,
 };
 
 export function IssueRunControls({ issue }: { issue: Issue }) {

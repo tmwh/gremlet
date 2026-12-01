@@ -10473,7 +10473,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Releases a hold, whatever placed it: a person's stop or pause, a budget, or the no-progress guard. Issues whose runs the hold stopped, and a held issue itself, get a resume trigger and rejoin their team's queue. Releasing the organization's hold takes an owner or an admin.",
+      "description": "Releases a hold, whatever placed it: a person's stop or pause, a budget, or the no-progress guard. Issues whose runs the hold stopped, and a held issue itself, get a resume trigger and rejoin their team's queue. Releasing the organization's hold takes an owner or an admin. Releasing a no-progress hold starts the count again; no_progress_runs gives the issue a higher count than the guard's before it is held again.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "The hold to release.",
@@ -10485,6 +10485,16 @@
             ],
             "pattern": "^hold_[0-9a-f]{32}$",
             "type": "string"
+          },
+          "no_progress_runs": {
+            "description": "Only for a no_progress hold: how many runs in a row without progress the issue may make\nbefore it is held again, 1 to 1000. Defaults to the guard's setting.",
+            "format": "uint32",
+            "maximum": 1000,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -10823,6 +10833,305 @@
             "pattern": "^team_[0-9a-f]{32}$",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "cannot_run": {
+            "description": "Why the assigned team cannot start the issue now, with the action that clears it\n(ISS-15): the issue's status line. issue.get, issue.create, and issue.assign fill it; it is\nnull in lists and change feeds, and null when the team can start the issue.",
+            "properties": {
+              "action": {
+                "description": "The operation that clears the cause. Null when time clears it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "actors": {
+                "description": "Who may take it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "budget_id": {
+                "description": "With budget_exhausted: the budget.",
+                "examples": [
+                  "bud_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^bud_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "cause": {
+                "description": "The cause.",
+                "oneOf": [
+                  {
+                    "const": "team_held",
+                    "description": "The team is paused.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "scope_held",
+                    "description": "The issue, its project, or the organization is held.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "budget_exhausted",
+                    "description": "A budget the run would count against is exhausted.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "account_limited",
+                    "description": "Every credential that could pay for the run is at its limit.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "account_missing",
+                    "description": "No worker the run may use has a login or a key that can serve it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "no_worker",
+                    "description": "No worker the run may use offers what it needs.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "worker_offline",
+                    "description": "The run is pinned to a worker that is away.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "busy",
+                    "description": "The team is busy with other issues first.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "capped",
+                    "description": "The issue or the team started as many runs as the guard allows in the last hour.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "detail": {
+                "anyOf": [
+                  {
+                    "description": "Why a queued run has not started (section 5.4).",
+                    "oneOf": [
+                      {
+                        "const": "no_worker",
+                        "description": "No worker can take the run.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "worker_offline",
+                        "description": "The run is pinned to a worker that is away.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "account_missing",
+                        "description": "No worker the run may use has a login for the team's harness, and the organization\nhas no key for it.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "account_limited",
+                        "description": "The logins that would pay for the run are at their limit.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "capacity",
+                        "description": "Every suitable worker is busy.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "disk_pressure",
+                        "description": "The worker refused it: its disk is too full.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "workspace_limit",
+                        "description": "The worker refused it: the project is at its workspace limit.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_busy",
+                        "description": "The shared checkout on the worker is held by another issue (section 7.7).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_dirty",
+                        "description": "The worker refused it: the member's checkout has changes of the member's own.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_unfinished",
+                        "description": "The worker refused it: the member's checkout is in the middle of a merge or rebase.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "harness_missing",
+                        "description": "No worker the run may use offers the team's harness at a version it accepts.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "host_runtime_shared",
+                        "description": "The worker refused it: it is shared and would have to run the attempt on the host.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "container_runtime_missing",
+                        "description": "No shared worker the run may use runs attempts in containers, and a shared worker never\nruns one on the host.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "container_login_unsupported",
+                        "description": "The run would use the worker's own login of a harness whose login cannot serve a run\nin a container (oh-my-pi), on a worker that runs attempts in containers, and the\norganization has no key for the harness.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "provider_key_missing",
+                        "description": "The provider of the lead's model takes an organization key, and the organization\nhas none for it, or the lead's model names no provider and the organization has\nseveral keys for the harness.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "provider_login_only",
+                        "description": "The provider of the lead's model takes only a worker's login, and no worker the run\nmay use has a login that can serve it.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "login_provider_mismatch",
+                        "description": "A model the team names is of another provider than the worker's chosen oh-my-pi\nlogin, and no organization key serves the run instead. Nothing switches the chosen\nlogin by itself (D28 with D67).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "backoff",
+                        "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The scheduler's own reason behind account_missing, account_limited, no_worker, and\nworker_offline."
+              },
+              "hold_id": {
+                "description": "The hold that stops it: with team_held, scope_held, and budget_exhausted.",
+                "examples": [
+                  "hold_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^hold_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "hold_reason": {
+                "anyOf": [
+                  {
+                    "description": "Why a hold was placed.",
+                    "oneOf": [
+                      {
+                        "const": "stopped",
+                        "description": "A person stopped a run.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "paused",
+                        "description": "A person paused the scope.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "budget",
+                        "description": "A budget ran out.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "no_progress",
+                        "description": "The issue's runs stopped making progress.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Why the hold was placed."
+              },
+              "may_act": {
+                "description": "Whether the caller may take that action.",
+                "type": "boolean"
+              },
+              "queue_position": {
+                "description": "With busy: the issue's place in its team's queue, 1 for the next.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "description": "What a hold covers (section 5.7).",
+                    "oneOf": [
+                      {
+                        "const": "organization",
+                        "description": "Every team of the organization: the global stop.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "project",
+                        "description": "Every team of one project.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "team",
+                        "description": "One team.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "issue",
+                        "description": "One issue.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "budget",
+                        "description": "Everything charged to one budget.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "With scope_held: whether the issue, its project, or the organization is held."
+              },
+              "text": {
+                "description": "The statement the issue shows, in plain words.",
+                "type": "string"
+              },
+              "until": {
+                "description": "With account_limited: the earliest time a limit resets. With capped: when the window\nallows the next start.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "cause",
+              "text",
+              "may_act"
+            ],
+            "type": [
+              "object",
               "null"
             ]
           },
@@ -11606,6 +11915,305 @@
               "null"
             ]
           },
+          "cannot_run": {
+            "description": "Why the assigned team cannot start the issue now, with the action that clears it\n(ISS-15): the issue's status line. issue.get, issue.create, and issue.assign fill it; it is\nnull in lists and change feeds, and null when the team can start the issue.",
+            "properties": {
+              "action": {
+                "description": "The operation that clears the cause. Null when time clears it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "actors": {
+                "description": "Who may take it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "budget_id": {
+                "description": "With budget_exhausted: the budget.",
+                "examples": [
+                  "bud_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^bud_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "cause": {
+                "description": "The cause.",
+                "oneOf": [
+                  {
+                    "const": "team_held",
+                    "description": "The team is paused.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "scope_held",
+                    "description": "The issue, its project, or the organization is held.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "budget_exhausted",
+                    "description": "A budget the run would count against is exhausted.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "account_limited",
+                    "description": "Every credential that could pay for the run is at its limit.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "account_missing",
+                    "description": "No worker the run may use has a login or a key that can serve it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "no_worker",
+                    "description": "No worker the run may use offers what it needs.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "worker_offline",
+                    "description": "The run is pinned to a worker that is away.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "busy",
+                    "description": "The team is busy with other issues first.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "capped",
+                    "description": "The issue or the team started as many runs as the guard allows in the last hour.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "detail": {
+                "anyOf": [
+                  {
+                    "description": "Why a queued run has not started (section 5.4).",
+                    "oneOf": [
+                      {
+                        "const": "no_worker",
+                        "description": "No worker can take the run.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "worker_offline",
+                        "description": "The run is pinned to a worker that is away.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "account_missing",
+                        "description": "No worker the run may use has a login for the team's harness, and the organization\nhas no key for it.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "account_limited",
+                        "description": "The logins that would pay for the run are at their limit.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "capacity",
+                        "description": "Every suitable worker is busy.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "disk_pressure",
+                        "description": "The worker refused it: its disk is too full.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "workspace_limit",
+                        "description": "The worker refused it: the project is at its workspace limit.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_busy",
+                        "description": "The shared checkout on the worker is held by another issue (section 7.7).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_dirty",
+                        "description": "The worker refused it: the member's checkout has changes of the member's own.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_unfinished",
+                        "description": "The worker refused it: the member's checkout is in the middle of a merge or rebase.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "harness_missing",
+                        "description": "No worker the run may use offers the team's harness at a version it accepts.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "host_runtime_shared",
+                        "description": "The worker refused it: it is shared and would have to run the attempt on the host.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "container_runtime_missing",
+                        "description": "No shared worker the run may use runs attempts in containers, and a shared worker never\nruns one on the host.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "container_login_unsupported",
+                        "description": "The run would use the worker's own login of a harness whose login cannot serve a run\nin a container (oh-my-pi), on a worker that runs attempts in containers, and the\norganization has no key for the harness.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "provider_key_missing",
+                        "description": "The provider of the lead's model takes an organization key, and the organization\nhas none for it, or the lead's model names no provider and the organization has\nseveral keys for the harness.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "provider_login_only",
+                        "description": "The provider of the lead's model takes only a worker's login, and no worker the run\nmay use has a login that can serve it.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "login_provider_mismatch",
+                        "description": "A model the team names is of another provider than the worker's chosen oh-my-pi\nlogin, and no organization key serves the run instead. Nothing switches the chosen\nlogin by itself (D28 with D67).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "backoff",
+                        "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The scheduler's own reason behind account_missing, account_limited, no_worker, and\nworker_offline."
+              },
+              "hold_id": {
+                "description": "The hold that stops it: with team_held, scope_held, and budget_exhausted.",
+                "examples": [
+                  "hold_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^hold_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "hold_reason": {
+                "anyOf": [
+                  {
+                    "description": "Why a hold was placed.",
+                    "oneOf": [
+                      {
+                        "const": "stopped",
+                        "description": "A person stopped a run.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "paused",
+                        "description": "A person paused the scope.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "budget",
+                        "description": "A budget ran out.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "no_progress",
+                        "description": "The issue's runs stopped making progress.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Why the hold was placed."
+              },
+              "may_act": {
+                "description": "Whether the caller may take that action.",
+                "type": "boolean"
+              },
+              "queue_position": {
+                "description": "With busy: the issue's place in its team's queue, 1 for the next.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "description": "What a hold covers (section 5.7).",
+                    "oneOf": [
+                      {
+                        "const": "organization",
+                        "description": "Every team of the organization: the global stop.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "project",
+                        "description": "Every team of one project.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "team",
+                        "description": "One team.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "issue",
+                        "description": "One issue.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "budget",
+                        "description": "Everything charged to one budget.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "With scope_held: whether the issue, its project, or the organization is held."
+              },
+              "text": {
+                "description": "The statement the issue shows, in plain words.",
+                "type": "string"
+              },
+              "until": {
+                "description": "With account_limited: the earliest time a limit resets. With capped: when the window\nallows the next start.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "cause",
+              "text",
+              "may_act"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "closed_at": {
             "description": "When the issue was closed. Null while it is open.",
             "format": "date-time",
@@ -12062,6 +12670,305 @@
             "pattern": "^team_[0-9a-f]{32}$",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "cannot_run": {
+            "description": "Why the assigned team cannot start the issue now, with the action that clears it\n(ISS-15): the issue's status line. issue.get, issue.create, and issue.assign fill it; it is\nnull in lists and change feeds, and null when the team can start the issue.",
+            "properties": {
+              "action": {
+                "description": "The operation that clears the cause. Null when time clears it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "actors": {
+                "description": "Who may take it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "budget_id": {
+                "description": "With budget_exhausted: the budget.",
+                "examples": [
+                  "bud_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^bud_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "cause": {
+                "description": "The cause.",
+                "oneOf": [
+                  {
+                    "const": "team_held",
+                    "description": "The team is paused.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "scope_held",
+                    "description": "The issue, its project, or the organization is held.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "budget_exhausted",
+                    "description": "A budget the run would count against is exhausted.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "account_limited",
+                    "description": "Every credential that could pay for the run is at its limit.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "account_missing",
+                    "description": "No worker the run may use has a login or a key that can serve it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "no_worker",
+                    "description": "No worker the run may use offers what it needs.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "worker_offline",
+                    "description": "The run is pinned to a worker that is away.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "busy",
+                    "description": "The team is busy with other issues first.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "capped",
+                    "description": "The issue or the team started as many runs as the guard allows in the last hour.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "detail": {
+                "anyOf": [
+                  {
+                    "description": "Why a queued run has not started (section 5.4).",
+                    "oneOf": [
+                      {
+                        "const": "no_worker",
+                        "description": "No worker can take the run.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "worker_offline",
+                        "description": "The run is pinned to a worker that is away.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "account_missing",
+                        "description": "No worker the run may use has a login for the team's harness, and the organization\nhas no key for it.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "account_limited",
+                        "description": "The logins that would pay for the run are at their limit.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "capacity",
+                        "description": "Every suitable worker is busy.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "disk_pressure",
+                        "description": "The worker refused it: its disk is too full.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "workspace_limit",
+                        "description": "The worker refused it: the project is at its workspace limit.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_busy",
+                        "description": "The shared checkout on the worker is held by another issue (section 7.7).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_dirty",
+                        "description": "The worker refused it: the member's checkout has changes of the member's own.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_unfinished",
+                        "description": "The worker refused it: the member's checkout is in the middle of a merge or rebase.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "harness_missing",
+                        "description": "No worker the run may use offers the team's harness at a version it accepts.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "host_runtime_shared",
+                        "description": "The worker refused it: it is shared and would have to run the attempt on the host.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "container_runtime_missing",
+                        "description": "No shared worker the run may use runs attempts in containers, and a shared worker never\nruns one on the host.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "container_login_unsupported",
+                        "description": "The run would use the worker's own login of a harness whose login cannot serve a run\nin a container (oh-my-pi), on a worker that runs attempts in containers, and the\norganization has no key for the harness.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "provider_key_missing",
+                        "description": "The provider of the lead's model takes an organization key, and the organization\nhas none for it, or the lead's model names no provider and the organization has\nseveral keys for the harness.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "provider_login_only",
+                        "description": "The provider of the lead's model takes only a worker's login, and no worker the run\nmay use has a login that can serve it.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "login_provider_mismatch",
+                        "description": "A model the team names is of another provider than the worker's chosen oh-my-pi\nlogin, and no organization key serves the run instead. Nothing switches the chosen\nlogin by itself (D28 with D67).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "backoff",
+                        "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The scheduler's own reason behind account_missing, account_limited, no_worker, and\nworker_offline."
+              },
+              "hold_id": {
+                "description": "The hold that stops it: with team_held, scope_held, and budget_exhausted.",
+                "examples": [
+                  "hold_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^hold_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "hold_reason": {
+                "anyOf": [
+                  {
+                    "description": "Why a hold was placed.",
+                    "oneOf": [
+                      {
+                        "const": "stopped",
+                        "description": "A person stopped a run.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "paused",
+                        "description": "A person paused the scope.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "budget",
+                        "description": "A budget ran out.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "no_progress",
+                        "description": "The issue's runs stopped making progress.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Why the hold was placed."
+              },
+              "may_act": {
+                "description": "Whether the caller may take that action.",
+                "type": "boolean"
+              },
+              "queue_position": {
+                "description": "With busy: the issue's place in its team's queue, 1 for the next.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "description": "What a hold covers (section 5.7).",
+                    "oneOf": [
+                      {
+                        "const": "organization",
+                        "description": "Every team of the organization: the global stop.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "project",
+                        "description": "Every team of one project.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "team",
+                        "description": "One team.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "issue",
+                        "description": "One issue.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "budget",
+                        "description": "Everything charged to one budget.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "With scope_held: whether the issue, its project, or the organization is held."
+              },
+              "text": {
+                "description": "The statement the issue shows, in plain words.",
+                "type": "string"
+              },
+              "until": {
+                "description": "With account_limited: the earliest time a limit resets. With capped: when the window\nallows the next start.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "cause",
+              "text",
+              "may_act"
+            ],
+            "type": [
+              "object",
               "null"
             ]
           },
@@ -12725,6 +13632,305 @@
                     "null"
                   ]
                 },
+                "cannot_run": {
+                  "description": "Why the assigned team cannot start the issue now, with the action that clears it\n(ISS-15): the issue's status line. issue.get, issue.create, and issue.assign fill it; it is\nnull in lists and change feeds, and null when the team can start the issue.",
+                  "properties": {
+                    "action": {
+                      "description": "The operation that clears the cause. Null when time clears it.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "actors": {
+                      "description": "Who may take it.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "budget_id": {
+                      "description": "With budget_exhausted: the budget.",
+                      "examples": [
+                        "bud_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^bud_[0-9a-f]{32}$",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "cause": {
+                      "description": "The cause.",
+                      "oneOf": [
+                        {
+                          "const": "team_held",
+                          "description": "The team is paused.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "scope_held",
+                          "description": "The issue, its project, or the organization is held.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "budget_exhausted",
+                          "description": "A budget the run would count against is exhausted.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "account_limited",
+                          "description": "Every credential that could pay for the run is at its limit.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "account_missing",
+                          "description": "No worker the run may use has a login or a key that can serve it.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "no_worker",
+                          "description": "No worker the run may use offers what it needs.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "worker_offline",
+                          "description": "The run is pinned to a worker that is away.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "busy",
+                          "description": "The team is busy with other issues first.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "capped",
+                          "description": "The issue or the team started as many runs as the guard allows in the last hour.",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "detail": {
+                      "anyOf": [
+                        {
+                          "description": "Why a queued run has not started (section 5.4).",
+                          "oneOf": [
+                            {
+                              "const": "no_worker",
+                              "description": "No worker can take the run.",
+                              "type": "string"
+                            },
+                            {
+                              "const": "worker_offline",
+                              "description": "The run is pinned to a worker that is away.",
+                              "type": "string"
+                            },
+                            {
+                              "const": "account_missing",
+                              "description": "No worker the run may use has a login for the team's harness, and the organization\nhas no key for it.",
+                              "type": "string"
+                            },
+                            {
+                              "const": "account_limited",
+                              "description": "The logins that would pay for the run are at their limit.",
+                              "type": "string"
+                            },
+                            {
+                              "const": "capacity",
+                              "description": "Every suitable worker is busy.",
+                              "type": "string"
+                            },
+                            {
+                              "const": "disk_pressure",
+                              "description": "The worker refused it: its disk is too full.",
+                              "type": "string"
+                            },
+                            {
+                              "const": "workspace_limit",
+                              "description": "The worker refused it: the project is at its workspace limit.",
+                              "type": "string"
+                            },
+                            {
+                              "const": "checkout_busy",
+                              "description": "The shared checkout on the worker is held by another issue (section 7.7).",
+                              "type": "string"
+                            },
+                            {
+                              "const": "checkout_dirty",
+                              "description": "The worker refused it: the member's checkout has changes of the member's own.",
+                              "type": "string"
+                            },
+                            {
+                              "const": "checkout_unfinished",
+                              "description": "The worker refused it: the member's checkout is in the middle of a merge or rebase.",
+                              "type": "string"
+                            },
+                            {
+                              "const": "harness_missing",
+                              "description": "No worker the run may use offers the team's harness at a version it accepts.",
+                              "type": "string"
+                            },
+                            {
+                              "const": "host_runtime_shared",
+                              "description": "The worker refused it: it is shared and would have to run the attempt on the host.",
+                              "type": "string"
+                            },
+                            {
+                              "const": "container_runtime_missing",
+                              "description": "No shared worker the run may use runs attempts in containers, and a shared worker never\nruns one on the host.",
+                              "type": "string"
+                            },
+                            {
+                              "const": "container_login_unsupported",
+                              "description": "The run would use the worker's own login of a harness whose login cannot serve a run\nin a container (oh-my-pi), on a worker that runs attempts in containers, and the\norganization has no key for the harness.",
+                              "type": "string"
+                            },
+                            {
+                              "const": "provider_key_missing",
+                              "description": "The provider of the lead's model takes an organization key, and the organization\nhas none for it, or the lead's model names no provider and the organization has\nseveral keys for the harness.",
+                              "type": "string"
+                            },
+                            {
+                              "const": "provider_login_only",
+                              "description": "The provider of the lead's model takes only a worker's login, and no worker the run\nmay use has a login that can serve it.",
+                              "type": "string"
+                            },
+                            {
+                              "const": "login_provider_mismatch",
+                              "description": "A model the team names is of another provider than the worker's chosen oh-my-pi\nlogin, and no organization key serves the run instead. Nothing switches the chosen\nlogin by itself (D28 with D67).",
+                              "type": "string"
+                            },
+                            {
+                              "const": "backoff",
+                              "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The scheduler's own reason behind account_missing, account_limited, no_worker, and\nworker_offline."
+                    },
+                    "hold_id": {
+                      "description": "The hold that stops it: with team_held, scope_held, and budget_exhausted.",
+                      "examples": [
+                        "hold_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^hold_[0-9a-f]{32}$",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "hold_reason": {
+                      "anyOf": [
+                        {
+                          "description": "Why a hold was placed.",
+                          "oneOf": [
+                            {
+                              "const": "stopped",
+                              "description": "A person stopped a run.",
+                              "type": "string"
+                            },
+                            {
+                              "const": "paused",
+                              "description": "A person paused the scope.",
+                              "type": "string"
+                            },
+                            {
+                              "const": "budget",
+                              "description": "A budget ran out.",
+                              "type": "string"
+                            },
+                            {
+                              "const": "no_progress",
+                              "description": "The issue's runs stopped making progress.",
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Why the hold was placed."
+                    },
+                    "may_act": {
+                      "description": "Whether the caller may take that action.",
+                      "type": "boolean"
+                    },
+                    "queue_position": {
+                      "description": "With busy: the issue's place in its team's queue, 1 for the next.",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "scope": {
+                      "anyOf": [
+                        {
+                          "description": "What a hold covers (section 5.7).",
+                          "oneOf": [
+                            {
+                              "const": "organization",
+                              "description": "Every team of the organization: the global stop.",
+                              "type": "string"
+                            },
+                            {
+                              "const": "project",
+                              "description": "Every team of one project.",
+                              "type": "string"
+                            },
+                            {
+                              "const": "team",
+                              "description": "One team.",
+                              "type": "string"
+                            },
+                            {
+                              "const": "issue",
+                              "description": "One issue.",
+                              "type": "string"
+                            },
+                            {
+                              "const": "budget",
+                              "description": "Everything charged to one budget.",
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "With scope_held: whether the issue, its project, or the organization is held."
+                    },
+                    "text": {
+                      "description": "The statement the issue shows, in plain words.",
+                      "type": "string"
+                    },
+                    "until": {
+                      "description": "With account_limited: the earliest time a limit resets. With capped: when the window\nallows the next start.",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "cause",
+                    "text",
+                    "may_act"
+                  ],
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
                 "closed_at": {
                   "description": "When the issue was closed. Null while it is open.",
                   "format": "date-time",
@@ -13201,6 +14407,305 @@
             "pattern": "^team_[0-9a-f]{32}$",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "cannot_run": {
+            "description": "Why the assigned team cannot start the issue now, with the action that clears it\n(ISS-15): the issue's status line. issue.get, issue.create, and issue.assign fill it; it is\nnull in lists and change feeds, and null when the team can start the issue.",
+            "properties": {
+              "action": {
+                "description": "The operation that clears the cause. Null when time clears it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "actors": {
+                "description": "Who may take it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "budget_id": {
+                "description": "With budget_exhausted: the budget.",
+                "examples": [
+                  "bud_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^bud_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "cause": {
+                "description": "The cause.",
+                "oneOf": [
+                  {
+                    "const": "team_held",
+                    "description": "The team is paused.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "scope_held",
+                    "description": "The issue, its project, or the organization is held.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "budget_exhausted",
+                    "description": "A budget the run would count against is exhausted.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "account_limited",
+                    "description": "Every credential that could pay for the run is at its limit.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "account_missing",
+                    "description": "No worker the run may use has a login or a key that can serve it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "no_worker",
+                    "description": "No worker the run may use offers what it needs.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "worker_offline",
+                    "description": "The run is pinned to a worker that is away.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "busy",
+                    "description": "The team is busy with other issues first.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "capped",
+                    "description": "The issue or the team started as many runs as the guard allows in the last hour.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "detail": {
+                "anyOf": [
+                  {
+                    "description": "Why a queued run has not started (section 5.4).",
+                    "oneOf": [
+                      {
+                        "const": "no_worker",
+                        "description": "No worker can take the run.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "worker_offline",
+                        "description": "The run is pinned to a worker that is away.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "account_missing",
+                        "description": "No worker the run may use has a login for the team's harness, and the organization\nhas no key for it.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "account_limited",
+                        "description": "The logins that would pay for the run are at their limit.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "capacity",
+                        "description": "Every suitable worker is busy.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "disk_pressure",
+                        "description": "The worker refused it: its disk is too full.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "workspace_limit",
+                        "description": "The worker refused it: the project is at its workspace limit.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_busy",
+                        "description": "The shared checkout on the worker is held by another issue (section 7.7).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_dirty",
+                        "description": "The worker refused it: the member's checkout has changes of the member's own.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_unfinished",
+                        "description": "The worker refused it: the member's checkout is in the middle of a merge or rebase.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "harness_missing",
+                        "description": "No worker the run may use offers the team's harness at a version it accepts.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "host_runtime_shared",
+                        "description": "The worker refused it: it is shared and would have to run the attempt on the host.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "container_runtime_missing",
+                        "description": "No shared worker the run may use runs attempts in containers, and a shared worker never\nruns one on the host.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "container_login_unsupported",
+                        "description": "The run would use the worker's own login of a harness whose login cannot serve a run\nin a container (oh-my-pi), on a worker that runs attempts in containers, and the\norganization has no key for the harness.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "provider_key_missing",
+                        "description": "The provider of the lead's model takes an organization key, and the organization\nhas none for it, or the lead's model names no provider and the organization has\nseveral keys for the harness.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "provider_login_only",
+                        "description": "The provider of the lead's model takes only a worker's login, and no worker the run\nmay use has a login that can serve it.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "login_provider_mismatch",
+                        "description": "A model the team names is of another provider than the worker's chosen oh-my-pi\nlogin, and no organization key serves the run instead. Nothing switches the chosen\nlogin by itself (D28 with D67).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "backoff",
+                        "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The scheduler's own reason behind account_missing, account_limited, no_worker, and\nworker_offline."
+              },
+              "hold_id": {
+                "description": "The hold that stops it: with team_held, scope_held, and budget_exhausted.",
+                "examples": [
+                  "hold_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^hold_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "hold_reason": {
+                "anyOf": [
+                  {
+                    "description": "Why a hold was placed.",
+                    "oneOf": [
+                      {
+                        "const": "stopped",
+                        "description": "A person stopped a run.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "paused",
+                        "description": "A person paused the scope.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "budget",
+                        "description": "A budget ran out.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "no_progress",
+                        "description": "The issue's runs stopped making progress.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Why the hold was placed."
+              },
+              "may_act": {
+                "description": "Whether the caller may take that action.",
+                "type": "boolean"
+              },
+              "queue_position": {
+                "description": "With busy: the issue's place in its team's queue, 1 for the next.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "description": "What a hold covers (section 5.7).",
+                    "oneOf": [
+                      {
+                        "const": "organization",
+                        "description": "Every team of the organization: the global stop.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "project",
+                        "description": "Every team of one project.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "team",
+                        "description": "One team.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "issue",
+                        "description": "One issue.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "budget",
+                        "description": "Everything charged to one budget.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "With scope_held: whether the issue, its project, or the organization is held."
+              },
+              "text": {
+                "description": "The statement the issue shows, in plain words.",
+                "type": "string"
+              },
+              "until": {
+                "description": "With account_limited: the earliest time a limit resets. With capped: when the window\nallows the next start.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "cause",
+              "text",
+              "may_act"
+            ],
+            "type": [
+              "object",
               "null"
             ]
           },
@@ -14344,6 +15849,305 @@
               "null"
             ]
           },
+          "cannot_run": {
+            "description": "Why the assigned team cannot start the issue now, with the action that clears it\n(ISS-15): the issue's status line. issue.get, issue.create, and issue.assign fill it; it is\nnull in lists and change feeds, and null when the team can start the issue.",
+            "properties": {
+              "action": {
+                "description": "The operation that clears the cause. Null when time clears it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "actors": {
+                "description": "Who may take it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "budget_id": {
+                "description": "With budget_exhausted: the budget.",
+                "examples": [
+                  "bud_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^bud_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "cause": {
+                "description": "The cause.",
+                "oneOf": [
+                  {
+                    "const": "team_held",
+                    "description": "The team is paused.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "scope_held",
+                    "description": "The issue, its project, or the organization is held.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "budget_exhausted",
+                    "description": "A budget the run would count against is exhausted.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "account_limited",
+                    "description": "Every credential that could pay for the run is at its limit.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "account_missing",
+                    "description": "No worker the run may use has a login or a key that can serve it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "no_worker",
+                    "description": "No worker the run may use offers what it needs.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "worker_offline",
+                    "description": "The run is pinned to a worker that is away.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "busy",
+                    "description": "The team is busy with other issues first.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "capped",
+                    "description": "The issue or the team started as many runs as the guard allows in the last hour.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "detail": {
+                "anyOf": [
+                  {
+                    "description": "Why a queued run has not started (section 5.4).",
+                    "oneOf": [
+                      {
+                        "const": "no_worker",
+                        "description": "No worker can take the run.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "worker_offline",
+                        "description": "The run is pinned to a worker that is away.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "account_missing",
+                        "description": "No worker the run may use has a login for the team's harness, and the organization\nhas no key for it.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "account_limited",
+                        "description": "The logins that would pay for the run are at their limit.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "capacity",
+                        "description": "Every suitable worker is busy.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "disk_pressure",
+                        "description": "The worker refused it: its disk is too full.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "workspace_limit",
+                        "description": "The worker refused it: the project is at its workspace limit.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_busy",
+                        "description": "The shared checkout on the worker is held by another issue (section 7.7).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_dirty",
+                        "description": "The worker refused it: the member's checkout has changes of the member's own.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_unfinished",
+                        "description": "The worker refused it: the member's checkout is in the middle of a merge or rebase.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "harness_missing",
+                        "description": "No worker the run may use offers the team's harness at a version it accepts.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "host_runtime_shared",
+                        "description": "The worker refused it: it is shared and would have to run the attempt on the host.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "container_runtime_missing",
+                        "description": "No shared worker the run may use runs attempts in containers, and a shared worker never\nruns one on the host.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "container_login_unsupported",
+                        "description": "The run would use the worker's own login of a harness whose login cannot serve a run\nin a container (oh-my-pi), on a worker that runs attempts in containers, and the\norganization has no key for the harness.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "provider_key_missing",
+                        "description": "The provider of the lead's model takes an organization key, and the organization\nhas none for it, or the lead's model names no provider and the organization has\nseveral keys for the harness.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "provider_login_only",
+                        "description": "The provider of the lead's model takes only a worker's login, and no worker the run\nmay use has a login that can serve it.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "login_provider_mismatch",
+                        "description": "A model the team names is of another provider than the worker's chosen oh-my-pi\nlogin, and no organization key serves the run instead. Nothing switches the chosen\nlogin by itself (D28 with D67).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "backoff",
+                        "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The scheduler's own reason behind account_missing, account_limited, no_worker, and\nworker_offline."
+              },
+              "hold_id": {
+                "description": "The hold that stops it: with team_held, scope_held, and budget_exhausted.",
+                "examples": [
+                  "hold_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^hold_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "hold_reason": {
+                "anyOf": [
+                  {
+                    "description": "Why a hold was placed.",
+                    "oneOf": [
+                      {
+                        "const": "stopped",
+                        "description": "A person stopped a run.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "paused",
+                        "description": "A person paused the scope.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "budget",
+                        "description": "A budget ran out.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "no_progress",
+                        "description": "The issue's runs stopped making progress.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Why the hold was placed."
+              },
+              "may_act": {
+                "description": "Whether the caller may take that action.",
+                "type": "boolean"
+              },
+              "queue_position": {
+                "description": "With busy: the issue's place in its team's queue, 1 for the next.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "description": "What a hold covers (section 5.7).",
+                    "oneOf": [
+                      {
+                        "const": "organization",
+                        "description": "Every team of the organization: the global stop.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "project",
+                        "description": "Every team of one project.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "team",
+                        "description": "One team.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "issue",
+                        "description": "One issue.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "budget",
+                        "description": "Everything charged to one budget.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "With scope_held: whether the issue, its project, or the organization is held."
+              },
+              "text": {
+                "description": "The statement the issue shows, in plain words.",
+                "type": "string"
+              },
+              "until": {
+                "description": "With account_limited: the earliest time a limit resets. With capped: when the window\nallows the next start.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "cause",
+              "text",
+              "may_act"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "closed_at": {
             "description": "When the issue was closed. Null while it is open.",
             "format": "date-time",
@@ -14824,6 +16628,305 @@
               "null"
             ]
           },
+          "cannot_run": {
+            "description": "Why the assigned team cannot start the issue now, with the action that clears it\n(ISS-15): the issue's status line. issue.get, issue.create, and issue.assign fill it; it is\nnull in lists and change feeds, and null when the team can start the issue.",
+            "properties": {
+              "action": {
+                "description": "The operation that clears the cause. Null when time clears it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "actors": {
+                "description": "Who may take it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "budget_id": {
+                "description": "With budget_exhausted: the budget.",
+                "examples": [
+                  "bud_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^bud_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "cause": {
+                "description": "The cause.",
+                "oneOf": [
+                  {
+                    "const": "team_held",
+                    "description": "The team is paused.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "scope_held",
+                    "description": "The issue, its project, or the organization is held.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "budget_exhausted",
+                    "description": "A budget the run would count against is exhausted.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "account_limited",
+                    "description": "Every credential that could pay for the run is at its limit.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "account_missing",
+                    "description": "No worker the run may use has a login or a key that can serve it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "no_worker",
+                    "description": "No worker the run may use offers what it needs.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "worker_offline",
+                    "description": "The run is pinned to a worker that is away.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "busy",
+                    "description": "The team is busy with other issues first.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "capped",
+                    "description": "The issue or the team started as many runs as the guard allows in the last hour.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "detail": {
+                "anyOf": [
+                  {
+                    "description": "Why a queued run has not started (section 5.4).",
+                    "oneOf": [
+                      {
+                        "const": "no_worker",
+                        "description": "No worker can take the run.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "worker_offline",
+                        "description": "The run is pinned to a worker that is away.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "account_missing",
+                        "description": "No worker the run may use has a login for the team's harness, and the organization\nhas no key for it.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "account_limited",
+                        "description": "The logins that would pay for the run are at their limit.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "capacity",
+                        "description": "Every suitable worker is busy.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "disk_pressure",
+                        "description": "The worker refused it: its disk is too full.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "workspace_limit",
+                        "description": "The worker refused it: the project is at its workspace limit.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_busy",
+                        "description": "The shared checkout on the worker is held by another issue (section 7.7).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_dirty",
+                        "description": "The worker refused it: the member's checkout has changes of the member's own.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_unfinished",
+                        "description": "The worker refused it: the member's checkout is in the middle of a merge or rebase.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "harness_missing",
+                        "description": "No worker the run may use offers the team's harness at a version it accepts.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "host_runtime_shared",
+                        "description": "The worker refused it: it is shared and would have to run the attempt on the host.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "container_runtime_missing",
+                        "description": "No shared worker the run may use runs attempts in containers, and a shared worker never\nruns one on the host.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "container_login_unsupported",
+                        "description": "The run would use the worker's own login of a harness whose login cannot serve a run\nin a container (oh-my-pi), on a worker that runs attempts in containers, and the\norganization has no key for the harness.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "provider_key_missing",
+                        "description": "The provider of the lead's model takes an organization key, and the organization\nhas none for it, or the lead's model names no provider and the organization has\nseveral keys for the harness.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "provider_login_only",
+                        "description": "The provider of the lead's model takes only a worker's login, and no worker the run\nmay use has a login that can serve it.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "login_provider_mismatch",
+                        "description": "A model the team names is of another provider than the worker's chosen oh-my-pi\nlogin, and no organization key serves the run instead. Nothing switches the chosen\nlogin by itself (D28 with D67).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "backoff",
+                        "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The scheduler's own reason behind account_missing, account_limited, no_worker, and\nworker_offline."
+              },
+              "hold_id": {
+                "description": "The hold that stops it: with team_held, scope_held, and budget_exhausted.",
+                "examples": [
+                  "hold_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^hold_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "hold_reason": {
+                "anyOf": [
+                  {
+                    "description": "Why a hold was placed.",
+                    "oneOf": [
+                      {
+                        "const": "stopped",
+                        "description": "A person stopped a run.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "paused",
+                        "description": "A person paused the scope.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "budget",
+                        "description": "A budget ran out.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "no_progress",
+                        "description": "The issue's runs stopped making progress.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Why the hold was placed."
+              },
+              "may_act": {
+                "description": "Whether the caller may take that action.",
+                "type": "boolean"
+              },
+              "queue_position": {
+                "description": "With busy: the issue's place in its team's queue, 1 for the next.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "description": "What a hold covers (section 5.7).",
+                    "oneOf": [
+                      {
+                        "const": "organization",
+                        "description": "Every team of the organization: the global stop.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "project",
+                        "description": "Every team of one project.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "team",
+                        "description": "One team.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "issue",
+                        "description": "One issue.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "budget",
+                        "description": "Everything charged to one budget.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "With scope_held: whether the issue, its project, or the organization is held."
+              },
+              "text": {
+                "description": "The statement the issue shows, in plain words.",
+                "type": "string"
+              },
+              "until": {
+                "description": "With account_limited: the earliest time a limit resets. With capped: when the window\nallows the next start.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "cause",
+              "text",
+              "may_act"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "closed_at": {
             "description": "When the issue was closed. Null while it is open.",
             "format": "date-time",
@@ -15301,6 +17404,305 @@
             "pattern": "^team_[0-9a-f]{32}$",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "cannot_run": {
+            "description": "Why the assigned team cannot start the issue now, with the action that clears it\n(ISS-15): the issue's status line. issue.get, issue.create, and issue.assign fill it; it is\nnull in lists and change feeds, and null when the team can start the issue.",
+            "properties": {
+              "action": {
+                "description": "The operation that clears the cause. Null when time clears it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "actors": {
+                "description": "Who may take it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "budget_id": {
+                "description": "With budget_exhausted: the budget.",
+                "examples": [
+                  "bud_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^bud_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "cause": {
+                "description": "The cause.",
+                "oneOf": [
+                  {
+                    "const": "team_held",
+                    "description": "The team is paused.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "scope_held",
+                    "description": "The issue, its project, or the organization is held.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "budget_exhausted",
+                    "description": "A budget the run would count against is exhausted.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "account_limited",
+                    "description": "Every credential that could pay for the run is at its limit.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "account_missing",
+                    "description": "No worker the run may use has a login or a key that can serve it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "no_worker",
+                    "description": "No worker the run may use offers what it needs.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "worker_offline",
+                    "description": "The run is pinned to a worker that is away.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "busy",
+                    "description": "The team is busy with other issues first.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "capped",
+                    "description": "The issue or the team started as many runs as the guard allows in the last hour.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "detail": {
+                "anyOf": [
+                  {
+                    "description": "Why a queued run has not started (section 5.4).",
+                    "oneOf": [
+                      {
+                        "const": "no_worker",
+                        "description": "No worker can take the run.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "worker_offline",
+                        "description": "The run is pinned to a worker that is away.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "account_missing",
+                        "description": "No worker the run may use has a login for the team's harness, and the organization\nhas no key for it.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "account_limited",
+                        "description": "The logins that would pay for the run are at their limit.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "capacity",
+                        "description": "Every suitable worker is busy.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "disk_pressure",
+                        "description": "The worker refused it: its disk is too full.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "workspace_limit",
+                        "description": "The worker refused it: the project is at its workspace limit.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_busy",
+                        "description": "The shared checkout on the worker is held by another issue (section 7.7).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_dirty",
+                        "description": "The worker refused it: the member's checkout has changes of the member's own.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_unfinished",
+                        "description": "The worker refused it: the member's checkout is in the middle of a merge or rebase.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "harness_missing",
+                        "description": "No worker the run may use offers the team's harness at a version it accepts.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "host_runtime_shared",
+                        "description": "The worker refused it: it is shared and would have to run the attempt on the host.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "container_runtime_missing",
+                        "description": "No shared worker the run may use runs attempts in containers, and a shared worker never\nruns one on the host.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "container_login_unsupported",
+                        "description": "The run would use the worker's own login of a harness whose login cannot serve a run\nin a container (oh-my-pi), on a worker that runs attempts in containers, and the\norganization has no key for the harness.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "provider_key_missing",
+                        "description": "The provider of the lead's model takes an organization key, and the organization\nhas none for it, or the lead's model names no provider and the organization has\nseveral keys for the harness.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "provider_login_only",
+                        "description": "The provider of the lead's model takes only a worker's login, and no worker the run\nmay use has a login that can serve it.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "login_provider_mismatch",
+                        "description": "A model the team names is of another provider than the worker's chosen oh-my-pi\nlogin, and no organization key serves the run instead. Nothing switches the chosen\nlogin by itself (D28 with D67).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "backoff",
+                        "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The scheduler's own reason behind account_missing, account_limited, no_worker, and\nworker_offline."
+              },
+              "hold_id": {
+                "description": "The hold that stops it: with team_held, scope_held, and budget_exhausted.",
+                "examples": [
+                  "hold_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^hold_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "hold_reason": {
+                "anyOf": [
+                  {
+                    "description": "Why a hold was placed.",
+                    "oneOf": [
+                      {
+                        "const": "stopped",
+                        "description": "A person stopped a run.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "paused",
+                        "description": "A person paused the scope.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "budget",
+                        "description": "A budget ran out.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "no_progress",
+                        "description": "The issue's runs stopped making progress.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Why the hold was placed."
+              },
+              "may_act": {
+                "description": "Whether the caller may take that action.",
+                "type": "boolean"
+              },
+              "queue_position": {
+                "description": "With busy: the issue's place in its team's queue, 1 for the next.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "description": "What a hold covers (section 5.7).",
+                    "oneOf": [
+                      {
+                        "const": "organization",
+                        "description": "Every team of the organization: the global stop.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "project",
+                        "description": "Every team of one project.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "team",
+                        "description": "One team.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "issue",
+                        "description": "One issue.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "budget",
+                        "description": "Everything charged to one budget.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "With scope_held: whether the issue, its project, or the organization is held."
+              },
+              "text": {
+                "description": "The statement the issue shows, in plain words.",
+                "type": "string"
+              },
+              "until": {
+                "description": "With account_limited: the earliest time a limit resets. With capped: when the window\nallows the next start.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "cause",
+              "text",
+              "may_act"
+            ],
+            "type": [
+              "object",
               "null"
             ]
           },
@@ -17300,6 +19702,56 @@
             "format": "date-time",
             "type": "string"
           },
+          "guards": {
+            "description": "The run guards that hold for every team, defaults included (RUN-16). A team may narrow\nthem in its settings.",
+            "properties": {
+              "attempt_limit": {
+                "description": "Attempts a run gets before it ends failed.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "issue_runs_per_hour": {
+                "description": "Runs one issue may start in an hour. A member's own action is never held by it.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "no_progress_runs": {
+                "description": "Consecutive runs without progress after which the issue is held.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "retry_initial_seconds": {
+                "description": "The first wait, in seconds, before a failed start is tried again; it doubles each time.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "retry_max_seconds": {
+                "description": "The longest wait, in seconds, between two attempts.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "team_runs_per_hour": {
+                "description": "Runs one team may start in an hour. A member's own action is never held by it.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "issue_runs_per_hour",
+              "team_runs_per_hour",
+              "no_progress_runs",
+              "retry_initial_seconds",
+              "retry_max_seconds",
+              "attempt_limit"
+            ],
+            "type": "object"
+          },
           "id": {
             "description": "The organization's identifier.",
             "examples": [
@@ -17342,7 +19794,8 @@
           "name",
           "issue_prefix",
           "created_at",
-          "unofficial_client_logins"
+          "unofficial_client_logins",
+          "guards"
         ],
         "type": "object"
       },
@@ -22286,6 +24739,11 @@
                     "const": "login_provider_mismatch",
                     "description": "A model the team names is of another provider than the worker's chosen oh-my-pi\nlogin, and no organization key serves the run instead. Nothing switches the chosen\nlogin by itself (D28 with D67).",
                     "type": "string"
+                  },
+                  {
+                    "const": "backoff",
+                    "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                    "type": "string"
                   }
                 ]
               },
@@ -22309,6 +24767,12 @@
               "null"
             ]
           },
+          "failed_attempts": {
+            "description": "Attempts that failed to start or hit a transient harness error and were tried again.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "id": {
             "description": "The run's identifier.",
             "examples": [
@@ -22328,6 +24792,21 @@
           "issue_key": {
             "description": "The issue's key.",
             "type": "string"
+          },
+          "made_progress": {
+            "description": "Whether the ended run changed anything: a status, a comment, a deliverable, a new issue,\nask, or approval, or the workspace. Null until it ends.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "not_before": {
+            "description": "With `backoff`: the run is not offered to a worker before this time (RUN-16).",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "note": {
             "description": "The run's one-line note.",
@@ -22475,6 +24954,7 @@
           "state",
           "attempt",
           "compactions",
+          "failed_attempts",
           "started_at"
         ],
         "type": "object"
@@ -22656,6 +25136,11 @@
                           "const": "login_provider_mismatch",
                           "description": "A model the team names is of another provider than the worker's chosen oh-my-pi\nlogin, and no organization key serves the run instead. Nothing switches the chosen\nlogin by itself (D28 with D67).",
                           "type": "string"
+                        },
+                        {
+                          "const": "backoff",
+                          "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                          "type": "string"
                         }
                       ]
                     },
@@ -22679,6 +25164,12 @@
                     "null"
                   ]
                 },
+                "failed_attempts": {
+                  "description": "Attempts that failed to start or hit a transient harness error and were tried again.",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
                 "id": {
                   "description": "The run's identifier.",
                   "examples": [
@@ -22698,6 +25189,21 @@
                 "issue_key": {
                   "description": "The issue's key.",
                   "type": "string"
+                },
+                "made_progress": {
+                  "description": "Whether the ended run changed anything: a status, a comment, a deliverable, a new issue,\nask, or approval, or the workspace. Null until it ends.",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "not_before": {
+                  "description": "With `backoff`: the run is not offered to a worker before this time (RUN-16).",
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "note": {
                   "description": "The run's one-line note.",
@@ -22845,6 +25351,7 @@
                 "state",
                 "attempt",
                 "compactions",
+                "failed_attempts",
                 "started_at"
               ],
               "type": "object"
@@ -23040,6 +25547,11 @@
                         "const": "login_provider_mismatch",
                         "description": "A model the team names is of another provider than the worker's chosen oh-my-pi\nlogin, and no organization key serves the run instead. Nothing switches the chosen\nlogin by itself (D28 with D67).",
                         "type": "string"
+                      },
+                      {
+                        "const": "backoff",
+                        "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                        "type": "string"
                       }
                     ]
                   },
@@ -23063,6 +25575,12 @@
                   "null"
                 ]
               },
+              "failed_attempts": {
+                "description": "Attempts that failed to start or hit a transient harness error and were tried again.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
               "id": {
                 "description": "The run's identifier.",
                 "examples": [
@@ -23082,6 +25600,21 @@
               "issue_key": {
                 "description": "The issue's key.",
                 "type": "string"
+              },
+              "made_progress": {
+                "description": "Whether the ended run changed anything: a status, a comment, a deliverable, a new issue,\nask, or approval, or the workspace. Null until it ends.",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "not_before": {
+                "description": "With `backoff`: the run is not offered to a worker before this time (RUN-16).",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "note": {
                 "description": "The run's one-line note.",
@@ -23229,6 +25762,7 @@
               "state",
               "attempt",
               "compactions",
+              "failed_attempts",
               "started_at"
             ],
             "type": "object"
@@ -23526,6 +26060,11 @@
                         "const": "login_provider_mismatch",
                         "description": "A model the team names is of another provider than the worker's chosen oh-my-pi\nlogin, and no organization key serves the run instead. Nothing switches the chosen\nlogin by itself (D28 with D67).",
                         "type": "string"
+                      },
+                      {
+                        "const": "backoff",
+                        "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                        "type": "string"
                       }
                     ]
                   },
@@ -23549,6 +26088,12 @@
                   "null"
                 ]
               },
+              "failed_attempts": {
+                "description": "Attempts that failed to start or hit a transient harness error and were tried again.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
               "id": {
                 "description": "The run's identifier.",
                 "examples": [
@@ -23568,6 +26113,21 @@
               "issue_key": {
                 "description": "The issue's key.",
                 "type": "string"
+              },
+              "made_progress": {
+                "description": "Whether the ended run changed anything: a status, a comment, a deliverable, a new issue,\nask, or approval, or the workspace. Null until it ends.",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "not_before": {
+                "description": "With `backoff`: the run is not offered to a worker before this time (RUN-16).",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "note": {
                 "description": "The run's one-line note.",
@@ -23715,6 +26275,7 @@
               "state",
               "attempt",
               "compactions",
+              "failed_attempts",
               "started_at"
             ],
             "type": "object"
@@ -24488,7 +27049,7 @@
             ]
           },
           "settings": {
-            "description": "Settings, a JSON object."
+            "description": "Settings, a JSON object. `guards` narrows the organization's run guards for the team\n(RUN-16): the same values as organization_settings.update takes, and the smaller one holds."
           },
           "slug": {
             "description": "The team's handle, unique in the project: lowercase letters, digits, and hyphens. Defaults to\none made from the name.",
@@ -26707,6 +29268,11 @@
                         "const": "login_provider_mismatch",
                         "description": "A model the team names is of another provider than the worker's chosen oh-my-pi\nlogin, and no organization key serves the run instead. Nothing switches the chosen\nlogin by itself (D28 with D67).",
                         "type": "string"
+                      },
+                      {
+                        "const": "backoff",
+                        "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                        "type": "string"
                       }
                     ]
                   },
@@ -26730,6 +29296,12 @@
                   "null"
                 ]
               },
+              "failed_attempts": {
+                "description": "Attempts that failed to start or hit a transient harness error and were tried again.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
               "id": {
                 "description": "The run's identifier.",
                 "examples": [
@@ -26749,6 +29321,21 @@
               "issue_key": {
                 "description": "The issue's key.",
                 "type": "string"
+              },
+              "made_progress": {
+                "description": "Whether the ended run changed anything: a status, a comment, a deliverable, a new issue,\nask, or approval, or the workspace. Null until it ends.",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "not_before": {
+                "description": "With `backoff`: the run is not offered to a worker before this time (RUN-16).",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "note": {
                 "description": "The run's one-line note.",
@@ -26896,6 +29483,7 @@
               "state",
               "attempt",
               "compactions",
+              "failed_attempts",
               "started_at"
             ],
             "type": [
@@ -27357,7 +29945,7 @@
             ]
           },
           "settings": {
-            "description": "Settings, a JSON object. Replaces the settings as a whole."
+            "description": "Settings, a JSON object. Replaces the settings as a whole. `guards` narrows the\norganization's run guards for the team (RUN-16): the smaller value holds."
           },
           "target_pool": {
             "description": "Runs the team on a pool. Null clears it; naming a pool clears the worker.",

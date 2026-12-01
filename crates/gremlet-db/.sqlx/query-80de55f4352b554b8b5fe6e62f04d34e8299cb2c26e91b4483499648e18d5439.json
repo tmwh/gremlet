@@ -1,0 +1,124 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id, scope_type, scope_id, reason, note, set_by_member_id, created_at,\n                released_by_member_id, released_at\n            FROM hold\n            WHERE released_at IS NULL\n              AND ((scope_type = 'issue' AND scope_id = $1)\n                OR (scope_type = 'budget' AND EXISTS (\n                    SELECT 1 FROM budget b\n                    WHERE b.id = hold.scope_id AND b.scope_type = 'issue' AND b.scope_id = $1)))\n            ORDER BY created_at, id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "scope_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "scope_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "scope_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "scope_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "note",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "note"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "set_by_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "set_by_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "released_by_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "released_by_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "released_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "released_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "80de55f4352b554b8b5fe6e62f04d34e8299cb2c26e91b4483499648e18d5439"
+}

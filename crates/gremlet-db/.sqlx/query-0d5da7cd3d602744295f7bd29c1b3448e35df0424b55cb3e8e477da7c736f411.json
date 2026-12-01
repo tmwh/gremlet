@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT released_at AS \"released_at!\", no_progress_runs FROM hold\n            WHERE scope_type = 'issue' AND scope_id = $1 AND reason = 'no_progress'\n              AND released_at IS NOT NULL\n            ORDER BY released_at DESC LIMIT 1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "released_at!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "released_at"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "no_progress_runs",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "no_progress_runs"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "0d5da7cd3d602744295f7bd29c1b3448e35df0424b55cb3e8e477da7c736f411"
+}

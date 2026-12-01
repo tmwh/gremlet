@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at\n            FROM run\n            WHERE ($1::uuid IS NULL OR issue_id = $1) AND ($2::uuid IS NULL OR team_id = $2)\n            ORDER BY started_at DESC, id DESC\n            LIMIT $3\n            ",
+  "query": "\n            SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,\n                not_before, failed_attempts, made_progress, started_at, ended_at\n            FROM run WHERE id = $1 FOR UPDATE\n            ",
   "describe": {
     "columns": [
       {
@@ -159,6 +159,39 @@
       },
       {
         "ordinal": 14,
+        "name": "not_before",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "run",
+            "name": "not_before"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "failed_attempts",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "run",
+            "name": "failed_attempts"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "made_progress",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "run",
+            "name": "made_progress"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
         "name": "started_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -169,7 +202,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 18,
         "name": "ended_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -182,9 +215,7 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Uuid",
-        "Int8"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -202,9 +233,12 @@
       true,
       true,
       false,
+      true,
+      false,
+      true,
       false,
       true
     ]
   },
-  "hash": "f9b347a2964c7417d2334cefb681d97cca4348053c93f7beeda2fdd5a5a2bb3f"
+  "hash": "200ebb62d66d15fb2c67889fbf01a09f38a10faba97e7b79f612ef6f9ff3a79f"
 }

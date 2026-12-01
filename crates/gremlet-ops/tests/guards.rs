@@ -1,0 +1,594 @@
+//! The guards on wakes and retries, and the one answer to whether a team can run (US-25 and
+//! US-12; architecture section 5.9, RUN-16 and ISS-15): a team that wakes itself without
+//! progress is held, the run caps keep a loop from starting runs while a person's own message
+//! always gets through, a failed start is retried with backoff up to the attempt limit, and an
+//! assignment says at once why its team cannot start it.
+
+#![allow(clippy::unwrap_used)]
+
+use std::time::SystemTime;
+
+use gremlet_core::id::{IssueId, RunId, WorkerId};
+use gremlet_core::model::{Harness, Role, Via, WaitKind};
+use gremlet_core::principal::Principal;
+use gremlet_core::worker::{Capabilities, HarnessInstallation, WorkerCredential, WorkerStore};
+use gremlet_ops::Platform;
+use gremlet_ops::orchestration::WaitSpec;
+use gremlet_ops::runs::{EndReport, ReportedPhase, StatusReport};
+use gremlet_ops::scheduler::Scheduler;
+use gremlet_ops::testing::{TestOrganization, TestPlatform};
+use serde_json::{Value, json};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+const FAKE_KEY: &str = "[redacted]";
+const POOL: &str = "linux";
+
+struct World {
+    test: TestPlatform,
+    org: TestOrganization,
+    project: String,
+}
+
+async fn world() -> Option<World> {
+    let test = TestPlatform::new().await?;
+    let org = test.organization("acme", "ACME").await;
+    let project = test
+        .platform
+        .call(
+            org.principal.clone(),
+            Via::Api,
+            "project.create",
+            json!({ "name": "Core", "key": "CORE", "default_pool": POOL,
+                "repository": { "provider": "git", "remote_url": "https://example.test/acme/core.git",
+                    "default_branch": "main" } }),
+        )
+        .await
+        .unwrap();
+    let w = World {
+        project: project["id"].as_str().unwrap().to_owned(),
+        test,
+        org,
+    };
+    w.call(
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": FAKE_KEY }),
+    )
+    .await;
+    Some(w)
+}
+
+impl World {
+    fn platform(&self) -> &Platform {
+        &self.test.platform
+    }
+
+    async fn call(&self, name: &str, input: Value) -> Value {
+        self.call_as(self.org.principal.clone(), name, input).await
+    }
+
+    async fn call_as(&self, principal: Principal, name: &str, input: Value) -> Value {
+        self.platform()
+            .call(principal, Via::Api, name, input)
+            .await
+            .unwrap_or_else(|error| panic!("{name}: {error}"))
+    }
+
+    /// The owner as a plain member: the same person without the owner's rights.
+    fn member(&self) -> Principal {
+        let Principal::Member {
+            org_id,
+            member_id,
+            user_id,
+            ..
+        } = self.org.principal.clone()
+        else {
+            unreachable!()
+        };
+        Principal::Member {
+            org_id,
+            member_id,
+            user_id,
+            role: Role::Member,
+        }
+    }
+
+    async fn team(&self, name: &str) -> String {
+        self.call(
+            "team.create",
+            json!({ "project_id": self.project, "name": name, "harness": "codex",
+                "repo_access": "write", "lead": { "name": "Lead" } }),
+        )
+        .await["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    async fn issue(&self, team: &str) -> Value {
+        self.call(
+            "issue.create",
+            json!({ "title": "Do the thing", "assignee_team_id": team, "project_id": self.project }),
+        )
+        .await
+    }
+
+    async fn worker(&self, name: &str) -> WorkerId {
+        let (id, connection) = self
+            .test
+            .enrolled_worker(self.org.id, name, Some(POOL))
+            .await;
+        let credential = self.credential(id).await;
+        self.test
+            .database()
+            .set_capabilities(
+                &credential,
+                connection,
+                Capabilities {
+                    harnesses: vec![HarnessInstallation {
+                        harness: Harness::Codex,
+                        version: "0.9.0".to_owned(),
+                    }],
+                    max_attempts: Some(8),
+                },
+                SystemTime::now(),
+            )
+            .await
+            .unwrap();
+        id
+    }
+
+    async fn credential(&self, worker: WorkerId) -> WorkerCredential {
+        self.test
+            .database()
+            .credential(worker)
+            .await
+            .unwrap()
+            .unwrap()
+    }
+
+    async fn pass(&self) {
+        self.platform()
+            .orchestrate(self.org.id, &Scheduler, self.platform().runs())
+            .await
+            .unwrap();
+    }
+
+    async fn runs_of(&self, issue: &str) -> Vec<Value> {
+        self.call("run.list", json!({ "issue": issue })).await["items"]
+            .as_array()
+            .unwrap()
+            .clone()
+    }
+
+    /// The issue's run that has not ended.
+    async fn active(&self, issue: &str) -> Option<Value> {
+        self.runs_of(issue)
+            .await
+            .into_iter()
+            .find(|run| run["state"] != "ended")
+    }
+
+    async fn run(&self, run: RunId) -> Value {
+        self.call("run.get", json!({ "run_id": run })).await
+    }
+
+    async fn status(&self, worker: WorkerId, run: RunId, attempt: u32, end: Option<EndReport>) {
+        let credential = self.credential(worker).await;
+        self.platform()
+            .worker_status(
+                &credential,
+                &StatusReport {
+                    run_id: run.to_string(),
+                    attempt,
+                    phase: if end.is_some() {
+                        ReportedPhase::Ended
+                    } else {
+                        ReportedPhase::Running
+                    },
+                    end,
+                    reason: String::new(),
+                    blocked_reason: None,
+                    disk: Value::Null,
+                },
+            )
+            .await
+            .unwrap();
+    }
+
+    /// One run the team wakes itself for: it starts, sets a timer that is already due, and
+    /// ends having changed nothing. The next pass wakes the issue again.
+    async fn idle_run(&self, worker: WorkerId, issue: &str) -> RunId {
+        self.pass().await;
+        let run = self.active(issue).await.expect("a run started");
+        let id: RunId = run["id"].as_str().unwrap().parse().unwrap();
+        let attempt = u32::try_from(run["attempt"].as_u64().unwrap()).unwrap();
+        self.status(worker, id, attempt, None).await;
+        self.platform()
+            .add_wait(
+                self.org.id,
+                WaitSpec {
+                    issue_id: issue.parse::<IssueId>().unwrap(),
+                    kind: WaitKind::Timer,
+                    created_by_run_id: Some(id),
+                    waited_issue_id: None,
+                    reference: None,
+                    note: None,
+                    due_at: Some(OffsetDateTime::now_utc()),
+                    max_age: None,
+                },
+            )
+            .await
+            .unwrap();
+        self.end(worker, id, attempt, "completed", false).await;
+        id
+    }
+
+    async fn end(&self, worker: WorkerId, run: RunId, attempt: u32, reason: &str, retryable: bool) {
+        let end = EndReport {
+            reason: reason.to_owned(),
+            retryable,
+            ..EndReport::default()
+        };
+        self.status(worker, run, attempt, Some(end)).await;
+    }
+
+    async fn holds(&self, issue: &str) -> Vec<Value> {
+        self.call(
+            "hold.list",
+            json!({ "issue": issue, "include_released": true }),
+        )
+        .await["items"]
+            .as_array()
+            .unwrap()
+            .clone()
+    }
+
+    async fn notices(&self, issue: &str, code: &str) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM transcript_event
+             WHERE issue_id = $1 AND kind = 'notice' AND payload ->> 'code' = $2",
+        )
+        .bind(issue.parse::<IssueId>().unwrap().uuid())
+        .bind(code)
+        .fetch_one(self.test.database().pool())
+        .await
+        .unwrap()
+    }
+
+    async fn sql(&self, sql: &str, id: Uuid) {
+        sqlx::query(sqlx::AssertSqlSafe(sql.to_owned()))
+            .bind(id)
+            .execute(self.test.database().pool())
+            .await
+            .unwrap();
+    }
+}
+
+fn id(value: &Value) -> String {
+    value["id"].as_str().unwrap().to_owned()
+}
+
+/// US-25.1: a team that wakes itself without progress is held after five runs, with one notice
+/// on the issue and the hold as its status line. Releasing the hold starts the count again, and
+/// a release with a higher count is kept to. A run a person woke is not counted.
+#[tokio::test]
+async fn us_25_1_a_team_that_wakes_itself_without_progress_is_held_after_five_runs() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let team = w.team("Builders").await;
+    let worker = w.worker("builder").await;
+    let issue = id(&w.issue(&team).await);
+
+    for _ in 0..6 {
+        w.idle_run(worker, &issue).await;
+    }
+    w.pass().await;
+    assert!(
+        w.active(&issue).await.is_none(),
+        "the sixth wake starts nothing"
+    );
+    assert_eq!(
+        w.runs_of(&issue).await.len(),
+        6,
+        "the assignment's run and five wakes"
+    );
+    let holds = w.holds(&issue).await;
+    assert_eq!(holds.len(), 1);
+    assert_eq!(holds[0]["reason"], "no_progress");
+    assert!(
+        holds[0]["set_by_member_id"].is_null(),
+        "the platform placed it"
+    );
+    assert_eq!(w.notices(&issue, "no_progress").await, 1, "one card");
+    let line = &w.call("issue.get", json!({ "issue": issue })).await["cannot_run"];
+    assert_eq!(line["cause"], "scope_held");
+    assert_eq!(line["scope"], "issue");
+    assert_eq!(line["hold_reason"], "no_progress");
+    assert_eq!(line["action"], "hold.release");
+    assert_eq!(line["may_act"], true);
+    assert_eq!(
+        w.run(
+            w.runs_of(&issue).await[0]["id"]
+                .as_str()
+                .unwrap()
+                .parse()
+                .unwrap()
+        )
+        .await["made_progress"],
+        false
+    );
+
+    w.call(
+        "hold.release",
+        json!({ "hold_id": holds[0]["id"], "no_progress_runs": 2 }),
+    )
+    .await;
+    for _ in 0..3 {
+        w.idle_run(worker, &issue).await;
+    }
+    w.pass().await;
+    assert!(
+        w.active(&issue).await.is_none(),
+        "held again after two more"
+    );
+    assert_eq!(w.runs_of(&issue).await.len(), 9);
+    let active: Vec<Value> = w
+        .holds(&issue)
+        .await
+        .into_iter()
+        .filter(|hold| hold["released_at"].is_null())
+        .collect();
+    assert_eq!(active.len(), 1);
+    assert_eq!(active[0]["reason"], "no_progress");
+}
+
+/// US-25.1: a run that wrote a comment made progress, and resets the count.
+#[tokio::test]
+async fn us_25_1_a_run_that_changes_something_made_progress() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let team = w.team("Builders").await;
+    let worker = w.worker("builder").await;
+    let issue = id(&w.issue(&team).await);
+    w.pass().await;
+    let run = w.active(&issue).await.unwrap();
+    let run_id: RunId = run["id"].as_str().unwrap().parse().unwrap();
+    w.status(worker, run_id, 1, None).await;
+    w.sql(
+        "INSERT INTO tool_write (org_id, run_id, call_id, team_id, operation)
+         SELECT org_id, id, 'call-1', team_id, 'comment.add' FROM run WHERE id = $1",
+        run_id.uuid(),
+    )
+    .await;
+    w.end(worker, run_id, 1, "completed", false).await;
+    assert_eq!(w.run(run_id).await["made_progress"], true);
+}
+
+/// US-25.1: the run caps hold an issue and a team that wake themselves, and say when the window
+/// allows the next start; a person's own message is never held by them.
+#[tokio::test]
+async fn us_25_1_the_run_caps_hold_per_issue_and_per_team_but_never_a_persons_message() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let guards = w
+        .call(
+            "organization_settings.update",
+            json!({ "guards": { "issue_runs_per_hour": 2 } }),
+        )
+        .await["guards"]
+        .clone();
+    assert_eq!(guards["issue_runs_per_hour"], 2);
+    assert_eq!(
+        guards["team_runs_per_hour"], 60,
+        "the defaults hold for the rest"
+    );
+    let team = w.team("Builders").await;
+    w.call(
+        "team.update",
+        json!({ "team_id": team, "settings": { "guards": { "team_runs_per_hour": 3 } } }),
+    )
+    .await;
+    let worker = w.worker("builder").await;
+    let issue = id(&w.issue(&team).await);
+
+    w.idle_run(worker, &issue).await;
+    w.idle_run(worker, &issue).await;
+    w.pass().await;
+    assert!(w.active(&issue).await.is_none(), "the issue is at its cap");
+    let line = &w.call("issue.get", json!({ "issue": issue })).await["cannot_run"];
+    assert_eq!(line["cause"], "capped");
+    assert!(
+        line["until"].is_string(),
+        "it says when the window allows a start"
+    );
+    assert!(line["action"].is_null(), "time clears it");
+
+    w.call(
+        "comment.add",
+        json!({ "issue": issue, "body": "Please look at the failing test." }),
+    )
+    .await;
+    w.pass().await;
+    let run = w
+        .active(&issue)
+        .await
+        .expect("a person's message is never held by a cap");
+    let run_id: RunId = run["id"].as_str().unwrap().parse().unwrap();
+    w.status(worker, run_id, 1, None).await;
+    w.end(worker, run_id, 1, "completed", false).await;
+
+    let other = id(&w.issue(&team).await);
+    w.sql(
+        "DELETE FROM trigger WHERE issue_id = $1 AND consumed_by_run_id IS NULL",
+        other.parse::<IssueId>().unwrap().uuid(),
+    )
+    .await;
+    w.platform()
+        .add_wait(
+            w.org.id,
+            WaitSpec {
+                issue_id: other.parse().unwrap(),
+                kind: WaitKind::Timer,
+                created_by_run_id: None,
+                waited_issue_id: None,
+                reference: None,
+                note: None,
+                due_at: Some(OffsetDateTime::now_utc()),
+                max_age: None,
+            },
+        )
+        .await
+        .unwrap();
+    w.pass().await;
+    assert!(
+        w.runs_of(&other).await.is_empty(),
+        "the team started three runs this hour, its own cap"
+    );
+    assert_eq!(
+        w.call("issue.get", json!({ "issue": other })).await["cannot_run"]["cause"],
+        "capped"
+    );
+}
+
+/// US-25.2: a failed start is retried after a doubling backoff up to the attempt limit, and then
+/// the run ends failed.
+#[tokio::test]
+async fn us_25_2_a_failed_start_is_retried_with_backoff_then_the_run_ends_failed() {
+    let Some(w) = world().await else {
+        return;
+    };
+    w.call(
+        "organization_settings.update",
+        json!({ "guards": { "attempt_limit": 3, "retry_initial_seconds": 30 } }),
+    )
+    .await;
+    let team = w.team("Builders").await;
+    let worker = w.worker("builder").await;
+    let issue = id(&w.issue(&team).await);
+    w.pass().await;
+    let run_id: RunId = w.active(&issue).await.unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+
+    w.end(worker, run_id, 1, "harness_error", false).await;
+    let run = w.run(run_id).await;
+    assert_eq!(run["state"], "queued", "a failed start is tried again");
+    assert_eq!(run["blocked_reason"], "backoff");
+    assert_eq!(run["failed_attempts"], 1);
+    let wait = |run: &Value| {
+        let at = OffsetDateTime::parse(
+            run["not_before"].as_str().unwrap(),
+            &time::format_description::well_known::Rfc3339,
+        )
+        .unwrap();
+        (at - OffsetDateTime::now_utc()).whole_seconds()
+    };
+    assert!(
+        (25..=30).contains(&wait(&run)),
+        "the first wait is 30 seconds"
+    );
+    w.pass().await;
+    assert_eq!(
+        w.run(run_id).await["attempt"],
+        1,
+        "nothing starts before the backoff"
+    );
+
+    w.sql(
+        "UPDATE run SET not_before = now() - interval '1 second' WHERE id = $1",
+        run_id.uuid(),
+    )
+    .await;
+    w.pass().await;
+    assert_eq!(w.run(run_id).await["attempt"], 2);
+    w.status(worker, run_id, 2, None).await;
+    w.end(worker, run_id, 2, "harness_error", true).await;
+    let run = w.run(run_id).await;
+    assert_eq!(run["state"], "queued", "a transient error is tried again");
+    assert!((55..=60).contains(&wait(&run)), "the wait doubles");
+
+    w.sql(
+        "UPDATE run SET not_before = now() - interval '1 second' WHERE id = $1",
+        run_id.uuid(),
+    )
+    .await;
+    w.pass().await;
+    w.end(worker, run_id, 3, "harness_error", false).await;
+    let run = w.run(run_id).await;
+    assert_eq!(run["state"], "ended", "the attempt limit is reached");
+    assert_eq!(run["outcome"], "failed");
+    assert!(
+        run["outcome_detail"]
+            .as_str()
+            .unwrap()
+            .contains("failed 3 attempts")
+    );
+    assert_eq!(w.notices(&issue, "attempt_failed").await, 2);
+}
+
+/// ISS-15: the assignment says at once why its team cannot start the issue, with the action
+/// that clears it for whoever may take it; the issue shows the same until the cause clears.
+#[tokio::test]
+async fn us_12_the_assignment_says_why_the_team_cannot_start() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let team = w.team("Builders").await;
+    let issue = w.issue(&team).await;
+    let line = &issue["cannot_run"];
+    assert_eq!(
+        line["cause"], "no_worker",
+        "no worker offers the team's harness"
+    );
+    assert_eq!(line["action"], "worker_pairing.confirm");
+
+    let worker = w.worker("builder").await;
+    let first = id(&issue);
+    assert!(
+        w.call("issue.get", json!({ "issue": first })).await["cannot_run"].is_null(),
+        "the cause cleared"
+    );
+    w.pass().await;
+    let run_id: RunId = w.active(&first).await.unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    w.status(worker, run_id, 1, None).await;
+    let second = w.issue(&team).await;
+    assert_eq!(second["cannot_run"]["cause"], "busy");
+    assert_eq!(second["cannot_run"]["queue_position"], 1);
+
+    let hold = w
+        .call(
+            "hold.place",
+            json!({ "organization": true, "note": "Freeze." }),
+        )
+        .await;
+    let other = w.team("Writers").await;
+    let assigned = w
+        .call_as(
+            w.member(),
+            "issue.assign",
+            json!({ "issue": id(&second), "team_id": other }),
+        )
+        .await;
+    let line = &assigned["cannot_run"];
+    assert_eq!(line["cause"], "scope_held");
+    assert_eq!(line["scope"], "organization");
+    assert_eq!(line["hold_id"], hold["id"]);
+    assert_eq!(line["action"], "hold.release");
+    assert_eq!(
+        line["may_act"], false,
+        "a member does not lift the global stop"
+    );
+    assert_eq!(line["actors"], "owners and admins");
+    let owner = w.call("issue.get", json!({ "issue": id(&second) })).await;
+    assert_eq!(owner["cannot_run"]["may_act"], true);
+}

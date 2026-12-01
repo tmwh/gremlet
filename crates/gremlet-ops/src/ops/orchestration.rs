@@ -74,6 +74,13 @@ pub struct Run {
     pub note: Option<String>,
     /// How many times the harness compacted the conversation during the run (D69).
     pub compactions: u32,
+    /// With `backoff`: the run is not offered to a worker before this time (RUN-16).
+    pub not_before: Option<Timestamp>,
+    /// Attempts that failed to start or hit a transient harness error and were tried again.
+    pub failed_attempts: u32,
+    /// Whether the ended run changed anything: a status, a comment, a deliverable, a new issue,
+    /// ask, or approval, or the workspace. Null until it ends.
+    pub made_progress: Option<bool>,
     /// When the team took the issue.
     pub started_at: Timestamp,
     /// When the run ended. Null while it has not.
@@ -113,6 +120,9 @@ impl Run {
             outcome_detail: row.outcome_detail,
             note: row.note,
             compactions: u32::try_from(row.compactions).map_err(internal)?,
+            not_before: row.not_before.map(Into::into),
+            failed_attempts: u32::try_from(row.failed_attempts).map_err(internal)?,
+            made_progress: row.made_progress,
             started_at: row.started_at.into(),
             ended_at: row.ended_at.map(Into::into),
         })
@@ -841,6 +851,10 @@ impl Operation for HoldPlace {
 pub struct HoldReleaseInput {
     /// The hold's identifier.
     pub hold_id: HoldId,
+    /// Only for a no_progress hold: how many runs in a row without progress the issue may make
+    /// before it is held again, 1 to 1000. Defaults to the guard's setting.
+    #[schemars(range(min = 1, max = 1000))]
+    pub no_progress_runs: Option<u32>,
 }
 
 pub struct HoldRelease;
@@ -855,7 +869,9 @@ impl Operation for HoldRelease {
         description: "Releases a hold, whatever placed it: a person's stop or pause, a budget, or \
             the no-progress guard. Issues whose runs the hold stopped, and a held issue itself, get \
             a resume trigger and rejoin their team's queue. Releasing the organization's hold takes \
-            an owner or an admin.",
+            an owner or an admin. Releasing a no-progress hold starts the count again; \
+            no_progress_runs gives the issue a higher count than the guard's before it is held \
+            again.",
         http: HttpBinding::post("/v1/holds/{hold_id}/release"),
         capability: Capability::Issues,
         effect: Effect::Write,
@@ -883,6 +899,21 @@ impl Operation for HoldRelease {
             .await
             .map_err(internal)?
             .ok_or_else(|| Error::not_found("no hold has this id"))?;
+        if let Some(runs) = input.no_progress_runs {
+            if existing.reason != HoldReason::NoProgress.as_str() {
+                return Err(Error::invalid_input(
+                    "no_progress_runs is only for a hold the no-progress guard placed",
+                ));
+            }
+            let runs = i32::try_from(runs)
+                .ok()
+                .filter(|runs| (1..=1000).contains(runs))
+                .ok_or_else(|| Error::invalid_input("no_progress_runs must be from 1 to 1000"))?;
+            cx.tenant()
+                .set_hold_no_progress_runs(existing.id, runs)
+                .await
+                .map_err(internal)?;
+        }
         let (member_id, _) = member(cx);
         let row = cx
             .tenant()

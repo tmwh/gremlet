@@ -19,6 +19,7 @@ use super::structure::{
     sees_private, settings, slugify,
 };
 use super::worker::{limit, pool};
+use crate::guards;
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
@@ -422,7 +423,8 @@ pub struct TeamCreateInput {
     pub responsible_member_id: Option<MemberId>,
     /// Who can see the team. Defaults to organization.
     pub visibility: Option<Visibility>,
-    /// Settings, a JSON object.
+    /// Settings, a JSON object. `guards` narrows the organization's run guards for the team
+    /// (RUN-16): the same values as organization_settings.update takes, and the smaller one holds.
     pub settings: Option<Value>,
     /// The capability groups the team gets beyond the defaults.
     pub grants: Option<Vec<TeamGrant>>,
@@ -497,6 +499,7 @@ pub(super) async fn create_team(
         let grants = grants(input.grants.unwrap_or_default())?;
         let settings = settings(input.settings)?.unwrap_or_else(|| serde_json::json!({}));
         check_compaction(input.harness, &settings)?;
+        guards::check_guards(&settings["guards"])?;
         let target_pool = pool(input.target_pool.as_deref())?;
         if input.target_worker_id.is_some() && target_pool.is_some() {
             return Err(Error::invalid_input(
@@ -742,7 +745,8 @@ pub struct TeamUpdateInput {
     pub responsible_member_id: Option<MemberId>,
     /// Who can see the team.
     pub visibility: Option<Visibility>,
-    /// Settings, a JSON object. Replaces the settings as a whole.
+    /// Settings, a JSON object. Replaces the settings as a whole. `guards` narrows the
+    /// organization's run guards for the team (RUN-16): the smaller value holds.
     pub settings: Option<Value>,
     /// The capability groups granted to the team. Replaces the list.
     pub grants: Option<Vec<TeamGrant>>,
@@ -802,6 +806,7 @@ impl Operation for TeamUpdate {
             input.harness.unwrap_or(current.harness),
             settings.as_ref().unwrap_or(&current.settings),
         )?;
+        guards::check_guards(&settings.as_ref().unwrap_or(&current.settings)["guards"])?;
         let pool_change = match &input.target_pool {
             Some(Some(value)) => Some(pool(Some(value))?),
             Some(None) => Some(None),

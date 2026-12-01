@@ -1,0 +1,146 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT gen_random_uuid() AS \"id!\", i.id AS issue_id, t.id AS team_id, t.project_id,\n                i.responsible_member_id, t.harness, t.harness_version_pin, t.target_worker_id,\n                t.target_pool, p.default_pool, now() AS \"queued_at!\",\n                (SELECT a.worker_id FROM run_attempt a JOIN run past ON past.id = a.run_id\n                 WHERE past.issue_id = i.id AND a.phase <> 'rejected'\n                 ORDER BY a.created_at DESC LIMIT 1) AS last_worker_id\n            FROM issue i\n            JOIN team t ON t.id = $2\n            JOIN project p ON p.id = t.project_id\n            WHERE i.id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "issue_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "team",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "project_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "team",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "responsible_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "responsible_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "harness",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "team",
+            "name": "harness"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "harness_version_pin",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "team",
+            "name": "harness_version_pin"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "target_worker_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "team",
+            "name": "target_worker_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "target_pool",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "team",
+            "name": "target_pool"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "default_pool",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "project",
+            "name": "default_pool"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "queued_at!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "last_worker_id",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "31d899dc895131fbb2c9b843988fdd168c481fddc64a5223e6584a25cb3b569f"
+}

@@ -1,0 +1,290 @@
+//! The guards on wakes and retries (architecture section 5.9, RUN-16 and ISS-15): the settings
+//! they read, the runs a cap counts, the progress a run made, and the holds that stop an issue.
+
+use serde_json::Value;
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::{Error, HoldRow, PlacementRunRow, Tenant};
+
+impl Tenant {
+    /// The `guards` objects of the organization's settings and of the team's, each null when it
+    /// sets none.
+    pub async fn guard_settings(&mut self, team_id: Uuid) -> Result<(Value, Value), Error> {
+        let row = sqlx::query!(
+            r#"
+            SELECT o.settings -> 'guards' AS "organization: Value", t.settings -> 'guards' AS "team: Value"
+            FROM team t JOIN organization o ON o.id = t.org_id
+            WHERE t.id = $1
+            "#,
+            team_id,
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        Ok(row.map_or((Value::Null, Value::Null), |row| {
+            (
+                row.organization.unwrap_or(Value::Null),
+                row.team.unwrap_or(Value::Null),
+            )
+        }))
+    }
+
+    /// The `guards` object of the organization's settings, null when it sets none.
+    pub async fn organization_guard_settings(&mut self) -> Result<Value, Error> {
+        let org_id = self.org_id;
+        let value = sqlx::query_scalar!(
+            r#"SELECT settings -> 'guards' AS "guards: Value" FROM organization WHERE id = $1"#,
+            org_id,
+        )
+        .fetch_one(self.conn())
+        .await?;
+        Ok(value.unwrap_or(Value::Null))
+    }
+
+    /// Replaces the `guards` object of the organization's settings.
+    pub async fn set_organization_guard_settings(&mut self, guards: &Value) -> Result<(), Error> {
+        let org_id = self.org_id;
+        sqlx::query!(
+            "UPDATE organization SET settings = jsonb_set(settings, '{guards}', $2) WHERE id = $1",
+            org_id,
+            guards,
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+
+    /// When each run of the issue started since `since`, oldest first.
+    pub async fn issue_run_starts(
+        &mut self,
+        issue_id: Uuid,
+        since: OffsetDateTime,
+    ) -> Result<Vec<OffsetDateTime>, Error> {
+        sqlx::query_scalar!(
+            "SELECT started_at FROM run WHERE issue_id = $1 AND started_at > $2 ORDER BY started_at",
+            issue_id,
+            since,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    /// When each run of the team started since `since`, oldest first.
+    pub async fn team_run_starts(
+        &mut self,
+        team_id: Uuid,
+        since: OffsetDateTime,
+    ) -> Result<Vec<OffsetDateTime>, Error> {
+        sqlx::query_scalar!(
+            "SELECT started_at FROM run WHERE team_id = $1 AND started_at > $2 ORDER BY started_at",
+            team_id,
+            since,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    /// Whether a member's action is among the issue's pending triggers: a cap never holds it.
+    pub async fn has_member_trigger(&mut self, issue_id: Uuid) -> Result<bool, Error> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (
+                SELECT 1 FROM trigger
+                WHERE issue_id = $1 AND consumed_by_run_id IS NULL AND actor_member_id IS NOT NULL
+            ) AS "exists!"
+            "#,
+            issue_id,
+        )
+        .fetch_one(self.conn())
+        .await
+    }
+
+    /// Returns a run whose attempt failed to the queue until `not_before`, counting the failure.
+    /// The attempt number stays, so whatever the failed attempt still sends is fenced.
+    pub async fn requeue_after_failure(
+        &mut self,
+        id: Uuid,
+        attempt: i32,
+        not_before: OffsetDateTime,
+    ) -> Result<bool, Error> {
+        let updated = sqlx::query!(
+            r#"
+            UPDATE run SET state = 'queued', blocked_reason = 'backoff', blocked_by_issue_id = NULL,
+                not_before = $3, failed_attempts = failed_attempts + 1
+            WHERE id = $1 AND current_attempt = $2 AND state IN ('starting', 'running', 'ending')
+              AND stop_reason IS NULL
+            "#,
+            id,
+            attempt,
+            not_before,
+        )
+        .execute(self.conn())
+        .await?
+        .rows_affected();
+        Ok(updated > 0)
+    }
+
+    /// The earliest time a queued run waits for before it may be placed, if one waits.
+    pub async fn next_not_before(&mut self) -> Result<Option<OffsetDateTime>, Error> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT min(not_before) FROM run
+            WHERE state = 'queued' AND stop_reason IS NULL AND not_before > now()
+            "#
+        )
+        .fetch_one(self.conn())
+        .await
+    }
+
+    /// Whether the run changed anything (section 5.9): through the toolset it wrote one of
+    /// `operations`, or it submitted a deliverable, created an ask or an approval, or
+    /// it stored a workspace checkpoint whose tree differs from the one before its own.
+    pub async fn run_made_progress(
+        &mut self,
+        run_id: Uuid,
+        operations: &[String],
+    ) -> Result<bool, Error> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (SELECT 1 FROM tool_write WHERE run_id = $1 AND operation = ANY($2))
+                OR EXISTS (SELECT 1 FROM deliverable WHERE run_id = $1)
+                OR EXISTS (SELECT 1 FROM ask WHERE run_id = $1)
+                OR EXISTS (SELECT 1 FROM approval WHERE run_id = $1)
+                OR EXISTS (
+                    SELECT 1 FROM workspace_checkpoint c
+                    WHERE c.run_id = $1 AND c.kind IN ('auto', 'run_end')
+                      AND c.tree_id IS DISTINCT FROM (
+                          SELECT p.tree_id FROM workspace_checkpoint p
+                          WHERE p.workspace_id = c.workspace_id AND p.seq < c.seq
+                            AND p.run_id IS DISTINCT FROM $1
+                          ORDER BY p.seq DESC LIMIT 1))
+                AS "progress!"
+            "#,
+            run_id,
+            operations,
+        )
+        .fetch_one(self.conn())
+        .await
+    }
+
+    /// Records whether an ended run made progress.
+    pub async fn set_made_progress(&mut self, run_id: Uuid, progress: bool) -> Result<(), Error> {
+        sqlx::query!(
+            "UPDATE run SET made_progress = $2 WHERE id = $1 AND state = 'ended'",
+            run_id,
+            progress,
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+
+    /// Whether the newest ended runs of the issue made progress, newest first, at most `limit`:
+    /// only the runs that ended since its last no-progress hold was released, and not the runs a
+    /// person stopped. A run a member woke (a comment, an answer, an assignment) counts as
+    /// progress, because the guard is for a team that wakes itself. With them, the count a
+    /// person gave when releasing that hold, if any.
+    pub async fn progress_since_release(
+        &mut self,
+        issue_id: Uuid,
+        limit: i64,
+    ) -> Result<(Vec<bool>, Option<i32>), Error> {
+        let release = sqlx::query!(
+            r#"
+            SELECT released_at AS "released_at!", no_progress_runs FROM hold
+            WHERE scope_type = 'issue' AND scope_id = $1 AND reason = 'no_progress'
+              AND released_at IS NOT NULL
+            ORDER BY released_at DESC LIMIT 1
+            "#,
+            issue_id,
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        let since = release.as_ref().map(|release| release.released_at);
+        let runs = sqlx::query_scalar!(
+            r#"
+            SELECT coalesce(made_progress, true) OR EXISTS (
+                    SELECT 1 FROM trigger t
+                    WHERE t.consumed_by_run_id = run.id AND t.actor_member_id IS NOT NULL
+                ) AS "progress!"
+            FROM run
+            WHERE issue_id = $1 AND state = 'ended' AND outcome <> 'stopped'
+              AND ($2::timestamptz IS NULL OR ended_at > $2)
+            ORDER BY ended_at DESC, id DESC
+            LIMIT $3
+            "#,
+            issue_id,
+            since,
+            limit,
+        )
+        .fetch_all(self.conn())
+        .await?;
+        Ok((runs, release.and_then(|release| release.no_progress_runs)))
+    }
+
+    /// Sets the count of runs without progress the issue may make once this no-progress hold is
+    /// released.
+    pub async fn set_hold_no_progress_runs(
+        &mut self,
+        hold_id: Uuid,
+        runs: i32,
+    ) -> Result<(), Error> {
+        sqlx::query!(
+            "UPDATE hold SET no_progress_runs = $2 WHERE id = $1 AND reason = 'no_progress'",
+            hold_id,
+            runs,
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+
+    /// The active holds on one issue: its own and those of an exhausted budget on it.
+    pub async fn issue_holds(&mut self, issue_id: Uuid) -> Result<Vec<HoldRow>, Error> {
+        sqlx::query_as!(
+            HoldRow,
+            r#"
+            SELECT id, scope_type, scope_id, reason, note, set_by_member_id, created_at,
+                released_by_member_id, released_at
+            FROM hold
+            WHERE released_at IS NULL
+              AND ((scope_type = 'issue' AND scope_id = $1)
+                OR (scope_type = 'budget' AND EXISTS (
+                    SELECT 1 FROM budget b
+                    WHERE b.id = hold.scope_id AND b.scope_type = 'issue' AND b.scope_id = $1)))
+            ORDER BY created_at, id
+            "#,
+            issue_id,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    /// What the scheduler would read for a run of the issue by the team, before the run exists:
+    /// the issue's responsible member, and now as the time it was queued.
+    pub async fn placement_candidate(
+        &mut self,
+        issue_id: Uuid,
+        team_id: Uuid,
+    ) -> Result<Option<PlacementRunRow>, Error> {
+        sqlx::query_as!(
+            PlacementRunRow,
+            r#"
+            SELECT gen_random_uuid() AS "id!", i.id AS issue_id, t.id AS team_id, t.project_id,
+                i.responsible_member_id, t.harness, t.harness_version_pin, t.target_worker_id,
+                t.target_pool, p.default_pool, now() AS "queued_at!",
+                (SELECT a.worker_id FROM run_attempt a JOIN run past ON past.id = a.run_id
+                 WHERE past.issue_id = i.id AND a.phase <> 'rejected'
+                 ORDER BY a.created_at DESC LIMIT 1) AS last_worker_id
+            FROM issue i
+            JOIN team t ON t.id = $2
+            JOIN project p ON p.id = t.project_id
+            WHERE i.id = $1
+            "#,
+            issue_id,
+            team_id,
+        )
+        .fetch_optional(self.conn())
+        .await
+    }
+}

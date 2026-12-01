@@ -699,7 +699,7 @@ export interface paths {
         put?: never;
         /**
          * Release a hold
-         * @description Releases a hold, whatever placed it: a person's stop or pause, a budget, or the no-progress guard. Issues whose runs the hold stopped, and a held issue itself, get a resume trigger and rejoin their team's queue. Releasing the organization's hold takes an owner or an admin.
+         * @description Releases a hold, whatever placed it: a person's stop or pause, a budget, or the no-progress guard. Issues whose runs the hold stopped, and a held issue itself, get a resume trigger and rejoin their team's queue. Releasing the organization's hold takes an owner or an admin. Releasing a no-progress hold starts the count again; no_progress_runs gives the issue a higher count than the guard's before it is held again.
          */
         post: operations["hold_release"];
         delete?: never;
@@ -1307,7 +1307,7 @@ export interface paths {
         put?: never;
         /**
          * Change the organization's settings
-         * @description Changes the organization's settings. unofficial_client_logins forbidden stops members adding or signing in subscription accounts through a client that is not the provider's official one (every oh-my-pi subscription), and stops existing ones being used for new runs; a run already under way finishes. Logins already on workers are left untouched. API-key accounts are unaffected. Owners and admins only; the change is in the audit log.
+         * @description Changes the organization's settings. unofficial_client_logins forbidden stops members adding or signing in subscription accounts through a client that is not the provider's official one (every oh-my-pi subscription), and stops existing ones being used for new runs; a run already under way finishes. Logins already on workers are left untouched. API-key accounts are unaffected. guards sets the run guards every team keeps to: the runs an issue and a team may start in an hour, the runs without progress before an issue is held, and the backoff and attempt limit of a failed start; a team may narrow them. Owners and admins only; the change is in the audit log.
          */
         post: operations["organization_settings_update"];
         delete?: never;
@@ -3293,6 +3293,45 @@ export interface components {
              */
             thresholds?: number[] | null;
         };
+        /** @description Why a team cannot start an issue now (ISS-15), with the one action that clears it. */
+        CannotRun: {
+            /** @description The operation that clears the cause. Null when time clears it. */
+            action?: string | null;
+            /** @description Who may take it. */
+            actors?: string | null;
+            /** @description With budget_exhausted: the budget. */
+            budget_id?: components["schemas"]["BudgetId"] | null;
+            /** @description The cause. */
+            cause: components["schemas"]["CannotRunCause"];
+            /**
+             * @description The scheduler's own reason behind account_missing, account_limited, no_worker, and
+             *     worker_offline.
+             */
+            detail?: components["schemas"]["RunBlockedReason"] | null;
+            /** @description The hold that stops it: with team_held, scope_held, and budget_exhausted. */
+            hold_id?: components["schemas"]["HoldId"] | null;
+            /** @description Why the hold was placed. */
+            hold_reason?: components["schemas"]["HoldReason"] | null;
+            /** @description Whether the caller may take that action. */
+            may_act: boolean;
+            /**
+             * Format: uint32
+             * @description With busy: the issue's place in its team's queue, 1 for the next.
+             */
+            queue_position?: number | null;
+            /** @description With scope_held: whether the issue, its project, or the organization is held. */
+            scope?: components["schemas"]["HoldScope"] | null;
+            /** @description The statement the issue shows, in plain words. */
+            text: string;
+            /**
+             * Format: date-time
+             * @description With account_limited: the earliest time a limit resets. With capped: when the window
+             *     allows the next start.
+             */
+            until?: string | null;
+        };
+        /** @description Why a team cannot start an issue now (section 5.9, ISS-15). */
+        CannotRunCause: "team_held" | "scope_held" | "budget_exhausted" | "account_limited" | "account_missing" | "no_worker" | "worker_offline" | "busy" | "capped";
         /** @description The budgets carved from one budget. */
         Carved: {
             /**
@@ -4226,6 +4265,75 @@ export interface components {
         };
         /** @description How a repository is reached. */
         GitProvider: "github" | "git";
+        /**
+         * @description The guards' values (RUN-16). The organization sets them in its settings; a team may narrow
+         *     them in its own, and the smaller value holds.
+         */
+        GuardSettings: {
+            /**
+             * Format: uint32
+             * @description Attempts a run gets before it ends failed.
+             */
+            attempt_limit: number;
+            /**
+             * Format: uint32
+             * @description Runs one issue may start in an hour. A member's own action is never held by it.
+             */
+            issue_runs_per_hour: number;
+            /**
+             * Format: uint32
+             * @description Consecutive runs without progress after which the issue is held.
+             */
+            no_progress_runs: number;
+            /**
+             * Format: uint32
+             * @description The first wait, in seconds, before a failed start is tried again; it doubles each time.
+             */
+            retry_initial_seconds: number;
+            /**
+             * Format: uint32
+             * @description The longest wait, in seconds, between two attempts.
+             */
+            retry_max_seconds: number;
+            /**
+             * Format: uint32
+             * @description Runs one team may start in an hour. A member's own action is never held by it.
+             */
+            team_runs_per_hour: number;
+        };
+        /** @description Guard values to set: each one given replaces the stored one, and null removes it. */
+        GuardSettingsInput: {
+            /**
+             * Format: uint32
+             * @description Attempts a run gets before it ends failed, 1 to 100. Default 5.
+             */
+            attempt_limit?: number | null;
+            /**
+             * Format: uint32
+             * @description Runs one issue may start in an hour, 1 to 1000. Default 12.
+             */
+            issue_runs_per_hour?: number | null;
+            /**
+             * Format: uint32
+             * @description Consecutive runs without progress after which the issue is held, 1 to 1000. Default 5.
+             */
+            no_progress_runs?: number | null;
+            /**
+             * Format: uint32
+             * @description The first wait before a failed start is tried again, 1 to 3600 seconds. Default 30.
+             */
+            retry_initial_seconds?: number | null;
+            /**
+             * Format: uint32
+             * @description The longest wait between two attempts, 1 to 86400 seconds. Default 1800.
+             */
+            retry_max_seconds?: number | null;
+            /**
+             * Format: uint32
+             * @description Runs one team may start in an hour, 1 to 10000. Default 60.
+             */
+            team_runs_per_hour?: number | null;
+        };
         /** @description The harness a team runs on: one per team (D17). */
         Harness: "claude_code" | "codex" | "oh_my_pi";
         /** @description A budget a hire carves for the new team. */
@@ -4607,6 +4715,12 @@ export interface components {
         HoldReleaseInput: {
             /** @description The hold's identifier. */
             hold_id: components["schemas"]["HoldId"];
+            /**
+             * Format: uint32
+             * @description Only for a no_progress hold: how many runs in a row without progress the issue may make
+             *     before it is held again, 1 to 1000. Defaults to the guard's setting.
+             */
+            no_progress_runs?: number | null;
         };
         /** @description What a hold covers (section 5.7). */
         HoldScope: "organization" | "project" | "team" | "issue" | "budget";
@@ -4684,6 +4798,12 @@ export interface components {
             assignee_member_id?: components["schemas"]["MemberId"] | null;
             /** @description The team the issue is assigned to. At most one of the team and the member is set. */
             assignee_team_id?: components["schemas"]["TeamId"] | null;
+            /**
+             * @description Why the assigned team cannot start the issue now, with the action that clears it
+             *     (ISS-15): the issue's status line. issue.get, issue.create, and issue.assign fill it; it is
+             *     null in lists and change feeds, and null when the team can start the issue.
+             */
+            cannot_run?: components["schemas"]["CannotRun"] | null;
             /**
              * Format: date-time
              * @description When the issue was closed. Null while it is open.
@@ -5261,6 +5381,11 @@ export interface components {
              * @description When the organization was created.
              */
             created_at: string;
+            /**
+             * @description The run guards that hold for every team, defaults included (RUN-16). A team may narrow
+             *     them in its settings.
+             */
+            guards: components["schemas"]["GuardSettings"];
             /** @description The organization's identifier. */
             id: components["schemas"]["OrganizationId"];
             /** @description The prefix of the organization's issue keys, as in `GRM-12`. */
@@ -5338,10 +5463,16 @@ export interface components {
         /** @description The settings to change. */
         OrganizationSettingsUpdateInput: {
             /**
+             * @description The run guards to change (RUN-16): each value given replaces the organization's, and
+             *     null returns it to the default. Unchanged when omitted.
+             */
+            guards?: components["schemas"]["GuardSettingsInput"] | null;
+            /**
              * @description allowed or forbidden: whether members may add, sign in, and use subscription
              *     accounts through a client that is not the provider's official one, such as oh-my-pi.
+             *     Unchanged when omitted.
              */
-            unofficial_client_logins: components["schemas"]["UnofficialClientLogins"];
+            unofficial_client_logins?: components["schemas"]["UnofficialClientLogins"] | null;
         };
         /** @description Who owns a rule: it decides who may edit it and its place in the precedence (CTX-2, CTX-6). */
         OwnerType: "organization" | "project" | "team" | "member";
@@ -6153,12 +6284,27 @@ export interface components {
              * @description When the run ended. Null while it has not.
              */
             ended_at?: string | null;
+            /**
+             * Format: uint32
+             * @description Attempts that failed to start or hit a transient harness error and were tried again.
+             */
+            failed_attempts: number;
             /** @description The run's identifier. */
             id: components["schemas"]["RunId"];
             /** @description The issue the run works on. */
             issue_id: components["schemas"]["IssueId"];
             /** @description The issue's key. */
             issue_key: string;
+            /**
+             * @description Whether the ended run changed anything: a status, a comment, a deliverable, a new issue,
+             *     ask, or approval, or the workspace. Null until it ends.
+             */
+            made_progress?: boolean | null;
+            /**
+             * Format: date-time
+             * @description With `backoff`: the run is not offered to a worker before this time (RUN-16).
+             */
+            not_before?: string | null;
             /** @description The run's one-line note. */
             note?: string | null;
             /** @description How the run ended. Null until it has. */
@@ -6230,7 +6376,7 @@ export interface components {
             worker_offline_since?: string | null;
         };
         /** @description Why a queued run has not started (section 5.4). */
-        RunBlockedReason: "no_worker" | "worker_offline" | "account_missing" | "account_limited" | "capacity" | "disk_pressure" | "workspace_limit" | "checkout_busy" | "checkout_dirty" | "checkout_unfinished" | "harness_missing" | "host_runtime_shared" | "container_runtime_missing" | "container_login_unsupported" | "provider_key_missing" | "provider_login_only" | "login_provider_mismatch";
+        RunBlockedReason: "no_worker" | "worker_offline" | "account_missing" | "account_limited" | "capacity" | "disk_pressure" | "workspace_limit" | "checkout_busy" | "checkout_dirty" | "checkout_unfinished" | "harness_missing" | "host_runtime_shared" | "container_runtime_missing" | "container_login_unsupported" | "provider_key_missing" | "provider_login_only" | "login_provider_mismatch" | "backoff";
         /** @description The run to read. */
         RunGetInput: {
             /** @description The run's identifier. */
@@ -6831,7 +6977,10 @@ export interface components {
             reports_to_member_id?: components["schemas"]["MemberId"] | null;
             /** @description The member whose accounts pay for the team's runs. Defaults to the caller. */
             responsible_member_id?: components["schemas"]["MemberId"] | null;
-            /** @description Settings, a JSON object. */
+            /**
+             * @description Settings, a JSON object. `guards` narrows the organization's run guards for the team
+             *     (RUN-16): the same values as organization_settings.update takes, and the smaller one holds.
+             */
             settings?: unknown;
             /**
              * @description The team's handle, unique in the project: lowercase letters, digits, and hyphens. Defaults to
@@ -7004,7 +7153,10 @@ export interface components {
             repo_access?: components["schemas"]["RepoAccess"] | null;
             /** @description The member whose accounts pay for the team's runs. */
             responsible_member_id?: components["schemas"]["MemberId"] | null;
-            /** @description Settings, a JSON object. Replaces the settings as a whole. */
+            /**
+             * @description Settings, a JSON object. Replaces the settings as a whole. `guards` narrows the
+             *     organization's run guards for the team (RUN-16): the smaller value holds.
+             */
             settings?: unknown;
             /** @description Runs the team on a pool. Null clears it; naming a pool clears the worker. */
             target_pool?: string | null;
@@ -9653,7 +9805,14 @@ export interface operations {
                  *       "hold_id": "hold_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                  *     }
                  */
-                "application/json": Record<string, never>;
+                "application/json": {
+                    /**
+                     * Format: uint32
+                     * @description Only for a no_progress hold: how many runs in a row without progress the issue may make
+                     *     before it is held again, 1 to 1000. Defaults to the guard's setting.
+                     */
+                    no_progress_runs?: number | null;
+                };
             };
         };
         responses: {
@@ -11007,6 +11166,10 @@ export interface operations {
             content: {
                 /**
                  * @example {
+                 *       "guards": {
+                 *         "attempt_limit": 3,
+                 *         "issue_runs_per_hour": 20
+                 *       },
                  *       "unofficial_client_logins": "allowed"
                  *     }
                  */
@@ -12792,7 +12955,10 @@ export interface operations {
                     repo_access?: components["schemas"]["RepoAccess"] | null;
                     /** @description The member whose accounts pay for the team's runs. */
                     responsible_member_id?: components["schemas"]["MemberId"] | null;
-                    /** @description Settings, a JSON object. Replaces the settings as a whole. */
+                    /**
+                     * @description Settings, a JSON object. Replaces the settings as a whole. `guards` narrows the
+                     *     organization's run guards for the team (RUN-16): the smaller value holds.
+                     */
                     settings?: unknown;
                     /** @description Runs the team on a pool. Null clears it; naming a pool clears the worker. */
                     target_pool?: string | null;

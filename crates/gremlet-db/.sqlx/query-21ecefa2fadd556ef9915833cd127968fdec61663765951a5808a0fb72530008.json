@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE run SET\n                stop_reason = coalesce(stop_reason, $2),\n                stopped_by_hold_id = coalesce(stopped_by_hold_id, $3),\n                state = CASE state WHEN 'queued' THEN 'ended' WHEN 'ending' THEN 'ending' ELSE 'ending' END,\n                outcome = CASE WHEN state = 'queued' THEN 'stopped' ELSE outcome END,\n                outcome_detail = CASE WHEN state = 'queued' THEN coalesce(stop_reason, $2) ELSE outcome_detail END,\n                ended_at = CASE WHEN state = 'queued' THEN clock_timestamp() ELSE ended_at END\n            WHERE id = $1 AND state <> 'ended'\n            RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at\n            ",
+  "query": "\n            SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,\n                not_before, failed_attempts, made_progress, started_at, ended_at\n            FROM run WHERE issue_id = $1 AND state <> 'ended'\n            ",
   "describe": {
     "columns": [
       {
@@ -159,6 +159,39 @@
       },
       {
         "ordinal": 14,
+        "name": "not_before",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "run",
+            "name": "not_before"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "failed_attempts",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "run",
+            "name": "failed_attempts"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "made_progress",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "run",
+            "name": "made_progress"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
         "name": "started_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -169,7 +202,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 18,
         "name": "ended_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -182,8 +215,6 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Text",
         "Uuid"
       ]
     },
@@ -202,9 +233,12 @@
       true,
       true,
       false,
+      true,
+      false,
+      true,
       false,
       true
     ]
   },
-  "hash": "26a2f4fca606dac598d19f45a8fdb14f6f8998540e86b30420d6cf9137be7911"
+  "hash": "21ecefa2fadd556ef9915833cd127968fdec61663765951a5808a0fb72530008"
 }

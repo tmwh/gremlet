@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE run SET cancel_sent_at = clock_timestamp()\n            WHERE id IN (\n                SELECT id FROM run\n                WHERE stop_reason IS NOT NULL AND state IN ('starting', 'running', 'ending')\n                  AND cancel_sent_at IS NULL AND current_attempt > 0\n                ORDER BY id LIMIT $1\n                FOR UPDATE SKIP LOCKED\n            )\n            RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at\n            ",
+  "query": "\n            SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,\n                not_before, failed_attempts, made_progress, started_at, ended_at\n            FROM run\n            WHERE ($1::uuid IS NULL OR issue_id = $1) AND ($2::uuid IS NULL OR team_id = $2)\n            ORDER BY started_at DESC, id DESC\n            LIMIT $3\n            ",
   "describe": {
     "columns": [
       {
@@ -159,6 +159,39 @@
       },
       {
         "ordinal": 14,
+        "name": "not_before",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "run",
+            "name": "not_before"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "failed_attempts",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "run",
+            "name": "failed_attempts"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "made_progress",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "run",
+            "name": "made_progress"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
         "name": "started_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -169,7 +202,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 18,
         "name": "ended_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -182,6 +215,8 @@
     ],
     "parameters": {
       "Left": [
+        "Uuid",
+        "Uuid",
         "Int8"
       ]
     },
@@ -200,9 +235,12 @@
       true,
       true,
       false,
+      true,
+      false,
+      true,
       false,
       true
     ]
   },
-  "hash": "89c1ca9808074eb8074cc0f920863d6a4be78408522e17b315bebd5d4ef1a977"
+  "hash": "86796077bb7bd4041f60b0616d2c267fe783eefa3b1f81fa1fc2da2eb15a4bd0"
 }

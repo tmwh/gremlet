@@ -789,6 +789,15 @@ fn end_failure(end: &EndReport, waits: bool) -> Option<String> {
     })
 }
 
+/// Whether a failed attempt is tried again after a backoff (RUN-16): a transient harness error,
+/// a limit without a reported reset, or a start that failed before the harness ran, unless a
+/// person must act first (an interrupt or a sign-in).
+fn retried(end: &EndReport, started: bool) -> bool {
+    end.retryable
+        || end.reason == "limit"
+        || (!started && !matches!(end.reason.as_str(), "interrupted" | "auth_required"))
+}
+
 impl RunService {
     pub(crate) fn new(
         db: Db,
@@ -1830,13 +1839,15 @@ impl RunService {
                     ),
                     _ => end.resets_at.filter(|_| end.reason == "limit"),
                 };
-                Some((
-                    RunReport::Ended {
-                        failure: end_failure(&end, wait_until.is_some()),
+                let started = matches!(attempt.phase.as_str(), "running" | "ending");
+                let report = match end_failure(&end, wait_until.is_some()) {
+                    Some(failure) if retried(&end, started) => RunReport::Retry { failure },
+                    failure => RunReport::Ended {
+                        failure,
                         note: None,
                     },
-                    wait_until,
-                ))
+                };
+                Some((report, wait_until))
             }
             ReportedPhase::Rejected => {
                 tenant

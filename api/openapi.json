@@ -1931,6 +1931,165 @@
         ],
         "type": "object"
       },
+      "CannotRun": {
+        "description": "Why a team cannot start an issue now (ISS-15), with the one action that clears it.",
+        "properties": {
+          "action": {
+            "description": "The operation that clears the cause. Null when time clears it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actors": {
+            "description": "Who may take it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "budget_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With budget_exhausted: the budget."
+          },
+          "cause": {
+            "$ref": "#/components/schemas/CannotRunCause",
+            "description": "The cause."
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunBlockedReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The scheduler's own reason behind account_missing, account_limited, no_worker, and\nworker_offline."
+          },
+          "hold_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HoldId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The hold that stops it: with team_held, scope_held, and budget_exhausted."
+          },
+          "hold_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HoldReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the hold was placed."
+          },
+          "may_act": {
+            "description": "Whether the caller may take that action.",
+            "type": "boolean"
+          },
+          "queue_position": {
+            "description": "With busy: the issue's place in its team's queue, 1 for the next.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HoldScope"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With scope_held: whether the issue, its project, or the organization is held."
+          },
+          "text": {
+            "description": "The statement the issue shows, in plain words.",
+            "type": "string"
+          },
+          "until": {
+            "description": "With account_limited: the earliest time a limit resets. With capped: when the window\nallows the next start.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "cause",
+          "text",
+          "may_act"
+        ],
+        "type": "object"
+      },
+      "CannotRunCause": {
+        "description": "Why a team cannot start an issue now (section 5.9, ISS-15).",
+        "oneOf": [
+          {
+            "const": "team_held",
+            "description": "The team is paused.",
+            "type": "string"
+          },
+          {
+            "const": "scope_held",
+            "description": "The issue, its project, or the organization is held.",
+            "type": "string"
+          },
+          {
+            "const": "budget_exhausted",
+            "description": "A budget the run would count against is exhausted.",
+            "type": "string"
+          },
+          {
+            "const": "account_limited",
+            "description": "Every credential that could pay for the run is at its limit.",
+            "type": "string"
+          },
+          {
+            "const": "account_missing",
+            "description": "No worker the run may use has a login or a key that can serve it.",
+            "type": "string"
+          },
+          {
+            "const": "no_worker",
+            "description": "No worker the run may use offers what it needs.",
+            "type": "string"
+          },
+          {
+            "const": "worker_offline",
+            "description": "The run is pinned to a worker that is away.",
+            "type": "string"
+          },
+          {
+            "const": "busy",
+            "description": "The team is busy with other issues first.",
+            "type": "string"
+          },
+          {
+            "const": "capped",
+            "description": "The issue or the team started as many runs as the guard allows in the last hour.",
+            "type": "string"
+          }
+        ]
+      },
       "Carved": {
         "description": "The budgets carved from one budget.",
         "properties": {
@@ -4509,6 +4668,117 @@
           }
         ]
       },
+      "GuardSettings": {
+        "description": "The guards' values (RUN-16). The organization sets them in its settings; a team may narrow\nthem in its own, and the smaller value holds.",
+        "properties": {
+          "attempt_limit": {
+            "description": "Attempts a run gets before it ends failed.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "issue_runs_per_hour": {
+            "description": "Runs one issue may start in an hour. A member's own action is never held by it.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "no_progress_runs": {
+            "description": "Consecutive runs without progress after which the issue is held.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "retry_initial_seconds": {
+            "description": "The first wait, in seconds, before a failed start is tried again; it doubles each time.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "retry_max_seconds": {
+            "description": "The longest wait, in seconds, between two attempts.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "team_runs_per_hour": {
+            "description": "Runs one team may start in an hour. A member's own action is never held by it.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "issue_runs_per_hour",
+          "team_runs_per_hour",
+          "no_progress_runs",
+          "retry_initial_seconds",
+          "retry_max_seconds",
+          "attempt_limit"
+        ],
+        "type": "object"
+      },
+      "GuardSettingsInput": {
+        "additionalProperties": false,
+        "description": "Guard values to set: each one given replaces the stored one, and null removes it.",
+        "properties": {
+          "attempt_limit": {
+            "description": "Attempts a run gets before it ends failed, 1 to 100. Default 5.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "issue_runs_per_hour": {
+            "description": "Runs one issue may start in an hour, 1 to 1000. Default 12.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "no_progress_runs": {
+            "description": "Consecutive runs without progress after which the issue is held, 1 to 1000. Default 5.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "retry_initial_seconds": {
+            "description": "The first wait before a failed start is tried again, 1 to 3600 seconds. Default 30.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "retry_max_seconds": {
+            "description": "The longest wait between two attempts, 1 to 86400 seconds. Default 1800.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "team_runs_per_hour": {
+            "description": "Runs one team may start in an hour, 1 to 10000. Default 60.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "Harness": {
         "description": "The harness a team runs on: one per team (D17).",
         "oneOf": [
@@ -5593,6 +5863,16 @@
           "hold_id": {
             "$ref": "#/components/schemas/HoldId",
             "description": "The hold's identifier."
+          },
+          "no_progress_runs": {
+            "description": "Only for a no_progress hold: how many runs in a row without progress the issue may make\nbefore it is held again, 1 to 1000. Defaults to the guard's setting.",
+            "format": "uint32",
+            "maximum": 1000,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -5852,6 +6132,17 @@
               }
             ],
             "description": "The team the issue is assigned to. At most one of the team and the member is set."
+          },
+          "cannot_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CannotRun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the assigned team cannot start the issue now, with the action that clears it\n(ISS-15): the issue's status line. issue.get, issue.create, and issue.assign fill it; it is\nnull in lists and change feeds, and null when the team can start the issue."
           },
           "closed_at": {
             "description": "When the issue was closed. Null while it is open.",
@@ -7434,6 +7725,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "guards": {
+            "$ref": "#/components/schemas/GuardSettings",
+            "description": "The run guards that hold for every team, defaults included (RUN-16). A team may narrow\nthem in its settings."
+          },
           "id": {
             "$ref": "#/components/schemas/OrganizationId",
             "description": "The organization's identifier."
@@ -7461,7 +7756,8 @@
           "name",
           "issue_prefix",
           "created_at",
-          "unofficial_client_logins"
+          "unofficial_client_logins",
+          "guards"
         ],
         "type": "object"
       },
@@ -7598,14 +7894,29 @@
         "additionalProperties": false,
         "description": "The settings to change.",
         "properties": {
+          "guards": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GuardSettingsInput"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run guards to change (RUN-16): each value given replaces the organization's, and\nnull returns it to the default. Unchanged when omitted."
+          },
           "unofficial_client_logins": {
-            "$ref": "#/components/schemas/UnofficialClientLogins",
-            "description": "allowed or forbidden: whether members may add, sign in, and use subscription\naccounts through a client that is not the provider's official one, such as oh-my-pi."
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnofficialClientLogins"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "allowed or forbidden: whether members may add, sign in, and use subscription\naccounts through a client that is not the provider's official one, such as oh-my-pi.\nUnchanged when omitted."
           }
         },
-        "required": [
-          "unofficial_client_logins"
-        ],
         "type": "object"
       },
       "OwnerType": {
@@ -9878,6 +10189,12 @@
               "null"
             ]
           },
+          "failed_attempts": {
+            "description": "Attempts that failed to start or hit a transient harness error and were tried again.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "id": {
             "$ref": "#/components/schemas/RunId",
             "description": "The run's identifier."
@@ -9889,6 +10206,21 @@
           "issue_key": {
             "description": "The issue's key.",
             "type": "string"
+          },
+          "made_progress": {
+            "description": "Whether the ended run changed anything: a status, a comment, a deliverable, a new issue,\nask, or approval, or the workspace. Null until it ends.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "not_before": {
+            "description": "With `backoff`: the run is not offered to a worker before this time (RUN-16).",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "note": {
             "description": "The run's one-line note.",
@@ -9953,6 +10285,7 @@
           "state",
           "attempt",
           "compactions",
+          "failed_attempts",
           "started_at"
         ],
         "type": "object"
@@ -10141,6 +10474,11 @@
           {
             "const": "login_provider_mismatch",
             "description": "A model the team names is of another provider than the worker's chosen oh-my-pi\nlogin, and no organization key serves the run instead. Nothing switches the chosen\nlogin by itself (D28 with D67).",
+            "type": "string"
+          },
+          {
+            "const": "backoff",
+            "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
             "type": "string"
           }
         ]
@@ -11773,7 +12111,7 @@
             "description": "The member whose accounts pay for the team's runs. Defaults to the caller."
           },
           "settings": {
-            "description": "Settings, a JSON object."
+            "description": "Settings, a JSON object. `guards` narrows the organization's run guards for the team\n(RUN-16): the same values as organization_settings.update takes, and the smaller one holds."
           },
           "slug": {
             "description": "The team's handle, unique in the project: lowercase letters, digits, and hyphens. Defaults to\none made from the name.",
@@ -12272,7 +12610,7 @@
             "description": "The member whose accounts pay for the team's runs."
           },
           "settings": {
-            "description": "Settings, a JSON object. Replaces the settings as a whole."
+            "description": "Settings, a JSON object. Replaces the settings as a whole. `guards` narrows the\norganization's run guards for the team (RUN-16): the smaller value holds."
           },
           "target_pool": {
             "description": "Runs the team on a pool. Null clears it; naming a pool clears the worker.",
@@ -18132,7 +18470,7 @@
     },
     "/v1/holds/{hold_id}/release": {
       "post": {
-        "description": "Releases a hold, whatever placed it: a person's stop or pause, a budget, or the no-progress guard. Issues whose runs the hold stopped, and a held issue itself, get a resume trigger and rejoin their team's queue. Releasing the organization's hold takes an owner or an admin.",
+        "description": "Releases a hold, whatever placed it: a person's stop or pause, a budget, or the no-progress guard. Issues whose runs the hold stopped, and a held issue itself, get a resume trigger and rejoin their team's queue. Releasing the organization's hold takes an owner or an admin. Releasing a no-progress hold starts the count again; no_progress_runs gives the issue a higher count than the guard's before it is held again.",
         "operationId": "hold_release",
         "parameters": [
           {
@@ -18158,7 +18496,18 @@
               "schema": {
                 "additionalProperties": false,
                 "description": "The hold to release.",
-                "properties": {},
+                "properties": {
+                  "no_progress_runs": {
+                    "description": "Only for a no_progress hold: how many runs in a row without progress the issue may make\nbefore it is held again, 1 to 1000. Defaults to the guard's setting.",
+                    "format": "uint32",
+                    "maximum": 1000,
+                    "minimum": 1,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
                 "required": [],
                 "type": "object"
               }
@@ -20949,7 +21298,7 @@
     },
     "/v1/organization/settings": {
       "post": {
-        "description": "Changes the organization's settings. unofficial_client_logins forbidden stops members adding or signing in subscription accounts through a client that is not the provider's official one (every oh-my-pi subscription), and stops existing ones being used for new runs; a run already under way finishes. Logins already on workers are left untouched. API-key accounts are unaffected. Owners and admins only; the change is in the audit log.",
+        "description": "Changes the organization's settings. unofficial_client_logins forbidden stops members adding or signing in subscription accounts through a client that is not the provider's official one (every oh-my-pi subscription), and stops existing ones being used for new runs; a run already under way finishes. Logins already on workers are left untouched. API-key accounts are unaffected. guards sets the run guards every team keeps to: the runs an issue and a team may start in an hour, the runs without progress before an issue is held, and the backoff and attempt limit of a failed start; a team may narrow them. Owners and admins only; the change is in the audit log.",
         "operationId": "organization_settings_update",
         "parameters": [
           {
@@ -20960,6 +21309,10 @@
           "content": {
             "application/json": {
               "example": {
+                "guards": {
+                  "attempt_limit": 3,
+                  "issue_runs_per_hour": 20
+                },
                 "unofficial_client_logins": "allowed"
               },
               "schema": {
@@ -24612,7 +24965,7 @@
                     "description": "The member whose accounts pay for the team's runs."
                   },
                   "settings": {
-                    "description": "Settings, a JSON object. Replaces the settings as a whole."
+                    "description": "Settings, a JSON object. Replaces the settings as a whole. `guards` narrows the\norganization's run guards for the team (RUN-16): the smaller value holds."
                   },
                   "target_pool": {
                     "description": "Runs the team on a pool. Null clears it; naming a pool clears the worker.",

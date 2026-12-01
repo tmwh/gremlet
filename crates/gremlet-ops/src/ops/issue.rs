@@ -19,6 +19,7 @@ use super::intake::{Assignment, routing_of};
 use super::orchestration::Wait;
 use super::structure::{decode_cursor, encode_cursor, optional, patch, required, sees_private};
 use super::worker::limit;
+use crate::guards::{self, CannotRun};
 use crate::intake::{self, Actor};
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
@@ -113,6 +114,10 @@ pub struct Issue {
     /// Why nothing will start on this ready, unassigned issue: its project has routing rules, none
     /// matches, and it has no intake team. Null otherwise.
     pub unrouted: Option<String>,
+    /// Why the assigned team cannot start the issue now, with the action that clears it
+    /// (ISS-15): the issue's status line. issue.get, issue.create, and issue.assign fill it; it is
+    /// null in lists and change feeds, and null when the team can start the issue.
+    pub cannot_run: Option<CannotRun>,
 }
 
 fn format_date(date: Date) -> String {
@@ -179,7 +184,15 @@ impl Issue {
             archived_at: row.archived_at.map(Into::into),
             assigned_by,
             unrouted,
+            cannot_run: None,
         })
+    }
+
+    /// The issue with its status line: why its team cannot start it now, if it cannot.
+    async fn with_cause(mut self, cx: &mut Cx) -> Result<Self> {
+        let viewer = cx.principal().clone();
+        self.cannot_run = guards::runnable(cx.tenant(), self.id.uuid(), Some(&viewer)).await?;
+        Ok(self)
     }
 
     fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
@@ -564,7 +577,10 @@ impl Operation for IssueCreate {
                 &wait,
             )?);
         }
-        changed(cx, id, ChangeKind::Created).await
+        changed(cx, id, ChangeKind::Created)
+            .await?
+            .with_cause(cx)
+            .await
     }
 }
 
@@ -600,7 +616,7 @@ impl Operation for IssueGet {
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
-        load_issue(cx, &input.issue).await
+        load_issue(cx, &input.issue).await?.with_cause(cx).await
     }
 }
 
@@ -974,7 +990,10 @@ impl Operation for IssueAssign {
         )
         .await?;
         report(cx, changes);
-        changed(cx, IssueId::from_uuid(row.id), ChangeKind::Updated).await
+        changed(cx, IssueId::from_uuid(row.id), ChangeKind::Updated)
+            .await?
+            .with_cause(cx)
+            .await
     }
 }
 

@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT coalesce(made_progress, true) OR EXISTS (\n                    SELECT 1 FROM trigger t\n                    WHERE t.consumed_by_run_id = run.id AND t.actor_member_id IS NOT NULL\n                ) AS \"progress!\"\n            FROM run\n            WHERE issue_id = $1 AND state = 'ended' AND outcome <> 'stopped'\n              AND ($2::timestamptz IS NULL OR ended_at > $2)\n            ORDER BY ended_at DESC, id DESC\n            LIMIT $3\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "progress!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f7b12566750a70149a3ba5abd5aafc63e666099a15f9226b3d69e14854ec3a20"
+}

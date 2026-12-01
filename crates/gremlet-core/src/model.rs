@@ -448,6 +448,33 @@ vocabulary!(
         /// login, and no organization key serves the run instead. Nothing switches the chosen
         /// login by itself (D28 with D67).
         LoginProviderMismatch => "login_provider_mismatch",
+        /// The run's last attempt failed to start or hit a transient harness error, and it waits
+        /// out its backoff before the next attempt (RUN-16).
+        Backoff => "backoff",
+    }
+);
+
+vocabulary!(
+    /// Why a team cannot start an issue now (section 5.9, ISS-15).
+    CannotRunCause, "cannot-run cause" {
+        /// The team is paused.
+        TeamHeld => "team_held",
+        /// The issue, its project, or the organization is held.
+        ScopeHeld => "scope_held",
+        /// A budget the run would count against is exhausted.
+        BudgetExhausted => "budget_exhausted",
+        /// Every credential that could pay for the run is at its limit.
+        AccountLimited => "account_limited",
+        /// No worker the run may use has a login or a key that can serve it.
+        AccountMissing => "account_missing",
+        /// No worker the run may use offers what it needs.
+        NoWorker => "no_worker",
+        /// The run is pinned to a worker that is away.
+        WorkerOffline => "worker_offline",
+        /// The team is busy with other issues first.
+        Busy => "busy",
+        /// The issue or the team started as many runs as the guard allows in the last hour.
+        Capped => "capped",
     }
 );
 

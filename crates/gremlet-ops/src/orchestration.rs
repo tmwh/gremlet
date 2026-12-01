@@ -29,11 +29,12 @@ use uuid::Uuid;
 
 use crate::accounts;
 use crate::budgets::{self, Charge};
+use crate::guards::{self, GuardSettings};
 use crate::operation::{Change, ChangeKind};
 use crate::ops::workspace::{self, WorkspaceMode};
 use crate::ops::{Comment, Run, Wait, issue_view};
 use crate::platform::{Platform, internal};
-use crate::runs::release_workspace;
+use crate::runs::{notice, release_workspace};
 
 /// How long an organization stays claimed by one orchestrator before another may take it.
 const LEASE: Duration = Duration::seconds(30);
@@ -44,6 +45,18 @@ const PLACEMENT_RETRY: Duration = Duration::seconds(5);
 /// A wait's maximum age when its creator names none (section 5.8).
 pub const WAIT_MAX_AGE: Duration = Duration::days(7);
 const BATCH: i64 = 100;
+/// How far down its queue the dispatcher looks for an issue that is not at its run cap.
+const DISPATCH_LOOKAHEAD: i64 = 20;
+
+/// What one dispatcher pass for a team did.
+enum Dispatched {
+    /// It started this run.
+    Started(Box<Run>),
+    /// Every issue it looked at, or the team, is at its run cap until then.
+    Capped(OffsetDateTime),
+    /// Nothing: the team is held or busy, its queue is empty, or another dispatcher has it.
+    Nothing,
+}
 
 /// A run placed on a worker: what the gateway sends as the assignment (section 4.4).
 #[derive(Debug, Clone, PartialEq)]
@@ -116,6 +129,10 @@ pub enum RunReport {
         failure: Option<String>,
         note: Option<String>,
     },
+    /// The attempt failed in a way that is tried again (RUN-16): its start failed, or the harness
+    /// hit a transient error. The run waits out its backoff in the queue, or ends failed at the
+    /// attempt limit.
+    Retry { failure: String },
 }
 
 /// The run the scheduler is asked to place.
@@ -683,6 +700,10 @@ pub(crate) async fn end_run(
         .append_events(run.issue_id, run.id, &[event])
         .await
         .map_err(internal)?;
+    let ended = RunRow {
+        made_progress: Some(guards::settle_progress(tenant, changes, &ended).await?),
+        ..ended
+    };
     changes.push(run_change(tenant, &ended, ChangeKind::Updated).await?);
 
     let status: IssueStatus = tenant
@@ -876,8 +897,11 @@ impl Platform {
             .teams_with_pending_work()
             .await
             .map_err(internal)?;
+        let mut capped_until: Option<OffsetDateTime> = None;
         for team in teams {
-            self.dispatch_team(org, TeamId::from_uuid(team)).await?;
+            if let Dispatched::Capped(until) = self.dispatch(org, TeamId::from_uuid(team)).await? {
+                capped_until = Some(capped_until.map_or(until, |at| at.min(until)));
+            }
         }
         self.place_runs(org, chooser, channel).await?;
         self.send_cancels(org, channel).await?;
@@ -885,6 +909,12 @@ impl Platform {
         let mut tenant = self.tenant(org.uuid()).await?;
         let now = OffsetDateTime::now_utc();
         let mut next = now + SWEEP;
+        if let Some(until) = capped_until {
+            next = next.min(until);
+        }
+        if let Some(due) = tenant.next_not_before().await.map_err(internal)? {
+            next = next.min(due);
+        }
         if let Some(due) = tenant.next_wait_due().await.map_err(internal)? {
             next = next.min(due);
         }
@@ -935,6 +965,16 @@ impl Platform {
     /// take the head of its queue, and start a run on it that consumes its pending triggers.
     /// Returns the run it started, if any.
     pub async fn dispatch_team(&self, org: OrganizationId, team: TeamId) -> Result<Option<Run>> {
+        Ok(match self.dispatch(org, team).await? {
+            Dispatched::Started(run) => Some(*run),
+            Dispatched::Capped(_) | Dispatched::Nothing => None,
+        })
+    }
+
+    /// The dispatcher's pass for one team. An issue at its run cap keeps its triggers and the
+    /// next issue is tried; at the team's cap nothing starts (section 5.9). Either way the answer
+    /// says when the window allows the next start.
+    async fn dispatch(&self, org: OrganizationId, team: TeamId) -> Result<Dispatched> {
         let mut work = self.work(org.uuid()).await?;
         let tenant = &mut work.tenant;
         let Some(locked) = tenant
@@ -942,28 +982,40 @@ impl Platform {
             .await
             .map_err(internal)?
         else {
-            return Ok(None);
+            return Ok(Dispatched::Nothing);
         };
-        if !tenant
-            .team_holds(locked.id, locked.project_id)
-            .await
-            .map_err(internal)?
-            .is_empty()
+        if guards::held(tenant, locked.id, locked.project_id, None, None)
+            .await?
+            .is_some()
             || tenant
                 .active_run_of_team(locked.id)
                 .await
                 .map_err(internal)?
                 .is_some()
         {
-            return Ok(None);
+            return Ok(Dispatched::Nothing);
         }
-        let Some(head) = tenant
-            .team_queue(locked.id, 1)
+        let settings = GuardSettings::of_team(tenant, locked.id).await?;
+        let now = OffsetDateTime::now_utc();
+        let mut capped_until: Option<OffsetDateTime> = None;
+        let mut head = None;
+        for entry in tenant
+            .team_queue(locked.id, DISPATCH_LOOKAHEAD)
             .await
             .map_err(internal)?
-            .pop()
-        else {
-            return Ok(None);
+        {
+            match guards::capped(tenant, &settings, locked.id, entry.issue_id, now).await? {
+                Some(until) => {
+                    capped_until = Some(capped_until.map_or(until, |at| at.min(until)));
+                }
+                None => {
+                    head = Some(entry);
+                    break;
+                }
+            }
+        }
+        let Some(head) = head else {
+            return Ok(capped_until.map_or(Dispatched::Nothing, Dispatched::Capped));
         };
         let row = match tenant
             .insert_run(
@@ -975,7 +1027,7 @@ impl Platform {
             .await
         {
             Ok(row) => row,
-            Err(error) if unique_violation(&error).is_some() => return Ok(None),
+            Err(error) if unique_violation(&error).is_some() => return Ok(Dispatched::Nothing),
             Err(error) => return Err(internal(error)),
         };
         budgets::charge(
@@ -1006,7 +1058,7 @@ impl Platform {
         let run = Run::load(tenant, row, true).await?;
         work.changes.push(change);
         self.commit(work).await?;
-        Ok(Some(run))
+        Ok(Dispatched::Started(Box::new(run)))
     }
 
     /// Offers every queued run to the scheduler and sends the placed ones to their workers.
@@ -1389,6 +1441,54 @@ impl Platform {
                 )
                 .await?;
                 true
+            }
+            RunReport::Retry { failure } => {
+                let guards = GuardSettings::of_team(&mut work.tenant, run.team_id).await?;
+                let failures = u32::try_from(run.failed_attempts).map_err(internal)? + 1;
+                if run.stop_reason.is_some() || failures >= guards.attempt_limit {
+                    let detail = if run.stop_reason.is_some() {
+                        failure
+                    } else {
+                        format!("{failure} (failed {failures} attempts)")
+                    };
+                    end_run(
+                        &mut work.tenant,
+                        &mut work.changes,
+                        &run,
+                        Some(&detail),
+                        None,
+                    )
+                    .await?;
+                    true
+                } else {
+                    let wait = guards.backoff(failures);
+                    let not_before = OffsetDateTime::now_utc() + wait;
+                    if work
+                        .tenant
+                        .requeue_after_failure(run.id, run.current_attempt, not_before)
+                        .await
+                        .map_err(internal)?
+                        && let Some(row) = work.tenant.get_run(run.id).await.map_err(internal)?
+                    {
+                        notice(
+                            &mut work.tenant,
+                            &row,
+                            "warning",
+                            "attempt_failed",
+                            &format!(
+                                "The attempt failed ({failure}); attempt {} of {} starts in {} seconds.",
+                                failures + 1,
+                                guards.attempt_limit,
+                                wait.whole_seconds()
+                            ),
+                        )
+                        .await?;
+                        let change =
+                            run_change(&mut work.tenant, &row, ChangeKind::Updated).await?;
+                        work.changes.push(change);
+                    }
+                    false
+                }
             }
         };
         self.commit(work).await?;

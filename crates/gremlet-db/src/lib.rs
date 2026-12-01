@@ -15,6 +15,7 @@ mod deliverable;
 mod enrollment;
 mod github;
 mod guardrail;
+mod guards;
 mod identity;
 mod intake;
 mod issue;
