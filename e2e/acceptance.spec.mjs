@@ -464,7 +464,9 @@ test("smoke/US-07 signs an account in through the sign-in terminal and forbids u
   expect(seen).toContain("Signed in as");
   const presence = async () =>
     (await api("/v1/accounts")).items.find((a) => a.id === account.id).presence;
-  await expect.poll(presence).toEqual([expect.objectContaining({ worker_id: workerId, state: "signed_in" })]);
+  await expect
+    .poll(presence)
+    .toEqual([expect.objectContaining({ worker_id: workerId, state: "signed_in" })]);
 
   const pi = await api("/v1/accounts", {
     method: "POST",
@@ -474,7 +476,11 @@ test("smoke/US-07 signs an account in through the sign-in terminal and forbids u
   expect(pi.notice.kind).toBe("risk");
   await api("/v1/accounts/acknowledge", {
     method: "POST",
-    data: { account_id: pi.id, notice_version: pi.notice.version },
+    data: {
+      account_id: pi.id,
+      notice_version: pi.notice.version,
+      confirmation: pi.notice.confirmation,
+    },
   });
   await api("/v1/organization/settings", {
     method: "POST",
