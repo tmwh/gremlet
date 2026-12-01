@@ -28,27 +28,46 @@ async function expectNoValue(page, values) {
 }
 
 function secretBrowser(page, origin, organizationId, values) {
-  // The body is read as the response arrives: the browser may discard it once the page moves on.
-  const bodies = new WeakMap();
-  function responseFor(method, path, query = {}) {
-    return page.waitForResponse(async (response) => {
-      const url = new URL(response.url());
-      const matches =
-        response.request().method() === method &&
+  // The reply is taken in a route handler, which fetches it and fulfils the page from the same
+  // bytes, so the test never reads a body the browser has already discarded.
+  async function responseFor(method, path, query = {}) {
+    let capture;
+    let taken = false;
+    const captured = new Promise((resolve) => {
+      capture = resolve;
+    });
+    const wanted = (request) => {
+      const url = new URL(request.url());
+      return (
+        request.method() === method &&
         url.origin === origin &&
         url.pathname === path &&
-        url.searchParams.toString() === new URLSearchParams(query).toString();
-      if (matches) bodies.set(response, await response.text());
-      return matches;
-    });
+        url.searchParams.toString() === new URLSearchParams(query).toString()
+      );
+    };
+    const handler = async (route) => {
+      const request = route.request();
+      if (taken || !wanted(request)) return route.fallback();
+      taken = true;
+      const response = await route.fetch();
+      const text = await response.text();
+      capture({
+        status: response.status(),
+        organization: await request.headerValue("Gremlet-Organization"),
+        postData: request.postData(),
+        text,
+      });
+      return route.fulfill({ response, body: text });
+    };
+    await page.route("**/v1/secrets**", handler);
+    return captured;
   }
 
-  async function readReply(response) {
-    expect(response.status()).toBe(200);
-    expect(await response.request().headerValue("Gremlet-Organization")).toBe(organizationId);
-    const text = bodies.get(response);
-    for (const value of values) expect(text).not.toContain(value);
-    return JSON.parse(text);
+  function readReply(reply) {
+    expect(reply.status).toBe(200);
+    expect(reply.organization).toBe(organizationId);
+    for (const value of values) expect(reply.text).not.toContain(value);
+    return JSON.parse(reply.text);
   }
 
   function expectMetadata(secret, scope, ids) {
@@ -66,7 +85,7 @@ function secretBrowser(page, origin, organizationId, values) {
 
   return {
     async list(scope, ids, present = true) {
-      const { items } = await readReply(await responseFor("GET", "/v1/secrets", ids));
+      const { items } = readReply(await responseFor("GET", "/v1/secrets", ids));
       if (present) {
         expect(items).toHaveLength(1);
         expectMetadata(items[0], scope, ids);
@@ -76,16 +95,16 @@ function secretBrowser(page, origin, organizationId, values) {
     },
     async submit(dialog, scope, ids, value) {
       const deleting = value === undefined;
-      const [response] = await Promise.all([
+      const [reply] = await Promise.all([
         responseFor("POST", deleting ? "/v1/secrets/delete" : "/v1/secrets"),
         button(dialog, deleting ? "Delete secret" : "Save secret").click(),
       ]);
-      expect(response.request().postDataJSON()).toEqual({
+      expect(JSON.parse(reply.postData)).toEqual({
         ...ids,
         name,
         ...(deleting ? {} : { value }),
       });
-      const secret = await readReply(response);
+      const secret = readReply(reply);
       expectMetadata(secret, scope, ids);
       await expect(dialog).toBeHidden();
       await expectNoValue(page, values);

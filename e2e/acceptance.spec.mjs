@@ -137,8 +137,12 @@ test("smoke/config rejects missing and malformed settings at startup", async ({
     expect(result.code).toBe(2);
     expect(result.stderr).toMatch(diagnostic);
   }
-  await rejects({}, /missing field .*database_url/i);
-  const diagnostic = /database_url must be a postgres:\/\/ or postgresql:\/\/ URL/;
+  await rejects(
+    {},
+    /DATABASE_URL \(or GREMLET_DATABASE_URL.*\) is not set: expected a URL of the form postgres:\/\/user:password@host:5432\/database/,
+  );
+  const diagnostic =
+    /DATABASE_URL \(or GREMLET_DATABASE_URL.*\): expected a URL of the form postgres:\/\/user:password@host:5432\/database/;
   await rejects({ GREMLET_DATABASE_URL: "sqlite://invalid" }, diagnostic);
   const file = resolve(scratch, "invalid.toml");
   await writeFile(file, 'database_url = "sqlite://invalid"\n');
