@@ -2,7 +2,7 @@
 
 | | |
 | - | - |
-| Status | Decided by the owner on 2026-12-01: Gremlet has many themes, and a person switches between them. This replaces the choice of one visual direction. The three directions that were proposed are now three of the built-in themes. Soot is the default theme unless the owner chooses another (PRD v1.5, D64, CLI-3). The questions at the end are still open. |
+| Status | Decided by the owner on 2026-12-01: Gremlet has many themes, and a person switches between them. This replaces the choice of one visual direction. The three directions that were proposed are now three of the built-in themes. Soot is the default theme, which the owner confirmed on 2026-12-01 (PRD v1.7, D64, CLI-3). The questions at the end are still open. |
 | See them | Open [prototype/index.html](prototype/index.html) and go to Settings, then Appearance (`#/settings/appearance`). The Theme menu in the bar at the top restyles whatever screen is open. |
 | Source | [themes.mjs](themes.mjs) holds every built-in theme as data and the rule that completes it. [prototype/src/tokens.css](prototype/src/tokens.css) holds the default theme. |
 
@@ -105,6 +105,6 @@ If one of these is wanted back, it should come as a token every theme can set, n
 
 ## Open
 
-PRD v1.5 (D64, CLI-3) answers one question and sets defaults for two. Soot is the default theme unless the owner chooses another. By default the choice is the member's preference, kept on the platform, and follows them to their other devices, and one device can differ; and members cannot make their own themes in the first release. The owner has not confirmed the two defaults.
+PRD v1.5 (D64, CLI-3) answered one question and set defaults for two. Soot is the default theme, and the owner confirmed it on 2026-12-01 (PRD v1.7). By default the choice is the member's preference, kept on the platform, and follows them to their other devices, and one device can differ; and members cannot make their own themes in the first release. The owner has not confirmed the two defaults.
 
 Whether an organization can set a default for its members, and the colours of code highlighting, are open. The questions are numbers 18 to 22 in [ux.md](ux.md) section 16.

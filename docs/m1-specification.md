@@ -29,7 +29,7 @@ Part one (sections 2 to 5) is the cut. Section 4 tells the fixed demo of PRD sec
 | [Mac] | Checked by a person on macOS, because CI has no macOS runner on pull requests: the desktop app, and write confinement without a container. |
 | [Manual] | Checked by a person, because it needs a provider's sign-in, a real domain, or a phone. |
 
-Section 5 maps every P0 requirement of PRD v1.6 to the stories that exercise it. Part two (section 6) is the build plan: work packages sized for one agent thread each, with their dependencies, estimates, and the tier of model each needs. Part three (section 7) is M1's acceptance and what it leaves unverified on purpose. Section 8 records what the owner decided.
+Section 5 maps every P0 requirement of PRD v1.7 to the stories that exercise it. Part two (section 6) is the build plan: work packages sized for one agent thread each, with their dependencies, estimates, and the tier of model each needs. Part three (section 7) is M1's acceptance and what it leaves unverified on purpose. Section 8 records what the owner decided.
 
 Estimates use the architecture's unit: weeks of one engineer, or one agent thread, working steadily. M0 shows how to scale them: section 17.3 put Track B at two to three weeks, and B1 to B10 landed on master within about ten hours of wall-clock time, with several threads working in parallel. The ratios between packages are the useful part of the numbers; the calendar should be scaled by the pace M1's first packages actually show.
 
@@ -390,7 +390,7 @@ Requirements: INS-4, RUN-3.
 
 ## 5. Coverage of every P0 requirement
 
-Every P0 row of PRD v1.6 maps to at least one story; the table was checked by script against the PRD. The last column says why the requirement is in the demo: the paragraph of PRD section 9 needs it, a later owner decision added it, or it is partly beyond what the demo needs (section 5.1).
+Every P0 row of PRD v1.7 maps to at least one story; the table was checked by script against the PRD. The last column says why the requirement is in the demo: the paragraph of PRD section 9 needs it, a later owner decision added it, or it is partly beyond what the demo needs (section 5.1).
 
 | Requirement | Priority | Stories | In the demo |
 | - | - | - | - |
@@ -429,7 +429,7 @@ Every P0 row of PRD v1.6 maps to at least one story; the table was checked by sc
 | AGT-9 | P0 | US-23, US-24 | In the paragraph |
 | AGT-10 | P0 (card, note), P1 (account shown on each run) | US-23 | In the paragraph |
 | AGT-15 | P0 | US-09 | In the paragraph |
-| AGT-17 | P0 | US-07, US-23 | In the paragraph |
+| AGT-17 | P0 (organization-owned keys moved to AGT-21, P1; D66) | US-07, US-23 | In the paragraph |
 | AGT-18 | P0 | US-10 | In the paragraph |
 | AGT-19 | P0 | US-24 | Added by D63 |
 | ISS-1 | P0 (every field but the goal), P1 (the goal, with ORG-5; D65) | US-08, US-12 | Partly beyond the demo (5.1) |
