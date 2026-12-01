@@ -62,7 +62,7 @@ Objects are encrypted under the organization's data key before they reach the ba
 
 ## Drive quota
 
-Drives keep every version of every file in object storage, so they grow with use. `GREMLET_DRIVE_QUOTA_MIB` (TOML: `drive_quota_mib`) limits what each organization's Drives hold, in MiB, counting every version they keep: a file written ten times counts ten times, and deleting a file frees nothing, because its versions stay restorable. Unset, there is no limit; it must be at least 1 when set. A write past it is refused with `drive_full`, which says how much is used and what the quota is; raise the quota and restart the server to let writes continue. The compose files do not pass this variable; add it to the server's `environment` in `compose.yaml` to set it there.
+Drives keep every version of every file in object storage, so they grow with use. `GREMLET_DRIVE_QUOTA_MIB` (TOML: `drive_quota_mib`) limits what each organization's Drives hold, in MiB, counting the content of the versions they keep once each: a file written ten times with different content counts ten times, content kept in several versions or files counts once, and deleting a file frees nothing, because its versions stay restorable. A restore therefore always fits. Unset, there is no limit; it must be at least 1 when set. A write past it is refused with `drive_full`, which says how much is used and what the quota is; raise the quota and restart the server to let writes continue. The compose files do not pass this variable; add it to the server's `environment` in `compose.yaml` to set it there.
 
 ## GitHub App
 

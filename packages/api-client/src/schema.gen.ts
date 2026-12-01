@@ -472,6 +472,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/drive/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read how full the Drives are
+         * @description Returns the bytes the organization's Drives keep and the quota the operator set, if any. Content is counted once however many versions or files hold it, and deleting a file frees nothing, because its versions stay restorable; a restore, or a write of content already kept, adds nothing. A write that would add more than the quota leaves is refused with drive_full.
+         */
+        get: operations["drive_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/enrollment-tokens": {
         parameters: {
             query?: never;
@@ -4158,6 +4178,8 @@ export interface components {
              * @description When the file was deleted. Null while it is kept.
              */
             deleted_at?: string | null;
+            /** @description Who deleted it. Null while it is kept. */
+            deleted_by?: components["schemas"]["Author"] | null;
             /** @description The Drive it is in. */
             drive: components["schemas"]["DriveRef"];
             /** @description The file's identifier. */
@@ -4166,6 +4188,12 @@ export interface components {
             media_type: string;
             /** @description Its path in the Drive, such as notes/plan.md. */
             path: string;
+            /**
+             * Format: int32
+             * @description A version newer than the one a run started from, which the current version replaced
+             *     when the run's workspace was written back. Null otherwise.
+             */
+            replaced_version?: number | null;
             /**
              * Format: int64
              * @description The current version's size in bytes.
@@ -4229,6 +4257,12 @@ export interface components {
              * @description Its size in bytes.
              */
             size: number;
+            /**
+             * Format: int32
+             * @description For a version a run's write-back wrote: the version the run started from, 0 when the
+             *     run made the file. Null for any other write.
+             */
+            started_from_version?: number | null;
             /**
              * Format: int32
              * @description Its number: 1 for the first, then one more for each write, restore, or write-back.
@@ -4344,6 +4378,22 @@ export interface components {
         };
         /** @description Whose Drive a call reaches. */
         DriveScope: "organization" | "project" | "team" | "member";
+        /** @description How full the organization's Drives are. */
+        DriveUsage: {
+            /**
+             * Format: int64
+             * @description The most they may hold, as the operator set it. Null when there is no limit.
+             */
+            quota_bytes?: number | null;
+            /**
+             * Format: int64
+             * @description The bytes of the content every Drive of the organization keeps, in every version, each
+             *     content counted once however many versions hold it.
+             */
+            used_bytes: number;
+        };
+        /** @description No input: the organization's figures. */
+        DriveUsageInput: Record<string, never>;
         /** @description The file to write, as its next version. */
         DriveWriteInput: {
             /** @description The content base64 encoded (standard alphabet), for a file that is not text. */
@@ -10362,6 +10412,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DriveFile"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    drive_usage: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read how full the Drives are */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveUsage"];
                 };
             };
             default: components["responses"]["Problem"];

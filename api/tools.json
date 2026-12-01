@@ -7657,6 +7657,55 @@
               "null"
             ]
           },
+          "deleted_by": {
+            "description": "Who deleted it. Null while it is kept.",
+            "properties": {
+              "agent": {
+                "description": "The handle of the agent that wrote it. Null for a person's write.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "member_id": {
+                "description": "The member who wrote it, or for a team's write the member its run acted for.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "run_id": {
+                "description": "The run it was written in. Null for a person's write.",
+                "examples": [
+                  "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^run_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "team_id": {
+                "description": "The team whose agent wrote it. Null for a person's write.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "member_id"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "drive": {
             "description": "The Drive it is in.",
             "properties": {
@@ -7724,6 +7773,14 @@
           "path": {
             "description": "Its path in the Drive, such as notes/plan.md.",
             "type": "string"
+          },
+          "replaced_version": {
+            "description": "A version newer than the one a run started from, which the current version replaced\nwhen the run's workspace was written back. Null otherwise.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "size": {
             "description": "The current version's size in bytes.",
@@ -7899,6 +7956,55 @@
                   "null"
                 ]
               },
+              "deleted_by": {
+                "description": "Who deleted it. Null while it is kept.",
+                "properties": {
+                  "agent": {
+                    "description": "The handle of the agent that wrote it. Null for a person's write.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "member_id": {
+                    "description": "The member who wrote it, or for a team's write the member its run acted for.",
+                    "examples": [
+                      "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    ],
+                    "pattern": "^mem_[0-9a-f]{32}$",
+                    "type": "string"
+                  },
+                  "run_id": {
+                    "description": "The run it was written in. Null for a person's write.",
+                    "examples": [
+                      "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    ],
+                    "pattern": "^run_[0-9a-f]{32}$",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "team_id": {
+                    "description": "The team whose agent wrote it. Null for a person's write.",
+                    "examples": [
+                      "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    ],
+                    "pattern": "^team_[0-9a-f]{32}$",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "member_id"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
               "drive": {
                 "description": "The Drive it is in.",
                 "properties": {
@@ -7966,6 +8072,14 @@
               "path": {
                 "description": "Its path in the Drive, such as notes/plan.md.",
                 "type": "string"
+              },
+              "replaced_version": {
+                "description": "A version newer than the one a run started from, which the current version replaced\nwhen the run's workspace was written back. Null otherwise.",
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
               },
               "size": {
                 "description": "The current version's size in bytes.",
@@ -8095,6 +8209,14 @@
                   "description": "Its size in bytes.",
                   "format": "int64",
                   "type": "integer"
+                },
+                "started_from_version": {
+                  "description": "For a version a run's write-back wrote: the version the run started from, 0 when the\nrun made the file. Null for any other write.",
+                  "format": "int32",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
                 },
                 "version": {
                   "description": "Its number: 1 for the first, then one more for each write, restore, or write-back.",
@@ -8313,6 +8435,55 @@
                     "null"
                   ]
                 },
+                "deleted_by": {
+                  "description": "Who deleted it. Null while it is kept.",
+                  "properties": {
+                    "agent": {
+                      "description": "The handle of the agent that wrote it. Null for a person's write.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "member_id": {
+                      "description": "The member who wrote it, or for a team's write the member its run acted for.",
+                      "examples": [
+                        "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^mem_[0-9a-f]{32}$",
+                      "type": "string"
+                    },
+                    "run_id": {
+                      "description": "The run it was written in. Null for a person's write.",
+                      "examples": [
+                        "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^run_[0-9a-f]{32}$",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "team_id": {
+                      "description": "The team whose agent wrote it. Null for a person's write.",
+                      "examples": [
+                        "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^team_[0-9a-f]{32}$",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "member_id"
+                  ],
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
                 "drive": {
                   "description": "The Drive it is in.",
                   "properties": {
@@ -8380,6 +8551,14 @@
                 "path": {
                   "description": "Its path in the Drive, such as notes/plan.md.",
                   "type": "string"
+                },
+                "replaced_version": {
+                  "description": "A version newer than the one a run started from, which the current version replaced\nwhen the run's workspace was written back. Null otherwise.",
+                  "format": "int32",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
                 },
                 "size": {
                   "description": "The current version's size in bytes.",
@@ -8566,6 +8745,55 @@
                   "null"
                 ]
               },
+              "deleted_by": {
+                "description": "Who deleted it. Null while it is kept.",
+                "properties": {
+                  "agent": {
+                    "description": "The handle of the agent that wrote it. Null for a person's write.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "member_id": {
+                    "description": "The member who wrote it, or for a team's write the member its run acted for.",
+                    "examples": [
+                      "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    ],
+                    "pattern": "^mem_[0-9a-f]{32}$",
+                    "type": "string"
+                  },
+                  "run_id": {
+                    "description": "The run it was written in. Null for a person's write.",
+                    "examples": [
+                      "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    ],
+                    "pattern": "^run_[0-9a-f]{32}$",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "team_id": {
+                    "description": "The team whose agent wrote it. Null for a person's write.",
+                    "examples": [
+                      "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    ],
+                    "pattern": "^team_[0-9a-f]{32}$",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "member_id"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
               "drive": {
                 "description": "The Drive it is in.",
                 "properties": {
@@ -8633,6 +8861,14 @@
               "path": {
                 "description": "Its path in the Drive, such as notes/plan.md.",
                 "type": "string"
+              },
+              "replaced_version": {
+                "description": "A version newer than the one a run started from, which the current version replaced\nwhen the run's workspace was written back. Null otherwise.",
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
               },
               "size": {
                 "description": "The current version's size in bytes.",
@@ -8759,6 +8995,14 @@
                 "description": "Its size in bytes.",
                 "format": "int64",
                 "type": "integer"
+              },
+              "started_from_version": {
+                "description": "For a version a run's write-back wrote: the version the run started from, 0 when the\nrun made the file. Null for any other write.",
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
               },
               "version": {
                 "description": "Its number: 1 for the first, then one more for each write, restore, or write-back.",
@@ -8914,6 +9158,55 @@
               "null"
             ]
           },
+          "deleted_by": {
+            "description": "Who deleted it. Null while it is kept.",
+            "properties": {
+              "agent": {
+                "description": "The handle of the agent that wrote it. Null for a person's write.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "member_id": {
+                "description": "The member who wrote it, or for a team's write the member its run acted for.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "run_id": {
+                "description": "The run it was written in. Null for a person's write.",
+                "examples": [
+                  "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^run_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "team_id": {
+                "description": "The team whose agent wrote it. Null for a person's write.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "member_id"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "drive": {
             "description": "The Drive it is in.",
             "properties": {
@@ -8981,6 +9274,14 @@
           "path": {
             "description": "Its path in the Drive, such as notes/plan.md.",
             "type": "string"
+          },
+          "replaced_version": {
+            "description": "A version newer than the one a run started from, which the current version replaced\nwhen the run's workspace was written back. Null otherwise.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "size": {
             "description": "The current version's size in bytes.",
@@ -9057,6 +9358,54 @@
         "type": "object"
       },
       "title": "Restore a Drive file's version"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "drive.usage"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Returns the bytes the organization's Drives keep and the quota the operator set, if any. Content is counted once however many versions or files hold it, and deleting a file frees nothing, because its versions stay restorable; a restore, or a write of content already kept, adds nothing. A write that would add more than the quota leaves is refused with drive_full.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "No input: the organization's figures.",
+        "type": "object"
+      },
+      "name": "drive_usage",
+      "outputSchema": {
+        "description": "How full the organization's Drives are.",
+        "properties": {
+          "quota_bytes": {
+            "description": "The most they may hold, as the operator set it. Null when there is no limit.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "used_bytes": {
+            "description": "The bytes of the content every Drive of the organization keeps, in every version, each\ncontent counted once however many versions hold it.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "used_bytes"
+        ],
+        "type": "object"
+      },
+      "title": "Read how full the Drives are"
     },
     {
       "_meta": {
@@ -9164,6 +9513,55 @@
               "null"
             ]
           },
+          "deleted_by": {
+            "description": "Who deleted it. Null while it is kept.",
+            "properties": {
+              "agent": {
+                "description": "The handle of the agent that wrote it. Null for a person's write.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "member_id": {
+                "description": "The member who wrote it, or for a team's write the member its run acted for.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "run_id": {
+                "description": "The run it was written in. Null for a person's write.",
+                "examples": [
+                  "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^run_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "team_id": {
+                "description": "The team whose agent wrote it. Null for a person's write.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "member_id"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "drive": {
             "description": "The Drive it is in.",
             "properties": {
@@ -9231,6 +9629,14 @@
           "path": {
             "description": "Its path in the Drive, such as notes/plan.md.",
             "type": "string"
+          },
+          "replaced_version": {
+            "description": "A version newer than the one a run started from, which the current version replaced\nwhen the run's workspace was written back. Null otherwise.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "size": {
             "description": "The current version's size in bytes.",

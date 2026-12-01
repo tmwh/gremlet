@@ -444,6 +444,7 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
                 written_by_run_id: None,
                 restored_from_version: None,
                 replaced_version: None,
+                started_from_version: None,
             },
         )
         .await

@@ -13,7 +13,7 @@ use gremlet_core::id::{
 use gremlet_core::model::Role;
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
-use gremlet_db::{DriveFileRow, DriveReader, DriveRow, NewDriveVersion};
+use gremlet_db::{DriveDeleter, DriveFileRow, DriveReader, DriveRow, NewDriveVersion};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -275,18 +275,23 @@ fn mib(bytes: i64) -> String {
     format!("{}.{}", tenths / 10, tenths % 10)
 }
 
-/// Refuses a version that would take the organization's Drives past the quota. The count is
-/// taken under a lock, so two writes cannot both pass it.
-async fn room_for(cx: &mut Cx, size: i64) -> Result<()> {
+/// Refuses content that would take the organization's Drives past the quota. Content is
+/// counted once however many versions hold it, so a restore, or a write of content the Drives
+/// already hold, adds nothing and always fits. The count is taken under a lock, so two writes
+/// cannot both pass it.
+async fn room_for(cx: &mut Cx, size: i64, hash: BlobHash) -> Result<()> {
     let Some(quota) = cx.drive_quota else {
         return Ok(());
     };
-    let used = cx.tenant().lock_drive_usage().await.map_err(internal)?;
-    if used.saturating_add(size) > quota {
+    let (used, held) = cx
+        .tenant()
+        .lock_drive_usage(Some(hash))
+        .await
+        .map_err(internal)?;
+    if !held && used.saturating_add(size) > quota {
         return Err(Error::conflict(format!(
-            "drive_full: the organization's Drives hold {} of their {} MiB in the versions they \
-             keep, and this version needs {} MiB; ask the operator to raise \
-             GREMLET_DRIVE_QUOTA_MIB",
+            "drive_full: the organization's Drives hold {} of their {} MiB of stored content, \
+             and this file adds {} MiB; ask the operator to raise GREMLET_DRIVE_QUOTA_MIB",
             mib(used),
             quota / MIB,
             mib(size)
@@ -339,6 +344,15 @@ impl Author {
         }
     }
 
+    fn deleted(row: &DriveFileRow) -> Option<Self> {
+        Some(Self {
+            member_id: MemberId::from_uuid(row.deleted_by_member_id?),
+            team_id: row.deleted_by_team_id.map(TeamId::from_uuid),
+            agent: row.deleted_by_agent.clone(),
+            run_id: row.deleted_by_run_id.map(RunId::from_uuid),
+        })
+    }
+
     fn describe(&self) -> String {
         match (&self.agent, self.team_id) {
             (Some(agent), Some(team)) => format!("the agent {agent} of team {team}"),
@@ -364,10 +378,15 @@ pub struct DriveFile {
     pub version: i32,
     /// When the file was deleted. Null while it is kept.
     pub deleted_at: Option<Timestamp>,
+    /// Who deleted it. Null while it is kept.
+    pub deleted_by: Option<Author>,
     /// When the file last changed.
     pub updated_at: Timestamp,
     /// Who wrote the current version.
     pub written_by: Author,
+    /// A version newer than the one a run started from, which the current version replaced
+    /// when the run's workspace was written back. Null otherwise.
+    pub replaced_version: Option<i32>,
 }
 
 impl DriveFile {
@@ -380,8 +399,10 @@ impl DriveFile {
             media_type: row.media_type.clone(),
             version: row.current_version,
             deleted_at: row.deleted_at.map(Into::into),
+            deleted_by: Author::deleted(row),
             updated_at: row.updated_at.into(),
             written_by: Author::of(row),
+            replaced_version: row.replaced_version,
         }
     }
 
@@ -419,6 +440,9 @@ pub struct DriveFileVersion {
     /// A version newer than the one a run started from, which this version replaced when the
     /// run's workspace was written back. Null otherwise. Restore it to bring that content back.
     pub replaced_version: Option<i32>,
+    /// For a version a run's write-back wrote: the version the run started from, 0 when the
+    /// run made the file. Null for any other write.
+    pub started_from_version: Option<i32>,
     /// Who wrote it.
     pub written_by: Author,
     /// When it was written.
@@ -435,6 +459,7 @@ impl DriveFileVersion {
             sha256: hash_of(row)?.to_string(),
             restored_from_version: row.restored_from_version,
             replaced_version: row.replaced_version,
+            started_from_version: row.started_from_version,
             written_by: Author::of(row),
             created_at: row.version_created_at.into(),
         })
@@ -783,8 +808,8 @@ impl Operation for DriveWrite {
                 }));
             }
         }
-        room_for(cx, size).await?;
         let hash = BlobHash::digest(&bytes);
+        room_for(cx, size, hash).await?;
         let org_id = cx.principal().org_id();
         cx.blobs()?
             .put(org_id, hash, bytes.into())
@@ -802,6 +827,7 @@ impl Operation for DriveWrite {
             written_by_run_id: caller.as_ref().map(|caller| caller.run_id.uuid()),
             restored_from_version: None,
             replaced_version: None,
+            started_from_version: None,
         };
         let kind = add_version(cx, drive.id, path, existing, &version).await?;
         let file = DriveFile::from_row(target, &find_file(cx, target, path, None).await?);
@@ -891,8 +917,15 @@ impl Operation for DriveDelete {
             .await
             .map_err(internal)?
             .ok_or_else(|| no_file(path))?;
+        let caller = cx.principal().team().cloned();
+        let by = DriveDeleter {
+            member_id: cx.principal().member_id().uuid(),
+            team_id: caller.as_ref().map(|caller| caller.team_id.uuid()),
+            agent: caller.as_ref().map(|caller| caller.agent.as_str()),
+            run_id: caller.as_ref().map(|caller| caller.run_id.uuid()),
+        };
         cx.tenant()
-            .delete_drive_file(row.id)
+            .delete_drive_file(row.id, by)
             .await
             .map_err(internal)?;
         let file = DriveFile::from_row(target, &find_file(cx, target, path, None).await?);
@@ -1031,7 +1064,7 @@ impl Operation for DriveRestore {
             .map_err(internal)?
             .ok_or_else(|| no_file(path))?;
         let earlier = find_file(cx, target, path, Some(input.version)).await?;
-        room_for(cx, earlier.size).await?;
+        room_for(cx, earlier.size, hash_of(&earlier)?).await?;
         let version = NewDriveVersion {
             id: Uuid::now_v7(),
             blob_hash: hash_of(&earlier)?,
@@ -1043,6 +1076,7 @@ impl Operation for DriveRestore {
             written_by_run_id: None,
             restored_from_version: Some(earlier.version),
             replaced_version: None,
+            started_from_version: None,
         };
         cx.tenant()
             .add_drive_file_version(current.id, current.current_version, &version)
@@ -1051,5 +1085,54 @@ impl Operation for DriveRestore {
         let file = DriveFile::from_row(target, &find_file(cx, target, path, None).await?);
         file.changed(cx, target, ChangeKind::Updated)?;
         Ok(file)
+    }
+}
+
+/// No input: the organization's figures.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DriveUsageInput {}
+
+/// How full the organization's Drives are.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct DriveUsage {
+    /// The bytes of the content every Drive of the organization keeps, in every version, each
+    /// content counted once however many versions hold it.
+    pub used_bytes: i64,
+    /// The most they may hold, as the operator set it. Null when there is no limit.
+    pub quota_bytes: Option<i64>,
+}
+
+pub struct DriveUsageGet;
+
+impl Operation for DriveUsageGet {
+    type Input = DriveUsageInput;
+    type Output = DriveUsage;
+
+    const DEF: OperationDef = OperationDef {
+        name: "drive.usage",
+        summary: "Read how full the Drives are",
+        description: "Returns the bytes the organization's Drives keep and the quota the \
+            operator set, if any. Content is counted once however many versions or files hold \
+            it, and deleting a file frees nothing, because its versions stay restorable; a \
+            restore, or a write of content already kept, adds nothing. A write that would add \
+            more than the quota leaves is refused with drive_full.",
+        http: HttpBinding::get("/v1/drive/usage"),
+        capability: Capability::Issues,
+        effect: Effect::Read,
+        exposure: Exposure::ALL,
+        example: "{}",
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, _: Self::Input) -> Result<Self::Output> {
+        let (used_bytes, _) = cx.tenant().drive_usage(None).await.map_err(internal)?;
+        Ok(DriveUsage {
+            used_bytes,
+            quota_bytes: cx.drive_quota,
+        })
     }
 }

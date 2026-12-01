@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT coalesce(sum(size), 0)::bigint AS \"bytes!\",\n                coalesce(bool_or(blob_hash = $1), false) AS \"held!\"\n            FROM (SELECT DISTINCT blob_hash, size FROM drive_file_version) content\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bytes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "held!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "bc9ae4bccc2ccaf5a345df020556d4811bc5b631e8c683289f1e52b8e77556df"
+}

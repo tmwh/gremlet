@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH added AS (\n                INSERT INTO drive_file_version (id, org_id, file_id, version, blob_hash, size,\n                    media_type, written_by_member_id, written_by_team_id, written_by_agent,\n                    written_by_run_id, restored_from_version, replaced_version,\n                    started_from_version)\n                VALUES ($1, $2, $3, $4 + 1, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)\n                RETURNING version\n            )\n            UPDATE drive_file\n            SET current_version = (SELECT version FROM added), deleted_at = NULL,\n                deleted_by_member_id = NULL, deleted_by_team_id = NULL, deleted_by_agent = NULL,\n                deleted_by_run_id = NULL, updated_at = now()\n            WHERE id = $3\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Bytea",
+        "Int8",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Int4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "df6e7a4034daaafba71026d73741d183eca63cdbdb6529e8b7b40559515eb3b4"
+}

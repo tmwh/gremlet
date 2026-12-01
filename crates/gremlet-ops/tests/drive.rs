@@ -411,6 +411,8 @@ async fn versions_history_conflicts_delete_and_restore() {
 
     let deleted = ok(platform, owner, "drive.delete", file(json!({}))).await;
     assert!(deleted["deleted_at"].is_string());
+    assert_eq!(deleted["deleted_by"]["member_id"], json!(owner.member_id()));
+    assert_eq!(deleted["deleted_by"]["run_id"], Value::Null);
     let again = ok(platform, owner, "drive.delete", file(json!({}))).await;
     assert_eq!(again["deleted_at"], deleted["deleted_at"]);
     let listed = ok(
@@ -443,10 +445,13 @@ async fn versions_history_conflicts_delete_and_restore() {
     .await;
     assert_eq!(restored["version"], 4);
     assert_eq!(restored["deleted_at"], Value::Null);
+    assert_eq!(restored["deleted_by"], Value::Null);
+    assert_eq!(restored["replaced_version"], Value::Null);
     let current = ok(platform, owner, "drive.read", file(json!({}))).await;
     assert_eq!(current["text"], "one");
     assert_eq!(current["version"]["restored_from_version"], 1);
     assert_eq!(current["version"]["replaced_version"], Value::Null);
+    assert_eq!(current["version"]["started_from_version"], Value::Null);
     assert_eq!(current["version"]["sha256"], first["version"]["sha256"]);
     let (code, _) = refused(
         call(
@@ -481,10 +486,11 @@ async fn versions_history_conflicts_delete_and_restore() {
     test.drop().await;
 }
 
-/// The quota counts every version the organization's Drives keep, and a write past it is
-/// refused with the numbers.
+/// The quota counts the content the organization's Drives keep, each content once: new content
+/// past it is refused with the numbers, while a restore or a write of content already kept adds
+/// nothing, so a file deleted on a full Drive comes back.
 #[tokio::test]
-async fn the_quota_refuses_a_version_past_it_and_says_by_how_much() {
+async fn the_quota_counts_content_once_and_a_restore_on_a_full_drive_succeeds() {
     let Some(test) = TestPlatform::new().await else {
         return;
     };
@@ -506,6 +512,11 @@ async fn the_quota_refuses_a_version_past_it_and_says_by_how_much() {
         json!({ "scope": "organization", "path": "a.txt", "text": big("a") }),
     )
     .await;
+    let usage = ok(&platform, owner, "drive.usage", json!({})).await;
+    assert_eq!(
+        usage,
+        json!({ "used_bytes": 600 * 1024, "quota_bytes": 1024 * 1024 })
+    );
     let (code, message) = refused(
         call(
             &platform,
@@ -518,10 +529,16 @@ async fn the_quota_refuses_a_version_past_it_and_says_by_how_much() {
     assert_eq!(code, ErrorCode::Conflict, "{message}");
     assert_eq!(
         message,
-        "drive_full: the organization's Drives hold 0.6 of their 1 MiB in the versions they \
-         keep, and this version needs 0.6 MiB; ask the operator to raise \
-         GREMLET_DRIVE_QUOTA_MIB"
+        "drive_full: the organization's Drives hold 0.6 of their 1 MiB of stored content, and \
+         this file adds 0.6 MiB; ask the operator to raise GREMLET_DRIVE_QUOTA_MIB"
     );
+    ok(
+        &platform,
+        owner,
+        "drive.write",
+        json!({ "scope": "organization", "path": "copy.txt", "text": big("a") }),
+    )
+    .await;
     ok(
         &platform,
         owner,
@@ -529,20 +546,21 @@ async fn the_quota_refuses_a_version_past_it_and_says_by_how_much() {
         json!({ "scope": "organization", "path": "a.txt" }),
     )
     .await;
-    let (code, _) = refused(
-        call(
-            &platform,
-            owner,
-            "drive.restore",
-            json!({ "scope": "organization", "path": "a.txt", "version": 1 }),
-        )
-        .await,
-    );
+    let restored = ok(
+        &platform,
+        owner,
+        "drive.restore",
+        json!({ "scope": "organization", "path": "a.txt", "version": 1 }),
+    )
+    .await;
     assert_eq!(
-        code,
-        ErrorCode::Conflict,
-        "a deleted file's versions still count"
+        restored["version"], 2,
+        "a restore of kept content fits a full Drive"
     );
+    let usage = ok(&platform, owner, "drive.usage", json!({})).await;
+    assert_eq!(usage["used_bytes"], 600 * 1024, "content is counted once");
+    let unlimited = ok(&test.platform, owner, "drive.usage", json!({})).await;
+    assert_eq!(unlimited["quota_bytes"], Value::Null);
     test.drop().await;
 }
 
@@ -776,6 +794,17 @@ async fn a_team_reads_its_runs_four_drives_and_its_lead_writes_its_own_and_its_p
         .await
         .unwrap();
     assert_eq!(history["versions"][0]["written_by"]["agent"], "lead");
+    let gone = w
+        .tool(
+            "lead",
+            "d-4",
+            "drive_delete",
+            json!({ "scope": "team", "path": "plan.md" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(gone["deleted_by"]["run_id"], json!(w.run));
+    assert_eq!(gone["deleted_by"]["agent"], "lead");
 
     let listed = w
         .tool(

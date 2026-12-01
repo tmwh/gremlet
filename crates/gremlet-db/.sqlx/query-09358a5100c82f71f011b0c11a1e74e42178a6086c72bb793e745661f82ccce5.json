@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH file AS (\n                INSERT INTO drive_file (id, org_id, drive_id, path)\n                VALUES ($1, $2, $3, $4)\n                ON CONFLICT (drive_id, path) DO NOTHING\n                RETURNING id\n            )\n            INSERT INTO drive_file_version (id, org_id, file_id, version, blob_hash, size,\n                media_type, written_by_member_id, written_by_team_id, written_by_agent,\n                written_by_run_id, restored_from_version, replaced_version, started_from_version)\n            SELECT $5, $2, file.id, 1, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15 FROM file\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Bytea",
+        "Int8",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Int4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "09358a5100c82f71f011b0c11a1e74e42178a6086c72bb793e745661f82ccce5"
+}

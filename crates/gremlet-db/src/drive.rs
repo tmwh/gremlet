@@ -48,6 +48,10 @@ pub struct DriveFileRow {
     pub path: String,
     pub current_version: i32,
     pub deleted_at: Option<OffsetDateTime>,
+    pub deleted_by_member_id: Option<Uuid>,
+    pub deleted_by_team_id: Option<Uuid>,
+    pub deleted_by_agent: Option<String>,
+    pub deleted_by_run_id: Option<Uuid>,
     pub updated_at: OffsetDateTime,
     pub version_id: Uuid,
     pub version: i32,
@@ -60,6 +64,7 @@ pub struct DriveFileRow {
     pub written_by_run_id: Option<Uuid>,
     pub restored_from_version: Option<i32>,
     pub replaced_version: Option<i32>,
+    pub started_from_version: Option<i32>,
     pub version_created_at: OffsetDateTime,
 }
 
@@ -78,6 +83,17 @@ pub struct NewDriveVersion<'a> {
     pub written_by_run_id: Option<Uuid>,
     pub restored_from_version: Option<i32>,
     pub replaced_version: Option<i32>,
+    /// For a run's write-back: the version the run started from, 0 for a file it made.
+    pub started_from_version: Option<i32>,
+}
+
+/// Who deletes a file: a person, or a team's agent in a run acting for its member.
+#[derive(Debug, Clone, Copy)]
+pub struct DriveDeleter<'a> {
+    pub member_id: Uuid,
+    pub team_id: Option<Uuid>,
+    pub agent: Option<&'a str>,
+    pub run_id: Option<Uuid>,
 }
 
 impl Tenant {
@@ -155,11 +171,13 @@ impl Tenant {
         sqlx::query_as!(
             DriveFileRow,
             r#"
-            SELECT f.id, f.drive_id, f.path, f.current_version, f.deleted_at, f.updated_at,
+            SELECT f.id, f.drive_id, f.path, f.current_version, f.deleted_at,
+                f.deleted_by_member_id, f.deleted_by_team_id, f.deleted_by_agent,
+                f.deleted_by_run_id, f.updated_at,
                 v.id AS version_id, v.version, v.blob_hash, v.size, v.media_type,
                 v.written_by_member_id, v.written_by_team_id, v.written_by_agent,
                 v.written_by_run_id, v.restored_from_version, v.replaced_version,
-                v.created_at AS version_created_at
+                v.started_from_version, v.created_at AS version_created_at
             FROM drive_file f
             JOIN drive_file_version v ON v.file_id = f.id AND v.version = f.current_version
             WHERE f.drive_id = $1 AND drive_readable($1, $2, $3, $4)
@@ -191,11 +209,13 @@ impl Tenant {
         sqlx::query_as!(
             DriveFileRow,
             r#"
-            SELECT f.id, f.drive_id, f.path, f.current_version, f.deleted_at, f.updated_at,
+            SELECT f.id, f.drive_id, f.path, f.current_version, f.deleted_at,
+                f.deleted_by_member_id, f.deleted_by_team_id, f.deleted_by_agent,
+                f.deleted_by_run_id, f.updated_at,
                 v.id AS version_id, v.version, v.blob_hash, v.size, v.media_type,
                 v.written_by_member_id, v.written_by_team_id, v.written_by_agent,
                 v.written_by_run_id, v.restored_from_version, v.replaced_version,
-                v.created_at AS version_created_at
+                v.started_from_version, v.created_at AS version_created_at
             FROM drive_file f
             JOIN drive_file_version v
                 ON v.file_id = f.id AND v.version = coalesce($3, f.current_version)
@@ -223,11 +243,13 @@ impl Tenant {
         sqlx::query_as!(
             DriveFileRow,
             r#"
-            SELECT f.id, f.drive_id, f.path, f.current_version, f.deleted_at, f.updated_at,
+            SELECT f.id, f.drive_id, f.path, f.current_version, f.deleted_at,
+                f.deleted_by_member_id, f.deleted_by_team_id, f.deleted_by_agent,
+                f.deleted_by_run_id, f.updated_at,
                 v.id AS version_id, v.version, v.blob_hash, v.size, v.media_type,
                 v.written_by_member_id, v.written_by_team_id, v.written_by_agent,
                 v.written_by_run_id, v.restored_from_version, v.replaced_version,
-                v.created_at AS version_created_at
+                v.started_from_version, v.created_at AS version_created_at
             FROM drive_file f
             JOIN drive_file_version v ON v.file_id = f.id
             WHERE f.id = $1 AND drive_readable(f.drive_id, $2, $3, $4)
@@ -255,11 +277,13 @@ impl Tenant {
         sqlx::query_as!(
             DriveFileRow,
             r#"
-            SELECT f.id, f.drive_id, f.path, f.current_version, f.deleted_at, f.updated_at,
+            SELECT f.id, f.drive_id, f.path, f.current_version, f.deleted_at,
+                f.deleted_by_member_id, f.deleted_by_team_id, f.deleted_by_agent,
+                f.deleted_by_run_id, f.updated_at,
                 v.id AS version_id, v.version, v.blob_hash, v.size, v.media_type,
                 v.written_by_member_id, v.written_by_team_id, v.written_by_agent,
                 v.written_by_run_id, v.restored_from_version, v.replaced_version,
-                v.created_at AS version_created_at
+                v.started_from_version, v.created_at AS version_created_at
             FROM drive_file f
             JOIN drive_file_version v ON v.file_id = f.id AND v.version = f.current_version
             WHERE f.drive_id = $1 AND f.path = $2
@@ -292,8 +316,8 @@ impl Tenant {
             )
             INSERT INTO drive_file_version (id, org_id, file_id, version, blob_hash, size,
                 media_type, written_by_member_id, written_by_team_id, written_by_agent,
-                written_by_run_id, restored_from_version, replaced_version)
-            SELECT $5, $2, file.id, 1, $6, $7, $8, $9, $10, $11, $12, $13, $14 FROM file
+                written_by_run_id, restored_from_version, replaced_version, started_from_version)
+            SELECT $5, $2, file.id, 1, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15 FROM file
             "#,
             file_id,
             org,
@@ -309,6 +333,7 @@ impl Tenant {
             first.written_by_run_id,
             first.restored_from_version,
             first.replaced_version,
+            first.started_from_version,
         )
         .execute(self.conn())
         .await?;
@@ -329,13 +354,15 @@ impl Tenant {
             WITH added AS (
                 INSERT INTO drive_file_version (id, org_id, file_id, version, blob_hash, size,
                     media_type, written_by_member_id, written_by_team_id, written_by_agent,
-                    written_by_run_id, restored_from_version, replaced_version)
-                VALUES ($1, $2, $3, $4 + 1, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                    written_by_run_id, restored_from_version, replaced_version,
+                    started_from_version)
+                VALUES ($1, $2, $3, $4 + 1, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
                 RETURNING version
             )
             UPDATE drive_file
             SET current_version = (SELECT version FROM added), deleted_at = NULL,
-                updated_at = now()
+                deleted_by_member_id = NULL, deleted_by_team_id = NULL, deleted_by_agent = NULL,
+                deleted_by_run_id = NULL, updated_at = now()
             WHERE id = $3
             "#,
             next.id,
@@ -351,26 +378,42 @@ impl Tenant {
             next.written_by_run_id,
             next.restored_from_version,
             next.replaced_version,
+            next.started_from_version,
         )
         .execute(self.conn())
         .await?;
         Ok(())
     }
 
-    /// Marks a locked file deleted. Its versions stay.
-    pub async fn delete_drive_file(&mut self, file_id: Uuid) -> Result<(), Error> {
+    /// Marks a locked file deleted by this deleter. Its versions stay.
+    pub async fn delete_drive_file(
+        &mut self,
+        file_id: Uuid,
+        by: DriveDeleter<'_>,
+    ) -> Result<(), Error> {
         sqlx::query!(
-            "UPDATE drive_file SET deleted_at = now(), updated_at = now() WHERE id = $1 AND deleted_at IS NULL",
+            r#"
+            UPDATE drive_file
+            SET deleted_at = now(), deleted_by_member_id = $2, deleted_by_team_id = $3,
+                deleted_by_agent = $4, deleted_by_run_id = $5, updated_at = now()
+            WHERE id = $1 AND deleted_at IS NULL
+            "#,
             file_id,
+            by.member_id,
+            by.team_id,
+            by.agent,
+            by.run_id,
         )
         .execute(self.conn())
         .await?;
         Ok(())
     }
 
-    /// The bytes every stored version of the organization's Drives holds, counted under a lock
-    /// that one writer of the organization holds at a time until its transaction ends.
-    pub async fn lock_drive_usage(&mut self) -> Result<i64, Error> {
+    /// The bytes of the content the organization's Drives keep, each content counted once
+    /// however many versions hold it, and whether they already hold content with this hash.
+    /// Counted under a lock that one writer of the organization holds at a time until its
+    /// transaction ends.
+    pub async fn lock_drive_usage(&mut self, hash: Option<BlobHash>) -> Result<(i64, bool), Error> {
         let org = self.org_id;
         sqlx::query!(
             "SELECT pg_advisory_xact_lock(hashtextextended('gremlet.drive_usage:' || $1::uuid::text, 0))",
@@ -378,10 +421,22 @@ impl Tenant {
         )
         .execute(self.conn())
         .await?;
-        sqlx::query_scalar!(
-            r#"SELECT coalesce(sum(size), 0)::bigint AS "bytes!" FROM drive_file_version"#
+        self.drive_usage(hash).await
+    }
+
+    /// The bytes of the content the organization's Drives keep, each content counted once, and
+    /// whether they hold content with this hash.
+    pub async fn drive_usage(&mut self, hash: Option<BlobHash>) -> Result<(i64, bool), Error> {
+        let row = sqlx::query!(
+            r#"
+            SELECT coalesce(sum(size), 0)::bigint AS "bytes!",
+                coalesce(bool_or(blob_hash = $1), false) AS "held!"
+            FROM (SELECT DISTINCT blob_hash, size FROM drive_file_version) content
+            "#,
+            hash.map(|hash| hash.as_bytes().to_vec()),
         )
         .fetch_one(self.conn())
-        .await
+        .await?;
+        Ok((row.bytes, row.held))
     }
 }

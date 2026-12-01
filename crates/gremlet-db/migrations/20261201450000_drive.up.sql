@@ -34,17 +34,28 @@ CREATE TABLE drive_file (
     path text NOT NULL CHECK (length(path) BETWEEN 1 AND 1024),
     current_version integer NOT NULL DEFAULT 1 CHECK (current_version > 0),
     deleted_at timestamptz,
+    -- Who deleted it, as a version names its author; null while the file is kept.
+    deleted_by_member_id uuid,
+    deleted_by_team_id uuid,
+    deleted_by_agent text CHECK (length(deleted_by_agent) BETWEEN 1 AND 255),
+    deleted_by_run_id uuid,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (org_id, id),
     UNIQUE (drive_id, path),
-    FOREIGN KEY (org_id, drive_id) REFERENCES drive (org_id, id)
+    CHECK ((deleted_at IS NULL) = (deleted_by_member_id IS NULL)),
+    CHECK ((deleted_by_team_id IS NULL) = (deleted_by_run_id IS NULL)
+        AND (deleted_by_team_id IS NULL) = (deleted_by_agent IS NULL)),
+    FOREIGN KEY (org_id, drive_id) REFERENCES drive (org_id, id),
+    FOREIGN KEY (org_id, deleted_by_member_id) REFERENCES member (org_id, id),
+    FOREIGN KEY (org_id, deleted_by_team_id) REFERENCES team (org_id, id),
+    FOREIGN KEY (org_id, deleted_by_run_id) REFERENCES run (org_id, id)
 );
 
 -- A version never changes. A person's write names the person; a team's names the team, the
 -- agent, and the run, with the run's responsible member. A restore names the version whose
--- content it copied; a run's write-back that replaced a version newer than the one the run
--- started from names that version.
+-- content it copied. A run's write-back names the version the run started from, and when the
+-- file had moved on since, the newer version it replaced.
 CREATE TABLE drive_file_version (
     id uuid PRIMARY KEY,
     org_id uuid NOT NULL REFERENCES organization (id),
@@ -59,6 +70,7 @@ CREATE TABLE drive_file_version (
     written_by_run_id uuid,
     restored_from_version integer CHECK (restored_from_version > 0),
     replaced_version integer CHECK (replaced_version > 0),
+    started_from_version integer CHECK (started_from_version >= 0),
     created_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (file_id, version),
     CHECK ((written_by_team_id IS NULL) = (written_by_run_id IS NULL)

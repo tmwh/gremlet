@@ -60,7 +60,7 @@ pub use context::{NewRuleVersion, RuleFilter, RuleOwner, RuleRow, RuleViewer};
 pub use deliverable::{
     DeliverableFill, DeliverableReviewRow, DeliverableRow, NewDeliverable, NewDeliverableReview,
 };
-pub use drive::{DriveFileRow, DriveReader, DriveRow, DriveScope, NewDriveVersion};
+pub use drive::{DriveDeleter, DriveFileRow, DriveReader, DriveRow, DriveScope, NewDriveVersion};
 pub use enrollment::{EnrollmentTokenRow, NewEnrollmentToken};
 pub use github::{
     GitCredentialGrantRow, GitHubAppRow, GitHubInstallationRow, InstallationClaim,

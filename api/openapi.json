@@ -3512,6 +3512,17 @@
               "null"
             ]
           },
+          "deleted_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Author"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who deleted it. Null while it is kept."
+          },
           "drive": {
             "$ref": "#/components/schemas/DriveRef",
             "description": "The Drive it is in."
@@ -3527,6 +3538,14 @@
           "path": {
             "description": "Its path in the Drive, such as notes/plan.md.",
             "type": "string"
+          },
+          "replaced_version": {
+            "description": "A version newer than the one a run started from, which the current version replaced\nwhen the run's workspace was written back. Null otherwise.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "size": {
             "description": "The current version's size in bytes.",
@@ -3640,6 +3659,14 @@
             "description": "Its size in bytes.",
             "format": "int64",
             "type": "integer"
+          },
+          "started_from_version": {
+            "description": "For a version a run's write-back wrote: the version the run started from, 0 when the\nrun made the file. Null for any other write.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "version": {
             "description": "Its number: 1 for the first, then one more for each write, restore, or write-back.",
@@ -3933,6 +3960,33 @@
             "type": "string"
           }
         ]
+      },
+      "DriveUsage": {
+        "description": "How full the organization's Drives are.",
+        "properties": {
+          "quota_bytes": {
+            "description": "The most they may hold, as the operator set it. Null when there is no limit.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "used_bytes": {
+            "description": "The bytes of the content every Drive of the organization keeps, in every version, each\ncontent counted once however many versions hold it.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "used_bytes"
+        ],
+        "type": "object"
+      },
+      "DriveUsageInput": {
+        "additionalProperties": false,
+        "description": "No input: the organization's figures.",
+        "type": "object"
       },
       "DriveWriteInput": {
         "additionalProperties": false,
@@ -19428,6 +19482,46 @@
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/drive/usage": {
+      "get": {
+        "description": "Returns the bytes the organization's Drives keep and the quota the operator set, if any. Content is counted once however many versions or files hold it, and deleting a file frees nothing, because its versions stay restorable; a restore, or a write of content already kept, adds nothing. A write that would add more than the quota leaves is refused with drive_full.",
+        "operationId": "drive_usage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveUsage"
+                }
+              }
+            },
+            "description": "Read how full the Drives are"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Read how full the Drives are",
+        "tags": [
+          "drive"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
       }
     },
     "/v1/enrollment-tokens": {

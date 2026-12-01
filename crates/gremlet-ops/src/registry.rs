@@ -196,6 +196,7 @@ impl Registry {
             .with::<crate::ops::DriveDelete>()
             .with::<crate::ops::DriveHistoryGet>()
             .with::<crate::ops::DriveRestore>()
+            .with::<crate::ops::DriveUsageGet>()
             .with::<crate::ops::WorkerPairingConfirm>()
             .with::<crate::ops::WorkerPairingLookup>()
             .with::<crate::ops::WorkerList>()
