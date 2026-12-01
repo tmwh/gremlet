@@ -1,4 +1,4 @@
-# ADR-0039: A change feed horizon local to the database
+# ADR-0040: A change feed horizon local to the database
 
 - Status: Proposed
 - Date: 2026-12-01

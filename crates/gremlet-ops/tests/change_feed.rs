@@ -1,4 +1,4 @@
-//! The change feed's horizon (architecture section 11.3, ADR-0039): a transaction still
+//! The change feed's horizon (architecture section 11.3, ADR-0040): a transaction still
 //! running in this database holds the feed back, so nothing is released out of order, and a
 //! transaction running in another database on the same server does not.
 
