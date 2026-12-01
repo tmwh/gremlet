@@ -62,7 +62,10 @@ import { useChecklist } from "./welcome/checklist-queries";
 const getStarted = { path: "/welcome", label: msg`Get started`, icon: Rocket };
 
 const groups = [
-  { label: msg`Work`, items: [surfaces.inbox, surfaces.issues, surfaces.teams, surfaces.projects] },
+  {
+    label: msg`Work`,
+    items: [surfaces.inbox, surfaces.issues, surfaces.teams, surfaces.projects, surfaces.drive],
+  },
   { label: msg`Manage`, items: [surfaces.workers, surfaces.usage, surfaces.settings] },
   ...(hostBridge.isDesktop()
     ? [
@@ -412,6 +415,7 @@ function backTarget(pathname: string, issue: unknown) {
   if (pathname.startsWith("/teams/")) return "/teams";
   if (pathname.startsWith("/workers/")) return "/workers";
   if (pathname.startsWith("/projects/")) return "/projects";
+  if (pathname.startsWith("/drive")) return "/more";
   if (["/projects", "/usage", "/settings", "/design"].includes(pathname)) return "/more";
   return undefined;
 }

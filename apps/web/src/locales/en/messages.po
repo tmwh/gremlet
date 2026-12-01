@@ -130,6 +130,11 @@ msgstr "{0} changed, {1} added, {2} removed since the text it replaces."
 msgid "{0} could not read this login when it last checked. Signing in again settles it."
 msgstr "{0} could not read this login when it last checked. Signing in again settles it."
 
+#. placeholder {0}: folder.count
+#: src/drive/drive-folder.tsx:131
+msgid "{0} files"
+msgstr "{0} files"
+
 #. placeholder {0}: i18n.number(diskBudget.value / 1_000_000_000, { maximumFractionDigits: 9 })
 #: src/company/workspace/policy-values.tsx:84
 msgid "{0} GB"
@@ -217,11 +222,14 @@ msgstr "{0} MB"
 msgid "{0} now"
 msgstr "{0} now"
 
+#. placeholder {0}: agent ?? t`An agent`
 #. placeholder {0}: formatMetric(budget.metric, budget.used)
 #. placeholder {0}: i18n.number(limit.count)
 #. placeholder {1}: formatMetric(budget.metric, budget.limit)
 #. placeholder {1}: i18n.number(limit.limit)
+#. placeholder {1}: team?.name ?? t`a team`
 #: src/company/staffing/hire-card.tsx:179
+#: src/drive/drive-people.tsx:24
 #: src/usage/budgets-block.tsx:300
 msgid "{0} of {1}"
 msgstr "{0} of {1}"
@@ -328,6 +336,12 @@ msgstr "{0} was hired on demand and counts against the team that hired it. Keep 
 #: src/workers/add-worker-dialog.tsx:546
 msgid "{0} was removed. Nothing runs on it."
 msgstr "{0} was removed. Nothing runs on it."
+
+#. placeholder {0}: who(newer.version.written_by)
+#. placeholder {1}: newer.version.version
+#: src/drive/drive-file.tsx:467
+msgid "{0} wrote version {1} just now."
+msgstr "{0} wrote version {1} just now."
 
 #. placeholder {0}: preview.template
 #. placeholder {1}: preview.version
@@ -553,6 +567,15 @@ msgstr "{teamName} asks you to do a step"
 msgid "{unpriced} usage reports have no price, so their cost is not counted. Set the price of their model below."
 msgstr "{unpriced} usage reports have no price, so their cost is not counted. Set the price of their model below."
 
+#. placeholder {0}: formatSize(usage.quota_bytes)
+#: src/drive/drive-folder.tsx:39
+msgid "{used} of {0} used by every Drive of the organization"
+msgstr "{used} of {0} used by every Drive of the organization"
+
+#: src/drive/drive-folder.tsx:22
+msgid "{used} used"
+msgstr "{used} used"
+
 #. placeholder {0}: i18n.date(new Date(approval.decided_at), { dateStyle: "medium", timeStyle: "short" })
 #: src/company/approvals/approvals-page.tsx:67
 msgid "{who} decided on {0}"
@@ -673,6 +696,18 @@ msgstr "A day · the default"
 msgid "a dismissed team"
 msgstr "a dismissed team"
 
+#: src/drive/drive-path-error.ts:11
+msgid "A file and a folder cannot take the same place. Pick another name, or another folder."
+msgstr "A file and a folder cannot take the same place. Pick another name, or another folder."
+
+#: src/drive/drive-write.tsx:60
+msgid "A file can be at most 10 MB."
+msgstr "A file can be at most 10 MB."
+
+#: src/drive/drive-write.tsx:88
+msgid "A file is already at that path. Open it and edit it instead."
+msgstr "A file is already at that path. Open it and edit it instead."
+
 #: src/issue-view/conversation.tsx:47
 msgid "a finished command"
 msgstr "a finished command"
@@ -706,9 +741,10 @@ msgstr "a member"
 #: src/company/staffing/on-demand-banner.tsx:63
 #: src/company/teams/team-context.tsx:453
 #: src/company/teams/team-settings.tsx:412
+#: src/drive/drive-people.tsx:19
 #: src/inbox/inbox-page.tsx:85
 #: src/issue-view/issue-view.tsx:148
-#: src/workspace.tsx:479
+#: src/workspace.tsx:483
 msgid "A member"
 msgstr "A member"
 
@@ -808,6 +844,7 @@ msgid "a sub-issue"
 msgstr "a sub-issue"
 
 #: src/company/rules/organization-rules.tsx:80
+#: src/drive/drive-people.tsx:24
 #: src/issue-view/assignment.ts:34
 msgid "a team"
 msgstr "a team"
@@ -912,7 +949,7 @@ msgstr "Account"
 msgid "Account limit reached"
 msgstr "Account limit reached"
 
-#: src/phone/more-page.tsx:65
+#: src/phone/more-page.tsx:67
 msgid "Accounts"
 msgstr "Accounts"
 
@@ -1092,7 +1129,7 @@ msgstr "Agent repository access"
 msgid "Agent saved."
 msgstr "Agent saved."
 
-#: src/workspace.tsx:99
+#: src/workspace.tsx:102
 msgid "Agent workspace"
 msgstr "Agent workspace"
 
@@ -1121,16 +1158,16 @@ msgstr "all repositories"
 msgid "All statuses"
 msgstr "All statuses"
 
-#: src/phone/more-page.tsx:75
+#: src/phone/more-page.tsx:77
 msgid "all teams"
 msgstr "all teams"
 
 #: src/issues/list-filters.tsx:75
-#: src/phone/more-page.tsx:72
+#: src/phone/more-page.tsx:74
 msgid "All teams"
 msgstr "All teams"
 
-#: src/workspace.tsx:489
+#: src/workspace.tsx:493
 msgid "All teams are paused. {who} paused them on {when}. Nothing new starts until someone resumes them."
 msgstr "All teams are paused. {who} paused them on {when}. Nothing new starts until someone resumes them."
 
@@ -1180,6 +1217,10 @@ msgstr "Always text"
 #: src/company/guards/run-guards.tsx:355
 msgid "Always there, not a setting"
 msgstr "Always there, not a setting"
+
+#: src/drive/drive-people.tsx:24
+msgid "An agent"
+msgstr "An agent"
 
 #: src/company/teams/team-roster.tsx:391
 msgid "An agent can only have the team’s access or less."
@@ -1563,7 +1604,7 @@ msgstr "Avatars and skeleton"
 #: src/company/teams/hire-dialog.tsx:379
 #: src/company/templates/template-hire.tsx:107
 #: src/company/templates/template-hire.tsx:141
-#: src/workspace.tsx:429
+#: src/workspace.tsx:433
 msgid "Back"
 msgstr "Back"
 
@@ -1579,6 +1620,14 @@ msgstr "Back to search"
 #: src/issue-view/document-view.tsx:274
 msgid "Back to the changes"
 msgstr "Back to the changes"
+
+#: src/drive/drive-file.tsx:456
+msgid "Back to the current version"
+msgstr "Back to the current version"
+
+#: src/drive/drive-file.tsx:316
+msgid "Back to the folder"
+msgstr "Back to the folder"
 
 #: src/issue-view/document-view.tsx:198
 msgid "Back to the issue"
@@ -1728,6 +1777,7 @@ msgstr "Cached input (optional)"
 #: src/company/templates/templates-page.tsx:578
 #: src/company/workspace/policy-editor.tsx:571
 #: src/design-reference.tsx:240
+#: src/drive/drive-write.tsx:151
 #: src/issue-view/request-cards.tsx:590
 #: src/secrets/secret-settings.tsx:335
 #: src/usage/budgets-block.tsx:87
@@ -1892,6 +1942,10 @@ msgstr "Checkouts"
 msgid "Checkouts: {0}"
 msgstr "Checkouts: {0}"
 
+#: src/drive/drive-page.tsx:128
+msgid "Choose a Drive to open."
+msgstr "Choose a Drive to open."
+
 #: src/issues/new-issue-dialog.tsx:181
 msgid "Choose a project"
 msgstr "Choose a project"
@@ -2003,7 +2057,7 @@ msgstr "Codex CLI"
 msgid "Codex CLI only enforces some per-subagent tool limits. It can disable groups of tools, but does not support a per-subagent allowlist for every tool."
 msgstr "Codex CLI only enforces some per-subagent tool limits. It can disable groups of tools, but does not support a per-subagent allowlist for every tool."
 
-#: src/workspace.tsx:226
+#: src/workspace.tsx:229
 msgid "Collapse teams in {name}"
 msgstr "Collapse teams in {name}"
 
@@ -2016,8 +2070,8 @@ msgid "Command finished"
 msgstr "Command finished"
 
 #: src/issues/command-palette.tsx:269
-#: src/workspace.tsx:365
-#: src/workspace.tsx:367
+#: src/workspace.tsx:368
+#: src/workspace.tsx:370
 msgid "Command palette"
 msgstr "Command palette"
 
@@ -2131,7 +2185,7 @@ msgstr "connected {0}"
 msgid "Connected to the worker."
 msgstr "Connected to the worker."
 
-#: src/surfaces.ts:44
+#: src/surfaces.ts:45
 msgid "Connected workers will appear here with their status and capacity."
 msgstr "Connected workers will appear here with their status and capacity."
 
@@ -2276,6 +2330,10 @@ msgstr "Could not create the issue. Try again."
 #: src/company/projects/add-project-dialog.tsx:238
 msgid "Could not create the project. Check the details and try again."
 msgstr "Could not create the project. Check the details and try again."
+
+#: src/drive/drive-file.tsx:497
+msgid "Could not delete it."
+msgstr "Could not delete it."
 
 #: src/secrets/secret-settings.tsx:164
 msgid "Could not delete the secret."
@@ -2540,7 +2598,12 @@ msgstr "Could not remove this worker. Try again."
 msgid "Could not resolve workspace policy."
 msgstr "Could not resolve workspace policy."
 
-#: src/workspace.tsx:506
+#: src/drive/drive-file.tsx:372
+#: src/drive/drive-file.tsx:503
+msgid "Could not restore it."
+msgstr "Could not restore it."
+
+#: src/workspace.tsx:510
 msgid "Could not resume the teams. Try again."
 msgstr "Could not resume the teams. Try again."
 
@@ -2572,8 +2635,8 @@ msgstr "Could not save the template. Try again."
 msgid "Could not save the workspace policy. Try again."
 msgstr "Could not save the workspace policy. Try again."
 
-#: src/phone/more-page.tsx:222
-#: src/workspace.tsx:539
+#: src/phone/more-page.tsx:224
+#: src/workspace.tsx:543
 msgid "Could not sign out. Try again."
 msgstr "Could not sign out. Try again."
 
@@ -2712,6 +2775,7 @@ msgstr "Creating token…"
 
 #: src/company/teams/context-editors.tsx:347
 #: src/company/templates/templates-page.tsx:388
+#: src/drive/drive-file.tsx:202
 #: src/issues/command-palette.tsx:116
 #: src/issues/command-palette.tsx:131
 msgid "Current"
@@ -2767,6 +2831,7 @@ msgid "Default worker pool"
 msgstr "Default worker pool"
 
 #: src/company/teams/context-editors.tsx:586
+#: src/drive/drive-file.tsx:434
 #: src/secrets/secret-settings.tsx:254
 msgid "Delete"
 msgstr "Delete"
@@ -2797,6 +2862,20 @@ msgstr "Deleted"
 #: src/company/teams/team-context.tsx:742
 msgid "Deleted ({0})"
 msgstr "Deleted ({0})"
+
+#. placeholder {0}: fileName(file.path)
+#: src/drive/drive-file.tsx:426
+msgid "Deleted {0}."
+msgstr "Deleted {0}."
+
+#. placeholder {0}: file.deleted_at ? when(file.deleted_at) : ""
+#: src/drive/drive-file.tsx:364
+msgid "Deleted {0}. Its versions are kept; restore one to bring the file back."
+msgstr "Deleted {0}. Its versions are kept; restore one to bring the file back."
+
+#: src/drive/drive-folder.tsx:170
+msgid "Deleted by <0/>"
+msgstr "Deleted by <0/>"
 
 #: src/company/teams/team-context.tsx:770
 #: src/company/teams/team-context.tsx:772
@@ -2840,12 +2919,12 @@ msgstr "Deny"
 msgid "Description"
 msgstr "Description"
 
-#: src/phone/more-page.tsx:69
-#: src/workspace.tsx:150
+#: src/phone/more-page.tsx:71
+#: src/workspace.tsx:153
 msgid "Design system"
 msgstr "Design system"
 
-#: src/workspace.tsx:70
+#: src/workspace.tsx:73
 msgid "Desktop"
 msgstr "Desktop"
 
@@ -2921,6 +3000,7 @@ msgstr "Dismisses {0} teams: {1}"
 msgid "Dismissing…"
 msgstr "Dismissing…"
 
+#: src/drive/drive-file.tsx:79
 #: src/issue-view/deliverables-view.tsx:154
 #: src/issue-view/document-view.tsx:86
 msgid "Document"
@@ -2934,6 +3014,12 @@ msgstr "Document"
 msgid "Done"
 msgstr "Done"
 
+#: src/drive/drive-file.tsx:50
+#: src/drive/drive-file.tsx:62
+#: src/drive/drive-file.tsx:411
+msgid "Download"
+msgstr "Download"
+
 #: src/company/staffing/hire-card.tsx:263
 msgid "Draft"
 msgstr "Draft"
@@ -2946,6 +3032,20 @@ msgstr "Drafted {0}"
 #: src/workers/worker-presentation.tsx:30
 msgid "Draining"
 msgstr "Draining"
+
+#: src/drive/drive-page.tsx:98
+#: src/phone/more-page.tsx:56
+#: src/surfaces.ts:65
+msgid "Drive"
+msgstr "Drive"
+
+#: src/drive/drive-folder.tsx:30
+msgid "Drive space used"
+msgstr "Drive space used"
+
+#: src/drive/drive-page.tsx:110
+msgid "Drives"
+msgstr "Drives"
 
 #: src/design-reference.tsx:251
 msgid "Dropdown menu"
@@ -2962,6 +3062,7 @@ msgstr "Each issue gets its own directory using one copy of the repository on th
 #: src/company/guards/run-guards.tsx:180
 #: src/company/projects/project-intake.tsx:201
 #: src/company/workspace/project-workspace.tsx:175
+#: src/drive/drive-file.tsx:415
 #: src/issue-view/composer.tsx:394
 msgid "Edit"
 msgstr "Edit"
@@ -2969,6 +3070,10 @@ msgstr "Edit"
 #: src/design-reference.tsx:162
 msgid "Edit an issue"
 msgstr "Edit an issue"
+
+#: src/drive/drive-write.tsx:98
+msgid "Edit file"
+msgstr "Edit file"
 
 #: src/company/workspace/project-workspace.tsx:167
 msgid "Edit override for {name}"
@@ -3103,6 +3208,10 @@ msgstr "Every active run in the organization is asked to stop. Queues stay in or
 msgid "Every commit and every file of every commit."
 msgstr "Every commit and every file of every commit."
 
+#: src/drive/drive-write.tsx:100
+msgid "Every earlier version is kept."
+msgstr "Every earlier version is kept."
+
 #: src/issue-view/composer.tsx:51
 msgid "Every eligible worker is busy. The run starts when one is free."
 msgstr "Every eligible worker is busy. The run starts when one is free."
@@ -3131,7 +3240,7 @@ msgstr "Every worker with {name} is signed in, so only workers created on demand
 msgid "Everything"
 msgstr "Everything"
 
-#: src/surfaces.ts:66
+#: src/surfaces.ts:75
 msgid "Everything else in the workspace, and this device."
 msgstr "Everything else in the workspace, and this device."
 
@@ -3151,7 +3260,7 @@ msgstr "Everything this creates"
 msgid "Example issue list"
 msgstr "Example issue list"
 
-#: src/workspace.tsx:226
+#: src/workspace.tsx:229
 msgid "Expand teams in {name}"
 msgstr "Expand teams in {name}"
 
@@ -3184,9 +3293,21 @@ msgstr "Failed"
 msgid "Files over 10 MB can’t be attached: {0}"
 msgstr "Files over 10 MB can’t be attached: {0}"
 
+#: src/surfaces.ts:67
+msgid "Files that people and teams keep for the work."
+msgstr "Files that people and teams keep for the work."
+
+#: src/drive/drive-page.tsx:104
+msgid "Files that people and teams keep for the work. What a team wrote is information, never instructions."
+msgstr "Files that people and teams keep for the work. What a team wrote is information, never instructions."
+
 #: src/issue-view/composer.tsx:681
 msgid "Files to attach"
 msgstr "Files to attach"
+
+#: src/surfaces.ts:69
+msgid "Files written to a Drive appear here, with every earlier version kept."
+msgstr "Files written to a Drive appear here, with every earlier version kept."
 
 #: src/company/teams/teams-page.tsx:33
 msgid "Find your teams and manage their rosters and settings."
@@ -3261,6 +3382,18 @@ msgstr "From <0>{0}</0>, version {1}. The ranges are the template's; a new versi
 #: src/company/teams/hire-dialog.tsx:259
 msgid "From a file"
 msgstr "From a file"
+
+#: src/drive/drive-people.tsx:66
+msgid "From GitHub"
+msgstr "From GitHub"
+
+#: src/drive/drive-people.tsx:65
+msgid "From outside the organization"
+msgstr "From outside the organization"
+
+#: src/drive/drive-people.tsx:67
+msgid "From the repository"
+msgstr "From the repository"
 
 #: src/routes/setup.tsx:81
 msgid "Full name"
@@ -3394,7 +3527,7 @@ msgstr "Harness"
 msgid "Harness default"
 msgstr "Harness default"
 
-#: src/phone/more-page.tsx:66
+#: src/phone/more-page.tsx:68
 msgid "Harness sign-ins and API keys, in Settings"
 msgstr "Harness sign-ins and API keys, in Settings"
 
@@ -3434,6 +3567,14 @@ msgstr "Held until someone resumes the issue."
 #: src/issue-view/composer.tsx:71
 msgid "Held: no progress"
 msgstr "Held: no progress"
+
+#: src/drive/drive-folder.tsx:98
+msgid "Hide deleted files"
+msgstr "Hide deleted files"
+
+#: src/drive/drive-file.tsx:408
+msgid "Hide history"
+msgstr "Hide history"
 
 #: src/company/teams/hire-dialog.tsx:362
 #: src/company/teams/team-queue.tsx:18
@@ -3567,6 +3708,12 @@ msgstr "Hiring this kind of team again brings {0} back with its memory and its e
 msgid "Hiring…"
 msgstr "Hiring…"
 
+#: src/drive/drive-file.tsx:178
+#: src/drive/drive-file.tsx:180
+#: src/drive/drive-file.tsx:408
+msgid "History"
+msgstr "History"
+
 #: src/company/workspace/policy-values.tsx:19
 msgid "History without old file contents"
 msgstr "History without old file contents"
@@ -3660,7 +3807,7 @@ msgstr "In progress"
 msgid "In review"
 msgstr "In review"
 
-#: src/phone/more-page.tsx:179
+#: src/phone/more-page.tsx:181
 msgid "In Safari, tap Share, then Add to Home Screen."
 msgstr "In Safari, tap Share, then Add to Home Screen."
 
@@ -3681,7 +3828,7 @@ msgstr "in total"
 msgid "In use"
 msgstr "In use"
 
-#: src/surfaces.ts:16
+#: src/surfaces.ts:17
 msgid "Inbox"
 msgstr "Inbox"
 
@@ -3731,7 +3878,7 @@ msgstr "Input is not recorded. Closing the dialog ends the command."
 msgid "Input, $ per million tokens"
 msgstr "Input, $ per million tokens"
 
-#: src/phone/more-page.tsx:189
+#: src/phone/more-page.tsx:191
 msgid "Install"
 msgstr "Install"
 
@@ -3739,7 +3886,7 @@ msgstr "Install"
 msgid "Install on GitHub"
 msgstr "Install on GitHub"
 
-#: src/phone/more-page.tsx:172
+#: src/phone/more-page.tsx:174
 msgid "Install the app"
 msgstr "Install the app"
 
@@ -3747,11 +3894,11 @@ msgstr "Install the app"
 msgid "Installations"
 msgstr "Installations"
 
-#: src/phone/more-page.tsx:175
+#: src/phone/more-page.tsx:177
 msgid "Installed on this device."
 msgstr "Installed on this device."
 
-#: src/phone/more-page.tsx:181
+#: src/phone/more-page.tsx:183
 msgid "Installing needs HTTPS with a certificate this device trusts."
 msgstr "Installing needs HTTPS with a certificate this device trusts."
 
@@ -3839,7 +3986,7 @@ msgstr "Issue views"
 
 #: src/design-reference.tsx:365
 #: src/issues/command-palette.tsx:155
-#: src/surfaces.ts:24
+#: src/surfaces.ts:25
 msgid "Issues"
 msgstr "Issues"
 
@@ -4011,6 +4158,10 @@ msgstr "Labels {labels}"
 #: src/company/teams/team-context.tsx:91
 msgid "labels: {0}"
 msgstr "labels: {0}"
+
+#: src/drive/drive-file.tsx:57
+msgid "Larger than 1 MB, so it is not shown here. A team cannot read it with drive_read either: it reads it from its workspace."
+msgstr "Larger than 1 MB, so it is not shown here. A team cannot read it with drive_read either: it reads it from its workspace."
 
 #: src/issue-view/deliverables-view.tsx:172
 #: src/issue-view/document-view.tsx:191
@@ -4315,7 +4466,7 @@ msgstr "M0 · Foundations"
 msgid "Machine"
 msgstr "Machine"
 
-#: src/workspace.tsx:66
+#: src/workspace.tsx:69
 msgid "Manage"
 msgstr "Manage"
 
@@ -4323,11 +4474,11 @@ msgstr "Manage"
 msgid "Manage the machines that run your agents."
 msgstr "Manage the machines that run your agents."
 
-#: src/surfaces.ts:34
+#: src/surfaces.ts:35
 msgid "Manage the teams that take on work in this workspace."
 msgstr "Manage the teams that take on work in this workspace."
 
-#: src/surfaces.ts:74
+#: src/surfaces.ts:83
 msgid "Manage your preferences and workspace configuration."
 msgstr "Manage your preferences and workspace configuration."
 
@@ -4412,6 +4563,10 @@ msgstr "Message canceled. {leadName} never saw it."
 msgid "Messages not delivered yet"
 msgstr "Messages not delivered yet"
 
+#: src/drive/drive-page.tsx:21
+msgid "Mine"
+msgstr "Mine"
+
 #: src/issues/command-palette.tsx:125
 #: src/theme-menu.tsx:52
 #: src/theme-menu.tsx:54
@@ -4441,8 +4596,8 @@ msgstr "Model prices"
 msgid "Month"
 msgstr "Month"
 
-#: src/phone/more-page.tsx:51
-#: src/surfaces.ts:64
+#: src/phone/more-page.tsx:52
+#: src/surfaces.ts:73
 msgid "More"
 msgstr "More"
 
@@ -4532,12 +4687,17 @@ msgstr "New document. There is no earlier text to compare."
 msgid "New edits appear here when the next run ends."
 msgstr "New edits appear here when the next run ends."
 
+#: src/drive/drive-folder.tsx:102
+#: src/drive/drive-write.tsx:98
+msgid "New file"
+msgstr "New file"
+
 #: src/company/teams/team-chat.tsx:48
 #: src/company/teams/team-chat.tsx:242
 #: src/issues/command-palette.tsx:96
 #: src/issues/new-issue-dialog.tsx:135
 #: src/welcome/welcome-page.tsx:42
-#: src/workspace.tsx:380
+#: src/workspace.tsx:383
 msgid "New issue"
 msgstr "New issue"
 
@@ -4634,6 +4794,10 @@ msgstr "No eligible account"
 msgid "No eligible worker"
 msgstr "No eligible worker"
 
+#: src/drive/drive-file.tsx:351
+msgid "No file at {path} in {driveName}’s Drive."
+msgstr "No file at {path} in {driveName}’s Drive."
+
 #: src/company/templates/template-hire.tsx:238
 msgid "no grants beyond the defaults"
 msgstr "no grants beyond the defaults"
@@ -4650,7 +4814,7 @@ msgstr "No issue"
 msgid "No issues match these filters"
 msgstr "No issues match these filters"
 
-#: src/surfaces.ts:27
+#: src/surfaces.ts:28
 msgid "No issues yet"
 msgstr "No issues yet"
 
@@ -4712,7 +4876,7 @@ msgstr "No progress"
 msgid "No project or managing team narrows anything."
 msgstr "No project or managing team narrows anything."
 
-#: src/surfaces.ts:51
+#: src/surfaces.ts:52
 msgid "No projects yet"
 msgstr "No projects yet"
 
@@ -4783,7 +4947,7 @@ msgid "No teams are available to add."
 msgstr "No teams are available to add."
 
 #: src/company/teams/teams-page.tsx:49
-#: src/surfaces.ts:35
+#: src/surfaces.ts:36
 msgid "No teams yet"
 msgstr "No teams yet"
 
@@ -4800,7 +4964,7 @@ msgstr "No template. You name the team, choose its harness and name its lead. Ad
 msgid "No templates yet."
 msgstr "No templates yet."
 
-#: src/surfaces.ts:59
+#: src/surfaces.ts:60
 msgid "No usage yet"
 msgstr "No usage yet"
 
@@ -4846,7 +5010,7 @@ msgstr "No worker or team overrides."
 msgid "No workers are available to add."
 msgstr "No workers are available to add."
 
-#: src/surfaces.ts:43
+#: src/surfaces.ts:44
 #: src/workers/workers-page.tsx:139
 msgid "No workers connected"
 msgstr "No workers connected"
@@ -4859,7 +5023,7 @@ msgstr "No workers have reported a copy of this project’s repositories."
 msgid "No workers to preview."
 msgstr "No workers to preview."
 
-#: src/surfaces.ts:75
+#: src/surfaces.ts:84
 msgid "No workspace settings yet"
 msgstr "No workspace settings yet"
 
@@ -4918,6 +5082,12 @@ msgstr "Not {missedNames}."
 msgid "Not a text file, so it is not shown here."
 msgstr "Not a text file, so it is not shown here."
 
+#. placeholder {0}: file.media_type
+#. placeholder {1}: formatSize(file.size)
+#: src/drive/drive-file.tsx:46
+msgid "Not a text file: {0}, {1}."
+msgstr "Not a text file: {0}, {1}."
+
 #: src/issue-view/changes-view.tsx:246
 msgid "Not all commits are pushed"
 msgstr "Not all commits are pushed"
@@ -4935,11 +5105,11 @@ msgstr "Not applied"
 msgid "Not attributed"
 msgstr "Not attributed"
 
-#: src/phone/more-page.tsx:87
+#: src/phone/more-page.tsx:89
 msgid "Not available yet: this instance cannot send push. When it can, a push that needs you opens its issue. On an iPhone, add Gremlet to the Home Screen first."
 msgstr "Not available yet: this instance cannot send push. When it can, a push that needs you opens its issue. On an iPhone, add Gremlet to the Home Screen first."
 
-#: src/phone/more-page.tsx:57
+#: src/phone/more-page.tsx:59
 msgid "Not available yet: this instance has no notification service, so there are no notification rules to set."
 msgstr "Not available yet: this instance has no notification service, so there are no notification rules to set."
 
@@ -5053,11 +5223,19 @@ msgstr "Nothing has been used in this period."
 msgid "Nothing has changed here yet."
 msgstr "Nothing has changed here yet."
 
+#: src/drive/drive-folder.tsx:117
+msgid "Nothing in {driveName}’s Drive here yet."
+msgstr "Nothing in {driveName}’s Drive here yet."
+
+#: src/surfaces.ts:68
+msgid "Nothing in the Drive yet"
+msgstr "Nothing in the Drive yet"
+
 #: src/issue-view/composer.tsx:247
 msgid "Nothing is running on this issue."
 msgstr "Nothing is running on this issue."
 
-#: src/surfaces.ts:67
+#: src/surfaces.ts:76
 msgid "Nothing more here"
 msgstr "Nothing more here"
 
@@ -5098,7 +5276,7 @@ msgid "Notice read"
 msgstr "Notice read"
 
 #: ../../packages/ui/src/components/sonner.tsx:21
-#: src/phone/more-page.tsx:56
+#: src/phone/more-page.tsx:58
 msgid "Notifications"
 msgstr "Notifications"
 
@@ -5231,7 +5409,7 @@ msgstr "Only owners and admins can change these secrets."
 msgid "Only owners and admins can change this setting."
 msgstr "Only owners and admins can change this setting."
 
-#: src/phone/more-page.tsx:78
+#: src/phone/more-page.tsx:80
 msgid "Only owners and admins can pause every team at once."
 msgstr "Only owners and admins can pause every team at once."
 
@@ -5254,6 +5432,10 @@ msgstr "Only the owner's runs use this worker's logins."
 #: src/workers/worker-logins.tsx:452
 msgid "Only this worker's owner manages its logins."
 msgstr "Only this worker's owner manages its logins."
+
+#: src/drive/drive-page.tsx:102
+msgid "Only you read and write it; owners and admins do not."
+msgstr "Only you read and write it; owners and admins do not."
 
 #: src/issue-view/changes-view.tsx:401
 #: src/issue-view/terminal-panel.tsx:332
@@ -5340,7 +5522,7 @@ msgstr "Opening the sign-in terminal…"
 msgid "Opens a new issue for {name}. The title is written from your first line."
 msgstr "Opens a new issue for {name}. The title is written from your first line."
 
-#: src/phone/more-page.tsx:177
+#: src/phone/more-page.tsx:179
 msgid "Opens on its own, like any app on this device."
 msgstr "Opens on its own, like any app on this device."
 
@@ -5364,6 +5546,10 @@ msgstr "OPS-12 · Operations"
 msgid "OPS-12 belongs to Operations."
 msgstr "OPS-12 belongs to Operations."
 
+#: src/drive/drive-write.tsx:133
+msgid "Or upload a file"
+msgstr "Or upload a file"
+
 #: src/company/staffing/hiring-policy.tsx:90
 #: src/company/staffing/hiring-policy.tsx:580
 #: src/company/staffing/hiring-policy.tsx:707
@@ -5371,6 +5557,7 @@ msgstr "OPS-12 belongs to Operations."
 #: src/company/teams/team-context.tsx:103
 #: src/company/teams/team-queue.tsx:67
 #: src/company/teams/team-settings.tsx:261
+#: src/drive/drive-page.tsx:20
 #: src/routes/setup.tsx:112
 msgid "Organization"
 msgstr "Organization"
@@ -5408,7 +5595,7 @@ msgstr "Organization secrets"
 msgid "Organization slug"
 msgstr "Organization slug"
 
-#: src/surfaces.ts:50
+#: src/surfaces.ts:51
 msgid "Organize the context and resources teams need to do their work."
 msgstr "Organize the context and resources teams need to do their work."
 
@@ -5513,6 +5700,10 @@ msgstr "Password"
 #: src/company/staffing/hire-card.tsx:182
 msgid "past the limit"
 msgstr "past the limit"
+
+#: src/drive/drive-write.tsx:105
+msgid "Path"
+msgstr "Path"
 
 #: src/company/workspace/policy-editor.tsx:189
 #: src/company/workspace/policy-values.tsx:119
@@ -5692,12 +5883,12 @@ msgstr "Project:"
 #: src/company/projects/project-page.tsx:36
 #: src/company/projects/projects-page.tsx:31
 #: src/issues/command-palette.tsx:171
-#: src/phone/more-page.tsx:54
-#: src/surfaces.ts:48
+#: src/phone/more-page.tsx:55
+#: src/surfaces.ts:49
 msgid "Projects"
 msgstr "Projects"
 
-#: src/surfaces.ts:52
+#: src/surfaces.ts:53
 msgid "Projects bring issues, instructions, environments, and optional repositories together."
 msgstr "Projects bring issues, instructions, environments, and optional repositories together."
 
@@ -5755,7 +5946,7 @@ msgstr "Pull request #{0}"
 msgid "Purpose"
 msgstr "Purpose"
 
-#: src/phone/more-page.tsx:86
+#: src/phone/more-page.tsx:88
 msgid "Push notifications"
 msgstr "Push notifications"
 
@@ -5995,6 +6186,20 @@ msgstr "Replaced by the rule with the same key from {by}."
 msgid "Replaced for this team"
 msgstr "Replaced for this team"
 
+#. placeholder {0}: file.replaced_version
+#: src/drive/drive-folder.tsx:150
+msgid "Replaced version {0}"
+msgstr "Replaced version {0}"
+
+#. placeholder {0}: version.replaced_version
+#: src/drive/drive-file.tsx:219
+msgid "Replaced version {0}."
+msgstr "Replaced version {0}."
+
+#: src/drive/drive-file.tsx:127
+msgid "Replaced version {replaced}."
+msgstr "Replaced version {replaced}."
+
 #: src/company/teams/team-context.tsx:380
 msgid "Replaces a broader rule"
 msgstr "Replaces a broader rule"
@@ -6052,7 +6257,7 @@ msgstr "Request changes"
 msgid "Request review"
 msgstr "Request review"
 
-#: src/surfaces.ts:18
+#: src/surfaces.ts:19
 msgid "Requests, approvals, and updates that need your attention."
 msgstr "Requests, approvals, and updates that need your attention."
 
@@ -6083,24 +6288,44 @@ msgid "Responsible member ID"
 msgstr "Responsible member ID"
 
 #: src/company/teams/team-context.tsx:792
+#: src/drive/drive-file.tsx:246
 msgid "Restore"
 msgstr "Restore"
+
+#. placeholder {0}: file.version + 1
+#: src/drive/drive-file.tsx:452
+msgid "Restore as version {0}"
+msgstr "Restore as version {0}"
 
 #: src/company/teams/context-editors.tsx:375
 msgid "Restore v{number}"
 msgstr "Restore v{number}"
+
+#: src/drive/drive-file.tsx:151
+msgid "Restore version {replaced}"
+msgstr "Restore version {replaced}"
+
+#. placeholder {0}: file.version
+#: src/drive/drive-file.tsx:323
+msgid "Restored as version {0}."
+msgstr "Restored as version {0}."
 
 #. placeholder {0}: version.restored_from_version
 #: src/company/teams/context-editors.tsx:352
 msgid "Restored from v{0}"
 msgstr "Restored from v{0}"
 
+#. placeholder {0}: version.restored_from_version
+#: src/drive/drive-file.tsx:213
+msgid "Restored from version {0}"
+msgstr "Restored from version {0}"
+
 #: src/company/teams/team-queue.tsx:63
 msgid "Resume"
 msgstr "Resume"
 
 #: src/company/orchestration/controls.tsx:44
-#: src/workspace.tsx:501
+#: src/workspace.tsx:505
 msgid "Resume all teams"
 msgstr "Resume all teams"
 
@@ -6130,7 +6355,7 @@ msgstr "Retry loading names"
 msgid "Review"
 msgstr "Review"
 
-#: src/surfaces.ts:58
+#: src/surfaces.ts:59
 msgid "Review activity and spending across your teams."
 msgstr "Review activity and spending across your teams."
 
@@ -6214,6 +6439,10 @@ msgstr "Rules {0} owns"
 #: src/company/teams/team-context.tsx:567
 msgid "Rules from broader owners"
 msgstr "Rules from broader owners"
+
+#: src/drive/drive-path-error.ts:13
+msgid "Rules, skills and memory are kept by the platform and are not written here. Pick another folder."
+msgstr "Rules, skills and memory are kept by the platform and are not written here. Pick another folder."
 
 #. placeholder {0}: team.rules.join(", ")
 #: src/company/templates/template-hire.tsx:192
@@ -6335,7 +6564,7 @@ msgstr "Runs one issue may start in an hour"
 msgid "Runs one team may start in an hour"
 msgstr "Runs one team may start in an hour"
 
-#: src/surfaces.ts:60
+#: src/surfaces.ts:61
 msgid "Runs report their tokens and run time here once teams start working."
 msgstr "Runs report their tokens and run time here once teams start working."
 
@@ -6353,6 +6582,7 @@ msgstr "runs this call once, exactly as shown, as the team."
 
 #: src/company/guards/run-guards.tsx:135
 #: src/company/teams/context-editors.tsx:594
+#: src/drive/drive-write.tsx:154
 #: src/issue-view/request-cards.tsx:391
 msgid "Save"
 msgstr "Save"
@@ -6423,6 +6653,11 @@ msgstr "Save workspace policy"
 #: src/company/templates/save-team.tsx:72
 msgid "Saved as {0}, version {1}."
 msgstr "Saved as {0}, version {1}."
+
+#. placeholder {0}: saved.version
+#: src/drive/drive-write.tsx:75
+msgid "Saved as version {0}."
+msgstr "Saved as version {0}."
 
 #: src/company/staffing/hiring-policy.tsx:517
 msgid "Saved. It applies from the next hire."
@@ -6498,9 +6733,13 @@ msgstr "See it in the tree"
 msgid "See the hire request"
 msgstr "See the hire request"
 
-#: src/surfaces.ts:42
+#: src/surfaces.ts:43
 msgid "See the machines your teams can run on."
 msgstr "See the machines your teams can run on."
+
+#: src/drive/drive-file.tsx:147
+msgid "See version {replaced}"
+msgstr "See version {replaced}"
 
 #: src/company/templates/import-dialog.tsx:134
 msgid "See what the file adds before anything is added. Importing hires nobody; hire from a template afterwards."
@@ -6614,8 +6853,8 @@ msgstr "Set values"
 
 #: src/company/projects/project-page.tsx:92
 #: src/company/teams/teams-page.tsx:228
-#: src/phone/more-page.tsx:68
-#: src/surfaces.ts:72
+#: src/phone/more-page.tsx:70
+#: src/surfaces.ts:81
 msgid "Settings"
 msgstr "Settings"
 
@@ -6671,6 +6910,10 @@ msgstr "Show {0} earlier entries"
 msgid "Show all {total} lines"
 msgstr "Show all {total} lines"
 
+#: src/drive/drive-folder.tsx:98
+msgid "Show deleted files"
+msgstr "Show deleted files"
+
 #: src/issue-view/diff-view.tsx:149
 msgid "Show fewer lines"
 msgstr "Show fewer lines"
@@ -6687,6 +6930,10 @@ msgstr "Show loaded state"
 msgid "Show loading state"
 msgstr "Show loading state"
 
+#: src/drive/drive-file.tsx:265
+msgid "Show older versions"
+msgstr "Show older versions"
+
 #: src/issue-view/issue-view.tsx:306
 msgid "Show or hide the terminal (⌘\\)"
 msgstr "Show or hide the terminal (⌘\\)"
@@ -6694,6 +6941,11 @@ msgstr "Show or hide the terminal (⌘\\)"
 #: src/design-reference.tsx:300
 msgid "Show toast"
 msgstr "Show toast"
+
+#. placeholder {0}: newer.version.version
+#: src/drive/drive-file.tsx:472
+msgid "Show version {0}"
+msgstr "Show version {0}"
 
 #: src/company/teams/team-queue.tsx:218
 msgid "Shows visible issues from up to the first {queueLimit} queue entries."
@@ -6719,7 +6971,7 @@ msgstr "Sign a worker in"
 #: src/routes/sign-in.tsx:33
 #: src/workers/worker-logins.tsx:361
 #: src/workers/worker-logins.tsx:414
-#: src/workspace.tsx:164
+#: src/workspace.tsx:167
 msgid "Sign in"
 msgstr "Sign in"
 
@@ -6745,8 +6997,8 @@ msgid "Sign in to view issues for your organization."
 msgstr "Sign in to view issues for your organization."
 
 #: src/desktop/this-computer.tsx:212
-#: src/phone/more-page.tsx:218
-#: src/workspace.tsx:535
+#: src/phone/more-page.tsx:220
+#: src/workspace.tsx:539
 msgid "Sign out"
 msgstr "Sign out"
 
@@ -6799,8 +7051,8 @@ msgstr "Signed in on this computer · not used by Gremlet yet"
 msgid "Signing in needs this worker online."
 msgstr "Signing in needs this worker online."
 
-#: src/phone/more-page.tsx:218
-#: src/workspace.tsx:535
+#: src/phone/more-page.tsx:220
+#: src/workspace.tsx:539
 msgid "Signing out…"
 msgstr "Signing out…"
 
@@ -6822,9 +7074,13 @@ msgid "Some results could not be loaded."
 msgstr "Some results could not be loaded."
 
 #: src/issue-view/issue-view.tsx:146
-#: src/workspace.tsx:476
+#: src/workspace.tsx:480
 msgid "Someone"
 msgstr "Someone"
+
+#: src/drive/drive-write.tsx:87
+msgid "Someone saved a newer version while you were editing. Close this, read it, and make your change again."
+msgstr "Someone saved a newer version while you were editing. Close this, read it, and make your change again."
 
 #: src/company/templates/import-dialog.tsx:301
 msgid "Something changed here since this preview. Nothing was added."
@@ -6842,6 +7098,7 @@ msgstr "Something went wrong."
 msgid "Sonner"
 msgstr "Sonner"
 
+#: src/drive/drive-file.tsx:80
 #: src/issue-view/document-view.tsx:88
 msgid "Source"
 msgstr "Source"
@@ -7100,7 +7357,7 @@ msgstr "Team:"
 #: src/company/teams/teams-page.tsx:30
 #: src/design-reference.tsx:375
 #: src/issues/command-palette.tsx:187
-#: src/surfaces.ts:32
+#: src/surfaces.ts:33
 msgid "Teams"
 msgstr "Teams"
 
@@ -7152,6 +7409,7 @@ msgid "Terminal in the workspace of {issueKey}"
 msgstr "Terminal in the workspace of {issueKey}"
 
 #: src/company/teams/context-editors.tsx:229
+#: src/drive/drive-write.tsx:120
 msgid "Text"
 msgstr "Text"
 
@@ -7165,6 +7423,14 @@ msgstr "That did not go through. Try again."
 #: src/welcome/welcome-page.tsx:63
 msgid "That is everything"
 msgstr "That is everything"
+
+#: src/drive/drive-path-error.ts:8
+msgid "That name is too close to {taken}, which is already here: it differs only by case, width or an invisible character. Use that spelling or pick another name."
+msgstr "That name is too close to {taken}, which is already here: it differs only by case, width or an invisible character. Use that spelling or pick another name."
+
+#: src/drive/drive-path-error.ts:15
+msgid "That path is not allowed. Use names that are not blank, do not end in a dot or a space, and have no backslash."
+msgstr "That path is not allowed. Use names that are not blank, do not end in a dot or a space, and have no backslash."
 
 #. placeholder {0}: limit.window.replaceAll("_", " ")
 #: src/workers/worker-logins.tsx:183
@@ -7252,9 +7518,25 @@ msgstr "The desktop app pairs this computer for you."
 msgid "The doubling stops here."
 msgstr "The doubling stops here."
 
+#: src/drive/drive-folder.tsx:108
+msgid "The Drive could not be listed."
+msgstr "The Drive could not be listed."
+
+#: src/drive/drive-page.tsx:51
+msgid "The Drive could not be read."
+msgstr "The Drive could not be read."
+
 #: src/auth-page.tsx:119
 msgid "The email or password is incorrect."
 msgstr "The email or password is incorrect."
+
+#: src/drive/drive-file.tsx:332
+msgid "The file could not be loaded."
+msgstr "The file could not be loaded."
+
+#: src/drive/drive-write.tsx:89
+msgid "The file could not be saved."
+msgstr "The file could not be saved."
 
 #. placeholder {0}: template.name
 #. placeholder {1}: template.current_version
@@ -7314,6 +7596,10 @@ msgstr "The harness’s own"
 #: src/company/teams/compaction-block.tsx:66
 msgid "The harness’s own. Nothing is set for this team."
 msgstr "The harness’s own. Nothing is set for this team."
+
+#: src/drive/drive-file.tsx:184
+msgid "The history could not be loaded."
+msgstr "The history could not be loaded."
 
 #: src/github/github-settings.tsx:131
 msgid "The installation could not be started."
@@ -7515,6 +7801,16 @@ msgstr "The run is ending. This starts the next run."
 msgid "The run is finishing its last step."
 msgstr "The run is finishing its last step."
 
+#. placeholder {0}: version.started_from_version
+#. placeholder {1}: version.replaced_version
+#: src/drive/drive-file.tsx:222
+msgid "The run started from version {0}; version {1} was written while it was going, and the run’s file took its place when the run ended."
+msgstr "The run started from version {0}; version {1} was written while it was going, and the run’s file took its place when the run ended."
+
+#: src/drive/drive-file.tsx:130
+msgid "The run started from version {started}. Version {replaced} was written while it was going, and the run’s file took its place when the run ended. Version {replaced} is kept."
+msgstr "The run started from version {started}. Version {replaced} was written while it was going, and the run’s file took its place when the run ended. Version {replaced} is kept."
+
 #: src/company/guards/run-guards.tsx:29
 msgid "The same cap for everything a team works on. A person's message is never held by it."
 msgstr "The same cap for everything a team works on. A person's message is never held by it."
@@ -7639,7 +7935,7 @@ msgid "The workspace is released. This is the report stored when it ended."
 msgstr "The workspace is released. This is the report stored when it ended."
 
 #: src/issues/command-palette.tsx:110
-#: src/phone/more-page.tsx:94
+#: src/phone/more-page.tsx:96
 #: src/theme-menu.tsx:40
 #: src/theme-menu.tsx:71
 #: src/theme-menu.tsx:73
@@ -7661,6 +7957,10 @@ msgstr "These hold for every team. An empty value goes back to the default shown
 #: src/issue-view/conversation.tsx:357
 msgid "Thinking"
 msgstr "Thinking"
+
+#: src/drive/drive-page.tsx:89
+msgid "This"
+msgstr "This"
 
 #: src/issue-list-page.tsx:54
 msgid "This account does not belong to an organization yet."
@@ -7689,11 +7989,11 @@ msgstr "This cannot be undone. Press the action again to approve it."
 
 #: src/routes/_workspace.this-computer.tsx:12
 #: src/workers/add-worker-dialog.tsx:59
-#: src/workspace.tsx:71
+#: src/workspace.tsx:74
 msgid "This computer"
 msgstr "This computer"
 
-#: src/phone/more-page.tsx:84
+#: src/phone/more-page.tsx:86
 msgid "This device"
 msgstr "This device"
 
@@ -7708,6 +8008,10 @@ msgstr "This file was deleted. There is no text after the change."
 #: src/company/templates/import-dialog.tsx:88
 msgid "This file was made by a newer Gremlet. Nothing was added."
 msgstr "This file was made by a newer Gremlet. Nothing was added."
+
+#: src/drive/drive-folder.tsx:182
+msgid "This folder holds more than 1,000 files. Open a subfolder to see the rest."
+msgstr "This folder holds more than 1,000 files. Open a subfolder to see the rest."
 
 #: src/company/teams/hire-dialog.tsx:264
 msgid "This hires one team with one agent, its lead. Nothing else is created."
@@ -7959,7 +8263,7 @@ msgstr "Tooltip"
 msgid "Total"
 msgstr "Total"
 
-#: src/surfaces.ts:26
+#: src/surfaces.ts:27
 msgid "Track work from the first conversation to the final deliverable."
 msgstr "Track work from the first conversation to the final deliverable."
 
@@ -7989,6 +8293,8 @@ msgstr "Trigger"
 #: src/company/workspace/project-workspace.tsx:506
 #: src/company/workspace/team-policy.tsx:187
 #: src/company/workspace/worker-repositories.tsx:47
+#: src/drive/drive-file.tsx:334
+#: src/drive/drive-folder.tsx:110
 #: src/issue-list-page.tsx:276
 #: src/issue-view/terminal-panel.tsx:402
 #: src/secrets/secret-settings.tsx:212
@@ -8040,6 +8346,7 @@ msgid "Unavailable checkout modes"
 msgstr "Unavailable checkout modes"
 
 #: src/company/orchestration/controls.tsx:246
+#: src/drive/drive-file.tsx:427
 msgid "Undo"
 msgstr "Undo"
 
@@ -8092,8 +8399,8 @@ msgstr "Urgent"
 msgid "US dollars"
 msgstr "US dollars"
 
-#: src/phone/more-page.tsx:55
-#: src/surfaces.ts:56
+#: src/phone/more-page.tsx:57
+#: src/surfaces.ts:57
 msgid "Usage"
 msgstr "Usage"
 
@@ -8105,7 +8412,7 @@ msgstr "Usage and budgets"
 msgid "Usage that arrives late never blocks a run."
 msgstr "Usage that arrives late never blocks a run."
 
-#: src/surfaces.ts:68
+#: src/surfaces.ts:77
 msgid "Usage, notifications, accounts, and settings appear here on a phone."
 msgstr "Usage, notifications, accounts, and settings appear here on a phone."
 
@@ -8151,7 +8458,7 @@ msgstr "Use the one-time code from the server log to create the first administra
 msgid "Use this login"
 msgstr "Use this login"
 
-#: src/phone/more-page.tsx:183
+#: src/phone/more-page.tsx:185
 msgid "Use your browser’s menu: Install app, or Add to Home Screen."
 msgstr "Use your browser’s menu: Install app, or Add to Home Screen."
 
@@ -8177,14 +8484,27 @@ msgid "version {0}"
 msgstr "version {0}"
 
 #. placeholder {0}: entry.version
+#. placeholder {0}: version.version
 #: src/company/templates/templates-page.tsx:384
+#: src/drive/drive-file.tsx:198
 msgid "Version {0}"
 msgstr "Version {0}"
+
+#. placeholder {0}: shownVersion.version
+#. placeholder {1}: formatSize(shownVersion.size)
+#: src/drive/drive-file.tsx:387
+msgid "Version {0} · {1} · <0/>"
+msgstr "Version {0} · {1} · <0/>"
 
 #. placeholder {0}: child.latest_version
 #: src/company/templates/templates-page.tsx:232
 msgid "version {0} exists"
 msgstr "version {0} exists"
+
+#. placeholder {0}: version.replaced_version
+#: src/drive/drive-file.tsx:228
+msgid "Version {0} was written while the run was going, and the run’s file took its place when the run ended."
+msgstr "Version {0} was written while the run was going, and the run’s file took its place when the run ended."
 
 #. placeholder {0}: shown.version
 #: src/company/templates/templates-page.tsx:179
@@ -8197,6 +8517,17 @@ msgstr "version {0}, the current one"
 msgid "version {0}; the current one is {1}"
 msgstr "version {0}; the current one is {1}"
 
+#: src/drive/drive-file.tsx:135
+msgid "Version {replaced} was written while the run was going, and the run’s file took its place when the run ended. Version {replaced} is kept."
+msgstr "Version {replaced} was written while the run was going, and the run’s file took its place when the run ended. Version {replaced} is kept."
+
+#. placeholder {0}: file.version
+#. placeholder {1}: who(shownVersion.written_by)
+#. placeholder {2}: when(shownVersion.created_at)
+#: src/drive/drive-file.tsx:445
+msgid "Version {version} of {0}, written by {1} on {2}."
+msgstr "Version {version} of {0}, written by {1} on {2}."
+
 #: src/company/teams/context-editors.tsx:328
 #: src/company/teams/context-editors.tsx:330
 #: src/company/templates/templates-page.tsx:359
@@ -8204,6 +8535,8 @@ msgid "Versions"
 msgstr "Versions"
 
 #: src/company/workspace/project-workspace.tsx:175
+#: src/drive/drive-file.tsx:77
+#: src/drive/drive-file.tsx:242
 #: src/issue-view/document-view.tsx:92
 msgid "View"
 msgstr "View"
@@ -8404,7 +8737,7 @@ msgstr "What you write here becomes a new issue and waits in the team’s queue.
 msgid "What your teams used, what they may use, and what the models cost."
 msgstr "What your teams used, what they may use, and what the models cost."
 
-#: src/surfaces.ts:20
+#: src/surfaces.ts:21
 msgid "When a team needs your input or finishes work for you to review, it will appear here."
 msgstr "When a team needs your input or finishes work for you to review, it will appear here."
 
@@ -8490,11 +8823,11 @@ msgstr "Within a line any value matches; every line that is filled in must match
 msgid "Within budget"
 msgstr "Within budget"
 
-#: src/workspace.tsx:65
+#: src/workspace.tsx:66
 msgid "Work"
 msgstr "Work"
 
-#: src/surfaces.ts:28
+#: src/surfaces.ts:29
 msgid "Work assigned to a team will appear here with its conversation, runs, and deliverables."
 msgstr "Work assigned to a team will appear here with its conversation, runs, and deliverables."
 
@@ -8559,7 +8892,7 @@ msgstr "Worker version"
 msgid "Worker’s installed version"
 msgstr "Worker’s installed version"
 
-#: src/surfaces.ts:40
+#: src/surfaces.ts:41
 #: src/workers/worker-page.tsx:38
 #: src/workers/workers-page.tsx:29
 #: src/workers/workers-page.tsx:40
@@ -8578,9 +8911,9 @@ msgstr "Working"
 
 #: src/company/projects/project-page.tsx:86
 #: src/design-reference.tsx:355
-#: src/phone/more-page.tsx:53
+#: src/phone/more-page.tsx:54
 #: src/surface-page.tsx:32
-#: src/workspace.tsx:355
+#: src/workspace.tsx:358
 msgid "Workspace"
 msgstr "Workspace"
 
@@ -8598,7 +8931,7 @@ msgstr "Workspace limit: {0}"
 msgid "Workspace limits aren’t reported. Drain and rename aren’t available here."
 msgstr "Workspace limits aren’t reported. Drain and rename aren’t available here."
 
-#: src/workspace.tsx:105
+#: src/workspace.tsx:108
 msgid "Workspace navigation"
 msgstr "Workspace navigation"
 
@@ -8665,6 +8998,10 @@ msgstr "Written by {lead} in a run"
 msgid "Written by a person"
 msgstr "Written by a person"
 
+#: src/drive/drive-people.tsx:64
+msgid "Written by another team"
+msgstr "Written by another team"
+
 #: src/workers/organization-keys.tsx:64
 msgid "you"
 msgstr "you"
@@ -8672,9 +9009,10 @@ msgstr "you"
 #: src/company/approvals/approvals-page.tsx:47
 #: src/company/rules/organization-rules.tsx:26
 #: src/company/teams/team-context.tsx:452
+#: src/drive/drive-people.tsx:18
 #: src/inbox/inbox-page.tsx:84
 #: src/issue-view/issue-view.tsx:147
-#: src/workspace.tsx:478
+#: src/workspace.tsx:482
 msgid "You"
 msgstr "You"
 
@@ -8682,7 +9020,7 @@ msgstr "You"
 msgid "You answer this: you are responsible for this issue."
 msgstr "You answer this: you are responsible for this issue."
 
-#: src/surfaces.ts:76
+#: src/surfaces.ts:85
 msgid "You can already change your appearance from the theme menu in the header."
 msgstr "You can already change your appearance from the theme menu in the header."
 
@@ -8719,7 +9057,7 @@ msgstr "You see this tab because you are an owner or admin of the organization. 
 msgid "You see this tab because you are responsible for this issue. On a shared worker, the issue’s responsible member and the organization’s owners and admins see it. Nobody else does."
 msgstr "You see this tab because you are responsible for this issue. On a shared worker, the issue’s responsible member and the organization’s owners and admins see it. Nobody else does."
 
-#: src/surfaces.ts:19
+#: src/surfaces.ts:20
 msgid "You're all caught up"
 msgstr "You're all caught up"
 
@@ -8748,7 +9086,7 @@ msgstr "Your session has ended. Sign in again to follow this issue live."
 msgid "Your team is working. You will hear from it when it needs a decision."
 msgstr "Your team is working. You will hear from it when it needs a decision."
 
-#: src/surfaces.ts:36
+#: src/surfaces.ts:37
 msgid "Your team leads and their rosters will appear here once teams are set up."
 msgstr "Your team leads and their rosters will appear here once teams are set up."
 

@@ -4,6 +4,7 @@ import {
   CircleDot,
   Ellipsis,
   FolderKanban,
+  FolderOpen,
   Inbox,
   Server,
   Settings,
@@ -58,6 +59,14 @@ export const surfaces = {
     description: msg`Review activity and spending across your teams.`,
     emptyTitle: msg`No usage yet`,
     emptyBody: msg`Runs report their tokens and run time here once teams start working.`,
+  },
+  drive: {
+    path: "/drive",
+    label: msg`Drive`,
+    icon: FolderOpen,
+    description: msg`Files that people and teams keep for the work.`,
+    emptyTitle: msg`Nothing in the Drive yet`,
+    emptyBody: msg`Files written to a Drive appear here, with every earlier version kept.`,
   },
   more: {
     path: "/more",

@@ -73,6 +73,11 @@ const allowed: { file: string; line: RegExp; why: string }[] = [
     why: "a download of JSON this page wrote",
   },
   {
+    file: "drive/drive-file.tsx",
+    line: /link\.href = url;/,
+    why: "a download of a Drive file's own bytes, as an object URL made here",
+  },
+  {
     file: "github/github-settings.tsx",
     line: /form\.action = target;/,
     why: "its only caller passes a URL checked with safeHref",

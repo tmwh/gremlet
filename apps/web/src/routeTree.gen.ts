@@ -28,6 +28,8 @@ import { Route as WorkspaceWelcomeRouteImport } from "./routes/_workspace.welcom
 import { Route as WorkspaceWorkersRouteImport } from "./routes/_workspace.workers";
 import { Route as DesktopInstanceRouteImport } from "./routes/desktop.instance";
 import { Route as DesktopSignInRouteImport } from "./routes/desktop.sign-in";
+import { Route as WorkspaceDriveIndexRouteImport } from "./routes/_workspace.drive.index";
+import { Route as WorkspaceDriveSplatRouteImport } from "./routes/_workspace.drive.$";
 import { Route as WorkspaceProjectsIndexRouteImport } from "./routes/_workspace.projects.index";
 import { Route as WorkspaceProjectsProjectIdRouteImport } from "./routes/_workspace.projects.$projectId";
 import { Route as WorkspaceSettingsIndexRouteImport } from "./routes/_workspace.settings.index";
@@ -128,6 +130,16 @@ const DesktopSignInRoute = DesktopSignInRouteImport.update({
   id: "/desktop/sign-in",
   path: "/desktop/sign-in",
   getParentRoute: () => rootRouteImport,
+} as any);
+const WorkspaceDriveIndexRoute = WorkspaceDriveIndexRouteImport.update({
+  id: "/drive/",
+  path: "/drive/",
+  getParentRoute: () => WorkspaceRoute,
+} as any);
+const WorkspaceDriveSplatRoute = WorkspaceDriveSplatRouteImport.update({
+  id: "/drive/$",
+  path: "/drive/$",
+  getParentRoute: () => WorkspaceRoute,
 } as any);
 const WorkspaceProjectsIndexRoute = WorkspaceProjectsIndexRouteImport.update({
   id: "/",
@@ -233,6 +245,7 @@ export interface FileRoutesByFullPath {
   "/workers": typeof WorkspaceWorkersRouteWithChildren;
   "/desktop/instance": typeof DesktopInstanceRoute;
   "/desktop/sign-in": typeof DesktopSignInRoute;
+  "/drive/$": typeof WorkspaceDriveSplatRoute;
   "/projects/$projectId": typeof WorkspaceProjectsProjectIdRoute;
   "/settings/api-keys": typeof WorkspaceSettingsApiKeysRoute;
   "/settings/approvals": typeof WorkspaceSettingsApprovalsRoute;
@@ -245,6 +258,7 @@ export interface FileRoutesByFullPath {
   "/teams/$teamId": typeof WorkspaceTeamsTeamIdRoute;
   "/workers/$workerId": typeof WorkspaceWorkersWorkerIdRoute;
   "/workers/pair": typeof WorkspaceWorkersPairRoute;
+  "/drive/": typeof WorkspaceDriveIndexRoute;
   "/projects/": typeof WorkspaceProjectsIndexRoute;
   "/settings/": typeof WorkspaceSettingsIndexRoute;
   "/teams/": typeof WorkspaceTeamsIndexRoute;
@@ -263,6 +277,7 @@ export interface FileRoutesByTo {
   "/welcome": typeof WorkspaceWelcomeRoute;
   "/desktop/instance": typeof DesktopInstanceRoute;
   "/desktop/sign-in": typeof DesktopSignInRoute;
+  "/drive/$": typeof WorkspaceDriveSplatRoute;
   "/projects/$projectId": typeof WorkspaceProjectsProjectIdRoute;
   "/settings/api-keys": typeof WorkspaceSettingsApiKeysRoute;
   "/settings/approvals": typeof WorkspaceSettingsApprovalsRoute;
@@ -275,6 +290,7 @@ export interface FileRoutesByTo {
   "/teams/$teamId": typeof WorkspaceTeamsTeamIdRoute;
   "/workers/$workerId": typeof WorkspaceWorkersWorkerIdRoute;
   "/workers/pair": typeof WorkspaceWorkersPairRoute;
+  "/drive": typeof WorkspaceDriveIndexRoute;
   "/projects": typeof WorkspaceProjectsIndexRoute;
   "/settings": typeof WorkspaceSettingsIndexRoute;
   "/teams": typeof WorkspaceTeamsIndexRoute;
@@ -299,6 +315,7 @@ export interface FileRoutesById {
   "/_workspace/workers": typeof WorkspaceWorkersRouteWithChildren;
   "/desktop/instance": typeof DesktopInstanceRoute;
   "/desktop/sign-in": typeof DesktopSignInRoute;
+  "/_workspace/drive/$": typeof WorkspaceDriveSplatRoute;
   "/_workspace/projects/$projectId": typeof WorkspaceProjectsProjectIdRoute;
   "/_workspace/settings/api-keys": typeof WorkspaceSettingsApiKeysRoute;
   "/_workspace/settings/approvals": typeof WorkspaceSettingsApprovalsRoute;
@@ -311,6 +328,7 @@ export interface FileRoutesById {
   "/_workspace/teams/$teamId": typeof WorkspaceTeamsTeamIdRoute;
   "/_workspace/workers/$workerId": typeof WorkspaceWorkersWorkerIdRoute;
   "/_workspace/workers/pair": typeof WorkspaceWorkersPairRoute;
+  "/_workspace/drive/": typeof WorkspaceDriveIndexRoute;
   "/_workspace/projects/": typeof WorkspaceProjectsIndexRoute;
   "/_workspace/settings/": typeof WorkspaceSettingsIndexRoute;
   "/_workspace/teams/": typeof WorkspaceTeamsIndexRoute;
@@ -335,6 +353,7 @@ export interface FileRouteTypes {
     | "/workers"
     | "/desktop/instance"
     | "/desktop/sign-in"
+    | "/drive/$"
     | "/projects/$projectId"
     | "/settings/api-keys"
     | "/settings/approvals"
@@ -347,6 +366,7 @@ export interface FileRouteTypes {
     | "/teams/$teamId"
     | "/workers/$workerId"
     | "/workers/pair"
+    | "/drive/"
     | "/projects/"
     | "/settings/"
     | "/teams/"
@@ -365,6 +385,7 @@ export interface FileRouteTypes {
     | "/welcome"
     | "/desktop/instance"
     | "/desktop/sign-in"
+    | "/drive/$"
     | "/projects/$projectId"
     | "/settings/api-keys"
     | "/settings/approvals"
@@ -377,6 +398,7 @@ export interface FileRouteTypes {
     | "/teams/$teamId"
     | "/workers/$workerId"
     | "/workers/pair"
+    | "/drive"
     | "/projects"
     | "/settings"
     | "/teams"
@@ -400,6 +422,7 @@ export interface FileRouteTypes {
     | "/_workspace/workers"
     | "/desktop/instance"
     | "/desktop/sign-in"
+    | "/_workspace/drive/$"
     | "/_workspace/projects/$projectId"
     | "/_workspace/settings/api-keys"
     | "/_workspace/settings/approvals"
@@ -412,6 +435,7 @@ export interface FileRouteTypes {
     | "/_workspace/teams/$teamId"
     | "/_workspace/workers/$workerId"
     | "/_workspace/workers/pair"
+    | "/_workspace/drive/"
     | "/_workspace/projects/"
     | "/_workspace/settings/"
     | "/_workspace/teams/"
@@ -547,6 +571,20 @@ declare module "@tanstack/react-router" {
       fullPath: "/desktop/sign-in";
       preLoaderRoute: typeof DesktopSignInRouteImport;
       parentRoute: typeof rootRouteImport;
+    };
+    "/_workspace/drive/": {
+      id: "/_workspace/drive/";
+      path: "/drive";
+      fullPath: "/drive/";
+      preLoaderRoute: typeof WorkspaceDriveIndexRouteImport;
+      parentRoute: typeof WorkspaceRoute;
+    };
+    "/_workspace/drive/$": {
+      id: "/_workspace/drive/$";
+      path: "/drive/$";
+      fullPath: "/drive/$";
+      preLoaderRoute: typeof WorkspaceDriveSplatRouteImport;
+      parentRoute: typeof WorkspaceRoute;
     };
     "/_workspace/projects/": {
       id: "/_workspace/projects/";
@@ -744,6 +782,8 @@ interface WorkspaceRouteChildren {
   WorkspaceUsageRoute: typeof WorkspaceUsageRoute;
   WorkspaceWelcomeRoute: typeof WorkspaceWelcomeRoute;
   WorkspaceWorkersRoute: typeof WorkspaceWorkersRouteWithChildren;
+  WorkspaceDriveSplatRoute: typeof WorkspaceDriveSplatRoute;
+  WorkspaceDriveIndexRoute: typeof WorkspaceDriveIndexRoute;
 }
 
 const WorkspaceRouteChildren: WorkspaceRouteChildren = {
@@ -758,6 +798,8 @@ const WorkspaceRouteChildren: WorkspaceRouteChildren = {
   WorkspaceUsageRoute: WorkspaceUsageRoute,
   WorkspaceWelcomeRoute: WorkspaceWelcomeRoute,
   WorkspaceWorkersRoute: WorkspaceWorkersRouteWithChildren,
+  WorkspaceDriveSplatRoute: WorkspaceDriveSplatRoute,
+  WorkspaceDriveIndexRoute: WorkspaceDriveIndexRoute,
 };
 
 const WorkspaceRouteWithChildren = WorkspaceRoute._addFileChildren(

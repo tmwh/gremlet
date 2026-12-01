@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Component,
   FolderKanban,
+  FolderOpen,
   KeyRound,
   LogOut,
   type LucideIcon,
@@ -52,6 +53,7 @@ export function MorePage() {
       </h1>
       <Group label={t`Workspace`}>
         <LinkRow to="/projects" icon={FolderKanban} label={t`Projects`} />
+        <LinkRow to="/drive" icon={FolderOpen} label={t`Drive`} />
         <LinkRow to="/usage" icon={ChartNoAxesColumn} label={t`Usage`} />
         <Row icon={BellOff} label={t`Notifications`}>
           <Trans>
@@ -120,7 +122,7 @@ function LinkRow({
   label,
   note,
 }: {
-  to: "/projects" | "/usage" | "/settings" | "/design";
+  to: "/projects" | "/drive" | "/usage" | "/settings" | "/design";
   icon: LucideIcon;
   label: string;
   note?: string;
