@@ -43,13 +43,28 @@ test("smoke/US-21.2 a phone gets the bottom bar, lists that push to detail, and 
   await bar.getByRole("link", { name: "More" }).click();
   const more = page.getByRole("main");
   await expect(more.getByRole("heading", { name: "More", level: 1 })).toBeVisible();
-  for (const name of ["Projects", "Usage", "Accounts", "Settings", "Design system"]) {
+  for (const name of [
+    "Projects",
+    "Usage",
+    "Notifications",
+    "Accounts",
+    "Settings",
+    "Design system",
+    "Push notifications",
+  ]) {
     await expect(more.getByRole("link", { name: new RegExp(`^${name}`) })).toBeVisible();
   }
-  await expect(
-    more.getByText(/^Not available yet: this instance has no notification service/),
-  ).toBeVisible();
-  await expect(more.getByText(/^Not available yet: this instance cannot send push/)).toBeVisible();
+  await expect(more.getByText(/^Not available yet/)).toHaveCount(0);
+  await more.getByRole("link", { name: /^Notifications/ }).click();
+  await expect(page).toHaveURL(`${platform.origin}/settings/notifications#push-rules`);
+  await expect(page.getByRole("heading", { name: "What is pushed" })).toBeVisible();
+  await bar.getByRole("link", { name: "More" }).click();
+  await expect(page).toHaveURL(`${platform.origin}/more`);
+  await more.getByRole("link", { name: /^Push notifications/ }).click();
+  await expect(page).toHaveURL(`${platform.origin}/settings/notifications#push-this-device`);
+  await expect(page.getByRole("heading", { name: "Push on this device" })).toBeVisible();
+  await bar.getByRole("link", { name: "More" }).click();
+  await expect(page).toHaveURL(`${platform.origin}/more`);
   await expect(more.getByRole("button", { name: "Pause all teams" })).toBeVisible();
   await more.getByRole("link", { name: /^Usage/ }).click();
   await expect(bar.getByRole("link", { name: "More" })).toHaveAttribute("aria-current", "page");

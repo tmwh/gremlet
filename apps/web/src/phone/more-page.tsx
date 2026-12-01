@@ -3,7 +3,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import {
   Bell,
-  BellOff,
+  BellRing,
   ChartNoAxesColumn,
   ChevronRight,
   Component,
@@ -55,12 +55,13 @@ export function MorePage() {
         <LinkRow to="/projects" icon={FolderKanban} label={t`Projects`} />
         <LinkRow to="/drive" icon={FolderOpen} label={t`Drive`} />
         <LinkRow to="/usage" icon={ChartNoAxesColumn} label={t`Usage`} />
-        <Row icon={BellOff} label={t`Notifications`}>
-          <Trans>
-            Not available yet: this instance has no notification service, so there are no
-            notification rules to set.
-          </Trans>
-        </Row>
+        <LinkRow
+          to="/settings/notifications"
+          hash="push-rules"
+          icon={Bell}
+          label={t`Notifications`}
+          note={t`What is pushed to you, in Settings`}
+        />
         <LinkRow
           to="/settings"
           icon={KeyRound}
@@ -85,12 +86,13 @@ export function MorePage() {
       )}
       <Group label={t`This device`}>
         <InstallRow />
-        <Row icon={Bell} label={t`Push notifications`}>
-          <Trans>
-            Not available yet: this instance cannot send push. When it can, a push that needs you
-            opens its issue. On an iPhone, add Gremlet to the Home Screen first.
-          </Trans>
-        </Row>
+        <LinkRow
+          to="/settings/notifications"
+          hash="push-this-device"
+          icon={BellRing}
+          label={t`Push notifications`}
+          note={t`Turn push on or off for this device, in Settings`}
+        />
         <div className="flex min-h-11 items-center justify-between gap-3 px-4 py-2">
           <span className="text-sm font-medium">
             <Trans>Theme</Trans>
@@ -118,11 +120,13 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
 
 function LinkRow({
   to,
+  hash,
   icon: Icon,
   label,
   note,
 }: {
-  to: "/projects" | "/drive" | "/usage" | "/settings" | "/design";
+  to: "/projects" | "/drive" | "/usage" | "/settings" | "/settings/notifications" | "/design";
+  hash?: string;
   icon: LucideIcon;
   label: string;
   note?: string;
@@ -130,6 +134,7 @@ function LinkRow({
   return (
     <Link
       to={to}
+      hash={hash}
       className="flex min-h-11 items-center gap-3 px-4 py-2.5 outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
     >
       <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -139,26 +144,6 @@ function LinkRow({
       </span>
       <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
     </Link>
-  );
-}
-
-function Row({
-  icon: Icon,
-  label,
-  children,
-}: {
-  icon: LucideIcon;
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="flex min-h-11 items-start gap-3 px-4 py-2.5">
-      <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium">{label}</p>
-        <p className="text-xs leading-5 text-muted-foreground">{children}</p>
-      </div>
-    </div>
   );
 }
 

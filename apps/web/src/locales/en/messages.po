@@ -1015,7 +1015,7 @@ msgstr "Account"
 msgid "Account limit reached"
 msgstr "Account limit reached"
 
-#: src/phone/more-page.tsx:67
+#: src/phone/more-page.tsx:68
 msgid "Accounts"
 msgstr "Accounts"
 
@@ -1229,12 +1229,12 @@ msgstr "all repositories"
 msgid "All statuses"
 msgstr "All statuses"
 
-#: src/phone/more-page.tsx:77
+#: src/phone/more-page.tsx:78
 msgid "all teams"
 msgstr "all teams"
 
 #: src/issues/list-filters.tsx:75
-#: src/phone/more-page.tsx:74
+#: src/phone/more-page.tsx:75
 msgid "All teams"
 msgstr "All teams"
 
@@ -2795,7 +2795,7 @@ msgstr "Could not save the template. Try again."
 msgid "Could not save the workspace policy. Try again."
 msgstr "Could not save the workspace policy. Try again."
 
-#: src/phone/more-page.tsx:224
+#: src/phone/more-page.tsx:209
 #: src/workspace.tsx:543
 msgid "Could not sign out. Try again."
 msgstr "Could not sign out. Try again."
@@ -3087,7 +3087,7 @@ msgstr "Deny"
 msgid "Description"
 msgstr "Description"
 
-#: src/phone/more-page.tsx:71
+#: src/phone/more-page.tsx:72
 #: src/workspace.tsx:153
 msgid "Design system"
 msgstr "Design system"
@@ -3712,7 +3712,7 @@ msgstr "Harness"
 msgid "Harness default"
 msgstr "Harness default"
 
-#: src/phone/more-page.tsx:68
+#: src/phone/more-page.tsx:69
 msgid "Harness sign-ins and API keys, in Settings"
 msgstr "Harness sign-ins and API keys, in Settings"
 
@@ -3996,7 +3996,7 @@ msgstr "In progress"
 msgid "In review"
 msgstr "In review"
 
-#: src/phone/more-page.tsx:181
+#: src/phone/more-page.tsx:166
 msgid "In Safari, tap Share, then Add to Home Screen."
 msgstr "In Safari, tap Share, then Add to Home Screen."
 
@@ -4071,7 +4071,7 @@ msgstr "Input is not recorded. Closing the dialog ends the command."
 msgid "Input, $ per million tokens"
 msgstr "Input, $ per million tokens"
 
-#: src/phone/more-page.tsx:191
+#: src/phone/more-page.tsx:176
 msgid "Install"
 msgstr "Install"
 
@@ -4079,7 +4079,7 @@ msgstr "Install"
 msgid "Install on GitHub"
 msgstr "Install on GitHub"
 
-#: src/phone/more-page.tsx:174
+#: src/phone/more-page.tsx:159
 msgid "Install the app"
 msgstr "Install the app"
 
@@ -4087,11 +4087,11 @@ msgstr "Install the app"
 msgid "Installations"
 msgstr "Installations"
 
-#: src/phone/more-page.tsx:177
+#: src/phone/more-page.tsx:162
 msgid "Installed on this device."
 msgstr "Installed on this device."
 
-#: src/phone/more-page.tsx:183
+#: src/phone/more-page.tsx:168
 msgid "Installing needs HTTPS with a certificate this device trusts."
 msgstr "Installing needs HTTPS with a certificate this device trusts."
 
@@ -5369,14 +5369,6 @@ msgstr "Not applied"
 msgid "Not attributed"
 msgstr "Not attributed"
 
-#: src/phone/more-page.tsx:89
-msgid "Not available yet: this instance cannot send push. When it can, a push that needs you opens its issue. On an iPhone, add Gremlet to the Home Screen first."
-msgstr "Not available yet: this instance cannot send push. When it can, a push that needs you opens its issue. On an iPhone, add Gremlet to the Home Screen first."
-
-#: src/phone/more-page.tsx:59
-msgid "Not available yet: this instance has no notification service, so there are no notification rules to set."
-msgstr "Not available yet: this instance has no notification service, so there are no notification rules to set."
-
 #: src/issue-view/changes-view.tsx:215
 #: src/issue-view/document-view.tsx:284
 msgid "Not committed"
@@ -5549,7 +5541,7 @@ msgid "Notice read"
 msgstr "Notice read"
 
 #: ../../packages/ui/src/components/sonner.tsx:21
-#: src/phone/more-page.tsx:58
+#: src/phone/more-page.tsx:62
 #: src/routes/_workspace.settings.tsx:65
 msgid "Notifications"
 msgstr "Notifications"
@@ -5700,7 +5692,7 @@ msgstr "Only owners and admins can change these secrets."
 msgid "Only owners and admins can change this setting."
 msgstr "Only owners and admins can change this setting."
 
-#: src/phone/more-page.tsx:80
+#: src/phone/more-page.tsx:81
 msgid "Only owners and admins can pause every team at once."
 msgstr "Only owners and admins can pause every team at once."
 
@@ -5817,7 +5809,7 @@ msgstr "Opening the sign-in terminal…"
 msgid "Opens a new issue for {name}. The title is written from your first line."
 msgstr "Opens a new issue for {name}. The title is written from your first line."
 
-#: src/phone/more-page.tsx:179
+#: src/phone/more-page.tsx:164
 msgid "Opens on its own, like any app on this device."
 msgstr "Opens on its own, like any app on this device."
 
@@ -6259,7 +6251,7 @@ msgstr "Push could not be turned on: the browser's push service did not answer."
 msgid "Push needs a secure address. This page was opened over http, and browsers offer push only over https: open {host} over https to turn it on."
 msgstr "Push needs a secure address. This page was opened over http, and browsers offer push only over https: open {host} over https to turn it on."
 
-#: src/phone/more-page.tsx:88
+#: src/phone/more-page.tsx:93
 msgid "Push notifications"
 msgstr "Push notifications"
 
@@ -7213,7 +7205,7 @@ msgstr "Set values"
 
 #: src/company/projects/project-page.tsx:92
 #: src/company/teams/teams-page.tsx:228
-#: src/phone/more-page.tsx:70
+#: src/phone/more-page.tsx:71
 #: src/surfaces.ts:81
 msgid "Settings"
 msgstr "Settings"
@@ -7376,7 +7368,7 @@ msgid "Sign in to view issues for your organization."
 msgstr "Sign in to view issues for your organization."
 
 #: src/desktop/this-computer.tsx:212
-#: src/phone/more-page.tsx:220
+#: src/phone/more-page.tsx:205
 #: src/workspace.tsx:539
 msgid "Sign out"
 msgstr "Sign out"
@@ -7430,7 +7422,7 @@ msgstr "Signed in on this computer · not used by Gremlet yet"
 msgid "Signing in needs this worker online."
 msgstr "Signing in needs this worker online."
 
-#: src/phone/more-page.tsx:220
+#: src/phone/more-page.tsx:205
 #: src/workspace.tsx:539
 msgid "Signing out…"
 msgstr "Signing out…"
@@ -8350,7 +8342,7 @@ msgid "The workspace is released. This is the report stored when it ended."
 msgstr "The workspace is released. This is the report stored when it ended."
 
 #: src/issues/command-palette.tsx:110
-#: src/phone/more-page.tsx:96
+#: src/phone/more-page.tsx:98
 #: src/theme-menu.tsx:40
 #: src/theme-menu.tsx:71
 #: src/theme-menu.tsx:73
@@ -8413,7 +8405,7 @@ msgid "This computer"
 msgstr "This computer"
 
 #: src/inbox/push-settings.tsx:221
-#: src/phone/more-page.tsx:86
+#: src/phone/more-page.tsx:87
 msgid "This device"
 msgstr "This device"
 
@@ -8757,6 +8749,10 @@ msgstr "Turn on"
 msgid "Turn on push"
 msgstr "Turn on push"
 
+#: src/phone/more-page.tsx:94
+msgid "Turn push on or off for this device, in Settings"
+msgstr "Turn push on or off for this device, in Settings"
+
 #. placeholder {0}: notice.confirmation ?? provider
 #: src/workers/worker-logins.tsx:759
 msgid "Type {0} exactly to accept the risk."
@@ -8911,7 +8907,7 @@ msgstr "Use the one-time code from the server log to create the first administra
 msgid "Use this login"
 msgstr "Use this login"
 
-#: src/phone/more-page.tsx:185
+#: src/phone/more-page.tsx:170
 msgid "Use your browser’s menu: Install app, or Add to Home Screen."
 msgstr "Use your browser’s menu: Install app, or Add to Home Screen."
 
@@ -9164,6 +9160,10 @@ msgstr "What is fetched: {0}"
 #: src/inbox/push-settings.tsx:271
 msgid "What is pushed"
 msgstr "What is pushed"
+
+#: src/phone/more-page.tsx:63
+msgid "What is pushed to you, in Settings"
+msgstr "What is pushed to you, in Settings"
 
 #: src/company/templates/templates-page.tsx:283
 msgid "What it is for"
