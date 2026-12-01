@@ -64,7 +64,7 @@ function useSetProjectIntake(projectId: string) {
 export function useIntakeSay(projectId: string) {
   const { t } = useLingui();
   const intake = useProjectIntake(projectId).data;
-  const teams = useTeams(projectId).data ?? [];
+  const teams = useTeams(projectId || undefined).data ?? [];
   if (!intake) return undefined;
   const intakeTeam = teams.find((team) => team.id === intake.intake_team_id)?.name;
   if (intake.rules.length) {

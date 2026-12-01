@@ -96,9 +96,12 @@ function WorkspaceNavigation() {
         </Link>
       </SidebarHeader>
       <SidebarContent className="gap-5">
-        <nav aria-label={t`Workspace navigation`}>
+        <nav aria-label={t`Workspace navigation`} className="flex min-h-0 flex-1 flex-col">
           {groups.map(({ label, items }, index) => (
-            <SidebarGroup key={label.id} className="px-4 not-first:mt-3">
+            <SidebarGroup
+              key={label.id}
+              className={`px-4 not-first:mt-3 ${index === 0 ? "min-h-0" : "shrink-0"}`}
+            >
               <SidebarGroupLabel className="h-7 px-2 font-mono text-[0.6875rem] tracking-[0.13em] text-muted-foreground uppercase">
                 {i18n._(label)}
               </SidebarGroupLabel>
@@ -180,7 +183,10 @@ function ProjectNavigation({
   }
   if (!projects.data?.length) return null;
   return (
-    <SidebarGroupContent className="mt-2 border-t border-sidebar-border pt-2">
+    <SidebarGroupContent
+      className="mt-2 min-h-0 overflow-y-auto border-t border-sidebar-border pt-2"
+      data-project-navigation
+    >
       <SidebarMenu>
         {projects.data.map((project) => {
           const rows = reportingOrder(projectTeams.get(project.id) ?? []);

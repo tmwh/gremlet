@@ -42,6 +42,12 @@ test("smoke/US-09.1 hires the built-in management template from its preview, whi
     "1 at the start · up to 3",
   );
   await expect(development.locator('[data-agent="Tock"]')).toContainText("openai-codex/gpt-6-luna");
+  const defaults = hire.locator("[data-preview-defaults]");
+  await expect(defaults.locator('[data-default="responsible_member_id"]').first()).toContainText(
+    `Management · Who pays: ${admin.name}`,
+  );
+  await expect(defaults).not.toContainText("mem_");
+  await expect(defaults).not.toContainText("responsible_member_id");
   expect((await api(`/v1/teams?project_id=${project.id}`)).items).toHaveLength(0);
 
   await hire.getByRole("button", { name: "Hire Management", exact: true }).click();

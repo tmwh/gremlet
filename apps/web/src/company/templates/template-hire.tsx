@@ -3,6 +3,8 @@ import { DialogFooter } from "@gremlet/ui/components/dialog";
 import { Input } from "@gremlet/ui/components/input";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { type FormEvent, useId, useState } from "react";
+import { useMembers } from "../../issue-view/queries";
+import { sentence } from "../../issue-view/terminal-access";
 import type { Team } from "../queries";
 import { accessLabels, Field, harnessLabels } from "../teams/fields";
 import {
@@ -208,7 +210,11 @@ function PreviewTree({ preview }: { preview: InstantiatePreview }) {
           </p>
           <ul className="space-y-0.5 text-xs text-muted-foreground">
             {preview.defaults.map((entry) => (
-              <DefaultLine key={`${entry.path}-${entry.field}`} entry={entry} />
+              <DefaultLine
+                key={`${entry.path}-${entry.field}`}
+                entry={entry}
+                team={preview.teams.find((team) => team.path === entry.path)?.name ?? entry.path}
+              />
             ))}
           </ul>
         </div>
@@ -253,18 +259,70 @@ function PreviewAgentLine({ agent }: { agent: PreviewAgent }) {
   );
 }
 
-export function DefaultLine({ entry }: { entry: AppliedDefault }) {
-  const { t } = useLingui();
-  const value =
-    entry.value === null || entry.value === undefined
-      ? t`the harness's own`
-      : typeof entry.value === "string"
-        ? entry.value
-        : JSON.stringify(entry.value);
+// One default the platform fills in, as a line a person reads: the team by name, what the
+// setting is, its value in words, and why.
+export function DefaultLine({ entry, team }: { entry: AppliedDefault; team: string }) {
+  const { t, i18n } = useLingui();
+  const members = useMembers().data ?? [];
+  const value = entry.value;
+  const [agent, setting] = entry.field.startsWith("lead.")
+    ? [t`the lead`, entry.field.slice(5)]
+    : entry.field.startsWith("roster.")
+      ? [entry.field.split(".")[1] ?? "", entry.field.split(".").slice(2).join(".")]
+      : [undefined, entry.field];
+  const own = t`the harness's own`;
+  const words = (): [string, string] => {
+    if (agent !== undefined) {
+      const said = value == null ? own : Array.isArray(value) ? value.join(", ") : String(value);
+      if (setting === "model") return [t`Model of ${agent}`, said];
+      if (setting === "effort") return [t`Effort of ${agent}`, said];
+      if (setting === "tools") return [t`Tools of ${agent}`, said];
+      return [`${agent} · ${setting}`, said];
+    }
+    switch (entry.field) {
+      case "responsible_member_id":
+        return [
+          t`Who pays`,
+          members.find((member) => member.id === value)?.name ?? t`the member who hires it`,
+        ];
+      case "target_pool":
+        return [
+          t`Where it runs`,
+          value == null ? t`the project's default pool` : t`pool ${String(value)}`,
+        ];
+      case "visibility":
+        return [
+          t`Who sees the team`,
+          value === "organization" ? t`the whole organization` : String(value),
+        ];
+      case "project.visibility":
+        return [
+          t`Who sees the project`,
+          value === "organization" ? t`the whole organization` : String(value),
+        ];
+      case "repo_access":
+        return [
+          t`Repository access`,
+          value === "write" || value === "read" || value === "none"
+            ? i18n._(accessLabels[value])
+            : String(value),
+        ];
+      case "grants":
+        return [
+          t`What it may do`,
+          Array.isArray(value) && value.length
+            ? value.map(String).join(", ")
+            : t`what every team may do`,
+        ];
+      default:
+        return [entry.field.replaceAll("_", " "), value == null ? own : String(value)];
+    }
+  };
+  const [label, said] = words();
   return (
-    <li>
-      <span className="font-mono">{entry.path}</span> · {entry.field}: {value}
-      {entry.reason && <> ({entry.reason})</>}
+    <li data-default={entry.field}>
+      <span className="font-medium text-foreground">{team}</span> · {label}: {said}
+      {entry.reason && <span className="block">{sentence(entry.reason)}</span>}
     </li>
   );
 }

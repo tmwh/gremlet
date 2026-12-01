@@ -245,7 +245,13 @@ export function ImportDialog({
                   </h3>
                   <ul className="text-xs text-muted-foreground">
                     {preview.defaults.map((entry) => (
-                      <DefaultLine key={`${entry.path}-${entry.field}`} entry={entry} />
+                      <DefaultLine
+                        key={`${entry.path}-${entry.field}`}
+                        entry={entry}
+                        team={
+                          preview.tree.find((node) => node.path === entry.path)?.name ?? entry.path
+                        }
+                      />
                     ))}
                   </ul>
                 </div>

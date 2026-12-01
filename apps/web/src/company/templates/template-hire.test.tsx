@@ -21,10 +21,24 @@ const preview = (hash: string) => ({
   template: "development-codex",
   version: 1,
   projects: [],
-  defaults: [{ path: "Builders", field: "target_pool", value: null, reason: "any worker" }],
+  defaults: [
+    {
+      path: "builders",
+      field: "responsible_member_id",
+      value: "mem_mira",
+      reason: "the member who hires the template pays for every team's runs",
+    },
+    { path: "builders", field: "target_pool", value: null, reason: "any worker" },
+    {
+      path: "builders",
+      field: "lead.tools",
+      value: null,
+      reason: "the tools of the team's harness",
+    },
+  ],
   teams: [
     {
-      path: "Builders",
+      path: "builders",
       template: "development-codex",
       version: 1,
       name: "Builders",
@@ -53,6 +67,8 @@ function setup() {
       if (path === "/v1/workers" || path === "/v1/workers/logins")
         return Response.json({ items: [] });
       if (path === "/v1/teams") return Response.json({ items: [] });
+      if (path === "/v1/members")
+        return Response.json({ items: [{ id: "mem_mira", name: "Mira" }] });
       if (path === "/v1/templates") return Response.json({ items: [template] });
       if (path === "/v1/templates/development-codex") {
         return Response.json({
@@ -122,6 +138,16 @@ test("hires from a template against its preview, and previews again when somethi
   expect(await screen.findByText("Everything this creates")).toBeTruthy();
   expect(previews).toHaveBeenCalledWith({ project_id: "prj_shop" });
   expect(screen.getByText(/gpt-6-luna/)).toBeTruthy();
+  const defaults = screen.getByText("What Gremlet fills in where the template says nothing")
+    .parentElement as HTMLElement;
+  await waitFor(() => expect(defaults.textContent).toContain("Builders · Who pays: Mira"));
+  expect(defaults.textContent).toContain("Builders · Where it runs: the project's default pool");
+  expect(defaults.textContent).toContain("Builders · Tools of the lead: the harness's own");
+  expect(defaults.textContent).toContain(
+    "The member who hires the template pays for every team's runs.",
+  );
+  expect(defaults.textContent).not.toContain("mem_mira");
+  expect(defaults.textContent).not.toContain("responsible_member_id");
 
   fireEvent.click(screen.getByRole("button", { name: "Hire Builders" }));
   expect(await screen.findByText(/Something changed here since this preview/)).toBeTruthy();

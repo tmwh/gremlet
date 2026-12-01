@@ -678,3 +678,31 @@ test("smoke/TMW-124 shows a project's teams as a tree under the member they repo
   );
   expect(docs.parent_team_id).toBe(management.id);
 });
+
+test("smoke/TMW-130 keeps Settings in view at 1280x720 while a long list of projects and teams scrolls", async ({
+  page,
+  platform,
+}) => {
+  const api = await platform.setup();
+  for (const [name, key] of [
+    ["Atlas", "ATL"],
+    ["Beacon", "BCN"],
+    ["Comet", "CMT"],
+  ]) {
+    const project = await seedProject(api, name, key);
+    for (const team of ["Management", "Platform", "Development", "Docs"]) {
+      await seedTeam(api, project, { name: `${name} ${team}`, lead: "Pip" });
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await signIn(page, platform);
+  const sidebar = page.getByRole("navigation", { name: "Workspace navigation" });
+  const projects = sidebar.locator("[data-project-navigation]");
+  await expect(projects.getByRole("link", { name: "Comet Docs" })).toBeAttached();
+  expect(await projects.evaluate((list) => list.scrollHeight > list.clientHeight)).toBe(true);
+  for (const name of ["Workers", "Usage", "Settings"]) {
+    await expect(sidebar.getByRole("link", { name, exact: true })).toBeInViewport({ ratio: 1 });
+  }
+  await sidebar.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`^${platform.origin}/settings`));
+});
