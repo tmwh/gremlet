@@ -70,11 +70,11 @@ const SCRIPT: &str = r#"{
       {"do": "say", "text": "unreachable"}
     ]},
     {"when": "hold the checkout", "steps": [
-      {"do": "tool", "name": "shell", "input": {"command": "for d in */; do echo held > \"$d/a-notes.txt\"; echo changed > \"$d/README.md\"; done; sleep 3"}},
+      {"do": "tool", "name": "shell", "input": {"command": "echo held > a-notes.txt; echo changed > README.md; sleep 3"}},
       {"do": "say", "text": "held"}
     ]},
     {"when": "take the checkout next", "steps": [
-      {"do": "tool", "name": "shell", "input": {"command": "for d in */; do git -C \"$d\" branch --show-current; echo b > \"$d/b-notes.txt\"; done"}},
+      {"do": "tool", "name": "shell", "input": {"command": "git branch --show-current; echo b > b-notes.txt"}},
       {"do": "say", "text": "took"}
     ]},
     {"when": "summarize", "steps": [{"do": "say", "text": "summary"}]},

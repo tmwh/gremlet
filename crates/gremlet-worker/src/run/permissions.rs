@@ -1072,9 +1072,12 @@ mod tests {
             "write",
         )
         .unwrap();
-        assert!(text.contains("You start in `app/`"), "{text}");
         assert!(
-            text.contains("- `app/`: the repository app, on the branch `gremlet/ws-1`"),
+            text.contains("one checkout, `app/` under the workspace root"),
+            "{text}"
+        );
+        assert!(
+            text.contains("- `./`: the repository app, on the branch `gremlet/ws-1`"),
             "{text}"
         );
         assert!(

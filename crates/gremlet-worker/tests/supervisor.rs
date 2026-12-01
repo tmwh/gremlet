@@ -1243,7 +1243,8 @@ async fn every_agent_is_told_where_its_checkouts_are() {
         .send("cmd-1", platform_frame::Frame::Assign(where_am_i))
         .await;
     assert_eq!(platform.ended("run-1").await.reason, "completed");
-    let line = "- `product/`: the repository product, on the branch `gremlet/ws-1`; this team may commit to it.";
+    let line =
+        "- `./`: the repository product, on the branch `gremlet/ws-1`; this team may commit to it.";
     for speaker in ["lead: ", "helper: Help.\n\n# Workspace"] {
         assert!(
             platform.events("run-1").iter().any(|e| {

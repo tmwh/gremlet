@@ -834,8 +834,8 @@ pub(crate) fn single_checkout(spec: &v1::WorkspaceSpec, root: &Path) -> Option<P
 }
 
 /// What every agent of a run is told about its workspace: where it starts (`start`, relative to
-/// `root`), and one line per checkout present under `root`, with its directory relative to the
-/// root, its repository, its branch, and whether the team may change it. `None` when no
+/// `root`), and one line per checkout present under `root`, with its directory relative to where
+/// it starts, its repository, its branch, and whether the team may change it. `None` when no
 /// checkout is there.
 pub(crate) fn checkouts_text(
     spec: &v1::WorkspaceSpec,
@@ -860,9 +860,19 @@ pub(crate) fn checkouts_text(
                 .next()
                 .unwrap_or_default();
             let name = name.strip_suffix(".git").unwrap_or(name);
+            let shown = if start.as_os_str().is_empty() {
+                format!("{}/", checkout.path.display())
+            } else if checkout.path == start {
+                "./".to_owned()
+            } else {
+                format!(
+                    "{}{}/",
+                    "../".repeat(start.components().count()),
+                    checkout.path.display()
+                )
+            };
             let line = format!(
-                "- `{}/`: the repository {name}, on the branch `{}`",
-                checkout.path.display(),
+                "- `{shown}`: the repository {name}, on the branch `{}`",
                 checkout.branch
             );
             if access.is_empty() {
@@ -876,18 +886,17 @@ pub(crate) fn checkouts_text(
         return None;
     }
     let start = if start.as_os_str().is_empty() {
-        "You start in the workspace root, which is not itself a repository.".to_owned()
+        "You start in the workspace root, which is not itself a repository. Its checkouts, \
+         relative to it:"
+            .to_owned()
     } else {
         format!(
-            "You start in `{}/`, the workspace's one checkout. The workspace root above it is not \
-             itself a repository.",
+            "You start in the workspace's one checkout, `{}/` under the workspace root, which is \
+             not itself a repository. Its checkouts, relative to where you start:",
             start.display()
         )
     };
-    Some(format!(
-        "# Workspace\n\n{start} The workspace's checkouts, relative to its root:\n\n{}",
-        lines.join("\n")
-    ))
+    Some(format!("# Workspace\n\n{start}\n\n{}", lines.join("\n")))
 }
 
 fn check_spec(spec: &v1::WorkspaceSpec) -> Result<(), PrepareError> {
@@ -1506,8 +1515,9 @@ mod tests {
         let text = checkouts_text(&spec, dir.path(), Path::new("app"), "write").unwrap();
         assert!(
             text.starts_with(
-                "# Workspace\n\nYou start in `app/`, the workspace's one checkout. The workspace \
-                 root above it is not itself a repository."
+                "# Workspace\n\nYou start in the workspace's one checkout, `app/` under the \
+                 workspace root, which is not itself a repository. Its checkouts, relative to where \
+                 you start:\n\n- `./`: the repository app,"
             ),
             "{text}"
         );
