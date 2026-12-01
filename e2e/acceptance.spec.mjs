@@ -1244,8 +1244,10 @@ acceptance(
     expect(
       Date.parse(stopped.occurred_at) - Date.parse(byComment.get("interrupt-mark").created_at),
     ).toBeLessThan(2_000);
-    expect(byComment.get("steer-mark").delivery_state).toBe("accepted");
-    expect(byComment.get("interrupt-mark").delivery_state).toBe("accepted");
+    for (const mark of ["steer-mark", "interrupt-mark"])
+      await expect
+        .poll(async () => (await comments()).find((c) => c.body === mark)?.delivery_state)
+        .toBe("accepted");
 
     await expect(strip).toHaveCount(0, { timeout: 30_000 });
     await expect(
