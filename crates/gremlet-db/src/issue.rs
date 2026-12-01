@@ -421,6 +421,19 @@ impl Tenant {
         self.insert_issue_key(id, project_id, number).await
     }
 
+    /// Unassigns the open issues assigned to a team and returns their ids.
+    pub async fn unassign_open_issues_of_team(
+        &mut self,
+        team_id: Uuid,
+    ) -> Result<Vec<Uuid>, Error> {
+        sqlx::query_scalar!(
+            "UPDATE issue SET assignee_team_id = NULL, updated_at = now() WHERE assignee_team_id = $1 AND closed_at IS NULL RETURNING id",
+            team_id,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
     /// Replaces an issue's labels by name, creating the ones that do not exist yet.
     pub async fn set_issue_labels(
         &mut self,

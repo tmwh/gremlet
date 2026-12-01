@@ -1100,3 +1100,52 @@ async fn listings_show_a_member_only_what_they_may_see() {
     );
     w.test.drop().await;
 }
+
+/// TMW-126: a team is not archived while it has a run that has not ended. Once the run ends,
+/// archiving unassigns the team's open issues, so they can be assigned or routed again, and
+/// leaves its closed ones as they were; archiving it again keeps the time it was archived.
+#[tokio::test]
+async fn archiving_a_team_waits_for_its_run_and_unassigns_its_open_issues() {
+    let Some(mut w) = world().await else {
+        return;
+    };
+    let team = w.team("Dev").await;
+    let running = w.issue("Running", Some(&team), "high").await;
+    let queued = w.issue("Queued", Some(&team), "low").await;
+    let closed = w
+        .ok(
+            "issue.create",
+            json!({ "title": "Closed", "assignee_team_id": team, "status": "done",
+                "project_id": w.project }),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    w.pass().await;
+    assert_ne!(w.run(&running).await["state"], "ended");
+    let refused = w
+        .call_as(&w.org.principal, "team.archive", json!({ "team_id": team }))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Conflict);
+    assert!(refused.to_string().contains("run"), "{refused}");
+    assert_eq!(
+        w.ok("team.get", json!({ "team_id": team })).await["archived_at"],
+        Value::Null
+    );
+
+    assert_eq!(w.end(&running, None, None).await["state"], "ended");
+    let archived = w.ok("team.archive", json!({ "team_id": team })).await;
+    assert_ne!(archived["archived_at"], Value::Null);
+    for issue in [&running, &queued] {
+        let issue = w.ok("issue.get", json!({ "issue": issue })).await;
+        assert_eq!(issue["assignee_team_id"], Value::Null, "{issue}");
+    }
+    let closed = w.ok("issue.get", json!({ "issue": closed })).await;
+    assert_eq!(closed["assignee_team_id"], json!(team));
+
+    let again = w.ok("team.archive", json!({ "team_id": team })).await;
+    assert_eq!(again["archived_at"], archived["archived_at"]);
+    w.test.drop().await;
+}

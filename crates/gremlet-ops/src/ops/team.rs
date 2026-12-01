@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::agent::{Agent, AgentSpec, insert_agent, member_of};
+use super::issue::issue_view;
 use super::project::load_project;
 use super::structure::{
     check_slug, decode_cursor, encode_cursor, managers_only, optional, patch, required,
@@ -930,10 +931,12 @@ impl Operation for TeamArchive {
     const DEF: OperationDef = OperationDef {
         name: "team.archive",
         summary: "Archive a team",
-        description: "Archives a team and its agents: it leaves the lists and takes no new work, \
-            and its history stays. A team with teams reporting to it that are not archived cannot be \
-            archived; move or archive those first. Archiving an archived team changes nothing. \
-            Owners and admins only.",
+        description: "Archives a team and its agents for good: it leaves the lists and takes no new \
+            work, and its history stays. Its open issues become unassigned, so that they can be \
+            assigned or routed again. A team with a run that has not ended cannot be archived; \
+            stop the run or let it end first. A team with teams reporting to it that are not \
+            archived cannot be archived either; move or archive those first. Archiving an archived \
+            team changes nothing. Owners and admins only.",
         http: HttpBinding::post("/v1/teams/{team_id}/archive"),
         capability: Capability::Teams,
         effect: Effect::Write,
@@ -947,6 +950,17 @@ impl Operation for TeamArchive {
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
         load_team(cx, input.team_id).await?;
+        if cx
+            .tenant()
+            .active_run_of_team(input.team_id.uuid())
+            .await
+            .map_err(internal)?
+            .is_some()
+        {
+            return Err(Error::conflict(
+                "the team has a run that has not ended; stop it or let it end first",
+            ));
+        }
         let reporting = cx
             .tenant()
             .count_active_subteams(input.team_id.uuid())
@@ -962,6 +976,17 @@ impl Operation for TeamArchive {
             .await
             .map_err(internal)?
             .ok_or_else(|| Error::not_found("no team has this id"))?;
+        let unassigned = cx
+            .tenant()
+            .unassign_open_issues_of_team(input.team_id.uuid())
+            .await
+            .map_err(internal)?;
+        let viewer = member_of(cx).uuid();
+        for issue in unassigned {
+            if let Some(issue) = issue_view(cx.tenant(), issue, viewer).await? {
+                cx.changed(issue.change(ChangeKind::Updated)?);
+            }
+        }
         record_revision(cx, input.team_id).await
     }
 }
