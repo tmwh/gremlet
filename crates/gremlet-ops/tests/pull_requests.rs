@@ -10,7 +10,8 @@
 
 use gremlet_core::ErrorCode;
 use gremlet_core::id::{IssueId, MemberId, RunId};
-use gremlet_core::model::Via;
+use gremlet_core::model::{Role, Via};
+use gremlet_core::principal::Principal;
 use gremlet_core::worker::WorkerCredential;
 use gremlet_integrations::testing::FakeCheck;
 use gremlet_ops::isolation::Step;
@@ -894,4 +895,109 @@ async fn a_pull_request_that_fails_to_poll_does_not_keep_the_others_from_being_l
         numbers(w.ci_results().await),
         [i64::from(fine_number), i64::from(broken_number)]
     );
+}
+/// A person who may read an issue reads its pull request's state and checks, and nothing more:
+/// an issue they may not see, or another organization's, answers as a missing one does, and
+/// the writing operations stay the team's.
+#[tokio::test]
+async fn a_person_who_may_read_the_issue_reads_its_pull_request_and_checks() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let run = w.run("Builders", "write").await;
+    let opened = w.open(&run).await;
+    let number = opened["number"].as_i64().unwrap();
+    let fake = w.test.fake_github();
+    let head = fake.pulls()[0].head_sha.clone();
+    fake.set_check(
+        &head,
+        check("build", "completed", Some("failure"), 41),
+        None,
+    );
+    fake.update_pull(number, |pull| pull.draft = true);
+    let Principal::Member {
+        org_id,
+        member_id,
+        user_id,
+        ..
+    } = w.org.principal.clone()
+    else {
+        panic!("a test organization's principal is its owner");
+    };
+    let member = Principal::Member {
+        org_id,
+        member_id,
+        user_id,
+        role: Role::Member,
+    };
+    let read = |principal: &Principal, name: &'static str, input: Value| {
+        w.test
+            .platform
+            .call(principal.clone(), Via::Api, name, input)
+    };
+    let issue = run.issue.to_string();
+
+    let pull = read(&member, "pull_request.get", json!({ "issue": issue }))
+        .await
+        .unwrap();
+    assert_eq!(pull["number"], number, "{pull}");
+    assert_eq!(pull["draft"], true, "{pull}");
+    assert_eq!(pull["mergeable_state"], "clean", "{pull}");
+    let checks = read(
+        &member,
+        "pull_request.checks",
+        json!({ "issue": issue, "number": number }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(checks["verdict"], "failing", "{checks}");
+    assert_eq!(checks["failing"][0]["name"], "build", "{checks}");
+    let (code, message) = refused(read(&member, "pull_request.checks", json!({})).await);
+    assert_eq!(code, ErrorCode::InvalidInput, "{message}");
+    let (code, _) = refused(
+        read(
+            &member,
+            "pull_request.update",
+            json!({ "number": number, "title": "A person's title" }),
+        )
+        .await,
+    );
+    assert_eq!(code, ErrorCode::Forbidden, "writing stays with the team");
+
+    w.ok(
+        "project.update",
+        json!({ "project_id": w.project, "visibility": "private" }),
+    )
+    .await;
+    let missing = refused(
+        read(
+            &member,
+            "issue.get",
+            json!({ "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d99" }),
+        )
+        .await,
+    );
+    for name in ["pull_request.get", "pull_request.checks"] {
+        let hidden = refused(read(&member, name, json!({ "issue": issue })).await);
+        assert_eq!(
+            hidden, missing,
+            "{name}: an issue the member may not see answers as a missing one"
+        );
+    }
+    let pull = read(
+        &w.org.principal,
+        "pull_request.get",
+        json!({ "issue": issue }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(pull["number"], number, "the owner still reads it");
+
+    let other = w.test.organization("charlie", "CHR").await;
+    for name in ["pull_request.get", "pull_request.checks"] {
+        let (code, message) =
+            refused(read(&other.principal, name, json!({ "issue": issue })).await);
+        assert_eq!(code, ErrorCode::NotFound, "{name}: {message}");
+        assert!(!message.contains("Fix the login"), "{message}");
+    }
 }

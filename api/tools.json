@@ -6225,6 +6225,88 @@
       "summary": "Detach a repository from a project"
     },
     {
+      "description": "Returns the check runs and commit statuses of the pull request's head commit with one verdict (failing, pending, passing, or none) and the failing checks listed apart. A team reads a failing job's log with pull_request_check_log and its job_id. Anyone who may read the issue may read them; a team reads those of its run's issue.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Which pull request of which issue to read: a person names the issue, and a team reads\nthose of its run's issue.",
+        "properties": {
+          "issue": {
+            "description": "The issue, by id or key. A team's run reads its own issue and may leave it out.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "number": {
+            "description": "The pull request's number on GitHub; without it, the issue's newest open one.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "repository_id": {
+            "description": "The project repository, when the issue owns pull requests in several.",
+            "examples": [
+              "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^rep_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "method": "get",
+      "operation": "pull_request.checks",
+      "operationId": "pull_request_checks",
+      "path": "/v1/issues/{issue}/pull-request/checks",
+      "summary": "Read the CI checks of a pull request of an issue"
+    },
+    {
+      "description": "Returns a pull request the issue owns as GitHub has it now: its state, draft flag, mergeable state, head and base, body, labels, requested reviewers, and each reviewer's latest decision. Without number, the issue's newest open pull request. Anyone who may read the issue may read it; a team reads those of its run's issue.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Which pull request of which issue to read: a person names the issue, and a team reads\nthose of its run's issue.",
+        "properties": {
+          "issue": {
+            "description": "The issue, by id or key. A team's run reads its own issue and may leave it out.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "number": {
+            "description": "The pull request's number on GitHub; without it, the issue's newest open one.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "repository_id": {
+            "description": "The project repository, when the issue owns pull requests in several.",
+            "examples": [
+              "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^rep_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "method": "get",
+      "operation": "pull_request.get",
+      "operationId": "pull_request_get",
+      "path": "/v1/issues/{issue}/pull-request",
+      "summary": "Read a pull request of an issue"
+    },
+    {
       "description": "Returns the instance's VAPID public key, which a browser passes as applicationServerKey when it subscribes to web push. The instance generates its key pair on first use and keeps the private key as an instance secret; pushes go straight from the instance to the browser's push service, with no relay.",
       "inputSchema": {
         "additionalProperties": false,
@@ -40945,7 +41027,10 @@
       "_meta": {
         "gremlet/capability": "pull_requests",
         "gremlet/exposure": [
-          "mcp_injected"
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
         ],
         "gremlet/operation": "pull_request.checks"
       },
@@ -40955,13 +41040,20 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Returns the check runs and commit statuses of the pull request's head commit with one verdict (failing, pending, passing, or none) and the failing checks listed apart. Read a failing job's log with pull_request_check_log and its job_id.",
+      "description": "Returns the check runs and commit statuses of the pull request's head commit with one verdict (failing, pending, passing, or none) and the failing checks listed apart. A team reads a failing job's log with pull_request_check_log and its job_id. Anyone who may read the issue may read them; a team reads those of its run's issue.",
       "inputSchema": {
         "additionalProperties": false,
-        "description": "Which of the issue's pull requests: the newest open one when neither is given.",
+        "description": "Which pull request of which issue to read: a person names the issue, and a team reads\nthose of its run's issue.",
         "properties": {
+          "issue": {
+            "description": "The issue, by id or key. A team's run reads its own issue and may leave it out.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "number": {
-            "description": "The pull request's number on GitHub.",
+            "description": "The pull request's number on GitHub; without it, the issue's newest open one.",
             "format": "int64",
             "type": [
               "integer",
@@ -40987,10 +41079,12 @@
         "description": "The checks of a pull request's head, with one verdict.",
         "properties": {
           "checks": {
+            "description": "Every check, passing, pending, and failing.",
             "items": {
               "description": "One check run or commit status.",
               "properties": {
                 "conclusion": {
+                  "description": "success, failure, neutral, cancelled, skipped, or timed_out once completed; null\nbefore.",
                   "type": [
                     "string",
                     "null"
@@ -41005,6 +41099,7 @@
                   ]
                 },
                 "name": {
+                  "description": "The check's name, such as the CI job.",
                   "type": "string"
                 },
                 "status": {
@@ -41012,6 +41107,7 @@
                   "type": "string"
                 },
                 "url": {
+                  "description": "Its page on GitHub.",
                   "type": "string"
                 }
               },
@@ -41025,10 +41121,12 @@
             "type": "array"
           },
           "failing": {
+            "description": "The checks that failed.",
             "items": {
               "description": "One check run or commit status.",
               "properties": {
                 "conclusion": {
+                  "description": "success, failure, neutral, cancelled, skipped, or timed_out once completed; null\nbefore.",
                   "type": [
                     "string",
                     "null"
@@ -41043,6 +41141,7 @@
                   ]
                 },
                 "name": {
+                  "description": "The check's name, such as the CI job.",
                   "type": "string"
                 },
                 "status": {
@@ -41050,6 +41149,7 @@
                   "type": "string"
                 },
                 "url": {
+                  "description": "Its page on GitHub.",
                   "type": "string"
                 }
               },
@@ -41063,13 +41163,16 @@
             "type": "array"
           },
           "head_sha": {
+            "description": "The head commit the checks ran on.",
             "type": "string"
           },
           "number": {
+            "description": "The pull request's number on GitHub.",
             "format": "int64",
             "type": "integer"
           },
           "pending": {
+            "description": "How many checks have not completed.",
             "format": "uint",
             "minimum": 0,
             "type": "integer"
@@ -41089,7 +41192,7 @@
         ],
         "type": "object"
       },
-      "title": "Read the CI checks of a pull request of this issue"
+      "title": "Read the CI checks of a pull request of an issue"
     },
     {
       "_meta": {
@@ -41432,19 +41535,23 @@
             "type": "boolean"
           },
           "base_ref": {
+            "description": "The branch it merges into.",
             "type": "string"
           },
           "draft": {
+            "description": "Whether it is a draft, not yet ready for review.",
             "type": "boolean"
           },
           "head_ref": {
+            "description": "The branch it merges from.",
             "type": "string"
           },
           "head_sha": {
+            "description": "The commit at the head of that branch.",
             "type": "string"
           },
           "id": {
-            "description": "A pull request's identifier.",
+            "description": "The pull request's id in Gremlet.",
             "examples": [
               "pr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
             ],
@@ -41452,7 +41559,7 @@
             "type": "string"
           },
           "issue_id": {
-            "description": "An issue's identifier.",
+            "description": "The issue that owns it.",
             "examples": [
               "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
             ],
@@ -41464,6 +41571,7 @@
             "type": "string"
           },
           "merged_at": {
+            "description": "When it was merged; null until then.",
             "format": "date-time",
             "type": [
               "string",
@@ -41471,6 +41579,7 @@
             ]
           },
           "number": {
+            "description": "Its number on GitHub.",
             "format": "int64",
             "type": "integer"
           },
@@ -41479,7 +41588,7 @@
             "type": "string"
           },
           "repository_id": {
-            "description": "A project repository's identifier.",
+            "description": "The project repository it is in.",
             "examples": [
               "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
             ],
@@ -41491,9 +41600,11 @@
             "type": "string"
           },
           "title": {
+            "description": "Its title on GitHub.",
             "type": "string"
           },
           "url": {
+            "description": "Its page on GitHub.",
             "type": "string"
           }
         },
@@ -41521,7 +41632,10 @@
       "_meta": {
         "gremlet/capability": "issues",
         "gremlet/exposure": [
-          "mcp_injected"
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
         ],
         "gremlet/operation": "pull_request.get"
       },
@@ -41531,13 +41645,20 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Returns a pull request the run's issue owns as GitHub has it now: its state, draft flag, mergeable state, head and base, body, labels, requested reviewers, and each reviewer's latest decision. Without number, the issue's newest open pull request.",
+      "description": "Returns a pull request the issue owns as GitHub has it now: its state, draft flag, mergeable state, head and base, body, labels, requested reviewers, and each reviewer's latest decision. Without number, the issue's newest open pull request. Anyone who may read the issue may read it; a team reads those of its run's issue.",
       "inputSchema": {
         "additionalProperties": false,
-        "description": "Which of the issue's pull requests: the newest open one when neither is given.",
+        "description": "Which pull request of which issue to read: a person names the issue, and a team reads\nthose of its run's issue.",
         "properties": {
+          "issue": {
+            "description": "The issue, by id or key. A team's run reads its own issue and may leave it out.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "number": {
-            "description": "The pull request's number on GitHub.",
+            "description": "The pull request's number on GitHub; without it, the issue's newest open one.",
             "format": "int64",
             "type": [
               "integer",
@@ -41567,25 +41688,31 @@
             "type": "boolean"
           },
           "author": {
+            "description": "The GitHub login that opened it.",
             "type": "string"
           },
           "base_ref": {
+            "description": "The branch it merges into.",
             "type": "string"
           },
           "body": {
+            "description": "The description. Markdown.",
             "type": "string"
           },
           "draft": {
+            "description": "Whether it is a draft, not yet ready for review.",
             "type": "boolean"
           },
           "head_ref": {
+            "description": "The branch it merges from.",
             "type": "string"
           },
           "head_sha": {
+            "description": "The commit at the head of that branch.",
             "type": "string"
           },
           "id": {
-            "description": "A pull request's identifier.",
+            "description": "The pull request's id in Gremlet.",
             "examples": [
               "pr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
             ],
@@ -41593,7 +41720,7 @@
             "type": "string"
           },
           "issue_id": {
-            "description": "An issue's identifier.",
+            "description": "The issue that owns it.",
             "examples": [
               "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
             ],
@@ -41601,6 +41728,7 @@
             "type": "string"
           },
           "labels": {
+            "description": "Its labels on GitHub.",
             "items": {
               "type": "string"
             },
@@ -41611,6 +41739,7 @@
             "type": "string"
           },
           "merged_at": {
+            "description": "When it was merged; null until then.",
             "format": "date-time",
             "type": [
               "string",
@@ -41618,6 +41747,7 @@
             ]
           },
           "number": {
+            "description": "Its number on GitHub.",
             "format": "int64",
             "type": "integer"
           },
@@ -41626,7 +41756,7 @@
             "type": "string"
           },
           "repository_id": {
-            "description": "A project repository's identifier.",
+            "description": "The project repository it is in.",
             "examples": [
               "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
             ],
@@ -41634,6 +41764,7 @@
             "type": "string"
           },
           "requested_reviewers": {
+            "description": "GitHub logins asked for a review.",
             "items": {
               "type": "string"
             },
@@ -41645,6 +41776,7 @@
               "description": "A reviewer's latest decision.",
               "properties": {
                 "author": {
+                  "description": "The reviewer's GitHub login.",
                   "type": "string"
                 },
                 "provenance": {
@@ -41687,6 +41819,7 @@
                   "type": "string"
                 },
                 "submitted_at": {
+                  "description": "When the decision was given, as GitHub reports it.",
                   "type": "string"
                 }
               },
@@ -41705,9 +41838,11 @@
             "type": "string"
           },
           "title": {
+            "description": "Its title on GitHub.",
             "type": "string"
           },
           "url": {
+            "description": "Its page on GitHub.",
             "type": "string"
           }
         },
@@ -41734,7 +41869,7 @@
         ],
         "type": "object"
       },
-      "title": "Read a pull request of this issue"
+      "title": "Read a pull request of an issue"
     },
     {
       "_meta": {
@@ -41805,19 +41940,23 @@
                 "type": "boolean"
               },
               "base_ref": {
+                "description": "The branch it merges into.",
                 "type": "string"
               },
               "draft": {
+                "description": "Whether it is a draft, not yet ready for review.",
                 "type": "boolean"
               },
               "head_ref": {
+                "description": "The branch it merges from.",
                 "type": "string"
               },
               "head_sha": {
+                "description": "The commit at the head of that branch.",
                 "type": "string"
               },
               "id": {
-                "description": "A pull request's identifier.",
+                "description": "The pull request's id in Gremlet.",
                 "examples": [
                   "pr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                 ],
@@ -41825,7 +41964,7 @@
                 "type": "string"
               },
               "issue_id": {
-                "description": "An issue's identifier.",
+                "description": "The issue that owns it.",
                 "examples": [
                   "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                 ],
@@ -41837,6 +41976,7 @@
                 "type": "string"
               },
               "merged_at": {
+                "description": "When it was merged; null until then.",
                 "format": "date-time",
                 "type": [
                   "string",
@@ -41844,6 +41984,7 @@
                 ]
               },
               "number": {
+                "description": "Its number on GitHub.",
                 "format": "int64",
                 "type": "integer"
               },
@@ -41852,7 +41993,7 @@
                 "type": "string"
               },
               "repository_id": {
-                "description": "A project repository's identifier.",
+                "description": "The project repository it is in.",
                 "examples": [
                   "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                 ],
@@ -41864,9 +42005,11 @@
                 "type": "string"
               },
               "title": {
+                "description": "Its title on GitHub.",
                 "type": "string"
               },
               "url": {
+                "description": "Its page on GitHub.",
                 "type": "string"
               }
             },
@@ -42083,19 +42226,23 @@
             "type": "boolean"
           },
           "base_ref": {
+            "description": "The branch it merges into.",
             "type": "string"
           },
           "draft": {
+            "description": "Whether it is a draft, not yet ready for review.",
             "type": "boolean"
           },
           "head_ref": {
+            "description": "The branch it merges from.",
             "type": "string"
           },
           "head_sha": {
+            "description": "The commit at the head of that branch.",
             "type": "string"
           },
           "id": {
-            "description": "A pull request's identifier.",
+            "description": "The pull request's id in Gremlet.",
             "examples": [
               "pr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
             ],
@@ -42103,7 +42250,7 @@
             "type": "string"
           },
           "issue_id": {
-            "description": "An issue's identifier.",
+            "description": "The issue that owns it.",
             "examples": [
               "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
             ],
@@ -42115,6 +42262,7 @@
             "type": "string"
           },
           "merged_at": {
+            "description": "When it was merged; null until then.",
             "format": "date-time",
             "type": [
               "string",
@@ -42122,6 +42270,7 @@
             ]
           },
           "number": {
+            "description": "Its number on GitHub.",
             "format": "int64",
             "type": "integer"
           },
@@ -42130,7 +42279,7 @@
             "type": "string"
           },
           "repository_id": {
-            "description": "A project repository's identifier.",
+            "description": "The project repository it is in.",
             "examples": [
               "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
             ],
@@ -42142,9 +42291,11 @@
             "type": "string"
           },
           "title": {
+            "description": "Its title on GitHub.",
             "type": "string"
           },
           "url": {
+            "description": "Its page on GitHub.",
             "type": "string"
           }
         },

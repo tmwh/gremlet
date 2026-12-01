@@ -209,6 +209,78 @@ impl TestPlatform {
         }
     }
 
+    /// The pull request #101 that pull_request.get's and pull_request.checks' examples read: on
+    /// the fake GitHub in `acme/app` with a passing check on its head, owned by the example
+    /// issue in a second repository of the example project, so the example repository can still
+    /// be detached. Called after the structure and GitHub fixtures.
+    pub async fn pull_request_fixture(&self, org: &TestOrganization) {
+        use gremlet_integrations::testing::FakeCheck;
+
+        let fake = self.fake_github();
+        let number = fake.open_pull("acme", "app", "fix-login", "Fix the login redirect");
+        assert_eq!(number, 101, "the examples name pull request #101");
+        let head_sha = format!("{number:040x}");
+        fake.set_check(
+            &head_sha,
+            FakeCheck {
+                name: "build".to_owned(),
+                status: "completed".to_owned(),
+                conclusion: Some("success".to_owned()),
+                job_id: Some(1),
+            },
+            None,
+        );
+        let installation: GitHubInstallationId = EXAMPLE_INSTALLATION.parse().expect("an id");
+        let mut tenant = self
+            .database
+            .db
+            .begin_tenant(org.id.uuid())
+            .await
+            .expect("tenant");
+        let repository = uuid_v7();
+        tenant
+            .insert_project_repository(&gremlet_db::NewProjectRepository {
+                id: repository,
+                project_id: "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    .parse::<gremlet_core::id::ProjectId>()
+                    .expect("a project id")
+                    .uuid(),
+                provider: "github",
+                remote_url: "https://github.com/acme/app.git",
+                github_repository_id: None,
+                default_branch: "main",
+            })
+            .await
+            .expect("a repository is stored");
+        tenant
+            .claim_pull_request(&gremlet_db::NewPullRequest {
+                id: uuid_v7(),
+                issue_id: "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    .parse::<gremlet_core::id::IssueId>()
+                    .expect("an issue id")
+                    .uuid(),
+                repository_id: repository,
+                installation_id: installation.uuid(),
+                github_repository: "acme/app",
+                number: 101,
+                url: "https://github.com/acme/app/pull/101",
+                title: "Fix the login redirect",
+                head_ref: "fix-login",
+                head_sha: &head_sha,
+                base_ref: "main",
+                state: "open",
+                draft: false,
+                mergeable_state: "clean",
+                merged_at: None,
+                adopted: true,
+                created_by_run_id: None,
+                next_poll_at: None,
+            })
+            .await
+            .expect("a pull request is stored");
+        tenant.commit().await.expect("commit");
+    }
+
     async fn build(
         registry: Registry,
         github: Option<crate::github::GitHubSettings>,

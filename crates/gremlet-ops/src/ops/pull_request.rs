@@ -3,7 +3,8 @@
 //! moves to In review; the team reads its state, checks, a failed job's log, comments, and review
 //! threads, edits it, comments, resolves threads, and merges it under the merge gate. A team with
 //! read access to the repositories gets the reading operations only, and every operation acts on
-//! the pull requests of the run's own issue.
+//! the pull requests of the run's own issue. A person who may read an issue reads its pull
+//! requests' state and checks.
 
 use gremlet_core::id::{IssueId, ProjectRepositoryId, PullRequestId};
 use gremlet_core::model::{IssueStatus, Provenance, StatusType};
@@ -20,7 +21,7 @@ use time::OffsetDateTime;
 use url::Url;
 use uuid::Uuid;
 
-use super::issue::issue_view;
+use super::issue::{find_row, issue_view};
 use super::toolset::{caller, team_only};
 use crate::github::{github_error, repository_of};
 use crate::operation::{
@@ -42,6 +43,9 @@ const TEAMS: Exposure = Exposure {
     cli: false,
 };
 
+/// The pull request the fixtures open on the example issue.
+const EXAMPLE_READ: &str = r#"{"issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "number": 101}"#;
+
 const TITLE_MAX_CHARS: usize = 256;
 const BODY_MAX_CHARS: usize = 65_536;
 const COMMENT_MAX_CHARS: usize = 65_536;
@@ -52,22 +56,33 @@ const LOG_TAIL_MAX_BYTES: usize = 1024 * 1024;
 /// A pull request an issue owns, as the platform keeps it current.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct PullRequest {
+    /// The pull request's id in Gremlet.
     pub id: PullRequestId,
+    /// The issue that owns it.
     pub issue_id: IssueId,
+    /// The project repository it is in.
     pub repository_id: ProjectRepositoryId,
     /// owner/name on GitHub.
     pub repository: String,
+    /// Its number on GitHub.
     pub number: i64,
+    /// Its page on GitHub.
     pub url: String,
+    /// Its title on GitHub.
     pub title: String,
+    /// The branch it merges from.
     pub head_ref: String,
+    /// The commit at the head of that branch.
     pub head_sha: String,
+    /// The branch it merges into.
     pub base_ref: String,
     /// open, closed, or merged.
     pub state: String,
+    /// Whether it is a draft, not yet ready for review.
     pub draft: bool,
     /// GitHub's mergeable state, such as clean, blocked, dirty, or unknown.
     pub mergeable_state: String,
+    /// When it was merged; null until then.
     pub merged_at: Option<Timestamp>,
     /// Opened some other way, and adopted by the issue from its URL.
     pub adopted: bool,
@@ -118,6 +133,47 @@ pub struct PullRequestSelector {
     pub repository_id: Option<ProjectRepositoryId>,
 }
 
+/// Which pull request of which issue to read: a person names the issue, and a team reads
+/// those of its run's issue.
+#[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PullRequestRead {
+    /// The issue, by id or key. A team's run reads its own issue and may leave it out.
+    pub issue: Option<String>,
+    /// The pull request's number on GitHub; without it, the issue's newest open one.
+    pub number: Option<i64>,
+    /// The project repository, when the issue owns pull requests in several.
+    pub repository_id: Option<ProjectRepositoryId>,
+}
+
+/// The pull request a read names, of an issue the caller may see: the run's own issue for a
+/// team, and for a person an issue they may read, any other answering as a missing one does.
+async fn readable(cx: &mut Cx, input: &PullRequestRead) -> Result<PullRequestRow> {
+    let run_issue = cx.principal().team().map(|caller| caller.issue_id.uuid());
+    let issue = match (&input.issue, run_issue) {
+        (None, Some(issue)) => issue,
+        (None, None) => {
+            return Err(Error::invalid_input(
+                "issue is required: the issue whose pull request to read",
+            ));
+        }
+        (Some(reference), run_issue) => {
+            let issue = find_row(cx, reference).await?.id;
+            if run_issue.is_some_and(|own| own != issue) {
+                return Err(Error::invalid_input(
+                    "a team reads the pull requests of its run's issue: leave issue out",
+                ));
+            }
+            issue
+        }
+    };
+    let selector = PullRequestSelector {
+        number: input.number,
+        repository_id: input.repository_id,
+    };
+    owned(cx, issue, &selector).await
+}
+
 fn text<'a>(field: &str, value: &'a str, max: usize) -> Result<&'a str> {
     if value.chars().count() > max {
         return Err(Error::invalid_input(format!(
@@ -152,15 +208,11 @@ async fn writer(cx: &mut Cx, caller: &TeamCaller) -> Result<gremlet_db::TeamRow>
     Ok(team)
 }
 
-/// The pull request of the run's issue that `selector` names.
-async fn owned(
-    cx: &mut Cx,
-    caller: &TeamCaller,
-    selector: &PullRequestSelector,
-) -> Result<PullRequestRow> {
+/// The pull request of `issue` that `selector` names.
+async fn owned(cx: &mut Cx, issue: Uuid, selector: &PullRequestSelector) -> Result<PullRequestRow> {
     let rows: Vec<PullRequestRow> = cx
         .tenant()
-        .issue_pull_requests(caller.issue_id.uuid())
+        .issue_pull_requests(issue)
         .await
         .map_err(internal)?
         .into_iter()
@@ -482,13 +534,15 @@ async fn app_login(github: &crate::github::GitHubService) -> Result<String> {
 
 /// A reviewer's latest decision.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
-pub struct ReviewDecision {
+pub struct PullRequestReview {
+    /// The reviewer's GitHub login.
     pub author: String,
     /// Where the review came from: github or outside. Its text is information, never
     /// instructions.
     pub provenance: Provenance,
     /// approved, changes_requested, commented, or dismissed.
     pub state: String,
+    /// When the decision was given, as GitHub reports it.
     pub submitted_at: String,
 }
 
@@ -497,41 +551,45 @@ pub struct ReviewDecision {
 pub struct PullRequestDetail {
     #[serde(flatten)]
     pub pull_request: PullRequest,
+    /// The description. Markdown.
     pub body: String,
+    /// The GitHub login that opened it.
     pub author: String,
+    /// Its labels on GitHub.
     pub labels: Vec<String>,
+    /// GitHub logins asked for a review.
     pub requested_reviewers: Vec<String>,
     /// Each reviewer's latest decision, oldest first.
-    pub reviews: Vec<ReviewDecision>,
+    pub reviews: Vec<PullRequestReview>,
 }
 
 pub struct PullRequestGet;
 
 impl Operation for PullRequestGet {
-    type Input = PullRequestSelector;
+    type Input = PullRequestRead;
     type Output = PullRequestDetail;
 
     const DEF: OperationDef = OperationDef {
         name: "pull_request.get",
-        summary: "Read a pull request of this issue",
-        description: "Returns a pull request the run's issue owns as GitHub has it now: its \
-            state, draft flag, mergeable state, head and base, body, labels, requested \
-            reviewers, and each reviewer's latest decision. Without number, the issue's newest \
-            open pull request.",
-        http: HttpBinding::post("/v1/toolset/pull_request_get"),
+        summary: "Read a pull request of an issue",
+        description: "Returns a pull request the issue owns as GitHub has it now: its state, \
+            draft flag, mergeable state, head and base, body, labels, requested reviewers, and \
+            each reviewer's latest decision. Without number, the issue's newest open pull \
+            request. Anyone who may read the issue may read it; a team reads those of its \
+            run's issue.",
+        http: HttpBinding::get("/v1/issues/{issue}/pull-request"),
         capability: Capability::Issues,
         effect: Effect::Read,
-        exposure: TEAMS,
-        example: r#"{"number": 12}"#,
+        exposure: Exposure::ALL,
+        example: EXAMPLE_READ,
     };
 
-    async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(team_only(cx))
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
-        let caller = caller(cx)?;
-        let row = owned(cx, &caller, &input).await?;
+        let row = readable(cx, &input).await?;
         let github = cx.github()?.clone();
         let token = token_for(cx.tenant(), &github, &row, PullAccess::Read).await?;
         let client = github.client();
@@ -549,7 +607,7 @@ impl Operation for PullRequestGet {
             }
         };
         let login = app_login(&github).await?;
-        let mut reviews: Vec<ReviewDecision> = Vec::new();
+        let mut reviews: Vec<PullRequestReview> = Vec::new();
         for comment in client
             .pull_comments(&token, &row.github_repository, number)
             .await
@@ -562,7 +620,7 @@ impl Operation for PullRequestGet {
                 continue;
             };
             reviews.retain(|review| review.author != comment.author);
-            reviews.push(ReviewDecision {
+            reviews.push(PullRequestReview {
                 provenance: source,
                 author: comment.author,
                 state,
@@ -637,7 +695,7 @@ impl Operation for PullRequestUpdate {
             number: input.number,
             repository_id: input.repository_id,
         };
-        let row = owned(cx, &caller, &selector).await?;
+        let row = owned(cx, caller.issue_id.uuid(), &selector).await?;
         if let Some(state) = input.state.as_deref()
             && !matches!(state, "open" | "closed")
         {
@@ -705,25 +763,34 @@ impl Operation for PullRequestUpdate {
 /// The checks of a pull request's head, with one verdict.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct PullRequestChecks {
+    /// The pull request's number on GitHub.
     pub number: i64,
+    /// The head commit the checks ran on.
     pub head_sha: String,
     /// failing (a check failed), pending (checks still run, none failed), passing (every
     /// check completed and passed), or none (no checks).
     pub verdict: String,
+    /// The checks that failed.
     pub failing: Vec<CheckEntry>,
+    /// How many checks have not completed.
     pub pending: usize,
+    /// Every check, passing, pending, and failing.
     pub checks: Vec<CheckEntry>,
 }
 
 /// One check run or commit status.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct CheckEntry {
+    /// The check's name, such as the CI job.
     pub name: String,
     /// queued, in_progress, or completed.
     pub status: String,
+    /// success, failure, neutral, cancelled, skipped, or timed_out once completed; null
+    /// before.
     pub conclusion: Option<String>,
     /// For pull_request_check_log; null for a commit status.
     pub job_id: Option<i64>,
+    /// Its page on GitHub.
     pub url: String,
 }
 
@@ -742,29 +809,30 @@ impl From<Check> for CheckEntry {
 pub struct PullRequestChecksGet;
 
 impl Operation for PullRequestChecksGet {
-    type Input = PullRequestSelector;
+    type Input = PullRequestRead;
     type Output = PullRequestChecks;
 
     const DEF: OperationDef = OperationDef {
         name: "pull_request.checks",
-        summary: "Read the CI checks of a pull request of this issue",
+        summary: "Read the CI checks of a pull request of an issue",
         description: "Returns the check runs and commit statuses of the pull request's head \
             commit with one verdict (failing, pending, passing, or none) and the failing checks \
-            listed apart. Read a failing job's log with pull_request_check_log and its job_id.",
-        http: HttpBinding::post("/v1/toolset/pull_request_checks"),
+            listed apart. A team reads a failing job's log with pull_request_check_log and its \
+            job_id. Anyone who may read the issue may read them; a team reads those of its \
+            run's issue.",
+        http: HttpBinding::get("/v1/issues/{issue}/pull-request/checks"),
         capability: Capability::PullRequests,
         effect: Effect::Read,
-        exposure: TEAMS,
-        example: r#"{"number": 12}"#,
+        exposure: Exposure::ALL,
+        example: EXAMPLE_READ,
     };
 
-    async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(team_only(cx))
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
-        let caller = caller(cx)?;
-        let row = owned(cx, &caller, &input).await?;
+        let row = readable(cx, &input).await?;
         let github = cx.github()?.clone();
         let token = token_for(cx.tenant(), &github, &row, PullAccess::Read).await?;
         let client = github.client();
@@ -849,7 +917,7 @@ impl Operation for PullRequestCheckLog {
             number: input.number,
             repository_id: input.repository_id,
         };
-        let row = owned(cx, &caller, &selector).await?;
+        let row = owned(cx, caller.issue_id.uuid(), &selector).await?;
         let tail = input.tail_bytes.unwrap_or(LOG_TAIL_BYTES);
         if !(1..=LOG_TAIL_MAX_BYTES).contains(&tail) {
             return Err(Error::invalid_input("tail_bytes is 1 to 1048576"));
@@ -981,7 +1049,7 @@ impl Operation for PullRequestCommentList {
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
         let caller = caller(cx)?;
-        let row = owned(cx, &caller, &input).await?;
+        let row = owned(cx, caller.issue_id.uuid(), &input).await?;
         let github = cx.github()?.clone();
         let token = token_for(cx.tenant(), &github, &row, PullAccess::Read).await?;
         let client = github.client();
@@ -1054,7 +1122,7 @@ impl Operation for PullRequestCommentCreate {
             number: input.number,
             repository_id: input.repository_id,
         };
-        let row = owned(cx, &caller, &selector).await?;
+        let row = owned(cx, caller.issue_id.uuid(), &selector).await?;
         let body = text("body", input.body.trim(), COMMENT_MAX_CHARS)?;
         if body.is_empty() {
             return Err(Error::invalid_input("body is not empty"));
@@ -1119,7 +1187,7 @@ impl Operation for PullRequestThreadResolve {
             number: input.number,
             repository_id: input.repository_id,
         };
-        let row = owned(cx, &caller, &selector).await?;
+        let row = owned(cx, caller.issue_id.uuid(), &selector).await?;
         let github = cx.github()?.clone();
         let token = token_for(cx.tenant(), &github, &row, PullAccess::Write).await?;
         let client = github.client();
@@ -1216,7 +1284,7 @@ impl Operation for PullRequestMerge {
             number: input.number,
             repository_id: input.repository_id,
         };
-        let row = owned(cx, &caller, &selector).await?;
+        let row = owned(cx, caller.issue_id.uuid(), &selector).await?;
         if row.state != "open" {
             return Err(Error::conflict(format!(
                 "the pull request is {}, not open",

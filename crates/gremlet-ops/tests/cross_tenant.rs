@@ -282,6 +282,8 @@ async fn no_operation_reads_or_changes_another_organization() {
     // The instance's GitHub App, alpha's installation in the GitHub operations' examples, and
     // one of bravo's that alpha never sees.
     test.github_fixtures(&alpha, Some(&bravo)).await;
+    // The pull request the pull request reads' examples name, on alpha's example issue.
+    test.pull_request_fixture(&alpha).await;
     // The workspace and terminal in the workspace terminal operations' examples, and one of
     // bravo's for alpha's calls to miss.
     test.terminal_fixtures(&alpha).await;
