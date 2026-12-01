@@ -60,11 +60,11 @@ msgstr "Advanced settings"
 msgid "Agent"
 msgstr "Agent"
 
-#: src/company/teams/team-roster.tsx:388
+#: src/company/teams/team-roster.tsx:390
 msgid "Agent repository access"
 msgstr "Agent repository access"
 
-#: src/company/teams/team-roster.tsx:429
+#: src/company/teams/team-roster.tsx:431
 msgid "Agent saved."
 msgstr "Agent saved."
 
@@ -80,11 +80,11 @@ msgstr "Agents"
 msgid "Agents that run on your own computer run as your operating-system user and are not confined to their workspaces. They can read and change anything you can."
 msgstr "Agents that run on your own computer run as your operating-system user and are not confined to their workspaces. They can read and change anything you can."
 
-#: src/company/teams/team-roster.tsx:366
+#: src/company/teams/team-roster.tsx:368
 msgid "Allow no tools"
 msgstr "Allow no tools"
 
-#: src/company/teams/team-roster.tsx:389
+#: src/company/teams/team-roster.tsx:391
 msgid "An agent can only have the team’s access or less."
 msgstr "An agent can only have the team’s access or less."
 
@@ -96,16 +96,16 @@ msgstr "Any worker pool"
 msgid "Appearance"
 msgstr "Appearance"
 
-#: src/company/teams/team-roster.tsx:494
+#: src/company/teams/team-roster.tsx:496
 msgid "Archive"
 msgstr "Archive"
 
 #. placeholder {0}: agent.name
-#: src/company/teams/team-roster.tsx:474
+#: src/company/teams/team-roster.tsx:476
 msgid "Archive {0}?"
 msgstr "Archive {0}?"
 
-#: src/company/teams/team-roster.tsx:469
+#: src/company/teams/team-roster.tsx:471
 msgid "Archive subagent"
 msgstr "Archive subagent"
 
@@ -138,7 +138,7 @@ msgid "Browser sign-in is not available inside the desktop app."
 msgstr "Browser sign-in is not available inside the desktop app."
 
 #: src/company/projects/add-project-dialog.tsx:186
-#: src/company/teams/team-roster.tsx:486
+#: src/company/teams/team-roster.tsx:488
 #: src/design-reference.tsx:240
 msgid "Cancel"
 msgstr "Cancel"
@@ -163,7 +163,7 @@ msgstr "Card, label, input, and button"
 msgid "Change status"
 msgstr "Change status"
 
-#: src/company/teams/team-roster.tsx:420
+#: src/company/teams/team-roster.tsx:422
 #: src/company/teams/team-settings.tsx:351
 msgid "Changes apply from the team’s next run."
 msgstr "Changes apply from the team’s next run."
@@ -189,7 +189,7 @@ msgstr "Checking your session"
 msgid "Claude Code"
 msgstr "Claude Code"
 
-#: src/company/teams/team-roster.tsx:371
+#: src/company/teams/team-roster.tsx:373
 msgid "Claude Code supports enforcing native tool limits per subagent."
 msgstr "Claude Code supports enforcing native tool limits per subagent."
 
@@ -211,7 +211,7 @@ msgstr "Codex"
 msgid "Codex CLI"
 msgstr "Codex CLI"
 
-#: src/company/teams/team-roster.tsx:373
+#: src/company/teams/team-roster.tsx:375
 msgid "Codex CLI only enforces some per-subagent tool limits. It can disable groups of tools, but does not support a per-subagent allowlist for every tool."
 msgstr "Codex CLI only enforces some per-subagent tool limits. It can disable groups of tools, but does not support a per-subagent allowlist for every tool."
 
@@ -308,7 +308,7 @@ msgstr "Could not reach the instance. Try again."
 msgid "Could not sign out. Try again."
 msgstr "Could not sign out. Try again."
 
-#: src/company/teams/team-roster.tsx:232
+#: src/company/teams/team-roster.tsx:234
 msgid "Couldn’t archive this subagent. Try again."
 msgstr "Couldn’t archive this subagent. Try again."
 
@@ -328,7 +328,7 @@ msgstr "Couldn’t refresh the roster."
 msgid "Couldn’t save these settings. Check the fields and try again."
 msgstr "Couldn’t save these settings. Check the fields and try again."
 
-#: src/company/teams/team-roster.tsx:219
+#: src/company/teams/team-roster.tsx:221
 msgid "Couldn’t save this agent. Check the fields and try again."
 msgstr "Couldn’t save this agent. Check the fields and try again."
 
@@ -377,7 +377,7 @@ msgstr "Desktop"
 msgid "Dialog"
 msgstr "Dialog"
 
-#: src/company/teams/team-roster.tsx:450
+#: src/company/teams/team-roster.tsx:452
 #: src/company/teams/team-settings.tsx:377
 msgid "Discard"
 msgstr "Discard"
@@ -402,7 +402,7 @@ msgstr "Dropdown menu"
 msgid "Edit an issue"
 msgstr "Edit an issue"
 
-#: src/company/teams/team-roster.tsx:326
+#: src/company/teams/team-roster.tsx:328
 msgid "Effort"
 msgstr "Effort"
 
@@ -420,7 +420,7 @@ msgstr "Engineering"
 msgid "Enter a JSON object of at most 16 KiB for additional settings."
 msgstr "Enter a JSON object of at most 16 KiB for additional settings."
 
-#: src/company/teams/team-roster.tsx:185
+#: src/company/teams/team-roster.tsx:186
 msgid "Enter at most 200 tool names, each up to 200 characters."
 msgstr "Enter at most 200 tool names, each up to 200 characters."
 
@@ -428,7 +428,7 @@ msgstr "Enter at most 200 tool names, each up to 200 characters."
 msgid "Enter the address of the Gremlet instance your organization runs. You can change it later in Settings."
 msgstr "Enter the address of the Gremlet instance your organization runs. You can change it later in Settings."
 
-#: src/company/teams/team-roster.tsx:341
+#: src/company/teams/team-roster.tsx:343
 msgid "Enter tool names separated by commas or new lines. Leave blank for the harness defaults."
 msgstr "Enter tool names separated by commas or new lines. Leave blank for the harness defaults."
 
@@ -461,7 +461,7 @@ msgstr "Go to inbox"
 msgid "Gremlet design system"
 msgstr "Gremlet design system"
 
-#: src/company/teams/team-roster.tsx:271
+#: src/company/teams/team-roster.tsx:273
 msgid "Handle"
 msgstr "Handle"
 
@@ -470,8 +470,8 @@ msgid "Harness"
 msgstr "Harness"
 
 #: src/company/teams/team-roster.tsx:93
-#: src/company/teams/team-roster.tsx:322
-#: src/company/teams/team-roster.tsx:332
+#: src/company/teams/team-roster.tsx:324
+#: src/company/teams/team-roster.tsx:334
 msgid "Harness default"
 msgstr "Harness default"
 
@@ -497,7 +497,7 @@ msgstr "In review"
 msgid "Inbox"
 msgstr "Inbox"
 
-#: src/company/teams/team-roster.tsx:399
+#: src/company/teams/team-roster.tsx:401
 msgid "Inherit team access"
 msgstr "Inherit team access"
 
@@ -510,7 +510,7 @@ msgstr "Instance"
 msgid "Instance address"
 msgstr "Instance address"
 
-#: src/company/teams/team-roster.tsx:304
+#: src/company/teams/team-roster.tsx:306
 msgid "Instructions"
 msgstr "Instructions"
 
@@ -553,7 +553,7 @@ msgstr "Key fingerprint"
 msgid "Lead"
 msgstr "Lead"
 
-#: src/company/teams/team-roster.tsx:272
+#: src/company/teams/team-roster.tsx:274
 msgid "Leave blank to generate it from the name."
 msgstr "Leave blank to generate it from the name."
 
@@ -624,11 +624,11 @@ msgstr "Member"
 msgid "Mode"
 msgstr "Mode"
 
-#: src/company/teams/team-roster.tsx:316
+#: src/company/teams/team-roster.tsx:318
 msgid "Model"
 msgstr "Model"
 
-#: src/company/teams/team-roster.tsx:258
+#: src/company/teams/team-roster.tsx:260
 msgid "Name"
 msgstr "Name"
 
@@ -640,7 +640,7 @@ msgstr "Navigation"
 msgid "Needs you"
 msgstr "Needs you"
 
-#: src/company/teams/team-roster.tsx:249
+#: src/company/teams/team-roster.tsx:251
 msgid "New subagent"
 msgstr "New subagent"
 
@@ -707,9 +707,9 @@ msgstr "Offline"
 msgid "oh-my-pi"
 msgstr "oh-my-pi"
 
-#: src/company/teams/team-roster.tsx:378
-msgid "oh-my-pi only enforces some per-subagent tool limits. Don’t rely on this list as a security boundary."
-msgstr "oh-my-pi only enforces some per-subagent tool limits. Don’t rely on this list as a security boundary."
+#: src/company/teams/team-roster.tsx:380
+msgid "oh-my-pi can restrict built-in tools per subagent. This list does not restrict tools added by MCP servers or extensions."
+msgstr "oh-my-pi can restrict built-in tools per subagent. This list does not restrict tools added by MCP servers or extensions."
 
 #: src/company/projects/project-team-tree.tsx:83
 #: src/company/teams/teams-page.tsx:151
@@ -895,7 +895,7 @@ msgstr "Review activity and spending across your teams."
 msgid "Review the release checklist"
 msgstr "Review the release checklist"
 
-#: src/company/teams/team-roster.tsx:288
+#: src/company/teams/team-roster.tsx:290
 msgid "Role"
 msgstr "Role"
 
@@ -915,7 +915,7 @@ msgstr "Running elsewhere"
 msgid "Save address"
 msgstr "Save address"
 
-#: src/company/teams/team-roster.tsx:442
+#: src/company/teams/team-roster.tsx:444
 msgid "Save agent"
 msgstr "Save agent"
 
@@ -1100,7 +1100,7 @@ msgstr "Teams are listed in reporting order."
 msgid "The email or password is incorrect."
 msgstr "The email or password is incorrect."
 
-#: src/company/teams/team-roster.tsx:291
+#: src/company/teams/team-roster.tsx:293
 msgid "The lead reads this to decide when to call the subagent."
 msgstr "The lead reads this to decide when to call the subagent."
 
@@ -1151,7 +1151,7 @@ msgstr "This moves {title} to In review in the example table."
 msgid "This screen is only available in the Gremlet desktop app."
 msgstr "This screen is only available in the Gremlet desktop app."
 
-#: src/company/teams/team-roster.tsx:477
+#: src/company/teams/team-roster.tsx:479
 msgid "This subagent will no longer be part of the team’s roster."
 msgstr "This subagent will no longer be part of the team’s roster."
 
@@ -1174,7 +1174,7 @@ msgstr "Toggle sidebar"
 msgid "Too many attempts. Wait before trying again."
 msgstr "Too many attempts. Wait before trying again."
 
-#: src/company/teams/team-roster.tsx:339
+#: src/company/teams/team-roster.tsx:341
 msgid "Tools"
 msgstr "Tools"
 
