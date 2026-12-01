@@ -96,7 +96,7 @@ Screens.settings = {
     } else if (sec === "members") {
       body = '<h2 class="h2">Members</h2><div class="block"><table class="tbl cards"><thead><tr><th>Person</th><th>Role</th><th>Responsible for</th><th></th></tr></thead><tbody>' + Object.keys(DATA.people).map(function (id) {
         var p = person(id);
-        return '<tr><td class="full"><span class="row">' + personAv(id, 24) + '<b style="font-weight:600">' + esc(p.name) + "</b></span></td><td>" + p.role + '</td><td class="muted">' + (id === "wen" ? "No teams" : id === "mira" ? "Management, Core team, Core team 2, Launch team" : "Web team") + '</td><td class="r"><button class="btn btn-ghost btn-sm btn-icon" aria-label="More">' + icon("more") + "</button></td></tr>";
+        return '<tr><td class="full"><span class="row">' + personAv(id, 24) + '<b style="font-weight:600">' + esc(p.name) + '</b><span class="grow only-phone"></span><button class="btn btn-ghost btn-sm btn-icon only-phone" aria-label="More">' + icon("more") + "</button></span></td><td>" + p.role + '</td><td class="muted">' + (id === "wen" ? "No teams" : id === "mira" ? "Management, Core team, Core team 2, Launch team" : "Web team") + '</td><td class="r only-desk"><button class="btn btn-ghost btn-sm btn-icon" aria-label="More">' + icon("more") + "</button></td></tr>";
       }).join("") + '</tbody></table></div><button class="btn btn-outline" style="align-self:flex-start"' + act("toast", "Invitation link copied. It works once and lasts 7 days.") + ">" + icon("plus", "sm") + "Invite a person</button>";
     } else if (sec === "appearance") {
       body = '<h2 class="h2">Appearance</h2><p class="lead">How Gremlet looks to you. Nobody else sees your choice.</p>' +

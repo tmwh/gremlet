@@ -858,6 +858,127 @@ button.rule:hover { background: var(--muted); }
   .lim > :last-child { max-width: 46vw; }
 }
 
+/* ---- phone: everything fits at 320 to 430 px, and sentences are not cut ---- */
+.vh-t { display: flex; align-items: center; gap: 10px; min-width: 0; }
+@media (max-width: 760px) {
+  /* the prototype's own bar: two rows instead of one that runs off the screen */
+  #root { display: flex; flex-direction: column; }
+  .demo { height: auto; flex: none; flex-wrap: wrap; gap: 6px 8px; padding: 4px 10px; overflow: visible; white-space: normal; }
+  .demo > b, .demo > .muted, .demo > .grow { display: none; }
+  .demo select { height: 36px; font-size: 16px; flex: 1 1 96px; min-width: 0; }
+  .demo > #demo-jump { order: -2; flex: 1 1 calc(100% - 160px); }
+  .demo > .demo-more { order: -1; flex: none; }
+  .demo > .demo-more[aria-expanded="true"] .ic { transform: rotate(180deg); }
+  .demo[data-open="false"] > :not(#demo-jump):not(.demo-more) { display: none; }
+  .demo + .app { height: auto; flex: 1; min-height: 0; }
+  .app { flex: 1; min-height: 0; }
+
+  /* controls: 16 px text so a phone does not zoom on focus, and targets a thumb can hit */
+  .input, .select, .area { font-size: 16px; height: 44px; }
+  .area { height: auto; }
+  .tbl .input, .tbl .select, .tbl.pol .input, .tbl.pol .select { height: 40px; }
+  .btn { height: 44px; } .btn-icon { width: 44px; }
+  .btn-sm { height: 36px; } .btn-sm.btn-icon { width: 36px; }
+  .chip { height: 30px; }
+  .seg button { height: 36px; }
+  .work-sum { height: 32px; font-size: 13.5px; }
+
+  /* small text that carries a sentence */
+  .facts, .callout, .notice, .runbar, .mini, .lim, .setrow .d, .rule .d, .tbl.pol td, .banner, .pv-d > summary { font-size: 13.5px; }
+  .rundiv, .msg .by .role, .msg .by time, .msg .delivery, .sec-h, .tbl th, .lrow2 .runline, .tbl td .d, .ask-h { font-size: 12.5px; }
+
+  /* headers */
+  .vh:not([style]) { height: auto; min-height: 52px; flex-wrap: wrap; row-gap: 4px; padding-top: 4px; padding-bottom: 4px; }
+  .vh > h1 { white-space: nowrap; }
+  .vh-t { flex: 1 1 0; flex-direction: column; align-items: flex-start; gap: 0; }
+  .vh-t ~ .grow { display: none; }
+  .vh-t .key { font-size: 11.5px; line-height: 1.3; }
+  .vh-t h1.trunc { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 15px; line-height: 1.25; }
+  .subtabs { overflow-x: auto; scrollbar-width: none; }
+  .subtabs::-webkit-scrollbar { display: none; }
+  .subtabs { padding: 0 4px; }
+  .subtabs .tab { padding: 0 6px; }
+
+  /* the status line and the strips above the composer say the whole sentence */
+  .runbar { flex-wrap: wrap; row-gap: 2px; }
+  .runbar > .sep { display: none; }
+  .runbar > .what { order: 9; flex: 1 1 100%; white-space: normal; overflow: visible; }
+  .runbar > .btn { margin-left: auto; }
+  .needbar > .trunc, .pend > .trunc { white-space: normal; overflow: visible; }
+  .lrow2 > .trunc { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .msg .by { flex-wrap: wrap; column-gap: 8px; }
+
+  /* rows of a label and a control wrap instead of squeezing the label */
+  .setrow:not([style]):not(.ws-row) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+  .setrow:not([style]):not(.ws-row) > * { min-width: 0; }
+  .setrow:not([style]):not(.ws-row) > .pos { flex: none; }
+  .setrow:not([style]):not(.ws-row) > :first-child:not(.pos), .setrow:not([style]):not(.ws-row) > .pos + * { flex: 1 1 140px; }
+  .setrow:not([style]):not(.ws-row) > .row:first-child { flex-wrap: wrap; }
+  .setrow:not([style]):not(.ws-row) > .d { flex: 1 1 100%; order: 9; }
+  .setrow:not([style]):not(.ws-row) > .cmd { flex: 1 1 100%; }
+  .block-h > h3 { flex: 1 0 auto; max-width: 100%; }
+  .sec-h, .ask-h { flex-wrap: wrap; row-gap: 2px; }
+  .sec-h > .faint { flex-basis: 100%; }
+
+  /* dialogs: the steps and long chips go under the title, and the footer wraps */
+  .dlg-h { flex-wrap: wrap; row-gap: 6px; }
+  .dlg-h > h2 { flex: 1 1 auto; min-width: 0; }
+  .dlg-h > .grow { display: none; }
+  .dlg-h > .steps, .dlg-h > .chip, .dlg-h > .seg { order: 9; }
+  .dlg-h > .steps { flex-basis: 100%; }
+  .dlg-h > .chip { height: auto; min-height: 30px; white-space: normal; }
+  .dlg-f { flex-wrap: wrap; }
+  .dlg-f > .grow:not(:empty) { flex-basis: 100%; }
+  .dlg-h:has(> .btn-icon) { position: relative; padding-right: 60px; min-height: 58px; }
+  .dlg-h > .btn-icon { position: absolute; top: 8px; right: 8px; }
+  .setnav .nav { min-height: 44px; }
+  .hero > .col { min-width: 0; }
+  .hero .status, .hero .status .lbl { white-space: normal; }
+  .area, .input.mono, .palette input { font-size: 16px !important; }
+  .palette .mi { min-height: 44px; }
+
+  /* queued messages and notices: the sentence gets the width, its actions sit under it */
+  .pend { flex-wrap: wrap; padding: 6px 4px 3px 10px; }
+  .pend > .trunc { flex: 1 1 calc(100% - 30px); }
+  .pend > .only-desk + .btn { margin-left: auto; }
+  .banner { flex-wrap: wrap; }
+  .banner > .grow { flex: 1 1 calc(100% - 30px); }
+  .banner > .btn { margin-left: 26px; }
+  .toolbar:has(> .seg + .grow + .btn) { height: auto; min-height: 48px; flex-wrap: wrap; padding-top: 6px; padding-bottom: 6px; overflow: visible; }
+  .toolbar:has(> .seg + .grow + .btn) > .btn { margin-left: auto; }
+  .pane-tabs .tabs { overflow-x: auto; min-width: 0; scrollbar-width: none; }
+  .pane-tabs .tab { padding: 0 8px; }
+  .setrow[style] > .col > .row { flex-wrap: wrap; }
+  .setrow[style*="minmax(120px"] { grid-template-columns: minmax(0, 1fr) auto !important; }
+  .setrow[style*="minmax(120px"] > :first-child { grid-column: 1 / -1; }
+  .prop-btn { min-height: 36px; }
+  .setrow[style] .chip { height: auto; min-height: 30px; white-space: normal; text-align: left; padding-top: 3px; padding-bottom: 3px; }
+  a.chip, button.chip { height: 36px; }
+  .oc-fold { min-height: 32px; }
+
+  /* tables with more columns than a phone has room for */
+  .mini tr { display: flex; flex-wrap: wrap; column-gap: 10px; padding: 3px 0; }
+  .mini td { padding: 0; }
+  .tbl.pol thead { display: none; }
+  .tbl.pol tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; padding: 12px; border-bottom: 1px solid var(--border); }
+  .tbl.pol tr:last-child { border-bottom: 0; }
+  .tbl.pol td, .tbl.pol th { padding: 0; border: 0; }
+  .tbl.pol td:first-child { grid-column: 1 / -1; }
+  .tbl.pol td[data-l] { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+  .tbl.pol td[data-l]::before { content: attr(data-l); color: var(--faint-foreground); font-size: 12px; }
+  .tbl.pol td:has(.select), .tbl.pol td:has(.input) { grid-column: 1 / -1; }
+  .tbl.pol .select, .tbl.pol .input { width: 100% !important; }
+}
+
+/* the narrowest phones: tab rows fit, and a header's switch goes under its title */
+@media (max-width: 350px) {
+  .toolbar { padding-left: 8px; padding-right: 8px; }
+  .seg button { padding-left: 8px; padding-right: 8px; }
+  .vh > h1 { flex: 1 1 auto; }
+  .vh > h1 ~ .grow { display: none; }
+  .vh > .seg { order: 9; }
+}
+
 </style>
 </head>
 <body>
@@ -1245,6 +1366,7 @@ var state = {
   paused: {},
   shut: {},
   loading: false,
+  demoOpen: false,
 };
 var Screens = {};
 var Actions = {};
@@ -1409,7 +1531,8 @@ function DemoBar() {
     }).join("") + "</span>";
   };
   var dark = document.documentElement.classList.contains("dark");
-  return '<div class="demo"><b>Gremlet</b><span class="muted">prototype</span>' +
+  return '<div class="demo" data-open="' + (state.demoOpen ? "true" : "false") + '"><b>Gremlet</b><span class="muted">prototype</span>' +
+    '<button class="btn btn-ghost btn-sm demo-more only-phone" aria-expanded="' + (state.demoOpen ? "true" : "false") + '"' + act("demo-more") + ">Demo options" + icon("down", "sm") + "</button>" +
     (typeof demoControls === "function" ? demoControls() : "") +
     '<span class="grow"></span><span class="muted">Theme</span><select id="demo-theme" aria-label="Theme">' + THEMES.map(function (t) { return '<option value="' + t.id + '"' + (t.id === state.theme ? " selected" : "") + ">" + esc(t.name) + "</option>"; }).join("") + "</select>" +
     seg("mode", [["light", "Light"], ["dark", "Dark"]], dark ? "dark" : "light") +
@@ -1468,6 +1591,7 @@ Actions.go = function (path) { go(path); return false; };
 Actions.toast = function (text) { toast(text); };
 Actions.palette = function () { state.dialog = { name: "palette" }; };
 Actions["proj-toggle"] = function (k) { state.shut[k] = !state.shut[k]; };
+Actions["demo-more"] = function () { state.demoOpen = !state.demoOpen; };
 
 document.addEventListener("click", function (ev) {
   var el = ev.target.closest("[data-act]");
@@ -1681,7 +1805,7 @@ Screens.issue = {
     return (typeof ScenarioBanner === "function" ? ScenarioBanner() : "") +
       '<div class="issue" data-pane="' + (state.paneOpen ? "open" : "closed") + '" data-sheet="' + (state.sheet ? "open" : "closed") + '">' +
       '<section class="convo" aria-label="Conversation">' +
-      '<header class="vh"><a class="btn btn-ghost btn-icon only-phone" href="' + href("issues") + '" aria-label="Back">' + icon("back") + '</a><span class="key">' + i.key + '</span><h1 class="trunc">' + esc(i.title) + '</h1><span class="only-desk">' + st + '</span><span class="grow"></span>' +
+      '<header class="vh"><a class="btn btn-ghost btn-icon only-phone" href="' + href("issues") + '" aria-label="Back">' + icon("back") + '</a><div class="vh-t"><span class="key">' + i.key + '</span><h1 class="trunc">' + esc(i.title) + '</h1></div><span class="only-desk">' + st + '</span><span class="grow"></span>' +
       '<a class="chip only-desk" href="' + href("team/core") + '">' + teamAv("core", 16) + "Core team</a>" +
       '<button class="btn btn-ghost btn-icon" title="More"' + act("menu", "issue") + ">" + icon("more") + '<span class="sr">More actions</span></button>' +
       '<button class="btn btn-ghost btn-icon only-desk" title="Toggle the context pane" aria-pressed="' + state.paneOpen + '"' + act("toggle-pane") + ">" + icon("pane") + '<span class="sr">Context pane</span></button>' +
@@ -2088,7 +2212,7 @@ function IssueOther(i) {
     h += '<div class="ask" style="box-shadow:inset 0 0 0 1px var(--border)"><div class="ask-b"><h3>Nobody is working on this yet</h3><p class="muted" style="font-size:12.5px">Give it to a team of ' + esc(DATA.projects[i.project].name) + ' and its lead picks it up. Only this project\'s teams can take it.</p><div class="ask-f">' + projectTeams(i.project).map(function (id) { return '<button class="btn btn-outline"' + act("toast", "Assigned to " + team(id).name) + ">" + teamAv(id, 16) + team(id).name + "</button>"; }).join("") + "</div></div></div>";
     ph = "Comment on " + i.key; hint = "A comment. Nobody is woken until a team is assigned."; send = "Comment";
   }
-  return ScenarioBanner() + '<div class="issue" data-pane="' + (state.paneOpen ? "open" : "closed") + '" data-sheet="' + (state.sheet ? "open" : "closed") + '"><section class="convo"><header class="vh"><a class="btn btn-ghost btn-icon only-phone" href="' + href("issues") + '" aria-label="Back">' + icon("back") + '</a><span class="key">' + i.key + '</span><h1 class="trunc">' + esc(i.title) + '</h1><span class="only-desk">' + status(i.status, i.statusLabel) + '</span><span class="grow"></span>' +
+  return ScenarioBanner() + '<div class="issue" data-pane="' + (state.paneOpen ? "open" : "closed") + '" data-sheet="' + (state.sheet ? "open" : "closed") + '"><section class="convo"><header class="vh"><a class="btn btn-ghost btn-icon only-phone" href="' + href("issues") + '" aria-label="Back">' + icon("back") + '</a><div class="vh-t"><span class="key">' + i.key + '</span><h1 class="trunc">' + esc(i.title) + '</h1></div><span class="only-desk">' + status(i.status, i.statusLabel) + '</span><span class="grow"></span>' +
     (t ? '<a class="chip only-desk" href="' + href("team/" + i.team) + '">' + teamAv(i.team, 16) + esc(t.name) + "</a>" : "") + '<button class="btn btn-ghost btn-icon only-desk" aria-pressed="' + state.paneOpen + '"' + act("toggle-pane") + ">" + icon("pane") + '<span class="sr">Context pane</span></button><button class="btn btn-ghost btn-icon only-phone"' + act("sheet") + ">" + icon("pane") + '<span class="sr">Details</span></button></header>' +
     '<div class="stream" data-scroll="stream-' + i.key + '" data-stick><div class="stream-in">' + h + "</div></div>" +
     '<div class="dock"><div class="dock-in">' + bar + '<div class="composer"><label class="sr" for="composer2">Message</label><textarea id="composer2" rows="1" placeholder="' + esc(ph) + '"></textarea><div class="comp-f"><button class="btn btn-ghost btn-sm btn-icon" title="Attach a file">' + icon("attach") + '<span class="sr">Attach</span></button><div class="ctx">' + (t ? '<span class="chip line">' + teamAv(i.team, 16) + esc(t.name) + '</span><span class="chip line only-desk">' + esc(t.harness) + '</span><span class="chip line only-desk">' + esc(t.worker) + "</span>" : "") + '</div><button class="btn btn-primary btn-sm"' + act("toast", "Sent") + ">" + send + '</button></div></div><div class="hint only-desk">' + hint + "</div></div></div></section>" +
@@ -2706,7 +2830,7 @@ Dialogs.signin = function (harness) {
   } else if (s === 3) {
     b = '<div class="row" style="font-size:12.5px"><span class="status st-working">' + icon("st-working") + '</span><span class="muted">Connected to atlas. This terminal runs one command, <span class="mono">' + (h === "Claude Code" ? "claude /login" : h === "oh-my-pi" ? "omp login anthropic" : "codex login --device-auth") + "</span>, and closes when it exits.</span></div>" +
       '<div class="term" role="log" aria-label="Sign-in terminal">' + '<span class="d">$ ' + (h === "Codex CLI" ? "codex login --device-auth" : "login") + '</span>\n\nTo sign in, open this page in your browser:\n\n  <a href="#" onclick="return false">https://auth.example.com/device</a>\n\nand enter the code  <span class="g">WDJB-MJHT</span>\n\n<span class="d">Waiting for you to finish in the browser…</span> <span class="cur"></span></div>' +
-      '<div class="row"><button class="btn btn-outline btn-sm"' + act("toast", "Code copied") + ">" + icon("copy", "sm") + 'Copy the code</button><button class="btn btn-outline btn-sm"' + act("toast", "Opens the provider's page in your browser") + ">" + icon("external", "sm") + 'Open the page</button><span class="grow"></span><span class="faint" style="font-size:12px">Nothing typed here is recorded.</span></div>';
+      '<div class="row" style="flex-wrap:wrap"><button class="btn btn-outline btn-sm"' + act("toast", "Code copied") + ">" + icon("copy", "sm") + 'Copy the code</button><button class="btn btn-outline btn-sm"' + act("toast", "Opens the provider's page in your browser") + ">" + icon("external", "sm") + 'Open the page</button><span class="grow"></span><span class="faint" style="font-size:12px">Nothing typed here is recorded.</span></div>';
     f = '<button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel sign-in</button><button class="btn btn-outline"' + act("sign-step", "4") + ">I finished in the browser</button>";
   } else {
     b = '<div class="empty" style="padding:16px 0">' + icon("st-done") + "<h2>Signed in to " + h + " on atlas</h2><p>mira@gremlet.example · " + (h === "Codex CLI" ? "ChatGPT Pro" : "Claude Max") + ". Teams you are responsible for can run on atlas now.</p></div>";
@@ -2796,7 +2920,7 @@ function CtxRules(id) {
 function CtxMemory(id) {
   var t = team(id);
   return '<div class="stack-v" style="gap:16px"><div class="callout">' + icon("memory") + "<span><b>What " + esc(t.name) + " has learned.</b> " + esc(t.lead) + " writes these itself, without asking. It sees each entry's description at the start of a run and opens what it needs. Subagents have no memory: they know what " + esc(t.lead) + " puts in their brief.</span></div>" +
-    '<div class="row"><span class="faint num" style="font-size:12px">' + MEMORY.length + ' of 200 entries</span><span class="grow"></span><button class="btn btn-ghost btn-sm"' + act("toast", "2 deleted entries can be restored") + ">Deleted (2)</button><button class=\"btn btn-outline btn-sm\"" + act("dialog", "memory") + ">" + icon("plus", "sm") + "Add an entry</button></div>" +
+    '<div class="row" style="flex-wrap:wrap"><span class="faint num" style="font-size:12px;white-space:nowrap">' + MEMORY.length + ' of 200 entries</span><span class="grow"></span><button class="btn btn-ghost btn-sm"' + act("toast", "2 deleted entries can be restored") + ">Deleted (2)</button><button class=\"btn btn-outline btn-sm\"" + act("dialog", "memory") + ">" + icon("plus", "sm") + "Add an entry</button></div>" +
     '<div class="block">' + MEMORY.map(function (m) {
       var ag = m.by.indexOf(" ") < 0;
       return '<button class="rule"' + act("dialog", "memory") + ' data-arg2="' + m.key + '"><span class="k">' + m.key + (m.pinned ? ' <span class="badge">always</span>' : "") + '</span><span class="faint" style="font-size:12px">' + m.when + '</span><span class="d">' + esc(m.desc) + '</span><span class="m"><span class="chip line">' + (ag ? gremlinAv(m.by, 14) : personAv("mira", 14)) + esc(m.by) + "</span>" + (m.run ? '<span class="chip line">' + m.run + "</span>" : "") + "</span></button>";
@@ -2926,7 +3050,7 @@ Screens.settings = {
     } else if (sec === "members") {
       body = '<h2 class="h2">Members</h2><div class="block"><table class="tbl cards"><thead><tr><th>Person</th><th>Role</th><th>Responsible for</th><th></th></tr></thead><tbody>' + Object.keys(DATA.people).map(function (id) {
         var p = person(id);
-        return '<tr><td class="full"><span class="row">' + personAv(id, 24) + '<b style="font-weight:600">' + esc(p.name) + "</b></span></td><td>" + p.role + '</td><td class="muted">' + (id === "wen" ? "No teams" : id === "mira" ? "Management, Core team, Core team 2, Launch team" : "Web team") + '</td><td class="r"><button class="btn btn-ghost btn-sm btn-icon" aria-label="More">' + icon("more") + "</button></td></tr>";
+        return '<tr><td class="full"><span class="row">' + personAv(id, 24) + '<b style="font-weight:600">' + esc(p.name) + '</b><span class="grow only-phone"></span><button class="btn btn-ghost btn-sm btn-icon only-phone" aria-label="More">' + icon("more") + "</button></span></td><td>" + p.role + '</td><td class="muted">' + (id === "wen" ? "No teams" : id === "mira" ? "Management, Core team, Core team 2, Launch team" : "Web team") + '</td><td class="r only-desk"><button class="btn btn-ghost btn-sm btn-icon" aria-label="More">' + icon("more") + "</button></td></tr>";
       }).join("") + '</tbody></table></div><button class="btn btn-outline" style="align-self:flex-start"' + act("toast", "Invitation link copied. It works once and lasts 7 days.") + ">" + icon("plus", "sm") + "Invite a person</button>";
     } else if (sec === "appearance") {
       body = '<h2 class="h2">Appearance</h2><p class="lead">How Gremlet looks to you. Nobody else sees your choice.</p>' +
@@ -3064,7 +3188,7 @@ function PolicyTable(scope) {
   };
   return '<div style="overflow-x:auto"><table class="tbl pol"><thead><tr><th>Limit</th>' + cols.map(function (c) { return "<th" + (c !== scope ? ' class="optc"' : "") + ">" + head[c] + "</th>"; }).join("") + (scope === "org" ? "" : "<th>In force</th>") + "</tr></thead><tbody>" + DATA.policy.map(function (r) {
     var f = polForce(r);
-    return "<tr><td>" + esc(r.name) + (r.help && scope === "org" ? '<span class="d">' + esc(r.help) + "</span>" : "") + "</td>" + cols.map(function (c) { return "<td" + (c !== scope ? ' class="optc"' : "") + ">" + cell(r, c) + "</td>"; }).join("") + (scope === "org" ? "" : '<td><b style="font-weight:600">' + esc(f[0]) + "</b>" + (r.now != null ? ' <span class="faint num">· ' + r.now + " now</span>" : "") + "</td>") + "</tr>";
+    return "<tr><td>" + esc(r.name) + (r.help && scope === "org" ? '<span class="d">' + esc(r.help) + "</span>" : "") + "</td>" + cols.map(function (c) { return "<td" + (c !== scope ? ' class="optc"' : "") + ' data-l="' + head[c] + '">' + cell(r, c) + "</td>"; }).join("") + (scope === "org" ? "" : '<td data-l="In force"><b style="font-weight:600">' + esc(f[0]) + "</b>" + (r.now != null ? ' <span class="faint num">· ' + r.now + " now</span>" : "") + "</td>") + "</tr>";
   }).join("") + "</tbody></table></div>";
 }
 function NewIssueSay(pk, pick, say) {

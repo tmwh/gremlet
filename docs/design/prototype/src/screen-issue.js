@@ -179,7 +179,7 @@ Screens.issue = {
     return (typeof ScenarioBanner === "function" ? ScenarioBanner() : "") +
       '<div class="issue" data-pane="' + (state.paneOpen ? "open" : "closed") + '" data-sheet="' + (state.sheet ? "open" : "closed") + '">' +
       '<section class="convo" aria-label="Conversation">' +
-      '<header class="vh"><a class="btn btn-ghost btn-icon only-phone" href="' + href("issues") + '" aria-label="Back">' + icon("back") + '</a><span class="key">' + i.key + '</span><h1 class="trunc">' + esc(i.title) + '</h1><span class="only-desk">' + st + '</span><span class="grow"></span>' +
+      '<header class="vh"><a class="btn btn-ghost btn-icon only-phone" href="' + href("issues") + '" aria-label="Back">' + icon("back") + '</a><div class="vh-t"><span class="key">' + i.key + '</span><h1 class="trunc">' + esc(i.title) + '</h1></div><span class="only-desk">' + st + '</span><span class="grow"></span>' +
       '<a class="chip only-desk" href="' + href("team/core") + '">' + teamAv("core", 16) + "Core team</a>" +
       '<button class="btn btn-ghost btn-icon" title="More"' + act("menu", "issue") + ">" + icon("more") + '<span class="sr">More actions</span></button>' +
       '<button class="btn btn-ghost btn-icon only-desk" title="Toggle the context pane" aria-pressed="' + state.paneOpen + '"' + act("toggle-pane") + ">" + icon("pane") + '<span class="sr">Context pane</span></button>' +

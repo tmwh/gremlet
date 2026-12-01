@@ -904,6 +904,19 @@ The phone is for deciding, following and saying one sentence. It is the same web
 - **Everything else** is reachable and readable: teams, roster, context, workers, usage, settings. Long forms (the rule editor, hiring) work but are not optimised; they are single-column versions of the desktop dialogs.
 - **Offline.** The last state stays readable with the banner of 4.6; a message written offline waits in the pending strip.
 
+**What keeps a screen inside a phone.** These rules hold on every screen at 320, 360, 390 and 430 px wide, and the prototype follows them.
+
+- Nothing scrolls sideways except code, diffs, the board, a row of filter chips and a row of tabs. A row that scrolls shows part of the next item at the edge.
+- A sentence that says what is happening or what to do is never cut. The status line, a queued message, a notice, a banner and an ask wrap; their actions go under the sentence. What may truncate: a title, after two lines where it is the row's own text and on one line where a row only refers to it; the one-line description under a name in a list; a file path, in the middle.
+- An issue's header is its key above its title, and the title may take two lines.
+- A row of a label and a control wraps: when both do not fit, the control goes under the label and the explanation under both. A row that starts with an icon or an avatar keeps the icon beside the text.
+- Buttons and fields are 44 px high; small buttons, a segmented control and a chip that acts are 36 px; text in a field is 16 px.
+- Under 350 px a header's switch goes under its title, and tab rows lose padding before they scroll.
+- A dialog is a sheet from the bottom. Its close button stays in the top corner, its steps go under its title, and its footer wraps with the main action last; a sentence in the footer gets its own line above the buttons.
+- A table becomes cards. In the hiring policy each limit is a card, each scope is a labelled value, and a value that can be edited takes the whole line.
+
+Checked in an emulated phone browser at the four widths. It has not been checked on real devices.
+
 ## 14. Designed for later
 
 These are not M1, and the layout already has a place for each, so adding them moves nothing.

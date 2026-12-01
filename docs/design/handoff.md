@@ -69,7 +69,7 @@ The source of these values is [prototype/src/tokens.css](prototype/src/tokens.cs
 
 **Type scale.** 14 px base on desktop (15 px on a phone), line height 1.5 in prose and 1.35 in rows. Sizes in use: 11.5, 12, 12.5, 13, 14, 17 (phone titles), 20 and 22 (page titles). Weights 400, 500, 600. Numbers that change or align use tabular figures. Mono at 12 to 12.5 px for keys, paths, commands and durations.
 
-**Space and size.** A 4 px grid. Rows are 32 px high on desktop and at least 44 px on a phone; headers 44 px (52 px on a phone); the sidebar 248 px; the context pane 400 px; the conversation column 780 px at most; pages 920 px at most. Breakpoints: 760 px (phone layout) and 1024 px (the sidebar is fixed from here up).
+**Space and size.** A 4 px grid. Rows are 32 px high on desktop and at least 44 px on a phone, where buttons and fields are 44 px, small buttons and chips that act 36 px, and text in a field 16 px; headers 44 px (52 px on a phone); the sidebar 248 px; the context pane 400 px; the conversation column 780 px at most; pages 920 px at most. Breakpoints: 760 px (phone layout) and 1024 px (the sidebar is fixed from here up).
 
 ### 1.3 Measured contrast (Soot)
 
@@ -210,7 +210,7 @@ Ordered so that each step ends in something a person can use, and so that the pa
 | 10a | **Repository access** on a team and in the hire dialog; the project's **Workspace** tab; repositories and disk on the worker page; the checkout queue and the disk dialog; their two states of the issue view | A large repository that fits on the machines there are | The workspace policy and its resolution (WRK-22 to WRK-27), repository access (TEAM-20) |
 | 10b | **Cannot run** in New issue and on the issue; **Stuck below**; the no-progress and recovery cards; **End the run now**; "usage unknown"; **Run guards** in Settings | Work that cannot run says why, and a person can always free it | The typed cause (2.3) on issues and up the chain (ISS-15, TEAM-21), the guards and holds (RUN-16), ending a run without its worker (RUN-17), late usage (AGT-19) |
 | 11 | Issues **board**; the Session, Changes and Context panes; the remaining ask kinds | The full issue view | Sessions per agent (RUN-10), workspace diff |
-| 12 | **Phone pass** on every screen above; install as an app; **web push** | Deciding from a phone | Push subscription (NTF-2) |
+| 12 | **Phone pass** on every screen above, by the rules at the end of ux.md section 13 and at 320, 360, 390 and 430 px wide (the prototype's rules are the last two blocks of `screens.css`); install as an app; **web push** | Deciding from a phone | Push subscription (NTF-2) |
 | 13 | **Desktop additions**: first start, lend this computer, local worker status, tray, native notifications, quit dialog, deep links | The desktop app as a worker and a client | Architecture 12.5 |
 | 14 | Command palette, the full shortcut set, the open-tabs strip | Keyboard-first use | search endpoints |
 

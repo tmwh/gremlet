@@ -23,6 +23,7 @@ var state = {
   paused: {},
   shut: {},
   loading: false,
+  demoOpen: false,
 };
 var Screens = {};
 var Actions = {};
@@ -187,7 +188,8 @@ function DemoBar() {
     }).join("") + "</span>";
   };
   var dark = document.documentElement.classList.contains("dark");
-  return '<div class="demo"><b>Gremlet</b><span class="muted">prototype</span>' +
+  return '<div class="demo" data-open="' + (state.demoOpen ? "true" : "false") + '"><b>Gremlet</b><span class="muted">prototype</span>' +
+    '<button class="btn btn-ghost btn-sm demo-more only-phone" aria-expanded="' + (state.demoOpen ? "true" : "false") + '"' + act("demo-more") + ">Demo options" + icon("down", "sm") + "</button>" +
     (typeof demoControls === "function" ? demoControls() : "") +
     '<span class="grow"></span><span class="muted">Theme</span><select id="demo-theme" aria-label="Theme">' + THEMES.map(function (t) { return '<option value="' + t.id + '"' + (t.id === state.theme ? " selected" : "") + ">" + esc(t.name) + "</option>"; }).join("") + "</select>" +
     seg("mode", [["light", "Light"], ["dark", "Dark"]], dark ? "dark" : "light") +
@@ -246,6 +248,7 @@ Actions.go = function (path) { go(path); return false; };
 Actions.toast = function (text) { toast(text); };
 Actions.palette = function () { state.dialog = { name: "palette" }; };
 Actions["proj-toggle"] = function (k) { state.shut[k] = !state.shut[k]; };
+Actions["demo-more"] = function () { state.demoOpen = !state.demoOpen; };
 
 document.addEventListener("click", function (ev) {
   var el = ev.target.closest("[data-act]");

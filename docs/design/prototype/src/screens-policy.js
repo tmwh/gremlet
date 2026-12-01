@@ -49,7 +49,7 @@ function PolicyTable(scope) {
   };
   return '<div style="overflow-x:auto"><table class="tbl pol"><thead><tr><th>Limit</th>' + cols.map(function (c) { return "<th" + (c !== scope ? ' class="optc"' : "") + ">" + head[c] + "</th>"; }).join("") + (scope === "org" ? "" : "<th>In force</th>") + "</tr></thead><tbody>" + DATA.policy.map(function (r) {
     var f = polForce(r);
-    return "<tr><td>" + esc(r.name) + (r.help && scope === "org" ? '<span class="d">' + esc(r.help) + "</span>" : "") + "</td>" + cols.map(function (c) { return "<td" + (c !== scope ? ' class="optc"' : "") + ">" + cell(r, c) + "</td>"; }).join("") + (scope === "org" ? "" : '<td><b style="font-weight:600">' + esc(f[0]) + "</b>" + (r.now != null ? ' <span class="faint num">· ' + r.now + " now</span>" : "") + "</td>") + "</tr>";
+    return "<tr><td>" + esc(r.name) + (r.help && scope === "org" ? '<span class="d">' + esc(r.help) + "</span>" : "") + "</td>" + cols.map(function (c) { return "<td" + (c !== scope ? ' class="optc"' : "") + ' data-l="' + head[c] + '">' + cell(r, c) + "</td>"; }).join("") + (scope === "org" ? "" : '<td data-l="In force"><b style="font-weight:600">' + esc(f[0]) + "</b>" + (r.now != null ? ' <span class="faint num">· ' + r.now + " now</span>" : "") + "</td>") + "</tr>";
   }).join("") + "</tbody></table></div>";
 }
 function NewIssueSay(pk, pick, say) {

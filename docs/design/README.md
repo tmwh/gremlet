@@ -32,7 +32,7 @@ The address after `#` is the route and its query holds the state, so any view ca
 | `arg` | the subject of a dialog: a project key for `hire` and `new-issue` (`dialog=hire&arg=LCH`), a team for `pause` and `move`, a request for `hire-request` (`H-7` waiting, `H-6` ready, `H-8` draft, `H-5` denied, `H-3` withdrawn) |
 | `chrome=0` | hides the demo bar |
 
-Resize the window under 760 px, or use the browser's device mode, for the phone layout.
+Resize the window under 760 px, use the browser's device mode, or open the file on a phone, for the phone layout. There the bar at the top is one line: the screen picker, and **Demo options**, which opens the state, the theme and the mode.
 
 What is faked: sending a message is acknowledged after a moment; answers update the inbox count and can be undone for five seconds unless the action is irreversible; pairing accepts any eight-character code; sign-in ends when you say you finished. The data is one fixed scenario, "Gremlet builds Gremlet": five teams in a tree and two projects. Management reports to a person and may hire inside its ranges. Under it, in the Gremlet project (a repository), are Core team, Web team and Core team 2, which Management hired on demand. Launch team is also under it and works in the Launch project (no repository). Management only reads the repository; the other teams write. On atlas the project's writing teams take turns on one shared checkout, mira-mbp uses Mira's own checkout, and tomas-mbp keeps a worktree per issue. Three harnesses; three people, two laptops and a server. Steps inside a dialog (the hire steps, the staffing step of Add a project) and a folded branch are not in the address; click through to them.
 
