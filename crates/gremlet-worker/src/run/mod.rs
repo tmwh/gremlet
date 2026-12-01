@@ -1238,6 +1238,7 @@ async fn run(
             ],
         }],
         context: ContextSpec::default(),
+        confinement: None,
     };
     let started = tokio::select! {
         started = adapter.start(&cx, Input::Prompt(convert::input(assign.input.as_ref()))) => started,
