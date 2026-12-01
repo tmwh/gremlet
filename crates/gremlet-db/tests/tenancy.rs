@@ -330,6 +330,23 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         .expect("comment");
     assert_eq!(comment.mentions, [org.member_id]);
     tenant
+        .set_project_intake(project, Some(team), &[(vec!["seed".to_owned()], team)])
+        .await
+        .expect("routing rule");
+    tenant
+        .record_assignment(&gremlet_db::NewAssignment {
+            issue_id: issue.id,
+            team_id: Some(team),
+            member_id: None,
+            how: "rule",
+            rule: Some((1, &["seed".to_owned()])),
+            actor_member_id: None,
+            actor_team_id: None,
+            comment_id: Some(comment.id),
+        })
+        .await
+        .expect("issue assignment");
+    tenant
         .insert_attachment(&NewAttachment {
             id: Uuid::now_v7(),
             issue_id: issue.id,

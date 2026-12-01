@@ -1,0 +1,148 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT DISTINCT ON (issue_id)\n                id, issue_id, team_id, member_id, how, rule_position, rule_labels,\n                actor_member_id, actor_team_id, comment_id, created_at\n            FROM issue_assignment WHERE issue_id = ANY($1)\n            ORDER BY issue_id, created_at DESC, id DESC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue_assignment",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "issue_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue_assignment",
+            "name": "issue_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue_assignment",
+            "name": "team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue_assignment",
+            "name": "member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "how",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "issue_assignment",
+            "name": "how"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "rule_position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "issue_assignment",
+            "name": "rule_position"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "rule_labels",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "issue_assignment",
+            "name": "rule_labels"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "actor_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue_assignment",
+            "name": "actor_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "actor_team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue_assignment",
+            "name": "actor_team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "comment_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue_assignment",
+            "name": "comment_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "issue_assignment",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "92486205ebefc374adff5f4baffb0aa3f2b8a05fc3472c7afe370d60d6a7ad6e"
+}

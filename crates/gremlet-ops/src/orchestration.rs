@@ -412,6 +412,14 @@ pub(crate) async fn run_change(
     )
 }
 
+/// How routing made an assignment (D68): `rule`, `intake`, or `send_back`, with the comment a
+/// send-back carries. The assignment trigger records it, so the lead's input can say so.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Routed {
+    pub how: &'static str,
+    pub comment_id: Option<Uuid>,
+}
+
 /// An issue was assigned: a run of another assignee stops, and a new team gets a trigger.
 pub(crate) async fn assigned(
     tenant: &mut Tenant,
@@ -420,6 +428,7 @@ pub(crate) async fn assigned(
     previous_team: Option<Uuid>,
     team: Option<Uuid>,
     actor: Option<Uuid>,
+    routed: Option<Routed>,
 ) -> Result<()> {
     if let Some(run) = tenant
         .active_run_of_issue(issue_id)
@@ -432,13 +441,18 @@ pub(crate) async fn assigned(
     if let Some(team) = team
         && previous_team != Some(team)
     {
+        let mut payload = json!({ "team_id": TeamId::from_uuid(team) });
+        if let Some(routed) = &routed {
+            payload["routing"] = json!(routed.how);
+        }
         add_trigger(
             tenant,
             issue_id,
             TriggerKind::Assignment,
-            json!({ "team_id": TeamId::from_uuid(team) }),
+            payload,
             Source {
                 actor_member_id: actor,
+                comment_id: routed.and_then(|routed| routed.comment_id),
                 ..Source::default()
             },
             &format!("assignment:{issue_id}:{}", Uuid::now_v7()),

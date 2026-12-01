@@ -10,6 +10,7 @@ pub mod context;
 pub mod feed;
 pub mod github;
 mod guardrails;
+mod intake;
 mod keys;
 pub mod lease;
 mod operation;

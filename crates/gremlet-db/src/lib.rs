@@ -14,6 +14,7 @@ mod enrollment;
 mod github;
 mod guardrail;
 mod identity;
+mod intake;
 mod issue;
 mod orchestration;
 mod organization;
@@ -56,6 +57,7 @@ pub use guardrail::{
     ApprovalRow, AskRow, GatePolicyRow, GuardFilter, NewApproval, NewAsk, NewGatePolicy,
 };
 pub use identity::{Credentials, MembershipRow, NewSession, SessionRow, UserRow};
+pub use intake::{AssignmentRow, IntakeRow, NewAssignment, RoutingRuleRow};
 pub use issue::{
     CommentRow, IssueChanges, IssueFilter, IssueRelationRow, IssueRow, NewComment, NewIssue,
     issue_tree_violation,

@@ -584,6 +584,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/issues/{issue}/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List how an issue was assigned
+         * @description Lists every change of an issue's assignee, newest first, with how it was made: by a person, by a team, by a routing rule (its position and labels then), to the project's intake team, or by a send-back to intake with its comment.
+         */
+        get: operations["issue_assignments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/issues/{issue}/attachments": {
         parameters: {
             query?: never;
@@ -706,6 +726,26 @@ export interface paths {
          * @description Removes a blocks or relates relation and returns the first issue with its remaining relations. A relation that does not exist is not found.
          */
         post: operations["issue_relation_remove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/issues/{issue}/send_back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send an issue back to its project's intake
+         * @description Sends an issue that is not the assigned team's work back to its project's intake team, with a comment saying why, and returns it. The comment is posted on the issue, the issue is assigned to the intake team, which stops the current team's run, and the intake lead gets the comment and routes the issue again. A team sends back only an issue assigned to it. Refused when the project has no intake team, the issue is already with it, or the issue is closed.
+         */
+        post: operations["issue_send_back"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1082,6 +1122,30 @@ export interface paths {
          * @description Archives a project: it leaves the lists but its key stays reserved. A project with teams that are not archived cannot be archived; archive the teams first. Archiving an archived project changes nothing. Owners and admins only.
          */
         post: operations["project_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{project_id}/intake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a project's intake and routing rules
+         * @description Returns a project's intake team and its routing rules in order. A ready issue without an assignee goes to the team of the first rule that matches one of its labels, else to the intake team. A project with neither routes nothing.
+         */
+        get: operations["project_intake_get"];
+        put?: never;
+        /**
+         * Set a project's intake and routing rules
+         * @description Replaces a project's intake team and its ordered routing rules and returns them. Every team must be one of the project's and not archived; a rule lists 1 to 20 labels and matches an issue carrying any of them. From then on, an issue of the project that becomes ready without an assignee is assigned at once: to the team of the first matching rule, else to the intake team, whose lead routes it on. Issues already waiting are not routed by this call. Owners and admins only.
+         */
+        post: operations["project_intake_set"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2418,6 +2482,40 @@ export interface components {
         };
         /** @description Where an ask is. */
         AskState: "open" | "answered" | "withdrawn";
+        /** @description How an assignment was made. */
+        AssignedHow: "person" | "team" | "rule" | "intake" | "send_back";
+        /** @description One change of an issue's assignee, and how it was made. */
+        Assignment: {
+            /** @description The member who made it: for `person`, and a send-back by a person. */
+            by_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The team that made it: for `team`, and a send-back by a team. */
+            by_team_id?: components["schemas"]["TeamId"] | null;
+            /** @description For `send_back`: the comment saying why. */
+            comment_id?: components["schemas"]["CommentId"] | null;
+            /**
+             * Format: date-time
+             * @description When it was made.
+             */
+            created_at: string;
+            /** @description How the assignment was made. */
+            how: components["schemas"]["AssignedHow"];
+            /** @description The member the issue went to. */
+            member_id?: components["schemas"]["MemberId"] | null;
+            /** @description For `rule`: the rule's labels when it matched. */
+            rule_labels?: string[] | null;
+            /**
+             * Format: int32
+             * @description For `rule`: the rule's position when it matched, from 1.
+             */
+            rule_position?: number | null;
+            /** @description The team the issue went to. Null, with a null member, when it was unassigned. */
+            team_id?: components["schemas"]["TeamId"] | null;
+        };
+        /** @description An issue's assignments, newest first. */
+        AssignmentList: {
+            /** @description Every change of the issue's assignee and how it was made, newest first. */
+            items: components["schemas"]["Assignment"][];
+        };
         /** @description A file attached to an issue or to one of its comments. */
         Attachment: {
             /** @description The comment it belongs to. Null when it is attached to the issue itself. */
@@ -3183,6 +3281,8 @@ export interface components {
              * @description When the issue was archived. Null while it is not.
              */
             archived_at?: string | null;
+            /** @description How the current assignment was made. Null when no assignment of the issue was recorded. */
+            assigned_by?: components["schemas"]["Assignment"] | null;
             /** @description The member the issue is assigned to. */
             assignee_member_id?: components["schemas"]["MemberId"] | null;
             /** @description The team the issue is assigned to. At most one of the team and the member is set. */
@@ -3244,6 +3344,11 @@ export interface components {
              */
             unread_mentions: number;
             /**
+             * @description Why nothing will start on this ready, unassigned issue: its project has routing rules, none
+             *     matches, and it has no intake team. Null otherwise.
+             */
+            unrouted?: string | null;
+            /**
              * Format: date-time
              * @description When the issue last changed.
              */
@@ -3257,6 +3362,11 @@ export interface components {
             member_id?: components["schemas"]["MemberId"] | null;
             /** @description The team to assign the issue to: one of the issue's project. */
             team_id?: components["schemas"]["TeamId"] | null;
+        };
+        /** @description The issue whose assignments to list. */
+        IssueAssignmentsInput: {
+            /** @description The issue's identifier (iss_…) or a key it has had. */
+            issue: string;
         };
         /** @description A new issue. */
         IssueCreateInput: {
@@ -3376,6 +3486,13 @@ export interface components {
             kind: components["schemas"]["RelationKind"];
             /** @description The other issue: an id or a key. */
             related_issue: string;
+        };
+        /** @description The issue to send back, and why. */
+        IssueSendBackInput: {
+            /** @description Why the issue is not this team's: posted on the issue and given to the intake lead. */
+            comment: string;
+            /** @description The issue's identifier (iss_…) or a key it has had. */
+            issue: string;
         };
         /** @description The sessions and runs of an issue. */
         IssueSession: {
@@ -3992,6 +4109,32 @@ export interface components {
          * @example prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
          */
         ProjectId: string;
+        /** @description A project's intake: where a ready issue without an assignee goes. */
+        ProjectIntake: {
+            /** @description The team that gets an issue no rule matches. Its lead routes it on. Null: none. */
+            intake_team_id?: components["schemas"]["TeamId"] | null;
+            /** @description The project. */
+            project_id: components["schemas"]["ProjectId"];
+            /** @description The routing rules in order: the first that matches assigns the issue. */
+            rules: components["schemas"]["RoutingRule"][];
+        };
+        /** @description The project whose intake to read. */
+        ProjectIntakeGetInput: {
+            /** @description The project's identifier. */
+            project_id: components["schemas"]["ProjectId"];
+        };
+        /** @description A project's intake team and routing rules, replacing the ones it has. */
+        ProjectIntakeSetInput: {
+            /** @description The intake team: one of the project's teams, not archived. Null or left out: none. */
+            intake_team_id?: components["schemas"]["TeamId"] | null;
+            /** @description The project's identifier. */
+            project_id: components["schemas"]["ProjectId"];
+            /**
+             * @description The routing rules in order, at most 50. Left out: none.
+             * @default []
+             */
+            rules: components["schemas"]["RoutingRule"][];
+        };
         /** @description Which projects to list. */
         ProjectListInput: {
             /** @description The `next_cursor` of the previous page. */
@@ -4207,6 +4350,13 @@ export interface components {
         };
         /** @description A member's role in an organization. */
         Role: "owner" | "admin" | "member";
+        /** @description A routing rule: an issue carrying any of its labels goes to its team. */
+        RoutingRule: {
+            /** @description The labels, 1 to 20. An issue carrying any of them matches, ignoring case. */
+            labels: string[];
+            /** @description The team of the project that gets a matching issue. */
+            team_id: components["schemas"]["TeamId"];
+        };
         /** @description A rule: an addressed piece of context with an owner, a selector, and a load mode. */
         Rule: {
             /**
@@ -7235,6 +7385,33 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    issue_assignments: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The issue's identifier (iss_…) or a key it has had. */
+                issue: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List how an issue was assigned */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     attachment_list: {
         parameters: {
             query?: {
@@ -7556,6 +7733,46 @@ export interface operations {
         };
         responses: {
             /** @description Remove a relation between two issues */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    issue_send_back: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The issue's identifier (iss_…) or a key it has had. */
+                issue: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "comment": "This is a billing question, not frontend work.",
+                 *       "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description Why the issue is not this team's: posted on the issue and given to the intake lead. */
+                    comment: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Send an issue back to its project's intake */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -8330,6 +8547,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Project"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    project_intake_get: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The project's identifier. */
+                project_id: components["schemas"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get a project's intake and routing rules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectIntake"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    project_intake_set: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The project's identifier. */
+                project_id: components["schemas"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "intake_team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d31",
+                 *       "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "rules": [
+                 *         {
+                 *           "labels": [
+                 *             "frontend"
+                 *           ],
+                 *           "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d32"
+                 *         }
+                 *       ]
+                 *     }
+                 */
+                "application/json": {
+                    /** @description The intake team: one of the project's teams, not archived. Null or left out: none. */
+                    intake_team_id?: components["schemas"]["TeamId"] | null;
+                    /**
+                     * @description The routing rules in order, at most 50. Left out: none.
+                     * @default []
+                     */
+                    rules?: components["schemas"]["RoutingRule"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Set a project's intake and routing rules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectIntake"];
                 };
             };
             default: components["responses"]["Problem"];

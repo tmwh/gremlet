@@ -15,9 +15,11 @@ use serde::{Deserialize, Serialize};
 use time::{Date, Month};
 use uuid::Uuid;
 
+use super::intake::{Assignment, routing_of};
 use super::orchestration::Wait;
 use super::structure::{decode_cursor, encode_cursor, optional, patch, required, sees_private};
 use super::worker::limit;
+use crate::intake::{self, Actor};
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
@@ -29,7 +31,7 @@ use gremlet_core::model::WaitKind;
 
 const TITLE_MAX_CHARS: usize = 500;
 const DESCRIPTION_MAX_CHARS: usize = 100_000;
-const COMMENT_MAX_CHARS: usize = 100_000;
+pub(super) const COMMENT_MAX_CHARS: usize = 100_000;
 const MAX_LABELS: usize = 20;
 const MAX_MENTIONS: usize = 50;
 
@@ -106,6 +108,11 @@ pub struct Issue {
     pub closed_at: Option<Timestamp>,
     /// When the issue was archived. Null while it is not.
     pub archived_at: Option<Timestamp>,
+    /// How the current assignment was made. Null when no assignment of the issue was recorded.
+    pub assigned_by: Option<Assignment>,
+    /// Why nothing will start on this ready, unassigned issue: its project has routing rules, none
+    /// matches, and it has no intake team. Null otherwise.
+    pub unrouted: Option<String>,
 }
 
 fn format_date(date: Date) -> String {
@@ -140,7 +147,11 @@ fn viewer(cx: &Cx) -> MemberId {
 }
 
 impl Issue {
-    fn from_row(row: IssueRow, relations: Vec<IssueRelation>) -> Result<Self> {
+    fn from_row(
+        row: IssueRow,
+        relations: Vec<IssueRelation>,
+        (assigned_by, unrouted): (Option<Assignment>, Option<String>),
+    ) -> Result<Self> {
         let status: IssueStatus = row.status.parse().map_err(internal)?;
         Ok(Self {
             id: IssueId::from_uuid(row.id),
@@ -166,6 +177,8 @@ impl Issue {
             updated_at: row.updated_at.into(),
             closed_at: row.closed_at.map(Into::into),
             archived_at: row.archived_at.map(Into::into),
+            assigned_by,
+            unrouted,
         })
     }
 
@@ -217,6 +230,7 @@ async fn hydrate_rows(
     rows: Vec<IssueRow>,
 ) -> Result<Vec<Issue>> {
     let ids: Vec<_> = rows.iter().map(|row| row.id).collect();
+    let mut routing = routing_of(tenant, &rows).await?;
     let relations = tenant.issue_relations(&ids).await.map_err(internal)?;
     let others: Vec<_> = relations
         .iter()
@@ -257,7 +271,8 @@ async fn hydrate_rows(
                     });
                 }
             }
-            Issue::from_row(row, listed)
+            let routing = routing.remove(&row.id).unwrap_or_default();
+            Issue::from_row(row, listed, routing)
         })
         .collect()
 }
@@ -300,20 +315,20 @@ async fn load_issue(cx: &mut Cx, reference: &str) -> Result<Issue> {
 }
 
 /// Reports the changes the orchestrator made in this call.
-fn report(cx: &mut Cx, changes: Vec<Change>) {
+pub(super) fn report(cx: &mut Cx, changes: Vec<Change>) {
     for change in changes {
         cx.changed(change);
     }
 }
 
 /// Reloads an issue after a change, reports it, and returns it.
-async fn changed(cx: &mut Cx, id: IssueId, kind: ChangeKind) -> Result<Issue> {
+pub(super) async fn changed(cx: &mut Cx, id: IssueId, kind: ChangeKind) -> Result<Issue> {
     let issue = load_issue(cx, &id.to_string()).await?;
     issue.changed(cx, kind)?;
     Ok(issue)
 }
 
-fn labels(values: Vec<String>) -> Result<Vec<String>> {
+pub(super) fn labels(values: Vec<String>) -> Result<Vec<String>> {
     let mut checked: Vec<String> = Vec::new();
     for value in values {
         let value = required("label", &value, 50)?.to_owned();
@@ -351,7 +366,7 @@ fn tree_error(error: gremlet_db::Error) -> Error {
 }
 
 /// A team an issue can be assigned to: one the caller can see, not archived.
-async fn assignable_team(cx: &mut Cx, id: TeamId) -> Result<gremlet_db::TeamRow> {
+pub(super) async fn assignable_team(cx: &mut Cx, id: TeamId) -> Result<gremlet_db::TeamRow> {
     let see_private = sees_private(cx);
     let team = cx
         .tenant()
@@ -501,8 +516,11 @@ impl Operation for IssueCreate {
             .set_issue_labels(id.uuid(), &labels)
             .await
             .map_err(internal)?;
+        let mut changes = Vec::new();
+        let assignee_member = input.assignee_member_id.map(MemberId::uuid);
         if let Some(team) = &team {
-            let mut changes = Vec::new();
+            let actor = Actor::of(cx);
+            intake::record(cx.tenant(), id.uuid(), Some(team.id), None, actor).await?;
             orchestration::assigned(
                 cx.tenant(),
                 &mut changes,
@@ -510,10 +528,16 @@ impl Operation for IssueCreate {
                 None,
                 Some(team.id),
                 Some(member.uuid()),
+                None,
             )
             .await?;
-            report(cx, changes);
+        } else if assignee_member.is_some() {
+            let actor = Actor::of(cx);
+            intake::record(cx.tenant(), id.uuid(), None, assignee_member, actor).await?;
+        } else {
+            intake::route_if_ready(cx.tenant(), &mut changes, id.uuid()).await?;
         }
+        report(cx, changes);
         if let (Some(caller), Some(team)) = (cx.principal().team().cloned(), &team)
             && team.id != caller.team_id.uuid()
         {
@@ -852,6 +876,9 @@ impl Operation for IssueUpdate {
         {
             let mut changes = Vec::new();
             orchestration::status_changed(cx.tenant(), &mut changes, row.id, status).await?;
+            if !intake::ready(&row.status) && intake::ready(status.as_str()) {
+                intake::route_if_ready(cx.tenant(), &mut changes, row.id).await?;
+            }
             report(cx, changes);
         }
         changed(cx, id, ChangeKind::Updated).await
@@ -926,6 +953,15 @@ impl Operation for IssueAssign {
             .await
             .map_err(internal)?;
         let actor = viewer(cx).uuid();
+        let by = Actor::of(cx);
+        intake::record(
+            cx.tenant(),
+            row.id,
+            input.team_id.map(TeamId::uuid),
+            input.member_id.map(MemberId::uuid),
+            by,
+        )
+        .await?;
         let mut changes = Vec::new();
         orchestration::assigned(
             cx.tenant(),
@@ -934,6 +970,7 @@ impl Operation for IssueAssign {
             row.assignee_team_id,
             input.team_id.map(TeamId::uuid),
             Some(actor),
+            None,
         )
         .await?;
         report(cx, changes);
@@ -1021,8 +1058,10 @@ impl Operation for IssueMove {
             row.assignee_team_id,
             None,
             None,
+            None,
         )
         .await?;
+        intake::route_if_ready(cx.tenant(), &mut changes, row.id).await?;
         report(cx, changes);
         changed(cx, IssueId::from_uuid(row.id), ChangeKind::Updated).await
     }
@@ -1261,7 +1300,7 @@ pub struct Comment {
 }
 
 impl Comment {
-    fn from_row(row: CommentRow) -> Result<Self> {
+    pub(super) fn from_row(row: CommentRow) -> Result<Self> {
         Ok(Self {
             id: CommentId::from_uuid(row.id),
             issue_id: IssueId::from_uuid(row.issue_id),
@@ -1294,7 +1333,7 @@ impl Comment {
         )
     }
 
-    fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
+    pub(super) fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
         cx.changed(Change::new(
             "comment",
             self.id.uuid(),
@@ -1445,6 +1484,9 @@ impl Operation for CommentAdd {
                 )
                 .await
                 .map_err(internal)?;
+            let mut changes = Vec::new();
+            intake::route_if_ready(cx.tenant(), &mut changes, row.id).await?;
+            report(cx, changes);
             changed(cx, IssueId::from_uuid(row.id), ChangeKind::Updated).await?;
         }
         if !own_issue {

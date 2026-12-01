@@ -281,7 +281,8 @@ impl TestPlatform {
     /// prj_..6d31, teams team_..6d30 to team_..6d32 (all in the first project, reporting to the
     /// organization's owner), the lead agt_..6d30 of the first team, and its subagent agt_..6d31;
     /// issues iss_..6d30 to iss_..6d32 in the first project, the first blocking the second, and
-    /// two pending comments cmt_..6d30 and cmt_..6d31 on the first.
+    /// two pending comments cmt_..6d30 and cmt_..6d31 on the first; team_..6d31 is the first
+    /// project's intake team, so issue.send_back's example has somewhere to send.
     pub async fn structure_fixtures(&self, org: &TestOrganization) {
         use gremlet_core::id::{AgentId, ProjectId, ProjectRepositoryId, TeamId};
         use gremlet_db::{NewAgent, NewProject, NewProjectRepository, NewTeam, NewWorkspacePolicy};
@@ -425,6 +426,11 @@ impl TestPlatform {
             .insert_issue_relation(first_issue.uuid(), second_issue.uuid(), "blocks")
             .await
             .expect("a relation is stored");
+        let intake: TeamId = format!("team_{}", id("31")).parse().expect("a team id");
+        tenant
+            .set_project_intake(issue_project.uuid(), Some(intake.uuid()), &[])
+            .await
+            .expect("an intake team is set");
         for suffix in ["30", "31"] {
             let comment: gremlet_core::id::CommentId =
                 format!("cmt_{}", id(suffix)).parse().expect("a comment id");

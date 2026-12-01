@@ -6442,6 +6442,127 @@
               "null"
             ]
           },
+          "assigned_by": {
+            "description": "How the current assignment was made. Null when no assignment of the issue was recorded.",
+            "properties": {
+              "by_member_id": {
+                "description": "The member who made it: for `person`, and a send-back by a person.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "by_team_id": {
+                "description": "The team that made it: for `team`, and a send-back by a team.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "comment_id": {
+                "description": "For `send_back`: the comment saying why.",
+                "examples": [
+                  "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^cmt_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "description": "When it was made.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "how": {
+                "description": "How the assignment was made.",
+                "oneOf": [
+                  {
+                    "const": "person",
+                    "description": "A person assigned or unassigned it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "team",
+                    "description": "A team assigned or unassigned it through its toolset.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "rule",
+                    "description": "A routing rule of the project matched one of its labels.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "intake",
+                    "description": "No rule matched, so it went to the project's intake team.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "send_back",
+                    "description": "The team it was with sent it back to intake, with a comment saying why.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "member_id": {
+                "description": "The member the issue went to.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "rule_labels": {
+                "description": "For `rule`: the rule's labels when it matched.",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "rule_position": {
+                "description": "For `rule`: the rule's position when it matched, from 1.",
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "team_id": {
+                "description": "The team the issue went to. Null, with a null member, when it was unassigned.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "how",
+              "created_at"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "assignee_member_id": {
             "description": "The member the issue is assigned to.",
             "examples": [
@@ -6701,6 +6822,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "unrouted": {
+            "description": "Why nothing will start on this ready, unassigned issue: its project has routing rules, none\nmatches, and it has no intake team. Null otherwise.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "updated_at": {
             "description": "When the issue last changed.",
             "format": "date-time",
@@ -6728,6 +6856,172 @@
         "type": "object"
       },
       "title": "Assign an issue to a team or a member"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "issue.assignments"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Lists every change of an issue's assignee, newest first, with how it was made: by a person, by a team, by a routing rule (its position and labels then), to the project's intake team, or by a send-back to intake with its comment.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The issue whose assignments to list.",
+        "properties": {
+          "issue": {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue"
+        ],
+        "type": "object"
+      },
+      "name": "issue_assignments",
+      "outputSchema": {
+        "description": "An issue's assignments, newest first.",
+        "properties": {
+          "items": {
+            "description": "Every change of the issue's assignee and how it was made, newest first.",
+            "items": {
+              "description": "One change of an issue's assignee, and how it was made.",
+              "properties": {
+                "by_member_id": {
+                  "description": "The member who made it: for `person`, and a send-back by a person.",
+                  "examples": [
+                    "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^mem_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "by_team_id": {
+                  "description": "The team that made it: for `team`, and a send-back by a team.",
+                  "examples": [
+                    "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^team_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "comment_id": {
+                  "description": "For `send_back`: the comment saying why.",
+                  "examples": [
+                    "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^cmt_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "description": "When it was made.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "how": {
+                  "description": "How the assignment was made.",
+                  "oneOf": [
+                    {
+                      "const": "person",
+                      "description": "A person assigned or unassigned it.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "team",
+                      "description": "A team assigned or unassigned it through its toolset.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "rule",
+                      "description": "A routing rule of the project matched one of its labels.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "intake",
+                      "description": "No rule matched, so it went to the project's intake team.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "send_back",
+                      "description": "The team it was with sent it back to intake, with a comment saying why.",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "member_id": {
+                  "description": "The member the issue went to.",
+                  "examples": [
+                    "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^mem_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "rule_labels": {
+                  "description": "For `rule`: the rule's labels when it matched.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "rule_position": {
+                  "description": "For `rule`: the rule's position when it matched, from 1.",
+                  "format": "int32",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "team_id": {
+                  "description": "The team the issue went to. Null, with a null member, when it was unassigned.",
+                  "examples": [
+                    "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^team_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "how",
+                "created_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "title": "List how an issue was assigned"
     },
     {
       "_meta": {
@@ -6928,6 +7222,127 @@
               "null"
             ]
           },
+          "assigned_by": {
+            "description": "How the current assignment was made. Null when no assignment of the issue was recorded.",
+            "properties": {
+              "by_member_id": {
+                "description": "The member who made it: for `person`, and a send-back by a person.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "by_team_id": {
+                "description": "The team that made it: for `team`, and a send-back by a team.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "comment_id": {
+                "description": "For `send_back`: the comment saying why.",
+                "examples": [
+                  "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^cmt_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "description": "When it was made.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "how": {
+                "description": "How the assignment was made.",
+                "oneOf": [
+                  {
+                    "const": "person",
+                    "description": "A person assigned or unassigned it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "team",
+                    "description": "A team assigned or unassigned it through its toolset.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "rule",
+                    "description": "A routing rule of the project matched one of its labels.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "intake",
+                    "description": "No rule matched, so it went to the project's intake team.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "send_back",
+                    "description": "The team it was with sent it back to intake, with a comment saying why.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "member_id": {
+                "description": "The member the issue went to.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "rule_labels": {
+                "description": "For `rule`: the rule's labels when it matched.",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "rule_position": {
+                "description": "For `rule`: the rule's position when it matched, from 1.",
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "team_id": {
+                "description": "The team the issue went to. Null, with a null member, when it was unassigned.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "how",
+              "created_at"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "assignee_member_id": {
             "description": "The member the issue is assigned to.",
             "examples": [
@@ -7186,6 +7601,13 @@
             "description": "Of those, the ones that mention the caller.",
             "format": "int64",
             "type": "integer"
+          },
+          "unrouted": {
+            "description": "Why nothing will start on this ready, unassigned issue: its project has routing rules, none\nmatches, and it has no intake team. Null otherwise.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "updated_at": {
             "description": "When the issue last changed.",
@@ -7259,6 +7681,127 @@
               "null"
             ]
           },
+          "assigned_by": {
+            "description": "How the current assignment was made. Null when no assignment of the issue was recorded.",
+            "properties": {
+              "by_member_id": {
+                "description": "The member who made it: for `person`, and a send-back by a person.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "by_team_id": {
+                "description": "The team that made it: for `team`, and a send-back by a team.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "comment_id": {
+                "description": "For `send_back`: the comment saying why.",
+                "examples": [
+                  "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^cmt_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "description": "When it was made.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "how": {
+                "description": "How the assignment was made.",
+                "oneOf": [
+                  {
+                    "const": "person",
+                    "description": "A person assigned or unassigned it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "team",
+                    "description": "A team assigned or unassigned it through its toolset.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "rule",
+                    "description": "A routing rule of the project matched one of its labels.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "intake",
+                    "description": "No rule matched, so it went to the project's intake team.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "send_back",
+                    "description": "The team it was with sent it back to intake, with a comment saying why.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "member_id": {
+                "description": "The member the issue went to.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "rule_labels": {
+                "description": "For `rule`: the rule's labels when it matched.",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "rule_position": {
+                "description": "For `rule`: the rule's position when it matched, from 1.",
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "team_id": {
+                "description": "The team the issue went to. Null, with a null member, when it was unassigned.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "how",
+              "created_at"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "assignee_member_id": {
             "description": "The member the issue is assigned to.",
             "examples": [
@@ -7517,6 +8060,13 @@
             "description": "Of those, the ones that mention the caller.",
             "format": "int64",
             "type": "integer"
+          },
+          "unrouted": {
+            "description": "Why nothing will start on this ready, unassigned issue: its project has routing rules, none\nmatches, and it has no intake team. Null otherwise.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "updated_at": {
             "description": "When the issue last changed.",
@@ -7791,6 +8341,127 @@
                     "null"
                   ]
                 },
+                "assigned_by": {
+                  "description": "How the current assignment was made. Null when no assignment of the issue was recorded.",
+                  "properties": {
+                    "by_member_id": {
+                      "description": "The member who made it: for `person`, and a send-back by a person.",
+                      "examples": [
+                        "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^mem_[0-9a-f]{32}$",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "by_team_id": {
+                      "description": "The team that made it: for `team`, and a send-back by a team.",
+                      "examples": [
+                        "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^team_[0-9a-f]{32}$",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "comment_id": {
+                      "description": "For `send_back`: the comment saying why.",
+                      "examples": [
+                        "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^cmt_[0-9a-f]{32}$",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "created_at": {
+                      "description": "When it was made.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "how": {
+                      "description": "How the assignment was made.",
+                      "oneOf": [
+                        {
+                          "const": "person",
+                          "description": "A person assigned or unassigned it.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "team",
+                          "description": "A team assigned or unassigned it through its toolset.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "rule",
+                          "description": "A routing rule of the project matched one of its labels.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "intake",
+                          "description": "No rule matched, so it went to the project's intake team.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "send_back",
+                          "description": "The team it was with sent it back to intake, with a comment saying why.",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "member_id": {
+                      "description": "The member the issue went to.",
+                      "examples": [
+                        "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^mem_[0-9a-f]{32}$",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "rule_labels": {
+                      "description": "For `rule`: the rule's labels when it matched.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "rule_position": {
+                      "description": "For `rule`: the rule's position when it matched, from 1.",
+                      "format": "int32",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "team_id": {
+                      "description": "The team the issue went to. Null, with a null member, when it was unassigned.",
+                      "examples": [
+                        "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^team_[0-9a-f]{32}$",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "how",
+                    "created_at"
+                  ],
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
                 "assignee_member_id": {
                   "description": "The member the issue is assigned to.",
                   "examples": [
@@ -8050,6 +8721,13 @@
                   "format": "int64",
                   "type": "integer"
                 },
+                "unrouted": {
+                  "description": "Why nothing will start on this ready, unassigned issue: its project has routing rules, none\nmatches, and it has no intake team. Null otherwise.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "updated_at": {
                   "description": "When the issue last changed.",
                   "format": "date-time",
@@ -8092,6 +8770,470 @@
         "type": "object"
       },
       "title": "List issues"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "issue.send_back"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Sends an issue that is not the assigned team's work back to its project's intake team, with a comment saying why, and returns it. The comment is posted on the issue, the issue is assigned to the intake team, which stops the current team's run, and the intake lead gets the comment and routes the issue again. A team sends back only an issue assigned to it. Refused when the project has no intake team, the issue is already with it, or the issue is closed.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The issue to send back, and why.",
+        "properties": {
+          "comment": {
+            "description": "Why the issue is not this team's: posted on the issue and given to the intake lead.",
+            "type": "string"
+          },
+          "issue": {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue",
+          "comment"
+        ],
+        "type": "object"
+      },
+      "name": "issue_send_back",
+      "outputSchema": {
+        "description": "An issue: the unit of work and its record.",
+        "properties": {
+          "archived_at": {
+            "description": "When the issue was archived. Null while it is not.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assigned_by": {
+            "description": "How the current assignment was made. Null when no assignment of the issue was recorded.",
+            "properties": {
+              "by_member_id": {
+                "description": "The member who made it: for `person`, and a send-back by a person.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "by_team_id": {
+                "description": "The team that made it: for `team`, and a send-back by a team.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "comment_id": {
+                "description": "For `send_back`: the comment saying why.",
+                "examples": [
+                  "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^cmt_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "description": "When it was made.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "how": {
+                "description": "How the assignment was made.",
+                "oneOf": [
+                  {
+                    "const": "person",
+                    "description": "A person assigned or unassigned it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "team",
+                    "description": "A team assigned or unassigned it through its toolset.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "rule",
+                    "description": "A routing rule of the project matched one of its labels.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "intake",
+                    "description": "No rule matched, so it went to the project's intake team.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "send_back",
+                    "description": "The team it was with sent it back to intake, with a comment saying why.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "member_id": {
+                "description": "The member the issue went to.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "rule_labels": {
+                "description": "For `rule`: the rule's labels when it matched.",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "rule_position": {
+                "description": "For `rule`: the rule's position when it matched, from 1.",
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "team_id": {
+                "description": "The team the issue went to. Null, with a null member, when it was unassigned.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "how",
+              "created_at"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "assignee_member_id": {
+            "description": "The member the issue is assigned to.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assignee_team_id": {
+            "description": "The team the issue is assigned to. At most one of the team and the member is set.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "closed_at": {
+            "description": "When the issue was closed. Null while it is open.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When the issue was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by_member_id": {
+            "description": "The member who created the issue. Null when a team or the platform created it.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "description": "The description, in Markdown. Empty when there is none.",
+            "type": "string"
+          },
+          "due_date": {
+            "description": "The due date, as YYYY-MM-DD.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "The issue's identifier.",
+            "examples": [
+              "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^iss_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "key": {
+            "description": "The human key: the project's prefix and the issue's number, as in `GRM-12`. A key the issue\nhad before it moved or before its project's prefix changed still finds it.",
+            "type": "string"
+          },
+          "labels": {
+            "description": "The labels, by name.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "number": {
+            "description": "The issue's number, unique in its project.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "parent_issue_id": {
+            "description": "The issue this one is a sub-issue of.",
+            "examples": [
+              "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^iss_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priority": {
+            "description": "How urgent the issue is.",
+            "oneOf": [
+              {
+                "const": "none",
+                "description": "No priority set.",
+                "type": "string"
+              },
+              {
+                "const": "low",
+                "description": "Can wait.",
+                "type": "string"
+              },
+              {
+                "const": "medium",
+                "description": "Normal.",
+                "type": "string"
+              },
+              {
+                "const": "high",
+                "description": "Next up.",
+                "type": "string"
+              },
+              {
+                "const": "urgent",
+                "description": "Blocks people now.",
+                "type": "string"
+              }
+            ]
+          },
+          "project_id": {
+            "description": "The project the issue belongs to. An issue assigned to a team belongs to the team's project.",
+            "examples": [
+              "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^prj_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "relations": {
+            "description": "Relations to other issues the caller can see.",
+            "items": {
+              "description": "A relation between this issue and another.",
+              "properties": {
+                "issue_id": {
+                  "description": "The other issue.",
+                  "examples": [
+                    "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^iss_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "key": {
+                  "description": "The other issue's key.",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "How the other issue relates to this one.",
+                  "oneOf": [
+                    {
+                      "const": "blocks",
+                      "description": "This issue blocks the other.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "blocked_by",
+                      "description": "The other issue blocks this one.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "relates",
+                      "description": "The issues are related.",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "issue_id",
+                "key"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "responsible_member_id": {
+            "description": "The member whose accounts pay for work on the issue and whose permissions bound it.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "status": {
+            "description": "Where the issue is in its life.",
+            "oneOf": [
+              {
+                "const": "backlog",
+                "description": "Worth keeping, not planned.",
+                "type": "string"
+              },
+              {
+                "const": "todo",
+                "description": "Planned, not started.",
+                "type": "string"
+              },
+              {
+                "const": "in_progress",
+                "description": "Being worked on.",
+                "type": "string"
+              },
+              {
+                "const": "in_review",
+                "description": "A deliverable waits for review.",
+                "type": "string"
+              },
+              {
+                "const": "needs_you",
+                "description": "Waits on a person's decision, answer, or action.",
+                "type": "string"
+              },
+              {
+                "const": "blocked",
+                "description": "Cannot move until something else happens.",
+                "type": "string"
+              },
+              {
+                "const": "done",
+                "description": "Finished.",
+                "type": "string"
+              },
+              {
+                "const": "canceled",
+                "description": "Dropped.",
+                "type": "string"
+              }
+            ]
+          },
+          "status_type": {
+            "description": "Whether the status is an open or a closed one.",
+            "oneOf": [
+              {
+                "const": "open",
+                "description": "Work on the issue is not over.",
+                "type": "string"
+              },
+              {
+                "const": "closed",
+                "description": "The issue is finished or dropped.",
+                "type": "string"
+              }
+            ]
+          },
+          "title": {
+            "description": "The title.",
+            "type": "string"
+          },
+          "unread_comments": {
+            "description": "Comments by others since the caller last read the issue.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unread_mentions": {
+            "description": "Of those, the ones that mention the caller.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unrouted": {
+            "description": "Why nothing will start on this ready, unassigned issue: its project has routing rules, none\nmatches, and it has no intake team. Null otherwise.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "When the issue last changed.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "number",
+          "project_id",
+          "title",
+          "description",
+          "status",
+          "status_type",
+          "priority",
+          "labels",
+          "relations",
+          "responsible_member_id",
+          "unread_comments",
+          "unread_mentions",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "title": "Send an issue back to its project's intake"
     },
     {
       "_meta": {
@@ -8818,6 +9960,127 @@
               "null"
             ]
           },
+          "assigned_by": {
+            "description": "How the current assignment was made. Null when no assignment of the issue was recorded.",
+            "properties": {
+              "by_member_id": {
+                "description": "The member who made it: for `person`, and a send-back by a person.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "by_team_id": {
+                "description": "The team that made it: for `team`, and a send-back by a team.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "comment_id": {
+                "description": "For `send_back`: the comment saying why.",
+                "examples": [
+                  "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^cmt_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "description": "When it was made.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "how": {
+                "description": "How the assignment was made.",
+                "oneOf": [
+                  {
+                    "const": "person",
+                    "description": "A person assigned or unassigned it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "team",
+                    "description": "A team assigned or unassigned it through its toolset.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "rule",
+                    "description": "A routing rule of the project matched one of its labels.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "intake",
+                    "description": "No rule matched, so it went to the project's intake team.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "send_back",
+                    "description": "The team it was with sent it back to intake, with a comment saying why.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "member_id": {
+                "description": "The member the issue went to.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "rule_labels": {
+                "description": "For `rule`: the rule's labels when it matched.",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "rule_position": {
+                "description": "For `rule`: the rule's position when it matched, from 1.",
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "team_id": {
+                "description": "The team the issue went to. Null, with a null member, when it was unassigned.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "how",
+              "created_at"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "assignee_member_id": {
             "description": "The member the issue is assigned to.",
             "examples": [
@@ -9076,6 +10339,13 @@
             "description": "Of those, the ones that mention the caller.",
             "format": "int64",
             "type": "integer"
+          },
+          "unrouted": {
+            "description": "Why nothing will start on this ready, unassigned issue: its project has routing rules, none\nmatches, and it has no intake team. Null otherwise.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "updated_at": {
             "description": "When the issue last changed.",
@@ -9170,6 +10440,127 @@
               "null"
             ]
           },
+          "assigned_by": {
+            "description": "How the current assignment was made. Null when no assignment of the issue was recorded.",
+            "properties": {
+              "by_member_id": {
+                "description": "The member who made it: for `person`, and a send-back by a person.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "by_team_id": {
+                "description": "The team that made it: for `team`, and a send-back by a team.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "comment_id": {
+                "description": "For `send_back`: the comment saying why.",
+                "examples": [
+                  "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^cmt_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "description": "When it was made.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "how": {
+                "description": "How the assignment was made.",
+                "oneOf": [
+                  {
+                    "const": "person",
+                    "description": "A person assigned or unassigned it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "team",
+                    "description": "A team assigned or unassigned it through its toolset.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "rule",
+                    "description": "A routing rule of the project matched one of its labels.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "intake",
+                    "description": "No rule matched, so it went to the project's intake team.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "send_back",
+                    "description": "The team it was with sent it back to intake, with a comment saying why.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "member_id": {
+                "description": "The member the issue went to.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "rule_labels": {
+                "description": "For `rule`: the rule's labels when it matched.",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "rule_position": {
+                "description": "For `rule`: the rule's position when it matched, from 1.",
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "team_id": {
+                "description": "The team the issue went to. Null, with a null member, when it was unassigned.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "how",
+              "created_at"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "assignee_member_id": {
             "description": "The member the issue is assigned to.",
             "examples": [
@@ -9428,6 +10819,13 @@
             "description": "Of those, the ones that mention the caller.",
             "format": "int64",
             "type": "integer"
+          },
+          "unrouted": {
+            "description": "Why nothing will start on this ready, unassigned issue: its project has routing rules, none\nmatches, and it has no intake team. Null otherwise.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "updated_at": {
             "description": "When the issue last changed.",
@@ -9522,6 +10920,127 @@
               "null"
             ]
           },
+          "assigned_by": {
+            "description": "How the current assignment was made. Null when no assignment of the issue was recorded.",
+            "properties": {
+              "by_member_id": {
+                "description": "The member who made it: for `person`, and a send-back by a person.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "by_team_id": {
+                "description": "The team that made it: for `team`, and a send-back by a team.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "comment_id": {
+                "description": "For `send_back`: the comment saying why.",
+                "examples": [
+                  "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^cmt_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "description": "When it was made.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "how": {
+                "description": "How the assignment was made.",
+                "oneOf": [
+                  {
+                    "const": "person",
+                    "description": "A person assigned or unassigned it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "team",
+                    "description": "A team assigned or unassigned it through its toolset.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "rule",
+                    "description": "A routing rule of the project matched one of its labels.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "intake",
+                    "description": "No rule matched, so it went to the project's intake team.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "send_back",
+                    "description": "The team it was with sent it back to intake, with a comment saying why.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "member_id": {
+                "description": "The member the issue went to.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "rule_labels": {
+                "description": "For `rule`: the rule's labels when it matched.",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "rule_position": {
+                "description": "For `rule`: the rule's position when it matched, from 1.",
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "team_id": {
+                "description": "The team the issue went to. Null, with a null member, when it was unassigned.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "how",
+              "created_at"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "assignee_member_id": {
             "description": "The member the issue is assigned to.",
             "examples": [
@@ -9780,6 +11299,13 @@
             "description": "Of those, the ones that mention the caller.",
             "format": "int64",
             "type": "integer"
+          },
+          "unrouted": {
+            "description": "Why nothing will start on this ready, unassigned issue: its project has routing rules, none\nmatches, and it has no intake team. Null otherwise.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "updated_at": {
             "description": "When the issue last changed.",
@@ -12758,6 +14284,244 @@
         "type": "object"
       },
       "title": "Edit a project"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "project_intake.get"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Returns a project's intake team and its routing rules in order. A ready issue without an assignee goes to the team of the first rule that matches one of its labels, else to the intake team. A project with neither routes nothing.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The project whose intake to read.",
+        "properties": {
+          "project_id": {
+            "description": "The project's identifier.",
+            "examples": [
+              "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^prj_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "name": "project_intake_get",
+      "outputSchema": {
+        "description": "A project's intake: where a ready issue without an assignee goes.",
+        "properties": {
+          "intake_team_id": {
+            "description": "The team that gets an issue no rule matches. Its lead routes it on. Null: none.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "description": "The project.",
+            "examples": [
+              "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^prj_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "rules": {
+            "description": "The routing rules in order: the first that matches assigns the issue.",
+            "items": {
+              "additionalProperties": false,
+              "description": "A routing rule: an issue carrying any of its labels goes to its team.",
+              "properties": {
+                "labels": {
+                  "description": "The labels, 1 to 20. An issue carrying any of them matches, ignoring case.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "team_id": {
+                  "description": "The team of the project that gets a matching issue.",
+                  "examples": [
+                    "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^team_[0-9a-f]{32}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "labels",
+                "team_id"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "project_id",
+          "rules"
+        ],
+        "type": "object"
+      },
+      "title": "Get a project's intake and routing rules"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "projects.manage",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "project_intake.set"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Replaces a project's intake team and its ordered routing rules and returns them. Every team must be one of the project's and not archived; a rule lists 1 to 20 labels and matches an issue carrying any of them. From then on, an issue of the project that becomes ready without an assignee is assigned at once: to the team of the first matching rule, else to the intake team, whose lead routes it on. Issues already waiting are not routed by this call. Owners and admins only.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "A project's intake team and routing rules, replacing the ones it has.",
+        "properties": {
+          "intake_team_id": {
+            "description": "The intake team: one of the project's teams, not archived. Null or left out: none.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "description": "The project's identifier.",
+            "examples": [
+              "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^prj_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "rules": {
+            "default": [],
+            "description": "The routing rules in order, at most 50. Left out: none.",
+            "items": {
+              "additionalProperties": false,
+              "description": "A routing rule: an issue carrying any of its labels goes to its team.",
+              "properties": {
+                "labels": {
+                  "description": "The labels, 1 to 20. An issue carrying any of them matches, ignoring case.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "team_id": {
+                  "description": "The team of the project that gets a matching issue.",
+                  "examples": [
+                    "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^team_[0-9a-f]{32}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "labels",
+                "team_id"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "name": "project_intake_set",
+      "outputSchema": {
+        "description": "A project's intake: where a ready issue without an assignee goes.",
+        "properties": {
+          "intake_team_id": {
+            "description": "The team that gets an issue no rule matches. Its lead routes it on. Null: none.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "description": "The project.",
+            "examples": [
+              "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^prj_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "rules": {
+            "description": "The routing rules in order: the first that matches assigns the issue.",
+            "items": {
+              "additionalProperties": false,
+              "description": "A routing rule: an issue carrying any of its labels goes to its team.",
+              "properties": {
+                "labels": {
+                  "description": "The labels, 1 to 20. An issue carrying any of them matches, ignoring case.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "team_id": {
+                  "description": "The team of the project that gets a matching issue.",
+                  "examples": [
+                    "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^team_[0-9a-f]{32}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "labels",
+                "team_id"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "project_id",
+          "rules"
+        ],
+        "type": "object"
+      },
+      "title": "Set a project's intake and routing rules"
     },
     {
       "_meta": {

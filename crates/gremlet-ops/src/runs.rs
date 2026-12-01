@@ -2448,6 +2448,25 @@ async fn input_items(
     let mut items = Vec::with_capacity(triggers.len());
     for trigger in triggers {
         let text = match (trigger.kind, trigger.comment_id) {
+            (TriggerKind::Assignment, comment)
+                if crate::intake::through_intake(&trigger.payload) =>
+            {
+                let issue = tenant
+                    .get_issue(run.issue_id, run.responsible_member_id, true)
+                    .await
+                    .map_err(internal)?
+                    .map(|issue| format!("{}\n\n{}", issue.title, issue.description))
+                    .unwrap_or_default();
+                let reason = match comment {
+                    Some(comment) => tenant
+                        .get_comment(comment.uuid())
+                        .await
+                        .map_err(internal)?
+                        .map(|comment| comment.body),
+                    None => None,
+                };
+                crate::intake::lead_input(&issue, reason.as_deref())
+            }
             (_, Some(comment)) => tenant
                 .get_comment(comment.uuid())
                 .await

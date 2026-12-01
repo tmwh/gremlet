@@ -169,10 +169,32 @@
   { "id": "US-12.4", "tag": "stub", "waitsFor": ["G1"] },
   { "id": "US-12.5", "tag": "stub", "waitsFor": ["WP-37"] },
   { "id": "US-12.6", "tag": "stub", "waitsFor": ["WP-19", "WP-44"] },
-  { "id": "US-12.7", "tag": "stub", "waitsFor": ["WP-47"] },
-  { "id": "US-12.8", "tag": "stub", "waitsFor": ["WP-47"] },
-  { "id": "US-12.9", "tag": "stub", "waitsFor": ["WP-47"] },
-  { "id": "US-12.10", "tag": "stub", "waitsFor": ["WP-47"] },
+  {
+    "id": "US-12.7",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::intake us_12_7_a_ready_issue_without_an_assignee_is_routed_by_the_first_matching_rule_else_to_intake"
+    ]
+  },
+  {
+    "id": "US-12.8",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::intake us_12_8_routing_is_an_ordinary_assignment_and_the_history_says_how"
+    ]
+  },
+  {
+    "id": "US-12.9",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::intake us_12_9_an_issue_sent_back_goes_to_intake_with_its_reason_and_is_routed_again",
+      "gremlet-ops::toolset us_12_9_a_team_sends_its_wrong_issue_back_and_the_intake_lead_routes_it"
+    ]
+  },
+  { "id": "US-12.10", "tag": "stub", "waitsFor": ["G1"] },
   { "id": "US-13.1", "tag": "stub", "waitsFor": [] },
   { "id": "US-13.2", "tag": "stub", "waitsFor": [] },
   { "id": "US-13.3", "tag": "stub", "waitsFor": ["WP-35"] },

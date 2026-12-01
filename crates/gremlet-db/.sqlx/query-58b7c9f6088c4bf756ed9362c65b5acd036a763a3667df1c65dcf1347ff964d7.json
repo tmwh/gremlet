@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT l.name FROM issue_label il JOIN label l ON l.id = il.label_id\n            WHERE il.issue_id = $1 ORDER BY lower(l.name)\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "label",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "58b7c9f6088c4bf756ed9362c65b5acd036a763a3667df1c65dcf1347ff964d7"
+}

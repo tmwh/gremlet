@@ -5,6 +5,7 @@ mod attachment;
 mod enrollment;
 mod github;
 mod guardrail;
+mod intake;
 mod issue;
 mod memory;
 mod orchestration;
@@ -36,6 +37,7 @@ pub use guardrail::{
     AskApproval, AskGet, AskList, AskManualStep, AskQuestion, AskSecret, AskWithdraw, GatePolicy,
     GatePolicyList, GatePolicySet,
 };
+pub use intake::{IssueAssignments, IssueSendBack, ProjectIntakeGet, ProjectIntakeSet};
 pub(crate) use issue::issue_view;
 pub use issue::{
     Comment, CommentAdd, CommentCancel, CommentList, CommentUpdate, Issue, IssueAssign,

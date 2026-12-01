@@ -157,6 +157,29 @@ async fn no_operation_reads_or_changes_another_organization() {
         )
         .await
         .expect("bravo creates a team");
+    // An intake and a routing rule of bravo's project, and an issue the rule routed, so alpha's
+    // intake and assignment calls meet bravo's rows.
+    platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "project_intake.set",
+            json!({ "project_id": bravo_project["id"], "intake_team_id": bravo_team["id"],
+                "rules": [{ "labels": ["bravo-label-marker"], "team_id": bravo_team["id"] }] }),
+        )
+        .await
+        .expect("bravo sets its project's intake");
+    let bravo_routed = platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "issue.create",
+            json!({ "title": "Bravo's routed issue", "project_id": bravo_project["id"],
+                "labels": ["bravo-label-marker"] }),
+        )
+        .await
+        .expect("bravo creates an issue its rule routes");
+    assert_eq!(bravo_routed["assigned_by"]["how"], "rule");
     // The rules in the rule operations' examples.
     test.context_fixtures(&alpha).await;
     let bravo_rule = platform
@@ -343,6 +366,9 @@ async fn no_operation_reads_or_changes_another_organization() {
         "Bravo Vault".to_owned(),
         bravo_rule["id"].as_str().expect("id").to_owned(),
         "bravo-rule-body-marker".to_owned(),
+        "bravo-label-marker".to_owned(),
+        bravo_routed["id"].as_str().expect("id").to_owned(),
+        "Bravo's routed issue".to_owned(),
         "bravo-ask-marker".to_owned(),
         "Bravo Warden".to_owned(),
         "BRAVOVAULT".to_owned(),

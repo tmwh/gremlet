@@ -1128,6 +1128,144 @@
           }
         ]
       },
+      "AssignedHow": {
+        "description": "How an assignment was made.",
+        "oneOf": [
+          {
+            "const": "person",
+            "description": "A person assigned or unassigned it.",
+            "type": "string"
+          },
+          {
+            "const": "team",
+            "description": "A team assigned or unassigned it through its toolset.",
+            "type": "string"
+          },
+          {
+            "const": "rule",
+            "description": "A routing rule of the project matched one of its labels.",
+            "type": "string"
+          },
+          {
+            "const": "intake",
+            "description": "No rule matched, so it went to the project's intake team.",
+            "type": "string"
+          },
+          {
+            "const": "send_back",
+            "description": "The team it was with sent it back to intake, with a comment saying why.",
+            "type": "string"
+          }
+        ]
+      },
+      "Assignment": {
+        "description": "One change of an issue's assignee, and how it was made.",
+        "properties": {
+          "by_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member who made it: for `person`, and a send-back by a person."
+          },
+          "by_team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team that made it: for `team`, and a send-back by a team."
+          },
+          "comment_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommentId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For `send_back`: the comment saying why."
+          },
+          "created_at": {
+            "description": "When it was made.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "how": {
+            "$ref": "#/components/schemas/AssignedHow",
+            "description": "How the assignment was made."
+          },
+          "member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member the issue went to."
+          },
+          "rule_labels": {
+            "description": "For `rule`: the rule's labels when it matched.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "rule_position": {
+            "description": "For `rule`: the rule's position when it matched, from 1.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team the issue went to. Null, with a null member, when it was unassigned."
+          }
+        },
+        "required": [
+          "how",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "AssignmentList": {
+        "description": "An issue's assignments, newest first.",
+        "properties": {
+          "items": {
+            "description": "Every change of the issue's assignee and how it was made, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/Assignment"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "Attachment": {
         "description": "A file attached to an issue or to one of its comments.",
         "properties": {
@@ -3344,6 +3482,17 @@
               "null"
             ]
           },
+          "assigned_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Assignment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the current assignment was made. Null when no assignment of the issue was recorded."
+          },
           "assignee_member_id": {
             "anyOf": [
               {
@@ -3473,6 +3622,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "unrouted": {
+            "description": "Why nothing will start on this ready, unassigned issue: its project has routing rules, none\nmatches, and it has no intake team. Null otherwise.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "updated_at": {
             "description": "When the issue last changed.",
             "format": "date-time",
@@ -3528,6 +3684,20 @@
               }
             ],
             "description": "The team to assign the issue to: one of the issue's project."
+          }
+        },
+        "required": [
+          "issue"
+        ],
+        "type": "object"
+      },
+      "IssueAssignmentsInput": {
+        "additionalProperties": false,
+        "description": "The issue whose assignments to list.",
+        "properties": {
+          "issue": {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "type": "string"
           }
         },
         "required": [
@@ -3940,6 +4110,25 @@
           "issue",
           "related_issue",
           "kind"
+        ],
+        "type": "object"
+      },
+      "IssueSendBackInput": {
+        "additionalProperties": false,
+        "description": "The issue to send back, and why.",
+        "properties": {
+          "comment": {
+            "description": "Why the issue is not this team's: posted on the issue and given to the intake lead.",
+            "type": "string"
+          },
+          "issue": {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue",
+          "comment"
         ],
         "type": "object"
       },
@@ -5487,6 +5676,85 @@
         "pattern": "^prj_[0-9a-f]{32}$",
         "type": "string"
       },
+      "ProjectIntake": {
+        "description": "A project's intake: where a ready issue without an assignee goes.",
+        "properties": {
+          "intake_team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team that gets an issue no rule matches. Its lead routes it on. Null: none."
+          },
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project."
+          },
+          "rules": {
+            "description": "The routing rules in order: the first that matches assigns the issue.",
+            "items": {
+              "$ref": "#/components/schemas/RoutingRule"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "project_id",
+          "rules"
+        ],
+        "type": "object"
+      },
+      "ProjectIntakeGetInput": {
+        "additionalProperties": false,
+        "description": "The project whose intake to read.",
+        "properties": {
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project's identifier."
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "ProjectIntakeSetInput": {
+        "additionalProperties": false,
+        "description": "A project's intake team and routing rules, replacing the ones it has.",
+        "properties": {
+          "intake_team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The intake team: one of the project's teams, not archived. Null or left out: none."
+          },
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project's identifier."
+          },
+          "rules": {
+            "default": [],
+            "description": "The routing rules in order, at most 50. Left out: none.",
+            "items": {
+              "$ref": "#/components/schemas/RoutingRule"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
       "ProjectListInput": {
         "additionalProperties": false,
         "description": "Which projects to list.",
@@ -6144,6 +6412,28 @@
             "type": "string"
           }
         ]
+      },
+      "RoutingRule": {
+        "additionalProperties": false,
+        "description": "A routing rule: an issue carrying any of its labels goes to its team.",
+        "properties": {
+          "labels": {
+            "description": "The labels, 1 to 20. An issue carrying any of them matches, ignoring case.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team of the project that gets a matching issue."
+          }
+        },
+        "required": [
+          "labels",
+          "team_id"
+        ],
+        "type": "object"
       },
       "Rule": {
         "description": "A rule: an addressed piece of context with an owner, a selector, and a load mode.",
@@ -13457,6 +13747,56 @@
         "x-gremlet-effect": "write"
       }
     },
+    "/v1/issues/{issue}/assignments": {
+      "get": {
+        "description": "Lists every change of an issue's assignee, newest first, with how it was made: by a person, by a team, by a routing rule (its position and labels then), to the project's intake team, or by a send-back to intake with its comment.",
+        "operationId": "issue_assignments",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "in": "path",
+            "name": "issue",
+            "required": true,
+            "schema": {
+              "description": "The issue's identifier (iss_…) or a key it has had.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentList"
+                }
+              }
+            },
+            "description": "List how an issue was assigned"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List how an issue was assigned",
+        "tags": [
+          "issue"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
     "/v1/issues/{issue}/attachments": {
       "get": {
         "description": "Lists the files attached to an issue and to its comments, oldest first, without their content. Pages with next_cursor.",
@@ -14115,6 +14455,81 @@
         "summary": "Remove a relation between two issues",
         "tags": [
           "issue_relation"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/issues/{issue}/send_back": {
+      "post": {
+        "description": "Sends an issue that is not the assigned team's work back to its project's intake team, with a comment saying why, and returns it. The comment is posted on the issue, the issue is assigned to the intake team, which stops the current team's run, and the intake lead gets the comment and routes the issue again. A team sends back only an issue assigned to it. Refused when the project has no intake team, the issue is already with it, or the issue is closed.",
+        "operationId": "issue_send_back",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "in": "path",
+            "name": "issue",
+            "required": true,
+            "schema": {
+              "description": "The issue's identifier (iss_…) or a key it has had.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "comment": "This is a billing question, not frontend work.",
+                "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The issue to send back, and why.",
+                "properties": {
+                  "comment": {
+                    "description": "Why the issue is not this team's: posted on the issue and given to the intake lead.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "comment"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            },
+            "description": "Send an issue back to its project's intake"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Send an issue back to its project's intake",
+        "tags": [
+          "issue"
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "write"
@@ -15605,6 +16020,150 @@
         "summary": "Archive a project",
         "tags": [
           "project"
+        ],
+        "x-gremlet-capability": "projects.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/projects/{project_id}/intake": {
+      "get": {
+        "description": "Returns a project's intake team and its routing rules in order. A ready issue without an assignee goes to the team of the first rule that matches one of its labels, else to the intake team. A project with neither routes nothing.",
+        "operationId": "project_intake_get",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The project's identifier.",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project's identifier."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectIntake"
+                }
+              }
+            },
+            "description": "Get a project's intake and routing rules"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Get a project's intake and routing rules",
+        "tags": [
+          "project_intake"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Replaces a project's intake team and its ordered routing rules and returns them. Every team must be one of the project's and not archived; a rule lists 1 to 20 labels and matches an issue carrying any of them. From then on, an issue of the project that becomes ready without an assignee is assigned at once: to the team of the first matching rule, else to the intake team, whose lead routes it on. Issues already waiting are not routed by this call. Owners and admins only.",
+        "operationId": "project_intake_set",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The project's identifier.",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "intake_team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d31",
+                "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                "rules": [
+                  {
+                    "labels": [
+                      "frontend"
+                    ],
+                    "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d32"
+                  }
+                ]
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "A project's intake team and routing rules, replacing the ones it has.",
+                "properties": {
+                  "intake_team_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/TeamId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The intake team: one of the project's teams, not archived. Null or left out: none."
+                  },
+                  "rules": {
+                    "default": [],
+                    "description": "The routing rules in order, at most 50. Left out: none.",
+                    "items": {
+                      "$ref": "#/components/schemas/RoutingRule"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectIntake"
+                }
+              }
+            },
+            "description": "Set a project's intake and routing rules"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Set a project's intake and routing rules",
+        "tags": [
+          "project_intake"
         ],
         "x-gremlet-capability": "projects.manage",
         "x-gremlet-effect": "write"

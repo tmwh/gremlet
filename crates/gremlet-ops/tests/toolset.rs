@@ -902,6 +902,123 @@ async fn write_limits_per_run_and_per_team_refuse_with_an_actionable_error() {
     w.test.drop().await;
 }
 
+/// US-12.9: a team sends back only an issue assigned to it; the send-back stops its run, and the
+/// intake lead's run starts with the routing instruction and the reason, and it routes the issue
+/// on through its toolset.
+#[tokio::test]
+async fn us_12_9_a_team_sends_its_wrong_issue_back_and_the_intake_lead_routes_it() {
+    let Some(w) = world().await else {
+        return;
+    };
+    w.ok(
+        "project_intake.set",
+        json!({ "project_id": w.project, "intake_team_id": w.management }),
+    )
+    .await;
+    let own = w.run("Plan the release", &w.management).await;
+    let wrong = w.run("Billing total is off", &w.development).await;
+    let (refused, message) = code(
+        w.tool(
+            &own,
+            "lead",
+            "call-1",
+            "issue_send_back",
+            json!({ "issue": wrong.issue.to_string(), "comment": "Not ours either." }),
+        )
+        .await,
+    );
+    assert_eq!(refused, ErrorCode::Forbidden, "{message}");
+    assert!(
+        message.contains("only an issue assigned to it"),
+        "{message}"
+    );
+    let (refused, message) = code(
+        w.tool(
+            &own,
+            "lead",
+            "call-2",
+            "project_intake_set",
+            json!({ "project_id": w.project, "intake_team_id": w.development }),
+        )
+        .await,
+    );
+    assert_eq!(
+        refused,
+        ErrorCode::Forbidden,
+        "a team never sets the intake: {message}"
+    );
+
+    let back = w
+        .tool(
+            &wrong,
+            "lead",
+            "call-3",
+            "issue_send_back",
+            json!({ "issue": wrong.issue.to_string(), "comment": "This is billing work." }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(back["assignee_team_id"], w.management.as_str());
+    assert_eq!(back["assigned_by"]["how"], "send_back");
+    assert_eq!(back["assigned_by"]["by_team_id"], w.development.as_str());
+    assert_eq!(w.run_view(&wrong).await["stop_reason"], "reassigned");
+    w.end(&wrong).await;
+    w.end(&own).await;
+    w.orchestrate().await;
+    let runs = w.ok("run.list", json!({ "issue": wrong.issue })).await;
+    let intake_run = runs["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|run| run["team_id"] == w.management.as_str())
+        .unwrap_or_else(|| panic!("the intake lead runs the issue: {runs}"));
+    let intake = Run {
+        issue: wrong.issue,
+        run: intake_run["id"].as_str().unwrap().parse().unwrap(),
+        member: wrong.member,
+    };
+    let mut tenant = w
+        .test
+        .database()
+        .begin_tenant(w.org.id.uuid())
+        .await
+        .unwrap();
+    let payload: Value = sqlx::query_scalar(
+        "SELECT payload FROM worker_command WHERE kind = 'assign' AND payload->>'run_id' = $1",
+    )
+    .bind(intake.run.to_string())
+    .fetch_one(tenant.connection())
+    .await
+    .unwrap();
+    tenant.commit().await.unwrap();
+    let text = payload["input"][0]["text"].as_str().unwrap();
+    assert!(
+        text.starts_with(
+            "This issue came to your team through the project's intake. Route it first"
+        ),
+        "{text}"
+    );
+    assert!(text.contains("Billing total is off"), "{text}");
+    assert!(
+        text.ends_with("Sent back to intake: This is billing work."),
+        "{text}"
+    );
+
+    let routed = w
+        .tool(
+            &intake,
+            "lead",
+            "call-4",
+            "issue_assign",
+            json!({ "issue": wrong.issue.to_string(), "team_id": w.development }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(routed["assigned_by"]["how"], "team");
+    assert_eq!(routed["assigned_by"]["by_team_id"], w.management.as_str());
+    w.test.drop().await;
+}
+
 /// The assignment gives the lead the tools of the team's groups, with their definitions.
 #[tokio::test]
 async fn the_assignment_carries_the_tools_of_the_teams_groups() {
