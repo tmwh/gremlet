@@ -20,6 +20,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
       theme={resolvedTheme}
       containerAriaLabel={t`Notifications`}
       className="toaster group"
+      offset={{ bottom: "var(--toast-offset-bottom, 24px)" }}
+      mobileOffset={{ bottom: "var(--toast-offset-bottom, 16px)" }}
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,
