@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::marker::PhantomData;
 use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use gremlet_core::id::{
     AgentId, ApprovalId, IssueId, MemberId, OrganizationId, RunId, TeamId, UserId,
@@ -125,6 +127,7 @@ impl<O: Operation> Entry for Typed<O> {
 }
 
 /// What a call's context is built from: the database, the keyring, and the blob store.
+#[derive(Clone, Copy)]
 pub(crate) struct Services<'a> {
     pub db: &'a Db,
     pub keys: &'a Keyring,
@@ -143,6 +146,7 @@ pub(crate) struct Services<'a> {
 #[derive(Default)]
 pub struct Registry {
     entries: BTreeMap<&'static str, Box<dyn Entry>>,
+    retried: AtomicU64,
 }
 
 impl Registry {
@@ -335,6 +339,11 @@ impl Registry {
             .with::<crate::ops::GatePolicySet>()
     }
 
+    /// How many transactions were run again because they ran into another one.
+    pub fn transactions_retried(&self) -> u64 {
+        self.retried.load(Ordering::Relaxed)
+    }
+
     /// Adds an operation. Panics on a duplicate name, which is a programming error.
     pub fn with<O: Operation>(mut self) -> Self {
         let previous = self
@@ -380,6 +389,11 @@ impl Registry {
         self.entry(name)?.decode_http(path, query, body)
     }
 
+    /// Runs an operation in one transaction. A transaction that ran into another one (a
+    /// deadlock or a serialization failure) did nothing, and is run again from the start, at
+    /// most [`ATTEMPTS`] times in all; an operation that reached outside the database
+    /// before it failed (GitHub, the pairing lookups) is not run again, and the caller gets
+    /// `try_again`, as it does when the last attempt fails the same way.
     pub(crate) async fn call(
         &self,
         services: Services<'_>,
@@ -388,6 +402,45 @@ impl Registry {
         name: &str,
         input: Value,
         call_id: Option<&str>,
+    ) -> Result<Value> {
+        let mut attempt = 1;
+        loop {
+            let outside = Arc::new(AtomicBool::new(false));
+            let result = self
+                .call_once(
+                    services,
+                    principal.clone(),
+                    via,
+                    name,
+                    input.clone(),
+                    call_id,
+                    &outside,
+                )
+                .await;
+            match result {
+                Err(error) if error.is_transient() => {
+                    if attempt == ATTEMPTS || outside.load(Ordering::Relaxed) {
+                        return Err(collided());
+                    }
+                    attempt += 1;
+                    self.retried.fetch_add(1, Ordering::Relaxed);
+                    pause(attempt).await;
+                }
+                result => return result,
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn call_once(
+        &self,
+        services: Services<'_>,
+        principal: Principal,
+        via: Via,
+        name: &str,
+        input: Value,
+        call_id: Option<&str>,
+        outside: &Arc<AtomicBool>,
     ) -> Result<Value> {
         let entry = self.entry(name)?;
         let def = entry.def();
@@ -446,6 +499,7 @@ impl Registry {
             github: services.github.cloned(),
             push: services.push.clone(),
             drive_quota: services.drive_quota,
+            outside: outside.clone(),
         };
         let outcome = match cx.principal.team().cloned() {
             Some(caller) if def.effect == Effect::Write => {
@@ -463,7 +517,7 @@ impl Registry {
         let result = match outcome {
             Outcome::Denied(reason) => {
                 let event = audit_event(&principal, via, &def, None, "denied", &reason);
-                tenant.append_audit_event(&event).await.map_err(internal)?;
+                tenant.append_audit_event(&event);
                 Err(Error::forbidden(reason))
             }
             Outcome::Done(output) => {
@@ -589,11 +643,42 @@ impl Registry {
 
     /// Runs an approved call once, unchanged, as the team that made it, and records how it
     /// ended on the approval. Does nothing for an approval that is not approved and waiting.
+    /// A transaction that ran into another one is run again like an operation's; when it
+    /// still cannot finish, or the call reached outside the database first, the approval stays
+    /// approved and the sweep runs it after its grace.
     pub(crate) async fn execute_approval(
         &self,
         services: Services<'_>,
         org: OrganizationId,
         id: ApprovalId,
+    ) -> Result<()> {
+        let mut attempt = 1;
+        loop {
+            let outside = Arc::new(AtomicBool::new(false));
+            match self
+                .execute_approval_once(services, org, id, &outside)
+                .await
+            {
+                Err(error) if error.is_transient() => {
+                    if attempt == ATTEMPTS || outside.load(Ordering::Relaxed) {
+                        tracing::warn!(%org, %id, "an approved call is left for the sweep");
+                        return Ok(());
+                    }
+                    attempt += 1;
+                    self.retried.fetch_add(1, Ordering::Relaxed);
+                    pause(attempt).await;
+                }
+                result => return result,
+            }
+        }
+    }
+
+    async fn execute_approval_once(
+        &self,
+        services: Services<'_>,
+        org: OrganizationId,
+        id: ApprovalId,
+        outside: &Arc<AtomicBool>,
     ) -> Result<()> {
         let mut tenant = services
             .db
@@ -608,55 +693,57 @@ impl Registry {
         {
             return Ok(());
         }
-        let (mut tenant, state, result) =
-            match self.attempt_approved(tenant, &services, org, &row).await? {
-                Attempt::Ran {
-                    mut tenant,
-                    principal,
-                    def,
-                    output,
-                    changes,
-                } => {
-                    if let Some(first) = changes.first() {
-                        let approver = row
-                            .decided_by_member_id
-                            .map(|member| MemberId::from_uuid(member).to_string())
-                            .unwrap_or_default();
-                        let summary = attributed(
-                            &principal,
-                            format!("{} {}, approved by {approver}", def.name, first.label),
-                        );
-                        record(
-                            &mut tenant,
-                            &principal,
-                            Via::McpInjected,
-                            &def,
-                            &changes,
-                            &summary,
-                        )
-                        .await?;
-                    }
-                    (tenant, ApprovalState::Executed, output)
+        let (mut tenant, state, result) = match self
+            .attempt_approved(tenant, &services, org, &row, outside)
+            .await?
+        {
+            Attempt::Ran {
+                mut tenant,
+                principal,
+                def,
+                output,
+                changes,
+            } => {
+                if let Some(first) = changes.first() {
+                    let approver = row
+                        .decided_by_member_id
+                        .map(|member| MemberId::from_uuid(member).to_string())
+                        .unwrap_or_default();
+                    let summary = attributed(
+                        &principal,
+                        format!("{} {}, approved by {approver}", def.name, first.label),
+                    );
+                    record(
+                        &mut tenant,
+                        &principal,
+                        Via::McpInjected,
+                        &def,
+                        &changes,
+                        &summary,
+                    )
+                    .await?;
                 }
-                Attempt::Refused(tenant, reason) => (
+                (tenant, ApprovalState::Executed, output)
+            }
+            Attempt::Refused(tenant, reason) => (
+                tenant,
+                ApprovalState::Failed,
+                serde_json::json!({ "error": reason }),
+            ),
+            Attempt::Failed(reason) => {
+                let mut tenant = services
+                    .db
+                    .begin_tenant(org.uuid())
+                    .await
+                    .map_err(internal)?;
+                tenant.lock_approval(id.uuid()).await.map_err(internal)?;
+                (
                     tenant,
                     ApprovalState::Failed,
                     serde_json::json!({ "error": reason }),
-                ),
-                Attempt::Failed(reason) => {
-                    let mut tenant = services
-                        .db
-                        .begin_tenant(org.uuid())
-                        .await
-                        .map_err(internal)?;
-                    tenant.lock_approval(id.uuid()).await.map_err(internal)?;
-                    (
-                        tenant,
-                        ApprovalState::Failed,
-                        serde_json::json!({ "error": reason }),
-                    )
-                }
-            };
+                )
+            }
+        };
         if !tenant
             .finish_approval(row.id, state.as_str(), &result)
             .await
@@ -683,6 +770,7 @@ impl Registry {
         services: &Services<'_>,
         org: OrganizationId,
         row: &gremlet_db::ApprovalRow,
+        outside: &Arc<AtomicBool>,
     ) -> Result<Attempt> {
         let Some(def) = self.definition(&row.operation) else {
             return Ok(Attempt::Refused(
@@ -756,6 +844,7 @@ impl Registry {
             github: services.github.cloned(),
             push: services.push.clone(),
             drive_quota: services.drive_quota,
+            outside: outside.clone(),
         };
         Ok(match entry.run(&mut cx, row.arguments.clone()).await {
             Ok(Outcome::Done(output)) => Attempt::Ran {
@@ -814,6 +903,7 @@ impl Registry {
             github: services.github.cloned(),
             push: services.push.clone(),
             drive_quota: services.drive_quota,
+            outside: Arc::default(),
         };
         let Some(summary) = crate::ops::dismiss_if_idle(&mut cx, idle).await? else {
             return Ok(false);
@@ -843,6 +933,25 @@ impl Registry {
             .map(Box::as_ref)
             .ok_or_else(|| Error::not_found(format!("there is no operation {name}")))
     }
+}
+
+/// How many times a transaction that ran into another one is run in all.
+const ATTEMPTS: u32 = 3;
+
+/// What the caller gets when an operation could not finish beside the changes it ran into.
+fn collided() -> Error {
+    Error::try_again(
+        "another change ran at the same moment and nothing was done; send the same request again",
+    )
+}
+
+/// Waits before attempt `attempt`: a little longer each time, with jitter, so two
+/// transactions that ran into each other do not meet again.
+async fn pause(attempt: u32) {
+    let mut jitter = [0u8; 1];
+    getrandom::fill(&mut jitter).expect("the operating system provides randomness");
+    let millis = u64::from(attempt) * 20 + u64::from(jitter[0] % 30);
+    tokio::time::sleep(std::time::Duration::from_millis(millis)).await;
 }
 
 /// How running an approved call went.
@@ -883,7 +992,7 @@ async fn record(
             .map_err(internal)?;
     }
     let event = audit_event(principal, via, def, changes.first(), "allowed", summary);
-    tenant.append_audit_event(&event).await.map_err(internal)?;
+    tenant.append_audit_event(&event);
     Ok(())
 }
 
@@ -931,7 +1040,7 @@ async fn refuse(
     }
     let summary = attributed(principal, error.message.clone());
     let event = audit_event(principal, via, def, None, "denied", &summary);
-    tenant.append_audit_event(&event).await.map_err(internal)?;
+    tenant.append_audit_event(&event);
     tenant.commit().await.map_err(internal)?;
     Err(error)
 }

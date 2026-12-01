@@ -441,7 +441,7 @@ fn provenance(cx: &Cx, row: &DriveFileRow) -> Provenance {
     }
 }
 
-fn storage(error: impl std::fmt::Display) -> Error {
+fn storage(error: impl std::fmt::Display + 'static) -> Error {
     internal(error)
 }
 

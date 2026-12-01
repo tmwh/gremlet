@@ -22,11 +22,38 @@ pub struct NewAuditEvent<'a> {
     pub summary: &'a str,
 }
 
-/// Where an audit event landed in its organization's hash chain.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AuditLink {
-    pub seq: i64,
-    pub hash: Vec<u8>,
+/// An audit event waiting for its transaction's commit.
+#[derive(Debug)]
+pub(crate) struct AuditEntry {
+    id: Uuid,
+    occurred_at: OffsetDateTime,
+    principal_type: String,
+    principal_id: Uuid,
+    on_behalf_of_member_id: Option<Uuid>,
+    via: String,
+    operation: String,
+    resource_type: Option<String>,
+    resource_id: Option<Uuid>,
+    decision: String,
+    summary: String,
+}
+
+impl AuditEntry {
+    fn event(&self) -> NewAuditEvent<'_> {
+        NewAuditEvent {
+            id: self.id,
+            occurred_at: self.occurred_at,
+            principal_type: &self.principal_type,
+            principal_id: self.principal_id,
+            on_behalf_of_member_id: self.on_behalf_of_member_id,
+            via: &self.via,
+            operation: &self.operation,
+            resource_type: self.resource_type.as_deref(),
+            resource_id: self.resource_id,
+            decision: &self.decision,
+            summary: &self.summary,
+        }
+    }
 }
 
 /// The chain hash of an event: SHA-256 over the previous hash and the event's
@@ -84,21 +111,40 @@ pub struct NewChangeEvent<'a> {
 }
 
 impl Tenant {
-    /// Appends an event to the organization's audit chain. Appends are serialized
-    /// per organization by a transaction-scoped advisory lock.
-    pub async fn append_audit_event(
-        &mut self,
-        event: &NewAuditEvent<'_>,
-    ) -> Result<AuditLink, Error> {
-        let org_id = self.org_id;
+    /// Appends an event to the organization's audit chain when the transaction commits.
+    ///
+    /// Lock order: the chain is serialized per organization by a transaction-scoped advisory
+    /// lock, and that lock is the last one a transaction takes. Every other write of the
+    /// transaction, among them those that move the organization's `orchestration_due` row
+    /// (a new trigger or wait, an ended run), happens before it, so two transactions never
+    /// hold these two locks in opposite orders. [`Tenant::commit`] writes the events.
+    pub fn append_audit_event(&mut self, event: &NewAuditEvent<'_>) {
         let occurred_at = event
             .occurred_at
             .replace_nanosecond(event.occurred_at.microsecond() * 1000)
             .unwrap_or(event.occurred_at);
-        let event = NewAuditEvent {
+        self.audit.push(AuditEntry {
+            id: event.id,
             occurred_at,
-            ..event.clone()
-        };
+            principal_type: event.principal_type.to_owned(),
+            principal_id: event.principal_id,
+            on_behalf_of_member_id: event.on_behalf_of_member_id,
+            via: event.via.to_owned(),
+            operation: event.operation.to_owned(),
+            resource_type: event.resource_type.map(str::to_owned),
+            resource_id: event.resource_id,
+            decision: event.decision.to_owned(),
+            summary: event.summary.to_owned(),
+        });
+    }
+
+    /// Writes the appended audit events to the chain, as the transaction's last statements.
+    pub(crate) async fn write_audit(&mut self) -> Result<(), Error> {
+        if self.audit.is_empty() {
+            return Ok(());
+        }
+        let org_id = self.org_id;
+        let entries = std::mem::take(&mut self.audit);
         sqlx::query!(
             "SELECT pg_advisory_xact_lock(hashtextextended('gremlet.audit_event:' || $1::uuid::text, 0))",
             org_id,
@@ -111,38 +157,44 @@ impl Tenant {
         )
         .fetch_optional(self.conn())
         .await?;
-        let (seq, previous) = match head {
-            Some(head) => (head.seq + 1, Some(head.hash)),
-            None => (1, None),
+        let (mut seq, mut previous) = match head {
+            Some(head) => (head.seq, Some(head.hash)),
+            None => (0, None),
         };
-        let hash = audit_hash(org_id, seq, previous.as_deref(), &event);
-        sqlx::query!(
-            r#"
-            INSERT INTO audit_event (
-                id, org_id, seq, occurred_at, principal_type, principal_id, on_behalf_of_member_id,
-                via, operation, resource_type, resource_id, decision, summary, previous_hash, hash
+
+        for entry in &entries {
+            let event = entry.event();
+            seq += 1;
+            let hash = audit_hash(org_id, seq, previous.as_deref(), &event);
+            sqlx::query!(
+                r#"
+                INSERT INTO audit_event (
+                    id, org_id, seq, occurred_at, principal_type, principal_id, on_behalf_of_member_id,
+                    via, operation, resource_type, resource_id, decision, summary, previous_hash, hash
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+                "#,
+                event.id,
+                org_id,
+                seq,
+                event.occurred_at,
+                event.principal_type,
+                event.principal_id,
+                event.on_behalf_of_member_id,
+                event.via,
+                event.operation,
+                event.resource_type,
+                event.resource_id,
+                event.decision,
+                event.summary,
+                previous,
+                hash,
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
-            "#,
-            event.id,
-            org_id,
-            seq,
-            event.occurred_at,
-            event.principal_type,
-            event.principal_id,
-            event.on_behalf_of_member_id,
-            event.via,
-            event.operation,
-            event.resource_type,
-            event.resource_id,
-            event.decision,
-            event.summary,
-            previous,
-            hash,
-        )
-        .execute(self.conn())
-        .await?;
-        Ok(AuditLink { seq, hash })
+            .execute(self.conn())
+            .await?;
+            previous = Some(hash);
+        }
+        Ok(())
     }
 
     /// The change feed's position now: every transaction of this database below it has

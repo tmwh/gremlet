@@ -259,3 +259,63 @@ async fn a_denied_call_is_audited_and_a_silent_write_is_rolled_back() {
     drop(tenant);
     test.drop().await;
 }
+
+/// Audit events are written by the commit, as the transaction's last statements, in one link
+/// of the chain each; a transaction that never commits writes none. The commit is the only way
+/// a transaction ends with its writes kept, so no path keeps its writes and loses its audit.
+#[tokio::test]
+async fn audit_events_are_written_by_the_commit_and_never_without_it() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let member = org.principal.member_id().uuid();
+    let event = |summary| NewAuditEvent {
+        id: uuid::Uuid::now_v7(),
+        occurred_at: time::OffsetDateTime::now_utc(),
+        principal_type: "member",
+        principal_id: member,
+        on_behalf_of_member_id: None,
+        via: "api",
+        operation: "issue.create",
+        resource_type: None,
+        resource_id: None,
+        decision: "allowed",
+        summary,
+    };
+    let written = async || {
+        sqlx::query("SELECT seq, previous_hash, hash FROM audit_event WHERE summary LIKE 'kept %' ORDER BY seq")
+            .fetch_all(test.database().pool())
+            .await
+            .unwrap()
+    };
+
+    let mut dropped = test.database().begin_tenant(org.id.uuid()).await.unwrap();
+    dropped.append_audit_event(&event("kept never"));
+    drop(dropped);
+    assert!(
+        written().await.is_empty(),
+        "a transaction that never commits writes no audit"
+    );
+
+    let mut kept = test.database().begin_tenant(org.id.uuid()).await.unwrap();
+    kept.append_audit_event(&event("kept first"));
+    kept.append_audit_event(&event("kept second"));
+    assert!(
+        written().await.is_empty(),
+        "nothing is written before the commit"
+    );
+    kept.commit().await.unwrap();
+    let rows = written().await;
+    assert_eq!(rows.len(), 2);
+    assert_eq!(
+        rows[1].get::<i64, _>("seq"),
+        rows[0].get::<i64, _>("seq") + 1
+    );
+    assert_eq!(
+        rows[1].get::<Option<Vec<u8>>, _>("previous_hash"),
+        Some(rows[0].get::<Vec<u8>, _>("hash")),
+        "the second event links to the first"
+    );
+    test.drop().await;
+}

@@ -287,21 +287,35 @@ pub struct Cx {
     pub(crate) push: crate::notifications::PushService,
     /// The most bytes the organization's Drives may hold in every version they keep.
     pub(crate) drive_quota: Option<i64>,
+    /// Set once the operation reaches outside the database in a way a second run would
+    /// repeat, so the registry does not run it again after a deadlock.
+    pub(crate) outside: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Cx {
     /// The instance's GitHub App, for operations that call GitHub.
     pub(crate) fn github(&self) -> Result<&GitHubService> {
+        self.outside
+            .store(true, std::sync::atomic::Ordering::Relaxed);
         self.github
             .as_ref()
             .ok_or_else(|| Error::invalid_input("this platform does not serve a GitHub App"))
     }
 
-    /// The content store, for operations that keep bytes.
+    /// The content store, for operations that keep bytes. An object is stored under the hash
+    /// of its content, so an operation run again after a deadlock writes the same object.
     pub fn blobs(&self) -> Result<&BlobService> {
         self.blobs
             .as_ref()
             .ok_or_else(|| Error::internal("no content store is configured"))
+    }
+
+    /// The failed pairing lookups per member. A count is not part of the transaction, so an
+    /// operation that used it is not run again after a deadlock.
+    pub(crate) fn pairing_lookups(&self) -> std::sync::Arc<crate::ops::PairingLookups> {
+        self.outside
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        self.pairing_lookups.clone()
     }
 
     pub fn principal(&self) -> &Principal {

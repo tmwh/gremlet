@@ -100,22 +100,19 @@ pub(crate) async fn audit_close(
         WorkerId::from_uuid(terminal.worker_id),
         reason.as_str(),
     );
-    tenant
-        .append_audit_event(&NewAuditEvent {
-            id: Uuid::now_v7(),
-            occurred_at: OffsetDateTime::now_utc(),
-            principal_type: "system",
-            principal_id: Uuid::nil(),
-            on_behalf_of_member_id: Some(terminal.member_id),
-            via: "system",
-            operation: "workspace_terminal.closed",
-            resource_type: Some("terminal"),
-            resource_id: Some(terminal.id),
-            decision: "allowed",
-            summary: &summary,
-        })
-        .await
-        .map_err(internal)?;
+    tenant.append_audit_event(&NewAuditEvent {
+        id: Uuid::now_v7(),
+        occurred_at: OffsetDateTime::now_utc(),
+        principal_type: "system",
+        principal_id: Uuid::nil(),
+        on_behalf_of_member_id: Some(terminal.member_id),
+        via: "system",
+        operation: "workspace_terminal.closed",
+        resource_type: Some("terminal"),
+        resource_id: Some(terminal.id),
+        decision: "allowed",
+        summary: &summary,
+    });
     Ok(())
 }
 

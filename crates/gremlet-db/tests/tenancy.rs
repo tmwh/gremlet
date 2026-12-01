@@ -860,22 +860,19 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("hold");
-    tenant
-        .append_audit_event(&NewAuditEvent {
-            id: Uuid::now_v7(),
-            occurred_at: OffsetDateTime::now_utc(),
-            principal_type: "member",
-            principal_id: org.member_id,
-            on_behalf_of_member_id: None,
-            via: "api",
-            operation: "issue.create",
-            resource_type: Some("issue"),
-            resource_id: Some(issue.id),
-            decision: "allowed",
-            summary: "seed",
-        })
-        .await
-        .expect("audit event");
+    tenant.append_audit_event(&NewAuditEvent {
+        id: Uuid::now_v7(),
+        occurred_at: OffsetDateTime::now_utc(),
+        principal_type: "member",
+        principal_id: org.member_id,
+        on_behalf_of_member_id: None,
+        via: "api",
+        operation: "issue.create",
+        resource_type: Some("issue"),
+        resource_id: Some(issue.id),
+        decision: "allowed",
+        summary: "seed",
+    });
     tenant
         .append_change_event(&NewChangeEvent {
             entity_type: "issue",

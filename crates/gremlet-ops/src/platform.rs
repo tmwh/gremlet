@@ -31,7 +31,16 @@ use crate::terminals::TerminalSettings;
 use crate::toolset::{self, WriteLimits};
 
 /// Logs an internal failure and turns it into an error that tells the caller nothing more.
-pub(crate) fn internal(error: impl Display) -> Error {
+pub(crate) fn internal(error: impl Display + 'static) -> Error {
+    let transient = (&error as &dyn std::any::Any)
+        .downcast_ref::<gremlet_db::Error>()
+        .and_then(gremlet_db::Error::as_database_error)
+        .and_then(|error| error.code())
+        .is_some_and(|code| code == "40P01" || code == "40001");
+    if transient {
+        tracing::warn!(%error, "a transaction ran into another one");
+        return Error::transient(error.to_string());
+    }
     tracing::error!(%error, "internal error");
     Error::internal(error.to_string())
 }

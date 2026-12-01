@@ -393,7 +393,7 @@ impl Operation for WorkerPairingLookup {
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
         let code = pairing_code(&input.code)?;
         let member = cx.principal().member_id();
-        let lookups = cx.pairing_lookups.clone();
+        let lookups = cx.pairing_lookups();
         lookups.check(member)?;
         let pending = cx
             .tenant()

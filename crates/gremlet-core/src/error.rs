@@ -12,6 +12,9 @@ pub enum ErrorCode {
     NotFound,
     Conflict,
     RateLimited,
+    /// Another change ran into this one at the same moment and nothing was done; the same
+    /// request again succeeds.
+    TryAgain,
     Internal,
 }
 
@@ -24,6 +27,7 @@ impl ErrorCode {
             Self::NotFound => "not_found",
             Self::Conflict => "conflict",
             Self::RateLimited => "rate_limited",
+            Self::TryAgain => "try_again",
             Self::Internal => "internal",
         }
     }
@@ -40,8 +44,11 @@ impl fmt::Display for ErrorCode {
 pub struct Error {
     pub code: ErrorCode,
     pub message: String,
-    /// For `rate_limited`: whole seconds until a retry can succeed.
+    /// For `rate_limited` and `try_again`: whole seconds until a retry can succeed.
     pub retry_after: Option<u64>,
+    /// An internal failure that a new transaction can get past: a deadlock or a serialization
+    /// failure in the database.
+    transient: bool,
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
@@ -52,6 +59,7 @@ impl Error {
             code,
             message: message.into(),
             retry_after: None,
+            transient: false,
         }
     }
 
@@ -85,5 +93,27 @@ impl Error {
     /// An internal failure. The message is for the log; callers show a generic text.
     pub fn internal(message: impl Into<String>) -> Self {
         Self::new(ErrorCode::Internal, message)
+    }
+
+    /// An internal failure that a new transaction can get past, such as a deadlock.
+    pub fn transient(message: impl Into<String>) -> Self {
+        Self {
+            transient: true,
+            ..Self::internal(message)
+        }
+    }
+
+    /// Nothing was done because another change ran at the same moment; the caller may send
+    /// the same request again after `retry_after` seconds.
+    pub fn try_again(message: impl Into<String>) -> Self {
+        Self {
+            retry_after: Some(1),
+            ..Self::new(ErrorCode::TryAgain, message)
+        }
+    }
+
+    /// Whether a new transaction can get past this failure.
+    pub fn is_transient(&self) -> bool {
+        self.transient
     }
 }

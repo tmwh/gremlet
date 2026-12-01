@@ -86,7 +86,7 @@ pub use orchestration::{
 pub use organization::{ColleagueRow, MemberRow, OrganizationRow};
 pub use placement::{LostAttemptRow, PlacementRunRow, PlacementWorkerRow, WorkerPoolRow};
 pub use pull_request::{NewPullRequest, PullRequestClaim, PullRequestRow, PullRequestState};
-pub use registry::{AuditLink, ChangeRow, NewAuditEvent, NewChangeEvent, audit_hash};
+pub use registry::{ChangeRow, NewAuditEvent, NewChangeEvent, audit_hash};
 pub use run::{
     AttemptRow, CommandRow, FINISHED_PHASES, NewCommand, NewEvent, PendingAnswer, SessionAgentRow,
     TeamSessionRow, TranscriptFilter, TranscriptRow,
@@ -174,7 +174,11 @@ impl Db {
             .bind(org_id.to_string())
             .execute(&mut *tx)
             .await?;
-        Ok(Tenant { tx, org_id })
+        Ok(Tenant {
+            tx,
+            org_id,
+            audit: Vec::new(),
+        })
     }
 
     /// Work that is not a request: onboarding and fixtures. Each call is confined to
@@ -190,6 +194,7 @@ impl Db {
 pub struct Tenant {
     tx: Transaction<'static, Postgres>,
     org_id: Uuid,
+    audit: Vec<registry::AuditEntry>,
 }
 
 impl Tenant {
@@ -197,7 +202,9 @@ impl Tenant {
         self.org_id
     }
 
-    pub async fn commit(self) -> Result<(), Error> {
+    /// Writes the audit events this transaction appended, then commits.
+    pub async fn commit(mut self) -> Result<(), Error> {
+        self.write_audit().await?;
         self.tx.commit().await
     }
 

@@ -633,6 +633,139 @@ async fn us_17_3_a_guarded_call_runs_once_unchanged_after_approval_and_never_oth
     w.test.drop().await;
 }
 
+/// Two stored calls on two issues of one team, both waiting for a decision after their runs
+/// ended: (first, second) approval ids.
+async fn two_waiting_calls(w: &World) -> (String, String) {
+    let mut ids = Vec::new();
+    for (title, body) in [
+        ("Post the plan", "plan-mark"),
+        ("Post the notes", "notes-mark"),
+    ] {
+        let run = w.run(title, &w.management).await;
+        let asked = w
+            .tool(
+                &run,
+                "c-1",
+                "ask_approval",
+                json!({ "summary": title, "tool": "comment_add",
+                    "input": { "issue": run.issue, "body": body } }),
+            )
+            .await
+            .unwrap();
+        ids.push(asked["approval_id"].as_str().unwrap().to_owned());
+        w.end(&run).await;
+    }
+    let second = ids.pop().unwrap();
+    (ids.pop().unwrap(), second)
+}
+
+/// The connections of this test's database that wait for a lock.
+async fn lock_waiters(w: &World) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+    )
+    .fetch_one(w.test.database().pool())
+    .await
+    .unwrap()
+}
+
+async fn until(w: &World, waiters: i64) {
+    for _ in 0..200 {
+        if lock_waiters(w).await >= waiters {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    panic!("no connection came to wait for a lock");
+}
+
+fn decide(
+    w: &World,
+    id: &str,
+    decision: &str,
+) -> tokio::task::JoinHandle<gremlet_core::Result<Value>> {
+    let platform = w.test.platform.clone();
+    let principal = w.org.principal.clone();
+    let input = json!({ "id": id, "decision": decision, "note": "Not today" });
+    tokio::spawn(async move {
+        platform
+            .call(principal, Via::Api, "approval.decide", input)
+            .await
+    })
+}
+
+/// An approved call that runs while another decision settles its own: the approved call is
+/// held after its stored call ran, at the wait it settles, and the rejection then wakes the
+/// other issue. Both finish without a deadlock and without being run again, because every
+/// transaction appends its audit events last (the order a decision takes too).
+#[tokio::test]
+async fn us_17_3_a_decision_beside_an_approved_call_running_finishes_without_a_deadlock() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let (plan, notes) = two_waiting_calls(&w).await;
+    let pool = w.test.database().pool();
+    let mut hold = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM wait WHERE reference = $1 FOR UPDATE")
+        .bind(&plan)
+        .execute(&mut *hold)
+        .await
+        .unwrap();
+    let approve = decide(&w, &plan, "approve");
+    until(&w, 1).await;
+    let reject = decide(&w, &notes, "reject");
+    for _ in 0..200 {
+        if reject.is_finished() || lock_waiters(&w).await >= 2 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    hold.commit().await.unwrap();
+    let rejected = reject.await.unwrap().unwrap();
+    assert_eq!(rejected["state"], "rejected", "{rejected}");
+    let approved = approve.await.unwrap().unwrap();
+    assert_eq!(approved["state"], "executed", "{approved}");
+    assert_eq!(
+        w.platform().registry().transactions_retried(),
+        0,
+        "neither transaction ran into the other"
+    );
+    w.test.drop().await;
+}
+
+/// A decision whose transaction a deadlock ends is run again from the start and succeeds; the
+/// person never sees the deadlock.
+#[tokio::test]
+async fn us_17_3_a_decision_a_deadlock_ends_is_run_again() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let (_, notes) = two_waiting_calls(&w).await;
+    let approval = notes
+        .parse::<gremlet_core::id::ApprovalId>()
+        .unwrap()
+        .uuid();
+    let pool = w.test.database().pool();
+    let mut hold = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM wait WHERE reference = $1 FOR UPDATE")
+        .bind(&notes)
+        .execute(&mut *hold)
+        .await
+        .unwrap();
+    let reject = decide(&w, &notes, "reject");
+    until(&w, 1).await;
+    sqlx::query("SELECT id FROM approval WHERE id = $1 FOR UPDATE")
+        .bind(approval)
+        .execute(&mut *hold)
+        .await
+        .unwrap();
+    hold.commit().await.unwrap();
+    let rejected = reject.await.unwrap().unwrap();
+    assert_eq!(rejected["state"], "rejected", "{rejected}");
+    assert_eq!(w.platform().registry().transactions_retried(), 1);
+    w.test.drop().await;
+}
+
 /// US-17.3: a team can never raise its own permissions, directly or through a team it
 /// controls, and can never ask for approval to; it cannot decide an approval, answer an ask,
 /// set a gate, or change who is responsible for its issue. Within what it holds, a change to a

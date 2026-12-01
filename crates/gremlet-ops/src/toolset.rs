@@ -361,7 +361,7 @@ impl ToolCallHandler for ToolRouter {
 /// An error as the agent reads it: the stable code, and a message that says what to do.
 fn error_answer(error: &Error) -> ToolAnswer {
     let retryable = match error.code {
-        ErrorCode::Internal => true,
+        ErrorCode::Internal | ErrorCode::TryAgain => true,
         ErrorCode::RateLimited => error.retry_after.is_some_and(|seconds| seconds > 0),
         _ => false,
     };
