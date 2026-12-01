@@ -45,6 +45,7 @@ const blockedLabels = {
   checkout_busy: msg`Waiting for the shared checkout`,
   checkout_dirty: msg`Checkout has uncommitted changes`,
   checkout_unfinished: msg`Checkout has an unfinished git operation`,
+  harness_missing: msg`No worker offers the team's harness`,
 } satisfies Record<Schemas["RunBlockedReason"], ReturnType<typeof msg>>;
 
 const triggerLabels = {
