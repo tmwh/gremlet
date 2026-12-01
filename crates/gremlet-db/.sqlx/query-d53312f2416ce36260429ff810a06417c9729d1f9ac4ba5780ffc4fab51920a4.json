@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE hire_request SET state = $2, preview = coalesce($3, preview),\n                refusal = $4, approval_id = coalesce($5, approval_id),\n                ask_id = coalesce($6, ask_id), created_team_id = coalesce($7, created_team_id),\n                revived = revived OR $8,\n                submitted_at = coalesce(submitted_at,\n                    CASE WHEN $2 <> 'draft' AND $2 <> 'withdrawn' THEN now() END),\n                decided_at = CASE WHEN $2 IN ('ready', 'denied', 'failed') THEN now()\n                    ELSE decided_at END,\n                updated_at = now()\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Jsonb",
+        "Jsonb",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d53312f2416ce36260429ff810a06417c9729d1f9ac4ba5780ffc4fab51920a4"
+}

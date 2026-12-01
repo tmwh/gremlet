@@ -306,6 +306,20 @@ id_type!(
     "A model price's identifier."
 );
 
+id_type!(
+    /// The hiring limits of the organization, a project, or a team (ORG-13, section 9.11).
+    HiringPolicyId,
+    "hpol",
+    "A hiring policy's identifier."
+);
+
+id_type!(
+    /// A managing team's request to hire a child team from its template (ORG-15).
+    HireRequestId,
+    "hire",
+    "A hire request's identifier."
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -137,6 +137,8 @@ pub enum Capability {
     Usage,
     /// Open, edit, read, and merge the pull requests of the team's project's repositories.
     PullRequests,
+    /// Hire the children a team's template lists, and dismiss teams hired below it.
+    Staffing,
 }
 
 impl Capability {
@@ -151,6 +153,7 @@ impl Capability {
             Self::Budgets => "budgets.manage",
             Self::Usage => "usage.read",
             Self::PullRequests => "pull_requests",
+            Self::Staffing => "staffing",
         }
     }
 }

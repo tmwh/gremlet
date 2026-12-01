@@ -1,0 +1,197 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO hiring_policy (id, org_id, scope_type, scope_id, mode, accepts_hires,\n                max_on_demand_teams, max_depth, max_hires_per_period, hires_period,\n                max_budget_per_hire, approver_member_id, idle_dismiss_after_seconds,\n                updated_by_member_id)\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)\n            ON CONFLICT (org_id, scope_type, scope_id) DO UPDATE SET\n                mode = EXCLUDED.mode, accepts_hires = EXCLUDED.accepts_hires,\n                max_on_demand_teams = EXCLUDED.max_on_demand_teams,\n                max_depth = EXCLUDED.max_depth,\n                max_hires_per_period = EXCLUDED.max_hires_per_period,\n                hires_period = EXCLUDED.hires_period,\n                max_budget_per_hire = EXCLUDED.max_budget_per_hire,\n                approver_member_id = EXCLUDED.approver_member_id,\n                idle_dismiss_after_seconds = EXCLUDED.idle_dismiss_after_seconds,\n                updated_by_member_id = EXCLUDED.updated_by_member_id, updated_at = now()\n            RETURNING id, scope_type, scope_id, mode, accepts_hires, max_on_demand_teams,\n                max_depth, max_hires_per_period, hires_period, max_budget_per_hire,\n                approver_member_id, idle_dismiss_after_seconds, updated_by_member_id, updated_at\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "scope_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "scope_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "scope_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "scope_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "mode",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "mode"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "accepts_hires",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "accepts_hires"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "max_on_demand_teams",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "max_on_demand_teams"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "max_depth",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "max_depth"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "max_hires_per_period",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "max_hires_per_period"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "hires_period",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "hires_period"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "max_budget_per_hire",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "max_budget_per_hire"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "approver_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "approver_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "idle_dismiss_after_seconds",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "idle_dismiss_after_seconds"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "updated_by_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "updated_by_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text",
+        "Bool",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Text",
+        "Jsonb",
+        "Uuid",
+        "Int4",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "507b03ade1c5d5cc1a927471a19a96e15310337245edb71eaa942c195437126d"
+}

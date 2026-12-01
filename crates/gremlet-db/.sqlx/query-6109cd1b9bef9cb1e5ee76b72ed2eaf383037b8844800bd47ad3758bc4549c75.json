@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT count(*) AS \"count!\", coalesce(sum(limit_value), 0)::float8 AS \"sum!\"\n            FROM budget\n            WHERE carved_from_budget_id = $1 AND archived_at IS NULL\n              AND ($2::uuid IS NULL OR id <> $2)\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "sum!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "6109cd1b9bef9cb1e5ee76b72ed2eaf383037b8844800bd47ad3758bc4549c75"
+}

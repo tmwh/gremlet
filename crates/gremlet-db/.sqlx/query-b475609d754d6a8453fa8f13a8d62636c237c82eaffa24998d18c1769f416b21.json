@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE team SET dismissed_at = NULL, archived_at = NULL, updated_at = now(),\n                config_revision = config_revision + 1\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b475609d754d6a8453fa8f13a8d62636c237c82eaffa24998d18c1769f416b21"
+}

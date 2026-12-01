@@ -251,6 +251,8 @@ impl Tenant {
                     WHERE b.id = hold.scope_id
                       AND ((b.scope_type = 'team' AND b.scope_id = $1)
                         OR (b.scope_type = 'project' AND b.scope_id = $2)
+                        OR (b.scope_type = 'subtree'
+                            AND b.scope_id IN (SELECT l.id FROM team_lineage($1) l))
                         OR b.scope_type = 'organization'))))
             ORDER BY created_at, id
             "#,
@@ -500,6 +502,8 @@ impl Tenant {
                             WHEN 'project' THEN t.project_id = b.scope_id
                             WHEN 'team' THEN r.team_id = b.scope_id
                             WHEN 'issue' THEN r.issue_id = b.scope_id
+                            WHEN 'subtree' THEN EXISTS (
+                                SELECT 1 FROM team_lineage(r.team_id) l WHERE l.id = b.scope_id)
                             ELSE false
                         END)
                   ELSE false

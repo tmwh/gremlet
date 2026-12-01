@@ -549,6 +549,8 @@ vocabulary!(
         Team => "team",
         /// The runs on one issue.
         Issue => "issue",
+        /// The runs of one team and every team below it: the ceiling hires carve from.
+        Subtree => "subtree",
     }
 );
 
@@ -837,3 +839,52 @@ mod tests {
         assert!("open".parse::<IssueStatus>().is_err());
     }
 }
+
+vocabulary!(
+    /// Where a hiring policy applies (ORG-13).
+    HiringScope, "hiring scope" {
+        Organization => "organization",
+        Project => "project",
+        /// A managing team and every team below it.
+        Team => "team",
+    }
+);
+
+vocabulary!(
+    /// What a managing team may do about hiring (D62).
+    HiringMode, "hiring mode" {
+        /// It may not hire.
+        Off => "off",
+        /// Every hire waits for a person's approval.
+        Propose => "propose",
+        /// A hire within every limit goes ahead; one beyond a limit waits for approval.
+        Automatic => "automatic",
+    }
+);
+
+vocabulary!(
+    /// The period a hiring policy counts hires over, in UTC; a week starts on Monday.
+    HiresPeriod, "hires period" {
+        Day => "day",
+        Week => "week",
+        Month => "month",
+    }
+);
+
+vocabulary!(
+    /// Where a hire request stands (ORG-15).
+    HireState, "hire state" {
+        /// Being written; nothing is checked yet.
+        Draft => "draft",
+        /// Submitted and waiting for a person: an approval or an ask.
+        Pending => "pending",
+        /// The team exists.
+        Ready => "ready",
+        /// Refused by a limit or by a person.
+        Denied => "denied",
+        /// Withdrawn before it was decided.
+        Withdrawn => "withdrawn",
+        /// Approved, but the team could not be made.
+        Failed => "failed",
+    }
+);

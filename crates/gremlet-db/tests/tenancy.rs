@@ -934,6 +934,7 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
             limit_value: 100.0,
             thresholds: &[50, 80, 100],
             set_by_member_id: Some(org.member_id),
+            carved_from_budget_id: None,
         })
         .await
         .expect("budget");
@@ -988,6 +989,37 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("pull request");
+    tenant
+        .set_hiring_policy(&gremlet_db::NewHiringPolicy {
+            id: Uuid::now_v7(),
+            scope_type: "team",
+            scope_id: team,
+            mode: Some("propose"),
+            accepts_hires: None,
+            max_on_demand_teams: Some(2),
+            max_depth: None,
+            max_hires_per_period: None,
+            hires_period: None,
+            max_budget_per_hire: None,
+            approver_member_id: None,
+            idle_dismiss_after_seconds: None,
+            updated_by_member_id: Some(org.member_id),
+        })
+        .await
+        .expect("hiring policy");
+    tenant
+        .draft_hire(&gremlet_db::NewHireRequest {
+            id: Uuid::now_v7(),
+            managing_team_id: team,
+            child_key: "development",
+            issue_id: None,
+            budgets: &serde_json::json!([]),
+            dedupe_key: &format!("seed-{slug}"),
+            requested_by_member_id: Some(org.member_id),
+            requested_by_agent: None,
+        })
+        .await
+        .expect("hire request");
     tenant.commit().await.expect("commit");
     org
 }

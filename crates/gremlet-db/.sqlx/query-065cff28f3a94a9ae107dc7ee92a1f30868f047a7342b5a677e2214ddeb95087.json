@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE budget SET archived_at = now(), updated_at = now()\n            WHERE id = $1 AND archived_at IS NULL\n            RETURNING id, scope_type, scope_id, metric, period, limit_value, thresholds,\n                set_by_member_id, created_at, updated_at, archived_at\n            ",
+  "query": "\n            SELECT b.id, b.scope_type, b.scope_id, b.metric, b.period, b.limit_value,\n                b.thresholds, b.set_by_member_id, b.created_at, b.updated_at, b.archived_at,\n                b.carved_from_budget_id\n            FROM budget b\n            LEFT JOIN team_lineage($1) l ON b.scope_type = 'subtree' AND l.id = b.scope_id\n            WHERE b.archived_at IS NULL AND b.metric = $3 AND b.period = $4\n              AND (l.id IS NOT NULL OR (b.scope_type = 'project' AND b.scope_id = $2))\n            ORDER BY l.depth NULLS LAST\n            LIMIT 1\n            FOR UPDATE OF b\n            ",
   "describe": {
     "columns": [
       {
@@ -123,11 +123,25 @@
             "name": "archived_at"
           }
         }
+      },
+      {
+        "ordinal": 11,
+        "name": "carved_from_budget_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "carved_from_budget_id"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text"
       ]
     },
     "nullable": [
@@ -141,8 +155,9 @@
       true,
       false,
       false,
+      true,
       true
     ]
   },
-  "hash": "b025585a32ae93d5d33ea2deaed28d725f71f35befcfc71e562764ecddb00f9f"
+  "hash": "065cff28f3a94a9ae107dc7ee92a1f30868f047a7342b5a677e2214ddeb95087"
 }

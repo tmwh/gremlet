@@ -26,6 +26,7 @@ mod registry;
 mod run;
 mod secret;
 mod session;
+mod staffing;
 mod structure;
 mod system;
 mod template;
@@ -92,6 +93,10 @@ pub use session::{
 };
 pub use sqlx::Error;
 pub use sqlx::migrate::MigrateError;
+pub use staffing::{
+    HireOutcome, HireRequestRow, HiringPolicyRow, IdleTeamRow, NewHireRequest, NewHiringPolicy,
+    SubtreeTeamRow,
+};
 pub use structure::{
     AgentChanges, AgentRow, NewAgent, NewProject, NewProjectRepository, NewTeam, ProjectChanges,
     ProjectRepositoryRow, ProjectRow, TeamChanges, TeamFilter, TeamGrantRow, TeamRow,

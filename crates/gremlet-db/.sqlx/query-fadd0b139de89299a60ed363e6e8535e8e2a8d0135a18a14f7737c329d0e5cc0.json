@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, scope_type, scope_id, metric, period, limit_value, thresholds,\n                set_by_member_id, created_at, updated_at, archived_at\n            FROM budget\n            WHERE archived_at IS NULL\n              AND ($1::text IS NULL OR (scope_type = $1 AND scope_id = $2))\n            ORDER BY scope_type, created_at, id\n            ",
+  "query": "\n            SELECT id, scope_type, scope_id, metric, period, limit_value, thresholds,\n                set_by_member_id, created_at, updated_at, archived_at, carved_from_budget_id\n            FROM budget WHERE id = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -123,11 +123,21 @@
             "name": "archived_at"
           }
         }
+      },
+      {
+        "ordinal": 11,
+        "name": "carved_from_budget_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "carved_from_budget_id"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Text",
         "Uuid"
       ]
     },
@@ -142,8 +152,9 @@
       true,
       false,
       false,
+      true,
       true
     ]
   },
-  "hash": "076af415c2a7453a2a65f75a57e3f0695cad127eace098af3bed67b1352407e4"
+  "hash": "fadd0b139de89299a60ed363e6e8535e8e2a8d0135a18a14f7737c329d0e5cc0"
 }

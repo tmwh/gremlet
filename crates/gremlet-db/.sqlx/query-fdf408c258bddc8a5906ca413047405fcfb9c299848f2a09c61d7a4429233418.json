@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            INSERT INTO budget (id, org_id, scope_type, scope_id, metric, period, limit_value,\n                thresholds, set_by_member_id)\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)\n            ON CONFLICT (org_id, scope_type, scope_id, metric, period)\n                WHERE archived_at IS NULL\n            DO UPDATE SET limit_value = EXCLUDED.limit_value, thresholds = EXCLUDED.thresholds,\n                set_by_member_id = EXCLUDED.set_by_member_id, updated_at = now()\n            RETURNING id, scope_type, scope_id, metric, period, limit_value, thresholds,\n                set_by_member_id, created_at, updated_at, archived_at\n            ",
+  "query": "\n            SELECT id, scope_type, scope_id, metric, period, limit_value, thresholds,\n                set_by_member_id, created_at, updated_at, archived_at, carved_from_budget_id\n            FROM budget\n            WHERE archived_at IS NULL\n              AND ((scope_type = 'organization' AND scope_id = $1)\n                OR (scope_type = 'project' AND scope_id = $2)\n                OR (scope_type = 'team' AND scope_id = $3)\n                OR (scope_type = 'subtree' AND scope_id IN (SELECT l.id FROM team_lineage($3) l))\n                OR (scope_type = 'issue' AND scope_id = $4))\n            ORDER BY created_at, id\n            ",
   "describe": {
     "columns": [
       {
@@ -123,18 +123,24 @@
             "name": "archived_at"
           }
         }
+      },
+      {
+        "ordinal": 11,
+        "name": "carved_from_budget_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "carved_from_budget_id"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
         "Uuid",
         "Uuid",
-        "Text",
         "Uuid",
-        "Text",
-        "Text",
-        "Float8",
-        "Int4Array",
         "Uuid"
       ]
     },
@@ -149,8 +155,9 @@
       true,
       false,
       false,
+      true,
       true
     ]
   },
-  "hash": "7a9576eab9dd19ff42d44190a77262f237f5ab3acdc659d8350acc1f33198bcd"
+  "hash": "fdf408c258bddc8a5906ca413047405fcfb9c299848f2a09c61d7a4429233418"
 }

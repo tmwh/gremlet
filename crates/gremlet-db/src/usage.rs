@@ -71,6 +71,8 @@ pub struct BudgetRow {
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
     pub archived_at: Option<OffsetDateTime>,
+    /// The budget of the managing team's ceiling or project this team budget was carved from.
+    pub carved_from_budget_id: Option<Uuid>,
 }
 
 pub struct NewBudget<'a> {
@@ -82,6 +84,9 @@ pub struct NewBudget<'a> {
     pub limit_value: f64,
     pub thresholds: &'a [i32],
     pub set_by_member_id: Option<Uuid>,
+    /// For a team budget carved from its managing team's ceiling or its project's budget. A
+    /// budget set again keeps the budget it was carved from.
+    pub carved_from_budget_id: Option<Uuid>,
 }
 
 /// A budget's counter in one period.
@@ -349,12 +354,13 @@ impl Tenant {
             BudgetRow,
             r#"
             SELECT id, scope_type, scope_id, metric, period, limit_value, thresholds,
-                set_by_member_id, created_at, updated_at, archived_at
+                set_by_member_id, created_at, updated_at, archived_at, carved_from_budget_id
             FROM budget
             WHERE archived_at IS NULL
               AND ((scope_type = 'organization' AND scope_id = $1)
                 OR (scope_type = 'project' AND scope_id = $2)
                 OR (scope_type = 'team' AND scope_id = $3)
+                OR (scope_type = 'subtree' AND scope_id IN (SELECT l.id FROM team_lineage($3) l))
                 OR (scope_type = 'issue' AND scope_id = $4))
             ORDER BY created_at, id
             "#,
@@ -374,7 +380,7 @@ impl Tenant {
             BudgetRow,
             r#"
             SELECT id, scope_type, scope_id, metric, period, limit_value, thresholds,
-                set_by_member_id, created_at, updated_at, archived_at
+                set_by_member_id, created_at, updated_at, archived_at, carved_from_budget_id
             FROM budget
             WHERE archived_at IS NULL
               AND ($1::text IS NULL OR (scope_type = $1 AND scope_id = $2))
@@ -392,7 +398,7 @@ impl Tenant {
             BudgetRow,
             r#"
             SELECT id, scope_type, scope_id, metric, period, limit_value, thresholds,
-                set_by_member_id, created_at, updated_at, archived_at
+                set_by_member_id, created_at, updated_at, archived_at, carved_from_budget_id
             FROM budget WHERE id = $1
             "#,
             id,
@@ -409,14 +415,16 @@ impl Tenant {
             BudgetRow,
             r#"
             INSERT INTO budget (id, org_id, scope_type, scope_id, metric, period, limit_value,
-                thresholds, set_by_member_id)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                thresholds, set_by_member_id, carved_from_budget_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
             ON CONFLICT (org_id, scope_type, scope_id, metric, period)
                 WHERE archived_at IS NULL
             DO UPDATE SET limit_value = EXCLUDED.limit_value, thresholds = EXCLUDED.thresholds,
-                set_by_member_id = EXCLUDED.set_by_member_id, updated_at = now()
+                set_by_member_id = EXCLUDED.set_by_member_id, updated_at = now(),
+                carved_from_budget_id = coalesce(EXCLUDED.carved_from_budget_id,
+                    budget.carved_from_budget_id)
             RETURNING id, scope_type, scope_id, metric, period, limit_value, thresholds,
-                set_by_member_id, created_at, updated_at, archived_at
+                set_by_member_id, created_at, updated_at, archived_at, carved_from_budget_id
             "#,
             new.id,
             org,
@@ -427,6 +435,7 @@ impl Tenant {
             new.limit_value,
             new.thresholds,
             new.set_by_member_id,
+            new.carved_from_budget_id,
         )
         .fetch_one(self.conn())
         .await
@@ -440,7 +449,7 @@ impl Tenant {
             UPDATE budget SET archived_at = now(), updated_at = now()
             WHERE id = $1 AND archived_at IS NULL
             RETURNING id, scope_type, scope_id, metric, period, limit_value, thresholds,
-                set_by_member_id, created_at, updated_at, archived_at
+                set_by_member_id, created_at, updated_at, archived_at, carved_from_budget_id
             "#,
             id,
         )

@@ -1,0 +1,246 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id, managing_team_id, child_key, issue_id, state,\n                budgets, dedupe_key, preview, refusal, approval_id, ask_id, created_team_id,\n                revived, requested_by_member_id, requested_by_agent, submitted_at, decided_at,\n                created_at, updated_at\n            FROM hire_request\n            WHERE ($1::uuid IS NULL OR managing_team_id = $1)\n              AND ($2::text IS NULL OR state = $2)\n            ORDER BY created_at DESC, id DESC\n            LIMIT $3\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hire_request",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "managing_team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hire_request",
+            "name": "managing_team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "child_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hire_request",
+            "name": "child_key"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "issue_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hire_request",
+            "name": "issue_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hire_request",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "budgets",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "hire_request",
+            "name": "budgets"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "dedupe_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hire_request",
+            "name": "dedupe_key"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "preview",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "hire_request",
+            "name": "preview"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "refusal",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "hire_request",
+            "name": "refusal"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "approval_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hire_request",
+            "name": "approval_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "ask_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hire_request",
+            "name": "ask_id"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "created_team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hire_request",
+            "name": "created_team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "revived",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "hire_request",
+            "name": "revived"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "requested_by_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hire_request",
+            "name": "requested_by_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "requested_by_agent",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hire_request",
+            "name": "requested_by_agent"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "submitted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "hire_request",
+            "name": "submitted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "decided_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "hire_request",
+            "name": "decided_at"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "hire_request",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "hire_request",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "2edb6c4a796469a3638c86ec32b1ff91aa80e798be08362d17a52be605345fba"
+}

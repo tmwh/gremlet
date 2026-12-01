@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT r.id FROM run r JOIN team t ON t.id = r.team_id\n            WHERE r.state <> 'ended'\n              AND CASE $1\n                  WHEN 'organization' THEN r.org_id = $2\n                  WHEN 'project' THEN t.project_id = $2\n                  WHEN 'team' THEN r.team_id = $2\n                  WHEN 'issue' THEN r.issue_id = $2\n                  WHEN 'budget' THEN EXISTS (\n                      SELECT 1 FROM budget b\n                      WHERE b.id = $2\n                        AND CASE b.scope_type\n                            WHEN 'organization' THEN true\n                            WHEN 'project' THEN t.project_id = b.scope_id\n                            WHEN 'team' THEN r.team_id = b.scope_id\n                            WHEN 'issue' THEN r.issue_id = b.scope_id\n                            WHEN 'subtree' THEN EXISTS (\n                                SELECT 1 FROM team_lineage(r.team_id) l WHERE l.id = b.scope_id)\n                            ELSE false\n                        END)\n                  ELSE false\n              END\n            ORDER BY r.id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "run",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7b8113c9fa75c64d13595b841714f428357e5986d051dbaa878f7b85bac22d1a"
+}

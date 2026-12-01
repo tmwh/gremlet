@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, scope_type, scope_id, metric, period, limit_value, thresholds,\n                set_by_member_id, created_at, updated_at, archived_at\n            FROM budget\n            WHERE archived_at IS NULL\n              AND ((scope_type = 'organization' AND scope_id = $1)\n                OR (scope_type = 'project' AND scope_id = $2)\n                OR (scope_type = 'team' AND scope_id = $3)\n                OR (scope_type = 'issue' AND scope_id = $4))\n            ORDER BY created_at, id\n            ",
+  "query": "\n            UPDATE budget SET archived_at = now(), updated_at = now()\n            WHERE scope_type = 'team' AND scope_id = ANY($1)\n              AND carved_from_budget_id IS NOT NULL AND archived_at IS NULL\n            RETURNING id, scope_type, scope_id, metric, period, limit_value, thresholds,\n                set_by_member_id, created_at, updated_at, archived_at, carved_from_budget_id\n            ",
   "describe": {
     "columns": [
       {
@@ -123,14 +123,22 @@
             "name": "archived_at"
           }
         }
+      },
+      {
+        "ordinal": 11,
+        "name": "carved_from_budget_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "carved_from_budget_id"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Uuid",
-        "Uuid",
-        "Uuid"
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -144,8 +152,9 @@
       true,
       false,
       false,
+      true,
       true
     ]
   },
-  "hash": "713fed6723cea2a3637b0587b6f0f682e4770d96f1003d018fbd51e1ee6fccc3"
+  "hash": "26034606a0a0cae39be485f6b714adda2f04f974cadaf4cbc606f12b5c1e72a5"
 }

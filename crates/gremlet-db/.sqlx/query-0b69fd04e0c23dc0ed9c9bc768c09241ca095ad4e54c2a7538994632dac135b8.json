@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE team SET dismissed_at = now(), archived_at = coalesce(archived_at, now()),\n                updated_at = now()\n            WHERE id = ANY($1)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0b69fd04e0c23dc0ed9c9bc768c09241ca095ad4e54c2a7538994632dac135b8"
+}

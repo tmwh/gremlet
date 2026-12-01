@@ -319,7 +319,8 @@ impl TestPlatform {
     /// The projects, teams, and agents named in the examples of the structure operations,
     /// in the organization: projects prj_..6d30 (with the repository rep_..6d30) and
     /// prj_..6d31, teams team_..6d30 to team_..6d32 (all in the first project, reporting to the
-    /// organization's owner), the lead agt_..6d30 of the first team, and its subagent agt_..6d31;
+    /// organization's owner), teams team_..6d33 and team_..6d34 hired on demand below the first,
+    /// the draft hire requests hire_..6d30 and hire_..6d31 of the first team, the lead agt_..6d30 of the first team, and its subagent agt_..6d31;
     /// issues iss_..6d30 to iss_..6d32 in the first project, the first blocking the second, and
     /// two pending comments cmt_..6d30 and cmt_..6d31 on the first; team_..6d31 is the first
     /// project's intake team, so issue.send_back's example has somewhere to send.
@@ -577,9 +578,55 @@ impl TestPlatform {
                 limit_value: 1_000_000.0,
                 thresholds: &[50, 80, 100],
                 set_by_member_id: Some(member_id.uuid()),
+                carved_from_budget_id: None,
             })
             .await
             .expect("a budget is stored");
+        let manager: TeamId = format!("team_{}", id("30")).parse().expect("a team id");
+        for suffix in ["33", "34"] {
+            let team: TeamId = format!("team_{}", id(suffix)).parse().expect("a team id");
+            tenant
+                .insert_team(&NewTeam {
+                    id: team.uuid(),
+                    project_id: project.uuid(),
+                    parent_team_id: Some(manager.uuid()),
+                    reports_to_member_id: None,
+                    name: "Hired fixture",
+                    slug: &format!("hired-{suffix}"),
+                    purpose: "",
+                    harness: "codex",
+                    harness_version_pin: None,
+                    disciplines: &[],
+                    instructions: "",
+                    repo_access: "write",
+                    origin: "on_demand",
+                    target_worker_id: None,
+                    target_pool: None,
+                    responsible_member_id: member_id.uuid(),
+                    visibility: "organization",
+                    settings: &serde_json::json!({}),
+                })
+                .await
+                .expect("a hired team is stored");
+        }
+        for suffix in ["30", "31"] {
+            let hire: gremlet_core::id::HireRequestId = format!("hire_{}", id(suffix))
+                .parse()
+                .expect("a hire request id");
+            tenant
+                .draft_hire(&gremlet_db::NewHireRequest {
+                    id: hire.uuid(),
+                    managing_team_id: manager.uuid(),
+                    child_key: "development",
+                    issue_id: None,
+                    budgets: &serde_json::json!([]),
+                    dedupe_key: &format!("fixture-{suffix}"),
+                    requested_by_member_id: Some(member_id.uuid()),
+                    requested_by_agent: None,
+                })
+                .await
+                .expect("a hire request is stored");
+        }
         tenant.commit().await.expect("commit");
     }
 

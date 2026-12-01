@@ -331,6 +331,24 @@ async fn no_operation_reads_or_changes_another_organization() {
         )
         .await
         .expect("bravo sets a price");
+    let bravo_policy = platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "hiring_policy.set",
+            json!({ "team_id": bravo_team["id"], "max_on_demand_teams": 4 }),
+        )
+        .await
+        .expect("bravo sets a hiring policy");
+    let bravo_hire = platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "hire.draft",
+            json!({ "team_id": bravo_team["id"], "child_key": "development" }),
+        )
+        .await
+        .expect("bravo drafts a hire");
     let mut bravo_secrets = Vec::new();
     for scope in [json!({}), json!({ "project_id": bravo_project["id"] })] {
         let mut input = json!({ "name": "BRAVO_VAULT_KEY", "value": "bravo-secret-value-marker" });
@@ -350,6 +368,8 @@ async fn no_operation_reads_or_changes_another_organization() {
     markers.extend([
         "BRAVO_VAULT_KEY".to_owned(),
         bravo_budget["id"].as_str().expect("id").to_owned(),
+        bravo_policy["id"].as_str().expect("id").to_owned(),
+        bravo_hire["id"].as_str().expect("id").to_owned(),
         bravo_price["id"].as_str().expect("id").to_owned(),
         bravo_key["id"].as_str().expect("id").to_owned(),
         bravo_provider_key["id"].as_str().expect("id").to_owned(),

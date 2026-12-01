@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE hire_request SET issue_id = $2, budgets = $3, updated_at = now()\n            WHERE id = $1 AND state = 'draft'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f0130b5a2c0d1f4523b61830b4b41a5cfa7a9cedd40b27e6c317179de03457e4"
+}

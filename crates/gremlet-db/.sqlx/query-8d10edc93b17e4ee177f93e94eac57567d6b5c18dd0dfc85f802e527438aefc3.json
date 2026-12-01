@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, scope_type, scope_id, reason, note, set_by_member_id, created_at,\n                released_by_member_id, released_at\n            FROM hold\n            WHERE released_at IS NULL\n              AND ((scope_type = 'team' AND scope_id = $1)\n                OR (scope_type = 'project' AND scope_id = $2)\n                OR (scope_type = 'organization' AND scope_id = $3)\n                OR (scope_type = 'budget' AND EXISTS (\n                    SELECT 1 FROM budget b\n                    WHERE b.id = hold.scope_id\n                      AND ((b.scope_type = 'team' AND b.scope_id = $1)\n                        OR (b.scope_type = 'project' AND b.scope_id = $2)\n                        OR b.scope_type = 'organization'))))\n            ORDER BY created_at, id\n            ",
+  "query": "\n            SELECT id, scope_type, scope_id, reason, note, set_by_member_id, created_at,\n                released_by_member_id, released_at\n            FROM hold\n            WHERE released_at IS NULL\n              AND ((scope_type = 'team' AND scope_id = $1)\n                OR (scope_type = 'project' AND scope_id = $2)\n                OR (scope_type = 'organization' AND scope_id = $3)\n                OR (scope_type = 'budget' AND EXISTS (\n                    SELECT 1 FROM budget b\n                    WHERE b.id = hold.scope_id\n                      AND ((b.scope_type = 'team' AND b.scope_id = $1)\n                        OR (b.scope_type = 'project' AND b.scope_id = $2)\n                        OR (b.scope_type = 'subtree'\n                            AND b.scope_id IN (SELECT l.id FROM team_lineage($1) l))\n                        OR b.scope_type = 'organization'))))\n            ORDER BY created_at, id\n            ",
   "describe": {
     "columns": [
       {
@@ -122,5 +122,5 @@
       true
     ]
   },
-  "hash": "661265bc3a2ffa42cdd91b6c577783be9ecd5971412075172c9922f8b9dc37d8"
+  "hash": "8d10edc93b17e4ee177f93e94eac57567d6b5c18dd0dfc85f802e527438aefc3"
 }

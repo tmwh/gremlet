@@ -1,0 +1,185 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT p.id, p.scope_type, p.scope_id, p.mode, p.accepts_hires, p.max_on_demand_teams,\n                p.max_depth, p.max_hires_per_period, p.hires_period, p.max_budget_per_hire,\n                p.approver_member_id, p.idle_dismiss_after_seconds, p.updated_by_member_id,\n                p.updated_at\n            FROM hiring_policy p\n            LEFT JOIN team_lineage($1) l ON p.scope_type = 'team' AND l.id = p.scope_id\n            WHERE p.scope_type = 'organization'\n               OR (p.scope_type = 'project' AND p.scope_id = $2)\n               OR l.id IS NOT NULL\n            ORDER BY CASE p.scope_type WHEN 'team' THEN 0 WHEN 'project' THEN 1 ELSE 2 END,\n                l.depth\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "scope_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "scope_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "scope_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "scope_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "mode",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "mode"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "accepts_hires",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "accepts_hires"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "max_on_demand_teams",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "max_on_demand_teams"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "max_depth",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "max_depth"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "max_hires_per_period",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "max_hires_per_period"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "hires_period",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "hires_period"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "max_budget_per_hire",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "max_budget_per_hire"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "approver_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "approver_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "idle_dismiss_after_seconds",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "idle_dismiss_after_seconds"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "updated_by_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "updated_by_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "hiring_policy",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "629eea17318fb0ddf1488bda35290d9fdadf154701901e6c2c72ec77a1d4ec5d"
+}
