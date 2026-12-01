@@ -5,6 +5,7 @@ function IssueRow(i) {
     '<span class="runline trunc">' + esc(i.run) + '</span><span class="hide-phone">' + (i.team ? teamAv(i.team, 20) : '<span class="person" style="--s:20px;opacity:.5">?</span>') + "</span><time>" + i.updated + "</time></a>";
 }
 function IssueGroups(items) {
+  if (typeof liveIssue === "function") items = items.map(liveIssue);
   return '<div class="page" data-scroll="issues">' + GROUPS.map(function (g) {
     var list = items.filter(function (i) { return i.status === g[0]; });
     return list.length ? '<div class="group-h">' + statusIcon(g[0]) + g[1] + '<span class="count">' + list.length + "</span></div>" + list.map(IssueRow).join("") : "";
@@ -59,9 +60,12 @@ function IssueOther(i) {
   var opener = i.by.length < 6 && person(i.by) ? personMsg(i.by, "Mon 11:02", "<p>" + esc(i.title) + ".</p>") : agentMsg("Sprocket", "Management · created this issue", "Mon 16:40", "<p>" + esc(i.title) + ". Details are in the parent issue.</p>");
   h += opener;
   if (i.status === "waiting" && i.team === "mgmt") {
+    h += agentMsg(lead, t.name + " lead", "10:58", "<p>Two of Web team’s issues are stuck, and Core team and Core team 2 are busy. I am asking for a fourth development team. You said no to a laptop, so this revision puts it on atlas.</p>") + HireCard(hire("H-7"), DATA.inbox.filter(function (n) { return n.id === "n7"; })[0]);
+    h += RefusedWrite();
     h += runDiv(4, "a finished sub-issue", "13:58", "1m 12s · 19k tokens", status("waiting", "Waiting on 2 issues"));
     h += agentMsg(lead, t.name + " lead", "14:00", "<p>GRM-137 is merged, so the change feed is done. Pairing is split in two: the code flow (GRM-142, Core team is on it now) and the fingerprint on the confirm screen (GRM-143, queued behind it). I will check both when they finish and then ask you to try pairing your laptop.</p>");
-    bar = '<div class="runbar">' + status("waiting", "Waiting") + '<span class="what grow trunc">on <a class="link" href="' + href("issue/GRM-142") + '">GRM-142</a> (in progress) and <a class="link" href="' + href("issue/GRM-143") + '">GRM-143</a> (queued) · Management is free for other work</span></div>';
+    h += StuckBelow(i.key);
+    bar = (state.answered.n7 ? "" : '<div class="needbar">' + status("needs", "Needs you") + '<span class="grow trunc">Answer hire request H-7: a 4th development team</span><a class="btn btn-outline btn-sm" href="#ask-n7"' + act("scroll-ask") + ">Show</a></div>") + '<div class="runbar">' + status("waiting", "Waiting") + '<span class="what grow trunc">on <a class="link" href="' + href("issue/GRM-142") + '">GRM-142</a> (' + (coreCause() ? (coreCause().person ? "cannot run" : "held for now") : "in progress") + ') and <a class="link" href="' + href("issue/GRM-143") + '">GRM-143</a> (queued) · Management is free for other work</span></div>';
   } else if (i.status === "waiting") {
     h += runDiv(2, "your comment", "13:40", "3m 50s · 52k tokens", status("waiting", "Waiting on a limit"));
     h += agentMsg(lead, t.name + " lead", "13:44", "<p>The list and the one-tap answers work at 390 px. The two-step confirm for merges is half done.</p>");
@@ -92,8 +96,10 @@ function IssueOther(i) {
     hint = "Steers the run. " + lead + " reads it after its current step."; send = "Steer";
   } else if (i.status === "queued") {
     var pos = i.key === "GRM-143" ? "Next" : "2nd";
-    h += '<div class="notice">' + icon("st-queued") + "<span>Not started. " + pos + " in " + t.name + "'s queue: a team works on one issue at a time, by priority and then by age.</span></div>";
+    var qc = i.team === "core" ? coreCause() : null;
+    h += qc && qc.team ? CantRun(qc, i.key) : '<div class="notice">' + icon("st-queued") + "<span>Not started. " + pos + " in " + t.name + "'s queue: a team works on one issue at a time, by priority and then by age.</span></div>";
     bar = '<div class="runbar">' + status("queued", "Queued") + '<span class="what grow trunc">' + pos + " in " + t.name + '\'s queue, behind GRM-142</span><a class="btn btn-ghost btn-sm" href="' + href("team/" + i.team + "/issues") + '">See the queue</a></div>';
+    if (qc && qc.team) bar = '<div class="runbar">' + status(qc.person ? "paused" : "waiting", qc.person ? "Cannot start" : "Waiting") + '<span class="what grow trunc">' + qc.say + "</span>" + causeBtn(qc) + "</div>";
     hint = t.lead + " reads this when the team gets to this issue."; ph = "Add to " + i.key + " before " + t.name + " starts";
   } else if (i.status === "done") {
     h += runDiv(4, "a merge", "11:02", "40s · 9k tokens", status("done", "Finished"));
@@ -102,6 +108,7 @@ function IssueOther(i) {
     hint = "Sending reopens this issue and starts a run."; send = "Reopen and send";
   } else if (i.status === "paused") {
     h += '<div class="notice">' + icon("st-paused") + "<span>Tomás paused this issue on Sunday at 18:20. Nothing runs on it until someone resumes it.</span></div>";
+    h += CantRun({ person: true, say: "Web team is moving to atlas, and nobody is signed in to Codex CLI there for it.", who: "Tomás, whose ChatGPT Pro pays for this issue," }, i.key, false);
     bar = '<div class="runbar">' + status("paused", "Paused by Tomás") + '<span class="what grow">Held until someone resumes it</span><button class="btn btn-outline btn-sm"' + act("toast", "Resumed. Web team has it in its queue.") + ">" + icon("play", "sm") + "Resume</button></div>";
     hint = "Sent now. Read when the issue is resumed.";
   } else {
@@ -173,7 +180,7 @@ function PaneContext() {
 Actions["ctx-agent"] = function (n) { state.ctxAgent = n; };
 
 // ---- new issue: one sentence, a project, and one of its teams ----
-var NEW_SAY = { core: ["Core team is working on GRM-142.", "This will be 2nd in its queue, after GRM-143."], web: ["Web team is waiting on a limit until 14:20.", "It starts this as soon as the limit resets."], mgmt: ["Management is free.", "Sprocket starts on it right away."], core2: ["Core team 2 is working on GRM-144.", "This will be next in its queue."], launch: ["Launch team is waiting for your review of LCH-12.", "That does not hold it: Quill starts on this right away."] };
+var NEW_SAY = { core: ["Core team is working on GRM-142.", "This will be 2nd in its queue, after GRM-143."], web: ["Web team cannot start this yet.", "Tomás’s ChatGPT Pro, the only account it can use for Codex CLI, is limited until 14:20. It starts by itself then."], mgmt: ["Management is free.", "Sprocket starts on it right away."], core2: ["Core team 2 is working on GRM-144.", "This will be next in its queue."], launch: ["Launch team is waiting for your review of LCH-12.", "That does not hold it: Quill starts on this right away."] };
 function newIssuePick() {
   var pk = state.newProject || "GRM", ids = projectTeams(pk);
   var pick = state.newTeam && ids.indexOf(state.newTeam) >= 0 ? state.newTeam : pk === "GRM" ? "core" : ids[0];
@@ -190,7 +197,7 @@ Dialogs["new-issue"] = function (arg) {
     '<div class="row" style="flex-wrap:wrap">' + ids.map(function (id) {
       return '<button class="chip' + (pick === id ? "" : " line") + '" aria-pressed="' + (pick === id) + '"' + act("new-team", id) + ">" + teamAv(id, 16) + team(id).name + "</button>";
     }).join("") + '<span class="grow"></span><button class="chip line">' + icon("chart", "sm") + "Medium</button></div>" +
-    '<div class="callout">' + statusIcon(pick === "core" || pick === "core2" ? "working" : pick === "web" ? "waiting" : "idle") + "<span><b>" + say[0] + "</b> " + say[1] + (pk === "GRM" && pick !== "mgmt" ? ' <button class="link"' + act("new-team", "mgmt") + ">Management is free.</button>" : "") + "</span></div>" +
+    NewIssueSay(pk, pick, say) +
     (state.newErr ? '<div class="err" role="alert">' + icon("alert", "sm") + "Write what needs doing first.</div>" : "") +
     '</div><div class="dlg-f"><span class="faint grow" style="font-size:12px">Becomes ' + pk + "-" + (pk === "GRM" ? 146 : 13) + '. The title comes from your first line.</span><button class="btn btn-primary"' + act("create-issue") + ">Give to " + esc(t.name) + ' <span class="only-desk" style="opacity:.6;font-weight:400">⌘⏎</span></button></div></div>';
 };

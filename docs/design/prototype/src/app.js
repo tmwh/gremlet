@@ -100,7 +100,7 @@ function applyTheme() {
 
 function freshInstance() { return state.route.name === "welcome" && (state.wstep || 1) < 5; }
 function needsCount() {
-  return DATA.inbox.filter(function (n) { return !n.who && !n.fyi && !state.answered[n.id]; }).length;
+  return DATA.inbox.filter(function (n) { return !n.who && !n.fyi && !state.answered[n.id] && (!n.runs || n.runs.indexOf(state.run) >= 0); }).length;
 }
 
 function Sidebar() {

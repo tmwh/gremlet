@@ -26,7 +26,7 @@ var DATA = {
         { handle: "cto", name: "Tock", role: "CTO", model: "Opus 5.5", effort: "high", tags: ["management", "engineering"] },
         { handle: "coo", name: "Pip", role: "COO", model: "Sonnet 5.5", effort: "medium", tags: ["management", "operations"] },
       ],
-      budget: { label: "Run time this week", used: 6.4, limit: 15, unit: "h" },
+      budget: { label: "Run time this week", used: 6.4, limit: 12, unit: "h" },
       account: { owner: "mira", label: "Claude Max", kind: "subscription", window: "5-hour window", used: 38, resets: "16:40", seen: "14:02" },
     },
     core: {
@@ -51,7 +51,7 @@ var DATA = {
         { handle: "developer", name: "Nib", role: "Developer", model: "GPT-6.2 Sol", effort: "medium", tags: ["engineering", "design"] },
         { handle: "qa", name: "Mote", role: "QA", model: "GPT-6.1 Terra", effort: "medium", tags: ["qa"] },
       ],
-      budget: { label: "Run time this week", used: 9.2, limit: 20, unit: "h" },
+      budget: { label: "Run time this week", used: 9.2, limit: 15, unit: "h" },
       account: { owner: "tomas", label: "ChatGPT Pro", kind: "subscription", window: "5-hour window", used: 100, resets: "14:20", seen: "13:44" },
     },
     core2: {
@@ -65,7 +65,7 @@ var DATA = {
         { handle: "developer", name: "Wick", role: "Developer", model: "Sonnet 5.5", effort: "high", tags: ["engineering"] },
         { handle: "qa", name: "Ember", role: "QA", model: "Sonnet 5.5", effort: "medium", tags: ["qa"] },
       ],
-      budget: { label: "Run time this week", used: 0.2, limit: 10, unit: "h" },
+      budget: { label: "Run time this week", used: 0.2, limit: 8, unit: "h" },
       account: { owner: "mira", label: "Claude Max", kind: "subscription", window: "5-hour window", used: 38, resets: "16:40", seen: "14:02" },
     },
     launch: {

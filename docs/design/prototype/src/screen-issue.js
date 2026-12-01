@@ -43,7 +43,7 @@ function issueStream() {
   h += agentMsg("Rivet", "Core team lead", "Mon 17:43", "<p>CI failed on clippy: a needless borrow in <code>pairing.rs</code>. Fixed and pushed. All five checks pass now.</p>");
   h += personMsg("mira", "14:01", "<p>Codes should expire after 10 minutes and be single use. And show the key fingerprint on the confirm screen, so I can check I am pairing the machine in front of me.</p>");
   var live = state.run === "live" || state.run === "worker-offline" || state.run === "reseeded";
-  h += runDiv(3, "your comment", "14:02", live ? "" : "4m 31s · 44k tokens", state.run === "stopped" ? status("paused", "Stopped by you") : state.run === "needs" ? status("needs", "Needs you") : rs3() ? status(rs3().st, rs3().label) : "", live);
+  h += runDiv(3, "your comment", "14:02", live ? "" : typeof runUsage === "function" && runUsage() ? "4m 31s · usage unknown" : "4m 31s · 44k tokens", state.run === "stopped" ? status("paused", "Stopped by you") : state.run === "needs" ? status("needs", "Needs you") : rs3() ? status(rs3().st, rs3().label) : "", live);
   h += agentMsg("Rivet", "Core team lead", "14:02", "<p>On it. Expiry and single use go into this issue. The fingerprint on the confirm screen is client work, so I filed it as <a class=\"link\" href=\"" + href("issue/GRM-143") + "\">GRM-143</a> for after this one.</p>");
   h += '<div class="work">' + workSum("run3", live ? "Working · 14 steps so far" : "Worked for 4m 31s · 16 steps", ["Fizz", "Snag"]);
   if (state.open.run3) {
@@ -68,7 +68,7 @@ function issueStream() {
   } else if (state.run === "stopped") {
     h += '<div class="notice">' + icon("st-paused") + "You stopped this run at 14:06. The session and the workspace are saved. Nothing runs on this issue until you resume it.</div>";
   } else if (RUNSTATE[state.run]) {
-    h += '<div class="notice">' + icon(STATUS[RUNSTATE[state.run].st][0]) + "<span>" + RUNSTATE[state.run].notice + "</span></div>";
+    h += '<div class="notice">' + icon(STATUS[RUNSTATE[state.run].st][0]) + "<span>" + RUNSTATE[state.run].notice + "</span></div>" + (typeof GuardInStream === "function" ? GuardInStream() : "");
   } else {
     h += agentMsg("Rivet", "Core team lead", "14:05", '<p class="streaming">Noted: codes compare without regard to case. I will pass that to Fizz as soon as the tests finish, and add a test for it</p>');
   }
@@ -145,7 +145,7 @@ function PaneOverview() {
   var checks = [["Rust (fmt, clippy, tests)", "4m 12s"], ["Dependencies", "38s"], ["Protocol (buf)", "21s"], ["Generated files", "44s"], ["Web (biome, tsc, vitest, build)", "2m 03s"]];
   var acct = team("core").account;
   return '<div class="sec"><dl class="props">' +
-    "<dt>Status</dt><dd><button class=\"prop-btn\">" + (state.run === "needs" && !state.answered.n1 ? status("needs", "Needs you") : state.run === "stopped" ? status("paused", "Stopped") : status("working", "In progress")) + "</button></dd>" +
+    "<dt>Status</dt><dd><button class=\"prop-btn\">" + (state.run === "needs" && !state.answered.n1 ? status("needs", "Needs you") : state.run === "stopped" ? status("paused", "Stopped") : rs3() && rs3().head ? status(rs3().head[0], rs3().head[1]) : status("working", "In progress")) + "</button></dd>" +
     '<dt>Team</dt><dd><a class="prop-btn" href="' + href("team/core") + '">' + teamAv("core", 18) + '<span class="trunc">Core team</span></a></dd>' +
     '<dt>Priority</dt><dd><button class="prop-btn">' + icon("chart", "sm") + "High</button></dd>" +
     '<dt>Project</dt><dd><button class="prop-btn">' + icon("branch", "sm") + "Gremlet</button></dd>" +
@@ -158,7 +158,7 @@ function PaneOverview() {
     '<div class="checks" style="margin-top:6px">' + checks.map(function (c) { return '<div class="check">' + statusIcon("done") + '<span class="trunc">' + c[0] + '</span><span class="res num">' + c[1] + "</span></div>"; }).join("") + "</div>" +
     '<p class="faint" style="font-size:12px;margin-top:6px">Passed at <span class="mono">9c41e7a</span>. New commits from this run will run them again.</p></div>' +
     '<div class="sec"><div class="sec-h">Runs<span class="count">3</span></div>' +
-    '<a class="lrow" href="#run-3"' + act("scroll-run", "3") + ">" + statusIcon(state.run === "live" ? "working" : state.run === "needs" ? "needs" : "paused") + '<span class="col"><span>Run 3 <span class="muted">· your comment</span></span></span><span class="t2 num">' + (state.run === "live" ? "4m 12s · 41k" : "4m 31s · 44k") + "</span></a>" +
+    '<a class="lrow" href="#run-3"' + act("scroll-run", "3") + ">" + statusIcon(state.run === "live" ? "working" : state.run === "needs" ? "needs" : "paused") + '<span class="col"><span>Run 3 <span class="muted">· your comment</span></span></span><span class="t2 num">' + (state.run === "live" ? "4m 12s · 41k" : typeof runUsage === "function" && runUsage() ? "4m 31s · " + runUsage() : "4m 31s · 44k") + "</span></a>" +
     '<a class="lrow" href="#run-2"' + act("scroll-run", "2") + ">" + statusIcon("done") + '<span class="col"><span>Run 2 <span class="muted">· CI result</span></span></span><span class="t2 num">2m 10s · 31k</span></a>' +
     '<a class="lrow" href="#run-1"' + act("scroll-run", "1") + ">" + statusIcon("waiting") + '<span class="col"><span>Run 1 <span class="muted">· assignment</span></span></span><span class="t2 num">6m 02s · 88k</span></a></div>' +
     '<div class="sec"><div class="sec-h">This run</div><dl class="props">' +
@@ -175,7 +175,7 @@ Screens.issue = {
     if (typeof IssueOther === "function" && i.key !== "GRM-142") return IssueOther(i);
     var paneTabs = [["overview", "Overview"], ["session", "Session"], ["changes", "Changes"], ["context", "Context"]];
     var panes = { overview: PaneOverview, session: typeof PaneSession === "function" ? PaneSession : PaneOverview, changes: typeof PaneChanges === "function" ? PaneChanges : PaneOverview, context: typeof PaneContext === "function" ? PaneContext : PaneOverview };
-    var st = state.run === "needs" && !state.answered.n1 ? status("needs", "Needs you") : state.run === "stopped" ? status("paused", "Stopped") : status("working", "In progress");
+    var st = state.run === "needs" && !state.answered.n1 ? status("needs", "Needs you") : state.run === "stopped" ? status("paused", "Stopped") : rs3() && rs3().head ? status(rs3().head[0], rs3().head[1]) : status("working", "In progress");
     return (typeof ScenarioBanner === "function" ? ScenarioBanner() : "") +
       '<div class="issue" data-pane="' + (state.paneOpen ? "open" : "closed") + '" data-sheet="' + (state.sheet ? "open" : "closed") + '">' +
       '<section class="convo" aria-label="Conversation">' +
@@ -267,6 +267,7 @@ Actions.menu = function (which, el) {
       { act: "toast", arg: "You now pay for runs on this issue", icon: "user", label: "Take over as responsible", sub: "Runs use your accounts" },
       "-",
       { act: "stop-run", icon: "pause", label: "Pause this issue", sub: "Stops the run and holds the issue" },
+      { act: "dialog", arg: "end-run", icon: "x", label: "End the run now", sub: "Without waiting for its worker" },
     ],
     org: [
       { act: "go", arg: "settings", icon: "gear", label: "Organization settings" },

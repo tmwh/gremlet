@@ -2,7 +2,7 @@
 
 | | |
 | - | - |
-| Status | Decided by the owner on 2026-12-01: Gremlet has many themes, and a person switches between them. This replaces the choice of one visual direction. The three directions that were proposed are now three of the built-in themes. Which theme is the default and the questions at the end are still open. |
+| Status | Decided by the owner on 2026-12-01: Gremlet has many themes, and a person switches between them. This replaces the choice of one visual direction. The three directions that were proposed are now three of the built-in themes. Soot is the default theme unless the owner chooses another (PRD v1.5, D64, CLI-3). The questions at the end are still open. |
 | See them | Open [prototype/index.html](prototype/index.html) and go to Settings, then Appearance (`#/settings/appearance`). The Theme menu in the bar at the top restyles whatever screen is open. |
 | Source | [themes.mjs](themes.mjs) holds every built-in theme as data and the rule that completes it. [prototype/src/tokens.css](prototype/src/tokens.css) holds the default theme. |
 
@@ -55,7 +55,7 @@ Nine of the twelve themes choose a handful of colours per mode, and [themes.mjs]
 
 Derived: the card and popover surfaces, `secondary`, `muted`, `accent` (the hover surface) and `inset` as steps between the page and the text; the muted and faint text colours; the border and the field border; the sidebar set; the chart colours, which are the status colours; `destructive`, which is the failed status; the diff colours, which are done and failed.
 
-A derived or chosen text colour that does not reach its contrast on the surfaces it is used on is moved toward the text colour until it does. So a theme cannot be saved with unreadable text. The same rule would serve themes that members make themselves, which are not designed yet.
+A derived or chosen text colour that does not reach its contrast on the surfaces it is used on is moved toward the text colour until it does. So a theme cannot be saved with unreadable text. The same rule would serve themes that members make themselves. By a default of PRD v1.5 that the owner has not confirmed, members cannot make their own in the first release, and the format allows it later.
 
 ## Contrast
 
@@ -105,4 +105,6 @@ If one of these is wanted back, it should come as a token every theme can set, n
 
 ## Open
 
-Which theme is the default, whether members can make their own themes, whether an organization can set a default for its members, whether the choice follows a person to their other devices, and the colours of code highlighting are open. They are questions 18 to 22 in [ux.md](ux.md) section 16.
+PRD v1.5 (D64, CLI-3) answers one question and sets defaults for two. Soot is the default theme unless the owner chooses another. By default the choice is the member's preference, kept on the platform, and follows them to their other devices, and one device can differ; and members cannot make their own themes in the first release. The owner has not confirmed the two defaults.
+
+Whether an organization can set a default for its members, and the colours of code highlighting, are open. The questions are numbers 18 to 22 in [ux.md](ux.md) section 16.

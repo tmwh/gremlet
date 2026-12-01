@@ -6,10 +6,20 @@ Screens: Issue view (conversation, live run, pending strip, context pane: overvi
          context: effective context, rules, memory; settings, with staffing on a managing team) -> Hire a team or a tree from a template
          -> A team hired on demand -> The ask to hire past the limit -> Team templates (browser) -> Move a team (preflight) -> Pause -> Workers -> Worker
          -> Add a worker (pair by code) -> Sign in to a harness -> Usage and budgets -> Raise a budget -> Settings (with the theme gallery)
-         -> Empty instance (first-run checklist) -> Desktop additions (tray, notification, quit).
+         -> Empty instance (first-run checklist) -> Desktop additions (tray, notification, quit)
+         -> Hiring policy (organization, project, managing team) -> Budget under a managing team -> Hire request (draft, waiting, ready,
+         denied, withdrawn) -> Import a template (preview, refused) -> Project workspace (modes, fetch, limits, overrides, resolved
+         policy, workers) -> Checkout queue -> What holds the space -> Repository access (settings, hire, chip, refused write)
+         -> Cannot run (new issue, issue, status line) -> Stuck below -> No-progress hold -> Needs recovery -> End a run now
+         -> Run guards.
+Sources: data.js and data-more.js (the scenario); app.js (shell, router, state); screen-issue.js, screen-inbox.js, screens-work.js,
+         screens-teams.js, screens-projects.js, screens-workers.js, screens-context.js, screens-admin.js; screens-policy.js (hiring
+         policy, budgets, hire requests, import preview, workspace, repository access); screens-guards.js (why work cannot run,
+         holds, recovery); dialogs.js; demo.js. build.mjs lists them in load order.
 State:   one state object; the address after # is the route, and its query holds theme, mode, pane, run, scenario, dialog.
 Demo:    the bar at the top jumps between screens and puts a screen in a state (live, needs you, stopped, worker offline, waiting on a
-         limit, paused by budget, session re-seeded; loaded, loading, empty, error, offline). ?chrome=0 hides the bar.
+         limit, paused by budget, session re-seeded, waiting for the checkout, disk full, holding triggers, no progress, needs
+         recovery, ended without its worker; loaded, loading, empty, error, offline). ?chrome=0 hides the bar.
 Faked:   a message sent to a working run waits in the pending strip, then is acknowledged; approvals and answers update the inbox
          count and can be undone for 5 s unless the action is irreversible; pairing accepts any 8-character code; sign-in ends when
          you say you finished.

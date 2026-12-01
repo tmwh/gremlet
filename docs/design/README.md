@@ -14,27 +14,27 @@ How Gremlet looks and behaves. Start with ux.md.
 
 ## Using the prototype
 
-Open `prototype/index.html`. The bar at the top jumps between screens, puts the current screen into a state (a live run, needs you, stopped, worker offline, waiting on a limit, paused by budget; loading, empty, error, offline) and switches the theme and the mode. Everything else is clickable: pick a theme in Settings under Appearance, send a message while the run works and watch it wait in the pending strip, answer an ask in the inbox and undo it, pair a worker, sign in to a harness, add a project and pick its staffing, hire a team or a tree of teams from a template, fold a branch of the organization chart, change a managing team's staffing, move a team.
+Open `prototype/index.html`. The bar at the top jumps between screens, puts the current screen into a state (a live run, needs you, stopped, worker offline, waiting on a limit, paused by budget, waiting for the checkout, a full disk, held triggers, no progress, needs recovery, ended without its worker; loading, empty, error, offline) and switches the theme and the mode. Everything else is clickable: pick a theme in Settings under Appearance, send a message while the run works and watch it wait in the pending strip, answer an ask in the inbox and undo it, pair a worker, sign in to a harness, add a project and pick its staffing, hire a team or a tree of teams from a template, fold a branch of the organization chart, change a managing team's staffing, move a team, read a hire request and answer the one that waits, open the preview of a template file and of one that is refused, change a project's checkout mode and see what applies to a team on a worker, change a team's repository access, free space on a full disk, end a run without its worker and bring the worker back.
 
 The address after `#` is the route and its query holds the state, so any view can be linked:
 
 | Parameter | Values |
 | - | - |
-| route | `/inbox`, `/issues`, `/issue/GRM-142`, `/org`, `/projects`, `/project/<KEY>` with `/issues`, `/context` or `/settings`, `/team/<id>` with `/issues`, `/roster`, `/context` or `/settings`, `/workers`, `/worker/<id>`, `/usage`, `/settings/<section>`, `/welcome`, `/desktop`, `/more` |
+| route | `/inbox`, `/issues`, `/issue/GRM-142`, `/org`, `/projects`, `/project/<KEY>` with `/issues`, `/context`, `/workspace` or `/settings`, `/team/<id>` with `/issues`, `/roster`, `/context` or `/settings`, `/workers`, `/worker/<id>`, `/usage`, `/settings/<section>`, `/welcome`, `/desktop`, `/more` |
 | `theme` | `soot`, `tide`, `dusk`, `kiln`, `fog`, `fuse`, `graphite`, `ledger`, `machine`, `blueprint`, `arcade`, `chalk` |
 | `mode` | `light`, `dark`; without it the prototype follows the device |
-| `run` | `live`, `needs`, `stopped`, `worker-offline`, `limit`, `budget`, `reseeded` |
+| `run` | `live`, `needs`, `stopped`, `worker-offline`, `limit`, `budget`, `reseeded`, `checkout`, `disk`, `capped`, `noprogress`, `recovery`, `ended`. It is the state of Core team's run on GRM-142, and the issues that wait on it, the inbox, the issue list, Usage and the Workspace tab follow it. |
 | `scenario` | `normal`, `loading`, `empty`, `error`, `offline` |
 | `pane` | `overview`, `session`, `changes`, `context` |
 | `tab` | `needs`, `others`, `updates` (inbox) |
 | `view` | `list`, `board` (issues) |
-| `dialog` | `new-issue`, `palette`, `keys`, `project`, `hire`, `pause`, `stop-all`, `move`, `pair`, `signin`, `rule`, `raise`, `limit`, `quit` |
-| `arg` | the subject of a dialog: a project key for `hire` and `new-issue` (`dialog=hire&arg=LCH`), a team for `pause` and `move` |
+| `dialog` | `new-issue`, `palette`, `keys`, `project`, `hire`, `pause`, `stop-all`, `move`, `pair`, `signin`, `rule`, `raise`, `limit`, `quit`, `hire-request`, `import`, `checkout`, `disk`, `end-run` |
+| `arg` | the subject of a dialog: a project key for `hire` and `new-issue` (`dialog=hire&arg=LCH`), a team for `pause` and `move`, a request for `hire-request` (`H-7` waiting, `H-6` ready, `H-8` draft, `H-5` denied, `H-3` withdrawn) |
 | `chrome=0` | hides the demo bar |
 
 Resize the window under 760 px, or use the browser's device mode, for the phone layout.
 
-What is faked: sending a message is acknowledged after a moment; answers update the inbox count and can be undone for five seconds unless the action is irreversible; pairing accepts any eight-character code; sign-in ends when you say you finished. The data is one fixed scenario, "Gremlet builds Gremlet": five teams in a tree and two projects. Management reports to a person and may hire inside its ranges. Under it, in the Gremlet project (a repository), are Core team, Web team and Core team 2, which Management hired on demand. Launch team is also under it and works in the Launch project (no repository). Three harnesses; three people, two laptops and a server. Steps inside a dialog (the hire steps, the staffing step of Add a project) and a folded branch are not in the address; click through to them.
+What is faked: sending a message is acknowledged after a moment; answers update the inbox count and can be undone for five seconds unless the action is irreversible; pairing accepts any eight-character code; sign-in ends when you say you finished. The data is one fixed scenario, "Gremlet builds Gremlet": five teams in a tree and two projects. Management reports to a person and may hire inside its ranges. Under it, in the Gremlet project (a repository), are Core team, Web team and Core team 2, which Management hired on demand. Launch team is also under it and works in the Launch project (no repository). Management only reads the repository; the other teams write. On atlas the project's writing teams take turns on one shared checkout, mira-mbp uses Mira's own checkout, and tomas-mbp keeps a worktree per issue. Three harnesses; three people, two laptops and a server. Steps inside a dialog (the hire steps, the staffing step of Add a project) and a folded branch are not in the address; click through to them.
 
 Where the prototype and ux.md differ, ux.md is the specification: the prototype draws the screens and the main path through each flow, not every state the document describes.
 
