@@ -5,7 +5,7 @@ import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { Copy, Diamond } from "lucide-react";
-import { useContext, useId, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { ApiSessionContext } from "../api-session";
 import { useCompany } from "../company/queries";
 import { Time } from "./conversation";
@@ -16,6 +16,7 @@ import {
   argumentsText,
   attempt,
   irreversibleGates,
+  myRequestsKey,
   type Request,
   requestId,
 } from "./requests";
@@ -53,29 +54,64 @@ export function Requests({
   memberName: (id?: string | null) => string;
 }) {
   const { t } = useLingui();
+  const shown = useRef<string>(undefined);
+  useEffect(() => {
+    const hash = window.location.hash.slice(1);
+    if (!hash || shown.current === hash || requests.length === 0) return;
+    const card = document.getElementById(hash);
+    if (!card?.matches("[data-request]")) return;
+    shown.current = hash;
+    card.scrollIntoView({ block: "center" });
+    card.focus({ preventScroll: true });
+  }, [requests]);
   if (requests.length === 0) return null;
   return (
     <section aria-label={t`Waiting for a person`} className="space-y-3 px-3 pb-4 sm:px-5">
-      {requests.map((request) =>
-        request.type === "ask" ? (
-          <AskCard
-            key={requestId(request)}
-            issueId={issueId}
-            ask={request.ask}
-            teamName={teamName}
-            memberName={memberName}
-          />
-        ) : (
-          <ApprovalCard
-            key={requestId(request)}
-            issueId={issueId}
-            approval={request.approval}
-            agentName={agentName}
-            memberName={memberName}
-          />
-        ),
-      )}
+      {requests.map((request) => (
+        <RequestCard
+          key={requestId(request)}
+          issueId={issueId}
+          request={request}
+          teamName={teamName}
+          agentName={agentName}
+          memberName={memberName}
+        />
+      ))}
     </section>
+  );
+}
+
+export function RequestCard({
+  issueId,
+  request,
+  teamName,
+  agentName,
+  memberName,
+  issue,
+}: {
+  issueId: string;
+  request: Request;
+  teamName: string;
+  agentName: (id: string | null) => string;
+  memberName: (id?: string | null) => string;
+  issue?: React.ReactNode;
+}) {
+  return request.type === "ask" ? (
+    <AskCard
+      issueId={issueId}
+      ask={request.ask}
+      teamName={teamName}
+      memberName={memberName}
+      issue={issue}
+    />
+  ) : (
+    <ApprovalCard
+      issueId={issueId}
+      approval={request.approval}
+      agentName={agentName}
+      memberName={memberName}
+      issue={issue}
+    />
   );
 }
 
@@ -101,6 +137,7 @@ function useAct(issueId: string) {
     } finally {
       setBusy(false);
       void cache.invalidateQueries({ queryKey: viewKey(company, issueId) });
+      void cache.invalidateQueries({ queryKey: myRequestsKey(company) });
     }
   }
   return { busy, error, act, request: () => company.request() };
@@ -112,12 +149,14 @@ function Card({
   who,
   title,
   titleId,
+  issue,
   children,
   onKeyDown,
 }: {
   id: string;
   kind: string;
   who: React.ReactNode;
+  issue?: React.ReactNode;
   title: React.ReactNode;
   titleId: string;
   children: React.ReactNode;
@@ -139,6 +178,7 @@ function Card({
       <h3 id={titleId} className="mt-1 font-semibold wrap-anywhere whitespace-pre-wrap">
         {title}
       </h3>
+      {issue}
       <div className="mt-3 space-y-3">{children}</div>
     </article>
   );
@@ -225,11 +265,13 @@ function AskCard({
   ask,
   teamName,
   memberName,
+  issue,
 }: {
   issueId: string;
   ask: Ask;
   teamName: string;
   memberName: (id?: string | null) => string;
+  issue?: React.ReactNode;
 }) {
   const { t } = useLingui();
   const titleId = useId();
@@ -269,6 +311,7 @@ function AskCard({
       who={since}
       title={ask.prompt}
       titleId={titleId}
+      issue={issue}
       onKeyDown={(event) => {
         if (ask.kind !== "question" || disabled) return;
         const target = event.target as HTMLElement;
@@ -422,11 +465,13 @@ function ApprovalCard({
   approval,
   agentName,
   memberName,
+  issue,
 }: {
   issueId: string;
   approval: Approval;
   agentName: (id: string | null) => string;
   memberName: (id?: string | null) => string;
+  issue?: React.ReactNode;
 }) {
   const { i18n, t } = useLingui();
   const titleId = useId();
@@ -468,6 +513,7 @@ function ApprovalCard({
       }
       title={harness ? t`Allow ${agent} to use ${tried.tool}?` : approval.summary}
       titleId={titleId}
+      issue={issue}
     >
       <Facts>
         {harness ? (

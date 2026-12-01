@@ -1,5 +1,7 @@
 import type { components } from "@gremlet/api-client";
 import { useQuery } from "@tanstack/react-query";
+import { useContext } from "react";
+import { ApiSessionContext } from "../api-session";
 import { result, useCompany } from "../company/queries";
 import { viewKey } from "./queries";
 
@@ -54,6 +56,46 @@ export function useOpenRequests(issueId: string) {
     isError: asks.isError || approvals.isError,
   };
 }
+
+export const myRequestsKey = (company: ReturnType<typeof useCompany>) =>
+  company.key("orchestration", "requests", "mine");
+
+// Every open ask and pending approval across issues that the signed-in member can act on now,
+// newest first.
+export function useMyRequests() {
+  const company = useCompany();
+  const session = useContext(ApiSessionContext);
+  const memberId = session?.memberId;
+  const query = useQuery({
+    queryKey: myRequestsKey(company),
+    enabled: Boolean(company.scope),
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const { client, header } = company.request();
+      const [asks, approvals] = await Promise.all([
+        client.GET("/v1/asks", { params: { header, query: { state: "open" } }, signal }),
+        client.GET("/v1/approvals", { params: { header, query: { state: "pending" } }, signal }),
+      ]);
+      return { asks: result(asks).items, approvals: result(approvals).items };
+    },
+  });
+  const requests = query.data
+    ? mine(openRequests(query.data.asks, query.data.approvals), memberId, Date.now()).reverse()
+    : [];
+  return { ...query, requests };
+}
+
+export function mine(requests: Request[], memberId: string | undefined, now: number) {
+  return requests.filter((request) =>
+    request.type === "ask"
+      ? request.ask.answerable_by_member_id === memberId
+      : request.approval.decidable_by_member_id === memberId &&
+        Date.parse(request.approval.expires_at) > now,
+  );
+}
+
+export const requestIssueId = (request: Request) =>
+  request.type === "ask" ? request.ask.issue_id : request.approval.issue_id;
 
 export function openRequests(asks: Ask[], approvals: Approval[]): Request[] {
   return [

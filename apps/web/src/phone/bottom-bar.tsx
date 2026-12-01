@@ -1,5 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Link, useRouterState } from "@tanstack/react-router";
+import { NeedsCount } from "../inbox/needs-count";
+import { useMyRequests } from "../issue-view/requests";
 import { surfaces } from "../surfaces";
 
 const items = [surfaces.inbox, surfaces.issues, surfaces.teams, surfaces.workers, surfaces.more];
@@ -8,6 +10,7 @@ const underMore = ["/more", "/projects", "/usage", "/settings", "/design"];
 export function BottomBar() {
   const { i18n, t } = useLingui();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const needs = useMyRequests().requests.length;
   const current = (path: string) =>
     path === surfaces.more.path
       ? underMore.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))
@@ -26,7 +29,12 @@ export function BottomBar() {
               aria-current={current(path) ? "page" : undefined}
               className="flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-[0.6875rem] font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-[current=page]:text-foreground"
             >
-              <Icon aria-hidden className="size-5" />
+              <span className="relative">
+                <Icon aria-hidden className="size-5" />
+                {path === surfaces.inbox.path && needs > 0 && (
+                  <NeedsCount count={needs} className="absolute -top-1.5 left-3" />
+                )}
+              </span>
               <span className="max-w-full truncate">{i18n._(label)}</span>
             </Link>
           </li>

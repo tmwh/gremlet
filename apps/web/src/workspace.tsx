@@ -47,7 +47,9 @@ import { ApiSessionContext } from "./api-session";
 import { result, type Team, useCompany, useProjects, useTeams } from "./company/queries";
 import { reportingOrder } from "./company/tree";
 import { hostBridge } from "./host-bridge";
+import { NeedsCount } from "./inbox/needs-count";
 import { useMembers } from "./issue-view/queries";
+import { useMyRequests } from "./issue-view/requests";
 import { CommandPalette } from "./issues/command-palette";
 import { NewIssueDialog, type NewIssueDraft } from "./issues/new-issue-dialog";
 import { BottomBar } from "./phone/bottom-bar";
@@ -74,6 +76,7 @@ function WorkspaceNavigation() {
   const { setOpenMobile } = useSidebar();
   const { i18n, t } = useLingui();
   const closeMobile = () => setOpenMobile(false);
+  const needs = useMyRequests().requests.length;
 
   return (
     <Sidebar className="border-sidebar-border">
@@ -110,6 +113,9 @@ function WorkspaceNavigation() {
                       >
                         <Icon aria-hidden />
                         <span>{i18n._(label)}</span>
+                        {path === surfaces.inbox.path && needs > 0 && (
+                          <NeedsCount count={needs} className="ml-auto" />
+                        )}
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                   ))}

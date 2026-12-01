@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { attempt, openRequests, requestNote } from "./requests";
+import { attempt, mine, openRequests, requestId, requestNote } from "./requests";
 import { runStatus } from "./status";
 
 const ask = (id: string, created_at: string, state = "open") =>
@@ -73,4 +73,30 @@ test("an open request puts the issue in Needs you with the question as the reaso
     request: "Which cache should the service use?",
   });
   expect(working.kind).toBe("working");
+});
+
+test("the inbox lists only what the member can act on now", () => {
+  const asks = [
+    { ...(ask("ask_mine", "2026-12-01T10:00:00Z") as object), answerable_by_member_id: "mem_me" },
+    {
+      ...(ask("ask_theirs", "2026-12-01T10:01:00Z") as object),
+      answerable_by_member_id: "mem_other",
+    },
+  ] as never[];
+  const approvals = [
+    approval("apr_mine", "2026-12-01T10:02:00Z", {
+      decidable_by_member_id: "mem_me",
+      expires_at: "2026-12-02T10:00:00Z",
+    }),
+    approval("apr_expired", "2026-12-01T10:03:00Z", {
+      decidable_by_member_id: "mem_me",
+      expires_at: "2026-12-01T11:00:00Z",
+    }),
+  ];
+  const now = Date.parse("2026-12-01T12:00:00Z");
+  expect(mine(openRequests(asks, approvals), "mem_me", now).map(requestId)).toEqual([
+    "ask_mine",
+    "apr_mine",
+  ]);
+  expect(mine(openRequests(asks, approvals), undefined, now)).toEqual([]);
 });
