@@ -135,11 +135,19 @@ test("each permission decision is its own line, with what was asked when the eve
       decision: { decision: "deny", message: "A person must approve this." },
       decided_by: "gate",
       approval_id: "apr_1",
-      tool: "WebFetch",
-      target: "https://example.com",
+      tool: "Bash",
+      agent: "Researcher",
+      target: { command: "curl https://example.com", cwd: "/work", truncated: true },
     }),
-    event("tool.result", 5, { status: "ok", output: "a" }, "t1"),
-    event("notice", 6, {
+    event("permission.decided", 5, {
+      id: "p3",
+      decision: { decision: "allow" },
+      decided_by: "mem_1",
+      tool: "Edit",
+      target: { paths: ["a.ts", "b.ts"] },
+    }),
+    event("tool.result", 6, { status: "ok", output: "a" }, "t1"),
+    event("notice", 7, {
       level: "warning",
       code: "account_limited",
       text: "This worker's anthropic login for claude_code reached its limit, which lifts at 15:00.",
@@ -157,10 +165,17 @@ test("each permission decision is its own line, with what was asked when the eve
       agent: "sga_lead",
     }),
     expect.objectContaining({
-      tool: "WebFetch",
-      target: "https://example.com",
+      tool: "Bash",
+      agentLabel: "Researcher",
+      target: "curl https://example.com… (in /work)",
       allowed: false,
       decidedBy: "gate",
+    }),
+    expect.objectContaining({
+      tool: "Edit",
+      target: "a.ts, b.ts",
+      allowed: true,
+      decidedBy: "mem_1",
     }),
   ]);
   const work = entries.filter((entry) => entry.type === "work");

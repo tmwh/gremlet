@@ -28,7 +28,7 @@ msgid "{0} issues"
 msgstr "{0} issues"
 
 #. placeholder {0}: i18n.number(Math.max(1, Math.round(attachment.size / 1024)))
-#: src/issue-view/conversation.tsx:595
+#: src/issue-view/conversation.tsx:602
 msgid "{0} KB"
 msgstr "{0} KB"
 
@@ -39,7 +39,7 @@ msgid "{0} key · set {1}"
 msgstr "{0} key · set {1}"
 
 #. placeholder {0}: i18n.number(attachment.size / 1024 / 1024, { maximumFractionDigits: 1 })
-#: src/issue-view/conversation.tsx:596
+#: src/issue-view/conversation.tsx:603
 msgid "{0} MB"
 msgstr "{0} MB"
 
@@ -53,11 +53,11 @@ msgstr "{0} seconds"
 msgid "{0} tokens"
 msgstr "{0} tokens"
 
-#: src/issue-view/conversation.tsx:508
+#: src/issue-view/conversation.tsx:515
 msgid "{asked} allowed {by}"
 msgstr "{asked} allowed {by}"
 
-#: src/issue-view/conversation.tsx:508
+#: src/issue-view/conversation.tsx:515
 msgid "{asked} denied {by}"
 msgstr "{asked} denied {by}"
 
@@ -1883,7 +1883,7 @@ msgid "Load more"
 msgstr "Load more"
 
 #. placeholder {0}: attachment.filename
-#: src/issue-view/conversation.tsx:577
+#: src/issue-view/conversation.tsx:584
 msgid "Loading {0}"
 msgstr "Loading {0}"
 

@@ -57,6 +57,7 @@ export type Entry =
       type: "permission";
       id: string;
       agent: string | null;
+      agentLabel: string;
       tool: string;
       target: string;
       allowed: boolean;
@@ -80,6 +81,17 @@ export function stepTarget(input: unknown): string {
   const first = Object.values(fields).find((value) => typeof value === "string" && value.trim());
   if (typeof first === "string") return first.trim().split("\n")[0] ?? "";
   return input === undefined || input === null ? "" : JSON.stringify(input).slice(0, 120);
+}
+
+function permissionTarget(value: unknown): string {
+  const target = record(value);
+  if (Array.isArray(target.paths))
+    return target.paths.filter((path) => typeof path === "string").join(", ");
+  if (typeof target.command === "string")
+    return `${target.command}${target.truncated === true ? "…" : ""}${typeof target.cwd === "string" ? ` (in ${target.cwd})` : ""}`;
+  if (typeof target.server === "string")
+    return typeof target.tool === "string" ? `${target.server}/${target.tool}` : target.server;
+  return "";
 }
 
 export function isUnread(comment: Comment, hasTeam: boolean, liveSince?: string) {
@@ -289,9 +301,10 @@ export function buildConversation({
         entries.push({
           type: "permission",
           id: `event-${event.seq}`,
-          agent: text(payload.agent) || event.agent || null,
+          agent: event.agent ?? null,
+          agentLabel: text(payload.agent),
           tool: text(payload.tool),
-          target: typeof payload.target === "string" ? payload.target : stepTarget(payload.target),
+          target: permissionTarget(payload.target),
           allowed: (text(decision.decision) || text(payload.decision)) === "allow",
           decidedBy: text(payload.decided_by),
           rule: text(payload.rule),

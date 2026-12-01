@@ -495,7 +495,14 @@ function PermissionLine({
         : entry.decidedBy
           ? t`with ${names.member(entry.decidedBy)}'s approval`
           : "";
-  const agent = entry.agent ? names.agent(entry.agent) : null;
+  const agent =
+    entry.agentLabel && entry.agentLabel !== "lead"
+      ? entry.agentLabel.startsWith("subagent:")
+        ? names.agent(entry.agentLabel).name
+        : entry.agentLabel
+      : entry.agent && !entry.agentLabel && !names.agent(entry.agent).lead
+        ? names.agent(entry.agent).name
+        : null;
   const Icon = entry.allowed ? ShieldCheck : ShieldX;
   return (
     <p
@@ -504,7 +511,7 @@ function PermissionLine({
     >
       <Icon aria-hidden className="mt-px size-3.5 shrink-0" />
       <span className="min-w-0 flex-1 wrap-anywhere">
-        {agent && !agent.lead && <>{agent.name}: </>}
+        {agent && <>{agent}: </>}
         {entry.allowed ? t`${asked} allowed ${by}` : t`${asked} denied ${by}`}
         {entry.target && <code className="ms-1 font-mono break-all">{entry.target}</code>}
         <span className="ms-2">
