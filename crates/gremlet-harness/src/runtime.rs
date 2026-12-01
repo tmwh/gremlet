@@ -45,6 +45,15 @@ pub trait WorkspaceRuntime: Send + Sync {
         let _ = (ws, dir);
         None
     }
+    /// Mount each `(source, target)` of `binds` read-only into every process of the workspace
+    /// from now on, replacing what an earlier call bound: a relative target is under the
+    /// workspace root as the harness sees it, an absolute one is that path. This is how a
+    /// reader copy is shared (section 7.7). False when this runtime cannot bind, and the caller
+    /// confines the processes another way.
+    fn bind_read_only(&self, ws: &WorkspaceHandle, binds: &[(PathBuf, PathBuf)]) -> bool {
+        let _ = (ws, binds);
+        false
+    }
 }
 
 /// A process started in a workspace: piped standard streams, a way to signal its whole process

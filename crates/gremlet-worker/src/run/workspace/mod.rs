@@ -19,6 +19,7 @@
 //! The `shared` and `existing` modes, where an issue's workspace is its branch and its parked
 //! state in one checkout per project, are in [`shared`].
 
+mod readers;
 mod shared;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -33,6 +34,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 use tokio::io::AsyncWriteExt as _;
 
+pub(crate) use readers::readers_text;
 pub use shared::{
     RegisteredCheckout, register_checkout, registered_checkouts, unregister_checkout,
 };
@@ -145,6 +147,18 @@ pub struct WorkspaceReport {
     pub projects: Vec<v1::ProjectDisk>,
 }
 
+/// The workspace of a read-access team, as [`WorkspacePreparer::prepare_reader`] made it.
+#[derive(Debug, Clone)]
+pub struct ReaderWorkspace {
+    pub handle: WorkspaceHandle,
+    /// The reader copies linked into the workspace and shared with other readers, which the
+    /// run's processes must be confined from writing. Empty when the runtime binds the copies
+    /// read-only, or when they are the workspace's own.
+    pub linked: Vec<PathBuf>,
+    /// Each checkout's directory relative to the workspace root, and the commit it holds.
+    pub pinned: Vec<(PathBuf, String)>,
+}
+
 /// Makes and removes the workspace of one issue.
 #[async_trait]
 pub trait WorkspacePreparer: Send + Sync {
@@ -168,6 +182,25 @@ pub trait WorkspacePreparer: Send + Sync {
         runtime: &dyn WorkspaceRuntime,
         spec: &v1::WorkspaceSpec,
     ) -> Result<WorkspaceHandle, PrepareError>;
+
+    /// The workspace of a read-access team (section 7.7): each repository at the commit the run
+    /// pins (the head of its branch when the branch exists here, else its base), never a
+    /// writer's checkout. Readers of one commit share one copy where nothing can write it: the
+    /// runtime binds it read-only, or it is linked when `confined` promises that the run's
+    /// processes cannot write under [`ReaderWorkspace::linked`]. Otherwise each repository is a
+    /// private copy in the workspace. A writer's checkouts already in the workspace are parked
+    /// first, and come back when a writing team prepares it again.
+    async fn prepare_reader(
+        &self,
+        runtime: &dyn WorkspaceRuntime,
+        spec: &v1::WorkspaceSpec,
+        confined: bool,
+    ) -> Result<ReaderWorkspace, PrepareError> {
+        let _ = (runtime, spec, confined);
+        Err(PrepareError::Invalid(
+            "this worker cannot prepare a read-access team's workspace".to_owned(),
+        ))
+    }
 
     /// The issue closed: delete the workspace, or keep it warm when its policy says so.
     async fn release(
@@ -220,6 +253,9 @@ struct State {
     /// The one checkout per project of the shared and existing modes.
     #[serde(default)]
     checkouts: BTreeMap<String, shared::SharedCheckout>,
+    /// The reader copies under `<root>/readers`, by directory name.
+    #[serde(default)]
+    reader_copies: BTreeMap<String, readers::ReaderCopy>,
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
@@ -294,6 +330,10 @@ struct Workspace {
     last_used_ms: u64,
     parked_ms: Option<u64>,
     closed_ms: Option<u64>,
+    /// A read-access team's workspace: its checkouts are reader copies, and `checkouts` holds
+    /// only what a writer parked before.
+    #[serde(default)]
+    reader: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -559,6 +599,31 @@ impl PlainWorktrees {
             .get(id)
             .cloned()
             .ok_or_else(|| PrepareError::Invalid(format!("no workspace {id}")))?;
+        if !workspace.reader {
+            self.save_checkouts(&root, id, &mut workspace).await?;
+        }
+        workspace.kept = Kept::Parked;
+        workspace.parked_ms = Some(now_ms());
+        workspace.bytes = 0;
+        state.workspaces.insert(id.to_owned(), workspace.clone());
+        self.save(state).await;
+        if !workspace.reader {
+            self.remove_worktrees(&root, &workspace).await?;
+        }
+        runtime.destroy(&handle).await?;
+        self.release_copies(state, id, &[]).await;
+        tracing::info!(workspace_id = %id, project_id = %workspace.project_id, "parked a waiting workspace");
+        Ok(())
+    }
+
+    /// Save the tracked and untracked files of each checkout present under `root` as a commit
+    /// under [`PARKED_REFS`], and remember it in the checkout.
+    async fn save_checkouts(
+        &self,
+        root: &Path,
+        id: &str,
+        workspace: &mut Workspace,
+    ) -> Result<(), PrepareError> {
         for (index, checkout) in workspace.checkouts.iter_mut().enumerate() {
             let dir = root.join(&checkout.path);
             if !dir.join(".git").exists() {
@@ -569,11 +634,15 @@ impl PlainWorktrees {
             git(&dir, &["update-ref", &name, &commit]).await?;
             checkout.parked = Some(commit);
         }
-        workspace.kept = Kept::Parked;
-        workspace.parked_ms = Some(now_ms());
-        workspace.bytes = 0;
-        state.workspaces.insert(id.to_owned(), workspace.clone());
-        self.save(state).await;
+        Ok(())
+    }
+
+    /// Remove the worktree of each checkout present under `root`.
+    async fn remove_worktrees(
+        &self,
+        root: &Path,
+        workspace: &Workspace,
+    ) -> Result<(), PrepareError> {
         for checkout in &workspace.checkouts {
             let dir = root.join(&checkout.path);
             if dir.join(".git").exists() {
@@ -585,8 +654,6 @@ impl PlainWorktrees {
                 .await?;
             }
         }
-        runtime.destroy(&handle).await?;
-        tracing::info!(workspace_id = %id, project_id = %workspace.project_id, "parked a waiting workspace");
         Ok(())
     }
 
@@ -603,7 +670,7 @@ impl PlainWorktrees {
             for (index, checkout) in workspace.checkouts.iter().enumerate() {
                 let mirror = self.mirror_dir(&checkout.url);
                 let dir = root.join(&checkout.path);
-                if dir.join(".git").exists() {
+                if !workspace.reader && dir.join(".git").exists() {
                     let target = dir.display().to_string();
                     let _ = git(&mirror, &["worktree", "remove", "--force", &target]).await;
                 }
@@ -615,6 +682,7 @@ impl PlainWorktrees {
         }
         runtime.destroy(&handle).await?;
         state.workspaces.remove(id);
+        self.release_copies(state, id, &[]).await;
         Ok(())
     }
 
@@ -853,26 +921,10 @@ pub(crate) fn checkouts_text(
         .iter()
         .filter(|checkout| root.join(&checkout.path).join(".git").exists())
         .map(|checkout| {
-            let name = checkout
-                .url
-                .trim_end_matches('/')
-                .rsplit(['/', ':'])
-                .next()
-                .unwrap_or_default();
-            let name = name.strip_suffix(".git").unwrap_or(name);
-            let shown = if start.as_os_str().is_empty() {
-                format!("{}/", checkout.path.display())
-            } else if checkout.path == start {
-                "./".to_owned()
-            } else {
-                format!(
-                    "{}{}/",
-                    "../".repeat(start.components().count()),
-                    checkout.path.display()
-                )
-            };
             let line = format!(
-                "- `{shown}`: the repository {name}, on the branch `{}`",
+                "- `{}`: the repository {}, on the branch `{}`",
+                from_start(start, &checkout.path),
+                repository_name(&checkout.url),
                 checkout.branch
             );
             if access.is_empty() {
@@ -885,7 +937,32 @@ pub(crate) fn checkouts_text(
     if lines.is_empty() {
         return None;
     }
-    let start = if start.as_os_str().is_empty() {
+    Some(format!(
+        "# Workspace\n\n{}\n\n{}",
+        start_text(start),
+        lines.join("\n")
+    ))
+}
+
+/// A checkout's directory as an agent that starts in `start` names it; both are relative to the
+/// workspace root.
+pub(crate) fn from_start(start: &Path, path: &Path) -> String {
+    if start.as_os_str().is_empty() {
+        format!("{}/", path.display())
+    } else if path == start {
+        "./".to_owned()
+    } else {
+        format!(
+            "{}{}/",
+            "../".repeat(start.components().count()),
+            path.display()
+        )
+    }
+}
+
+/// Where an agent starts, relative to the workspace root, in the words of the workspace text.
+pub(crate) fn start_text(start: &Path) -> String {
+    if start.as_os_str().is_empty() {
         "You start in the workspace root, which is not itself a repository. Its checkouts, \
          relative to it:"
             .to_owned()
@@ -895,8 +972,17 @@ pub(crate) fn checkouts_text(
              not itself a repository. Its checkouts, relative to where you start:",
             start.display()
         )
-    };
-    Some(format!("# Workspace\n\n{start}\n\n{}", lines.join("\n")))
+    }
+}
+
+/// The last part of a repository's URL, without `.git`.
+fn repository_name(url: &str) -> &str {
+    let name = url
+        .trim_end_matches('/')
+        .rsplit(['/', ':'])
+        .next()
+        .unwrap_or_default();
+    name.strip_suffix(".git").unwrap_or(name)
 }
 
 fn check_spec(spec: &v1::WorkspaceSpec) -> Result<(), PrepareError> {
@@ -1043,12 +1129,21 @@ impl WorkspacePreparer for PlainWorktrees {
             last_used_ms: now_ms(),
             parked_ms: None,
             closed_ms: None,
+            reader: false,
         });
         let parked = workspace.kept == Kept::Parked;
         for checkout in wanted {
             if !workspace.checkouts.iter().any(|c| c.path == checkout.path) {
                 workspace.checkouts.push(checkout);
             }
+        }
+        if workspace.reader {
+            for checkout in &workspace.checkouts {
+                readers::clear(&root.join(&checkout.path)).await?;
+            }
+            workspace.reader = false;
+            runtime.bind_read_only(&handle, &[]);
+            self.release_copies(&mut state, &id, &[]).await;
         }
         for (index, checkout) in workspace.checkouts.iter_mut().enumerate() {
             let target = root.join(&checkout.path);
@@ -1102,6 +1197,15 @@ impl WorkspacePreparer for PlainWorktrees {
         self.measure(&mut state, runtime, &id).await;
         self.save(&state).await;
         Ok(handle)
+    }
+
+    async fn prepare_reader(
+        &self,
+        runtime: &dyn WorkspaceRuntime,
+        spec: &v1::WorkspaceSpec,
+        confined: bool,
+    ) -> Result<ReaderWorkspace, PrepareError> {
+        self.prepare_readers(runtime, spec, confined).await
     }
 
     async fn release(

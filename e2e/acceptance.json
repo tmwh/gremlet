@@ -191,7 +191,7 @@
   },
   { "id": "US-15.1", "tag": "stub", "waitsFor": ["WP-21", "WP-26", "WP-27"] },
   { "id": "US-15.2", "tag": "stub", "waitsFor": ["WP-27"] },
-  { "id": "US-15.3", "tag": "stub", "waitsFor": ["WP-26", "WP-27", "W5"] },
+  { "id": "US-15.3", "tag": "stub", "waitsFor": ["WP-26", "WP-27"] },
   {
     "id": "US-15.4",
     "tag": "stub",
@@ -257,7 +257,14 @@
   { "id": "US-18.6", "tag": "stub", "waitsFor": ["WP-25"] },
   { "id": "US-18.7", "tag": "stub", "waitsFor": ["WP-25", "WP-39"] },
   { "id": "US-19.1", "tag": "stub", "waitsFor": ["W7"] },
-  { "id": "US-19.2", "tag": "stub", "waitsFor": ["W5"] },
+  {
+    "id": "US-19.2",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-worker::readers us_19_2_readers_share_a_read_only_copy_and_a_write_into_it_fails"
+    ]
+  },
   {
     "id": "US-19.3",
     "tag": "stub",
@@ -269,7 +276,7 @@
       "gremlet-worker::checkouts us_19_3_a_clean_hand_over_removes_ignored_files_and_a_closed_issue_leaves_nothing"
     ]
   },
-  { "id": "US-19.4", "tag": "mac", "waitsFor": ["W5"] },
+  { "id": "US-19.4", "tag": "mac", "waitsFor": [] },
   {
     "id": "US-20.1",
     "tag": "stub",

@@ -360,6 +360,8 @@ pub struct ContainerRuntime {
     /// Labels every container of this worker, so that suspending a workspace finds its own.
     label: String,
     ready: OnceCell<()>,
+    /// What each workspace's processes see read-only, by workspace key: its reader copies.
+    read_only: std::sync::Mutex<BTreeMap<String, Vec<(PathBuf, PathBuf)>>>,
 }
 
 impl ContainerRuntime {
@@ -382,6 +384,7 @@ impl ContainerRuntime {
             client_env: client_env(),
             label,
             ready: OnceCell::new(),
+            read_only: std::sync::Mutex::default(),
         }
     }
 
@@ -395,6 +398,17 @@ impl ContainerRuntime {
 
     fn meta(&self, key: &str) -> PathBuf {
         self.root.join("meta").join(key)
+    }
+
+    /// Adds the workspace's read-only binds to `mounts`.
+    fn bind_shared(&self, key: &str, mounts: &mut Mounts) {
+        let read_only = self
+            .read_only
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for (source, target) in read_only.get(key).into_iter().flatten() {
+            mounts.bind(source, &Path::new(WORKSPACE_PATH).join(target), true);
+        }
     }
 
     async fn ready(&self) -> Result<()> {
@@ -660,6 +674,7 @@ impl ContainerRuntime {
         }
         mounts.bind(&home, Path::new(HOME_PATH), false);
         mounts.bind(&meta, &meta, false);
+        self.bind_shared(&ws.key, &mut mounts);
         let socket = crate::run::toolset_socket(&self.root, &ws.key);
         if socket.exists() {
             mounts.bind(&socket, &socket, false);
@@ -793,6 +808,7 @@ impl WorkspaceRuntime for ContainerRuntime {
 
     async fn destroy(&self, ws: &WorkspaceHandle) -> Result<()> {
         self.suspend(ws).await?;
+        self.bind_read_only(ws, &[]);
         for dir in [self.dir(&ws.key), self.meta(&ws.key).join("home")] {
             match tokio::fs::remove_dir_all(&dir).await {
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -809,6 +825,19 @@ impl WorkspaceRuntime for ContainerRuntime {
         IsolationLevel::Container
     }
 
+    fn bind_read_only(&self, ws: &WorkspaceHandle, binds: &[(PathBuf, PathBuf)]) -> bool {
+        let mut read_only = self
+            .read_only
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if binds.is_empty() {
+            read_only.remove(&ws.key);
+        } else {
+            read_only.insert(ws.key.clone(), binds.to_vec());
+        }
+        true
+    }
+
     /// `docker run --tty` of a shell in a container of its own from the workspace's image, over
     /// the workspace and its own home only: no account home, no toolset socket, no run
     /// directory, and no environment beyond what the image sets.
@@ -820,6 +849,10 @@ impl WorkspaceRuntime for ContainerRuntime {
             Path::new(HOME_PATH),
             false,
         );
+        if dir == self.dir(&ws.key) {
+            self.bind_shared(&ws.key, &mut mounts);
+            mounts.create_mount_points().ok()?;
+        }
         let mut args = self.run_args(&self.container_name(), &ws.key, WORKSPACE_PATH);
         args.push("--tty".to_owned());
         args.extend(mounts.args().ok()?);
@@ -892,6 +925,10 @@ impl WorkspaceRuntime for LoginRuntime {
 
     fn isolation(&self) -> IsolationLevel {
         self.runtime.isolation()
+    }
+
+    fn bind_read_only(&self, ws: &WorkspaceHandle, binds: &[(PathBuf, PathBuf)]) -> bool {
+        self.runtime.bind_read_only(ws, binds)
     }
 }
 

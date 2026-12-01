@@ -48,11 +48,12 @@ use tokio_util::sync::CancellationToken;
 pub use toolset::mcp_shim;
 pub(crate) use toolset::socket_path as toolset_socket;
 pub use workspace::{
-    PlainWorktrees, PrepareError, RegisteredCheckout, WorkspacePreparer, WorkspaceReport,
-    register_checkout, registered_checkouts, unregister_checkout,
+    PlainWorktrees, PrepareError, ReaderWorkspace, RegisteredCheckout, WorkspacePreparer,
+    WorkspaceReport, register_checkout, registered_checkouts, unregister_checkout,
 };
 
 use crate::container::{CodexSandbox, ContainerConfig, ContainerConfinement, ContainerRuntime};
+use crate::sandbox::Seatbelt;
 use checkpoint::{AutoCheckpoint, Checkpointer};
 use commands::Commands;
 use spool::Spool;
@@ -77,6 +78,8 @@ const LINK_CAPACITY: usize = 256;
 const MIN_FREE_BYTES: u64 = 1 << 30;
 /// Present in the worker's root while the platform last said the worker is shared.
 pub(crate) const SHARED_FILE: &str = "shared";
+/// A read-access team's scratch path, in the workspace's directory under `meta/` (section 7.7).
+const READER_SCRATCH: &str = "tmp";
 /// Automatic checkpoints during a run are at most this frequent (section 6.5).
 const CHECKPOINT_INTERVAL: Duration = Duration::from_secs(30);
 
@@ -221,6 +224,9 @@ struct State {
     /// The last Welcome said this worker is shared, remembered across restarts in
     /// [`SHARED_FILE`] (section 7.2). Until a Welcome says so, the worker is personal.
     shared: bool,
+    /// The OS sandbox of each workspace whose runs share a reader copy: background commands
+    /// started in it run under it too.
+    confined: HashMap<String, Arc<dyn Confinement>>,
 }
 
 /// Where an attempt is, persisted next to its spool.
@@ -545,6 +551,7 @@ impl Supervisor {
                 epoch: 0,
                 accepting: true,
                 shared: root.join(SHARED_FILE).exists(),
+                confined: HashMap::new(),
             }),
             link: watch::Sender::new(None),
             commands,
@@ -1617,21 +1624,85 @@ async fn run(
         })
         .outside
         .is_dir();
+    let reader = team.repo_access == "read";
+    let sandbox =
+        reader && runtime.isolation() != IsolationLevel::Container && Seatbelt::available();
     let prepared = tokio::select! {
-        prepared = inner.config.preparer.prepare(runtime.as_ref(), &spec) => prepared,
+        prepared = async {
+            if reader {
+                inner.config.preparer.prepare_reader(runtime.as_ref(), &spec, sandbox).await
+                    .map(|r| (r.handle.clone(), Some(r)))
+            } else {
+                inner.config.preparer.prepare(runtime.as_ref(), &spec).await.map(|h| (h, None))
+            }
+        } => prepared,
         () = attempt.cancelled.cancelled() => return cancelled(),
     };
-    let handle = match prepared {
-        Ok(handle) => handle,
+    let (handle, readers) = match prepared {
+        Ok(prepared) => prepared,
         Err(error) => return convert::worker_error("workspace", &error.to_string(), true),
     };
     let meta_dir = inner.config.root.join("meta").join(&spec.workspace_id);
+    let scratch = meta_dir.join(READER_SCRATCH);
+    if readers.is_some()
+        && let Err(error) = std::fs::create_dir_all(&scratch)
+    {
+        return convert::worker_error(
+            "workspace",
+            &format!("the scratch path could not be made: {error}"),
+            true,
+        );
+    }
+    let confinement: Option<Arc<dyn Confinement>> = match &readers {
+        Some(readers) if !readers.linked.is_empty() => {
+            let outside = runtime.paths(&handle).outside;
+            let mut guarded: Vec<PathBuf> = [
+                inner.config.root.join("repos"),
+                inner.config.root.join("readers"),
+            ]
+            .into_iter()
+            .chain(outside.parent().map(Path::to_path_buf))
+            .collect();
+            guarded.extend(
+                registered_checkouts(&inner.config.root)
+                    .into_iter()
+                    .map(|c| c.path),
+            );
+            Some(Arc::new(Seatbelt::new(
+                readers.linked.clone(),
+                guarded,
+                vec![outside],
+                scratch.clone(),
+            )))
+        }
+        _ => inner.config.confinements.get(&team.harness).cloned(),
+    };
+    {
+        let mut state = lock(&inner.state);
+        match confinement
+            .clone()
+            .filter(|_| readers.as_ref().is_some_and(|r| !r.linked.is_empty()))
+        {
+            Some(confinement) => state
+                .confined
+                .insert(spec.workspace_id.clone(), confinement),
+            None => state.confined.remove(&spec.workspace_id),
+        };
+    }
     let checkpointer = Checkpointer::new(
         meta_dir.clone(),
         runtime.paths(&handle).outside,
         &spec.workspace_id,
     );
-    if let Err(error) = checkpointer.remember_checkouts(&spec) {
+    let checkouts = if readers.is_some() {
+        v1::WorkspaceSpec {
+            repositories: Vec::new(),
+            ..spec.clone()
+        }
+    } else {
+        spec.clone()
+    };
+    if let Err(error) = checkpointer.remember_checkouts(&checkouts) {
         tracing::warn!(%error, workspace_id = %spec.workspace_id, "could not record the workspace's checkouts");
     }
     if !was_here
@@ -1692,7 +1763,13 @@ async fn run(
         || (!session_ref.session_id.is_empty()
             && sync::load_state(&meta_dir, &session_ref.session_id)
                 .is_some_and(|state| !state.harness_session_id.is_empty()));
-    let single = workspace::single_checkout(&spec, &runtime.paths(&handle).outside);
+    let single = match &readers {
+        Some(readers) => match readers.pinned.as_slice() {
+            [(path, _)] => Some(path.clone()),
+            _ => None,
+        },
+        None => workspace::single_checkout(&spec, &runtime.paths(&handle).outside),
+    };
     if let Err(error) = sync::session_start(&mut session, existing, single) {
         return convert::worker_error(
             "session_start",
@@ -1766,12 +1843,16 @@ async fn run(
         .strip_prefix(runtime.paths(&handle).inside)
         .unwrap_or(Path::new(""))
         .to_path_buf();
-    if let Some(text) = workspace::checkouts_text(
-        &spec,
-        &runtime.paths(&handle).outside,
-        &start,
-        &team.repo_access,
-    ) {
+    let text = match &readers {
+        Some(readers) => workspace::readers_text(&spec, &readers.pinned, &start, &scratch),
+        None => workspace::checkouts_text(
+            &spec,
+            &runtime.paths(&handle).outside,
+            &start,
+            &team.repo_access,
+        ),
+    };
+    if let Some(text) = text {
         for instructions in std::iter::once(&mut team_cx.lead.instructions).chain(
             team_cx
                 .roster
@@ -1801,7 +1882,7 @@ async fn run(
             ],
         }],
         context: convert::context_spec(attempt.context.as_deref()),
-        confinement: inner.config.confinements.get(&team.harness).cloned(),
+        confinement,
     };
     if let Err(reason) = permissions::check_server_keys(&cx.mcp_servers, TOOLSET_SERVER) {
         return convert::worker_error("mcp_servers", &reason, false);

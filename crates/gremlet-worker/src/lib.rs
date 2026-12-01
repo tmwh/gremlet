@@ -22,6 +22,7 @@ mod enroll;
 mod inventory;
 mod pairing;
 mod run;
+mod sandbox;
 mod state;
 
 pub use accounts::Accounts;
@@ -42,10 +43,11 @@ pub use run::checkpoint::{self, Checkpointer};
 pub use run::sync;
 pub use run::sync::{ApiRemote, CHUNK_BYTES, SessionRemote, SyncError};
 pub use run::{
-    ADAPTER_CONTRACT, PlainWorktrees, PrepareError, RegisteredCheckout, Supervisor,
-    SupervisorConfig, SupervisorError, WorkspacePreparer, WorkspaceReport, mcp_shim,
+    ADAPTER_CONTRACT, PlainWorktrees, PrepareError, ReaderWorkspace, RegisteredCheckout,
+    Supervisor, SupervisorConfig, SupervisorError, WorkspacePreparer, WorkspaceReport, mcp_shim,
     register_checkout, registered_checkouts, unregister_checkout,
 };
+pub use sandbox::{SANDBOX_EXEC, Seatbelt};
 pub use state::{KeyStore, StateDir, StateError, WorkerState, fingerprint};
 
 /// The worker binary's version, reported in Hello and at pairing.

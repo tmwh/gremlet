@@ -519,8 +519,16 @@ impl PlainWorktrees {
             last_used_ms: now_ms(),
             parked_ms: None,
             closed_ms: None,
+            reader: false,
         });
         workspace.mode = mode;
+        if workspace.reader {
+            runtime
+                .destroy(&WorkspaceHandle { key: id.clone() })
+                .await?;
+            workspace.reader = false;
+            self.release_copies(&mut state, &id, &[]).await;
+        }
         for checkout in wanted {
             if !workspace.checkouts.iter().any(|c| c.path == checkout.path) {
                 workspace.checkouts.push(checkout);

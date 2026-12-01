@@ -252,6 +252,9 @@ impl Commands {
             env: BTreeMap::new(),
             cwd: None,
         };
+        let confinement = lock(&inner.state).confined.get(workspace_id).cloned();
+        let spec = gremlet_harness::confine::confine(spec, confinement.as_deref())
+            .map_err(|e| e.to_string())?;
         let mut child = inner
             .config
             .runtime
