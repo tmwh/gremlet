@@ -9,8 +9,8 @@ use std::time::SystemTime;
 use gremlet_core::blob::BlobHash;
 use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::{
-    Db, NewAgent, NewAttachment, NewAuditEvent, NewChangeEvent, NewComment, NewEnrollmentToken,
-    NewHold, NewIssue, NewOrganizationKey, NewProject, NewProjectRepository, NewSecret, NewTeam,
+    Db, NewAccount, NewAcknowledgement, NewAgent, NewAttachment, NewAuditEvent, NewChangeEvent, NewComment, NewEnrollmentToken,
+    NewHold, NewIssue, NewOrganizationKey, NewProject, NewProjectRepository, NewSecret, NewSignInTerminal, NewTeam,
     NewTrigger, NewWait, PairingConfirmation, SecretScope, WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};

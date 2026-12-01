@@ -5,7 +5,7 @@ use std::sync::Arc;
 use gremlet_core::id::{EnrollmentTokenId, MemberId, OrganizationId, UserId};
 use gremlet_core::model::Role;
 use gremlet_core::principal::Principal;
-use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
+use gremlet_core::worker::{Enrollment, NewPairing, Registration, WorkerStore};
 use gremlet_db::testing::TestDatabase;
 use time::{Duration, OffsetDateTime};
 
@@ -425,6 +425,92 @@ impl TestPlatform {
     /// The database's URL, for a platform in another process.
     pub fn database_url(&self) -> String {
         self.database.url()
+    }
+
+    /// The worker and accounts named in the account operations' examples: the organization's
+    /// worker wkr_..6d30, enrolled and never connected, and two Claude Code subscription
+    /// accounts of its owner, acct_..6d30 with its notice acknowledged and acct_..6d31.
+    pub async fn account_fixtures(&self, org: &TestOrganization) {
+        let db = self.platform.db();
+        let Principal::Member { member_id, .. } = org.principal;
+        let token_hash = [0xa5; 32];
+        let mut tenant = db
+            .begin_tenant(org.id.uuid())
+            .await
+            .expect("a tenant transaction");
+        tenant
+            .create_enrollment_token(&gremlet_db::NewEnrollmentToken {
+                id: uuid_v7(),
+                token_hash: &token_hash,
+                description: "account fixtures",
+                pool: None,
+                labels: &serde_json::json!({}),
+                max_uses: 1,
+                expires_at: OffsetDateTime::now_utc() + Duration::hours(1),
+                created_by_member_id: None,
+            })
+            .await
+            .expect("an enrollment token is stored");
+        tenant.commit().await.expect("commit");
+        let worker_id = "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            .parse()
+            .expect("a worker id");
+        let enrolled = db
+            .enroll(
+                org.id,
+                token_hash,
+                worker_id,
+                Registration {
+                    public_key: [0xa6; 32],
+                    hostname: "accounts-host".to_owned(),
+                    os: "linux".to_owned(),
+                    arch: "x86_64".to_owned(),
+                    worker_version: "0.0.0".to_owned(),
+                },
+                std::time::SystemTime::now(),
+            )
+            .await
+            .expect("a worker enrolls");
+        assert!(matches!(enrolled, Enrollment::Enrolled(_)));
+        let mut tenant = db
+            .begin_tenant(org.id.uuid())
+            .await
+            .expect("a tenant transaction");
+        for (id, label) in [
+            ("acct_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "Fixture Claude"),
+            ("acct_019ad6a0c3e47b2a9f1d5e8c4b7a6d31", "Spare Claude"),
+        ] {
+            let id: gremlet_core::id::AccountId = id.parse().expect("an account id");
+            tenant
+                .insert_account(&gremlet_db::NewAccount {
+                    id: id.uuid(),
+                    member_id: member_id.uuid(),
+                    harness: "claude_code",
+                    provider: "anthropic",
+                    kind: "subscription",
+                    label,
+                    secret_id: None,
+                })
+                .await
+                .expect("an account is stored");
+        }
+        let notice = crate::accounts::notice(gremlet_core::model::Harness::ClaudeCode, "anthropic");
+        tenant
+            .insert_acknowledgement(&gremlet_db::NewAcknowledgement {
+                account_id: "acct_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                    .parse::<gremlet_core::id::AccountId>()
+                    .expect("an account id")
+                    .uuid(),
+                member_id: member_id.uuid(),
+                harness: "claude_code",
+                provider: "anthropic",
+                notice_kind: notice.kind.as_str(),
+                notice_version: notice.version,
+                text_hash: &notice.text_hash(),
+            })
+            .await
+            .expect("an acknowledgement is stored");
+        tenant.commit().await.expect("commit");
     }
 
     pub fn database(&self) -> &gremlet_db::Db {

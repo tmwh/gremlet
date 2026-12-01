@@ -32,4 +32,4 @@ ADR-0020 decided envelope encryption: an operator-held master key wraps one data
 - Losing the master key loses every secret and stored object; deploy/README.md says so next to backups.
 - Rotating the master key is not built in M1. The recorded key ids make it a re-wrap over `organization_key` plus an update of `master_key_check`, without touching any ciphertext.
 - Objects under an old key version stay readable indefinitely; lazy re-encryption arrives with the stores that need it.
-- The change feed publishes a secret's name and metadata to the organization's audience, including a member secret's name; per-member audiences arrive with the feed's visibility rules.
+- The change feed publishes an organization, project, or issue secret's name and metadata to the organization's audience. A member secret's change carries that member's own audience (`member:<member id>`), which the organization's stream leaves out, so no other member sees its name; the same audience carries a member's harness accounts (section 10.4). Until the feed serves per-member streams, these events reach no client.

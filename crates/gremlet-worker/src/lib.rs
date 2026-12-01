@@ -11,6 +11,7 @@
 //! can run. The library has no binary of its own so that
 //! the desktop app can embed it (DSK-2); `gremlet worker` is the CLI around it.
 
+mod accounts;
 mod api;
 mod backoff;
 mod connection;
@@ -22,6 +23,7 @@ mod pairing;
 mod run;
 mod state;
 
+pub use accounts::Accounts;
 pub use api::{Api, ApiError};
 pub use backoff::Backoff;
 pub use connection::{RunError, RunOptions, Status, Worker};

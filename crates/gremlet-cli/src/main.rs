@@ -16,11 +16,12 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use tokio_util::sync::CancellationToken;
 
 use gremlet_harness::stub::StubAdapter;
-use gremlet_harness_claude_code as _;
-use gremlet_harness_codex as _;
-use gremlet_harness_omp as _;
+use gremlet_harness::HarnessAdapter;
+use gremlet_harness_claude_code::ClaudeCode;
+use gremlet_harness_codex::Codex;
+use gremlet_harness_omp::Omp;
 use gremlet_worker::{
-    ControlClient, ControlError, KeyStore, Outcome, RunError, RunOptions, Snapshot, StateDir,
+    Accounts, ControlClient, ControlError, KeyStore, Outcome, RunError, RunOptions, Snapshot, StateDir,
     Status, Supervisor, SupervisorConfig, Worker, doctor, enroll, mcp_shim, pair,
 };
 
@@ -183,6 +184,41 @@ fn supervisor(dir: &Path, stub: Option<(PathBuf, PathBuf)>) -> Result<Supervisor
     Supervisor::new(config).map_err(|e| e.to_string())
 }
 
+/// The worker's harness accounts (section 10.4): homes under the state directory, signed in
+/// and checked with the harness found on PATH for each harness a team can run. With the stub
+/// harness, the stub stands in for every one of them, so that a sign-in never reaches a
+/// provider.
+fn accounts(dir: &Path, stub: Option<(PathBuf, PathBuf)>) -> Accounts {
+    let mut adapters: BTreeMap<String, Arc<dyn HarnessAdapter>> = BTreeMap::new();
+    match stub {
+        Some((program, script)) => {
+            let stub: Arc<dyn HarnessAdapter> = Arc::new(StubAdapter::new(program, script));
+            for harness in ["claude_code", "codex", "oh_my_pi"] {
+                adapters.insert(harness.to_owned(), stub.clone());
+            }
+        }
+        None => {
+            let on_path = |name: &str| {
+                std::env::var_os("PATH").and_then(|path| {
+                    std::env::split_paths(&path)
+                        .map(|dir| dir.join(name))
+                        .find(|candidate| candidate.is_file())
+                })
+            };
+            if let Some(program) = on_path("claude") {
+                adapters.insert("claude_code".to_owned(), Arc::new(ClaudeCode::new(program)));
+            }
+            if let Some(program) = on_path("codex") {
+                adapters.insert("codex".to_owned(), Arc::new(Codex::new(program)));
+            }
+            if let Some(program) = on_path("omp") {
+                adapters.insert("oh_my_pi".to_owned(), Arc::new(Omp::new(program)));
+            }
+        }
+    }
+    Accounts::new(dir, adapters)
+}
+
 fn fail(message: &str) -> ExitCode {
     eprintln!("error: {message}");
     ExitCode::FAILURE
@@ -264,12 +300,14 @@ async fn worker(args: WorkerArgs) -> ExitCode {
                 reconnect_min: Duration::from_millis(reconnect_min_ms),
                 reconnect_max: Duration::from_millis(reconnect_max_ms),
             };
-            let supervisor = match supervisor(dir.path(), stub_harness.zip(stub_script)) {
+            let stub = stub_harness.zip(stub_script);
+            let accounts = accounts(dir.path(), stub.clone());
+            let supervisor = match supervisor(dir.path(), stub) {
                 Ok(supervisor) => supervisor,
                 Err(error) => return fail(&error),
             };
             let worker = match Worker::load(dir, options) {
-                Ok(worker) => worker.with_supervisor(supervisor),
+                Ok(worker) => worker.with_supervisor(supervisor).with_accounts(accounts),
                 Err(error) => return fail(&error.to_string()),
             };
             let shutdown = CancellationToken::new();

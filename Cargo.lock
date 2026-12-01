@@ -1927,6 +1927,7 @@ dependencies = [
  "gremlet-proto",
  "prost",
  "prost-types",
+ "pty-process",
  "reqwest",
  "rustls",
  "rustls-platform-verifier",
@@ -3724,6 +3725,16 @@ dependencies = [
  "miette",
  "prost-types",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "pty-process"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5f0cff49b5194f464ce14bfaef7d6dba180889934e9bfa37ca5f2528ea515c0b"
+dependencies = [
+ "rustix",
+ "tokio",
 ]
 
 [[package]]

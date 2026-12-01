@@ -63,13 +63,17 @@ impl Secret {
     }
 
     fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
-        cx.changed(Change::new(
+        let change = Change::new(
             "secret",
             self.id.uuid(),
             kind,
             format!("{} ({})", self.name, self.scope),
             self,
-        )?);
+        )?;
+        cx.changed(match self.member_id {
+            Some(member) => change.for_member(member),
+            None => change,
+        });
         Ok(())
     }
 }

@@ -26,6 +26,7 @@ use gremlet_proto::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::accounts::Accounts;
 use crate::api::{Api, ApiError};
 use crate::backoff::Backoff;
 use crate::control::{Snapshot, Source, WorkerControl};
@@ -44,6 +45,8 @@ const DEFAULT_OFFLINE_AFTER: Duration = Duration::from_secs(45);
 const WELCOME_TIMEOUT: Duration = Duration::from_secs(10);
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
+/// How often the account homes' status is read again and reported (section 10.4).
+const ACCOUNTS_EVERY: Duration = Duration::from_secs(5 * 60);
 
 /// How the worker reconnects.
 #[derive(Clone, Debug)]
@@ -128,6 +131,7 @@ pub struct Worker {
     status: watch::Sender<Status>,
     control: WorkerControl,
     supervisor: Option<Supervisor>,
+    accounts: Option<Accounts>,
 }
 
 impl Worker {
@@ -149,6 +153,7 @@ impl Worker {
             status: watch::Sender::new(Status::Disconnected),
             control: WorkerControl::default(),
             supervisor: None,
+            accounts: None,
         })
     }
 
@@ -157,6 +162,15 @@ impl Worker {
     #[must_use]
     pub fn with_supervisor(mut self, supervisor: Supervisor) -> Self {
         self.supervisor = Some(supervisor);
+        self
+    }
+
+    /// Report `accounts`' homes in the inventory and open their sign-in terminals when the
+    /// platform asks (section 10.4). Without them the worker reports no accounts and answers
+    /// terminal frames with `Unsupported`.
+    #[must_use]
+    pub fn with_accounts(mut self, accounts: Accounts) -> Self {
+        self.accounts = Some(accounts);
         self
     }
 
@@ -318,7 +332,10 @@ impl Worker {
             protocol: Some(PROTOCOL_VERSION),
             worker_version: crate::VERSION.to_owned(),
             features: FEATURES.iter().map(|&feature| feature.to_owned()).collect(),
-            inventory: Some(inventory::collect(self.dir.path())),
+            inventory: Some(match &self.accounts {
+                Some(accounts) => accounts.inventory().await,
+                None => inventory::collect(self.dir.path()),
+            }),
             runs: self
                 .supervisor
                 .as_ref()
@@ -349,8 +366,21 @@ impl Worker {
             connection_id: welcome.connection_id.clone(),
         });
         let outbound = self.supervisor.as_ref().map(|s| s.connected(&welcome));
-        self.serve(&mut socket, &welcome, availability, outbound, shutdown)
-            .await
+        let account_frames = self.accounts.as_ref().map(Accounts::connected);
+        let ended = self
+            .serve(
+                &mut socket,
+                &welcome,
+                availability,
+                outbound,
+                account_frames,
+                shutdown,
+            )
+            .await;
+        if let Some(accounts) = &self.accounts {
+            accounts.disconnected();
+        }
+        ended
     }
 
     fn runs_active(&self) -> usize {
@@ -363,8 +393,11 @@ impl Worker {
         welcome: &Welcome,
         mut availability: watch::Receiver<WorkerAvailability>,
         mut outbound: Option<mpsc::Receiver<worker_frame::Frame>>,
+        mut account_frames: Option<mpsc::Receiver<worker_frame::Frame>>,
         shutdown: &CancellationToken,
     ) -> Ended {
+        let mut accounts_check = tokio::time::interval_at(Instant::now() + ACCOUNTS_EVERY, ACCOUNTS_EVERY);
+        accounts_check.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let lost = Ended::Lost { welcomed: true };
         let limits = welcome.limits.unwrap_or_default();
         let heartbeat_every = limits
@@ -412,6 +445,24 @@ impl Worker {
                 } => {
                     if send(socket, frame).await.is_err() {
                         return lost;
+                    }
+                }
+                Some(frame) = async {
+                    match account_frames.as_mut() {
+                        Some(frames) => frames.recv().await,
+                        None => std::future::pending().await,
+                    }
+                } => {
+                    if send(socket, frame).await.is_err() {
+                        return lost;
+                    }
+                }
+                _ = accounts_check.tick(), if self.accounts.is_some() => {
+                    if let Some(accounts) = &self.accounts {
+                        let frame = worker_frame::Frame::Inventory(accounts.inventory().await);
+                        if send(socket, frame).await.is_err() {
+                            return lost;
+                        }
                     }
                 }
                 () = shutdown.cancelled() => {
@@ -488,6 +539,12 @@ impl Worker {
                 .await
                 .err();
         };
+        if let Some(accounts) = &self.accounts
+            && Accounts::is_terminal_frame(&frame)
+        {
+            accounts.handle(frame);
+            return None;
+        }
         let frame = match &self.supervisor {
             Some(supervisor) if is_run_frame(&frame) => {
                 supervisor.handle(&command_id, frame).await;

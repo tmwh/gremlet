@@ -145,6 +145,18 @@ async fn no_operation_reads_or_changes_another_organization() {
         .expect("bravo creates a team");
     // The secret in secret.delete's example, for alpha to delete.
     test.secret_fixtures(&alpha).await;
+    // The worker and accounts in the account operations' examples.
+    test.account_fixtures(&alpha).await;
+    let bravo_account = platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "account.create",
+            json!({ "harness": "codex", "kind": "api_key", "label": "Bravo Codex Key",
+                "api_key": "bravo-api-key-marker" }),
+        )
+        .await
+        .expect("bravo adds an account");
     let mut bravo_secrets = Vec::new();
     for scope in [json!({}), json!({ "project_id": bravo_project["id"] })] {
         let mut input = json!({ "name": "BRAVO_VAULT_KEY", "value": "bravo-secret-value-marker" });
@@ -163,6 +175,9 @@ async fn no_operation_reads_or_changes_another_organization() {
     markers.extend(bravo_secrets);
     markers.extend([
         "BRAVO_VAULT_KEY".to_owned(),
+        bravo_account["id"].as_str().expect("id").to_owned(),
+        "Bravo Codex Key".to_owned(),
+        "bravo-api-key-marker".to_owned(),
         "bravo-secret-value-marker".to_owned(),
         bravo_worker["id"].as_str().expect("id").to_owned(),
         bravo_worker["key_fingerprint"]
@@ -245,8 +260,8 @@ async fn no_operation_reads_or_changes_another_organization() {
         .expect("worker.list");
     assert_eq!(
         alpha_workers["items"].as_array().map(Vec::len),
-        Some(1),
-        "alpha sees its own worker and not bravo's"
+        Some(2),
+        "alpha sees its own two workers (paired and the account fixtures') and not bravo's"
     );
 
     let switched = platform
