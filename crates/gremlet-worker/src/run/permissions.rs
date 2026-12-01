@@ -520,4 +520,84 @@ mod tests {
         );
         assert_eq!(missing.decide("Bash", &json!({"command": "ls"})), None);
     }
+
+    /// The rules with the inputs the container runtime gives them: its isolation level and its
+    /// two views of the workspace. The shell is allowed because the container is the boundary,
+    /// a path outside the mount is denied, and the checkouts line names directories relative to
+    /// `/workspace`, never the worker's side of the mount.
+    #[test]
+    fn a_container_workspace_allows_its_shell_and_denies_paths_outside_the_mount() {
+        use gremlet_harness::{WorkspaceHandle, WorkspaceRuntime as _};
+        use gremlet_proto::v1;
+
+        let f = fixture();
+        let runtime = crate::container::ContainerRuntime::new(
+            f.root.with_file_name("worker"),
+            "/bin/true",
+            crate::container::ContainerConfig::default(),
+        );
+        let paths = runtime.paths(&WorkspaceHandle { key: "ws-1".into() });
+        assert_eq!(paths.inside, Path::new("/workspace"));
+        std::fs::create_dir_all(paths.outside.join("app/.git")).unwrap();
+        std::os::unix::fs::symlink(&f.elsewhere, paths.outside.join("out")).unwrap();
+        let isolation = runtime.isolation();
+        let claude = Rules::new("claude-code", &paths, isolation, "gremlet");
+        assert_eq!(
+            claude.decide("Bash", &json!({"command": "cargo test"})),
+            Some(Ruling {
+                rule: "shell_in_container",
+                decision: PermissionDecision::Allow,
+            })
+        );
+        for inside in ["/workspace/app/src/main.rs", "app/lib.rs"] {
+            assert_eq!(
+                rule(claude.decide("Write", &json!({ "file_path": inside }))),
+                Some("write_in_workspace"),
+                "{inside}"
+            );
+        }
+        let worker_side = paths.outside.join("app/src/main.rs").display().to_string();
+        let elsewhere = f.elsewhere.join("notes").display().to_string();
+        for outside in [
+            "/etc/passwd",
+            "/workspace/../etc/passwd",
+            "/workspace/out/notes",
+            worker_side.as_str(),
+            elsewhere.as_str(),
+        ] {
+            assert_eq!(
+                rule(claude.decide("Write", &json!({ "file_path": outside }))),
+                Some("outside_workspace"),
+                "{outside}"
+            );
+        }
+        let codex = Rules::new("codex", &paths, isolation, "gremlet");
+        assert_eq!(
+            rule(codex.decide("shell", &json!({"cwd": "/workspace/app"}))),
+            Some("command_in_workspace")
+        );
+        assert_eq!(
+            rule(codex.decide("shell", &json!({"cwd": "/tmp"}))),
+            Some("outside_workspace")
+        );
+
+        let spec = v1::WorkspaceSpec {
+            workspace_id: "ws-1".into(),
+            repositories: vec![v1::RepositorySpec {
+                url: "git@example.test:acme/app.git".into(),
+                path: "app".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let text = super::super::workspace::checkouts_text(&spec, &paths.outside, "write").unwrap();
+        assert!(
+            text.contains("- `app/`: the repository app, on the branch `gremlet/ws-1`"),
+            "{text}"
+        );
+        assert!(
+            !text.contains(&paths.outside.display().to_string()),
+            "{text}"
+        );
+    }
 }
