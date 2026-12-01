@@ -222,6 +222,7 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
     `/projects/${project.id}?tab=workspace`,
     `/projects/${project.id}?tab=settings`,
     "/workers",
+    "/workers/pair?code=K7Q4-MXAB",
     `/workers/${worker.id}`,
     "/usage",
     "/settings",
@@ -234,6 +235,18 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
   const harnessButton = (page, name) =>
     page.getByRole("list", { name: "Harnesses" }).getByRole("button", { name }).first();
   const dialogs = [
+    ["/workers", "add-worker", (page) => page.getByRole("button", { name: "Add worker" }).click()],
+    [
+      "/workers",
+      "add-worker-server",
+      async (page) => {
+        await page.getByRole("button", { name: "Add worker" }).click();
+        await page
+          .getByRole("dialog")
+          .getByRole("radio", { name: /A shared Linux server/ })
+          .check();
+      },
+    ],
     [
       `/workers/${worker.id}`,
       "remove",

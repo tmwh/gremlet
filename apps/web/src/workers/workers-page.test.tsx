@@ -189,7 +189,7 @@ test("US-05.2 shows reported worker state and machine details, with a link to Pr
   expect(within(laptop).getByText("Your personal worker")).toBeTruthy();
   expect(within(server).getByText("Offline")).toBeTruthy();
   expect(within(server).queryByText("Draining")).toBeNull();
-  expect(within(server).getByText("Organization worker")).toBeTruthy();
+  expect(within(server).getByText("Shared worker · runs nothing without containers")).toBeTruthy();
   expect(workerRequests).toEqual([null, "second"]);
 
   fireEvent.click(within(laptop).getByRole("link", { name: /otter-mac/ }));

@@ -45,7 +45,12 @@ export function WorkerIcon({ worker }: { worker: Worker }) {
 
 export function WorkerOwnership({ worker }: { worker: Worker }) {
   const memberId = useContext(ApiSessionContext)?.memberId;
-  if (!worker.owner_member_id) return <Trans>Organization worker</Trans>;
+  if (!worker.owner_member_id)
+    return worker.container_runtime ? (
+      <Trans>Shared worker · runs attempts in containers</Trans>
+    ) : (
+      <Trans>Shared worker · runs nothing without containers</Trans>
+    );
   if (worker.owner_member_id === memberId) return <Trans>Your personal worker</Trans>;
   return <Trans>Personal worker</Trans>;
 }

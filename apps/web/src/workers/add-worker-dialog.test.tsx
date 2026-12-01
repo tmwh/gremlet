@@ -9,7 +9,7 @@ import { AddWorkerDialog, WORKER_ENROLLMENT_LABEL } from "./add-worker-dialog";
 
 const canary = "synthetic-enrollment-test-value";
 
-function setup(role: ApiSession["role"] = "admin", expiresInMs = 600_000) {
+function setup(role: ApiSession["role"] = "admin", expiresInMs = 600_000, refusePairing = false) {
   const cache = new QueryClient();
   const copy = vi.fn(async (_text: string) => {});
   Object.defineProperty(navigator, "clipboard", {
@@ -19,6 +19,8 @@ function setup(role: ApiSession["role"] = "admin", expiresInMs = 600_000) {
   const create = vi.fn();
   const revoke = vi.fn();
   const list = vi.fn();
+  const pairings = vi.fn();
+  const removals = vi.fn();
   const workers = vi.fn(() => [{ hostname: "unrelated-worker", labels: {}, status: "online" }]);
   const token = {
     id: "enr_test",
@@ -31,6 +33,34 @@ function setup(role: ApiSession["role"] = "admin", expiresInMs = 600_000) {
     expect(request.headers.get("Gremlet-Organization")).toBe("org_test");
     const path = new URL(request.url).pathname;
     if (path === "/v1/workers") return Response.json({ items: workers() });
+    if (path === "/v1/worker-pairings/confirm") {
+      pairings(await request.json());
+      return refusePairing
+        ? Response.json(
+            {
+              title: "Not found",
+              status: 404,
+              code: "not_found",
+              detail: "the pairing code is unknown, used or expired",
+            },
+            { status: 404 },
+          )
+        : Response.json(
+            {
+              id: "wkr_paired",
+              hostname: "otter-mac",
+              key_fingerprint: "SHA256:fixture-fingerprint",
+              owner_member_id: "mem_test",
+              status: "offline",
+              labels: {},
+            },
+            { status: 201 },
+          );
+    }
+    if (path === "/v1/workers/remove") {
+      removals(await request.json());
+      return Response.json({ id: "wkr_paired" });
+    }
     if (path === "/v1/enrollment-tokens/revoke") {
       revoke(await request.json());
       return Response.json({ ...token, revoked_at: new Date().toISOString() });
@@ -63,7 +93,7 @@ function setup(role: ApiSession["role"] = "admin", expiresInMs = 600_000) {
       </QueryClientProvider>
     </I18nProvider>,
   );
-  return { cache, copy, create, fetcher, list, revoke, token, workers };
+  return { cache, copy, create, fetcher, list, pairings, removals, revoke, token, workers };
 }
 
 afterEach(() => {
@@ -75,6 +105,7 @@ afterEach(() => {
 test("US-06.1 provides the token-file command and waits for the matching registered worker", async () => {
   const { cache, copy, create, list, token, workers } = setup();
   fireEvent.click(screen.getByRole("button", { name: "Add worker" }));
+  fireEvent.click(screen.getByRole("radio", { name: /A shared Linux server/ }));
   fireEvent.change(screen.getByLabelText("Worker pool (optional)"), {
     target: { value: " servers " },
   });
@@ -116,25 +147,58 @@ test("US-06.1 provides the token-file command and waits for the matching registe
 test("revokes by id and never restores the previous token when the dialog reopens", async () => {
   const { create, revoke } = setup("owner");
   fireEvent.click(screen.getByRole("button", { name: "Add worker" }));
+  fireEvent.click(screen.getByRole("radio", { name: /A shared Linux server/ }));
   fireEvent.click(screen.getByRole("button", { name: "Create enrollment token" }));
   fireEvent.click(await screen.findByRole("button", { name: "Revoke token" }));
   expect(await screen.findByText("The token was revoked.")).toBeTruthy();
   expect(revoke).toHaveBeenCalledExactlyOnceWith({ id: "enr_test" });
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   fireEvent.click(screen.getByRole("button", { name: "Add worker" }));
+  fireEvent.click(screen.getByRole("radio", { name: /A shared Linux server/ }));
   expect(screen.queryByRole("button", { name: "Copy token" })).toBeNull();
   expect(create).toHaveBeenCalledTimes(1);
 });
 
-test("does not offer organization worker enrollment to a browser member", () => {
-  const { fetcher } = setup("member");
-  expect(screen.queryByRole("button", { name: "Add worker" })).toBeNull();
-  expect(fetcher).not.toHaveBeenCalled();
+test("offers a browser member only this computer, by pairing, and never a token", () => {
+  const { create } = setup("member");
+  fireEvent.click(screen.getByRole("button", { name: "Add worker" }));
+  expect(screen.queryByRole("radio")).toBeNull();
+  expect(screen.getByText(/gremlet worker pair/).textContent).toBe(
+    `gremlet worker pair --server '${window.location.origin}'`,
+  );
+  expect(screen.queryByRole("button", { name: "Create enrollment token" })).toBeNull();
+  expect(create).not.toHaveBeenCalled();
+});
+
+test("pairs this computer from the browser with the printed code, shows its fingerprint, and can remove it", async () => {
+  const { pairings, removals } = setup("admin");
+  fireEvent.click(screen.getByRole("button", { name: "Add worker" }));
+  expect(screen.getByRole("radio", { name: /This computer/ })).toHaveProperty("checked", true);
+  fireEvent.change(screen.getByLabelText("Pairing code"), { target: { value: " k7q4-mxab " } });
+  fireEvent.click(screen.getByRole("button", { name: "Confirm pairing" }));
+  expect(await screen.findByText("Paired as your personal worker")).toBeTruthy();
+  expect(pairings).toHaveBeenCalledExactlyOnceWith({ code: "k7q4-mxab" });
+  expect(screen.getByText("SHA256:fixture-fingerprint")).toBeTruthy();
+  expect(screen.getByText("otter-mac")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Remove this worker" }));
+  expect(await screen.findByText("otter-mac was removed. Nothing runs on it.")).toBeTruthy();
+  expect(removals).toHaveBeenCalledExactlyOnceWith({ id: "wkr_paired" });
+});
+
+test("a refused pairing code shows the platform's reason", async () => {
+  setup("member", 600_000, true);
+  fireEvent.click(screen.getByRole("button", { name: "Add worker" }));
+  fireEvent.change(screen.getByLabelText("Pairing code"), { target: { value: "AAAA-BBBB" } });
+  fireEvent.click(screen.getByRole("button", { name: "Confirm pairing" }));
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "The pairing code is unknown, used or expired.",
+  );
 });
 
 test("does not offer a token that has already expired", async () => {
   const { copy } = setup("admin", -1000);
   fireEvent.click(screen.getByRole("button", { name: "Add worker" }));
+  fireEvent.click(screen.getByRole("radio", { name: /A shared Linux server/ }));
   fireEvent.click(screen.getByRole("button", { name: "Create enrollment token" }));
   expect(await screen.findByText("The token expired.")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Copy token" })).toBeNull();

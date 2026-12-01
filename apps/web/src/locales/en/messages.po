@@ -92,6 +92,11 @@ msgstr "{0} seconds"
 msgid "{0} tokens"
 msgstr "{0} tokens"
 
+#. placeholder {0}: paired.hostname
+#: src/workers/add-worker-dialog.tsx:508
+msgid "{0} was removed. Nothing runs on it."
+msgstr "{0} was removed. Nothing runs on it."
+
 #: src/issue-view/request-cards.tsx:504
 msgid "{agent} asks for approval"
 msgstr "{agent} asks for approval"
@@ -316,6 +321,10 @@ msgstr "A run without a worker ends immediately. Otherwise, the worker is asked 
 msgid "A sample list of team assignments."
 msgstr "A sample list of team assignments."
 
+#: src/workers/add-worker-dialog.tsx:64
+msgid "A shared Linux server"
+msgstr "A shared Linux server"
+
 #: src/issue-view/terminal-panel.tsx:315
 msgid "A shell in this issue’s workspace on {worker}. The team keeps working and does not see what you do here. Nothing typed here is recorded."
 msgstr "A shell in this issue’s workspace on {worker}. The team keeps working and does not see what you do here. Nothing typed here is recorded."
@@ -333,6 +342,10 @@ msgstr "a timer"
 #: src/issue-view/composer.tsx:208
 msgid "a timer until {0}"
 msgstr "a timer until {0}"
+
+#: src/workers/add-worker-dialog.tsx:333
+msgid "A token adds a shared worker: every team in the organization can run on it, and it runs each attempt in a container. That needs Linux with Docker. For your own Mac or Windows computer, choose This computer: a token would add a worker that never runs anything there."
+msgstr "A token adds a shared worker: every team in the organization can run on it, and it runs each attempt in a container. That needs Linux with Docker. For your own Mac or Windows computer, choose This computer: a token would add a worker that never runs anything there."
 
 #: src/issue-view/conversation.tsx:489
 msgid "A tool call"
@@ -436,8 +449,8 @@ msgstr "Add secret"
 msgid "Add subagent"
 msgstr "Add subagent"
 
-#: src/workers/add-worker-dialog.tsx:56
-#: src/workers/add-worker-dialog.tsx:64
+#: src/workers/add-worker-dialog.tsx:78
+#: src/workers/add-worker-dialog.tsx:86
 msgid "Add worker"
 msgstr "Add worker"
 
@@ -562,10 +575,6 @@ msgstr "another issue"
 #: src/company/teams/team-queue.tsx:80
 msgid "Another issue"
 msgstr "Another issue"
-
-#: src/workers/add-worker-dialog.tsx:281
-msgid "Another machine"
-msgstr "Another machine"
 
 #: src/issues/list-filters.tsx:262
 msgid "Another member by ID"
@@ -769,6 +778,10 @@ msgstr "Back to all issues"
 msgid "Back to search"
 msgstr "Back to search"
 
+#: src/workers/add-worker-dialog.tsx:499
+msgid "Back to workers"
+msgstr "Back to workers"
+
 #: src/company/teams/team-queue.tsx:84
 msgid "Background command"
 msgstr "Background command"
@@ -876,6 +889,10 @@ msgstr "Chat"
 msgid "Chat with {name}"
 msgstr "Chat with {name}"
 
+#: src/workers/add-worker-dialog.tsx:528
+msgid "Check that the terminal printed this key fingerprint. If it did not, the code came from another machine: remove it now."
+msgstr "Check that the terminal printed this key fingerprint. If it did not, the code came from another machine: remove it now."
+
 #: src/auth-page.tsx:117
 msgid "Check the fields and try again."
 msgstr "Check the fields and try again."
@@ -970,8 +987,9 @@ msgstr "Clear stored disk budget"
 #: ../../packages/ui/src/components/dialog.tsx:99
 #: ../../packages/ui/src/components/sheet.tsx:69
 #: src/issue-view/terminal-panel.tsx:338
-#: src/workers/add-worker-dialog.tsx:74
-#: src/workers/add-worker-dialog.tsx:350
+#: src/workers/add-worker-dialog.tsx:127
+#: src/workers/add-worker-dialog.tsx:407
+#: src/workers/add-worker-dialog.tsx:496
 msgid "Close"
 msgstr "Close"
 
@@ -1049,10 +1067,15 @@ msgid "Confirm clear"
 msgstr "Confirm clear"
 
 #: src/desktop/this-computer.tsx:89
+#: src/workers/add-worker-dialog.tsx:602
 msgid "Confirm pairing"
 msgstr "Confirm pairing"
 
-#: src/workers/add-worker-dialog.tsx:67
+#: src/workers/add-worker-dialog.tsx:602
+msgid "Confirming…"
+msgstr "Confirming…"
+
+#: src/workers/add-worker-dialog.tsx:89
 msgid "Connect a machine that can run agents for your organization."
 msgstr "Connect a machine that can run agents for your organization."
 
@@ -1121,7 +1144,7 @@ msgstr "Copies for teams that only read are unavailable."
 msgid "Copy the command"
 msgstr "Copy the command"
 
-#: src/workers/add-worker-dialog.tsx:312
+#: src/workers/add-worker-dialog.tsx:369
 msgid "Copy token"
 msgstr "Copy token"
 
@@ -1138,7 +1161,7 @@ msgstr "Could not change the hold. Check the current state and try again."
 msgid "Could not change the message. Try again."
 msgstr "Could not change the message. Try again."
 
-#: src/workers/add-worker-dialog.tsx:338
+#: src/workers/add-worker-dialog.tsx:395
 msgid "Could not check enrollment. Retrying…"
 msgstr "Could not check enrollment. Retrying…"
 
@@ -1146,11 +1169,16 @@ msgstr "Could not check enrollment. Retrying…"
 msgid "Could not clear the workspace policy. Try again."
 msgstr "Could not clear the workspace policy. Try again."
 
-#: src/workers/add-worker-dialog.tsx:221
+#: src/workers/add-worker-dialog.tsx:464
+#: src/workers/add-worker-dialog.tsx:471
+msgid "Could not confirm the code. Check it and try again."
+msgstr "Could not confirm the code. Check it and try again."
+
+#: src/workers/add-worker-dialog.tsx:278
 msgid "Could not copy the token. Check clipboard permissions."
 msgstr "Could not copy the token. Check clipboard permissions."
 
-#: src/workers/add-worker-dialog.tsx:199
+#: src/workers/add-worker-dialog.tsx:256
 msgid "Could not create an enrollment token. Try again."
 msgstr "Could not create an enrollment token. Try again."
 
@@ -1312,6 +1340,10 @@ msgstr "Could not reach the instance. Try again."
 msgid "Could not remove the key."
 msgstr "Could not remove the key."
 
+#: src/workers/add-worker-dialog.tsx:489
+msgid "Could not remove the worker. Try again."
+msgstr "Could not remove the worker. Try again."
+
 #: src/workers/worker-page.tsx:225
 msgid "Could not remove this worker. Try again."
 msgstr "Could not remove this worker. Try again."
@@ -1324,7 +1356,7 @@ msgstr "Could not resolve workspace policy."
 msgid "Could not resume the teams. Try again."
 msgstr "Could not resume the teams. Try again."
 
-#: src/workers/add-worker-dialog.tsx:246
+#: src/workers/add-worker-dialog.tsx:303
 msgid "Could not revoke the token. Try again."
 msgstr "Could not revoke the token. Try again."
 
@@ -1393,11 +1425,11 @@ msgstr "Couldn’t save this agent. Check the fields and try again."
 msgid "Counts the repository copy, workspaces and saved work. A run is held if more space is needed and nothing can safely be removed."
 msgstr "Counts the repository copy, workspaces and saved work. A run is held if more space is needed and nothing can safely be removed."
 
-#: src/workers/add-worker-dialog.tsx:289
+#: src/workers/add-worker-dialog.tsx:346
 msgid "Create a token for a machine you trust. It can enroll one worker for your organization and expires after 10 minutes."
 msgstr "Create a token for a machine you trust. It can enroll one worker for your organization and expires after 10 minutes."
 
-#: src/workers/add-worker-dialog.tsx:354
+#: src/workers/add-worker-dialog.tsx:411
 msgid "Create enrollment token"
 msgstr "Create enrollment token"
 
@@ -1421,7 +1453,7 @@ msgstr "Creating issue…"
 msgid "Creating project…"
 msgstr "Creating project…"
 
-#: src/workers/add-worker-dialog.tsx:354
+#: src/workers/add-worker-dialog.tsx:411
 msgid "Creating token…"
 msgstr "Creating token…"
 
@@ -1474,7 +1506,7 @@ msgstr "Delete {name}"
 msgid "Delete secret"
 msgstr "Delete secret"
 
-#: src/workers/add-worker-dialog.tsx:326
+#: src/workers/add-worker-dialog.tsx:383
 msgid "Delete the token file after enrolling, then run <0>gremlet worker run</0>. You cannot copy the token again after you close this dialog."
 msgstr "Delete the token file after enrolling, then run <0>gremlet worker run</0>. You cannot copy the token again after you close this dialog."
 
@@ -1538,7 +1570,8 @@ msgstr "Dismissed"
 
 #: src/issue-view/request-cards.tsx:427
 #: src/issues/list-status.ts:24
-#: src/workers/add-worker-dialog.tsx:350
+#: src/workers/add-worker-dialog.tsx:407
+#: src/workers/add-worker-dialog.tsx:496
 msgid "Done"
 msgstr "Done"
 
@@ -1665,6 +1698,10 @@ msgstr "Every commit and every file of every commit."
 #: src/issue-view/composer.tsx:50
 msgid "Every eligible worker is busy. The run starts when one is free."
 msgstr "Every eligible worker is busy. The run starts when one is free."
+
+#: src/workers/add-worker-dialog.tsx:65
+msgid "Every team can run on it, each attempt in a container."
+msgstr "Every team can run on it, each attempt in a container."
 
 #: src/workers/worker-logins.tsx:165
 msgid "Every team that runs here uses this worker's login for its harness."
@@ -2051,6 +2088,10 @@ msgstr "It opens in the workspace’s directory, as your own user on {worker}. I
 #: src/issue-view/terminal-panel.tsx:419
 msgid "It opens in the workspace’s directory, in a container without the run’s secrets or any harness login. It works during a run and between runs."
 msgstr "It opens in the workspace’s directory, in a container without the run’s secrets or any harness login. It works during a run and between runs."
+
+#: src/workers/add-worker-dialog.tsx:575
+msgid "It prints a code and a link. Open the link, or enter the code here."
+msgstr "It prints a code and a link. Open the link, or enter the code here."
 
 #: src/issue-view/terminal-panel.tsx:296
 msgid "Its connection stayed away too long, so it ended. The workspace is as you left it."
@@ -2541,13 +2582,13 @@ msgid "No settings differ."
 msgstr "No settings differ."
 
 #: src/issue-view/composer.tsx:58
-msgid "No shared worker runs attempts in containers. The run starts when one does."
-msgstr "No shared worker runs attempts in containers. The run starts when one does."
+msgid "No shared worker runs attempts in containers. Pair your own computer as a personal worker in Workers → Add worker → This computer, or add a Linux worker with Docker."
+msgstr "No shared worker runs attempts in containers. Pair your own computer as a personal worker in Workers → Add worker → This computer, or add a Linux worker with Docker."
 
 #: src/company/orchestration/controls.tsx:77
 #: src/company/teams/team-queue.tsx:44
-msgid "No shared worker runs containers"
-msgstr "No shared worker runs containers"
+msgid "No shared worker runs containers · pair a personal worker"
+msgstr "No shared worker runs containers · pair a personal worker"
 
 #: src/company/orchestration/controls.tsx:67
 msgid "No signed-in account"
@@ -2770,7 +2811,8 @@ msgid "One shared checkout"
 msgstr "One shared checkout"
 
 #: src/desktop/this-computer.tsx:24
-#: src/workers/add-worker-dialog.tsx:264
+#: src/workers/add-worker-dialog.tsx:321
+#: src/workers/add-worker-dialog.tsx:519
 #: src/workers/worker-presentation.tsx:17
 msgid "Online"
 msgstr "Online"
@@ -2903,10 +2945,6 @@ msgstr "Organization secrets"
 msgid "Organization slug"
 msgstr "Organization slug"
 
-#: src/workers/worker-presentation.tsx:48
-msgid "Organization worker"
-msgstr "Organization worker"
-
 #: src/surfaces.ts:50
 msgid "Organize the context and resources teams need to do their work."
 msgstr "Organize the context and resources teams need to do their work."
@@ -2931,8 +2969,13 @@ msgstr "Owners and admins manage this worker's logins."
 msgid "Page not found"
 msgstr "Page not found"
 
+#: src/routes/_workspace.workers.pair.tsx:21
+msgid "Pair a computer"
+msgstr "Pair a computer"
+
 #: src/desktop/this-computer.tsx:61
 #: src/desktop/this-computer.tsx:161
+#: src/workers/add-worker-dialog.tsx:130
 msgid "Pair this computer"
 msgstr "Pair this computer"
 
@@ -2943,6 +2986,14 @@ msgstr "Pair this computer or another machine to give your agents somewhere to r
 #: src/workers/worker-page.tsx:104
 msgid "Paired"
 msgstr "Paired"
+
+#: src/workers/add-worker-dialog.tsx:514
+msgid "Paired as your personal worker"
+msgstr "Paired as your personal worker"
+
+#: src/workers/add-worker-dialog.tsx:579
+msgid "Pairing code"
+msgstr "Pairing code"
 
 #: src/desktop/this-computer.tsx:74
 msgid "Pairing id"
@@ -3015,7 +3066,7 @@ msgstr "Pending"
 msgid "Pending triggers:"
 msgstr "Pending triggers:"
 
-#: src/workers/worker-presentation.tsx:50
+#: src/workers/worker-presentation.tsx:55
 msgid "Personal worker"
 msgstr "Personal worker"
 
@@ -3208,7 +3259,7 @@ msgstr "Reconnecting. Nothing is lost: the conversation continues from where it 
 msgid "Refused"
 msgstr "Refused"
 
-#: src/workers/add-worker-dialog.tsx:266
+#: src/workers/add-worker-dialog.tsx:323
 msgid "Registered. Start the worker with <0>gremlet worker run</0>."
 msgstr "Registered. Start the worker with <0>gremlet worker run</0>."
 
@@ -3245,6 +3296,10 @@ msgstr "Remove the organization's {0} key for {1}. Its teams whose lead's model 
 #: src/workers/organization-keys.tsx:249
 msgid "Remove the organization's {0} key. Workers that are not signed in to {1} can no longer run its teams."
 msgstr "Remove the organization's {0} key. Workers that are not signed in to {1} can no longer run its teams."
+
+#: src/workers/add-worker-dialog.tsx:552
+msgid "Remove this worker"
+msgstr "Remove this worker"
 
 #: src/workers/worker-page.tsx:242
 #: src/workers/worker-page.tsx:267
@@ -3371,7 +3426,7 @@ msgstr "Review decided"
 msgid "Review the release checklist"
 msgstr "Review the release checklist"
 
-#: src/workers/add-worker-dialog.tsx:359
+#: src/workers/add-worker-dialog.tsx:416
 msgid "Revoke token"
 msgstr "Revoke token"
 
@@ -3379,7 +3434,7 @@ msgstr "Revoke token"
 msgid "Revoked"
 msgstr "Revoked"
 
-#: src/workers/add-worker-dialog.tsx:359
+#: src/workers/add-worker-dialog.tsx:416
 msgid "Revoking token…"
 msgstr "Revoking token…"
 
@@ -3438,7 +3493,7 @@ msgstr "Run stopped"
 msgid "Run target"
 msgstr "Run target"
 
-#: src/workers/add-worker-dialog.tsx:320
+#: src/workers/add-worker-dialog.tsx:377
 msgid "Run this in the directory containing the token file:"
 msgstr "Run this in the directory containing the token file:"
 
@@ -3619,10 +3674,18 @@ msgstr "Settings sections"
 msgid "Setup code"
 msgstr "Setup code"
 
+#: src/workers/worker-presentation.tsx:50
+msgid "Shared worker · runs attempts in containers"
+msgstr "Shared worker · runs attempts in containers"
+
+#: src/workers/worker-presentation.tsx:52
+msgid "Shared worker · runs nothing without containers"
+msgstr "Shared worker · runs nothing without containers"
+
 #: src/company/orchestration/controls.tsx:76
 #: src/company/teams/team-queue.tsx:43
-msgid "Shared worker cannot run on the host"
-msgstr "Shared worker cannot run on the host"
+msgid "Shared worker without containers · pair a personal worker"
+msgstr "Shared worker without containers · pair a personal worker"
 
 #: src/design-reference.tsx:305
 msgid "Sheet"
@@ -3768,6 +3831,10 @@ msgstr "Sonner"
 #: src/company/teams/team-settings.tsx:264
 msgid "Specific worker"
 msgstr "Specific worker"
+
+#: src/workers/add-worker-dialog.tsx:521
+msgid "Start it on that computer with <0>gremlet worker run</0>."
+msgstr "Start it on that computer with <0>gremlet worker run</0>."
 
 #: src/routes/setup.tsx:130
 msgid "Start with a capital letter, like OPS."
@@ -3995,6 +4062,14 @@ msgstr "The checkout has an unfinished git operation."
 msgid "The checkout has uncommitted changes."
 msgstr "The checkout has uncommitted changes."
 
+#: src/workers/add-worker-dialog.tsx:563
+msgid "The computer becomes your personal worker. Only your teams run there, as your user, and their agents are not confined to their workspaces."
+msgstr "The computer becomes your personal worker. Only your teams run there, as your user, and their agents are not confined to their workspaces."
+
+#: src/workers/add-worker-dialog.tsx:123
+msgid "The desktop app pairs this computer for you."
+msgstr "The desktop app pairs this computer for you."
+
 #: src/auth-page.tsx:119
 msgid "The email or password is incorrect."
 msgstr "The email or password is incorrect."
@@ -4125,15 +4200,19 @@ msgstr "The team starts on it shortly."
 msgid "The team’s worker is offline. The run starts when it comes back."
 msgstr "The team’s worker is offline. The run starts when it comes back."
 
+#: src/issue-view/composer.tsx:57
+msgid "The team’s worker is shared, and a shared worker runs attempts only in containers, which this one cannot run. Pair your own computer as a personal worker in Workers → Add worker → This computer, or run this worker on Linux with Docker."
+msgstr "The team’s worker is shared, and a shared worker runs attempts only in containers, which this one cannot run. Pair your own computer as a personal worker in Workers → Add worker → This computer, or run this worker on Linux with Docker."
+
 #: src/issue-view/terminal-panel.tsx:303
 msgid "The terminal ended."
 msgstr "The terminal ended."
 
-#: src/workers/add-worker-dialog.tsx:285
+#: src/workers/add-worker-dialog.tsx:342
 msgid "The token expired."
 msgstr "The token expired."
 
-#: src/workers/add-worker-dialog.tsx:285
+#: src/workers/add-worker-dialog.tsx:342
 msgid "The token was revoked."
 msgstr "The token was revoked."
 
@@ -4156,10 +4235,6 @@ msgstr "the worker"
 #: src/issue-view/composer.tsx:52
 msgid "The worker has reached its workspace limit."
 msgstr "The worker has reached its workspace limit."
-
-#: src/issue-view/composer.tsx:57
-msgid "The worker is shared and runs attempts only in containers. The run starts when it does."
-msgstr "The worker is shared and runs attempts only in containers. The run starts when it does."
 
 #: src/issue-view/composer.tsx:51
 msgid "The worker is short on disk space."
@@ -4202,8 +4277,7 @@ msgid "This cannot be undone. Press the action again to approve it."
 msgstr "This cannot be undone. Press the action again to approve it."
 
 #: src/routes/_workspace.this-computer.tsx:12
-#: src/workers/add-worker-dialog.tsx:77
-#: src/workers/add-worker-dialog.tsx:276
+#: src/workers/add-worker-dialog.tsx:59
 #: src/workspace.tsx:67
 msgid "This computer"
 msgstr "This computer"
@@ -4337,11 +4411,11 @@ msgstr "To do"
 msgid "Toggle sidebar"
 msgstr "Toggle sidebar"
 
-#: src/workers/add-worker-dialog.tsx:316
+#: src/workers/add-worker-dialog.tsx:373
 msgid "Token copied."
 msgstr "Token copied."
 
-#: src/workers/add-worker-dialog.tsx:334
+#: src/workers/add-worker-dialog.tsx:391
 msgid "Token used. Waiting for the worker to appear…"
 msgstr "Token used. Waiting for the worker to appear…"
 
@@ -4576,7 +4650,7 @@ msgstr "Waiting for the checkout: another issue’s run holds it."
 msgid "Waiting for the shared checkout"
 msgstr "Waiting for the shared checkout"
 
-#: src/workers/add-worker-dialog.tsx:334
+#: src/workers/add-worker-dialog.tsx:391
 msgid "Waiting for the worker…"
 msgstr "Waiting for the worker…"
 
@@ -4616,6 +4690,10 @@ msgstr "What is fetched: {0}"
 msgid "What needs doing?"
 msgstr "What needs doing?"
 
+#: src/workers/add-worker-dialog.tsx:95
+msgid "What to add"
+msgstr "What to add"
+
 #: src/company/teams/team-chat.tsx:197
 msgid "What you write here becomes a new issue and waits in the team’s queue."
 msgstr "What you write here becomes a new issue and waits in the team’s queue."
@@ -4643,9 +4721,13 @@ msgstr "Where it differs"
 msgid "with {0}'s approval"
 msgstr "with {0}'s approval"
 
-#: src/workers/add-worker-dialog.tsx:305
+#: src/workers/add-worker-dialog.tsx:362
 msgid "With the Gremlet CLI installed on the other machine, save the token in a private file named <0>{tokenFile}</0> with mode 600. Use a text editor, not your shell."
 msgstr "With the Gremlet CLI installed on the other machine, save the token in a private file named <0>{tokenFile}</0> with mode 600. Use a text editor, not your shell."
+
+#: src/workers/add-worker-dialog.tsx:569
+msgid "With the Gremlet CLI installed, run this in a terminal on that computer:"
+msgstr "With the Gremlet CLI installed, run this in a terminal on that computer:"
 
 #: src/workspace.tsx:61
 msgid "Work"
@@ -4670,7 +4752,7 @@ msgstr "Worker"
 msgid "Worker {0}"
 msgstr "Worker {0}"
 
-#: src/workers/add-worker-dialog.tsx:259
+#: src/workers/add-worker-dialog.tsx:316
 msgid "Worker added"
 msgstr "Worker added"
 
@@ -4700,7 +4782,7 @@ msgstr "Worker offline"
 msgid "Worker pool"
 msgstr "Worker pool"
 
-#: src/workers/add-worker-dialog.tsx:295
+#: src/workers/add-worker-dialog.tsx:352
 msgid "Worker pool (optional)"
 msgstr "Worker pool (optional)"
 
@@ -4852,9 +4934,13 @@ msgstr "You're all caught up"
 msgid "Your answer"
 msgstr "Your answer"
 
-#: src/workers/worker-presentation.tsx:49
+#: src/workers/worker-presentation.tsx:54
 msgid "Your personal worker"
 msgstr "Your personal worker"
+
+#: src/workers/add-worker-dialog.tsx:60
+msgid "Your personal worker. Your teams run on it, as your user."
+msgstr "Your personal worker. Your teams run on it, as your user."
 
 #: src/issue-view/issue-view.tsx:273
 msgid "Your session has ended. Sign in again to follow this issue live."

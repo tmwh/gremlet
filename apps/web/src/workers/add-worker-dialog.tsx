@@ -1,3 +1,4 @@
+import type { components } from "@gremlet/api-client";
 import { Button } from "@gremlet/ui/components/button";
 import {
   Dialog,
@@ -15,10 +16,11 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { result, useCompany } from "../company/queries";
 import { useWorkers } from "../company/workspace/queries";
 import { hostBridge } from "../host-bridge";
+import { sentence } from "../issue-view/terminal-access";
 
 export const WORKER_ENROLLMENT_LABEL = "gremlet.enrollment";
 const pollMs = 2000;
@@ -28,7 +30,7 @@ export function AddWorkerDialog() {
   const { scope, role } = useCompany();
   const canEnroll = role === "owner" || role === "admin";
   const desktop = hostBridge.isDesktop();
-  if (!scope || (!canEnroll && !desktop)) return null;
+  if (!scope) return null;
   return (
     <WorkerDialog
       key={JSON.stringify([scope, canEnroll])}
@@ -48,9 +50,29 @@ function WorkerDialog({
   canEnroll: boolean;
   desktop: boolean;
 }) {
+  const { t } = useLingui();
   const [open, setOpen] = useState(false);
+  const [way, setWay] = useState<"pair" | "token">("pair");
+  const choices = [
+    {
+      value: "pair",
+      title: t`This computer`,
+      detail: t`Your personal worker. Your teams run on it, as your user.`,
+    },
+    {
+      value: "token",
+      title: t`A shared Linux server`,
+      detail: t`Every team can run on it, each attempt in a container.`,
+    },
+  ] as const;
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) setWay("pair");
+      }}
+    >
       <DialogTrigger render={<Button />}>
         <Plus aria-hidden />
         <Trans>Add worker</Trans>
@@ -67,16 +89,51 @@ function WorkerDialog({
             <Trans>Connect a machine that can run agents for your organization.</Trans>
           </DialogDescription>
         </DialogHeader>
-        {open && canEnroll ? <ServerEnrollment origin={origin} desktop={desktop} /> : null}
-        {open && !canEnroll ? (
-          <DialogFooter>
-            <DialogClose render={<Button variant="outline" />}>
-              <Trans>Close</Trans>
-            </DialogClose>
-            <Button nativeButton={false} render={<Link to="/this-computer" />}>
-              <Trans>This computer</Trans>
-            </Button>
-          </DialogFooter>
+        {open && canEnroll ? (
+          <fieldset className="grid min-w-0 gap-2 min-[480px]:grid-cols-2">
+            <legend className="sr-only">
+              <Trans>What to add</Trans>
+            </legend>
+            {choices.map((choice) => (
+              <label
+                key={choice.value}
+                className="grid cursor-pointer gap-0.5 rounded-lg border p-3 has-checked:border-primary has-checked:bg-accent/40 has-focus-visible:ring-2 has-focus-visible:ring-ring"
+              >
+                <span className="flex items-center gap-2 font-medium">
+                  <input
+                    type="radio"
+                    name="add-worker-way"
+                    value={choice.value}
+                    checked={way === choice.value}
+                    onChange={() => setWay(choice.value)}
+                    className="accent-primary"
+                  />
+                  {choice.title}
+                </span>
+                <span className="text-xs text-muted-foreground">{choice.detail}</span>
+              </label>
+            ))}
+          </fieldset>
+        ) : null}
+        {open && way === "token" && canEnroll ? <ServerEnrollment origin={origin} /> : null}
+        {open && (way === "pair" || !canEnroll) ? (
+          desktop ? (
+            <>
+              <p className="text-sm text-muted-foreground">
+                <Trans>The desktop app pairs this computer for you.</Trans>
+              </p>
+              <DialogFooter>
+                <DialogClose render={<Button variant="outline" />}>
+                  <Trans>Close</Trans>
+                </DialogClose>
+                <Button nativeButton={false} render={<Link to="/this-computer" />}>
+                  <Trans>Pair this computer</Trans>
+                </Button>
+              </DialogFooter>
+            </>
+          ) : (
+            <PairComputer origin={origin} inDialog />
+          )
         ) : null}
       </DialogContent>
     </Dialog>
@@ -85,7 +142,7 @@ function WorkerDialog({
 
 type Enrollment = { id: string; marker: string; expiresAt: number };
 
-function ServerEnrollment({ origin, desktop }: { origin: string; desktop: boolean }) {
+function ServerEnrollment({ origin }: { origin: string }) {
   const { t } = useLingui();
   const company = useCompany();
   const cache = useQueryClient();
@@ -271,15 +328,15 @@ function ServerEnrollment({ origin, desktop }: { origin: string; desktop: boolea
         </div>
       ) : starting ? (
         <>
-          {desktop ? (
-            <Button variant="outline" nativeButton={false} render={<Link to="/this-computer" />}>
-              <Trans>This computer</Trans>
-            </Button>
-          ) : null}
           <div className="space-y-2">
-            <h3 className="font-medium">
-              <Trans>Another machine</Trans>
-            </h3>
+            <p data-shared-note>
+              <Trans>
+                A token adds a shared worker: every team in the organization can run on it, and it
+                runs each attempt in a container. That needs Linux with Docker. For your own Mac or
+                Windows computer, choose This computer: a token would add a worker that never runs
+                anything there.
+              </Trans>
+            </p>
             {enrollment ? (
               <p role="status" className="text-muted-foreground">
                 {revokedToken ? t`The token was revoked.` : t`The token expired.`}
@@ -361,5 +418,198 @@ function ServerEnrollment({ origin, desktop }: { origin: string; desktop: boolea
         ) : null}
       </DialogFooter>
     </form>
+  );
+}
+
+type Paired = components["schemas"]["Worker"];
+
+export function PairComputer({
+  origin,
+  initialCode = "",
+  inDialog = false,
+}: {
+  origin: string;
+  initialCode?: string;
+  inDialog?: boolean;
+}) {
+  const { t } = useLingui();
+  const company = useCompany();
+  const cache = useQueryClient();
+  const codeId = useId();
+  const [code, setCode] = useState(initialCode);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [paired, setPaired] = useState<Paired>();
+  const [removed, setRemoved] = useState(false);
+  const { data: workers } = useWorkers(paired && !removed ? pollMs : undefined);
+  const current = paired && workers?.find(({ id }) => id === paired.id);
+  const command = `gremlet worker pair --server '${origin.replaceAll("'", "'\"'\"'")}'`;
+
+  async function confirm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending || !code.trim()) return;
+    setPending(true);
+    setError("");
+    try {
+      const { client, header } = company.request();
+      const { data, error: problem } = await client.POST("/v1/worker-pairings/confirm", {
+        params: { header },
+        body: { code: code.trim() },
+        cache: "no-store",
+      });
+      if (!data) {
+        setError(
+          problem?.detail
+            ? sentence(problem.detail)
+            : t`Could not confirm the code. Check it and try again.`,
+        );
+        return;
+      }
+      setPaired(data);
+      void cache.invalidateQueries({ queryKey: company.key("workers") });
+    } catch {
+      setError(t`Could not confirm the code. Check it and try again.`);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function remove() {
+    if (!paired || pending) return;
+    setPending(true);
+    setError("");
+    try {
+      const { client, header } = company.request();
+      result(
+        await client.POST("/v1/workers/remove", { params: { header }, body: { id: paired.id } }),
+      );
+      setRemoved(true);
+      void cache.invalidateQueries({ queryKey: company.key("workers") });
+    } catch {
+      setError(t`Could not remove the worker. Try again.`);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const close = inDialog ? (
+    <DialogClose render={<Button variant="outline" />}>{paired ? t`Done` : t`Close`}</DialogClose>
+  ) : (
+    <Button variant="outline" nativeButton={false} render={<Link to="/workers" />}>
+      <Trans>Back to workers</Trans>
+    </Button>
+  );
+
+  if (paired) {
+    return (
+      <div className="min-w-0 space-y-3" data-paired={removed ? "removed" : "paired"}>
+        {removed ? (
+          <p role="status">
+            <Trans>{paired.hostname} was removed. Nothing runs on it.</Trans>
+          </p>
+        ) : (
+          <>
+            <div role="status" className="space-y-1">
+              <h3 className="font-medium">
+                <Trans>Paired as your personal worker</Trans>
+              </h3>
+              <p className="break-all">{paired.hostname}</p>
+              <p className="text-muted-foreground">
+                {current?.status === "online" ? (
+                  <Trans>Online</Trans>
+                ) : (
+                  <Trans>
+                    Start it on that computer with <code>gremlet worker run</code>.
+                  </Trans>
+                )}
+              </p>
+            </div>
+            <p>
+              <Trans>
+                Check that the terminal printed this key fingerprint. If it did not, the code came
+                from another machine: remove it now.
+              </Trans>
+            </p>
+            <pre className="rounded-md border bg-muted/40 p-3 text-xs break-all whitespace-pre-wrap">
+              <code data-key-fingerprint>{paired.key_fingerprint}</code>
+            </pre>
+          </>
+        )}
+        {error ? (
+          <p role="alert" className="text-destructive">
+            {error}
+          </p>
+        ) : null}
+        <DialogFooterOrRow inDialog={inDialog}>
+          {close}
+          {!removed ? (
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={pending}
+              onClick={() => void remove()}
+            >
+              <Trans>Remove this worker</Trans>
+            </Button>
+          ) : null}
+        </DialogFooterOrRow>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={confirm} className="min-w-0 space-y-3" aria-busy={pending}>
+      <p className="text-muted-foreground">
+        <Trans>
+          The computer becomes your personal worker. Only your teams run there, as your user, and
+          their agents are not confined to their workspaces.
+        </Trans>
+      </p>
+      <p>
+        <Trans>With the Gremlet CLI installed, run this in a terminal on that computer:</Trans>
+      </p>
+      <pre className="rounded-md border bg-muted/40 p-3 text-xs break-all whitespace-pre-wrap">
+        <code>{command}</code>
+      </pre>
+      <p>
+        <Trans>It prints a code and a link. Open the link, or enter the code here.</Trans>
+      </p>
+      <div className="space-y-1.5">
+        <Label htmlFor={codeId}>
+          <Trans>Pairing code</Trans>
+        </Label>
+        <Input
+          id={codeId}
+          name="code"
+          value={code}
+          onChange={(event) => setCode(event.target.value)}
+          placeholder="K7Q4-MXAB"
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          disabled={pending}
+          required
+        />
+      </div>
+      {error ? (
+        <p role="alert" className="text-destructive">
+          {error}
+        </p>
+      ) : null}
+      <DialogFooterOrRow inDialog={inDialog}>
+        {close}
+        <Button type="submit" disabled={pending || !code.trim()}>
+          {pending ? t`Confirming…` : t`Confirm pairing`}
+        </Button>
+      </DialogFooterOrRow>
+    </form>
+  );
+}
+
+function DialogFooterOrRow({ inDialog, children }: { inDialog: boolean; children: ReactNode }) {
+  return inDialog ? (
+    <DialogFooter>{children}</DialogFooter>
+  ) : (
+    <div className="flex flex-wrap justify-end gap-2">{children}</div>
   );
 }

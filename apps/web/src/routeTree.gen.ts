@@ -36,6 +36,7 @@ import { Route as WorkspaceTeamsIndexRouteImport } from "./routes/_workspace.tea
 import { Route as WorkspaceTeamsTeamIdRouteImport } from "./routes/_workspace.teams.$teamId";
 import { Route as WorkspaceWorkersIndexRouteImport } from "./routes/_workspace.workers.index";
 import { Route as WorkspaceWorkersWorkerIdRouteImport } from "./routes/_workspace.workers.$workerId";
+import { Route as WorkspaceWorkersPairRouteImport } from "./routes/_workspace.workers.pair";
 
 const IndexRoute = IndexRouteImport.update({
   id: "/",
@@ -165,6 +166,11 @@ const WorkspaceWorkersWorkerIdRoute =
     path: "/$workerId",
     getParentRoute: () => WorkspaceWorkersRoute,
   } as any);
+const WorkspaceWorkersPairRoute = WorkspaceWorkersPairRouteImport.update({
+  id: "/pair",
+  path: "/pair",
+  getParentRoute: () => WorkspaceWorkersRoute,
+} as any);
 
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute;
@@ -187,6 +193,7 @@ export interface FileRoutesByFullPath {
   "/settings/security": typeof WorkspaceSettingsSecurityRoute;
   "/teams/$teamId": typeof WorkspaceTeamsTeamIdRoute;
   "/workers/$workerId": typeof WorkspaceWorkersWorkerIdRoute;
+  "/workers/pair": typeof WorkspaceWorkersPairRoute;
   "/projects/": typeof WorkspaceProjectsIndexRoute;
   "/settings/": typeof WorkspaceSettingsIndexRoute;
   "/teams/": typeof WorkspaceTeamsIndexRoute;
@@ -209,6 +216,7 @@ export interface FileRoutesByTo {
   "/settings/security": typeof WorkspaceSettingsSecurityRoute;
   "/teams/$teamId": typeof WorkspaceTeamsTeamIdRoute;
   "/workers/$workerId": typeof WorkspaceWorkersWorkerIdRoute;
+  "/workers/pair": typeof WorkspaceWorkersPairRoute;
   "/projects": typeof WorkspaceProjectsIndexRoute;
   "/settings": typeof WorkspaceSettingsIndexRoute;
   "/teams": typeof WorkspaceTeamsIndexRoute;
@@ -237,6 +245,7 @@ export interface FileRoutesById {
   "/_workspace/settings/security": typeof WorkspaceSettingsSecurityRoute;
   "/_workspace/teams/$teamId": typeof WorkspaceTeamsTeamIdRoute;
   "/_workspace/workers/$workerId": typeof WorkspaceWorkersWorkerIdRoute;
+  "/_workspace/workers/pair": typeof WorkspaceWorkersPairRoute;
   "/_workspace/projects/": typeof WorkspaceProjectsIndexRoute;
   "/_workspace/settings/": typeof WorkspaceSettingsIndexRoute;
   "/_workspace/teams/": typeof WorkspaceTeamsIndexRoute;
@@ -265,6 +274,7 @@ export interface FileRouteTypes {
     | "/settings/security"
     | "/teams/$teamId"
     | "/workers/$workerId"
+    | "/workers/pair"
     | "/projects/"
     | "/settings/"
     | "/teams/"
@@ -287,6 +297,7 @@ export interface FileRouteTypes {
     | "/settings/security"
     | "/teams/$teamId"
     | "/workers/$workerId"
+    | "/workers/pair"
     | "/projects"
     | "/settings"
     | "/teams"
@@ -314,6 +325,7 @@ export interface FileRouteTypes {
     | "/_workspace/settings/security"
     | "/_workspace/teams/$teamId"
     | "/_workspace/workers/$workerId"
+    | "/_workspace/workers/pair"
     | "/_workspace/projects/"
     | "/_workspace/settings/"
     | "/_workspace/teams/"
@@ -506,6 +518,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof WorkspaceWorkersWorkerIdRouteImport;
       parentRoute: typeof WorkspaceWorkersRoute;
     };
+    "/_workspace/workers/pair": {
+      id: "/_workspace/workers/pair";
+      path: "/pair";
+      fullPath: "/workers/pair";
+      preLoaderRoute: typeof WorkspaceWorkersPairRouteImport;
+      parentRoute: typeof WorkspaceWorkersRoute;
+    };
   }
 }
 
@@ -553,11 +572,13 @@ const WorkspaceTeamsRouteWithChildren = WorkspaceTeamsRoute._addFileChildren(
 
 interface WorkspaceWorkersRouteChildren {
   WorkspaceWorkersWorkerIdRoute: typeof WorkspaceWorkersWorkerIdRoute;
+  WorkspaceWorkersPairRoute: typeof WorkspaceWorkersPairRoute;
   WorkspaceWorkersIndexRoute: typeof WorkspaceWorkersIndexRoute;
 }
 
 const WorkspaceWorkersRouteChildren: WorkspaceWorkersRouteChildren = {
   WorkspaceWorkersWorkerIdRoute: WorkspaceWorkersWorkerIdRoute,
+  WorkspaceWorkersPairRoute: WorkspaceWorkersPairRoute,
   WorkspaceWorkersIndexRoute: WorkspaceWorkersIndexRoute,
 };
 

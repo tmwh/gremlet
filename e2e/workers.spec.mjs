@@ -50,6 +50,8 @@ test("smoke/US-06.1 enrolls a CLI worker from the browser's token and selected p
     .click();
   await button(main(page), "Add worker").click();
   const dialog = page.getByRole("dialog", { name: "Add worker", exact: true });
+  await dialog.getByRole("radio", { name: /A shared Linux server/ }).check();
+  await expect(dialog.locator("[data-shared-note]")).toContainText("That needs Linux with Docker.");
   const pool = "browser-enrollment-pool";
   await field(dialog, "Worker pool (optional)").fill(pool);
   await button(dialog, "Create enrollment token").click();
@@ -78,10 +80,57 @@ test("smoke/US-06.1 enrolls a CLI worker from the browser's token and selected p
     .getByRole("row")
     .filter({ has: page.getByRole("cell", { name: pool, exact: true }) });
   await expect(row.getByText("Online", { exact: true })).toBeVisible();
-  await expect(row.getByText("Organization worker", { exact: true })).toBeVisible();
+  await expect(row.getByText(/^Shared worker · /)).toBeVisible();
   await row.getByRole("link").click();
   await expect(page).toHaveURL(`${platform.origin}/workers/${registered.id}`);
   await expect(
     main(page).getByRole("heading", { name: registered.hostname, exact: true }),
   ).toBeVisible();
+});
+
+test("smoke/TMW-102 pairs this computer from the browser's Add worker dialog and from the link the CLI prints, as personal workers", async ({
+  page,
+  platform,
+}) => {
+  test.setTimeout(120_000);
+  const api = await platform.setup();
+  await signIn(page, platform.origin);
+  await page.goto(`${platform.origin}/workers`);
+  await button(main(page), "Add worker").click();
+  const dialog = page.getByRole("dialog", { name: "Add worker", exact: true });
+  await expect(dialog.getByRole("radio", { name: /This computer/ })).toBeChecked();
+  await expect(dialog.getByText(/^gremlet worker pair --server /)).toHaveText(
+    `gremlet worker pair --server '${platform.origin}'`,
+  );
+
+  const first = platform.worker("browser-pair").pair();
+  await expect.poll(() => first.stdout.includes("Pairing code:")).toBe(true);
+  const code = first.stdout.match(/Pairing code: (\S+)/)[1];
+  const fingerprint = first.stdout.match(/key fingerprint shown there is (\S+)\./)[1];
+  await field(dialog, "Pairing code").fill(code);
+  await button(dialog, "Confirm pairing").click();
+  await expect(dialog.getByText("Paired as your personal worker", { exact: true })).toBeVisible();
+  await expect(dialog.locator("[data-key-fingerprint]")).toHaveText(fingerprint);
+  await expect.poll(() => first.status).toBe(0);
+  await button(dialog, "Done").click();
+
+  const second = platform.worker("link-pair").pair();
+  await expect.poll(() => second.stdout.includes("Confirm it at")).toBe(true);
+  const link = second.stdout.match(/Confirm it at (\S+) within/)[1];
+  expect(link.startsWith(`${platform.origin}/workers/pair?code=`)).toBe(true);
+  await page.goto(link);
+  await expect(main(page).getByRole("heading", { name: "Pair a computer" })).toBeVisible();
+  await expect(field(main(page), "Pairing code")).toHaveValue(
+    second.stdout.match(/Pairing code: (\S+)/)[1],
+  );
+  await button(main(page), "Confirm pairing").click();
+  await expect(main(page).getByText("Paired as your personal worker")).toBeVisible();
+  await expect.poll(() => second.status).toBe(0);
+
+  const { items } = await api("/v1/workers");
+  expect(items).toHaveLength(2);
+  for (const worker of items) expect(worker.owner_member_id).toBeTruthy();
+  await page.goto(`${platform.origin}/workers`);
+  const table = main(page).getByRole("table", { name: "Workers", exact: true });
+  await expect(table.getByText("Your personal worker", { exact: true })).toHaveCount(2);
 });
