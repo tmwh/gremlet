@@ -95,3 +95,14 @@ jobs:
           path: |
             ${{ runner.temp }}/fixture.json
             ${{ runner.temp }}/w7-samples.json
+      - name: Enforce warm readiness and incremental checkpoint bounds
+        run: |
+          warm_ready_limit=2.5 # Linux baseline peak: 1.106 s.
+          checkpoint_limit=5.0 # Linux baseline peak: 2.570 s.
+          samples="$RUNNER_TEMP/w7-samples.json"
+          jq -e --argjson max "$warm_ready_limit" '
+            all(.[]; (.warm_ready_s | type) == "number" and .warm_ready_s <= $max)
+          ' "$samples" || { echo "::error::Warm workspace readiness exceeded $warm_ready_limit s"; exit 1; }
+          jq -e --argjson max "$checkpoint_limit" '
+            all(.[]; (.incremental_checkpoint_s | type) == "number" and .incremental_checkpoint_s <= $max)
+          ' "$samples" || { echo "::error::Incremental checkpoint exceeded $checkpoint_limit s"; exit 1; }
