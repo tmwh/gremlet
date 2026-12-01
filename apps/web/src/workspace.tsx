@@ -47,6 +47,7 @@ import { ApiSessionContext } from "./api-session";
 import { result, type Team, useCompany, useProjects, useTeams } from "./company/queries";
 import { reportingOrder } from "./company/tree";
 import { hostBridge } from "./host-bridge";
+import { useMembers } from "./issue-view/queries";
 import { CommandPalette } from "./issues/command-palette";
 import { NewIssueDialog, type NewIssueDraft } from "./issues/new-issue-dialog";
 import { BottomBar } from "./phone/bottom-bar";
@@ -422,6 +423,7 @@ function PausedBanner() {
   const company = useCompany();
   const session = useContext(ApiSessionContext);
   const cache = useQueryClient();
+  const members = useMembers();
   const holds = useQuery({
     queryKey: company.key("orchestration", "holds", "organization", "banner"),
     enabled: Boolean(company.scope),
@@ -450,7 +452,11 @@ function PausedBanner() {
   const hold = holds.data?.[0];
   if (!hold) return null;
   const by = hold.set_by_member_id;
-  const who = !by ? t`Someone` : by === session?.memberId ? t`You` : `mem_…${by.slice(-4)}`;
+  const who = !by
+    ? t`Someone`
+    : by === session?.memberId
+      ? t`You`
+      : (members.data?.find((member) => member.id === by)?.name ?? t`A member`);
   const when = i18n.date(new Date(hold.created_at), { dateStyle: "medium", timeStyle: "short" });
   const admin = company.role === "owner" || company.role === "admin";
   return (

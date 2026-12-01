@@ -1064,7 +1064,7 @@ acceptance(
     };
     expect(await send(owner, other, "owner-change-mark")).toBeLessThan(1_000);
     expect(await send(other, owner, "member-change-mark")).toBeLessThan(1_000);
-    const memberLabel = `mem_…${member.memberId.slice(-4)}`;
+    const memberLabel = "Acceptance Member";
     await expect(owner.log.getByRole("article", { name: memberLabel })).toContainText(
       "member-change-mark",
     );

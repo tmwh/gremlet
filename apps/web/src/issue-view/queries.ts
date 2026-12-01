@@ -23,13 +23,12 @@ export const refreshingKinds = new Set([
   "notice",
 ]);
 
-export function useIssueComments(issueId: string, poll: boolean) {
+export function useIssueComments(issueId: string) {
   const company = useCompany();
   return useQuery({
     queryKey: viewKey(company, issueId, "comments"),
     enabled: Boolean(company.scope),
     retry: false,
-    refetchInterval: poll ? 2_500 : false,
     queryFn: ({ signal }) => {
       const { client, header } = company.request();
       return allPages(async (cursor) =>
@@ -112,13 +111,12 @@ export function useLatestRun(issueId: string) {
   });
 }
 
-export function useIssueSession(issueId: string, poll: boolean) {
+export function useIssueSession(issueId: string) {
   const company = useCompany();
   return useQuery({
     queryKey: viewKey(company, issueId, "session"),
     enabled: Boolean(company.scope),
     retry: false,
-    refetchInterval: poll ? 10_000 : false,
     queryFn: async ({ signal }) => {
       const { client, header } = company.request();
       return result(
@@ -146,6 +144,19 @@ export function useIssueWaits(issueId: string) {
         }),
       );
       return items.filter((wait) => !wait.resolved_at);
+    },
+  });
+}
+
+export function useMembers() {
+  const company = useCompany();
+  return useQuery({
+    queryKey: company.key("members"),
+    enabled: Boolean(company.scope),
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const { client, header } = company.request();
+      return result(await client.GET("/v1/members", { params: { header }, signal })).items;
     },
   });
 }

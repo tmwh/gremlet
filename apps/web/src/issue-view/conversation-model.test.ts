@@ -118,3 +118,56 @@ test("unread comments stay out of the conversation until a run takes them", () =
   expect(stepTarget({ path: "src/a.ts" })).toBe("src/a.ts");
   expect(stepTarget({ n: 1 })).toBe('{"n":1}');
 });
+
+test("each permission decision is its own line, with what was asked when the event says it", () => {
+  seq = 0;
+  const events = [
+    event("run.started", 1, { inputs: ["comment"] }),
+    event("tool.call", 2, { name: "shell", input: { command: "ls" } }, "t1"),
+    event("permission.decided", 3, {
+      id: "p1",
+      decision: { decision: "allow" },
+      decided_by: "rule",
+      rule: "write_in_workspace",
+    }),
+    event("permission.decided", 4, {
+      id: "p2",
+      decision: { decision: "deny", message: "A person must approve this." },
+      decided_by: "gate",
+      approval_id: "apr_1",
+      tool: "WebFetch",
+      target: "https://example.com",
+    }),
+    event("tool.result", 5, { status: "ok", output: "a" }, "t1"),
+    event("notice", 6, {
+      level: "warning",
+      code: "account_limited",
+      text: "This worker's anthropic login for claude_code reached its limit, which lifts at 15:00.",
+    }),
+  ];
+  const entries = buildConversation({ events, comments: [], live: [], hasTeam: true });
+  const lines = entries.filter((entry) => entry.type === "permission");
+  expect(lines).toEqual([
+    expect.objectContaining({
+      tool: "",
+      target: "",
+      allowed: true,
+      decidedBy: "rule",
+      rule: "write_in_workspace",
+      agent: "sga_lead",
+    }),
+    expect.objectContaining({
+      tool: "WebFetch",
+      target: "https://example.com",
+      allowed: false,
+      decidedBy: "gate",
+    }),
+  ]);
+  const work = entries.filter((entry) => entry.type === "work");
+  expect(work).toHaveLength(1);
+  expect(entries.at(-1)).toMatchObject({
+    type: "notice",
+    code: "account_limited",
+    text: expect.stringContaining("reached its limit"),
+  });
+});

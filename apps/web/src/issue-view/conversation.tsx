@@ -11,7 +11,9 @@ import {
   FileText,
   Info,
   LoaderCircle,
+  ShieldCheck,
   ShieldQuestion,
+  ShieldX,
   Terminal,
   TriangleAlert,
   UsersRound,
@@ -167,6 +169,8 @@ function EntryView({
       );
     case "notice":
       return <Notice entry={entry} />;
+    case "permission":
+      return <PermissionLine entry={entry} names={names} />;
   }
 }
 
@@ -417,10 +421,7 @@ export function PersonMessage({
         aria-hidden
         className="grid size-8 shrink-0 place-items-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground"
       >
-        {name
-          .replace(/^mem_…?/, "")
-          .slice(0, 1)
-          .toUpperCase() || "?"}
+        {name.slice(0, 1).toUpperCase() || "?"}
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
@@ -472,6 +473,43 @@ function Receipt({ comment, source }: { comment: Comment; source?: string }) {
       <Icon aria-hidden className="size-3.5" />
       <span>
         {how === "trigger" ? i18n._(text) : `${i18n._(deliveryLabels[how])} · ${i18n._(text)}`}
+      </span>
+    </p>
+  );
+}
+
+function PermissionLine({
+  entry,
+  names,
+}: {
+  entry: Extract<Entry, { type: "permission" }>;
+  names: Names;
+}) {
+  const { t } = useLingui();
+  const asked = entry.tool || t`A tool call`;
+  const by =
+    entry.decidedBy === "rule"
+      ? t`by the rule ${entry.rule || "?"}`
+      : entry.decidedBy === "gate"
+        ? t`until a person approves it`
+        : entry.decidedBy
+          ? t`with ${names.member(entry.decidedBy)}'s approval`
+          : "";
+  const agent = entry.agent ? names.agent(entry.agent) : null;
+  const Icon = entry.allowed ? ShieldCheck : ShieldX;
+  return (
+    <p
+      className="flex items-start gap-2 px-3 text-xs text-muted-foreground"
+      data-permission={entry.allowed ? "allowed" : "denied"}
+    >
+      <Icon aria-hidden className="mt-px size-3.5 shrink-0" />
+      <span className="min-w-0 flex-1 wrap-anywhere">
+        {agent && !agent.lead && <>{agent.name}: </>}
+        {entry.allowed ? t`${asked} allowed ${by}` : t`${asked} denied ${by}`}
+        {entry.target && <code className="ms-1 font-mono break-all">{entry.target}</code>}
+        <span className="ms-2">
+          <Time at={entry.at} />
+        </span>
       </span>
     </p>
   );

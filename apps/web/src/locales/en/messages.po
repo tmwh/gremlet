@@ -28,7 +28,7 @@ msgid "{0} issues"
 msgstr "{0} issues"
 
 #. placeholder {0}: i18n.number(Math.max(1, Math.round(attachment.size / 1024)))
-#: src/issue-view/conversation.tsx:557
+#: src/issue-view/conversation.tsx:595
 msgid "{0} KB"
 msgstr "{0} KB"
 
@@ -39,7 +39,7 @@ msgid "{0} key · set {1}"
 msgstr "{0} key · set {1}"
 
 #. placeholder {0}: i18n.number(attachment.size / 1024 / 1024, { maximumFractionDigits: 1 })
-#: src/issue-view/conversation.tsx:558
+#: src/issue-view/conversation.tsx:596
 msgid "{0} MB"
 msgstr "{0} MB"
 
@@ -49,15 +49,23 @@ msgid "{0} seconds"
 msgstr "{0} seconds"
 
 #. placeholder {0}: i18n.number(run.tokens)
-#: src/issue-view/conversation.tsx:224
+#: src/issue-view/conversation.tsx:228
 msgid "{0} tokens"
 msgstr "{0} tokens"
 
-#: src/issue-view/conversation.tsx:299
+#: src/issue-view/conversation.tsx:508
+msgid "{asked} allowed {by}"
+msgstr "{asked} allowed {by}"
+
+#: src/issue-view/conversation.tsx:508
+msgid "{asked} denied {by}"
+msgstr "{asked} denied {by}"
+
+#: src/issue-view/conversation.tsx:303
 msgid "{count, plural, one {Worked for {took} · # step} other {Worked for {took} · # steps}}"
 msgstr "{count, plural, one {Worked for {took} · # step} other {Worked for {took} · # steps}}"
 
-#: src/issue-view/conversation.tsx:297
+#: src/issue-view/conversation.tsx:301
 msgid "{count, plural, one {Working · # step so far} other {Working · # steps so far}}"
 msgstr "{count, plural, one {Working · # step so far} other {Working · # steps so far}}"
 
@@ -163,11 +171,11 @@ msgstr "A budget holds this work."
 msgid "A clone per issue, in a container"
 msgstr "A clone per issue, in a container"
 
-#: src/issue-view/conversation.tsx:34
+#: src/issue-view/conversation.tsx:36
 msgid "a comment"
 msgstr "a comment"
 
-#: src/issue-view/conversation.tsx:40
+#: src/issue-view/conversation.tsx:42
 msgid "a finished command"
 msgstr "a finished command"
 
@@ -179,16 +187,21 @@ msgstr "A JSON object. Saving replaces all additional settings."
 msgid "A login stays where the harness keeps it on this computer and also works outside Gremlet."
 msgstr "A login stays where the harness keeps it on this computer and also works outside Gremlet."
 
+#: src/issue-view/issue-view.tsx:101
+#: src/workspace.tsx:459
+msgid "A member"
+msgstr "A member"
+
 #: src/company/workspace/policy-values.tsx:14
 msgid "A member’s existing checkout"
 msgstr "A member’s existing checkout"
 
-#: src/issue-view/conversation.tsx:41
+#: src/issue-view/conversation.tsx:43
 msgid "a resume"
 msgstr "a resume"
 
 #: src/issue-view/composer.tsx:82
-#: src/issue-view/conversation.tsx:37
+#: src/issue-view/conversation.tsx:39
 msgid "a review"
 msgstr "a review"
 
@@ -200,12 +213,12 @@ msgstr "A run without a worker ends immediately. Otherwise, the worker is asked 
 msgid "A sample list of team assignments."
 msgstr "A sample list of team assignments."
 
-#: src/issue-view/conversation.tsx:38
+#: src/issue-view/conversation.tsx:40
 msgid "a sub-issue"
 msgstr "a sub-issue"
 
 #: src/issue-view/composer.tsx:78
-#: src/issue-view/conversation.tsx:39
+#: src/issue-view/conversation.tsx:41
 msgid "a timer"
 msgstr "a timer"
 
@@ -213,6 +226,10 @@ msgstr "a timer"
 #: src/issue-view/composer.tsx:196
 msgid "a timer until {0}"
 msgstr "a timer until {0}"
+
+#: src/issue-view/conversation.tsx:489
+msgid "A tool call"
+msgstr "A tool call"
 
 #: src/workers/organization-keys.tsx:76
 msgid "A worker that is not signed in to a harness uses the organization's key for it. Workers created on demand use only these."
@@ -226,11 +243,11 @@ msgstr "A worktree per issue"
 msgid "About this issue"
 msgstr "About this issue"
 
-#: src/issue-view/conversation.tsx:463
+#: src/issue-view/conversation.tsx:464
 msgid "accepted, read after the current step"
 msgstr "accepted, read after the current step"
 
-#: src/issue-view/conversation.tsx:465
+#: src/issue-view/conversation.tsx:466
 msgid "accepted, step stopped and read at once"
 msgstr "accepted, step stopped and read at once"
 
@@ -322,7 +339,7 @@ msgid "After this wait, a worker that has to fetch the repository can be used."
 msgstr "After this wait, a worker that has to fetch the repository can be used."
 
 #: src/design-reference.tsx:517
-#: src/issue-view/issue-view.tsx:83
+#: src/issue-view/issue-view.tsx:90
 msgid "Agent"
 msgstr "Agent"
 
@@ -334,7 +351,7 @@ msgstr "Agent repository access"
 msgid "Agent saved."
 msgstr "Agent saved."
 
-#: src/workspace.tsx:89
+#: src/workspace.tsx:90
 msgid "Agent workspace"
 msgstr "Agent workspace"
 
@@ -367,7 +384,7 @@ msgstr "all teams"
 msgid "All teams"
 msgstr "All teams"
 
-#: src/workspace.tsx:463
+#: src/workspace.tsx:469
 msgid "All teams are paused. {who} paused them on {when}. Nothing new starts until someone resumes them."
 msgstr "All teams are paused. {who} paused them on {when}. Nothing new starts until someone resumes them."
 
@@ -393,12 +410,12 @@ msgid "An agent can only have the team’s access or less."
 msgstr "An agent can only have the team’s access or less."
 
 #: src/issue-view/composer.tsx:80
-#: src/issue-view/conversation.tsx:35
+#: src/issue-view/conversation.tsx:37
 msgid "an answer"
 msgstr "an answer"
 
 #: src/issue-view/composer.tsx:81
-#: src/issue-view/conversation.tsx:36
+#: src/issue-view/conversation.tsx:38
 msgid "an approval"
 msgstr "an approval"
 
@@ -489,7 +506,7 @@ msgid "Archived"
 msgstr "Archived"
 
 #. placeholder {0}: step.name
-#: src/issue-view/conversation.tsx:338
+#: src/issue-view/conversation.tsx:342
 msgid "Asked to use {0}"
 msgstr "Asked to use {0}"
 
@@ -509,7 +526,7 @@ msgstr "Assigned to me"
 msgid "Assigned to Operations."
 msgstr "Assigned to Operations."
 
-#: src/issue-view/conversation.tsx:33
+#: src/issue-view/conversation.tsx:35
 msgid "assignment"
 msgstr "assignment"
 
@@ -534,7 +551,7 @@ msgstr "Attach files"
 msgid "Avatars and skeleton"
 msgstr "Avatars and skeleton"
 
-#: src/workspace.tsx:408
+#: src/workspace.tsx:409
 msgid "Back"
 msgstr "Back"
 
@@ -585,6 +602,11 @@ msgstr "Build output: {action}"
 #: src/company/teams/team-queue.tsx:171
 msgid "By priority, then by how long the oldest trigger has waited"
 msgstr "By priority, then by how long the oldest trigger has waited"
+
+#. placeholder {0}: entry.rule || "?"
+#: src/issue-view/conversation.tsx:492
+msgid "by the rule {0}"
+msgstr "by the rule {0}"
 
 #: src/company/orchestration/controls.tsx:347
 #: src/company/projects/add-project-dialog.tsx:186
@@ -765,7 +787,7 @@ msgstr "Codex CLI"
 msgid "Codex CLI only enforces some per-subagent tool limits. It can disable groups of tools, but does not support a per-subagent allowlist for every tool."
 msgstr "Codex CLI only enforces some per-subagent tool limits. It can disable groups of tools, but does not support a per-subagent allowlist for every tool."
 
-#: src/workspace.tsx:205
+#: src/workspace.tsx:206
 msgid "Collapse teams in {name}"
 msgstr "Collapse teams in {name}"
 
@@ -774,8 +796,8 @@ msgid "Command finished"
 msgstr "Command finished"
 
 #: src/issues/command-palette.tsx:269
-#: src/workspace.tsx:344
-#: src/workspace.tsx:346
+#: src/workspace.tsx:345
+#: src/workspace.tsx:347
 msgid "Command palette"
 msgstr "Command palette"
 
@@ -871,7 +893,7 @@ msgstr "Continue to sign-in"
 msgid "Controls"
 msgstr "Controls"
 
-#: src/issue-view/conversation.tsx:99
+#: src/issue-view/conversation.tsx:101
 msgid "Conversation"
 msgstr "Conversation"
 
@@ -928,7 +950,7 @@ msgstr "Could not delete the secret."
 msgid "Could not load all repository reports for this worker."
 msgstr "Could not load all repository reports for this worker."
 
-#: src/issue-view/issue-view.tsx:219
+#: src/issue-view/issue-view.tsx:226
 msgid "Could not load comments."
 msgstr "Could not load comments."
 
@@ -1066,7 +1088,7 @@ msgstr "Could not remove this worker. Try again."
 msgid "Could not resolve workspace policy."
 msgstr "Could not resolve workspace policy."
 
-#: src/workspace.tsx:480
+#: src/workspace.tsx:486
 msgid "Could not resume the teams. Try again."
 msgstr "Could not resume the teams. Try again."
 
@@ -1087,7 +1109,7 @@ msgid "Could not save the workspace policy. Try again."
 msgstr "Could not save the workspace policy. Try again."
 
 #: src/phone/more-page.tsx:222
-#: src/workspace.tsx:513
+#: src/workspace.tsx:519
 msgid "Could not sign out. Try again."
 msgstr "Could not sign out. Try again."
 
@@ -1232,16 +1254,16 @@ msgstr "Deliverable review"
 msgid "Delivered to the worker"
 msgstr "Delivered to the worker"
 
-#: src/issue-view/conversation.tsx:357
+#: src/issue-view/conversation.tsx:361
 msgid "denied"
 msgstr "denied"
 
 #: src/phone/more-page.tsx:69
-#: src/workspace.tsx:132
+#: src/workspace.tsx:133
 msgid "Design system"
 msgstr "Design system"
 
-#: src/workspace.tsx:63
+#: src/workspace.tsx:64
 msgid "Desktop"
 msgstr "Desktop"
 
@@ -1312,7 +1334,7 @@ msgstr "Edit an issue"
 msgid "Edit override for {name}"
 msgstr "Edit override for {name}"
 
-#: src/issue-view/conversation.tsx:433
+#: src/issue-view/conversation.tsx:434
 msgid "edited"
 msgstr "edited"
 
@@ -1342,7 +1364,7 @@ msgstr "Effort"
 msgid "Email"
 msgstr "Email"
 
-#: src/issue-view/conversation.tsx:192
+#: src/issue-view/conversation.tsx:196
 msgid "Ended"
 msgstr "Ended"
 
@@ -1427,16 +1449,16 @@ msgstr "Everything else in the workspace, and this device."
 msgid "Example issue list"
 msgstr "Example issue list"
 
-#: src/workspace.tsx:205
+#: src/workspace.tsx:206
 msgid "Expand teams in {name}"
 msgstr "Expand teams in {name}"
 
-#: src/issue-view/conversation.tsx:360
+#: src/issue-view/conversation.tsx:364
 msgid "failed"
 msgstr "failed"
 
 #: src/issue-view/composer.tsx:213
-#: src/issue-view/conversation.tsx:48
+#: src/issue-view/conversation.tsx:50
 msgid "Failed"
 msgstr "Failed"
 
@@ -1457,7 +1479,7 @@ msgstr "Find your teams and manage their rosters and settings."
 msgid "Finding the team’s project…"
 msgstr "Finding the team’s project…"
 
-#: src/issue-view/conversation.tsx:45
+#: src/issue-view/conversation.tsx:47
 msgid "Finished"
 msgstr "Finished"
 
@@ -1708,7 +1730,7 @@ msgstr "Instructions"
 
 #: src/issue-view/composer.tsx:457
 #: src/issue-view/composer.tsx:789
-#: src/issue-view/conversation.tsx:55
+#: src/issue-view/conversation.tsx:57
 msgid "Interrupt"
 msgstr "Interrupt"
 
@@ -1716,7 +1738,7 @@ msgstr "Interrupt"
 msgid "Interrupt · stopping the step"
 msgstr "Interrupt · stopping the step"
 
-#: src/issue-view/conversation.tsx:359
+#: src/issue-view/conversation.tsx:363
 msgid "interrupted"
 msgstr "interrupted"
 
@@ -1769,11 +1791,11 @@ msgstr "Issues of this team"
 msgid "Its credential is revoked and its connection closes at once, and it stays listed as revoked. Its runs wait for a worker, or start again on another worker of a replaceable pool. To use this machine again, pair it again."
 msgstr "Its credential is revoked and its connection closes at once, and it stays listed as revoked. Its runs wait for a worker, or start again on another worker of a replaceable pool. To use this machine again, pair it again."
 
-#: src/issue-view/conversation.tsx:136
+#: src/issue-view/conversation.tsx:138
 msgid "Jump to latest"
 msgstr "Jump to latest"
 
-#: src/issue-view/conversation.tsx:136
+#: src/issue-view/conversation.tsx:138
 msgid "Jump to live"
 msgstr "Jump to live"
 
@@ -1826,7 +1848,7 @@ msgid "Last used {0}"
 msgstr "Last used {0}"
 
 #: src/company/teams/team-roster.tsx:83
-#: src/issue-view/issue-view.tsx:86
+#: src/issue-view/issue-view.tsx:93
 msgid "Lead"
 msgstr "Lead"
 
@@ -1852,7 +1874,7 @@ msgstr "Limited until {0}"
 msgid "Limits on each worker"
 msgstr "Limits on each worker"
 
-#: src/issue-view/conversation.tsx:236
+#: src/issue-view/conversation.tsx:240
 msgid "Live"
 msgstr "Live"
 
@@ -1861,7 +1883,7 @@ msgid "Load more"
 msgstr "Load more"
 
 #. placeholder {0}: attachment.filename
-#: src/issue-view/conversation.tsx:539
+#: src/issue-view/conversation.tsx:577
 msgid "Loading {0}"
 msgstr "Loading {0}"
 
@@ -1929,7 +1951,7 @@ msgstr "Loading secret names…"
 msgid "Loading teams…"
 msgstr "Loading teams…"
 
-#: src/issue-view/issue-view.tsx:206
+#: src/issue-view/issue-view.tsx:213
 msgid "Loading the conversation…"
 msgstr "Loading the conversation…"
 
@@ -1982,7 +2004,7 @@ msgstr "M0 · Foundations"
 msgid "Machine"
 msgstr "Machine"
 
-#: src/workspace.tsx:59
+#: src/workspace.tsx:60
 msgid "Manage"
 msgstr "Manage"
 
@@ -2027,7 +2049,7 @@ msgstr "Member ID:"
 
 #: src/company/teams/team-chat.tsx:219
 #: src/issue-view/composer.tsx:635
-#: src/issue-view/conversation.tsx:53
+#: src/issue-view/conversation.tsx:55
 msgid "Message"
 msgstr "Message"
 
@@ -2080,7 +2102,7 @@ msgid "Navigation"
 msgstr "Navigation"
 
 #: src/issue-view/composer.tsx:209
-#: src/issue-view/conversation.tsx:47
+#: src/issue-view/conversation.tsx:49
 #: src/issues/list-status.ts:22
 msgid "Needs you"
 msgstr "Needs you"
@@ -2093,7 +2115,7 @@ msgstr "Never used"
 #: src/company/teams/team-chat.tsx:242
 #: src/issues/command-palette.tsx:96
 #: src/issues/new-issue-dialog.tsx:133
-#: src/workspace.tsx:359
+#: src/workspace.tsx:360
 msgid "New issue"
 msgstr "New issue"
 
@@ -2234,7 +2256,7 @@ msgstr "No shared worker runs containers"
 msgid "No signed-in account"
 msgstr "No signed-in account"
 
-#: src/issue-view/conversation.tsx:457
+#: src/issue-view/conversation.tsx:458
 msgid "No team is assigned to read this"
 msgstr "No team is assigned to read this"
 
@@ -2471,7 +2493,7 @@ msgstr "Only this worker's owner manages its logins."
 msgid "Open"
 msgstr "Open"
 
-#: src/issue-view/issue-view.tsx:181
+#: src/issue-view/issue-view.tsx:188
 msgid "Open issue"
 msgstr "Open issue"
 
@@ -2783,7 +2805,7 @@ msgid "Queue"
 msgstr "Queue"
 
 #: src/issue-view/composer.tsx:167
-#: src/issue-view/conversation.tsx:56
+#: src/issue-view/conversation.tsx:58
 msgid "Queued"
 msgstr "Queued"
 
@@ -2808,15 +2830,15 @@ msgstr "Read the notice"
 msgid "Read the provider's notice before {0} uses a login."
 msgstr "Read the provider's notice before {0} uses a login."
 
-#: src/issue-view/conversation.tsx:459
+#: src/issue-view/conversation.tsx:460
 msgid "Read when the next run started"
 msgstr "Read when the next run started"
 
-#: src/issue-view/conversation.tsx:466
+#: src/issue-view/conversation.tsx:467
 msgid "Read when the run ended"
 msgstr "Read when the run ended"
 
-#: src/issue-view/conversation.tsx:461
+#: src/issue-view/conversation.tsx:462
 msgid "Read when the run started"
 msgstr "Read when the run started"
 
@@ -2840,7 +2862,7 @@ msgstr "Recent history only is unavailable."
 msgid "Recent issues"
 msgstr "Recent issues"
 
-#: src/issue-view/issue-view.tsx:198
+#: src/issue-view/issue-view.tsx:205
 msgid "Reconnecting. Nothing is lost: the conversation continues from where it stopped."
 msgstr "Reconnecting. Nothing is lost: the conversation continues from where it stopped."
 
@@ -2962,7 +2984,7 @@ msgid "Resume"
 msgstr "Resume"
 
 #: src/company/orchestration/controls.tsx:44
-#: src/workspace.tsx:475
+#: src/workspace.tsx:481
 msgid "Resume all teams"
 msgstr "Resume all teams"
 
@@ -3020,7 +3042,7 @@ msgstr "Role"
 msgid "Roster"
 msgstr "Roster"
 
-#: src/issue-view/conversation.tsx:196
+#: src/issue-view/conversation.tsx:200
 msgid "Run {number}"
 msgstr "Run {number}"
 
@@ -3213,7 +3235,7 @@ msgid "Sheet"
 msgstr "Sheet"
 
 #. placeholder {0}: Math.min(hidden, pageSize)
-#: src/issue-view/conversation.tsx:114
+#: src/issue-view/conversation.tsx:116
 msgid "Show {0} earlier entries"
 msgstr "Show {0} earlier entries"
 
@@ -3248,7 +3270,7 @@ msgstr "Sidebar and separator"
 #: src/routes/sign-in.tsx:31
 #: src/routes/sign-in.tsx:33
 #: src/workers/worker-logins.tsx:168
-#: src/workspace.tsx:146
+#: src/workspace.tsx:147
 msgid "Sign in"
 msgstr "Sign in"
 
@@ -3271,7 +3293,7 @@ msgstr "Sign in to view issues for your organization."
 
 #: src/desktop/this-computer.tsx:212
 #: src/phone/more-page.tsx:218
-#: src/workspace.tsx:509
+#: src/workspace.tsx:515
 msgid "Sign out"
 msgstr "Sign out"
 
@@ -3315,7 +3337,7 @@ msgid "Signing in needs this worker online."
 msgstr "Signing in needs this worker online."
 
 #: src/phone/more-page.tsx:218
-#: src/workspace.tsx:509
+#: src/workspace.tsx:515
 msgid "Signing out…"
 msgstr "Signing out…"
 
@@ -3332,8 +3354,8 @@ msgstr "Skip to content"
 msgid "Some results could not be loaded."
 msgstr "Some results could not be loaded."
 
-#: src/issue-view/issue-view.tsx:92
-#: src/workspace.tsx:453
+#: src/issue-view/issue-view.tsx:99
+#: src/workspace.tsx:456
 msgid "Someone"
 msgstr "Someone"
 
@@ -3353,7 +3375,7 @@ msgstr "Start with a capital letter, like OPS."
 msgid "Start with a letter, up to 10 letters and digits. Leave blank to generate one."
 msgstr "Start with a letter, up to 10 letters and digits. Leave blank to generate one."
 
-#: src/issue-view/conversation.tsx:200
+#: src/issue-view/conversation.tsx:204
 msgid "started by {source}"
 msgstr "started by {source}"
 
@@ -3380,7 +3402,7 @@ msgstr "Status type"
 
 #: src/issue-view/composer.tsx:455
 #: src/issue-view/composer.tsx:783
-#: src/issue-view/conversation.tsx:54
+#: src/issue-view/conversation.tsx:56
 msgid "Steer"
 msgstr "Steer"
 
@@ -3417,7 +3439,7 @@ msgstr "Stop using this login"
 #: src/company/orchestration/controls.tsx:51
 #: src/company/teams/team-queue.tsx:69
 #: src/issue-view/composer.tsx:64
-#: src/issue-view/conversation.tsx:49
+#: src/issue-view/conversation.tsx:51
 msgid "Stopped"
 msgstr "Stopped"
 
@@ -3433,7 +3455,7 @@ msgstr "Stored encrypted. Gremlet never shows it again."
 msgid "Sub-issue update"
 msgstr "Sub-issue update"
 
-#: src/issue-view/issue-view.tsx:86
+#: src/issue-view/issue-view.tsx:93
 msgid "Subagent"
 msgstr "Subagent"
 
@@ -3476,7 +3498,7 @@ msgstr "Team"
 msgid "Team instructions"
 msgstr "Team instructions"
 
-#: src/issue-view/issue-view.tsx:80
+#: src/issue-view/issue-view.tsx:87
 msgid "Team lead"
 msgstr "Team lead"
 
@@ -3594,7 +3616,7 @@ msgstr "The sign-in terminal did not complete. Check that the worker is online a
 msgid "The stored disk budget cannot be saved exactly. Enter a new disk budget or clear the policy before saving."
 msgstr "The stored disk budget cannot be saved exactly. Enter a new disk budget or clear the policy before saving."
 
-#: src/issue-view/issue-view.tsx:97
+#: src/issue-view/issue-view.tsx:104
 msgid "The team"
 msgstr "The team"
 
@@ -3650,7 +3672,7 @@ msgstr "The worker on this computer keeps running in the menu bar when you close
 msgid "Theme"
 msgstr "Theme"
 
-#: src/issue-view/conversation.tsx:335
+#: src/issue-view/conversation.tsx:339
 msgid "Thinking"
 msgstr "Thinking"
 
@@ -3669,7 +3691,7 @@ msgstr "This app is not connected to an instance."
 #: src/routes/_workspace.this-computer.tsx:12
 #: src/workers/add-worker-dialog.tsx:77
 #: src/workers/add-worker-dialog.tsx:276
-#: src/workspace.tsx:64
+#: src/workspace.tsx:65
 msgid "This computer"
 msgstr "This computer"
 
@@ -3689,7 +3711,7 @@ msgstr "This issue is held."
 msgid "This issue will be unassigned."
 msgstr "This issue will be unassigned."
 
-#: src/issue-view/issue-view.tsx:201
+#: src/issue-view/issue-view.tsx:208
 msgid "This issue’s live conversation is not available to you."
 msgstr "This issue’s live conversation is not available to you."
 
@@ -3761,7 +3783,7 @@ msgstr "This worker hasn’t reported a repository copy for any project you can 
 msgid "This worker isn’t in your organization’s worker list."
 msgstr "This worker isn’t in your organization’s worker list."
 
-#: src/issue-view/conversation.tsx:336
+#: src/issue-view/conversation.tsx:340
 msgid "Thought"
 msgstr "Thought"
 
@@ -3877,6 +3899,10 @@ msgstr "Unofficial clients"
 msgid "Unread only"
 msgstr "Unread only"
 
+#: src/issue-view/conversation.tsx:494
+msgid "until a person approves it"
+msgstr "until a person approves it"
+
 #: src/company/teams/team-chat.tsx:28
 #: src/company/teams/team-queue.tsx:168
 msgid "Up next"
@@ -3981,7 +4007,7 @@ msgstr "Wait for a worker with the repository: {wait}"
 
 #: src/company/teams/team-chat.tsx:29
 #: src/issue-view/composer.tsx:193
-#: src/issue-view/conversation.tsx:46
+#: src/issue-view/conversation.tsx:48
 msgid "Waiting"
 msgstr "Waiting"
 
@@ -4060,11 +4086,16 @@ msgstr "When an issue closes: {0}"
 msgid "Where it differs"
 msgstr "Where it differs"
 
+#. placeholder {0}: names.member(entry.decidedBy)
+#: src/issue-view/conversation.tsx:496
+msgid "with {0}'s approval"
+msgstr "with {0}'s approval"
+
 #: src/workers/add-worker-dialog.tsx:305
 msgid "With the Gremlet CLI installed on the other machine, save the token in a private file named <0>{tokenFile}</0> with mode 600. Use a text editor, not your shell."
 msgstr "With the Gremlet CLI installed on the other machine, save the token in a private file named <0>{tokenFile}</0> with mode 600. Use a text editor, not your shell."
 
-#: src/workspace.tsx:58
+#: src/workspace.tsx:59
 msgid "Work"
 msgstr "Work"
 
@@ -4149,7 +4180,7 @@ msgstr "Working"
 #: src/design-reference.tsx:355
 #: src/phone/more-page.tsx:53
 #: src/surface-page.tsx:32
-#: src/workspace.tsx:334
+#: src/workspace.tsx:335
 msgid "Workspace"
 msgstr "Workspace"
 
@@ -4167,7 +4198,7 @@ msgstr "Workspace limit: {0}"
 msgid "Workspace limits aren’t reported. Drain and rename aren’t available here."
 msgstr "Workspace limits aren’t reported. Drain and rename aren’t available here."
 
-#: src/workspace.tsx:95
+#: src/workspace.tsx:96
 msgid "Workspace navigation"
 msgstr "Workspace navigation"
 
@@ -4222,8 +4253,8 @@ msgstr "Write what needs doing on the first line."
 msgid "Writing teams take turns using one checkout on each worker."
 msgstr "Writing teams take turns using one checkout on each worker."
 
-#: src/issue-view/issue-view.tsx:93
-#: src/workspace.tsx:453
+#: src/issue-view/issue-view.tsx:100
+#: src/workspace.tsx:458
 msgid "You"
 msgstr "You"
 
@@ -4239,7 +4270,7 @@ msgstr "You're all caught up"
 msgid "Your personal worker"
 msgstr "Your personal worker"
 
-#: src/issue-view/issue-view.tsx:200
+#: src/issue-view/issue-view.tsx:207
 msgid "Your session has ended. Sign in again to follow this issue live."
 msgstr "Your session has ended. Sign in again to follow this issue live."
 

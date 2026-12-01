@@ -18,6 +18,7 @@ import {
   useIssueSession,
   useIssueWaits,
   useLatestRun,
+  useMembers,
   useTranscript,
   useWorkers,
 } from "./queries";
@@ -32,21 +33,27 @@ export function IssueView({ issue, embedded = false }: { issue: Issue; embedded?
   const feed = useTranscript(issue.id);
   const run = useLatestRun(issue.id).data;
   const running = Boolean(run && run.state !== "ended");
-  const [poll, setPoll] = useState(false);
-  const comments = useIssueComments(issue.id, poll);
+  const comments = useIssueComments(issue.id);
   const attachments = useIssueAttachments(issue.id);
-  const issueSession = useIssueSession(issue.id, running).data;
+  const issueSession = useIssueSession(issue.id).data;
+  const memberList = useMembers();
+  const members = memberList.data ?? [];
+  const newestStranger = (comments.data ?? [])
+    .filter(
+      (comment) =>
+        comment.author_member_id && !members.some(({ id }) => id === comment.author_member_id),
+    )
+    .reduce((newest, comment) => Math.max(newest, Date.parse(comment.created_at)), 0);
+  if (memberList.isSuccess && !memberList.isFetching && newestStranger > memberList.dataUpdatedAt)
+    void memberList.refetch();
+  const liveSince = running ? run?.started_at : undefined;
+  const unread = (comments.data ?? []).filter((comment) => isUnread(comment, hasTeam, liveSince));
   const waits = useIssueWaits(issue.id).data ?? [];
   const holds = useActiveHolds().data ?? [];
   const workers = useWorkers().data ?? [];
   const [editing, setEditing] = useState<Comment>();
   const [draft, setDraft] = useState({ text: "", version: 0 });
   const [notice, setNotice] = useState<string>();
-
-  const liveSince = running ? run?.started_at : undefined;
-  const unread = (comments.data ?? []).filter((comment) => isUnread(comment, hasTeam, liveSince));
-  const waitingOnDelivery = unread.some((comment) => comment.author_member_id === memberId);
-  if (waitingOnDelivery !== poll) setPoll(waitingOnDelivery);
 
   const entries = useMemo(
     () =>
@@ -91,7 +98,7 @@ export function IssueView({ issue, embedded = false }: { issue: Issue; embedded?
     member(id) {
       if (!id) return t`Someone`;
       if (id === memberId) return t`You`;
-      return `mem_…${id.slice(-4)}`;
+      return members.find((member) => member.id === id)?.name ?? t`A member`;
     },
   };
   const leadName = lead?.name ?? t`The team`;

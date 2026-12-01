@@ -52,7 +52,18 @@ export type Entry =
       live: boolean;
     }
   | { type: "comment"; id: string; comment: Comment; readAt?: { runId: string; source: string } }
-  | { type: "notice"; id: string; level: string; code: string; text: string; at: string };
+  | { type: "notice"; id: string; level: string; code: string; text: string; at: string }
+  | {
+      type: "permission";
+      id: string;
+      agent: string | null;
+      tool: string;
+      target: string;
+      allowed: boolean;
+      decidedBy: string;
+      rule: string;
+      at: string;
+    };
 
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value)
@@ -273,6 +284,21 @@ export function buildConversation({
           at: event.occurred_at,
         });
         break;
+      case "permission.decided": {
+        const decision = record(payload.decision);
+        entries.push({
+          type: "permission",
+          id: `event-${event.seq}`,
+          agent: text(payload.agent) || event.agent || null,
+          tool: text(payload.tool),
+          target: typeof payload.target === "string" ? payload.target : stepTarget(payload.target),
+          allowed: (text(decision.decision) || text(payload.decision)) === "allow",
+          decidedBy: text(payload.decided_by),
+          rule: text(payload.rule),
+          at: event.occurred_at,
+        });
+        break;
+      }
       case "notice":
         work = undefined;
         entries.push({

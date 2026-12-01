@@ -213,7 +213,11 @@ export async function runIssueStream({
                 ) {
                   void invalidateCompany();
                 }
-                if (["issue", "comment", "run", "wait", "hold"].includes(payload.entity_type)) {
+                if (
+                  ["issue", "comment", "run", "session_run", "wait", "hold"].includes(
+                    payload.entity_type,
+                  )
+                ) {
                   void invalidateOrchestration();
                 }
               }

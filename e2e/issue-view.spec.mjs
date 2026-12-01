@@ -117,7 +117,7 @@ test("smoke/US-14.3 shows an attached image in place and each person's comment w
   await other.getByRole("textbox", { name: "Message" }).fill("I see it too.");
   await other.getByRole("button", { name: "Send", exact: true }).click();
   await expect(other.getByRole("log").getByRole("img", { name: "screen.png" })).toBeVisible();
-  const memberLabel = `mem_…${member.memberId.slice(-4)}`;
+  const memberLabel = "Acceptance Member";
   await expect(log.getByRole("article", { name: memberLabel })).toContainText("I see it too.");
   await expect(log.getByRole("article", { name: "You" })).toContainText(
     "The header overlaps here.",
