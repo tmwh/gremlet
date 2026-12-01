@@ -82,7 +82,8 @@ pub struct Installation {
 
 impl Installation {
     /// Runs `spec` (the harness's `--version`) in a probe workspace and takes the first word of
-    /// its output that starts with a digit as the version.
+    /// its output that starts with a digit as the version; a word is also split at `/`, as in
+    /// `omp/19.2.1`.
     pub async fn probe(rt: &dyn WorkspaceRuntime, spec: ProcessSpec) -> Result<Self> {
         let ws = rt
             .ensure(&WorkspaceSpec {
@@ -105,7 +106,7 @@ impl Installation {
         }
         child.wait().await?;
         let version = out
-            .split_whitespace()
+            .split(|c: char| c.is_whitespace() || c == '/')
             .find(|w| w.starts_with(|c: char| c.is_ascii_digit()))
             .ok_or_else(|| Error::NotInstalled(format!("unexpected version output {out:?}")))?;
         Ok(Self {

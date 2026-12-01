@@ -36,7 +36,7 @@ use crate::run::{
     PathTrigger, RosterAgent, RunCx, TeamSnapshot,
 };
 use crate::runtime::{WorkspaceRuntime, WorkspaceSpec};
-use crate::session::{Bundle, BundleRoot, EmittedIndex, Origin, SessionCx};
+use crate::session::{Bundle, BundleFile, BundleRoot, EmittedIndex, Origin, SessionCx};
 
 /// Names the one target that spends model turns to run, such as `claude-code`.
 pub const SELECT_ENV: &str = "GREMLET_CONTRACT_HARNESS";
@@ -984,14 +984,12 @@ async fn s5_toolset(f: &Fixture<'_>) -> Outcome {
     Ok(())
 }
 
-/// Bytes of every file of a bundle, to show later that the harness only appended to them.
-async fn bundle_bytes(bundle: &Bundle) -> Result<Vec<(PathBuf, Vec<u8>)>> {
+/// Bytes of every file of a bundle, to show later that the harness only appended to the files
+/// the layout declares append-only, and that the session grew.
+async fn bundle_bytes(bundle: &Bundle) -> Result<Vec<(BundleFile, Vec<u8>)>> {
     let mut out = Vec::new();
     for file in &bundle.files {
-        out.push((
-            file.rel.clone(),
-            tokio::fs::read(bundle.path_of(file)).await?,
-        ));
+        out.push((file.clone(), tokio::fs::read(bundle.path_of(file)).await?));
     }
     Ok(out)
 }
@@ -1053,12 +1051,16 @@ async fn move_session(
 
     let layout = f.adapter.session_layout(to)?;
     let mut grew = false;
-    for (rel, old) in restored {
-        let now = tokio::fs::read(to.account_home.dir.join(&rel)).await?;
+    for (file, old) in restored {
+        let root = match file.root {
+            BundleRoot::AccountHome => &to.account_home.dir,
+            BundleRoot::Meta => &to.meta_dir,
+        };
+        let now = tokio::fs::read(root.join(&file.rel)).await?;
         ensure!(
-            now.starts_with(&old),
-            "{label}: {} was rewritten, not appended to",
-            rel.display()
+            !file.append_only || now.starts_with(&old),
+            "{label}: {} is declared append-only but was rewritten",
+            file.rel.display()
         );
         grew |= now.len() > old.len();
     }

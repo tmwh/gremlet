@@ -390,7 +390,7 @@ An adapter declares what its harness can do, so the platform and the clients ada
 | - | - | - | - | - |
 | `text_deltas` | yes | yes | yes | yes |
 | `reasoning` | readable thinking blocks, may be summarized by the provider | summaries only, when enabled **(unverified)**; raw reasoning is encrypted | thinking blocks when the provider returns them **(unverified)** | when the agent sends thought chunks |
-| `steer` | after the running tool (priority `next`) | yes | yes, backgrounds a long tool | no in v1; the `_session/steering` extension where advertised |
+| `steer` | after the running tool (priority `next`) | yes | after the running tool (interrupt mode `wait`); oh-my-pi's default would move a long tool to the background | no in v1; the `_session/steering` extension where advertised |
 | `interrupt` | yes | yes | yes | yes, `session/cancel` |
 | `subagent_events` | live, attributed | live, attributed; the role is read from the child's rollout file | live after subscribing, attributed | only when the agent exposes child sessions; `omp acp` does not |
 | `subagent_model` | yes | yes | yes | no: the client defines no roster |
@@ -854,7 +854,7 @@ The set of files is the **session bundle**, defined per harness by the adapter's
 | - | - | - |
 | Claude Code | `projects/<key>/<session>.jsonl`; `projects/<key>/<session>/subagents/*`; `projects/<key>/memory/`. `<key>` is fixed by Gremlet through `CLAUDE_CODE_PROJECT_DIR_NAME`, so the layout does not depend on the working directory. | File-edit checkpoints (`file-history/`), background-task output under the system temp directory, MCP logs. Gremlet's workspace checkpoints replace the first; the others are not needed to resume. |
 | Codex CLI | The rollout file of the lead thread and of every subagent thread: `sessions/YYYY/MM/DD/rollout-<time>-<thread>.jsonl`. | The SQLite databases (rebuilt from the rollout on resume), the harness's own message queue, its memory and goals databases. |
-| oh-my-pi | The session journal, its artifacts directory (one transcript per subagent), and the content-addressed blobs the journal references. The session directory is given with `--session-dir` and lives in the run's meta directory, outside the account home. | `agent.db` (credentials and caches), history and title databases, the daemon's cache. |
+| oh-my-pi | The session journal, its artifacts directory (one transcript per subagent), and the content-addressed blobs the journal references. The session directory is given with `--session-dir` and lives in the session's meta directory, outside the account home. Each transcript's first line is a title slot oh-my-pi rewrites in place, and a move rewrites the journal's header, so the layout declares no file append-only. | `agent.db` (credentials and caches), history and title databases, the daemon's cache. |
 
 Section 20.9 switches harnesses' own memory off where a switch exists (Claude Code's `memory/` above included); team memory is Gremlet's, on the platform (D48).
 

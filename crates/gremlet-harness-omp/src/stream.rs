@@ -1,0 +1,749 @@
+//! oh-my-pi's RPC frames as contract events (architecture sections 3.3 and 11.1). The lead's
+//! session events arrive as frames of their own; each subagent's arrive wrapped in
+//! `subagent_event` once the adapter subscribes, and `subagent_lifecycle` names the subagent by
+//! its agent name and the lead's `task` call, whose arguments carry the brief.
+//!
+//! Durable events take their item ids from the message itself (role and timestamp, the tool call
+//! id), which the session files carry too, so that backfill returns only what the stream missed.
+//! RPC mode's own `messageId` exists only in the stream.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use gremlet_harness::process::JsonlWriter;
+use gremlet_harness::{
+    AdapterOutput, AgentRef, Brief, Delta, DeltaKind, EndReason, EndReport, Event, EventKind,
+    InputSource, NoticeLevel, PermissionId, PermissionRequest, ToolOrigin, ToolStatus, Usage,
+    UsageTotals,
+};
+use serde_json::{Value, json};
+use tokio::sync::mpsc;
+
+/// The id of the `get_state` request that reports the session id.
+pub(crate) const STATE_REQUEST: &str = "gremlet-state";
+
+/// State the session and the mapper share.
+#[derive(Debug, Default)]
+pub(crate) struct Shared {
+    /// A prompt is running or the session has not settled yet.
+    pub(crate) running: bool,
+    /// The worker stopped the process; a run that had not ended is a harness error.
+    pub(crate) stopped: bool,
+    /// Pending permission prompts: UI request id to the approve and deny option labels.
+    pub(crate) permissions: HashMap<String, (String, String)>,
+    /// Steer texts sent and not yet seen as a user message.
+    pub(crate) steers: Vec<String>,
+    /// The message to prompt with once the interrupted prompt has ended.
+    pub(crate) after_interrupt: Option<String>,
+}
+
+pub(crate) fn lock(shared: &Mutex<Shared>) -> std::sync::MutexGuard<'_, Shared> {
+    shared.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// `builtin`, the Gremlet toolset, or another MCP server, from oh-my-pi's tool name
+/// `mcp__<server>_<tool>` and the servers attached to the run.
+pub(crate) fn tool_origin(name: &str, servers: &[String]) -> ToolOrigin {
+    let Some(rest) = name.strip_prefix("mcp__") else {
+        return ToolOrigin::Builtin;
+    };
+    match servers
+        .iter()
+        .filter(|s| rest.starts_with(&format!("{s}_")))
+        .max_by_key(|s| s.len())
+    {
+        Some(s) if s == "gremlet" => ToolOrigin::Gremlet,
+        Some(s) => ToolOrigin::Mcp(s.clone()),
+        None => ToolOrigin::Mcp(rest.split('_').next().unwrap_or_default().to_string()),
+    }
+}
+
+pub(crate) fn content_text(content: &Value) -> String {
+    match content {
+        Value::String(s) => s.clone(),
+        Value::Array(blocks) => blocks
+            .iter()
+            .filter_map(|b| b["text"].as_str())
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => String::new(),
+    }
+}
+
+/// The key a message has in the stream and in the session files alike.
+fn message_key(message: &Value) -> Option<String> {
+    Some(format!(
+        "{}:{}",
+        message["role"].as_str()?,
+        message["timestamp"].as_i64()?
+    ))
+}
+
+fn usage_of(message: &Value) -> Option<Usage> {
+    let u = message.get("usage")?;
+    Some(Usage {
+        model: message["model"]
+            .as_str()
+            .map(|m| format!("{}/{m}", message["provider"].as_str().unwrap_or_default())),
+        input_tokens: u["input"].as_u64().unwrap_or(0) + u["cacheWrite"].as_u64().unwrap_or(0),
+        output_tokens: u["output"].as_u64().unwrap_or(0),
+        cached_input_tokens: u["cacheRead"].as_u64().unwrap_or(0),
+        cost_usd: u["cost"]["total"].as_f64(),
+    })
+}
+
+/// A finished message, from a `message_end` frame or a session file, as events. Tool calls and
+/// results come from the stream's tool frames live, and from the message only in backfill.
+pub(crate) fn map_message(
+    message: &Value,
+    agent: &AgentRef,
+    servers: &[String],
+    backfilled: bool,
+    steers: &mut Vec<String>,
+) -> Vec<Event> {
+    let key = message_key(message);
+    let sub = |suffix: &str| key.as_ref().map(|k| format!("{k}:{suffix}"));
+    let event = |item_id: Option<String>, kind: EventKind| Event {
+        agent: agent.clone(),
+        item_id,
+        backfilled,
+        kind,
+    };
+    let mut out = Vec::new();
+    match message["role"].as_str().unwrap_or_default() {
+        "assistant" => {
+            let is_final = message["stopReason"] == "stop";
+            for (i, block) in message["content"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .enumerate()
+            {
+                match block["type"].as_str().unwrap_or_default() {
+                    "text" => out.push(event(
+                        sub(&i.to_string()),
+                        EventKind::Message {
+                            text: block["text"].as_str().unwrap_or_default().to_string(),
+                            is_final,
+                        },
+                    )),
+                    "thinking" => {
+                        if let Some(text) = block["thinking"].as_str().filter(|t| !t.is_empty()) {
+                            out.push(event(
+                                sub(&i.to_string()),
+                                EventKind::Reasoning { text: text.into() },
+                            ));
+                        }
+                    }
+                    "toolCall" if backfilled => {
+                        let name = block["name"].as_str().unwrap_or_default().to_string();
+                        out.push(event(
+                            block["id"].as_str().map(str::to_string),
+                            EventKind::ToolCall {
+                                origin: tool_origin(&name, servers),
+                                name,
+                                input: block["arguments"].clone(),
+                            },
+                        ));
+                    }
+                    _ => {}
+                }
+            }
+            if message["stopReason"] == "error" {
+                out.push(event(
+                    sub("error"),
+                    EventKind::Notice {
+                        level: NoticeLevel::Error,
+                        code: "model_error".into(),
+                        text: message["errorMessage"].as_str().unwrap_or_default().into(),
+                    },
+                ));
+            }
+            if let Some(usage) = usage_of(message) {
+                out.push(event(sub("usage"), EventKind::Usage(usage)));
+            }
+        }
+        "user" => {
+            let text = content_text(&message["content"]);
+            let kind = match steers.iter().position(|s| text.contains(s.as_str())) {
+                Some(pos) => {
+                    steers.remove(pos);
+                    EventKind::SteerAccepted { text }
+                }
+                None => EventKind::Input {
+                    source: InputSource::Trigger,
+                    text,
+                },
+            };
+            out.push(event(key, kind));
+        }
+        "toolResult" if backfilled => out.push(event(
+            message["toolCallId"].as_str().map(str::to_string),
+            EventKind::ToolResult {
+                status: if message["isError"].as_bool().unwrap_or(false) {
+                    ToolStatus::Error
+                } else {
+                    ToolStatus::Ok
+                },
+                output: content_text(&message["content"]),
+                duration_ms: None,
+            },
+        )),
+        _ => {}
+    }
+    out
+}
+
+/// A permission prompt's tool name and details from its title, `Allow tool: <name>` followed by
+/// the tool's own detail lines.
+fn permission_subject(title: &str) -> Option<(String, String)> {
+    let mut lines = title.lines();
+    let tool = lines
+        .next()?
+        .strip_prefix("Allow tool:")?
+        .trim()
+        .to_string();
+    Some((tool, lines.collect::<Vec<_>>().join("\n")))
+}
+
+/// The approve-once and deny labels among a permission prompt's options.
+fn permission_options(options: &[String]) -> (String, String) {
+    let approve = ["Approve Once", "Approve", "Approve File"]
+        .into_iter()
+        .find_map(|label| options.iter().find(|o| o.as_str() == label))
+        .or_else(|| options.first())
+        .cloned()
+        .unwrap_or_else(|| "Approve".into());
+    let deny = options
+        .iter()
+        .find(|o| o.as_str() == "Deny")
+        .or_else(|| options.last())
+        .cloned()
+        .unwrap_or_else(|| "Deny".into());
+    (approve, deny)
+}
+
+#[derive(Debug, Default)]
+struct Child {
+    handle: Option<String>,
+    usage: UsageTotals,
+}
+
+pub(crate) struct Mapper {
+    shared: Arc<Mutex<Shared>>,
+    tx: mpsc::UnboundedSender<AdapterOutput>,
+    writer: JsonlWriter,
+    servers: Vec<String>,
+    session_id: String,
+    totals: UsageTotals,
+    /// Per agent and RPC message id, the message's key, for the item id of its deltas.
+    streaming: HashMap<(AgentRef, String), String>,
+    tools_started: HashMap<String, Instant>,
+    /// The lead's `task` calls by tool call id: their arguments hold the briefs.
+    task_calls: HashMap<String, Value>,
+    children: HashMap<String, Child>,
+    pending: Option<EndReason>,
+    settled: bool,
+    prompts: u64,
+    ended: bool,
+}
+
+impl Mapper {
+    pub(crate) fn new(
+        shared: Arc<Mutex<Shared>>,
+        tx: mpsc::UnboundedSender<AdapterOutput>,
+        writer: JsonlWriter,
+        servers: Vec<String>,
+        session_id: Option<String>,
+    ) -> Self {
+        Self {
+            shared,
+            tx,
+            writer,
+            servers,
+            session_id: session_id.unwrap_or_default(),
+            totals: UsageTotals::default(),
+            streaming: HashMap::new(),
+            tools_started: HashMap::new(),
+            task_calls: HashMap::new(),
+            children: HashMap::new(),
+            pending: None,
+            settled: false,
+            prompts: 0,
+            ended: false,
+        }
+    }
+
+    fn send(&self, output: AdapterOutput) {
+        let _ = self.tx.send(output);
+    }
+
+    fn event(&self, agent: AgentRef, item_id: Option<String>, kind: EventKind) {
+        self.send(AdapterOutput::Event(Event {
+            agent,
+            item_id,
+            backfilled: false,
+            kind,
+        }));
+    }
+
+    /// The session settings every run starts with, once oh-my-pi is ready: message updates as
+    /// deltas, subagents' events in the stream, a steer read after the running tool, and the
+    /// session id.
+    pub(crate) async fn configure(&mut self) {
+        for command in [
+            json!({"type": "set_event_filter", "events": null, "messageUpdates": "delta"}),
+            json!({"type": "set_subagent_subscription", "level": "events"}),
+            json!({"type": "set_interrupt_mode", "mode": "wait"}),
+            json!({"id": STATE_REQUEST, "type": "get_state"}),
+        ] {
+            let _ = self.writer.send(&command).await;
+        }
+    }
+
+    /// Sends the prompt that starts a run, or the message an interrupt carried.
+    pub(crate) async fn prompt(&mut self, text: &str) {
+        self.prompts += 1;
+        self.settled = false;
+        let command = json!({"id": format!("gremlet-prompt-{}", self.prompts), "type": "prompt", "message": text});
+        if let Err(e) = self.writer.send(&command).await {
+            self.end(EndReason::HarnessError {
+                code: "process_exited".into(),
+                message: e.to_string(),
+                retryable: true,
+            });
+        }
+    }
+
+    /// Emits the one `Ended`. A run the worker stopped before it ended is a harness error.
+    pub(crate) fn end(&mut self, reason: EndReason) {
+        if self.ended {
+            return;
+        }
+        self.ended = true;
+        let reason = {
+            let mut shared = lock(&self.shared);
+            shared.running = false;
+            if shared.stopped {
+                EndReason::HarnessError {
+                    code: "process_exited".into(),
+                    message: "the worker stopped oh-my-pi before the run ended".into(),
+                    retryable: true,
+                }
+            } else {
+                reason
+            }
+        };
+        self.send(AdapterOutput::Ended(EndReport {
+            reason,
+            harness_session_id: self.session_id.clone(),
+            usage: self.totals.clone(),
+        }));
+    }
+
+    fn agent_of(&self, id: &str, payload: &Value) -> AgentRef {
+        AgentRef::Subagent {
+            native_ref: id.to_string(),
+            handle: self
+                .children
+                .get(id)
+                .and_then(|c| c.handle.clone())
+                .or_else(|| payload["agent"].as_str().map(str::to_string)),
+        }
+    }
+
+    /// One session event of the lead or of a subagent.
+    fn on_session_event(&mut self, frame: &Value, agent: &AgentRef) {
+        match frame["type"].as_str().unwrap_or_default() {
+            "message_start" => {
+                if let (Some(id), Some(key)) =
+                    (frame["messageId"].as_str(), message_key(&frame["message"]))
+                {
+                    self.streaming.insert((agent.clone(), id.to_string()), key);
+                }
+            }
+            "message_update" => {
+                let update = &frame["assistantMessageEvent"];
+                let kind = match update["type"].as_str() {
+                    Some("text_delta") => DeltaKind::Text,
+                    Some("thinking_delta") => DeltaKind::Reasoning,
+                    _ => return,
+                };
+                let key = frame["messageId"]
+                    .as_str()
+                    .and_then(|id| self.streaming.get(&(agent.clone(), id.to_string())))
+                    .cloned()
+                    .or_else(|| message_key(&frame["message"]));
+                self.send(AdapterOutput::Delta(Delta {
+                    agent: agent.clone(),
+                    item_id: key
+                        .map(|k| format!("{k}:{}", update["contentIndex"].as_u64().unwrap_or(0))),
+                    kind,
+                    text: update["delta"].as_str().unwrap_or_default().to_string(),
+                }));
+            }
+            "message_end" => {
+                if let Some(id) = frame["messageId"].as_str() {
+                    self.streaming.remove(&(agent.clone(), id.to_string()));
+                }
+                let mut steers = std::mem::take(&mut lock(&self.shared).steers);
+                let events =
+                    map_message(&frame["message"], agent, &self.servers, false, &mut steers);
+                lock(&self.shared).steers.extend(steers);
+                for event in events {
+                    if let EventKind::Usage(usage) = &event.kind {
+                        self.totals.add(usage);
+                        if let AgentRef::Subagent { native_ref, .. } = agent {
+                            self.children
+                                .entry(native_ref.clone())
+                                .or_default()
+                                .usage
+                                .add(usage);
+                        }
+                    }
+                    self.send(AdapterOutput::Event(event));
+                }
+            }
+            "tool_execution_start" => {
+                let name = frame["toolName"].as_str().unwrap_or_default().to_string();
+                let id = frame["toolCallId"].as_str().unwrap_or_default().to_string();
+                self.tools_started.insert(id.clone(), Instant::now());
+                if name == "task" && agent.is_lead() {
+                    self.task_calls.insert(id.clone(), frame["args"].clone());
+                }
+                self.event(
+                    agent.clone(),
+                    Some(id),
+                    EventKind::ToolCall {
+                        origin: tool_origin(&name, &self.servers),
+                        name,
+                        input: frame["args"].clone(),
+                    },
+                );
+            }
+            "tool_execution_end" => {
+                let id = frame["toolCallId"].as_str().unwrap_or_default().to_string();
+                let duration_ms = self
+                    .tools_started
+                    .remove(&id)
+                    .map(|t| t.elapsed().as_millis() as u64);
+                let status = if frame["isError"].as_bool().unwrap_or(false) {
+                    ToolStatus::Error
+                } else {
+                    ToolStatus::Ok
+                };
+                self.event(
+                    agent.clone(),
+                    Some(id),
+                    EventKind::ToolResult {
+                        status,
+                        output: content_text(&frame["result"]["content"]),
+                        duration_ms,
+                    },
+                );
+            }
+            "auto_retry_start" | "auto_compaction_start" | "notice" => self.event(
+                agent.clone(),
+                None,
+                EventKind::Notice {
+                    level: NoticeLevel::Warning,
+                    code: frame["type"].as_str().unwrap_or_default().into(),
+                    text: frame.to_string(),
+                },
+            ),
+            "tool_execution_update"
+            | "turn_start"
+            | "turn_end"
+            | "agent_start"
+            | "agent_end"
+            | "advisor_cost_changed"
+            | "available_commands_update"
+            | "auto_retry_end"
+            | "auto_compaction_end"
+            | "queue_update" => {}
+            other => self.event(
+                agent.clone(),
+                None,
+                EventKind::Raw {
+                    native_type: other.into(),
+                    native: frame.clone(),
+                },
+            ),
+        }
+    }
+
+    fn brief(&self, payload: &Value) -> Brief {
+        let Some(args) = payload["parentToolCallId"]
+            .as_str()
+            .and_then(|id| self.task_calls.get(id))
+        else {
+            return Brief::Unavailable;
+        };
+        let index = payload["index"].as_u64().unwrap_or(0) as usize;
+        let Some(task) = args["tasks"][index]["task"].as_str() else {
+            return Brief::Unavailable;
+        };
+        match args["context"].as_str().filter(|c| !c.trim().is_empty()) {
+            Some(context) => Brief::Text(format!("{context}\n\n{task}")),
+            None => Brief::Text(task.to_string()),
+        }
+    }
+
+    fn on_lifecycle(&mut self, payload: &Value) {
+        let Some(id) = payload["id"].as_str() else {
+            return;
+        };
+        match payload["status"].as_str().unwrap_or_default() {
+            "started" | "running" => {
+                if self.children.get(id).is_some_and(|c| c.handle.is_some()) {
+                    return;
+                }
+                let handle = payload["agent"].as_str().map(str::to_string);
+                self.children.entry(id.to_string()).or_default().handle = handle.clone();
+                self.event(
+                    AgentRef::Lead,
+                    None,
+                    EventKind::SubagentStarted {
+                        handle,
+                        native_ref: id.to_string(),
+                        brief: self.brief(payload),
+                    },
+                );
+            }
+            status => {
+                let usage = self.children.get(id).map(|c| c.usage.clone());
+                self.event(
+                    AgentRef::Lead,
+                    None,
+                    EventKind::SubagentEnded {
+                        native_ref: id.to_string(),
+                        result: Some(status.to_string()),
+                        usage,
+                    },
+                );
+            }
+        }
+    }
+
+    async fn on_permission(&mut self, frame: &Value) {
+        let id = frame["id"].as_str().unwrap_or_default().to_string();
+        let method = frame["method"].as_str().unwrap_or_default();
+        let subject = (method == "select")
+            .then(|| permission_subject(frame["title"].as_str().unwrap_or_default()))
+            .flatten();
+        let Some((tool, details)) = subject else {
+            if matches!(method, "select" | "confirm" | "input" | "editor") {
+                let _ = self
+                    .writer
+                    .send(&json!({"type": "extension_ui_response", "id": id, "cancelled": true}))
+                    .await;
+                self.event(
+                    AgentRef::Lead,
+                    None,
+                    EventKind::Raw {
+                        native_type: format!("extension_ui_request:{method}"),
+                        native: frame.clone(),
+                    },
+                );
+            }
+            return;
+        };
+        let options: Vec<String> = frame["options"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|o| o.as_str().map(str::to_string))
+            .collect();
+        lock(&self.shared)
+            .permissions
+            .insert(id.clone(), permission_options(&options));
+        let input = json!({"details": details});
+        self.event(
+            AgentRef::Lead,
+            None,
+            EventKind::PermissionRequested {
+                id: PermissionId(id.clone()),
+                tool: tool.clone(),
+                input: input.clone(),
+            },
+        );
+        self.send(AdapterOutput::Permission(PermissionRequest {
+            id: PermissionId(id),
+            agent: AgentRef::Lead,
+            tool,
+            input,
+        }));
+    }
+
+    async fn finish(&mut self, reason: EndReason) {
+        let next = lock(&self.shared).after_interrupt.take();
+        match (next, &reason) {
+            (Some(text), EndReason::Interrupted) => self.prompt(&text).await,
+            _ => self.end(reason),
+        }
+    }
+
+    /// One frame from oh-my-pi's standard output.
+    pub(crate) async fn on_frame(&mut self, frame: Value) {
+        if self.ended {
+            return;
+        }
+        match frame["type"].as_str().unwrap_or_default() {
+            "ready" | "subagent_progress" => {}
+            "response" => {
+                if frame["id"] == STATE_REQUEST {
+                    if let Some(id) = frame["data"]["sessionId"].as_str() {
+                        self.session_id = id.to_string();
+                    }
+                } else if frame["success"] == false {
+                    self.event(
+                        AgentRef::Lead,
+                        None,
+                        EventKind::Notice {
+                            level: NoticeLevel::Error,
+                            code: format!(
+                                "command_failed:{}",
+                                frame["command"].as_str().unwrap_or_default()
+                            ),
+                            text: frame["error"].to_string(),
+                        },
+                    );
+                }
+            }
+            "prompt_result" => {
+                let reason = prompt_result_reason(&frame);
+                // Quiescence (section 3.5): detached subagents can still run after the prompt.
+                if frame["sessionSettled"].as_bool().unwrap_or(false)
+                    || self.settled
+                    || reason != EndReason::Completed
+                {
+                    self.finish(reason).await;
+                } else {
+                    self.pending = Some(reason);
+                }
+            }
+            "session_settled" => {
+                self.settled = true;
+                if let Some(reason) = self.pending.take() {
+                    self.finish(reason).await;
+                }
+            }
+            "subagent_lifecycle" => self.on_lifecycle(&frame["payload"]),
+            "subagent_event" => {
+                let payload = &frame["payload"];
+                let id = payload["id"].as_str().unwrap_or_default().to_string();
+                let agent = self.agent_of(&id, payload);
+                self.on_session_event(&payload["event"], &agent);
+            }
+            "extension_ui_request" => self.on_permission(&frame).await,
+            _ => self.on_session_event(&frame, &AgentRef::Lead),
+        }
+    }
+}
+
+/// How a prompt ended, from its `prompt_result`.
+pub(crate) fn prompt_result_reason(frame: &Value) -> EndReason {
+    match frame["status"].as_str() {
+        Some("completed") => EndReason::Completed,
+        Some("aborted") => EndReason::Interrupted,
+        _ => {
+            let error = &frame["error"];
+            match error["httpStatus"].as_i64() {
+                Some(429) => EndReason::Limit { resets_at: None },
+                Some(401 | 403) => EndReason::AuthRequired,
+                _ => EndReason::HarnessError {
+                    code: error["code"].as_str().unwrap_or("error").into(),
+                    message: error["message"]
+                        .as_str()
+                        .map_or_else(|| error.to_string(), str::to_string),
+                    retryable: error["retryable"].as_bool().unwrap_or(false),
+                },
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tool_origins_follow_the_attached_servers() {
+        let servers = vec!["gremlet".to_string(), "git_hub".to_string()];
+        assert_eq!(tool_origin("bash", &servers), ToolOrigin::Builtin);
+        assert_eq!(
+            tool_origin("mcp__gremlet_issue_comment", &servers),
+            ToolOrigin::Gremlet
+        );
+        assert_eq!(
+            tool_origin("mcp__git_hub_list", &servers),
+            ToolOrigin::Mcp("git_hub".into())
+        );
+    }
+
+    #[test]
+    fn an_assistant_message_keeps_its_item_ids_in_the_stream_and_in_the_files() {
+        let message = json!({
+            "role": "assistant", "provider": "openai-codex", "model": "gpt-6-luna",
+            "timestamp": 17, "stopReason": "stop",
+            "content": [{"type": "text", "text": "OK"}, {"type": "toolCall", "id": "call_1", "name": "bash", "arguments": {"command": "ls"}}],
+            "usage": {"input": 10, "output": 2, "cacheRead": 5, "cacheWrite": 1, "cost": {"total": 0.25}},
+        });
+        let live = map_message(&message, &AgentRef::Lead, &[], false, &mut Vec::new());
+        let ids: Vec<_> = live.iter().map(|e| e.item_id.clone().unwrap()).collect();
+        assert_eq!(ids, ["assistant:17:0", "assistant:17:usage"]);
+        assert!(
+            matches!(&live[0].kind, EventKind::Message { text, is_final: true } if text == "OK")
+        );
+        assert!(matches!(&live[1].kind, EventKind::Usage(u)
+            if u.model.as_deref() == Some("openai-codex/gpt-6-luna") && u.input_tokens == 11 && u.cached_input_tokens == 5 && u.cost_usd == Some(0.25)));
+        let files = map_message(&message, &AgentRef::Lead, &[], true, &mut Vec::new());
+        assert_eq!(files[1].item_id.as_deref(), Some("call_1"));
+        assert!(files.iter().all(|e| e.backfilled));
+    }
+
+    #[test]
+    fn a_user_message_with_a_sent_steer_is_the_steer() {
+        let message = json!({"role": "user", "timestamp": 9, "content": [{"type": "text", "text": "Also say PINEAPPLE."}]});
+        let mut steers = vec!["Also say PINEAPPLE.".to_string()];
+        let events = map_message(&message, &AgentRef::Lead, &[], false, &mut steers);
+        assert!(matches!(&events[0].kind, EventKind::SteerAccepted { .. }));
+        assert_eq!(events[0].item_id.as_deref(), Some("user:9"));
+        assert!(steers.is_empty());
+    }
+
+    #[test]
+    fn a_permission_prompt_names_the_tool_and_its_answers() {
+        assert_eq!(
+            permission_subject("Allow tool: bash\ntouch allowed.txt"),
+            Some(("bash".into(), "touch allowed.txt".into()))
+        );
+        assert_eq!(permission_subject("Pick a theme"), None);
+        let options = ["Approve Once", "Approve bash for this session", "Deny"].map(String::from);
+        assert_eq!(
+            permission_options(&options),
+            ("Approve Once".to_string(), "Deny".to_string())
+        );
+    }
+
+    #[test]
+    fn prompt_results_map_to_end_reasons() {
+        assert_eq!(
+            prompt_result_reason(&json!({"status": "completed"})),
+            EndReason::Completed
+        );
+        assert_eq!(
+            prompt_result_reason(&json!({"status": "aborted"})),
+            EndReason::Interrupted
+        );
+        assert_eq!(
+            prompt_result_reason(&json!({"status": "error", "error": {"httpStatus": 429}})),
+            EndReason::Limit { resets_at: None }
+        );
+        assert_eq!(
+            prompt_result_reason(&json!({"status": "error", "error": {"httpStatus": 401}})),
+            EndReason::AuthRequired
+        );
+    }
+}

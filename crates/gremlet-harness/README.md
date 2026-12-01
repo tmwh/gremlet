@@ -50,7 +50,7 @@ cargo test -p gremlet-harness-claude-code --test contract -- --test-threads=1
 
 The value of `GREMLET_CONTRACT_HARNESS` is the target's `name()`, which is the adapter's name: `claude-code`, `codex`, or `omp`. A real target prints each run's model requests and reported cost.
 
-The nightly job runs the same suite as acceptance test US-15.8 through `e2e/real-cases/US-15.8.mjs`, on an API key and the pinned model of `e2e/real-readme.md`; the entry is ready once all three adapters have a contract target.
+The nightly job runs the same suite as acceptance test US-15.8 through `e2e/real-cases/US-15.8.mjs`, on an API key and the pinned model of `e2e/real-readme.md`; all three adapters have a contract target, and the entry waits only for G7.
 
 Against a real harness, S6 moves the session between two workspace roots on one machine and account home, because an account home is never copied; S9 checks the configured account home instead of signing in, because sign-in needs a person; and cases that only record a result (S10.5, S10.6, S11.4 without a per-subagent switch) print it instead of failing.
 
