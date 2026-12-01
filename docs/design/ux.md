@@ -4,7 +4,7 @@
 | - | - |
 | Status | Proposed. The interaction design is this document's. The look is a choice each person makes: Gremlet has many themes (the owner's decision of 2026-12-01, see [themes.md](themes.md)), and everything here is drawn in the default one. |
 | Covers | Every P0 surface of PRD section 8.13 on web, desktop and phone, and the P1 pieces that shape the P0 layout. |
-| Built on | PRD v1.8 (D1 to D68) and architecture sections 4.2, 7.7, 11, 12, 12.4, 12.5 and 20. The PRD now carries what the owner decided on 2026-12-01: teams inside projects (D58), the team tree and staffing (D59), the hiring policy and hire requests (D60), the workspace policy and repository access (D61), his answers to every open call (D62), the guards that keep work from getting stuck (D63) and many themes (D64). D65 moved the board view of Issues to P1; it stays drawn. |
+| Built on | PRD v1.8 (D1 to D69) and architecture sections 4.2, 7.7, 11, 12, 12.4, 12.5 and 20. The PRD now carries what the owner decided on 2026-12-01: teams inside projects (D58), the team tree and staffing (D59), the hiring policy and hire requests (D60), the workspace policy and repository access (D61), his answers to every open call (D62), the guards that keep work from getting stuck (D63) and many themes (D64). D65 moved the board view of Issues to P1; it stays drawn. |
 | Prototype | [prototype/index.html](prototype/index.html): one self-contained file, open it in a browser. Built by `node docs/design/build.mjs` from [prototype/src](prototype/src). |
 | For engineers | [handoff.md](handoff.md): token changes, missing components, build order for M1. |
 

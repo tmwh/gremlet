@@ -148,9 +148,9 @@ Requirements: AGT-4, AGT-17, GOV-11.
 1. [Manual] The sign-in dialog on a worker's page opens a live terminal restricted to the harness's sign-in command on that worker; the person completes the provider's flow; the worker shows the harness as signed in. Gremlet never displays, stores, or logs the credential.
 2. [Manual] A worker's subscription login cannot be created or used until the person signing in acknowledges the current notice; for oh-my-pi the risk warning is shown and acknowledged first; on a shared worker the notice also says that every member's teams running there will use the login and recommends an API key.
 3. [E2E stub] A personal worker's login serves only its owner's runs: with member B's personal worker signed in to the team's harness, member A's issue does not start there and says why.
-4. [E2E stub] A worker without a login for the team's harness runs the issue on the organization's key for that harness; with neither, the run is not placed there and says `account_missing`.
-5. [E2E stub] Only a personal worker's owner, or an owner or admin for a shared worker, can sign it in or out, and only an owner or admin can set the organization's keys; a team principal can do neither.
-6. [E2E stub] When an admin forbids unofficial clients, oh-my-pi subscription logins cannot be signed in on any worker and are not used for new runs.
+4. [E2E stub] When an admin forbids unofficial clients, oh-my-pi subscription logins cannot be signed in on any worker and are not used for new runs.
+5. [E2E stub] A worker without a login for the team's harness runs the issue on the organization's key for that harness; with neither, the run is not placed there and says `account_missing`.
+6. [E2E stub] Only a personal worker's owner, or an owner or admin for a shared worker, can sign it in or out, and only an owner or admin can set the organization's keys; a team principal can do neither.
 
 ### US-08. Add the project, its repository, and its workspace policy
 
@@ -306,11 +306,15 @@ Requirements: WRK-23, WRK-24, WRK-25, WRK-26, WRK-27, TEAM-20.
 
 The development team keeps its own memory, and people read and correct it.
 
-Requirements: CTX-11, CTX-12, TEAM-11.
+Requirements: CTX-11, CTX-12, TEAM-11, AGT-22, AGT-23, RUN-18.
 
 1. [E2E stub] The lead writes, reads, lists, and deletes memory entries through the toolset without approval; a subagent gets memory only through the lead's brief.
 2. [E2E stub] A person edits an entry on the team page; the next run sees the edit; the change is versioned.
 3. [E2E stub] Team rules and memory are managed on the team page and through the toolset.
+4. [E2E stub] When the stub harness compacts a session, the transcript records a compaction event with the sizes before and after that it reports, the run's compaction count rises, and the full session shows the event (AGT-22).
+5. [E2E stub] After a compaction that dropped the standing context, the adapter finds the compiled bundle's hash missing and delivers the bundle again; the lead's next turn has it, and the redelivery points the lead to the issue's plan and the team's memory (AGT-22, RUN-18).
+6. [E2E stub] A team's compaction threshold is offered only for a harness that exposes one and is shown as not available for the others; Gremlet never drops or summarizes transcript content itself (AGT-23, RUN-18).
+7. [E2E real] On each of the three pinned harnesses, a compaction brought about as S14 found is reported as an event, or its absence is shown as S14 recorded it, and the standing context is in force on the next turn (AGT-22).
 
 ### US-21. The inbox, notifications, and the phone
 
@@ -426,6 +430,8 @@ Every P0 row of PRD v1.8 maps to at least one story; the table was checked by sc
 | WRK-26 | P0 | US-19 | Added by D61 |
 | WRK-27 | P0 | US-19 | Added by D61 |
 | AGT-1 | P0 | US-15 | Added by D63 (its new sentence) |
+| AGT-22 | P0 | US-20 | Added by D69 |
+| AGT-23 | P0 | US-20 | Added by D69 |
 | AGT-2 | P0 | US-10, US-15 | In the paragraph |
 | AGT-4 | P0 | US-07 | In the paragraph |
 | AGT-5 | P0 | US-12 | In the paragraph |
@@ -462,6 +468,7 @@ Every P0 row of PRD v1.8 maps to at least one story; the table was checked by sc
 | RUN-8 | P0 | US-12 | In the paragraph |
 | RUN-9 | P0 (timer, command, CI result on its own pull request), P1 (other events) | US-15 | In the paragraph |
 | RUN-10 | P0 | US-13 | In the paragraph |
+| RUN-18 | P0 | US-20 | Added by D69 |
 | RUN-11 | P0 | US-25 | In the paragraph |
 | RUN-16 | P0 | US-25 | Added by D63 |
 | RUN-17 | P0 | US-25 | Added by D63 |
@@ -582,7 +589,7 @@ D65 also fixed one inconsistency: WEB-3 (P1 or P2) listed the org chart among la
 
 ### 6.1 Work packages
 
-Sixty-one packages, each sized for one agent thread (one pull request, or a short stack). W1 to W7 and G1 to G7 are as the architecture sets them. **Tier** is the model the thread needs: *hard* is the run state machine, the protocol, the adapters, security, and other code where a subtle mistake costs days; *routine* is code with a clear pattern on master to follow. **Builds** says whether the thread compiles the Rust workspace, which matters for parallelism (section 6.4).
+Sixty-two packages, each sized for one agent thread (one pull request, or a short stack). W1 to W7 and G1 to G7 are as the architecture sets them. **Tier** is the model the thread needs: *hard* is the run state machine, the protocol, the adapters, security, and other code where a subtle mistake costs days; *routine* is code with a clear pattern on master to follow. **Builds** says whether the thread compiles the Rust workspace, which matters for parallelism (section 6.4).
 
 | Package | Delivers | Stories | Depends on | Estimate (weeks) | Tier | Builds |
 | - | - | - | - | - | - | - |
@@ -620,7 +627,7 @@ Sixty-one packages, each sized for one agent thread (one pull request, or a shor
 | WP-32 | CLI client generated from the tool catalogue; sign-in with the device flow; follow and steer | US-27 | WP-31 | 1 | routine | Rust |
 | WP-33 | Installation: the install script, configuration validation, the rest of the setup wizard, reversible migrations, the proxy guide with Tailscale and LAN | US-01, US-02, US-28 | nothing new (builds on master) | 1 | routine | Rust |
 | WP-34 | Web: issue view I: conversation, live run, status line, composer with steer, interrupt, receipts, and the pending strip | US-13, US-14 | WP-07, WP-02 | 1.5 | hard | TypeScript |
-| WP-35 | Web: issue view II: ask cards, deliverables, the diff viewer, document previews, the full session with filters, the workspace terminal | US-15, US-16, US-17, US-21 | WP-34, WP-20, WP-21, WP-27 | 1.5 | routine | TypeScript |
+| WP-35 | Web: issue view II: ask cards, deliverables, the diff viewer, document previews, the full session with filters, the workspace terminal; the compaction event in the full session and the count in the run's summary (D69) | US-15, US-16, US-17, US-20, US-21 | WP-34, WP-20, WP-21, WP-27; WP-48 for the compaction event | 1.5 | routine | TypeScript |
 | WP-36 | Web: issues list and board, the new-issue dialog, the command palette, saved views | US-12, US-21 | WP-02 | 1 | routine | TypeScript |
 | WP-37 | Web: projects and teams: the organization by project, the project page and the add-project dialog, team chat, queue, roster editor, team settings, pause and move dialogs; intake (D68): the intake team and the ordered routing rules in project settings, the issue's history line that says how it was assigned, and the action that sends an issue back to intake | US-08, US-09, US-10, US-12, US-14, US-22, US-25 | WP-01, WP-05; WP-47 for intake | 2.5 | routine | TypeScript |
 | WP-38 | Web: context screens: effective context, rules, memory, proposals | US-11, US-20 | WP-22, WP-23 | 1 | routine | TypeScript |
@@ -633,6 +640,7 @@ Sixty-one packages, each sized for one agent thread (one pull request, or a shor
 | WP-45 | End-to-end suite: a real server and a real worker with the stub harness in CI, story and test ids, the nightly job on real harnesses | all | nothing new (builds on master) | 1.5 | routine | Rust |
 | WP-46 | M1 rehearsal: the whole demo on real harnesses, with the fixes it finds | all | every other package | 1 | hard | Rust |
 | WP-47 | Project intake and routing rules (D68): the project's intake team and ordered routing rules with their operations and cross-tenant tests; routing a ready issue without an assignee in the transaction that makes it so; how each assignment was made, on the issue and in its history line; sending an issue back to intake; the routing instruction in the intake lead's run input | US-12 | WP-01, WP-02, WP-05 (all on master) | 1 | routine | Rust |
+| WP-48 | Compaction (D69): the live check S14 on the three pinned harnesses; the compaction event in the transcript and the count per run; the adapter contract's check of the standing context by the bundle's hash after a compaction and its redelivery, with contract tests on the stub and live; the team's compaction threshold where the harness offers one | US-20 | WP-23 | 1.5 | hard | Rust |
 | W1 | Workspace policy and the worktree mode with parking (architecture 17.4) | US-08, US-19 | WP-01 | 2 | hard | Rust |
 | W2 | Checkpoints on a large tree | US-19, US-22 | W1 | 0.5 | hard | Rust |
 | W3 | Clone in a container | US-06, US-19 | W1, WP-09 | 0.5 | routine | Rust |
@@ -648,7 +656,7 @@ Sixty-one packages, each sized for one agent thread (one pull request, or a shor
 | G6 | Unknown usage and late reports | US-24 | WP-17 | 0.2 | routine | Rust |
 | G7 | A contract test with input larger than the argument limit, per adapter | US-15 | WP-10, WP-11, WP-12 | 0.6 | routine | Rust |
 
-Totals: 61 packages and about 79 weeks (79.2): 34 hard packages (45.9 weeks) and 27 routine ones (33.3 weeks).
+Totals: 62 packages and about 81 weeks (80.7): 35 hard packages (47.4 weeks) and 27 routine ones (33.3 weeks).
 
 ### 6.2 Dependencies
 
@@ -704,6 +712,7 @@ flowchart LR
   WP45[WP-45 e2e]
   WP46[WP-46 rehearsal]
   WP47[WP-47 intake]
+  WP48[WP-48 compaction]
   W1[W1 policy]
   W2[W2 checkpoints]
   W3[W3 container clone]
@@ -773,12 +782,14 @@ flowchart LR
   WP20 --> WP35
   WP21 --> WP35
   WP27 --> WP35
+  WP48 --> WP35
   WP02 --> WP36
   WP01 --> WP37
   WP05 --> WP37
   WP47 --> WP37
   WP22 --> WP38
   WP23 --> WP38
+  WP23 --> WP48
   WP24 --> WP39
   WP25 --> WP39
   WP15 --> WP40
@@ -817,7 +828,7 @@ flowchart LR
   WP01 --> WP47
   WP02 --> WP47
   WP05 --> WP47
-  WP14 & WP25 & WP27 & WP32 & WP35 & WP39 & WP41 & WP42 & WP43 & WP44 & WP47 & W5 & G5 & G7 --> WP46
+  WP14 & WP25 & WP27 & WP32 & WP35 & WP39 & WP41 & WP42 & WP43 & WP44 & WP47 & WP48 & W5 & G5 & G7 --> WP46
   classDef crit stroke-width:3px
   class WP01,WP02,WP07,WP18,WP20,WP25,WP39,WP46 crit
 ```
