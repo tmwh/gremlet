@@ -4,7 +4,13 @@ import { I18nProvider } from "@lingui/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import type { ChangeDiff, ChangedFile, ChangesReport, RepositoryChanges } from "./changes-model";
+import type {
+  ChangeDiff,
+  ChangeDocument,
+  ChangedFile,
+  ChangesReport,
+  RepositoryChanges,
+} from "./changes-model";
 import { changedFileCount, firstScope } from "./changes-model";
 import { ChangesView } from "./changes-view";
 
@@ -256,4 +262,68 @@ test("the pull requests an issue owns head the changes, linked to GitHub, and al
   render_(report({ run_id: null, reports: [], repositories: [] }));
   expect(document.querySelector('[data-pull-request="12"]')).toBeTruthy();
   expect(screen.getByText(/No run has finished yet/)).toBeTruthy();
+});
+
+const texts = { before: "# Plan\n\nShip on Friday after review.\n", after: "# Plan\n\nShip on Monday after review.\n" };
+
+const readable = (
+  load: (request: { path: string; runId: string | null }) => Promise<ChangeDocument>,
+  files = [file("docs/plan.md", { diff: "not_stored", document: { before: "a", after: "b" } })],
+) =>
+  render(
+    <I18nProvider i18n={i18n}>
+      <QueryClientProvider client={new QueryClient()}>
+        <ChangesView
+          report={report({ repositories: [repository({ committed: files })] })}
+          load={async ({ path }) => stored(path)}
+          loadDocument={load}
+        />
+      </QueryClientProvider>
+    </I18nProvider>,
+  );
+
+test("a changed document offers Read rendered and opens the document view from the two texts", async () => {
+  const load = vi.fn(async ({ path }: { path: string }) => ({
+    path,
+    old_path: null,
+    scope: "committed" as const,
+    status: "modified" as const,
+    ...texts,
+  }));
+  readable(load);
+  fireEvent.click(screen.getByRole("button", { name: "Read rendered" }));
+  await waitFor(() => expect(document.querySelector("h1")?.textContent).toBe("Plan"));
+  expect(load).toHaveBeenCalledWith(
+    expect.objectContaining({ path: "docs/plan.md", scope: "committed", runId: "run_2" }),
+  );
+  fireEvent.click(screen.getByRole("tab", { name: "What changed" }));
+  expect(document.querySelector("del[data-md-removed]")?.textContent).toBe("Friday");
+  expect(document.querySelector("ins[data-md-added]")?.textContent).toBe("Monday");
+  fireEvent.click(screen.getByRole("button", { name: "Back to the changes" }));
+  expect(screen.getByRole("button", { name: "Read rendered" })).toBeTruthy();
+});
+
+test("a file that keeps no texts has no Read rendered, and a failed read says so", async () => {
+  readable(
+    async () => Promise.reject(new Error("no")),
+    [file("src/a.rs"), file("docs/plan.md", { document: { before: "a", after: "b" } })],
+  );
+  expect(screen.getAllByRole("button", { name: "Read rendered" })).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Read rendered" }));
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Could not load"));
+});
+
+test("a deleted document says there is no text after the change", async () => {
+  readable(async ({ path }) => ({
+    path,
+    old_path: null,
+    scope: "committed",
+    status: "deleted",
+    before: "# Plan\n",
+    after: null,
+  }));
+  fireEvent.click(screen.getByRole("button", { name: "Read rendered" }));
+  await waitFor(() =>
+    expect(document.querySelector('[data-document-empty="deleted"]')).toBeTruthy(),
+  );
 });

@@ -6,6 +6,7 @@ export type ChangedCommit = Schemas["CommitSummary"];
 export type RepositoryChanges = Schemas["RepositoryChanges"];
 export type ChangesReport = Schemas["IssueChanges"];
 export type ChangeDiff = Schemas["ChangeDiff"];
+export type ChangeDocument = Schemas["ChangeDocument"];
 export type ChangeScope = Schemas["ChangeScope"];
 
 export const repositoryName = (remoteUrl: string) =>
