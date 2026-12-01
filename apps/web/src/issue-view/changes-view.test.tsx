@@ -191,3 +191,24 @@ test("a branch that was pushed to an older head says that not all commits are pu
   show(report({ repositories: [repository({ pushed_sha: "c".repeat(40) })] }));
   expect(screen.getByText("Not all commits are pushed")).toBeTruthy();
 });
+
+test("one file and one commit read in the singular, several in the plural", () => {
+  const { unmount } = show(report());
+  expect(screen.getByText("1 file changed")).toBeTruthy();
+  expect(screen.getByText("1 commit")).toBeTruthy();
+  unmount();
+  const second = repository().commits[0];
+  if (!second) throw new Error("expected a commit");
+  show(
+    report({
+      repositories: [
+        repository({
+          committed: [file("src/a.rs"), file("src/b.rs")],
+          commits: [second, { ...second, sha: "d".repeat(40) }],
+        }),
+      ],
+    }),
+  );
+  expect(screen.getByText("2 files changed")).toBeTruthy();
+  expect(screen.getByText("2 commits")).toBeTruthy();
+});

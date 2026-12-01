@@ -355,7 +355,9 @@ function StepRow({ step, names }: { step: Step; names: Names }) {
       <span className="min-w-0 flex-1">
         <span className="font-medium">{label}</span>{" "}
         {step.target && (
-          <code className="font-mono text-xs break-all text-muted-foreground">{step.target}</code>
+          <code className="font-mono text-xs wrap-break-word text-muted-foreground">
+            {step.target}
+          </code>
         )}
         {step.changes && <ChangeCounts changes={step.changes} />}
         {agent && !agent.lead && (
@@ -543,7 +545,7 @@ export function PermissionLine({
       <span className="min-w-0 flex-1 wrap-anywhere">
         {agent && <>{agent}: </>}
         {entry.allowed ? t`${asked} allowed ${by}` : t`${asked} denied ${by}`}
-        {entry.target && <code className="ms-1 font-mono break-all">{entry.target}</code>}
+        {entry.target && <code className="ms-1 font-mono wrap-break-word">{entry.target}</code>}
         <span className="ms-2">
           <Time at={entry.at} />
         </span>

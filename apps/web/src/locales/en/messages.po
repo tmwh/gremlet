@@ -22,6 +22,16 @@ msgstr "{0, plural, one {# agent} other {# agents}}"
 msgid "{0, plural, one {# archived team} other {# archived teams}}"
 msgstr "{0, plural, one {# archived team} other {# archived teams}}"
 
+#. placeholder {0}: repository.commits.length
+#: src/issue-view/changes-view.tsx:277
+msgid "{0, plural, one {# commit} other {# commits}}"
+msgstr "{0, plural, one {# commit} other {# commits}}"
+
+#. placeholder {0}: files.length
+#: src/issue-view/changes-view.tsx:249
+msgid "{0, plural, one {# file changed} other {# files changed}}"
+msgstr "{0, plural, one {# file changed} other {# files changed}}"
+
 #. placeholder {0}: entry.team_ids.length
 #: src/company/templates/templates-page.tsx:403
 msgid "{0, plural, one {# team hired from it} other {# teams hired from it}}"
@@ -80,20 +90,10 @@ msgstr "{0} at the start · up to {1}"
 msgid "{0} cannot start with more teams than it may have."
 msgstr "{0} cannot start with more teams than it may have."
 
-#. placeholder {0}: repository.commits.length
-#: src/issue-view/changes-view.tsx:277
-msgid "{0} commits"
-msgstr "{0} commits"
-
 #. placeholder {0}: worker.hostname
 #: src/workers/worker-logins.tsx:176
 msgid "{0} could not read this login when it last checked. Signing in again settles it."
 msgstr "{0} could not read this login when it last checked. Signing in again settles it."
-
-#. placeholder {0}: files.length
-#: src/issue-view/changes-view.tsx:249
-msgid "{0} files changed"
-msgstr "{0} files changed"
 
 #. placeholder {0}: i18n.number(diskBudget.value / 1_000_000_000, { maximumFractionDigits: 9 })
 #: src/company/workspace/policy-values.tsx:84

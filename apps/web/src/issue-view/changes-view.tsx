@@ -1,4 +1,4 @@
-import { Trans, useLingui } from "@lingui/react/macro";
+import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -246,7 +246,7 @@ function Repository({
           ) : (
             <>
               <p className="text-xs text-muted-foreground tabular-nums">
-                <Trans>{files.length} files changed</Trans>
+                <Plural value={files.length} one="# file changed" other="# files changed" />
                 <span className="ms-2 text-diff-add">+{total.added}</span>
                 <span className="ms-1.5 text-diff-del">−{total.removed}</span>
               </p>
@@ -274,7 +274,7 @@ function Repository({
       {repository.commits.length > 0 && (
         <details className="text-sm">
           <summary className="cursor-pointer text-xs text-muted-foreground">
-            <Trans>{repository.commits.length} commits</Trans>
+            <Plural value={repository.commits.length} one="# commit" other="# commits" />
           </summary>
           <ul className="mt-2 flex flex-col gap-1.5">
             {repository.commits.map((commit) => (
