@@ -154,7 +154,7 @@ function Dock() {
   var t = team("core");
   var bar = "";
   var rs = RUNSTATE[state.run];
-  if (rs) bar = '<div class="runbar">' + status(rs.st, rs.label) + '<span class="what trunc grow">' + rs.what + "</span>" + (rs.btn ? '<button class="btn btn-outline btn-sm"' + act("dialog", rs.btn[1]) + ">" + rs.btn[0] + "</button>" : "") + "</div>";
+  if (rs) bar = '<div class="runbar">' + status(rs.st, rs.label) + '<span class="what trunc grow">' + rs.what + "</span>" + (rs.btn ? '<button class="btn btn-outline btn-sm"' + act("dialog", rs.btn[1]) + (rs.btn[2] ? ' data-arg2="' + rs.btn[2] + '"' : "") + ">" + rs.btn[0] + "</button>" : "") + "</div>";
   if (state.run === "live") {
     bar = '<div class="runbar">' + status("working", "Working") + '<span class="num muted">4m 12s</span><span class="sep"></span><span class="what trunc grow">Fizz is running <span class="mono">cargo nextest</span></span>' +
       '<button class="btn btn-ghost btn-sm"' + act("stop-run") + ">" + icon("stop", "sm") + "Stop</button></div>";

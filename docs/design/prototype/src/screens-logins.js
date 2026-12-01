@@ -8,7 +8,8 @@ DATA.orgKeys = [
 ];
 var PROVIDERS = { anthropic: "Anthropic", openai: "OpenAI", xai: "xAI", google: "Google" };
 function keyFor(harness) { return DATA.orgKeys.filter(function (k) { return k.harness === harness; })[0] || null; }
-function keySet(k) { var s = state.keys[k.harness]; return s == null ? !!k.tail : s; }
+// The run state "container" is the organization without a key for oh-my-pi.
+function keySet(k) { var s = state.keys[k.harness]; return s == null ? !!k.tail && !(k.harness === "oh-my-pi" && state.run === "container") : s; }
 function orgKey(harness) { var k = keyFor(harness); return k && keySet(k) ? k : null; }
 // Who manages a worker's logins: its owner for a personal worker, an owner or admin for a shared one.
 function managesLogins(w) { return w.owner ? w.owner === DATA.me : person(DATA.me).role !== "Member"; }
@@ -25,6 +26,10 @@ function loginState(w, h) {
     w.harnesses.filter(function (x) { return x.login && x.login.state === "signed"; })[0] === h) return state.q.login;
   return base;
 }
+// oh-my-pi's login cannot serve a run in a container, so a worker that runs attempts in containers runs oh-my-pi on the
+// organization's key only: no sign-in, no provider step.
+function keyOnly(w, harness) { return harness === "oh-my-pi" && w.isolation === "Containers"; }
+function keyOnlyWorkers() { return Object.keys(DATA.workers).filter(function (n) { var w = DATA.workers[n]; return w.harnesses.some(function (x) { return keyOnly(w, x.name); }); }); }
 function loginPays(st) { return st === "signed" || st === "limited"; }
 // The providers of oh-my-pi on a worker: the ones it is signed in to on that machine, then the ones Gremlet can sign it in to.
 var OMP_SIGNS_IN = ["Anthropic", "OpenAI"], OMP_PLANS = { Anthropic: "Claude Max", OpenAI: "ChatGPT Pro", xAI: "SuperGrok" };
@@ -42,7 +47,8 @@ function loginLabel(w, h) {
   if (h.name === "oh-my-pi") { var p = ompInUse(w); return p + " · " + (OMP_PLANS[p] || "subscription"); }
   return h.login ? h.login.label : h.name === "Codex CLI" ? "ChatGPT Pro" : "Claude Max";
 }
-function workerNeedsSignIn(w) { return w.harnesses.some(function (h) { return !loginPays(loginState(w, h)) && !orgKey(h.name); }); }
+function workerNeedsSignIn(w) { return w.harnesses.some(function (h) { return !keyOnly(w, h.name) && !loginPays(loginState(w, h)) && !orgKey(h.name); }); }
+function workerNeedsKey(w) { return w.harnesses.some(function (h) { return keyOnly(w, h.name) && !orgKey(h.name); }); }
 function HarnessLogins(w) {
   var mine = managesLogins(w), shared = !w.owner, first = w.owner ? esc(person(w.owner).name.split(" ")[0]) : "";
   var who = shared ? "An owner or admin manages the logins of this worker." : first + " manages the logins of this worker.";
@@ -57,7 +63,10 @@ function HarnessLogins(w) {
     var head, btn = "", d = "";
     var omp = h.name === "oh-my-pi", here = omp ? ompOnMachine(w) : [], others = here.filter(function (x) { return x[0] !== ompInUse(w); }).map(function (x) { return x[0]; });
     var moved = omp && state.ompProvider[w.name] && state.ompProvider[w.name] !== l.provider;
-    if (st === "signed") {
+    if (keyOnly(w, h.name)) {
+      head = key ? status("idle", "Organization key only") + ' <span class="muted">· runs use the organization\'s ' + key.provider + " API key</span>" : status("needs", "Organization key only") + ' <span class="muted">· oh-my-pi needs an organization key in a container</span>';
+      d = "oh-my-pi's login cannot serve a run in a container, so " + esc(w.name) + " runs oh-my-pi on the organization's key and nobody signs in here. " + (key ? "To run it on a subscription, run the team on a personal worker without a container." : (mine ? '<a class="link" href="' + href("settings/api-keys") + '">Add an organization key for oh-my-pi</a>' : "Add an organization key for oh-my-pi") + ", or run the team on a personal worker without a container.");
+    } else if (st === "signed") {
       head = status("done", "Signed in") + label + risk;
       btn = others.length ? '<span class="lbtns"><button class="btn btn-outline btn-sm"' + dis + act("dialog", "signin") + ' data-arg2="' + arg + '|use">Change provider</button>' + stopBtn + "</span>" : stopBtn;
       d = l.used != null && !moved ? l.used + "% of the 5-hour window · resets " + l.resets + " (seen " + l.seen + ")." : "In use since just now. No limit seen yet.";
@@ -90,7 +99,7 @@ function HarnessLogins(w) {
       d = forbid ? "A subscription login cannot be added: this organization forbids them through unofficial clients." + (key ? "" : ' <a class="link" href="' + href("settings/api-keys") + '">Set the organization\'s key for ' + esc(h.name) + "</a>.") :
         key ? "" : 'Sign this worker in, or <a class="link" href="' + href("settings/api-keys") + '">set the organization\'s key for ' + esc(h.name) + "</a>.";
     }
-    if (!mine) { btn = ""; if (st === "none" && !key) d = "Nothing can run " + esc(h.name) + " here until this worker is signed in or the organization has a key for it."; }
+    if (!mine) { btn = ""; if (st === "none" && !key && !keyOnly(w, h.name)) d = "Nothing can run " + esc(h.name) + " here until this worker is signed in or the organization has a key for it."; }
     return '<div class="block-h" style="border-top:1px solid var(--border);border-bottom:0"><h3 class="grow">' + esc(h.name) + ' <span class="faint" style="font-weight:400">' + h.version + " · pinned</span></h3></div>" +
       '<div class="setrow login"><span class="row" style="flex-wrap:wrap;gap:4px 6px">' + head + "</span>" + (btn || "<span></span>") + (d ? '<span class="d">' + d + "</span>" : "") + "</div>";
   }).join("");
@@ -118,7 +127,10 @@ Dialogs.signin = function (arg) {
       '<div class="form"><label for="s-h">Harness</label><select id="s-h" class="select">' + ["Codex CLI", "Claude Code", "oh-my-pi"].map(function (x) { return "<option" + (x === h ? " selected" : "") + ">" + x + "</option>"; }).join("") + '</select><span class="lab">Worker</span><span style="padding-top:6px">' + esc(wn) + (shared ? " · shared by the organization" : "") + "</span>" + (notice ? '<span class="lab">Notice</span><span style="padding-top:6px">' + noticeName + "</span>" : "") + "</div>";
   };
   var cmd = signCommand(h, provider), b, f;
-  if (s === 1 && omp && !provider) {
+  if (s === 1 && keyOnly(w, h)) {
+    b = where(false) + '<div class="callout warn">' + icon("alert") + "<span><b>oh-my-pi cannot use the worker's login in a container.</b> " + esc(wn) + " runs teams in containers, so there is nothing to sign in here. Add an organization key for oh-my-pi, or run the team on a personal worker without a container.</span></div>";
+    f = '<button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><a class="btn btn-primary" href="' + href("settings/api-keys") + '">Add an organization key</a>';
+  } else if (s === 1 && omp && !provider) {
     // oh-my-pi signs in to several providers, and each has its own notice: the provider comes first.
     var inUse = loginPays(loginState(w, w.harnesses.filter(function (x) { return x.name === "oh-my-pi"; })[0] || {})) ? ompInUse(w) : null;
     b = where(false) + '<div class="sec-h" style="margin:4px 0 0" id="s-prov-l">Provider</div><div class="col" style="gap:6px" role="group" aria-labelledby="s-prov-l">' + ompProviders(w).map(function (x) {
@@ -145,8 +157,8 @@ Dialogs.signin = function (arg) {
     b = '<div class="empty" style="padding:16px 0">' + icon("st-done") + "<h2>" + esc(wn) + " is signed in to " + esc(h) + "</h2><p>" + plan + ". " + (shared ? "Every team that runs on " + esc(wn) + " uses this login for " + esc(h) + " from its next run." : "Runs placed on " + esc(wn) + " use it from their next start.") + " It also works on that computer outside Gremlet.</p></div>";
     f = '<button class="btn btn-primary"' + act("sign-done", h + "|" + wn) + ">Done</button>";
   }
-  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="si-h"><div class="dlg-h"><h2 id="si-h">' + (change && s === 1 ? "Choose the oh-my-pi login " + esc(wn) + " uses" : use ? "Use the " + esc(h) + " login on " + esc(wn) : picked ? "Sign " + esc(wn) + " in to " + esc(h) : "Sign a worker in to a harness") + "</h2>" +
-    (use ? "" : '<span class="grow"></span><span class="steps"><span class="' + (s === 1 ? "on" : "") + '">' + (omp ? "Risk" : "Terms") + "</span>" + icon("right", "sm") + '<span class="' + (s >= 2 ? "on" : "") + '">Sign in</span></span>') + '</div><div class="dlg-b">' + b + '</div><div class="dlg-f">' + f + "</div></div>";
+  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="si-h"><div class="dlg-h"><h2 id="si-h">' + (picked && keyOnly(w, h) ? "oh-my-pi cannot be signed in on " + esc(wn) : change && s === 1 ? "Choose the oh-my-pi login " + esc(wn) + " uses" : use ? "Use the " + esc(h) + " login on " + esc(wn) : picked ? "Sign " + esc(wn) + " in to " + esc(h) : "Sign a worker in to a harness") + "</h2>" +
+    (use || keyOnly(w, h) ? "" : '<span class="grow"></span><span class="steps"><span class="' + (s === 1 ? "on" : "") + '">' + (omp ? "Risk" : "Terms") + "</span>" + icon("right", "sm") + '<span class="' + (s >= 2 ? "on" : "") + '">Sign in</span></span>') + '</div><div class="dlg-b">' + b + '</div><div class="dlg-f">' + f + "</div></div>";
 };
 document.addEventListener("change", function (ev) {
   if (ev.target.id === "s-h") { state.signHarness = ev.target.value; state.signOk = false; state.signProvider = null; state.signPick = ""; render(); }
@@ -184,22 +196,23 @@ Dialogs["stop-login"] = function (arg) {
 Actions["stop-login-do"] = function (arg) { var p = arg.split("|"); state.logins[p[1] + "/" + p[0]] = "found"; state.dialog = null; toast("Gremlet no longer uses the " + p[0] + " login on " + p[1]); };
 
 // ---- the organization's API keys: one per harness ----
-function keyWorkers(h) { return Object.keys(DATA.workers).filter(function (n) { var w = DATA.workers[n]; return w.harnesses.some(function (x) { return x.name === h && !loginPays(loginState(w, x)); }); }); }
+function keyWorkers(h) { return Object.keys(DATA.workers).filter(function (n) { var w = DATA.workers[n]; return w.harnesses.some(function (x) { return x.name === h && !keyOnly(w, h) && !loginPays(loginState(w, x)); }); }); }
 function ApiKeysSettings() {
   return '<h2 class="h2">API keys</h2><p class="lead">A worker that is not signed in to a harness uses the organization\'s key for it. Workers created on demand use only these.</p>' +
     DATA.orgKeys.map(function (k) {
-      var h = k.harness, on = keySet(k), id = esc(h), fresh = state.keys[h] === true && !k.tail, unsigned = keyWorkers(h);
+      var h = k.harness, on = keySet(k), id = esc(h), fresh = state.keys[h] === true && !k.tail, unsigned = keyWorkers(h), box = h === "oh-my-pi" ? keyOnlyWorkers() : [];
       return '<div class="block"><div class="block-h"><h3 class="grow">' + esc(h) + '</h3></div><div class="setrow"><span class="col"><b style="font-weight:600">' + (on ? esc(k.provider) + " key" : "No key") + "</b>" + (on ? '<span class="muted mono" style="font-size:12px">' + (fresh ? "sk-…7c1e" : k.tail) + "</span>" : "") + "</span>" +
         '<span class="row">' + (on ? '<button class="btn btn-outline btn-sm"' + act("dialog", "api-key") + ' data-arg2="' + id + '">Replace key</button><button class="btn btn-ghost btn-sm"' + act("dialog", "remove-key") + ' data-arg2="' + id + '">Remove key</button>' : '<button class="btn btn-outline btn-sm"' + act("dialog", "api-key") + ' data-arg2="' + id + '">Add key</button>') + "</span>" +
-        '<span class="d">' + (on ? (fresh ? "Set by you just now. No limit seen yet." : "Set by " + k.added + ". " + k.limit + ".") + (unsigned.length ? " " + unsigned.join(" and ") + (unsigned.length === 1 ? " runs " : " run ") + esc(h) + " on this key." : " Every worker with " + esc(h) + " is signed in, so only workers created on demand use it.") :
-          (unsigned.length ? "Without it nothing can run " + esc(h) + " on a worker that is not signed in to it: " + unsigned.join(" and ") + (unsigned.length === 1 ? " is one." : " are.") : "Every worker with " + esc(h) + " is signed in, so nothing waits for it.")) +
+        '<span class="d">' + (on ? (fresh ? "Set by you just now. No limit seen yet." : "Set by " + k.added + ". " + k.limit + ".") + (unsigned.length ? " " + unsigned.join(" and ") + (unsigned.length === 1 ? " runs " : " run ") + esc(h) + " on this key." : box.length ? "" : " Every worker with " + esc(h) + " is signed in, so only workers created on demand use it.") :
+          (unsigned.length ? "Without it nothing can run " + esc(h) + " on a worker that is not signed in to it: " + unsigned.join(" and ") + (unsigned.length === 1 ? " is one." : " are.") : box.length ? "" : "Every worker with " + esc(h) + " is signed in, so nothing waits for it.")) +
+        (box.length ? " " + sayList(box) + (box.length === 1 ? " runs" : " run") + " teams in containers, where oh-my-pi cannot use the worker's login, " + (on ? "so oh-my-pi runs there on this key only." : "so its runs wait with “oh-my-pi needs an organization key in a container”.") : "") +
         (k.named ? " oh-my-pi runs several providers' models, so its key names its provider." : "") + "</span></div></div>";
     }).join("") +
     '<p class="faint" style="font-size:12px">One key per harness. A key is stored encrypted and is not shown again; to change it, replace it. Limits are what the provider last reported. A limited login never falls back to a key by itself. Only owners and admins see this page.</p>';
 }
 Dialogs["api-key"] = function (arg) {
   var h = String(arg || "Codex CLI").split("/")[0], k = keyFor(h) || DATA.orgKeys[1], on = keySet(k);
-  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ak-h"><div class="dlg-h"><h2 id="ak-h">' + (on ? "Replace the " + esc(h) + " key" : "Add a " + esc(h) + " key") + '</h2></div><div class="dlg-b">' +
+  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ak-h"><div class="dlg-h"><h2 id="ak-h">' + (on ? "Replace the " + esc(h) + " key" : (/^[aeio]/i.test(h) ? "Add an " : "Add a ") + esc(h) + " key") + '</h2></div><div class="dlg-b">' +
     (k.named ? '<label for="ak-p" style="font-weight:600">Provider</label><input id="ak-p" class="input mono" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="openai" value="' + (on ? esc(k.provider.toLowerCase()) : "") + '">' + (state.keyErr === "p" ? '<div class="err" role="alert">' + icon("alert", "sm") + "Enter a provider using 1 to 40 lowercase letters, digits, or hyphens, starting with a letter.</div>" : '<p class="help">The provider this key is for, as oh-my-pi names it: anthropic, openai, xai.</p>') :
       '<dl class="facts"><dt>Provider</dt><dd>' + esc(k.provider) + "</dd></dl>") +
     '<label for="ak-v" style="font-weight:600">API key</label><input id="ak-v" class="input mono" type="password" autocomplete="off" placeholder="sk-…">' + (state.keyErr === "v" ? '<div class="err" role="alert">' + icon("alert", "sm") + "Enter the key.</div>" : '<p class="help">Stored encrypted. Gremlet never shows it again.</p>') +
@@ -211,14 +224,17 @@ Actions["api-key-save"] = function (h) {
   if (p && !/^[a-z][a-z0-9-]{0,39}$/.test(p.value.trim())) { state.keyErr = "p"; return; }
   if (v && !v.value) { state.keyErr = "v"; return; }
   if (p) k.provider = PROVIDERS[p.value.trim()] || p.value.trim();
-  state.keyErr = null; state.keys[h] = true; state.dialog = null; state.moveSigned = true; toast("Key saved for " + h);
+  var freed = h === "oh-my-pi" && state.run === "container";
+  if (freed) { state.run = "live"; state.stick = true; }
+  state.keyErr = null; state.keys[h] = true; state.dialog = null; state.moveSigned = true; toast(freed ? "Key saved for oh-my-pi. Run 4 started on atlas." : "Key saved for " + h);
 };
 // Removing a key can stop teams, so it asks first.
 Dialogs["remove-key"] = function (arg) {
-  var h = String(arg || "Claude Code"), unsigned = keyWorkers(h);
+  var h = String(arg || "Claude Code"), unsigned = keyWorkers(h), box = h === "oh-my-pi" ? keyOnlyWorkers() : [];
   return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rk-h"><div class="dlg-h"><h2 id="rk-h">Remove the ' + esc(h) + ' key?</h2></div><div class="dlg-b">' +
     "<p>Workers that are not signed in to " + esc(h) + " can no longer run its teams.</p>" +
-    '<dl class="facts"><dt>Now</dt><dd>' + (unsigned.length ? unsigned.join(" and ") + (unsigned.length === 1 ? " runs " : " run ") + esc(h) + " on this key. Runs that need it wait until a key is set or the worker is signed in." : "Every worker with " + esc(h) + " is signed in. Only workers created on demand used this key.") + "</dd>" +
+    '<dl class="facts">' + (unsigned.length || !box.length ? "<dt>Now</dt><dd>" + (unsigned.length ? unsigned.join(" and ") + (unsigned.length === 1 ? " runs " : " run ") + esc(h) + " on this key. Runs that need it wait until a key is set or the worker is signed in." : "Every worker with " + esc(h) + " is signed in. Only workers created on demand used this key.") + "</dd>" : "") +
+    (box.length ? "<dt>In containers</dt><dd>" + sayList(box) + (box.length === 1 ? " runs" : " run") + " oh-my-pi on this key only, because oh-my-pi cannot use the worker's login in a container. " + (box.length === 1 ? "Its" : "Their") + " runs will wait with “oh-my-pi needs an organization key in a container” until a key is set.</dd>" : "") +
     "<dt>To undo</dt><dd>Add the key again. Gremlet does not keep a removed key.</dd></dl></div>" +
     '<div class="dlg-f"><button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><button class="btn btn-danger"' + act("api-key-remove", h) + ">Remove key</button></div></div>";
 };

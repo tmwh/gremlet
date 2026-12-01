@@ -1324,7 +1324,7 @@ var DATA = {
       // A worker has at most one login per harness (D67): the one at the harness's standard place for the worker's user (D70).
       // "found" is a login already on the computer that Gremlet does not use until its notice is read.
       // oh-my-pi keeps several providers' logins on one machine. One of them is the worker's oh-my-pi login at a time (D28, D67).
-      harnesses: [{ name: "oh-my-pi", version: "0.74.2", login: { label: "Claude Max", provider: "Anthropic", others: [["OpenAI", "ChatGPT Pro"], ["xAI", "SuperGrok"]], state: "signed", used: 62, resets: "16:40", seen: "14:05" } }, { name: "Claude Code", version: "2.1.332", login: { label: "Claude Max", state: "found" } }] },
+      harnesses: [{ name: "oh-my-pi", version: "0.74.2", login: { label: "Claude Max", provider: "Anthropic", others: [["xAI", "SuperGrok"]], state: "signed", used: 62, resets: "16:40", seen: "14:05" } }, { name: "Claude Code", version: "2.1.332", login: { label: "Claude Max", state: "found" } }] },
     "tomas-mbp": { name: "tomas-mbp", kind: "Personal", owner: "tomas", os: "macOS 26 · arm64", isolation: "Worktree", state: "online", pool: "laptops", workspaces: 1, cap: 2, cpu: 12, mem: 41, version: "0.3.1", desktop: true,
       harnesses: [{ name: "Codex CLI", version: "0.98.0", login: { label: "ChatGPT Pro", state: "limited", used: 100, resets: "14:20", seen: "13:44" } }] },
     atlas: { name: "atlas", kind: "Server", owner: null, os: "Ubuntu 26.04 · x64", isolation: "Containers", state: "online", pool: "servers", workspaces: 3, cap: 8, cpu: 21, mem: 33, version: "0.3.1",
@@ -1860,7 +1860,7 @@ function Dock() {
   var t = team("core");
   var bar = "";
   var rs = RUNSTATE[state.run];
-  if (rs) bar = '<div class="runbar">' + status(rs.st, rs.label) + '<span class="what trunc grow">' + rs.what + "</span>" + (rs.btn ? '<button class="btn btn-outline btn-sm"' + act("dialog", rs.btn[1]) + ">" + rs.btn[0] + "</button>" : "") + "</div>";
+  if (rs) bar = '<div class="runbar">' + status(rs.st, rs.label) + '<span class="what trunc grow">' + rs.what + "</span>" + (rs.btn ? '<button class="btn btn-outline btn-sm"' + act("dialog", rs.btn[1]) + (rs.btn[2] ? ' data-arg2="' + rs.btn[2] + '"' : "") + ">" + rs.btn[0] + "</button>" : "") + "</div>";
   if (state.run === "live") {
     bar = '<div class="runbar">' + status("working", "Working") + '<span class="num muted">4m 12s</span><span class="sep"></span><span class="what trunc grow">Fizz is running <span class="mono">cargo nextest</span></span>' +
       '<button class="btn btn-ghost btn-sm"' + act("stop-run") + ">" + icon("stop", "sm") + "Stop</button></div>";
@@ -2693,14 +2693,14 @@ document.addEventListener("change", function (ev) {
 Dialogs.move = function (id) {
   id = id || "web"; var t = team(id), s = state.moveStep || 1;
   var checks = id === "web" ? [["done", "atlas has Codex CLI 0.98.0, the version this team runs on"], ["done", "5 of 8 workspace slots are free"], ["needs", "atlas has no credential for Codex CLI: it is not signed in, and the organization has no key for it", "signin"], ["waiting", "Codex CLI cannot resume a moved session", "note"]] :
-    [["done", "atlas has " + t.harness + " " + t.harnessVersion], ["done", "5 of 8 workspace slots are free"], ["done", t.harness === "oh-my-pi" ? "atlas is not signed in to oh-my-pi, so runs there use the organization's Anthropic API key" : "atlas is signed in to Claude Code · Claude Max"], ["done", t.harness + " resumes its sessions on another worker"]];
+    [["done", "atlas has " + t.harness + " " + t.harnessVersion], ["done", "5 of 8 workspace slots are free"], t.harness === "oh-my-pi" ? (orgKey("oh-my-pi") ? ["done", "atlas runs teams in containers, where oh-my-pi's login cannot serve a run, so runs there use the organization's " + orgKey("oh-my-pi").provider + " API key"] : ["needs", "oh-my-pi needs an organization key in a container: atlas runs teams in containers, and the organization has no key for oh-my-pi", "key"]) : ["done", "atlas is signed in to Claude Code · Claude Max"], ["done", t.harness + " resumes its sessions on another worker"]];
   var blocked = checks.some(function (c) { return c[0] === "needs"; }) && !state.moveSigned;
   var b;
   if (s === 1) {
     b = '<div class="form"><label for="m-to">Move to</label><select id="m-to" class="select"><option>atlas · server · containers</option><option>' + (id === "web" ? "mira-mbp" : "tomas-mbp") + ' · laptop · worktree</option><option>Pool: servers</option></select></div>' +
       '<div class="block">' + checks.map(function (c) {
         var ok = c[0] === "needs" && state.moveSigned;
-        return '<div class="setrow' + (c[0] === "needs" && !ok ? " ws-row" : "") + '" style="grid-template-columns:16px minmax(0,1fr) auto">' + statusIcon(ok ? "done" : c[0]) + "<span>" + (ok ? "atlas has a credential for Codex CLI, as of just now" : c[1]) + "</span>" + (c[0] === "needs" && !ok ? '<span class="row"><a class="btn btn-ghost btn-sm" href="' + href("settings/api-keys") + '">Set the key</a><button class="btn btn-outline btn-sm"' + act("dialog", "signin") + ' data-arg2="Codex CLI|atlas">Sign in</button></span>' : "<span></span>") +
+        return '<div class="setrow' + (c[0] === "needs" && !ok ? " ws-row" : "") + '" style="grid-template-columns:16px minmax(0,1fr) auto">' + statusIcon(ok ? "done" : c[0]) + "<span>" + (ok ? "atlas has a credential for " + esc(t.harness) + ", as of just now" : c[1]) + "</span>" + (c[0] === "needs" && !ok ? '<span class="row"><a class="btn ' + (c[2] === "key" ? "btn-outline" : "btn-ghost") + ' btn-sm" href="' + href("settings/api-keys") + '">Set the key</a>' + (c[2] === "key" ? "" : '<button class="btn btn-outline btn-sm"' + act("dialog", "signin") + ' data-arg2="Codex CLI|atlas">Sign in</button>') + "</span>" : "<span></span>") +
           (c[2] === "note" ? '<span class="d" style="grid-column:2 / -1">Its 3 open issues continue in new sessions that start from a summary of each conversation, not from the team\'s earlier memory. The issues will say so.</span>' : "") + "</div>";
       }).join("") + "</div>" +
       '<dl class="facts"><dt>Travels</dt><dd>Sessions; commits, including unpushed ones; staged, unstaged and untracked files; the roster, rules, and memory</dd><dt>Stays behind</dt><dd>The worker\'s logins, ignored files, large untracked files, files outside the workspaces, running processes</dd><dt>While moving</dt><dd>' + esc(t.name) + " is held. " + (t.state === "working" ? "Its run stops at the next step and resumes on atlas." : "Nothing is running, so nothing is interrupted.") + "</dd></dl>";
@@ -2900,7 +2900,7 @@ Screens.workers = {
       var needs = workerNeedsSignIn(w);
       return '<tr><td class="full"><a class="row" href="' + href("worker/" + k) + '">' + icon(w.kind === "Server" ? "server" : "laptop") + '<span class="col"><b style="font-weight:600">' + esc(w.name) + '</b><span class="muted" style="font-size:12px">' + w.kind + (w.owner ? " · " + esc(person(w.owner).name) : " · organization") + " · " + w.isolation + "</span></span></a></td>" +
         "<td>" + workerState(w) + '</td><td class="full"><span class="col" style="gap:4px;min-width:120px"><span class="num">' + w.workspaces + " of " + w.cap + ' workspaces</span><span class="meter"><i style="width:' + Math.round((w.workspaces / w.cap) * 100) + '%"></i></span></span></td>' +
-        '<td class="full"><span class="row" style="flex-wrap:wrap;gap:4px">' + w.harnesses.map(function (h) { return '<span class="chip line">' + esc(h.name) + "</span>"; }).join("") + (needs ? '<span class="badge warn">Sign-in needed</span>' : "") + '</span></td><td class="only-desk muted">' + w.pool + "</td></tr>";
+        '<td class="full"><span class="row" style="flex-wrap:wrap;gap:4px">' + w.harnesses.map(function (h) { return '<span class="chip line">' + esc(h.name) + "</span>"; }).join("") + (needs ? '<span class="badge warn">Sign-in needed</span>' : "") + (workerNeedsKey(w) ? '<span class="badge warn">Key needed</span>' : "") + '</span></td><td class="only-desk muted">' + w.pool + "</td></tr>";
     }).join("");
     var body = state.scenario === "empty" ? '<div class="empty">' + gremlinAv("Gremlet", 56, { mood: "asleep" }) + "<h2>No workers yet</h2><p>A worker is a machine your gremlins live in. Pair this computer, a server, or both. Workers call out to Gremlet; nothing has to be opened to the internet.</p><button class=\"btn btn-primary\"" + act("dialog", "pair") + ">Add a worker</button></div>" :
       '<div class="page"><table class="tbl cards"><thead><tr><th>Worker</th><th>State</th><th>Load</th><th>Harnesses</th><th class="only-desk">Pool</th></tr></thead><tbody>' + rows + "</tbody></table></div>";
@@ -3533,6 +3533,7 @@ function coreCause() {
     "worker-offline": { k: "worker", person: true, team: true, say: "mira-mbp, the only worker Core team runs on, has not answered since 14:03.", btn: ["Move Core team", "dialog", "move", "core"], who: "Mira can start mira-mbp. An admin can move the team" },
     checkout: { k: "checkout", person: false, team: false, say: "GRM-142 waits for the one checkout of gremlet/gremlet on atlas, which Core team 2 holds.", until: "Core team 2 lets go" },
     disk: { k: "disk", person: true, team: false, say: "atlas has no room for the workspace of GRM-142: Gremlet uses 119.2 of its 120 GB there.", btn: ["Free space", "dialog", "disk"], who: "Tomás, who set the disk budget, or an admin" },
+    container: { k: "container", person: true, team: true, say: "oh-my-pi needs an organization key in a container. Core team runs on atlas, which runs teams in containers, where oh-my-pi cannot use the worker’s login.", btn: ["Add the key", "dialog", "api-key", "oh-my-pi"], who: "An owner or admin" },
     noprogress: { k: "noprogress", person: true, team: false, say: "GRM-142 is held: 5 runs in a row changed nothing.", btn: ["Show the hold", "go", "issue/GRM-142"], who: "Mira, who is responsible for GRM-142, or an admin" },
     capped: { k: "capped", person: false, team: false, say: "GRM-142 started 12 runs in the last hour, so the next triggers are kept.", until: "14:31" },
     recovery: { k: "recovery", person: true, team: true, say: "Run 3 on GRM-142 has been ending for 14 minutes, and mira-mbp does not answer.", btn: ["End the run now", "dialog", "end-run"], who: "Mira, or anyone who may stop this run" },
@@ -3560,6 +3561,9 @@ function StuckBelow(key) {
 }
 
 // ---- states of the run on GRM-142 ----
+// oh-my-pi on a worker in containers, and the organization has no key for it: the status line reads as the product does.
+RUNSTATE.container = { st: "paused", label: "Cannot run", head: ["paused", "Cannot run"], what: "oh-my-pi needs an organization key in a container", btn: ["Add the key", "api-key", "oh-my-pi"],
+  notice: "Run 3 ended at 14:06 when this issue moved to atlas, and run 4 cannot start. oh-my-pi cannot use the worker’s login in a container. Add an organization key for oh-my-pi, or run the team on a personal worker without a container.", hint: "Sent now. Rivet reads it when the run can start." };
 RUNSTATE.capped = { st: "waiting", label: "Holding triggers", what: "12 runs started here in the last hour. 3 CI results are kept until 14:31.", btn: null,
   notice: "GRM-142 started 12 runs in the last hour, the most one issue may start. The 3 CI results that arrived since are kept and delivered together at 14:31, in one run. Your own message is never held: send one and a run starts now.", hint: "Starts a run now. A person’s message is never held by the cap." };
 RUNSTATE.noprogress = { st: "paused", label: "Held: no progress", head: ["paused", "Held: no progress"], what: "5 runs in a row changed nothing. Nothing runs until you decide.", btn: null,
@@ -3584,7 +3588,7 @@ DATA.inbox.push(
     facts: [["State", "Ending since 14:07. It should take seconds."], ["Worker", "mira-mbp has not answered since 14:07"], ["Holds", "Core team, so GRM-143 cannot start"]] },
   { id: "n9", kind: "guard", guard: "noprogress", runs: ["noprogress"], team: "core", verb: "is held on", title: "5 runs in a row changed nothing", issue: "GRM-142", ago: "now",
     facts: [["Started by", "CI results on gremlet#31, where one check fails and passes in turn"], ["Spent", "3m 10s and 41k tokens in the 5 runs"], ["Holds", "Only this issue. Core team took GRM-143."]] },
-  { id: "n10", kind: "guard", guard: "stuck", runs: ["budget", "disk", "worker-offline"], team: "core", verb: "cannot run", title: "", issue: "GRM-142", ago: "now", facts: [] }
+  { id: "n10", kind: "guard", guard: "stuck", runs: ["budget", "disk", "worker-offline", "container"], team: "core", verb: "cannot run", title: "", issue: "GRM-142", ago: "now", facts: [] }
 );
 function syncGuards() {
   var c = coreCause(), n = DATA.inbox.filter(function (x) { return x.id === "n10"; })[0];
@@ -3662,7 +3666,8 @@ DATA.orgKeys = [
 ];
 var PROVIDERS = { anthropic: "Anthropic", openai: "OpenAI", xai: "xAI", google: "Google" };
 function keyFor(harness) { return DATA.orgKeys.filter(function (k) { return k.harness === harness; })[0] || null; }
-function keySet(k) { var s = state.keys[k.harness]; return s == null ? !!k.tail : s; }
+// The run state "container" is the organization without a key for oh-my-pi.
+function keySet(k) { var s = state.keys[k.harness]; return s == null ? !!k.tail && !(k.harness === "oh-my-pi" && state.run === "container") : s; }
 function orgKey(harness) { var k = keyFor(harness); return k && keySet(k) ? k : null; }
 // Who manages a worker's logins: its owner for a personal worker, an owner or admin for a shared one.
 function managesLogins(w) { return w.owner ? w.owner === DATA.me : person(DATA.me).role !== "Member"; }
@@ -3679,6 +3684,10 @@ function loginState(w, h) {
     w.harnesses.filter(function (x) { return x.login && x.login.state === "signed"; })[0] === h) return state.q.login;
   return base;
 }
+// oh-my-pi's login cannot serve a run in a container, so a worker that runs attempts in containers runs oh-my-pi on the
+// organization's key only: no sign-in, no provider step.
+function keyOnly(w, harness) { return harness === "oh-my-pi" && w.isolation === "Containers"; }
+function keyOnlyWorkers() { return Object.keys(DATA.workers).filter(function (n) { var w = DATA.workers[n]; return w.harnesses.some(function (x) { return keyOnly(w, x.name); }); }); }
 function loginPays(st) { return st === "signed" || st === "limited"; }
 // The providers of oh-my-pi on a worker: the ones it is signed in to on that machine, then the ones Gremlet can sign it in to.
 var OMP_SIGNS_IN = ["Anthropic", "OpenAI"], OMP_PLANS = { Anthropic: "Claude Max", OpenAI: "ChatGPT Pro", xAI: "SuperGrok" };
@@ -3696,7 +3705,8 @@ function loginLabel(w, h) {
   if (h.name === "oh-my-pi") { var p = ompInUse(w); return p + " · " + (OMP_PLANS[p] || "subscription"); }
   return h.login ? h.login.label : h.name === "Codex CLI" ? "ChatGPT Pro" : "Claude Max";
 }
-function workerNeedsSignIn(w) { return w.harnesses.some(function (h) { return !loginPays(loginState(w, h)) && !orgKey(h.name); }); }
+function workerNeedsSignIn(w) { return w.harnesses.some(function (h) { return !keyOnly(w, h.name) && !loginPays(loginState(w, h)) && !orgKey(h.name); }); }
+function workerNeedsKey(w) { return w.harnesses.some(function (h) { return keyOnly(w, h.name) && !orgKey(h.name); }); }
 function HarnessLogins(w) {
   var mine = managesLogins(w), shared = !w.owner, first = w.owner ? esc(person(w.owner).name.split(" ")[0]) : "";
   var who = shared ? "An owner or admin manages the logins of this worker." : first + " manages the logins of this worker.";
@@ -3711,7 +3721,10 @@ function HarnessLogins(w) {
     var head, btn = "", d = "";
     var omp = h.name === "oh-my-pi", here = omp ? ompOnMachine(w) : [], others = here.filter(function (x) { return x[0] !== ompInUse(w); }).map(function (x) { return x[0]; });
     var moved = omp && state.ompProvider[w.name] && state.ompProvider[w.name] !== l.provider;
-    if (st === "signed") {
+    if (keyOnly(w, h.name)) {
+      head = key ? status("idle", "Organization key only") + ' <span class="muted">· runs use the organization\'s ' + key.provider + " API key</span>" : status("needs", "Organization key only") + ' <span class="muted">· oh-my-pi needs an organization key in a container</span>';
+      d = "oh-my-pi's login cannot serve a run in a container, so " + esc(w.name) + " runs oh-my-pi on the organization's key and nobody signs in here. " + (key ? "To run it on a subscription, run the team on a personal worker without a container." : (mine ? '<a class="link" href="' + href("settings/api-keys") + '">Add an organization key for oh-my-pi</a>' : "Add an organization key for oh-my-pi") + ", or run the team on a personal worker without a container.");
+    } else if (st === "signed") {
       head = status("done", "Signed in") + label + risk;
       btn = others.length ? '<span class="lbtns"><button class="btn btn-outline btn-sm"' + dis + act("dialog", "signin") + ' data-arg2="' + arg + '|use">Change provider</button>' + stopBtn + "</span>" : stopBtn;
       d = l.used != null && !moved ? l.used + "% of the 5-hour window · resets " + l.resets + " (seen " + l.seen + ")." : "In use since just now. No limit seen yet.";
@@ -3744,7 +3757,7 @@ function HarnessLogins(w) {
       d = forbid ? "A subscription login cannot be added: this organization forbids them through unofficial clients." + (key ? "" : ' <a class="link" href="' + href("settings/api-keys") + '">Set the organization\'s key for ' + esc(h.name) + "</a>.") :
         key ? "" : 'Sign this worker in, or <a class="link" href="' + href("settings/api-keys") + '">set the organization\'s key for ' + esc(h.name) + "</a>.";
     }
-    if (!mine) { btn = ""; if (st === "none" && !key) d = "Nothing can run " + esc(h.name) + " here until this worker is signed in or the organization has a key for it."; }
+    if (!mine) { btn = ""; if (st === "none" && !key && !keyOnly(w, h.name)) d = "Nothing can run " + esc(h.name) + " here until this worker is signed in or the organization has a key for it."; }
     return '<div class="block-h" style="border-top:1px solid var(--border);border-bottom:0"><h3 class="grow">' + esc(h.name) + ' <span class="faint" style="font-weight:400">' + h.version + " · pinned</span></h3></div>" +
       '<div class="setrow login"><span class="row" style="flex-wrap:wrap;gap:4px 6px">' + head + "</span>" + (btn || "<span></span>") + (d ? '<span class="d">' + d + "</span>" : "") + "</div>";
   }).join("");
@@ -3772,7 +3785,10 @@ Dialogs.signin = function (arg) {
       '<div class="form"><label for="s-h">Harness</label><select id="s-h" class="select">' + ["Codex CLI", "Claude Code", "oh-my-pi"].map(function (x) { return "<option" + (x === h ? " selected" : "") + ">" + x + "</option>"; }).join("") + '</select><span class="lab">Worker</span><span style="padding-top:6px">' + esc(wn) + (shared ? " · shared by the organization" : "") + "</span>" + (notice ? '<span class="lab">Notice</span><span style="padding-top:6px">' + noticeName + "</span>" : "") + "</div>";
   };
   var cmd = signCommand(h, provider), b, f;
-  if (s === 1 && omp && !provider) {
+  if (s === 1 && keyOnly(w, h)) {
+    b = where(false) + '<div class="callout warn">' + icon("alert") + "<span><b>oh-my-pi cannot use the worker's login in a container.</b> " + esc(wn) + " runs teams in containers, so there is nothing to sign in here. Add an organization key for oh-my-pi, or run the team on a personal worker without a container.</span></div>";
+    f = '<button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><a class="btn btn-primary" href="' + href("settings/api-keys") + '">Add an organization key</a>';
+  } else if (s === 1 && omp && !provider) {
     // oh-my-pi signs in to several providers, and each has its own notice: the provider comes first.
     var inUse = loginPays(loginState(w, w.harnesses.filter(function (x) { return x.name === "oh-my-pi"; })[0] || {})) ? ompInUse(w) : null;
     b = where(false) + '<div class="sec-h" style="margin:4px 0 0" id="s-prov-l">Provider</div><div class="col" style="gap:6px" role="group" aria-labelledby="s-prov-l">' + ompProviders(w).map(function (x) {
@@ -3799,8 +3815,8 @@ Dialogs.signin = function (arg) {
     b = '<div class="empty" style="padding:16px 0">' + icon("st-done") + "<h2>" + esc(wn) + " is signed in to " + esc(h) + "</h2><p>" + plan + ". " + (shared ? "Every team that runs on " + esc(wn) + " uses this login for " + esc(h) + " from its next run." : "Runs placed on " + esc(wn) + " use it from their next start.") + " It also works on that computer outside Gremlet.</p></div>";
     f = '<button class="btn btn-primary"' + act("sign-done", h + "|" + wn) + ">Done</button>";
   }
-  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="si-h"><div class="dlg-h"><h2 id="si-h">' + (change && s === 1 ? "Choose the oh-my-pi login " + esc(wn) + " uses" : use ? "Use the " + esc(h) + " login on " + esc(wn) : picked ? "Sign " + esc(wn) + " in to " + esc(h) : "Sign a worker in to a harness") + "</h2>" +
-    (use ? "" : '<span class="grow"></span><span class="steps"><span class="' + (s === 1 ? "on" : "") + '">' + (omp ? "Risk" : "Terms") + "</span>" + icon("right", "sm") + '<span class="' + (s >= 2 ? "on" : "") + '">Sign in</span></span>') + '</div><div class="dlg-b">' + b + '</div><div class="dlg-f">' + f + "</div></div>";
+  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="si-h"><div class="dlg-h"><h2 id="si-h">' + (picked && keyOnly(w, h) ? "oh-my-pi cannot be signed in on " + esc(wn) : change && s === 1 ? "Choose the oh-my-pi login " + esc(wn) + " uses" : use ? "Use the " + esc(h) + " login on " + esc(wn) : picked ? "Sign " + esc(wn) + " in to " + esc(h) : "Sign a worker in to a harness") + "</h2>" +
+    (use || keyOnly(w, h) ? "" : '<span class="grow"></span><span class="steps"><span class="' + (s === 1 ? "on" : "") + '">' + (omp ? "Risk" : "Terms") + "</span>" + icon("right", "sm") + '<span class="' + (s >= 2 ? "on" : "") + '">Sign in</span></span>') + '</div><div class="dlg-b">' + b + '</div><div class="dlg-f">' + f + "</div></div>";
 };
 document.addEventListener("change", function (ev) {
   if (ev.target.id === "s-h") { state.signHarness = ev.target.value; state.signOk = false; state.signProvider = null; state.signPick = ""; render(); }
@@ -3838,22 +3854,23 @@ Dialogs["stop-login"] = function (arg) {
 Actions["stop-login-do"] = function (arg) { var p = arg.split("|"); state.logins[p[1] + "/" + p[0]] = "found"; state.dialog = null; toast("Gremlet no longer uses the " + p[0] + " login on " + p[1]); };
 
 // ---- the organization's API keys: one per harness ----
-function keyWorkers(h) { return Object.keys(DATA.workers).filter(function (n) { var w = DATA.workers[n]; return w.harnesses.some(function (x) { return x.name === h && !loginPays(loginState(w, x)); }); }); }
+function keyWorkers(h) { return Object.keys(DATA.workers).filter(function (n) { var w = DATA.workers[n]; return w.harnesses.some(function (x) { return x.name === h && !keyOnly(w, h) && !loginPays(loginState(w, x)); }); }); }
 function ApiKeysSettings() {
   return '<h2 class="h2">API keys</h2><p class="lead">A worker that is not signed in to a harness uses the organization\'s key for it. Workers created on demand use only these.</p>' +
     DATA.orgKeys.map(function (k) {
-      var h = k.harness, on = keySet(k), id = esc(h), fresh = state.keys[h] === true && !k.tail, unsigned = keyWorkers(h);
+      var h = k.harness, on = keySet(k), id = esc(h), fresh = state.keys[h] === true && !k.tail, unsigned = keyWorkers(h), box = h === "oh-my-pi" ? keyOnlyWorkers() : [];
       return '<div class="block"><div class="block-h"><h3 class="grow">' + esc(h) + '</h3></div><div class="setrow"><span class="col"><b style="font-weight:600">' + (on ? esc(k.provider) + " key" : "No key") + "</b>" + (on ? '<span class="muted mono" style="font-size:12px">' + (fresh ? "sk-…7c1e" : k.tail) + "</span>" : "") + "</span>" +
         '<span class="row">' + (on ? '<button class="btn btn-outline btn-sm"' + act("dialog", "api-key") + ' data-arg2="' + id + '">Replace key</button><button class="btn btn-ghost btn-sm"' + act("dialog", "remove-key") + ' data-arg2="' + id + '">Remove key</button>' : '<button class="btn btn-outline btn-sm"' + act("dialog", "api-key") + ' data-arg2="' + id + '">Add key</button>') + "</span>" +
-        '<span class="d">' + (on ? (fresh ? "Set by you just now. No limit seen yet." : "Set by " + k.added + ". " + k.limit + ".") + (unsigned.length ? " " + unsigned.join(" and ") + (unsigned.length === 1 ? " runs " : " run ") + esc(h) + " on this key." : " Every worker with " + esc(h) + " is signed in, so only workers created on demand use it.") :
-          (unsigned.length ? "Without it nothing can run " + esc(h) + " on a worker that is not signed in to it: " + unsigned.join(" and ") + (unsigned.length === 1 ? " is one." : " are.") : "Every worker with " + esc(h) + " is signed in, so nothing waits for it.")) +
+        '<span class="d">' + (on ? (fresh ? "Set by you just now. No limit seen yet." : "Set by " + k.added + ". " + k.limit + ".") + (unsigned.length ? " " + unsigned.join(" and ") + (unsigned.length === 1 ? " runs " : " run ") + esc(h) + " on this key." : box.length ? "" : " Every worker with " + esc(h) + " is signed in, so only workers created on demand use it.") :
+          (unsigned.length ? "Without it nothing can run " + esc(h) + " on a worker that is not signed in to it: " + unsigned.join(" and ") + (unsigned.length === 1 ? " is one." : " are.") : box.length ? "" : "Every worker with " + esc(h) + " is signed in, so nothing waits for it.")) +
+        (box.length ? " " + sayList(box) + (box.length === 1 ? " runs" : " run") + " teams in containers, where oh-my-pi cannot use the worker's login, " + (on ? "so oh-my-pi runs there on this key only." : "so its runs wait with “oh-my-pi needs an organization key in a container”.") : "") +
         (k.named ? " oh-my-pi runs several providers' models, so its key names its provider." : "") + "</span></div></div>";
     }).join("") +
     '<p class="faint" style="font-size:12px">One key per harness. A key is stored encrypted and is not shown again; to change it, replace it. Limits are what the provider last reported. A limited login never falls back to a key by itself. Only owners and admins see this page.</p>';
 }
 Dialogs["api-key"] = function (arg) {
   var h = String(arg || "Codex CLI").split("/")[0], k = keyFor(h) || DATA.orgKeys[1], on = keySet(k);
-  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ak-h"><div class="dlg-h"><h2 id="ak-h">' + (on ? "Replace the " + esc(h) + " key" : "Add a " + esc(h) + " key") + '</h2></div><div class="dlg-b">' +
+  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ak-h"><div class="dlg-h"><h2 id="ak-h">' + (on ? "Replace the " + esc(h) + " key" : (/^[aeio]/i.test(h) ? "Add an " : "Add a ") + esc(h) + " key") + '</h2></div><div class="dlg-b">' +
     (k.named ? '<label for="ak-p" style="font-weight:600">Provider</label><input id="ak-p" class="input mono" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="openai" value="' + (on ? esc(k.provider.toLowerCase()) : "") + '">' + (state.keyErr === "p" ? '<div class="err" role="alert">' + icon("alert", "sm") + "Enter a provider using 1 to 40 lowercase letters, digits, or hyphens, starting with a letter.</div>" : '<p class="help">The provider this key is for, as oh-my-pi names it: anthropic, openai, xai.</p>') :
       '<dl class="facts"><dt>Provider</dt><dd>' + esc(k.provider) + "</dd></dl>") +
     '<label for="ak-v" style="font-weight:600">API key</label><input id="ak-v" class="input mono" type="password" autocomplete="off" placeholder="sk-…">' + (state.keyErr === "v" ? '<div class="err" role="alert">' + icon("alert", "sm") + "Enter the key.</div>" : '<p class="help">Stored encrypted. Gremlet never shows it again.</p>') +
@@ -3865,14 +3882,17 @@ Actions["api-key-save"] = function (h) {
   if (p && !/^[a-z][a-z0-9-]{0,39}$/.test(p.value.trim())) { state.keyErr = "p"; return; }
   if (v && !v.value) { state.keyErr = "v"; return; }
   if (p) k.provider = PROVIDERS[p.value.trim()] || p.value.trim();
-  state.keyErr = null; state.keys[h] = true; state.dialog = null; state.moveSigned = true; toast("Key saved for " + h);
+  var freed = h === "oh-my-pi" && state.run === "container";
+  if (freed) { state.run = "live"; state.stick = true; }
+  state.keyErr = null; state.keys[h] = true; state.dialog = null; state.moveSigned = true; toast(freed ? "Key saved for oh-my-pi. Run 4 started on atlas." : "Key saved for " + h);
 };
 // Removing a key can stop teams, so it asks first.
 Dialogs["remove-key"] = function (arg) {
-  var h = String(arg || "Claude Code"), unsigned = keyWorkers(h);
+  var h = String(arg || "Claude Code"), unsigned = keyWorkers(h), box = h === "oh-my-pi" ? keyOnlyWorkers() : [];
   return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rk-h"><div class="dlg-h"><h2 id="rk-h">Remove the ' + esc(h) + ' key?</h2></div><div class="dlg-b">' +
     "<p>Workers that are not signed in to " + esc(h) + " can no longer run its teams.</p>" +
-    '<dl class="facts"><dt>Now</dt><dd>' + (unsigned.length ? unsigned.join(" and ") + (unsigned.length === 1 ? " runs " : " run ") + esc(h) + " on this key. Runs that need it wait until a key is set or the worker is signed in." : "Every worker with " + esc(h) + " is signed in. Only workers created on demand used this key.") + "</dd>" +
+    '<dl class="facts">' + (unsigned.length || !box.length ? "<dt>Now</dt><dd>" + (unsigned.length ? unsigned.join(" and ") + (unsigned.length === 1 ? " runs " : " run ") + esc(h) + " on this key. Runs that need it wait until a key is set or the worker is signed in." : "Every worker with " + esc(h) + " is signed in. Only workers created on demand used this key.") + "</dd>" : "") +
+    (box.length ? "<dt>In containers</dt><dd>" + sayList(box) + (box.length === 1 ? " runs" : " run") + " oh-my-pi on this key only, because oh-my-pi cannot use the worker's login in a container. " + (box.length === 1 ? "Its" : "Their") + " runs will wait with “oh-my-pi needs an organization key in a container” until a key is set.</dd>" : "") +
     "<dt>To undo</dt><dd>Add the key again. Gremlet does not keep a removed key.</dd></dl></div>" +
     '<div class="dlg-f"><button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><button class="btn btn-danger"' + act("api-key-remove", h) + ">Remove key</button></div></div>";
 };
@@ -4009,7 +4029,7 @@ function CompactUsage() {
 
 // The demo bar: jump to a screen, and put the screen in a state.
 var JUMP = [["issue/GRM-142", "Issue with a live run"], ["inbox", "Inbox"], ["issues", "Issues"], ["team/core", "Team: chat"], ["team/core/issues", "Team: queue"], ["team/core/roster", "Team: roster"], ["team/core/context", "Team: context"], ["team/mgmt", "Team: free, chat-first"], ["org", "Organization: chart"], ["projects", "Organization: by project"], ["project/GRM", "Project: teams"], ["project/GRM/issues", "Project: issues"], ["project/GRM/context", "Project: context"], ["project/GRM/workspace", "Project: workspace"], ["project/GRM/settings", "Project: settings"], ["issue/GRM-120", "Issue: hire request, refused write"], ["issue/GRM-140", "Issue: routed, sent back, routed again"], ["settings/hiring", "Hiring policy"], ["settings/guards", "Run guards"], ["team/launch", "Team: needs you"], ["team/mgmt/settings", "Team: staffing"], ["team/core2", "Team: hired on demand"], ["settings/templates", "Team templates"], ["workers", "Workers"], ["worker/atlas", "Worker: shared"], ["worker/mira-mbp", "Worker: personal"], ["settings/api-keys", "API keys"], ["usage", "Usage and budgets"], ["settings/notifications", "Settings"], ["welcome", "Empty instance"], ["desktop", "Desktop tray"]];
-var RUNS = [["live", "Live run"], ["needs", "Needs you"], ["stopped", "Stopped"], ["worker-offline", "Worker offline"], ["limit", "Waiting on a limit"], ["budget", "Paused by budget"], ["reseeded", "Session re-seeded"], ["checkout", "Waiting for the checkout"], ["disk", "Held: disk full"], ["capped", "Holding triggers"], ["noprogress", "Held: no progress"], ["recovery", "Needs recovery"], ["ended", "Ended without its worker"]];
+var RUNS = [["live", "Live run"], ["needs", "Needs you"], ["stopped", "Stopped"], ["worker-offline", "Worker offline"], ["limit", "Waiting on a limit"], ["budget", "Paused by budget"], ["reseeded", "Session re-seeded"], ["checkout", "Waiting for the checkout"], ["disk", "Held: disk full"], ["container", "No key in a container"], ["capped", "Holding triggers"], ["noprogress", "Held: no progress"], ["recovery", "Needs recovery"], ["ended", "Ended without its worker"]];
 var SCEN = [["normal", "Loaded"], ["loading", "Loading"], ["empty", "Empty"], ["error", "Error"], ["offline", "You are offline"]];
 function demoControls() {
   var cur = [state.route.name].concat(state.route.args).join("/");
