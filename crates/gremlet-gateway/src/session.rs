@@ -34,6 +34,7 @@ const FEATURES: &[&str] = &[
     gremlet_proto::features::WORKSPACE_SHARED,
     gremlet_proto::features::WORKSPACE_EXISTING,
     gremlet_proto::features::RUNTIME_CONTAINER,
+    gremlet_proto::features::TERMINAL,
 ];
 
 fn availability(state: AvailabilityState) -> WorkerAvailability {

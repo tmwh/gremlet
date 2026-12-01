@@ -58,6 +58,8 @@ pub mod features {
     pub const WORKSPACE_EXISTING: &str = "workspace.existing.v1";
     /// The worker runs attempts in containers (section 7.3): a shared worker needs it.
     pub const RUNTIME_CONTAINER: &str = "runtime.container.v1";
+    /// The worker opens a shell in a workspace for a workspace terminal (section 7.8).
+    pub const TERMINAL: &str = "terminal.v1";
 }
 
 /// Domain separation for the authentication signature (section 4.2).

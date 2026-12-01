@@ -65,6 +65,24 @@ impl WorkspaceRuntime for HostRuntime {
         Ok(Box::new(spawn_host(&cmd, &self.base_env, &cwd)?))
     }
 
+    /// The worker user's own shell, unconfined: the user's home and identity, the base
+    /// environment, and nothing of a run.
+    fn shell(&self, _ws: &WorkspaceHandle, dir: &Path) -> Option<ProcessSpec> {
+        let program = std::env::var_os("SHELL")
+            .map(PathBuf::from)
+            .filter(|shell| shell.is_absolute())
+            .unwrap_or_else(|| PathBuf::from("/bin/sh"));
+        let mut env = login_env();
+        env.extend(self.base_env.clone());
+        env.insert("TERM".to_owned(), "xterm-256color".to_owned());
+        Some(ProcessSpec {
+            program,
+            args: vec!["-i".to_owned()],
+            env,
+            cwd: Some(dir.to_path_buf()),
+        })
+    }
+
     fn paths(&self, ws: &WorkspaceHandle) -> WorkspacePaths {
         let dir = self.dir(&ws.key);
         WorkspacePaths {

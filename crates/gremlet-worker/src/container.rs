@@ -480,6 +480,60 @@ impl Mounts {
 }
 
 impl ContainerRuntime {
+    fn container_name(&self) -> String {
+        format!("gremlet-{}-{}", self.label, uuid::Uuid::now_v7().simple())
+    }
+
+    /// The `docker run` arguments every container of a workspace starts with, up to its
+    /// mounts: removed on exit, labelled with the worker and the workspace, as the worker's
+    /// user with every capability dropped, on the workspaces' network, within the limits.
+    fn run_args(&self, name: &str, key: &str, workdir: &str) -> Vec<String> {
+        let mut args: Vec<String> = [
+            "run",
+            "--rm",
+            "--interactive",
+            "--init",
+            "--pull",
+            "never",
+            "--log-driver",
+            "none",
+            "--name",
+            name,
+            "--label",
+            &format!("gremlet.worker={}", self.label),
+            "--label",
+            &format!("gremlet.workspace={key}"),
+            "--user",
+            &self.user(),
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges=true",
+            "--network",
+            &self.config.network,
+            "--workdir",
+            workdir,
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        let limits = self.config.limits;
+        if let Some(cpus) = limits.cpus {
+            args.extend(["--cpus".to_owned(), cpus.to_string()]);
+        }
+        if let Some(memory) = limits.memory_bytes {
+            args.extend([
+                "--memory".to_owned(),
+                memory.to_string(),
+                "--memory-swap".to_owned(),
+                memory.to_string(),
+            ]);
+        }
+        if let Some(pids) = limits.pids {
+            args.extend(["--pids-limit".to_owned(), pids.to_string()]);
+        }
+        args
+    }
+
     /// What a path a launch names becomes in the container: a path in the workspace moves under
     /// [`WORKSPACE_PATH`] and a path in the login to where the login is mounted; a file outside
     /// the worker's root and the host's home is mounted at the same path; anything else is passed
@@ -591,35 +645,10 @@ impl ContainerRuntime {
             }
         }
         let codex = cmd.env.contains_key(CODEX_HOME);
-        let name = format!("gremlet-{}-{}", self.label, uuid::Uuid::now_v7().simple());
+        let name = self.container_name();
         let mut command = docker(&self.config, &self.client_env);
         command.stdin(Stdio::piped());
-        command.args([
-            "run",
-            "--rm",
-            "--interactive",
-            "--init",
-            "--pull",
-            "never",
-            "--log-driver",
-            "none",
-            "--name",
-            &name,
-            "--label",
-            &format!("gremlet.worker={}", self.label),
-            "--label",
-            &format!("gremlet.workspace={}", ws.key),
-            "--user",
-            &self.user(),
-            "--cap-drop",
-            "ALL",
-            "--security-opt",
-            "no-new-privileges=true",
-            "--network",
-            &self.config.network,
-            "--workdir",
-            &cwd,
-        ]);
+        command.args(self.run_args(&name, &ws.key, &cwd));
         if codex && self.config.codex_sandbox == CodexSandbox::Namespaces {
             command.args([
                 "--security-opt",
@@ -627,21 +656,6 @@ impl ContainerRuntime {
                 "--security-opt",
                 "systempaths=unconfined",
             ]);
-        }
-        let limits = self.config.limits;
-        if let Some(cpus) = limits.cpus {
-            command.args(["--cpus", &cpus.to_string()]);
-        }
-        if let Some(memory) = limits.memory_bytes {
-            command.args([
-                "--memory",
-                &memory.to_string(),
-                "--memory-swap",
-                &memory.to_string(),
-            ]);
-        }
-        if let Some(pids) = limits.pids {
-            command.args(["--pids-limit", &pids.to_string()]);
         }
         command.args(mounts.args()?);
         for (name, value) in &env {
@@ -733,6 +747,41 @@ impl WorkspaceRuntime for ContainerRuntime {
 
     fn isolation(&self) -> IsolationLevel {
         IsolationLevel::Container
+    }
+
+    /// `docker run --tty` of a shell in a container of its own from the workspace's image, over
+    /// the workspace and its own home only: no account home, no toolset socket, no run
+    /// directory, and no environment beyond what the image sets.
+    fn shell(&self, ws: &WorkspaceHandle, dir: &Path) -> Option<ProcessSpec> {
+        let mut mounts = Mounts::default();
+        mounts.bind(dir, Path::new(WORKSPACE_PATH), false);
+        mounts.bind(
+            &self.meta(&ws.key).join("home"),
+            Path::new(HOME_PATH),
+            false,
+        );
+        let mut args = self.run_args(&self.container_name(), &ws.key, WORKSPACE_PATH);
+        args.push("--tty".to_owned());
+        args.extend(mounts.args().ok()?);
+        for (name, value) in [
+            ("PATH", CONTAINER_PATH),
+            ("HOME", HOME_PATH),
+            ("LANG", "C.UTF-8"),
+            ("TERM", "xterm-256color"),
+        ] {
+            args.extend(["--env".to_owned(), format!("{name}={value}")]);
+        }
+        args.extend([
+            self.config.image.clone(),
+            "bash".to_owned(),
+            "-i".to_owned(),
+        ]);
+        Some(ProcessSpec {
+            program: self.config.docker.clone(),
+            args,
+            env: self.client_env.clone(),
+            cwd: None,
+        })
     }
 
     fn for_attempt(
@@ -929,6 +978,79 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
+
+    /// US-13.8, the command: a person's shell is a container of its own over the workspace and
+    /// its home, from the workspace's image, hardened as a run's, with no account home, toolset
+    /// socket, or run directory mounted and no environment beyond the shell's own.
+    #[test]
+    fn a_workspace_shell_is_a_container_over_the_workspace_without_a_login() {
+        let root = tempfile::tempdir().unwrap();
+        let config = ContainerConfig::default();
+        let runtime = ContainerRuntime::new(root.path(), "/usr/local/bin/gremlet", config.clone());
+        let dir = root.path().join("ws").join("iss_1");
+        let spec = runtime
+            .shell(
+                &WorkspaceHandle {
+                    key: "iss_1".into(),
+                },
+                &dir,
+            )
+            .unwrap();
+        assert_eq!(spec.program, config.docker);
+        assert_eq!(spec.env, runtime.client_env);
+        let args = spec.args.join(" ");
+        for expected in [
+            "run --rm --interactive --init",
+            "--cap-drop ALL",
+            "--security-opt no-new-privileges=true",
+            "--label gremlet.workspace=iss_1",
+            "--workdir /workspace",
+            " --tty ",
+        ] {
+            assert!(args.contains(expected), "{expected} in {args}");
+        }
+        let mounts: Vec<&String> = spec
+            .args
+            .iter()
+            .zip(spec.args.iter().skip(1))
+            .filter(|(flag, _)| *flag == "--mount")
+            .map(|(_, mount)| mount)
+            .collect();
+        assert_eq!(
+            mounts,
+            [
+                &format!(
+                    "type=bind,\"source={}\",\"target={HOME_PATH}\"",
+                    runtime.meta("iss_1").join("home").display()
+                ),
+                &format!(
+                    "type=bind,\"source={}\",\"target={WORKSPACE_PATH}\"",
+                    dir.display()
+                ),
+            ],
+            "the workspace and the shell's home, nothing else"
+        );
+        let env: Vec<&String> = spec
+            .args
+            .iter()
+            .zip(spec.args.iter().skip(1))
+            .filter(|(flag, _)| *flag == "--env")
+            .map(|(_, value)| value)
+            .collect();
+        assert_eq!(
+            env,
+            [
+                &format!("PATH={CONTAINER_PATH}"),
+                &format!("HOME={HOME_PATH}"),
+                &"LANG=C.UTF-8".to_owned(),
+                &"TERM=xterm-256color".to_owned(),
+            ]
+        );
+        assert_eq!(
+            spec.args[spec.args.len() - 3..],
+            [config.image.clone(), "bash".to_owned(), "-i".to_owned()]
+        );
+    }
 
     #[test]
     fn mounts_are_quoted_and_marked_read_only() {

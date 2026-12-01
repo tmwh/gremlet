@@ -13,7 +13,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use gremlet_core::id::{AccountId, MemberId, TerminalId, WorkerId};
 use gremlet_core::model::{Harness, PresenceState, Role, UnofficialClientLogins};
 use gremlet_core::timestamp::Timestamp;
-use gremlet_core::worker::{parse_sign_in_ticket, sign_in_ticket};
+use gremlet_core::worker::{parse_terminal_ticket, terminal_ticket};
 use gremlet_core::{Error, Result};
 use gremlet_db::{
     AccountLimitRow, LoginRow, LoginStateRow, NewAcknowledgement, NewLogin, NewSignInTerminal,
@@ -678,8 +678,8 @@ impl Operation for WorkerLoginSignIn {
         let (org_id, member_id) = (cx.principal().org_id(), cx.principal().member_id());
         let mut secret = [0u8; 32];
         getrandom::fill(&mut secret).expect("the operating system provides randomness");
-        let ticket = sign_in_ticket(org_id, &URL_SAFE_NO_PAD.encode(secret));
-        let (_, ticket_hash) = parse_sign_in_ticket(&ticket)
+        let ticket = terminal_ticket(org_id, &URL_SAFE_NO_PAD.encode(secret));
+        let (_, ticket_hash) = parse_terminal_ticket(&ticket)
             .ok_or_else(|| internal("a fresh ticket did not parse"))?;
         let terminal_id = TerminalId::new();
         let expires_at = OffsetDateTime::now_utc() + TICKET_TTL;
@@ -812,10 +812,10 @@ mod tests {
     #[test]
     fn a_ticket_names_its_organization_and_hashes_whole() {
         let org = gremlet_core::id::OrganizationId::new();
-        let ticket = sign_in_ticket(org, "c2VjcmV0");
-        let (named, hash) = parse_sign_in_ticket(&ticket).expect("parses");
+        let ticket = terminal_ticket(org, "c2VjcmV0");
+        let (named, hash) = parse_terminal_ticket(&ticket).expect("parses");
         assert_eq!(named, org);
         let edited = ticket.replacen("gst_", "gst_0", 1);
-        assert!(parse_sign_in_ticket(&edited).is_none_or(|(_, other)| other != hash));
+        assert!(parse_terminal_ticket(&edited).is_none_or(|(_, other)| other != hash));
     }
 }

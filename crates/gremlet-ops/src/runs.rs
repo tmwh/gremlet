@@ -2081,6 +2081,7 @@ impl Platform {
         held: &[HeldAttempt],
     ) -> Result<Reconciliation> {
         let reconciliation = self.runs().reconcile(worker, held).await?;
+        self.close_worker_terminals(worker).await?;
         for report in &reconciliation.reports {
             self.forward_report(worker.organization_id, report.clone())
                 .await?;
@@ -2232,6 +2233,7 @@ pub(crate) async fn release_workspace(tenant: &mut Tenant, issue_id: Uuid) -> Re
             }),
         )
         .await?;
+        crate::terminals::close_for_release(tenant, issue_id).await?;
     }
     tenant
         .release_checkout_lease(issue_id)

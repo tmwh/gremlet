@@ -24,6 +24,7 @@ use crate::operation::{
 };
 use crate::orchestration::{self, WaitSpec, insert_wait};
 use crate::platform::internal;
+use crate::terminals;
 use gremlet_core::model::WaitKind;
 
 const TITLE_MAX_CHARS: usize = 500;
@@ -834,6 +835,12 @@ impl Operation for IssueUpdate {
             )
             .await
             .map_err(tree_error)?;
+        if input
+            .status
+            .is_some_and(|status| status.status_type() == StatusType::Closed)
+        {
+            terminals::close_for_issue(cx.tenant(), row.id).await?;
+        }
         if let Some(labels) = labels {
             cx.tenant()
                 .set_issue_labels(row.id, &labels)

@@ -75,7 +75,12 @@ async fn main() -> ExitCode {
 }
 
 async fn run(config: Config, keys: Keyring, objects: BlobStore) -> anyhow::Result<()> {
-    let platform = Arc::new(connect(&config, keys).await?.with_blob_store(objects));
+    let platform = Arc::new(
+        connect(&config, keys)
+            .await?
+            .with_blob_store(objects)
+            .with_terminal_settings(config.terminal_settings()),
+    );
     platform.serve_toolset();
     if config.database_migrate {
         platform.migrate().await?;

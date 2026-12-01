@@ -105,10 +105,35 @@
   { "id": "US-13.3", "tag": "stub", "waitsFor": ["WP-17", "WP-35"] },
   { "id": "US-13.4", "tag": "stub", "waitsFor": [] },
   { "id": "US-13.5", "tag": "stub", "waitsFor": ["WP-16", "WP-17", "WP-37"] },
-  { "id": "US-13.6", "tag": "stub", "waitsFor": ["WP-49", "WP-35"] },
-  { "id": "US-13.7", "tag": "stub", "waitsFor": ["WP-49"] },
-  { "id": "US-13.8", "tag": "stub", "waitsFor": ["WP-49"] },
-  { "id": "US-13.9", "tag": "stub", "waitsFor": ["WP-49"] },
+  { "id": "US-13.6", "tag": "stub", "waitsFor": ["WP-35"] },
+  {
+    "id": "US-13.7",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::workspace_terminals us_13_7_only_who_may_open_a_terminal_into_a_workspace_does"
+    ]
+  },
+  {
+    "id": "US-13.8",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-gateway::terminals us_13_8_a_container_workspace_terminal_is_a_shell_in_a_container_without_a_login"
+    ]
+  },
+  {
+    "id": "US-13.9",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::workspace_terminals us_13_9_opening_beyond_the_limit_per_person_or_per_worker_is_refused",
+      "gremlet-ops::workspace_terminals us_13_9_a_ticket_attaches_once_and_the_audit_log_records_who_opened_and_closed",
+      "gremlet-ops::workspace_terminals us_13_9_the_issue_closing_and_the_worker_reconnecting_close_its_terminals",
+      "gremlet-gateway::terminals us_13_9_a_dropped_connection_reattaches_within_the_grace_and_the_shell_ends_after_it",
+      "gremlet-gateway::terminals us_13_9_an_idle_terminal_ends_after_the_idle_time"
+    ]
+  },
   { "id": "US-14.1", "tag": "stub", "waitsFor": [] },
   { "id": "US-14.2", "tag": "stub", "waitsFor": ["WP-37"] },
   { "id": "US-14.3", "tag": "stub", "waitsFor": ["WP-29"] },

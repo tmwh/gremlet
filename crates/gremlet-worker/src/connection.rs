@@ -365,6 +365,12 @@ impl Worker {
                         .filter(|s| s.runs_in_containers())
                         .map(|_| features::RUNTIME_CONTAINER),
                 )
+                .chain(
+                    self.accounts
+                        .as_ref()
+                        .filter(|a| a.opens_workspace_terminals())
+                        .map(|_| features::TERMINAL),
+                )
                 .map(str::to_owned)
                 .collect(),
             inventory: Some(self.inventory().await),

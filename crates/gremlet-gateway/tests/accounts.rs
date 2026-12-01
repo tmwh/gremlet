@@ -19,7 +19,7 @@ use tokio_util::sync::CancellationToken;
 
 use gremlet_core::id::{AccountId, MemberId, OrganizationId, TerminalId, WorkerId};
 use gremlet_core::model::{Harness, PresenceState};
-use gremlet_core::worker::{AccountReport, SignInTerminal, parse_sign_in_ticket, sign_in_ticket};
+use gremlet_core::worker::{AccountReport, SignInTerminal, parse_terminal_ticket, terminal_ticket};
 use gremlet_gateway::{Gateway, GatewayConfig, MemoryStore, TERMINAL_PROTOCOL, normalize_code};
 use gremlet_harness::HarnessAdapter;
 use gremlet_harness::stub::StubAdapter;
@@ -165,8 +165,8 @@ impl Setup {
     /// A sign-in terminal for a new account, as account.sign_in creates it; its ticket.
     fn terminal(&self, account: AccountId) -> (TerminalId, String) {
         let terminal_id = TerminalId::new();
-        let ticket = sign_in_ticket(self.org, &terminal_id.uuid().simple().to_string());
-        let (_, hash) = parse_sign_in_ticket(&ticket).expect("ticket");
+        let ticket = terminal_ticket(self.org, &terminal_id.uuid().simple().to_string());
+        let (_, hash) = parse_terminal_ticket(&ticket).expect("ticket");
         self.store.add_sign_in_terminal(
             SignInTerminal {
                 terminal_id,

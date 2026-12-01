@@ -7,7 +7,7 @@
 //! as a team, from another organization included, are in the toolset suite.
 
 use gremlet_core::ErrorCode;
-use gremlet_core::id::{ApprovalId, AskId};
+use gremlet_core::id::{ApprovalId, AskId, TerminalId};
 use gremlet_core::model::Via;
 use gremlet_core::principal::Principal;
 use gremlet_db::Db;
@@ -181,6 +181,25 @@ async fn no_operation_reads_or_changes_another_organization() {
     test.account_fixtures(&alpha).await;
     // The worker in worker.remove's example, for alpha to remove.
     test.worker_remove_fixture(&alpha).await;
+    // The workspace and terminal in the workspace terminal operations' examples, and one of
+    // bravo's for alpha's calls to miss.
+    test.terminal_fixtures(&alpha).await;
+    let bravo_terminal = TerminalId::new();
+    test.workspace_terminal(
+        &bravo,
+        bravo_issue["id"]
+            .as_str()
+            .expect("id")
+            .parse()
+            .expect("an issue id"),
+        bravo_worker["id"]
+            .as_str()
+            .expect("id")
+            .parse()
+            .expect("a worker id"),
+        bravo_terminal,
+    )
+    .await;
     let bravo_key = platform
         .call(
             bravo.principal.clone(),
@@ -231,6 +250,7 @@ async fn no_operation_reads_or_changes_another_organization() {
         bravo_login["id"].as_str().expect("id").to_owned(),
         bravo_pool["id"].as_str().expect("id").to_owned(),
         "bravo-api-key-marker".to_owned(),
+        bravo_terminal.to_string(),
         "bravo-secret-value-marker".to_owned(),
         bravo_worker["id"].as_str().expect("id").to_owned(),
         bravo_worker["key_fingerprint"]

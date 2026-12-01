@@ -20,6 +20,7 @@ pub mod scheduler;
 pub mod schema;
 mod secrets;
 mod sessions;
+pub mod terminals;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub mod toolset;
@@ -52,6 +53,7 @@ pub use ops::{
     WorkerList, WorkerOwner, WorkerPairingConfirm, WorkerPool,
 };
 pub use ops::{Approval, Ask, GatePolicy};
+pub use ops::{ClosedTerminal, TERMINAL_FEATURE, WORKSPACE_TERMINAL_PATH, WorkspaceTerminal};
 pub use ops::{Hold, QueueEntry, QueueState, Run, RunStopped, TeamQueue, Wait};
 pub use orchestration::{
     AnyOnlineWorker, ChannelError, Placement, PlacementRequest, RunAssignment, RunCancel,

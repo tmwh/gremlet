@@ -1,0 +1,85 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH before AS (\n                SELECT opened_at FROM terminal\n                WHERE id = $1 AND kind = 'workspace'\n                FOR UPDATE\n            )\n            UPDATE terminal t\n            SET opened_at = COALESCE(t.opened_at, $3), detached_at = NULL, expires_at = $3\n            FROM before\n            WHERE t.id = $1 AND t.kind = 'workspace' AND t.ticket_hash = $2 AND t.expires_at > $3\n                AND t.closed_at IS NULL\n            RETURNING t.id, t.issue_id AS \"issue_id!\", t.workspace_id AS \"workspace_id!\",\n                t.worker_id, t.member_id, before.opened_at IS NULL AS \"first!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "terminal",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "issue_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "terminal",
+            "name": "issue_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "workspace_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "terminal",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "worker_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "terminal",
+            "name": "worker_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "terminal",
+            "name": "member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "first!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "d1c182e9bd83f8dc085cf5611722986c920684ed2312df59886d2c5dccdc66aa"
+}

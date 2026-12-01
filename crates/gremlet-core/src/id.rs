@@ -209,10 +209,11 @@ id_type!(
     "An organization key's identifier."
 );
 id_type!(
-    /// A terminal on a worker restricted to one login's sign-in command (section 10.4).
+    /// A terminal on a worker: one login's sign-in command (section 10.4), or a shell in an
+    /// issue's workspace (section 7.8).
     TerminalId,
     "term",
-    "A sign-in terminal's identifier."
+    "A terminal's identifier."
 );
 
 id_type!(

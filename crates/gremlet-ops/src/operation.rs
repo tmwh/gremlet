@@ -12,6 +12,7 @@ use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
 use crate::blobs::BlobService;
+use crate::terminals::TerminalSettings;
 
 /// One action on Gremlet, with one implementation behind every surface.
 pub trait Operation: Send + Sync + 'static {
@@ -259,6 +260,7 @@ pub struct Cx {
     pub(crate) keys: Keyring,
     pub(crate) changes: Vec<Change>,
     pub(crate) blobs: Option<BlobService>,
+    pub(crate) terminals: TerminalSettings,
 }
 
 impl Cx {

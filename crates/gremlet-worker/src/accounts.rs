@@ -1,20 +1,25 @@
-//! Harness logins on this worker (AGT-4, WRK-5, D70; architecture section 10.4): what each
-//! harness reports about the login at its standard location, and the sign-in terminal, a PTY
-//! that runs exactly one command, the adapter's sign-in command for that location, and closes
-//! when it exits. It is not a shell: the platform names an
-//! account, never a command, and a TerminalOpen that names a command or a workspace is
-//! refused. The terminal's bytes are relayed to the platform and never written anywhere.
+//! Harness logins on this worker (AGT-4, WRK-5, D70; architecture section 10.4), and the
+//! terminals the platform relays to a person (sections 7.8 and 10.4).
+//!
+//! A sign-in terminal is a PTY that runs exactly one command, the adapter's sign-in command for
+//! the login's standard location, and closes when it exits: the platform names an account, never
+//! a command. A workspace terminal is a shell in an issue's workspace, started by the runtime the
+//! workspace is in ([`WorkspaceShells`]); the platform names the workspace and never a command.
+//! A TerminalOpen that names a command is refused. The bytes are relayed to the platform and
+//! never written anywhere.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+
+use async_trait::async_trait;
 
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::sync::mpsc;
 
 use gremlet_core::id::AccountId;
 use gremlet_harness::host::{HostRuntime, login_env};
-use gremlet_harness::{AccountHome, Credential, HarnessAdapter, LoginMethod};
+use gremlet_harness::{AccountHome, Credential, HarnessAdapter, LoginMethod, ProcessSpec};
 use gremlet_proto::v1::{
     AccountPresence, HarnessInstallation, Inventory, TerminalOpen, TerminalOutput, platform_frame,
     worker_frame,
@@ -27,7 +32,22 @@ const READ_CHUNK: usize = 16 * 1024;
 const DEFAULT_COLS: u16 = 80;
 const DEFAULT_ROWS: u16 = 24;
 
-/// Input for one sign-in terminal.
+/// Where a workspace terminal's shell comes from: the run supervisor, which knows the
+/// workspaces on this worker and the runtime they are in.
+#[async_trait]
+pub trait WorkspaceShells: Send + Sync {
+    /// The shell for a person in a workspace, or why there is none.
+    async fn shell(&self, workspace_id: &str) -> Result<ProcessSpec, String>;
+}
+
+#[async_trait]
+impl WorkspaceShells for crate::run::Supervisor {
+    async fn shell(&self, workspace_id: &str) -> Result<ProcessSpec, String> {
+        self.workspace_shell(workspace_id).await
+    }
+}
+
+/// Input for one terminal.
 enum Input {
     Data(Vec<u8>),
     Resize { cols: u16, rows: u16 },
@@ -45,6 +65,7 @@ struct Inner {
     adapters: BTreeMap<String, Arc<dyn HarnessAdapter>>,
     outbound: Mutex<Option<mpsc::Sender<worker_frame::Frame>>>,
     terminals: Mutex<HashMap<String, mpsc::UnboundedSender<Input>>>,
+    workspaces: OnceLock<Arc<dyn WorkspaceShells>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -64,8 +85,21 @@ impl Accounts {
                 adapters,
                 outbound: Mutex::new(None),
                 terminals: Mutex::new(HashMap::new()),
+                workspaces: OnceLock::new(),
             }),
         }
+    }
+
+    /// Open workspace terminals with the shells of `workspaces`.
+    #[must_use]
+    pub fn with_workspaces(self, workspaces: Arc<dyn WorkspaceShells>) -> Self {
+        let _ = self.inner.workspaces.set(workspaces);
+        self
+    }
+
+    /// Whether this worker opens terminals in workspaces.
+    pub fn opens_workspace_terminals(&self) -> bool {
+        self.inner.workspaces.get().is_some()
     }
 
     /// The login of one harness on this worker, as its adapter places it (D70).
@@ -151,7 +185,7 @@ impl Accounts {
         rx
     }
 
-    /// The connection ended: nobody can see a sign-in terminal any more, so each one ends.
+    /// The connection ended: nobody can see a terminal any more, so each one ends.
     pub(crate) fn disconnected(&self) {
         *lock(&self.inner.outbound) = None;
         for (_, input) in lock(&self.inner.terminals).drain() {
@@ -220,12 +254,7 @@ impl Accounts {
             return;
         }
         if !open.workspace_id.is_empty() {
-            return self
-                .refuse(
-                    terminal_id,
-                    "this worker opens no terminal into a workspace",
-                )
-                .await;
+            return self.open_workspace(open).await;
         }
         if !open.argv.is_empty() {
             return self
@@ -246,20 +275,32 @@ impl Accounts {
                 )
                 .await;
         };
-        let (input_tx, input) = mpsc::unbounded_channel();
-        let added = match lock(&self.inner.terminals).entry(terminal_id.clone()) {
-            std::collections::hash_map::Entry::Occupied(_) => false,
-            std::collections::hash_map::Entry::Vacant(entry) => {
-                entry.insert(input_tx);
-                true
-            }
-        };
-        if !added {
+        let Some(input) = self.register(&terminal_id) else {
             return self
                 .refuse(terminal_id, "this terminal is already open")
                 .await;
-        }
-        let exit_code = match self.run(&open, adapter.as_ref(), input).await {
+        };
+        let spec = self
+            .login(adapter.as_ref(), &open.harness, &open.provider)
+            .map(|home| {
+                let mut spec = adapter.login_command(
+                    &home,
+                    LoginMethod::DeviceCode {
+                        provider: open.provider.clone(),
+                    },
+                );
+                let mut env = login_env();
+                env.append(&mut spec.env);
+                spec.env = env;
+                spec.cwd = Some(spec.cwd.unwrap_or(home.dir));
+                spec
+            })
+            .map_err(std::io::Error::other);
+        let ran = match spec {
+            Ok(spec) => self.run(&open, spec, input).await,
+            Err(error) => Err(error),
+        };
+        let exit_code = match ran {
             Ok(code) => code,
             Err(error) => {
                 tracing::warn!(%terminal_id, %error, "the sign-in terminal failed");
@@ -285,24 +326,78 @@ impl Accounts {
         self.send(worker_frame::Frame::Inventory(inventory)).await;
     }
 
-    /// Runs the adapter's sign-in command for the harness's login on a PTY until it exits, and
-    /// returns its exit code. The login it makes is the user's own at the harness's standard
-    /// location, usable outside Gremlet too (D70).
+    /// Takes a terminal id, or None when a terminal with this id is open already.
+    fn register(&self, terminal_id: &str) -> Option<mpsc::UnboundedReceiver<Input>> {
+        let (input_tx, input) = mpsc::unbounded_channel();
+        match lock(&self.inner.terminals).entry(terminal_id.to_owned()) {
+            std::collections::hash_map::Entry::Occupied(_) => None,
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                entry.insert(input_tx);
+                Some(input)
+            }
+        }
+    }
+
+    /// A shell in a workspace for a person, until it exits or the platform closes it.
+    async fn open_workspace(&self, open: TerminalOpen) {
+        let terminal_id = open.terminal_id.clone();
+        if !open.argv.is_empty() || !open.account_id.is_empty() {
+            return self
+                .refuse(
+                    terminal_id,
+                    "a workspace terminal runs a shell and nothing else",
+                )
+                .await;
+        }
+        let Some(workspaces) = self.inner.workspaces.get().cloned() else {
+            return self
+                .refuse(
+                    terminal_id,
+                    "this worker opens no terminal into a workspace",
+                )
+                .await;
+        };
+        let spec = match workspaces.shell(&open.workspace_id).await {
+            Ok(spec) => spec,
+            Err(reason) => return self.refuse(terminal_id, &reason).await,
+        };
+        let Some(input) = self.register(&terminal_id) else {
+            return self
+                .refuse(terminal_id, "this terminal is already open")
+                .await;
+        };
+        tracing::info!(%terminal_id, workspace_id = %open.workspace_id, "opened a workspace terminal");
+        let exit_code = match self.run(&open, spec, input).await {
+            Ok(code) => code,
+            Err(error) => {
+                tracing::warn!(%terminal_id, %error, "the workspace terminal failed");
+                self.send(worker_frame::Frame::TerminalOutput(TerminalOutput {
+                    terminal_id: terminal_id.clone(),
+                    data: format!("gremlet: could not start the shell: {error}\r\n").into_bytes(),
+                    ..TerminalOutput::default()
+                }))
+                .await;
+                -1
+            }
+        };
+        lock(&self.inner.terminals).remove(&terminal_id);
+        self.send(worker_frame::Frame::TerminalOutput(TerminalOutput {
+            terminal_id,
+            closed: true,
+            exit_code,
+            ..TerminalOutput::default()
+        }))
+        .await;
+    }
+
+    /// Runs `spec` on a PTY, with its environment and nothing else, until it exits or the
+    /// platform closes the terminal, and returns its exit code.
     async fn run(
         &self,
         open: &TerminalOpen,
-        adapter: &dyn HarnessAdapter,
+        spec: ProcessSpec,
         mut input: mpsc::UnboundedReceiver<Input>,
     ) -> std::io::Result<i32> {
-        let home = self
-            .login(adapter, &open.harness, &open.provider)
-            .map_err(std::io::Error::other)?;
-        let spec = adapter.login_command(
-            &home,
-            LoginMethod::DeviceCode {
-                provider: open.provider.clone(),
-            },
-        );
         let (pty, pts) = pty_process::open().map_err(std::io::Error::other)?;
         let size = |cols: u32, rows: u32| {
             pty_process::Size::new(
@@ -318,15 +413,15 @@ impl Accounts {
         };
         pty.resize(size(open.cols, open.rows))
             .map_err(std::io::Error::other)?;
-        let mut child = pty_process::Command::new(&spec.program)
+        let mut command = pty_process::Command::new(&spec.program)
             .args(&spec.args)
             .env_clear()
-            .envs(login_env())
             .envs(&spec.env)
-            .current_dir(spec.cwd.as_deref().unwrap_or(&home.dir))
-            .kill_on_drop(true)
-            .spawn(pts)
-            .map_err(std::io::Error::other)?;
+            .kill_on_drop(true);
+        if let Some(cwd) = &spec.cwd {
+            command = command.current_dir(cwd);
+        }
+        let mut child = command.spawn(pts).map_err(std::io::Error::other)?;
         let (mut reader, mut writer) = pty.into_split();
         let mut buffer = vec![0u8; READ_CHUNK];
         let mut reading = true;

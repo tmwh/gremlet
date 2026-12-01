@@ -1432,6 +1432,30 @@
           }
         ]
       },
+      "ClosedTerminal": {
+        "description": "A workspace terminal that is closed.",
+        "properties": {
+          "close_reason": {
+            "description": "Why: closed, exited, idle, disconnected, issue_closed, workspace_released, or\nworker_gone.",
+            "type": "string"
+          },
+          "closed_at": {
+            "description": "When it closed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "terminal_id": {
+            "$ref": "#/components/schemas/TerminalId",
+            "description": "The terminal's identifier."
+          }
+        },
+        "required": [
+          "terminal_id",
+          "closed_at",
+          "close_reason"
+        ],
+        "type": "object"
+      },
       "Comment": {
         "description": "A comment on an issue: a message of the conversation and of the team's chat.",
         "properties": {
@@ -8067,7 +8091,7 @@
         "type": "object"
       },
       "TerminalId": {
-        "description": "A sign-in terminal's identifier.",
+        "description": "A terminal's identifier.",
         "examples": [
           "term_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
         ],
@@ -9689,6 +9713,101 @@
         },
         "required": [
           "project_id"
+        ],
+        "type": "object"
+      },
+      "WorkspaceTerminal": {
+        "description": "A workspace terminal to attach to: where, with what, and until when.",
+        "properties": {
+          "expires_at": {
+            "description": "When the ticket stops attaching.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "grace_seconds": {
+            "description": "A terminal whose connection dropped stays open this long for a reattach with\nworkspace_terminal.attach.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "idle_seconds": {
+            "description": "A terminal nothing goes through for this long is closed.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "issue_id": {
+            "$ref": "#/components/schemas/IssueId",
+            "description": "The issue whose workspace it opens."
+          },
+          "stream_path": {
+            "description": "Where to open the terminal's WebSocket on this instance: binary messages carry the\nterminal's bytes both ways, a text message `{\"cols\": 120, \"rows\": 40}` resizes it, and a\nlast text message says why it ended.",
+            "type": "string"
+          },
+          "terminal_id": {
+            "$ref": "#/components/schemas/TerminalId",
+            "description": "The terminal's identifier."
+          },
+          "ticket": {
+            "description": "Offer it as a WebSocket subprotocol, next to gremlet-terminal.v1, to attach. Single\nuse and short-lived; it attaches to this terminal only.",
+            "type": "string"
+          },
+          "worker_id": {
+            "$ref": "#/components/schemas/WorkerId",
+            "description": "The worker the shell runs on."
+          }
+        },
+        "required": [
+          "terminal_id",
+          "issue_id",
+          "worker_id",
+          "stream_path",
+          "ticket",
+          "expires_at",
+          "idle_seconds",
+          "grace_seconds"
+        ],
+        "type": "object"
+      },
+      "WorkspaceTerminalAttachInput": {
+        "additionalProperties": false,
+        "description": "The terminal to reattach to.",
+        "properties": {
+          "terminal_id": {
+            "$ref": "#/components/schemas/TerminalId",
+            "description": "The terminal."
+          }
+        },
+        "required": [
+          "terminal_id"
+        ],
+        "type": "object"
+      },
+      "WorkspaceTerminalCloseInput": {
+        "additionalProperties": false,
+        "description": "The terminal to close.",
+        "properties": {
+          "terminal_id": {
+            "$ref": "#/components/schemas/TerminalId",
+            "description": "The terminal."
+          }
+        },
+        "required": [
+          "terminal_id"
+        ],
+        "type": "object"
+      },
+      "WorkspaceTerminalOpenInput": {
+        "additionalProperties": false,
+        "description": "The issue whose workspace to open a terminal in.",
+        "properties": {
+          "issue": {
+            "description": "The issue: an id or a key.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue"
         ],
         "type": "object"
       }
@@ -17244,6 +17363,193 @@
           "worker"
         ],
         "x-gremlet-capability": "workers",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/workspace-terminals": {
+      "post": {
+        "description": "Opens a live shell in the directory of an issue's workspace on the worker that holds it, beside any run, without interrupting the agent, and returns a single-use ticket to attach to it. On a personal worker that runs workspaces on its host, the shell runs unconfined as the worker's operating-system user, with everything that user can reach, which is why only that worker's owner can open one. On a shared worker, the issue's responsible member and the organization's owners and admins can; the shell runs in a container over the workspace, with none of the run's secrets and no harness login. Nothing typed or printed is stored; the audit log records who opened and closed it. It closes when you close it, after the idle time, when the issue closes, or when its connection stays away past the grace.",
+        "operationId": "workspace_terminal_open",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceTerminalOpenInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceTerminal"
+                }
+              }
+            },
+            "description": "Open a terminal in an issue's workspace"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Open a terminal in an issue's workspace",
+        "tags": [
+          "workspace_terminal"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/workspace-terminals/{terminal_id}/attach": {
+      "post": {
+        "description": "Returns a new single-use ticket to attach to a workspace terminal you opened that is still open, for example after its connection dropped: within the grace the shell is still there, with whatever it was running. Only the member who opened a terminal can attach to it.",
+        "operationId": "workspace_terminal_attach",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The terminal.",
+            "in": "path",
+            "name": "terminal_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TerminalId",
+              "description": "The terminal."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "terminal_id": "term_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The terminal to reattach to.",
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceTerminal"
+                }
+              }
+            },
+            "description": "Get a new ticket for one of your workspace terminals"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Get a new ticket for one of your workspace terminals",
+        "tags": [
+          "workspace_terminal"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/workspace-terminals/{terminal_id}/close": {
+      "post": {
+        "description": "Closes a workspace terminal you opened: the shell and what runs in it end. Closing one that is closed already says when and why it closed.",
+        "operationId": "workspace_terminal_close",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The terminal.",
+            "in": "path",
+            "name": "terminal_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TerminalId",
+              "description": "The terminal."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "terminal_id": "term_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The terminal to close.",
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosedTerminal"
+                }
+              }
+            },
+            "description": "Close one of your workspace terminals"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Close one of your workspace terminals",
+        "tags": [
+          "workspace_terminal"
+        ],
+        "x-gremlet-capability": "issues",
         "x-gremlet-effect": "write"
       }
     }

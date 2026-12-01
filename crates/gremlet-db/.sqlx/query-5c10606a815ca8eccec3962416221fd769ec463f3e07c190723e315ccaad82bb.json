@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO terminal (id, org_id, kind, account_id, worker_id, member_id, ticket_hash, expires_at)\n            VALUES ($1, $2, 'sign_in', $3, $4, $5, $6, $7)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Bytea",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5c10606a815ca8eccec3962416221fd769ec463f3e07c190723e315ccaad82bb"
+}

@@ -1732,6 +1732,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspace-terminals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open a terminal in an issue's workspace
+         * @description Opens a live shell in the directory of an issue's workspace on the worker that holds it, beside any run, without interrupting the agent, and returns a single-use ticket to attach to it. On a personal worker that runs workspaces on its host, the shell runs unconfined as the worker's operating-system user, with everything that user can reach, which is why only that worker's owner can open one. On a shared worker, the issue's responsible member and the organization's owners and admins can; the shell runs in a container over the workspace, with none of the run's secrets and no harness login. Nothing typed or printed is stored; the audit log records who opened and closed it. It closes when you close it, after the idle time, when the issue closes, or when its connection stays away past the grace.
+         */
+        post: operations["workspace_terminal_open"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspace-terminals/{terminal_id}/attach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get a new ticket for one of your workspace terminals
+         * @description Returns a new single-use ticket to attach to a workspace terminal you opened that is still open, for example after its connection dropped: within the grace the shell is still there, with whatever it was running. Only the member who opened a terminal can attach to it.
+         */
+        post: operations["workspace_terminal_attach"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspace-terminals/{terminal_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close one of your workspace terminals
+         * @description Closes a workspace terminal you opened: the shell and what runs in it end. Closing one that is closed already says when and why it closed.
+         */
+        post: operations["workspace_terminal_close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2225,6 +2285,21 @@ export interface components {
         Blocked: "needs_acknowledgement" | "unofficial_client_forbidden";
         /** @description The kind of client a session belongs to (section 10.1). */
         ClientKind: "web" | "cli" | "native";
+        /** @description A workspace terminal that is closed. */
+        ClosedTerminal: {
+            /**
+             * @description Why: closed, exited, idle, disconnected, issue_closed, workspace_released, or
+             *     worker_gone.
+             */
+            close_reason: string;
+            /**
+             * Format: date-time
+             * @description When it closed.
+             */
+            closed_at: string;
+            /** @description The terminal's identifier. */
+            terminal_id: components["schemas"]["TerminalId"];
+        };
         /** @description A comment on an issue: a message of the conversation and of the team's chat. */
         Comment: {
             /** @description The agent who wrote it. Null for a member's comment. */
@@ -4520,7 +4595,7 @@ export interface components {
             team_id: components["schemas"]["TeamId"];
         };
         /**
-         * @description A sign-in terminal's identifier.
+         * @description A terminal's identifier.
          * @example term_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
          */
         TerminalId: string;
@@ -5137,6 +5212,57 @@ export interface components {
             team_id?: components["schemas"]["TeamId"] | null;
             /** @description Set an override for this worker. */
             worker_id?: components["schemas"]["WorkerId"] | null;
+        };
+        /** @description A workspace terminal to attach to: where, with what, and until when. */
+        WorkspaceTerminal: {
+            /**
+             * Format: date-time
+             * @description When the ticket stops attaching.
+             */
+            expires_at: string;
+            /**
+             * Format: uint64
+             * @description A terminal whose connection dropped stays open this long for a reattach with
+             *     workspace_terminal.attach.
+             */
+            grace_seconds: number;
+            /**
+             * Format: uint64
+             * @description A terminal nothing goes through for this long is closed.
+             */
+            idle_seconds: number;
+            /** @description The issue whose workspace it opens. */
+            issue_id: components["schemas"]["IssueId"];
+            /**
+             * @description Where to open the terminal's WebSocket on this instance: binary messages carry the
+             *     terminal's bytes both ways, a text message `{"cols": 120, "rows": 40}` resizes it, and a
+             *     last text message says why it ended.
+             */
+            stream_path: string;
+            /** @description The terminal's identifier. */
+            terminal_id: components["schemas"]["TerminalId"];
+            /**
+             * @description Offer it as a WebSocket subprotocol, next to gremlet-terminal.v1, to attach. Single
+             *     use and short-lived; it attaches to this terminal only.
+             */
+            ticket: string;
+            /** @description The worker the shell runs on. */
+            worker_id: components["schemas"]["WorkerId"];
+        };
+        /** @description The terminal to reattach to. */
+        WorkspaceTerminalAttachInput: {
+            /** @description The terminal. */
+            terminal_id: components["schemas"]["TerminalId"];
+        };
+        /** @description The terminal to close. */
+        WorkspaceTerminalCloseInput: {
+            /** @description The terminal. */
+            terminal_id: components["schemas"]["TerminalId"];
+        };
+        /** @description The issue whose workspace to open a terminal in. */
+        WorkspaceTerminalOpenInput: {
+            /** @description The issue: an id or a key. */
+            issue: string;
         };
     };
     responses: {
@@ -8844,6 +8970,111 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Worker"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    workspace_terminal_open: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": components["schemas"]["WorkspaceTerminalOpenInput"];
+            };
+        };
+        responses: {
+            /** @description Open a terminal in an issue's workspace */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceTerminal"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    workspace_terminal_attach: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The terminal. */
+                terminal_id: components["schemas"]["TerminalId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "terminal_id": "term_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Get a new ticket for one of your workspace terminals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceTerminal"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    workspace_terminal_close: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The terminal. */
+                terminal_id: components["schemas"]["TerminalId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "terminal_id": "term_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Close one of your workspace terminals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosedTerminal"];
                 };
             };
             default: components["responses"]["Problem"];

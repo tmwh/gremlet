@@ -795,6 +795,80 @@ impl TestPlatform {
         tenant.commit().await.expect("commit");
     }
 
+    /// The workspace terminal the workspace terminal operations' examples name: the login
+    /// fixtures' shared worker wkr_..6d30, connected and opening terminals, holds the workspace of
+    /// the structure fixtures' issue iss_..6d30, and term_..6d30 is a terminal of the
+    /// organization's member in it.
+    pub async fn terminal_fixtures(&self, org: &TestOrganization) {
+        let db = self.platform.db();
+        let worker_id: WorkerId = "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            .parse()
+            .expect("a worker id");
+        let credential = db
+            .credential(worker_id)
+            .await
+            .expect("a credential")
+            .expect("the login fixtures' worker exists");
+        db.connected(
+            &credential,
+            Connection {
+                connection_id: uuid_v7(),
+                gateway_replica: "test".to_owned(),
+                at: std::time::SystemTime::now(),
+                worker_version: "0.0.0".to_owned(),
+                availability: WorkerAvailability::Accepting,
+                features: vec![crate::ops::TERMINAL_FEATURE.to_owned()],
+            },
+        )
+        .await
+        .expect("the worker connects");
+        self.workspace_terminal(
+            org,
+            "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                .parse()
+                .expect("an issue id"),
+            worker_id,
+            "term_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                .parse()
+                .expect("a terminal id"),
+        )
+        .await;
+    }
+
+    /// A terminal of the organization's member, not attached yet, in the workspace of `issue`,
+    /// which `worker` holds from now on.
+    pub async fn workspace_terminal(
+        &self,
+        org: &TestOrganization,
+        issue: gremlet_core::id::IssueId,
+        worker: WorkerId,
+        terminal: gremlet_core::id::TerminalId,
+    ) {
+        let mut tenant = self
+            .platform
+            .db()
+            .begin_tenant(org.id.uuid())
+            .await
+            .expect("a tenant transaction");
+        let workspace = tenant
+            .hold_workspace(issue.uuid(), worker.uuid())
+            .await
+            .expect("the issue's workspace is held");
+        tenant
+            .insert_workspace_terminal(&gremlet_db::NewWorkspaceTerminal {
+                id: terminal.uuid(),
+                issue_id: issue.uuid(),
+                workspace_id: workspace.id,
+                worker_id: worker.uuid(),
+                member_id: org.principal.member_id().uuid(),
+                ticket_hash: &rand_bytes(),
+                expires_at: OffsetDateTime::now_utc() + Duration::hours(1),
+            })
+            .await
+            .expect("a workspace terminal is stored");
+        tenant.commit().await.expect("commit");
+    }
+
     /// A worker enrolled into `pool` and connected; returns it and its connection, on which
     /// tests record what it reports. It is shared, so it announces that it runs attempts in
     /// containers, as a shared worker must to take any (section 7.2).

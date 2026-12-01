@@ -25,6 +25,7 @@ use crate::ops::{ApprovalDecide, ApprovalGet};
 use crate::registry::{Registry, Services};
 use crate::runs::RunService;
 use crate::sessions::SessionService;
+use crate::terminals::TerminalSettings;
 use crate::toolset::{self, WriteLimits};
 
 /// Logs an internal failure and turns it into an error that tells the caller nothing more.
@@ -56,6 +57,7 @@ pub struct Platform {
     sessions: Option<SessionService>,
     registry: Registry,
     limits: WriteLimits,
+    pub(crate) terminals: TerminalSettings,
     sign_in_failures: RateLimiter,
     changes: watch::Sender<u64>,
 }
@@ -77,6 +79,7 @@ impl Platform {
             sessions: None,
             registry,
             limits: WriteLimits::default(),
+            terminals: TerminalSettings::default(),
             sign_in_failures: RateLimiter::default(),
             changes,
         }
@@ -95,6 +98,12 @@ impl Platform {
     /// Bound what a team may write through the toolset by `limits` instead of the defaults.
     pub fn with_write_limits(mut self, limits: WriteLimits) -> Self {
         self.limits = limits;
+        self
+    }
+
+    /// Limit workspace terminals by `settings` instead of the defaults.
+    pub fn with_terminal_settings(mut self, settings: TerminalSettings) -> Self {
+        self.terminals = settings;
         self
     }
 
@@ -496,6 +505,7 @@ impl Platform {
             keys: &self.keys,
             blobs: self.blobs.as_ref(),
             limits: &self.limits,
+            terminals: self.terminals,
         }
     }
 

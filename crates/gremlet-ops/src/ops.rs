@@ -19,6 +19,7 @@ mod transcript;
 mod worker;
 mod worker_login;
 pub(crate) mod workspace;
+mod workspace_terminal;
 
 pub use agent::{Agent, AgentAdd, AgentArchive, AgentGet, AgentList, AgentUpdate};
 pub use attachment::{AttachmentAdd, AttachmentList, AttachmentRead};
@@ -72,4 +73,8 @@ pub use workspace::{
     RepositoryPolicy, ResolvedRepository, ResolvedWorkspacePolicy, Sourced, SourcedPath,
     WorkerRepository, WorkerRepositoryList, WorkspaceMode, WorkspacePolicies, WorkspacePolicy,
     WorkspacePolicyClear, WorkspacePolicyGet, WorkspacePolicyResolve, WorkspacePolicySet, resolve,
+};
+pub use workspace_terminal::{
+    ClosedTerminal, TERMINAL_FEATURE, WORKSPACE_TERMINAL_PATH, WorkspaceTerminal,
+    WorkspaceTerminalAttach, WorkspaceTerminalClose, WorkspaceTerminalOpen,
 };

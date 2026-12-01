@@ -35,8 +35,8 @@ use gremlet_harness::confine::Confinement;
 use gremlet_harness::{
     AccountHome, AdapterOutput, AgentRef, Credential, DeliverMode, Delivery, EmittedIndex,
     EndReason, EndReport, EventKind, HarnessAdapter, HarnessSession, Input, InputSource,
-    IsolationLevel, McpServer, Message, PermissionDecision, PermissionId, RunCx, Secret, SessionCx,
-    WorkspaceHandle, WorkspaceRuntime, host::HostRuntime,
+    IsolationLevel, McpServer, Message, PermissionDecision, PermissionId, ProcessSpec, RunCx,
+    Secret, SessionCx, WorkspaceHandle, WorkspaceRuntime, host::HostRuntime,
 };
 use gremlet_proto::v1::{self, platform_frame, worker_frame};
 use prost::Message as _;
@@ -574,6 +574,29 @@ impl Supervisor {
             .collect();
         runs.sort_by(|a, b| (&a.run_id, a.attempt).cmp(&(&b.run_id, b.attempt)));
         runs
+    }
+
+    /// The command of a person's shell in an issue's workspace (section 7.8): in the workspace's
+    /// directory, through the runtime, with none of a run's secrets and no harness login. An
+    /// error says why there is none.
+    pub async fn workspace_shell(&self, workspace_id: &str) -> Result<ProcessSpec, String> {
+        let config = &self.inner.config;
+        let dir = config
+            .preparer
+            .directory(config.runtime.as_ref(), workspace_id)
+            .await
+            .ok_or_else(|| {
+                "the issue's workspace is not on this worker now: it is parked, or another issue \
+                 holds the checkout; it is back at the issue's next run"
+                    .to_owned()
+            })?;
+        let handle = WorkspaceHandle {
+            key: workspace_id.to_owned(),
+        };
+        config
+            .runtime
+            .shell(&handle, &dir)
+            .ok_or_else(|| "this worker's runtime opens no shell".to_owned())
     }
 
     /// Whether processes run in containers rather than on the host (section 7.3).

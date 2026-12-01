@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE terminal SET ticket_hash = $2, expires_at = $3\n            WHERE id = $1 AND kind = 'workspace' AND closed_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7c47fd041f7bf6e7b925e6be792d03c4156fcee30776df156d296bb6d6599139"
+}

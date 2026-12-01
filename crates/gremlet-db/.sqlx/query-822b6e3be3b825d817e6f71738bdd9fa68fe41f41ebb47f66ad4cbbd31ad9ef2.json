@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE sign_in_terminal t\n            SET opened_at = $3\n            FROM harness_account a\n            WHERE t.id = $1 AND t.ticket_hash = $2 AND t.opened_at IS NULL AND t.expires_at > $3\n                AND a.id = t.account_id\n            RETURNING t.id, t.account_id, t.worker_id, t.member_id, a.harness, a.provider\n            ",
+  "query": "\n            UPDATE terminal t\n            SET opened_at = $3\n            FROM harness_account a\n            WHERE t.id = $1 AND t.kind = 'sign_in' AND t.ticket_hash = $2 AND t.opened_at IS NULL\n                AND t.expires_at > $3 AND a.id = t.account_id\n            RETURNING t.id, t.account_id AS \"account_id!\", t.worker_id, t.member_id, a.harness, a.provider\n            ",
   "describe": {
     "columns": [
       {
@@ -9,18 +9,18 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "sign_in_terminal",
+            "table": "terminal",
             "name": "id"
           }
         }
       },
       {
         "ordinal": 1,
-        "name": "account_id",
+        "name": "account_id!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "sign_in_terminal",
+            "table": "terminal",
             "name": "account_id"
           }
         }
@@ -31,7 +31,7 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "sign_in_terminal",
+            "table": "terminal",
             "name": "worker_id"
           }
         }
@@ -42,7 +42,7 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "sign_in_terminal",
+            "table": "terminal",
             "name": "member_id"
           }
         }
@@ -79,12 +79,12 @@
     },
     "nullable": [
       false,
-      false,
+      true,
       false,
       false,
       false,
       false
     ]
   },
-  "hash": "89be618159959c163d65bb6575761480dc0f44eb5b9bb33d84ccf633eddda988"
+  "hash": "822b6e3be3b825d817e6f71738bdd9fa68fe41f41ebb47f66ad4cbbd31ad9ef2"
 }

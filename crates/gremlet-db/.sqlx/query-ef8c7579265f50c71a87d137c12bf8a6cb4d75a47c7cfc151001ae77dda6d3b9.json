@@ -1,0 +1,114 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT i.id AS issue_id, i.responsible_member_id, i.closed_at IS NOT NULL AS \"issue_closed!\",\n                ws.id AS \"workspace_id?\", w.id AS \"worker_id?\", w.owner_member_id,\n                w.status AS \"worker_status?\", w.features AS \"worker_features?\",\n                EXISTS (SELECT 1 FROM worker_key k WHERE k.worker_id = w.id AND k.revoked_at IS NOT NULL)\n                    AS \"worker_revoked!\"\n            FROM issue i\n            LEFT JOIN workspace ws ON ws.issue_id = i.id\n            LEFT JOIN worker w ON w.id = ws.worker_id\n            WHERE i.id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "issue_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "responsible_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "responsible_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "issue_closed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "workspace_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workspace",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "worker_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "owner_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "owner_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "worker_status?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "worker_features?",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "features"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "worker_revoked!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      true,
+      true,
+      true,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "ef8c7579265f50c71a87d137c12bf8a6cb4d75a47c7cfc151001ae77dda6d3b9"
+}

@@ -208,15 +208,16 @@ pub struct HarnessInstallation {
     pub version: String,
 }
 
-/// A sign-in terminal's ticket: `gst_<organization id as 32 hex digits>_<secret>`. It names its
+/// A terminal's ticket, for a sign-in or a workspace terminal:
+/// `gst_<organization id as 32 hex digits>_<secret>`. It names its
 /// organization in clear so that the gateway looks the terminal up inside that organization;
 /// only its SHA-256 is stored, so editing the organization part finds nothing.
-pub fn sign_in_ticket(organization: OrganizationId, secret: &str) -> String {
+pub fn terminal_ticket(organization: OrganizationId, secret: &str) -> String {
     format!("gst_{}_{secret}", organization.uuid().simple())
 }
 
-/// The organization a sign-in ticket names, and the SHA-256 of the whole ticket.
-pub fn parse_sign_in_ticket(ticket: &str) -> Option<(OrganizationId, [u8; 32])> {
+/// The organization a terminal's ticket names, and the SHA-256 of the whole ticket.
+pub fn parse_terminal_ticket(ticket: &str) -> Option<(OrganizationId, [u8; 32])> {
     use sha2::{Digest as _, Sha256};
     let (org, secret) = ticket.strip_prefix("gst_")?.split_once('_')?;
     if org.len() != 32 || secret.is_empty() {

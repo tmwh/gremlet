@@ -23,6 +23,7 @@ mod secret;
 mod session;
 mod structure;
 mod system;
+mod terminal;
 #[cfg(feature = "testing")]
 pub mod testing;
 mod toolset;
@@ -80,6 +81,7 @@ pub use structure::{
     team_tree_violation, unique_violation,
 };
 pub use system::{FirstAdministrator, SetupOutcome, System};
+pub use terminal::{AttachedTerminalRow, NewWorkspaceTerminal, TerminalRow, TerminalTargetRow};
 pub use toolset::ToolWriteClaim;
 pub use worker::{PairingConfirmation, WorkerHarnessRow, WorkerPlacement, WorkerRow};
 pub use workspace::{NewWorkspacePolicy, WorkerRepositoryRow, WorkspacePolicyRow};

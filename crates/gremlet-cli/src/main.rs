@@ -455,6 +455,7 @@ async fn worker(args: WorkerArgs) -> ExitCode {
                 Ok(supervisor) => supervisor,
                 Err(error) => return fail(&error),
             };
+            let accounts = accounts.with_workspaces(Arc::new(supervisor.clone()));
             let worker = match Worker::load(dir, options) {
                 Ok(worker) => worker
                     .with_supervisor(supervisor)

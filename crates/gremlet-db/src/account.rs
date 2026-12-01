@@ -555,8 +555,8 @@ impl Tenant {
         let org = self.org_id;
         sqlx::query!(
             r#"
-            INSERT INTO sign_in_terminal (id, org_id, account_id, worker_id, member_id, ticket_hash, expires_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            INSERT INTO terminal (id, org_id, kind, account_id, worker_id, member_id, ticket_hash, expires_at)
+            VALUES ($1, $2, 'sign_in', $3, $4, $5, $6, $7)
             "#,
             terminal.id,
             org,
@@ -582,12 +582,12 @@ impl Tenant {
         sqlx::query_as!(
             OpenedSignInTerminal,
             r#"
-            UPDATE sign_in_terminal t
+            UPDATE terminal t
             SET opened_at = $3
             FROM harness_account a
-            WHERE t.id = $1 AND t.ticket_hash = $2 AND t.opened_at IS NULL AND t.expires_at > $3
-                AND a.id = t.account_id
-            RETURNING t.id, t.account_id, t.worker_id, t.member_id, a.harness, a.provider
+            WHERE t.id = $1 AND t.kind = 'sign_in' AND t.ticket_hash = $2 AND t.opened_at IS NULL
+                AND t.expires_at > $3 AND a.id = t.account_id
+            RETURNING t.id, t.account_id AS "account_id!", t.worker_id, t.member_id, a.harness, a.provider
             "#,
             id,
             ticket_hash,

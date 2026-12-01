@@ -12,7 +12,7 @@ use gremlet_core::id::{
 };
 use gremlet_core::model::{Harness, PresenceState, Role, Via, WorkerAvailability};
 use gremlet_core::principal::{Principal, TeamCaller};
-use gremlet_core::worker::{AccountReport, Connection, WorkerStore, parse_sign_in_ticket};
+use gremlet_core::worker::{AccountReport, Connection, WorkerStore, parse_terminal_ticket};
 use gremlet_ops::accounts::{Credential, credentials};
 use gremlet_ops::testing::{TestOrganization, TestPlatform};
 use serde_json::{Value, json};
@@ -581,7 +581,7 @@ async fn a_sign_in_ticket_opens_its_terminal_once_and_only_in_its_organization()
         terminal["stream_path"],
         format!("/terminal/v1/sign-in/{terminal_id}")
     );
-    let (named, hash) = parse_sign_in_ticket(ticket).expect("a ticket");
+    let (named, hash) = parse_terminal_ticket(ticket).expect("a ticket");
     assert_eq!(named, org.id);
     assert_eq!(
         count(
@@ -632,7 +632,7 @@ async fn a_sign_in_ticket_opens_its_terminal_once_and_only_in_its_organization()
 
     let later = ok(&test, owner, "worker_login.sign_in", sign_in).await;
     let (_, later_hash) =
-        parse_sign_in_ticket(later["ticket"].as_str().expect("ticket")).expect("ticket");
+        parse_terminal_ticket(later["ticket"].as_str().expect("ticket")).expect("ticket");
     let later_id: TerminalId = later["terminal_id"]
         .as_str()
         .expect("id")

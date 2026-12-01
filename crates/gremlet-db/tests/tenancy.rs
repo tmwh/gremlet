@@ -13,8 +13,8 @@ use gremlet_db::{
     NewAuditEvent, NewChangeEvent, NewCheckpoint, NewCommand, NewComment, NewEnrollmentToken,
     NewEvent, NewGatePolicy, NewHarnessKey, NewHold, NewIssue, NewLogin, NewManifest,
     NewOrganizationKey, NewProject, NewProjectRepository, NewRuleVersion, NewSecret,
-    NewSignInTerminal, NewTeam, NewTrigger, NewWait, PairingConfirmation, RuleOwner, SecretScope,
-    WorkerPlacement,
+    NewSignInTerminal, NewTeam, NewTrigger, NewWait, NewWorkspaceTerminal, PairingConfirmation,
+    RuleOwner, SecretScope, WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{Duration, OffsetDateTime};
@@ -586,6 +586,18 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         .await
         .expect("workspace");
     tenant
+        .insert_workspace_terminal(&NewWorkspaceTerminal {
+            id: Uuid::now_v7(),
+            issue_id: issue.id,
+            workspace_id: workspace.id,
+            worker_id,
+            member_id: org.member_id,
+            ticket_hash: &workspace.id.as_bytes().repeat(2),
+            expires_at: OffsetDateTime::now_utc() + Duration::minutes(1),
+        })
+        .await
+        .expect("workspace terminal");
+    tenant
         .insert_checkpoint(&NewCheckpoint {
             id: Uuid::now_v7(),
             workspace_id: workspace.id,
@@ -882,5 +894,75 @@ async fn a_tenant_sees_and_changes_only_its_own_rows() {
         .await
         .expect("query");
     assert!(member.is_none());
+    test.drop().await;
+}
+
+/// The terminals migration widens the table of sign-in terminals, which holds rows on a running
+/// instance: its down keeps every sign-in terminal and drops only the workspace terminals, and
+/// its up keeps them again.
+#[tokio::test]
+async fn the_terminals_migration_keeps_sign_in_terminals_down_and_up() {
+    const TERMINALS: i64 = 20261201270000;
+    let Some(test) = TestDatabase::migrated().await else {
+        return;
+    };
+    let db = &test.db;
+    let org = seed(db, "alpha", "ALP").await;
+    let mut tenant = db.begin_tenant(org.id).await.expect("tenant");
+    let sign_in: Uuid = sqlx::query_scalar("SELECT id FROM terminal WHERE kind = 'sign_in'")
+        .fetch_one(tenant.connection())
+        .await
+        .expect("the seed's sign-in terminal");
+    drop(tenant);
+    assert_eq!(
+        count(
+            db,
+            org.id,
+            "SELECT count(*) FROM terminal WHERE kind = 'workspace'"
+        )
+        .await,
+        1
+    );
+
+    let before = gremlet_db::MIGRATOR
+        .iter()
+        .filter(|m| !m.migration_type.is_down_migration() && m.version < TERMINALS)
+        .map(|m| m.version)
+        .max()
+        .expect("a migration before it");
+    gremlet_db::MIGRATOR
+        .undo(db.pool(), before)
+        .await
+        .expect("the terminals migration reverts with rows in its table");
+    assert_eq!(
+        count(
+            db,
+            org.id,
+            &format!("SELECT count(*) FROM sign_in_terminal WHERE id = '{sign_in}'")
+        )
+        .await,
+        1,
+        "the down keeps the sign-in terminal"
+    );
+    assert_eq!(
+        count(db, org.id, "SELECT count(*) FROM sign_in_terminal").await,
+        1,
+        "the down drops the workspace terminal"
+    );
+
+    gremlet_db::MIGRATOR
+        .run(db.pool())
+        .await
+        .expect("the migrations apply again");
+    assert_eq!(
+        count(
+            db,
+            org.id,
+            &format!("SELECT count(*) FROM terminal WHERE id = '{sign_in}' AND kind = 'sign_in'")
+        )
+        .await,
+        1,
+        "the up keeps the sign-in terminal as one"
+    );
     test.drop().await;
 }

@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use axum::Router;
+use axum::extract::ws::WebSocket;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -119,6 +120,9 @@ struct Inner {
     /// The sign-in terminals relayed through this replica, by terminal id: the worker that
     /// runs each one and where its output goes.
     terminals: Mutex<HashMap<String, (WorkerId, mpsc::UnboundedSender<TerminalOutput>)>>,
+    /// The workspace terminals relayed through this replica, by terminal id: where a client
+    /// that attaches or reattaches is handed to the terminal's relay.
+    attachers: Mutex<HashMap<String, mpsc::UnboundedSender<WebSocket>>>,
 }
 
 /// A worker's connection to this replica.
@@ -175,6 +179,7 @@ impl Gateway {
                 shutdown: CancellationToken::new(),
                 connections: Mutex::new(HashMap::new()),
                 terminals: Mutex::new(HashMap::new()),
+                attachers: Mutex::new(HashMap::new()),
             }),
         }
     }
@@ -234,6 +239,13 @@ impl Gateway {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn attachers(&self) -> MutexGuard<'_, HashMap<String, mpsc::UnboundedSender<WebSocket>>> {
+        self.inner
+            .attachers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Register a connection on this replica, replacing (and cancelling) an
     /// older connection of the same worker. Returns the token cancelled when a
     /// newer connection takes over, and the frames to send on this one.
@@ -254,6 +266,8 @@ impl Gateway {
         };
         if let Some(older) = self.connections().insert(worker_id, live) {
             older.replaced.cancel();
+            self.terminals()
+                .retain(|_, (worker, _)| *worker != worker_id);
         }
         (replaced, outbound)
     }

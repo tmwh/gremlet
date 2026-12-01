@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -35,6 +35,14 @@ pub trait WorkspaceRuntime: Send + Sync {
         login_files: &[&str],
     ) -> Option<Arc<dyn WorkspaceRuntime>> {
         let _ = (home, login_files);
+        None
+    }
+    /// The command that starts an interactive shell in `dir`, the workspace's directory as the
+    /// worker sees it, for a person's workspace terminal (section 7.8), to run on a PTY. It
+    /// carries none of a run's secrets and no harness login. `None` when this runtime opens
+    /// no shell.
+    fn shell(&self, ws: &WorkspaceHandle, dir: &Path) -> Option<ProcessSpec> {
+        let _ = (ws, dir);
         None
     }
 }

@@ -176,6 +176,22 @@ pub trait WorkspacePreparer: Send + Sync {
         workspace: &WorkspaceHandle,
     ) -> Result<(), PrepareError>;
 
+    /// The directory an issue's workspace is in on this worker now, where a person's terminal
+    /// opens (section 7.8). `None` when it is not here: never made, parked, or, in the shared
+    /// and existing modes, while another issue holds the checkout.
+    async fn directory(
+        &self,
+        runtime: &dyn WorkspaceRuntime,
+        workspace_id: &str,
+    ) -> Option<PathBuf> {
+        let dir = runtime
+            .paths(&WorkspaceHandle {
+                key: workspace_id.to_owned(),
+            })
+            .outside;
+        dir.is_dir().then_some(dir)
+    }
+
     /// The repositories held and the disk each project uses, for the heartbeat.
     async fn report(&self, _in_use: &BTreeSet<String>) -> WorkspaceReport {
         WorkspaceReport::default()
@@ -865,6 +881,45 @@ fn check_spec(spec: &v1::WorkspaceSpec) -> Result<(), PrepareError> {
 
 #[async_trait]
 impl WorkspacePreparer for PlainWorktrees {
+    async fn directory(
+        &self,
+        runtime: &dyn WorkspaceRuntime,
+        workspace_id: &str,
+    ) -> Option<PathBuf> {
+        let state = self.state().await;
+        let workspace = state.workspaces.get(workspace_id)?;
+        let dir = match workspace.mode {
+            Mode::Worktree if workspace.kept != Kept::Parked => {
+                runtime
+                    .paths(&WorkspaceHandle {
+                        key: workspace_id.to_owned(),
+                    })
+                    .outside
+            }
+            Mode::Worktree => return None,
+            Mode::Shared | Mode::Existing => {
+                let checkout = state
+                    .checkouts
+                    .values()
+                    .find(|c| c.holder.as_deref() == Some(workspace_id))?;
+                if checkout.existing {
+                    let mut dirs = checkout.dirs.values();
+                    match (dirs.next(), dirs.next()) {
+                        (Some(dir), None) => dir.clone(),
+                        _ => return None,
+                    }
+                } else {
+                    runtime
+                        .paths(&WorkspaceHandle {
+                            key: checkout.key.clone(),
+                        })
+                        .outside
+                }
+            }
+        };
+        dir.is_dir().then_some(dir)
+    }
+
     async fn admit(
         &self,
         runtime: &dyn WorkspaceRuntime,

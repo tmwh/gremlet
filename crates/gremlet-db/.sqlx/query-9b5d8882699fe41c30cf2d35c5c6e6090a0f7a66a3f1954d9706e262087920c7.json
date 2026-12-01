@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE terminal SET detached_at = $2 WHERE id = $1 AND kind = 'workspace' AND closed_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9b5d8882699fe41c30cf2d35c5c6e6090a0f7a66a3f1954d9706e262087920c7"
+}

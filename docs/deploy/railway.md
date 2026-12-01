@@ -40,6 +40,10 @@ The repository's `railway.toml` tells Railway to build the root `Dockerfile`, to
    | `GREMLET_LOG_FORMAT` | `json` | `json` for Railway's log search, `text` for reading by eye. |
    | `GREMLET_LOG_LEVEL` | `info` | A tracing filter, for example `gremlet=debug,info`. |
    | `GREMLET_DATABASE_MAX_CONNECTIONS` | `10` | The size of the server's connection pool. |
+   | `GREMLET_TERMINAL_IDLE_MINUTES` | `30` | A workspace terminal nothing goes through for this long is closed. |
+   | `GREMLET_TERMINAL_GRACE_SECONDS` | `60` | How long a workspace terminal whose connection dropped waits for a reattach. |
+   | `GREMLET_TERMINAL_LIMIT_PER_MEMBER` | `3` | Open workspace terminals per person. |
+   | `GREMLET_TERMINAL_LIMIT_PER_WORKER` | `10` | Open workspace terminals per worker. |
 
    Do not set `PORT`: Railway sets it, and the server listens on it. An unknown `GREMLET_*` variable stops the server with an error that names it, so a typo cannot go unnoticed.
 

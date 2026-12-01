@@ -20,6 +20,7 @@ use crate::operation::{
     Change, ChangeKind, Cx, Decision, Effect, HttpMethod, Operation, OperationDef,
 };
 use crate::platform::internal;
+use crate::terminals::TerminalSettings;
 use crate::toolset::{self, WriteLimits};
 
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -126,6 +127,7 @@ pub(crate) struct Services<'a> {
     pub keys: &'a Keyring,
     pub blobs: Option<&'a BlobService>,
     pub limits: &'a WriteLimits,
+    pub terminals: TerminalSettings,
 }
 
 /// The only way to run an operation. A call validates its input, opens a
@@ -215,6 +217,9 @@ impl Registry {
             .with::<crate::ops::WorkerLoginAcknowledge>()
             .with::<crate::ops::WorkerLoginSignIn>()
             .with::<crate::ops::WorkerLoginSignOut>()
+            .with::<crate::ops::WorkspaceTerminalOpen>()
+            .with::<crate::ops::WorkspaceTerminalAttach>()
+            .with::<crate::ops::WorkspaceTerminalClose>()
             .with::<crate::ops::OrganizationKeyList>()
             .with::<crate::ops::OrganizationKeySet>()
             .with::<crate::ops::OrganizationKeyDelete>()
@@ -351,6 +356,7 @@ impl Registry {
             keys: services.keys.clone(),
             changes: Vec::new(),
             blobs: services.blobs.cloned(),
+            terminals: services.terminals,
         };
         let outcome = match cx.principal.team().cloned() {
             Some(caller) if def.effect == Effect::Write => {
@@ -507,57 +513,55 @@ impl Registry {
         {
             return Ok(());
         }
-        let (mut tenant, state, result) = match self
-            .attempt_approved(tenant, services.keys, services.blobs, org, &row)
-            .await?
-        {
-            Attempt::Ran {
-                mut tenant,
-                principal,
-                def,
-                output,
-                changes,
-            } => {
-                if let Some(first) = changes.first() {
-                    let approver = row
-                        .decided_by_member_id
-                        .map(|member| MemberId::from_uuid(member).to_string())
-                        .unwrap_or_default();
-                    let summary = attributed(
-                        &principal,
-                        format!("{} {}, approved by {approver}", def.name, first.label),
-                    );
-                    record(
-                        &mut tenant,
-                        &principal,
-                        Via::McpInjected,
-                        &def,
-                        &changes,
-                        &summary,
-                    )
-                    .await?;
+        let (mut tenant, state, result) =
+            match self.attempt_approved(tenant, &services, org, &row).await? {
+                Attempt::Ran {
+                    mut tenant,
+                    principal,
+                    def,
+                    output,
+                    changes,
+                } => {
+                    if let Some(first) = changes.first() {
+                        let approver = row
+                            .decided_by_member_id
+                            .map(|member| MemberId::from_uuid(member).to_string())
+                            .unwrap_or_default();
+                        let summary = attributed(
+                            &principal,
+                            format!("{} {}, approved by {approver}", def.name, first.label),
+                        );
+                        record(
+                            &mut tenant,
+                            &principal,
+                            Via::McpInjected,
+                            &def,
+                            &changes,
+                            &summary,
+                        )
+                        .await?;
+                    }
+                    (tenant, ApprovalState::Executed, output)
                 }
-                (tenant, ApprovalState::Executed, output)
-            }
-            Attempt::Refused(tenant, reason) => (
-                tenant,
-                ApprovalState::Failed,
-                serde_json::json!({ "error": reason }),
-            ),
-            Attempt::Failed(reason) => {
-                let mut tenant = services
-                    .db
-                    .begin_tenant(org.uuid())
-                    .await
-                    .map_err(internal)?;
-                tenant.lock_approval(id.uuid()).await.map_err(internal)?;
-                (
+                Attempt::Refused(tenant, reason) => (
                     tenant,
                     ApprovalState::Failed,
                     serde_json::json!({ "error": reason }),
-                )
-            }
-        };
+                ),
+                Attempt::Failed(reason) => {
+                    let mut tenant = services
+                        .db
+                        .begin_tenant(org.uuid())
+                        .await
+                        .map_err(internal)?;
+                    tenant.lock_approval(id.uuid()).await.map_err(internal)?;
+                    (
+                        tenant,
+                        ApprovalState::Failed,
+                        serde_json::json!({ "error": reason }),
+                    )
+                }
+            };
         if !tenant
             .finish_approval(row.id, state.as_str(), &result)
             .await
@@ -581,8 +585,7 @@ impl Registry {
     async fn attempt_approved(
         &self,
         mut tenant: gremlet_db::Tenant,
-        keys: &Keyring,
-        blobs: Option<&BlobService>,
+        services: &Services<'_>,
         org: OrganizationId,
         row: &gremlet_db::ApprovalRow,
     ) -> Result<Attempt> {
@@ -650,9 +653,10 @@ impl Registry {
         let mut cx = Cx {
             principal: Principal::Team(Box::new(caller)),
             tenant,
-            keys: keys.clone(),
+            keys: services.keys.clone(),
             changes: Vec::new(),
-            blobs: blobs.cloned(),
+            blobs: services.blobs.cloned(),
+            terminals: services.terminals,
         };
         Ok(match entry.run(&mut cx, row.arguments.clone()).await {
             Ok(Outcome::Done(output)) => Attempt::Ran {

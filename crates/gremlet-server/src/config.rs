@@ -7,10 +7,12 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use anyhow::{Context, bail, ensure};
 use figment::Figment;
 use figment::providers::{Env, Format, Toml};
+use gremlet_ops::terminals::TerminalSettings;
 use gremlet_ops::{BlobStore, MasterKey, S3Config};
 use serde::Deserialize;
 
@@ -146,6 +148,18 @@ pub struct Config {
     s3_session_token: Option<String>,
     #[serde(default)]
     s3_allow_http: bool,
+    /// A workspace terminal nothing goes through for this many minutes is closed (section 7.8).
+    #[serde(default = "default_terminal_idle_minutes")]
+    pub terminal_idle_minutes: u64,
+    /// How long a workspace terminal whose connection dropped waits for a reattach.
+    #[serde(default = "default_terminal_grace_seconds")]
+    pub terminal_grace_seconds: u64,
+    /// Open workspace terminals per member.
+    #[serde(default = "default_terminal_limit_per_member")]
+    pub terminal_limit_per_member: u32,
+    /// Open workspace terminals per worker.
+    #[serde(default = "default_terminal_limit_per_worker")]
+    pub terminal_limit_per_worker: u32,
 }
 
 fn default_host() -> IpAddr {
@@ -162,6 +176,22 @@ fn default_max_connections() -> u32 {
 
 fn default_true() -> bool {
     true
+}
+
+fn default_terminal_idle_minutes() -> u64 {
+    30
+}
+
+fn default_terminal_grace_seconds() -> u64 {
+    60
+}
+
+fn default_terminal_limit_per_member() -> u32 {
+    3
+}
+
+fn default_terminal_limit_per_worker() -> u32 {
+    10
 }
 
 fn default_log_format() -> LogFormat {
@@ -202,7 +232,21 @@ impl Config {
         );
         tracing_subscriber::EnvFilter::try_new(&self.log_level)
             .map_err(|error| anyhow::anyhow!("log_level is not a valid filter: {error}"))?;
+        ensure!(
+            self.terminal_idle_minutes >= 1 && self.terminal_grace_seconds >= 1,
+            "terminal_idle_minutes and terminal_grace_seconds must be at least 1"
+        );
         Ok(())
+    }
+
+    /// The limits on workspace terminals.
+    pub fn terminal_settings(&self) -> TerminalSettings {
+        TerminalSettings {
+            idle: Duration::from_secs(self.terminal_idle_minutes * 60),
+            grace: Duration::from_secs(self.terminal_grace_seconds),
+            per_member: self.terminal_limit_per_member,
+            per_worker: self.terminal_limit_per_worker,
+        }
     }
 
     /// Takes the master key out of the configuration and parses it. A missing, unreadable,
@@ -303,6 +347,39 @@ mod tests {
             assert_eq!(config.database_url, "postgres://from-file/db");
             assert_eq!(config.roles, Roles([Role::Orchestrator].into()));
             assert_eq!(config.log_format, LogFormat::Text);
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn workspace_terminal_settings_default_and_are_set_in_the_file_or_by_variables() {
+        Jail::expect_with(|jail| {
+            jail.clear_env();
+            jail.set_env("DATABASE_URL", "postgres://db/gremlet");
+            let config = load_in(jail, None, None).expect("loads");
+            assert_eq!(config.terminal_settings(), TerminalSettings::default());
+            assert_eq!(
+                config.terminal_settings().idle,
+                Duration::from_secs(30 * 60)
+            );
+
+            jail.create_file("gremlet.toml", "terminal_limit_per_member = 1\n")?;
+            jail.set_env("GREMLET_TERMINAL_IDLE_MINUTES", "5");
+            jail.set_env("GREMLET_TERMINAL_GRACE_SECONDS", "15");
+            jail.set_env("GREMLET_TERMINAL_LIMIT_PER_WORKER", "4");
+            let config = load_in(jail, Some("gremlet.toml"), None).expect("loads");
+            assert_eq!(
+                config.terminal_settings(),
+                TerminalSettings {
+                    idle: Duration::from_secs(300),
+                    grace: Duration::from_secs(15),
+                    per_member: 1,
+                    per_worker: 4,
+                }
+            );
+
+            jail.set_env("GREMLET_TERMINAL_GRACE_SECONDS", "0");
+            assert!(load_in(jail, None, None).is_err(), "a grace of nothing");
             Ok(())
         });
     }
