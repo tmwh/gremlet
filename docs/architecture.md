@@ -628,7 +628,7 @@ The message set, grouped by purpose. Each frame carries a `run_id` and an `attem
 | P to W | `ToolResult` | Result of a proxied toolset call. |
 | P to W | `WorkspaceCommand` | Prepare, checkpoint now, restore, migrate out, destroy. |
 | P to W | `TerminalOpen`, `TerminalInput`, `TerminalResize`, `TerminalClose` | A PTY in a workspace or an account home (section 10.4). |
-| P to W | `Ack` | Highest contiguous event sequence durably stored, per run. |
+| P to W | `Ack` | Highest contiguous event sequence durably stored, per run, and the ids of the `Signal` frames stored; the worker sends a `Signal` again on every connection until it is acknowledged. |
 | P to W | `Drain`, `TokenRefresh` | Stop accepting new runs; new access token. |
 | W to P | `RunStatus` | Phase changes of an attempt: preparing, restoring session, launching, running, ending, ended with the end report. |
 | W to P | `EventBatch` | Durable transcript events with consecutive sequence numbers (section 11.1). |
