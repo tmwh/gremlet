@@ -95,3 +95,24 @@ test("an approval the team asked for itself runs on the first press, and Deny ne
   await waitFor(() => expect(denied.fetcher).toHaveBeenCalledTimes(1));
   expect(await denied.fetcher.mock.calls[0]?.[0].json()).toEqual({ decision: "reject" });
 });
+
+test("every irreversible gate, a hire included, asks for the second press", async () => {
+  for (const gate of [
+    "hire",
+    "merge",
+    "publish",
+    "deploy",
+    "delete",
+    "external_message",
+    "spend",
+  ] as const) {
+    const { fetcher, card } = show(approval(gate, `Do the ${gate}`));
+    fireEvent.click(card.getByRole("button", { name: "Approve" }));
+    expect(card.getByRole("button", { name: `Do the ${gate}` })).toBeTruthy();
+    expect(fetcher).not.toHaveBeenCalled();
+    cleanup();
+  }
+  const { fetcher, card } = show(approval("permission_change", "Grant the team repo access"));
+  fireEvent.click(card.getByRole("button", { name: "Approve" }));
+  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+});

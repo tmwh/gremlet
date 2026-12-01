@@ -16,6 +16,7 @@ export const irreversibleGates = new Set<Schemas["Gate"]>([
   "delete",
   "external_message",
   "spend",
+  "hire",
 ]);
 
 export function useOpenRequests(issueId: string) {
