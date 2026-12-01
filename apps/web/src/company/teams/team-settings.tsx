@@ -5,8 +5,10 @@ import { Input } from "@gremlet/ui/components/input";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { useMembers } from "../../issue-view/queries";
 import { type Team, useTeam, useUpdateTeam } from "../queries";
 import { TeamPolicy } from "../workspace/team-policy";
+import { useCanAddTeam } from "./add-team-dialog";
 import {
   accessLabels,
   accessOptions,
@@ -15,6 +17,7 @@ import {
   harnessLabels,
   listItems,
 } from "./fields";
+import { ArchiveTeamDialog, ReportsToDialog } from "./team-line-dialogs";
 
 type SettingsInput = Omit<components["schemas"]["TeamUpdateInput"], "team_id">;
 const harnesses = ["claude_code", "codex", "oh_my_pi"] as const;
@@ -50,6 +53,7 @@ export function TeamSettings(props: TeamSettingsProps) {
     <div className="grid gap-5">
       <TeamPolicy key={props.team.id} team={props.team} />
       <TeamSettingsForm {...props} />
+      <ArchiveBlock team={props.team} />
     </div>
   );
 }
@@ -305,13 +309,7 @@ function TeamSettingsForm({ team, projectVisibility }: TeamSettingsProps) {
               <p className="font-medium">
                 <Trans>Reports to</Trans>
               </p>
-              {team.parent_team_id ? (
-                <ParentTeamLink id={team.parent_team_id} />
-              ) : (
-                <p className="break-all text-muted-foreground">
-                  {team.reports_to_member_id ?? t`No parent team`}
-                </p>
-              )}
+              <ReportsTo team={team} readOnly={readOnly} />
             </div>
             <details className="rounded-lg border">
               <summary className="cursor-pointer rounded-lg px-3 py-2 font-medium">
@@ -389,6 +387,62 @@ function TeamSettingsForm({ team, projectVisibility }: TeamSettingsProps) {
             </div>
           )}
         </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+function ReportsTo({ team, readOnly }: { team: Team; readOnly: boolean }) {
+  const canManage = useCanAddTeam();
+  const members = useMembers().data ?? [];
+  const [open, setOpen] = useState(false);
+  const person = team.reports_to_member_id ?? team.responsible_member_id;
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-reports-to>
+      {team.parent_team_id ? (
+        <ParentTeamLink id={team.parent_team_id} />
+      ) : (
+        <span>
+          {members.find((member) => member.id === person)?.name ?? <Trans>A member</Trans>}
+        </span>
+      )}
+      {canManage && !readOnly && (
+        <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+          <Trans>Change</Trans>
+        </Button>
+      )}
+      <Link
+        to="/projects/$projectId"
+        params={{ projectId: team.project_id }}
+        className="text-sm text-link underline-offset-4 hover:underline"
+      >
+        <Trans>See it in the tree</Trans>
+      </Link>
+      {open && <ReportsToDialog team={team} open onOpenChange={setOpen} />}
+    </div>
+  );
+}
+
+function ArchiveBlock({ team }: { team: Team }) {
+  const canManage = useCanAddTeam();
+  const [open, setOpen] = useState(false);
+  if (!canManage || team.archived_at || team.dismissed_at) return null;
+  return (
+    <Card>
+      <CardContent className="grid gap-3">
+        <h3 className="font-medium">
+          <Trans>Archive</Trans>
+        </h3>
+        <p className="text-sm text-muted-foreground">
+          <Trans>
+            An archived team takes no new work and leaves the sidebar and the tree. Its issues,
+            conversations and sessions stay readable.
+          </Trans>
+        </p>
+        <Button variant="destructive" className="w-fit" onClick={() => setOpen(true)}>
+          <Trans>Archive {team.name}</Trans>
+        </Button>
+        {open && <ArchiveTeamDialog team={team} open onOpenChange={setOpen} />}
       </CardContent>
     </Card>
   );

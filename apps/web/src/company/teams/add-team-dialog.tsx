@@ -33,18 +33,28 @@ export const useCanAddTeam = () => {
   return role === "owner" || role === "admin";
 };
 
+// Opens from its own button, or, given open and onOpenChange, from wherever the caller puts it,
+// such as a team's row with parent set so the new team reports to that team.
 export function AddTeamDialog({
   projectId,
+  parent,
   onCreated,
+  open: shown,
+  onOpenChange,
 }: {
   projectId?: string;
+  parent?: Team;
   onCreated?: (team: Team) => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const { t, i18n } = useLingui();
   const id = useId();
   const nameInput = useRef<HTMLInputElement>(null);
   const submitting = useRef(false);
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = shown ?? ownOpen;
+  const setOpen = onOpenChange ?? setOwnOpen;
   const [harness, setHarness] = useState<Harness>();
   const [error, setError] = useState("");
   const createTeam = useCreateTeam();
@@ -78,6 +88,7 @@ export function AddTeamDialog({
     try {
       const team = await createTeam.mutateAsync({
         project_id: projectId ?? text("project"),
+        ...(parent && { parent_team_id: parent.id }),
         name: text("name"),
         purpose: text("purpose") || null,
         harness: chosen,
@@ -113,10 +124,12 @@ export function AddTeamDialog({
         }
       }}
     >
-      <DialogTrigger render={<Button />}>
-        <Plus aria-hidden />
-        <Trans>Add a team</Trans>
-      </DialogTrigger>
+      {shown === undefined && (
+        <DialogTrigger render={<Button />}>
+          <Plus aria-hidden />
+          <Trans>Add a team</Trans>
+        </DialogTrigger>
+      )}
       <DialogContent
         initialFocus={nameInput}
         showCloseButton={false}
@@ -131,6 +144,12 @@ export function AddTeamDialog({
               A team picks up the project's issues. Its lead runs on a worker with the harness you
               choose.
             </Trans>
+            {parent && (
+              <>
+                {" "}
+                <Trans>It reports to {parent.name}.</Trans>
+              </>
+            )}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-5" aria-busy={pending}>

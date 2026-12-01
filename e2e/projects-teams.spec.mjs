@@ -327,9 +327,13 @@ test("smoke/WP-37-reporting groups teams by project in reporting order", async (
   await expect(sidebarTeam).toBeVisible();
   await main.getByRole("link", { name: project.name, exact: true }).click();
   await expect(page).toHaveURL(`${platform.origin}/projects/${project.id}`);
-  await expect(teams.getByRole("link")).toHaveText([management.name, development.name]);
+  const chart = main.locator("[data-team-tree]");
+  await expect(chart.locator("[data-team-node] a").first()).toHaveText(management.name);
+  await expect(
+    chart.getByRole("link", { name: new RegExp(`^(${management.name}|${development.name})$`) }),
+  ).toHaveText([management.name, development.name]);
   await expect(writingLink).toHaveCount(0);
-  await teams.getByRole("link", { name: development.name, exact: true }).click();
+  await chart.getByRole("link", { name: development.name, exact: true }).click();
   await expect(page).toHaveURL(`${platform.origin}/teams/${development.id}`);
   await main.getByRole("tab", { name: "Roster", exact: true }).click();
   await expect(main.getByText("Pip", { exact: true }).first()).toBeVisible();
@@ -546,4 +550,128 @@ test("smoke/TMW-115 a new organization pairs a computer, adds a project and a te
     })
     .toBe("finished");
   expect((await api(`/v1/runs?issue=${issue.id}`)).items[0].team_id).toBe(team.id);
+});
+
+test("smoke/TMW-124 shows a project's teams as a tree under the member they report to, and changes a reporting line and archives a team from it", async ({
+  page,
+  platform,
+}) => {
+  const api = await platform.setup();
+  const project = await seedProject(api, "Atlas", "ATL");
+  const management = await seedTeam(api, project, { name: "Management", lead: "Morgan" });
+  const development = await seedTeam(api, project, {
+    name: "Development",
+    lead: "Pip",
+    parent_team_id: management.id,
+    repo_access: "write",
+  });
+  await seedTeam(api, project, {
+    name: "Review",
+    lead: "Quill",
+    parent_team_id: management.id,
+    repo_access: "read",
+  });
+  await api(`/v1/teams/${development.id}/agents`, {
+    method: "POST",
+    status: 201,
+    data: { name: "Bolt", role_description: "Writes the tests.", model: "haiku", effort: "low" },
+  });
+  const issue = await api("/v1/issues", {
+    method: "POST",
+    status: 201,
+    data: { title: "Ship the tree", project_id: project.id, assignee_team_id: development.id },
+  });
+  await signIn(page, platform);
+  await page.goto(`${platform.origin}/projects/${project.id}`);
+  const main = page.getByRole("main");
+  const tree = main.locator("[data-team-tree]");
+  const node = (name) => tree.locator(`[data-team-node="${name}"]`);
+
+  await expect(tree.locator("[data-person]")).toContainText(admin.name);
+  await expect(tree.locator("[data-person]")).toContainText("Owner · responsible for 3 teams");
+  await expect(node("Management").locator("[data-team-status]")).toHaveText("Free");
+  await expect(node("Management")).toContainText("No open issue");
+  await expect(node("Development").locator("[data-current-issue]")).toHaveText(
+    `${issue.key}Ship the tree`,
+  );
+  await expect(node("Development")).toContainText("2 agents");
+  await expect(node("Review")).toContainText("Reads only");
+  await expect(node("Development")).not.toContainText("Reads only");
+
+  await node("Development")
+    .getByRole("button", { name: /2 agents/ })
+    .click();
+  const roster = node("Development").locator("[data-roster]");
+  await expect(roster.locator('[data-agent="Pip"]')).toContainText("Pip · Leads the team.");
+  await expect(roster.locator('[data-agent="Bolt"]')).toHaveText(
+    "Bolt · Writes the tests. · haiku · low",
+  );
+
+  const branch = tree
+    .locator("li")
+    .filter({ has: page.locator('[data-team-node="Management"]') })
+    .last();
+  await expect(branch.locator("[data-team-node]")).toHaveCount(3);
+  const fold = branch.getByRole("button", { name: /^2 teams/ });
+  await fold.click();
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  await expect(fold).toHaveText("2 teams · 1 open issue");
+  await expect(node("Development")).toHaveCount(0);
+  await fold.click();
+
+  await node("Review").getByRole("button", { name: "Actions for Review" }).click();
+  await page
+    .getByRole("menu", { name: "Actions for Review" })
+    .getByRole("menuitem", { name: "Change who it reports to" })
+    .click();
+  const move = page.getByRole("dialog", { name: "Change who Review reports to" });
+  await move.getByLabel("Review reports to").selectOption({ label: "Development" });
+  await move.getByRole("button", { name: "Report to Development" }).click();
+  await expect(move).toBeHidden();
+  const development_ = tree
+    .locator("li")
+    .filter({ has: page.locator('[data-team-node="Development"]') })
+    .last();
+  await expect(development_.locator('[data-team-node="Review"]')).toBeVisible();
+
+  await node("Development").getByRole("button", { name: "Actions for Development" }).click();
+  await page
+    .getByRole("menu", { name: "Actions for Development" })
+    .getByRole("menuitem", { name: "Archive team" })
+    .click();
+  const refused = page.getByRole("alertdialog", { name: "Archive Development?" });
+  await expect(refused.locator("[data-archive-refused]")).toContainText(
+    "Teams still report to Development: Review.",
+  );
+  await expect(refused.getByRole("button", { name: "Archive Development" })).toHaveCount(0);
+  await refused.getByRole("button", { name: "Cancel" }).click();
+
+  await node("Review").getByRole("button", { name: "Actions for Review" }).click();
+  await page
+    .getByRole("menu", { name: "Actions for Review" })
+    .getByRole("menuitem", { name: "Archive team" })
+    .click();
+  const archive = page.getByRole("alertdialog", { name: "Archive Review?" });
+  await archive.getByRole("button", { name: "Archive Review" }).click();
+  await expect(archive).toBeHidden();
+  await expect(node("Review")).toHaveCount(0);
+  const archived = main.locator("[data-archived-teams]");
+  await archived.getByText("1 archived team").click();
+  await expect(archived.getByRole("link", { name: "Review" })).toBeVisible();
+
+  await node("Management").getByRole("button", { name: "Actions for Management" }).click();
+  await page
+    .getByRole("menu", { name: "Actions for Management" })
+    .getByRole("menuitem", { name: "Hire a team under it" })
+    .click();
+  const hire = page.getByRole("dialog", { name: "Add a team", exact: true });
+  await expect(hire).toContainText("It reports to Management.");
+  await hire.getByLabel("Team name").fill("Docs");
+  await hire.getByRole("button", { name: "Add team", exact: true }).click();
+  await expect(hire).toBeHidden();
+  await expect(branch.locator('[data-team-node="Docs"]')).toBeVisible();
+  const docs = (await api(`/v1/teams?project_id=${project.id}`)).items.find(
+    (team) => team.name === "Docs",
+  );
+  expect(docs.parent_team_id).toBe(management.id);
 });

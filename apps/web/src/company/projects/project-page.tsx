@@ -9,7 +9,7 @@ import { useProject, useTeams } from "../queries";
 import { AddTeamDialog, useCanAddTeam } from "../teams/add-team-dialog";
 import { ProjectWorkspace } from "../workspace/project-workspace";
 import { ProjectSummary } from "./project-summary";
-import { ProjectTeamTree } from "./project-team-tree";
+import { ProjectTeams } from "./team-tree";
 
 export type ProjectTab = "teams" | "workspace" | "settings";
 
@@ -98,27 +98,15 @@ export function ProjectPage({
                     <Trans>Teams</Trans>
                   </h2>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    <Trans>Teams are listed in reporting order.</Trans>
+                    <Trans>
+                      Who answers to whom. Work comes down the lines as issues, and what blocks a
+                      team goes back up.
+                    </Trans>
                   </p>
                 </div>
                 {canAddTeam && !project.data.archived_at && <AddTeamDialog projectId={projectId} />}
               </div>
-              {teams.data ? (
-                <ProjectTeamTree teams={teams.data} />
-              ) : teams.isError ? (
-                <div className="flex flex-wrap items-center gap-3">
-                  <p role="alert" className="text-sm text-muted-foreground">
-                    <Trans>Could not load teams.</Trans>
-                  </p>
-                  <Button variant="outline" onClick={() => void teams.refetch()}>
-                    <Trans>Try again</Trans>
-                  </Button>
-                </div>
-              ) : (
-                <p role="status" className="text-sm text-muted-foreground">
-                  <Trans>Loading teams…</Trans>
-                </p>
-              )}
+              <ProjectTeams projectId={projectId} />
             </TabsContent>
             <TabsContent value="workspace">
               <ProjectWorkspace project={project.data} />

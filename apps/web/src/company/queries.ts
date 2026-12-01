@@ -102,6 +102,29 @@ export function useTeams(projectId?: string) {
   });
 }
 
+export function useOpenIssues(projectId: string) {
+  const company = useCompany();
+  return useQuery({
+    queryKey: company.key("issues", "open", projectId),
+    enabled: Boolean(company.scope),
+    retry: false,
+    queryFn: ({ signal }) => {
+      const { client, header } = company.request();
+      return allPages(async (cursor) =>
+        result(
+          await client.GET("/v1/issues", {
+            params: {
+              header,
+              query: { cursor, project_id: projectId, status_type: "open", limit: 200 },
+            },
+            signal,
+          }),
+        ),
+      );
+    },
+  });
+}
+
 export function useProject(projectId: string) {
   const company = useCompany();
   return useQuery({
@@ -194,6 +217,70 @@ export function useCreateTeam() {
     mutationFn: async (body: TeamCreateInput) => {
       const { client, header } = company.request();
       const { data, error } = await client.POST("/v1/teams", { params: { header }, body });
+      if (!data) throw new Error(error?.detail ?? "");
+      return data;
+    },
+    onSuccess(team) {
+      cache.setQueryData(company.key("team", team.id), team);
+      void cache.invalidateQueries({ queryKey: company.key("teams") });
+    },
+  });
+}
+
+export function useArchivedTeams(projectId: string) {
+  const company = useCompany();
+  return useQuery({
+    queryKey: company.key("teams", projectId, "archived"),
+    enabled: Boolean(company.scope),
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const { client, header } = company.request();
+      const teams = await allPages(async (cursor) =>
+        result(
+          await client.GET("/v1/teams", {
+            params: { header, query: { cursor, project_id: projectId, include_archived: true } },
+            signal,
+          }),
+        ),
+      );
+      return teams.filter((team) => team.archived_at);
+    },
+  });
+}
+
+// Both throw the platform's reason as the error's message, or an empty message when it gave none.
+export function useMoveTeam(teamId: string) {
+  const cache = useQueryClient();
+  const company = useCompany();
+  return useMutation({
+    mutationKey: company.key("move-team", teamId),
+    mutationFn: async (body: { parent_team_id?: string; reports_to_member_id?: string }) => {
+      const { client, header } = company.request();
+      const { data, error } = await client.POST("/v1/teams/{team_id}/move", {
+        params: { header, path: { team_id: teamId } },
+        body,
+      });
+      if (!data) throw new Error(error?.detail ?? "");
+      return data;
+    },
+    onSuccess(team) {
+      cache.setQueryData(company.key("team", team.id), team);
+      void cache.invalidateQueries({ queryKey: company.key("teams") });
+    },
+  });
+}
+
+export function useArchiveTeam(teamId: string) {
+  const cache = useQueryClient();
+  const company = useCompany();
+  return useMutation({
+    mutationKey: company.key("archive-team", teamId),
+    mutationFn: async () => {
+      const { client, header } = company.request();
+      const { data, error } = await client.POST("/v1/teams/{team_id}/archive", {
+        params: { header, path: { team_id: teamId } },
+        body: {},
+      });
       if (!data) throw new Error(error?.detail ?? "");
       return data;
     },
