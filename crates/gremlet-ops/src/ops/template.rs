@@ -1612,7 +1612,8 @@ pub(crate) async fn plan(cx: &mut Cx, input: &TemplateInstantiatePreviewInput) -
                 path: root_path_seed.clone(),
                 field: "responsible_member_id".into(),
                 value: json!(caller),
-                reason: "the member who instantiates the template pays for every team's runs"
+                reason: "the member who instantiates the template becomes every team's \
+                         responsible member, whose budget the teams' runs count against"
                     .into(),
             });
             caller

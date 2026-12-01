@@ -26,7 +26,8 @@ const preview = (hash: string) => ({
       path: "builders",
       field: "responsible_member_id",
       value: "mem_mira",
-      reason: "the member who hires the template pays for every team's runs",
+      reason:
+        "the member who instantiates the template becomes every team's responsible member, whose budget the teams' runs count against",
     },
     { path: "builders", field: "target_pool", value: null, reason: "any worker" },
     {
@@ -144,7 +145,7 @@ test("hires from a template against its preview, and previews again when somethi
   expect(defaults.textContent).toContain("Builders · Where it runs: the project's default pool");
   expect(defaults.textContent).toContain("Builders · Tools of the lead: the harness's own");
   expect(defaults.textContent).toContain(
-    "The member who hires the template pays for every team's runs.",
+    "The member who instantiates the template becomes every team's responsible member, whose budget the teams' runs count against.",
   );
   expect(defaults.textContent).not.toContain("mem_mira");
   expect(defaults.textContent).not.toContain("responsible_member_id");
