@@ -49,7 +49,7 @@ The interface uses the PRD's nouns and no others: organization, project, team, t
 | Run | One stretch of work by a team on an issue, from a trigger to an outcome. Numbered per issue ("Run 3"). | Session, job, task |
 | Session | The harness's memory of an issue. Persists across runs. A person meets the word only when it matters: when it is saved, moved, or could not be resumed. | Conversation |
 | Worker | A machine that runs teams. "mira-mbp", "atlas". Personal (one member's computer) or the organization's. | Device, node, runner |
-| Account | A worker's subscription login for a harness, the one at the harness's standard location on that machine (D70), or the organization's API key for it (D67). Shown as "atlas · Claude Max" or "Organization · Anthropic API key". | Credential, connection |
+| Account | A worker's subscription login for a harness, the one at the harness's standard location on that machine (D70), or the organization's API key for it (D67). Shown as "atlas · Claude Max" or "Organization · Anthropic API key". "Account" is the label a person sees. In running text, "credential" names what paid for a run when it may be either, a worker's login or an organization key. | Connection |
 
 People and gremlins are told apart at a glance by shape: **people are round** (initials or a photo), **gremlins are square** (pixel avatar). A team is shown by its lead's avatar.
 
