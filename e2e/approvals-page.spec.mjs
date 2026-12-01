@@ -46,10 +46,9 @@ test("smoke/Approvals: pending approvals are decided from Settings and move to t
   await expect(waiting.locator('[data-request="approval"]')).toHaveCount(2);
   await expect(page.getByText("Nothing has been decided yet.")).toBeVisible();
 
-  await waiting
-    .locator('[data-request="approval"]', { hasText: "Post the plan" })
-    .getByRole("button", { name: "Approve" })
-    .click();
+  const planCard = waiting.locator('[data-request="approval"]', { hasText: "Post the plan" });
+  await planCard.getByRole("button", { name: "Approve" }).click();
+  await expect(planCard).toHaveCount(0);
   const notesCard = waiting.locator('[data-request="approval"]', { hasText: "Post the notes" });
   await notesCard.getByPlaceholder("Add a note for the team (optional)").fill("Not today");
   await notesCard.getByRole("button", { name: "Deny" }).click();
