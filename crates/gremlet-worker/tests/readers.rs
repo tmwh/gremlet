@@ -473,7 +473,18 @@ async fn readers_cannot_write_the_shared_copy(
     root: &Path,
     url: &str,
     refusal: &str,
+    mode: v1::WorkspaceMode,
 ) {
+    let assign = |run_id: &str, workspace_id: &str, access: &str, prompt: &str| {
+        let mut assign = assign(run_id, workspace_id, url, access, prompt);
+        if mode != v1::WorkspaceMode::Unspecified {
+            assign.workspace.as_mut().unwrap().policy = Some(v1::WorkspacePolicy {
+                mode: mode.into(),
+                ..Default::default()
+            });
+        }
+        assign
+    };
     let supervisor = Supervisor::new(config).unwrap();
     let mut rx = supervisor.connected(&v1::Welcome {
         connection_id: "test".into(),
@@ -483,7 +494,7 @@ async fn readers_cannot_write_the_shared_copy(
     let end = run(
         &supervisor,
         &mut rx,
-        assign("run-w", "w", url, "write", "edit the tree"),
+        assign("run-w", "w", "write", "edit the tree"),
         &mut seen,
     )
     .await;
@@ -497,7 +508,7 @@ async fn readers_cannot_write_the_shared_copy(
     let end = run(
         &supervisor,
         &mut rx,
-        assign("run-1", "r1", url, "read", "probe the tree"),
+        assign("run-1", "r1", "read", "probe the tree"),
         &mut seen,
     )
     .await;
@@ -536,7 +547,7 @@ async fn readers_cannot_write_the_shared_copy(
     let end = run(
         &supervisor,
         &mut rx,
-        assign("run-2", "r2", url, "read", "read the tree"),
+        assign("run-2", "r2", "read", "read the tree"),
         &mut seen,
     )
     .await;
@@ -615,7 +626,8 @@ async fn worker(dir: &Path) -> (PathBuf, PathBuf, String) {
 
 /// US-19.2: in containers, two read-access teams on the same revision share one read-only copy;
 /// neither sees a writer's half-done edits; a write into the tree fails as a tool error by every
-/// route, and the agent uses the scratch path.
+/// route, and the agent uses the scratch path. The workspaces are in the clone mode, the one a
+/// container serves.
 #[tokio::test]
 async fn us_19_2_readers_share_a_read_only_copy_and_a_write_into_it_fails() {
     if !docker("us_19_2_readers_share_a_read_only_copy_and_a_write_into_it_fails").await {
@@ -625,7 +637,14 @@ async fn us_19_2_readers_share_a_read_only_copy_and_a_write_into_it_fails() {
     let (root, script, url) = worker(dir.path()).await;
     let config = SupervisorConfig::container(&root, gremlet_bin(), ContainerConfig::default())
         .with_adapter("stub", Arc::new(StubAdapter::new(stub_bin(), &script)));
-    readers_cannot_write_the_shared_copy(config, &root, &url, "Read-only file system").await;
+    readers_cannot_write_the_shared_copy(
+        config,
+        &root,
+        &url,
+        "Read-only file system",
+        v1::WorkspaceMode::Clone,
+    )
+    .await;
     for id in ["r1", "r2"] {
         let app = root.join("ws").join(id).join("app");
         let entries: BTreeSet<_> = std::fs::read_dir(&app)
@@ -661,7 +680,14 @@ async fn us_19_4_a_reader_on_macos_is_confined_by_the_os_sandbox() {
         BTreeMap::from([("PATH".to_owned(), path)]),
     )
     .with_adapter("stub", Arc::new(StubAdapter::new(stub_bin(), &script)));
-    readers_cannot_write_the_shared_copy(config, &root, &url, "Operation not permitted").await;
+    readers_cannot_write_the_shared_copy(
+        config,
+        &root,
+        &url,
+        "Operation not permitted",
+        v1::WorkspaceMode::Unspecified,
+    )
+    .await;
     let first = std::fs::read_link(root.join("ws/r1/app")).unwrap();
     assert_eq!(first, std::fs::read_link(root.join("ws/r2/app")).unwrap());
 }
