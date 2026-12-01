@@ -1310,10 +1310,10 @@ async fn step(attempt: &Attempt, link: &Link) {
         flow.sent = sent;
     }
     if phase == v1::RunPhase::Ended && reported != Some(phase.into()) && sent >= last {
-        if link.tx.send(status(phase, end)).await.is_err() {
-            return;
-        }
         lock(&attempt.flow).reported = Some(phase.into());
+        if link.tx.send(status(phase, end)).await.is_err() {
+            lock(&attempt.flow).reported = reported;
+        }
     }
 }
 
