@@ -1,0 +1,972 @@
+//! Moving a team, or one of its issues, to another worker (US-22; architecture section 6.6,
+//! WRK-12, TEAM-10): the preflight names every cause that keeps a move from going ahead, a move
+//! that lacks only a credential waits with an ask and goes on by itself, and the cut-over stops
+//! the runs, checkpoints each workspace on its source, and resumes the runs on the target in the
+//! same session. The source keeps its copy until the target has restored the issue, or for
+//! SOURCE_COPY_KEPT after the cut-over.
+
+#![allow(clippy::unwrap_used)]
+
+use std::time::SystemTime;
+
+use gremlet_core::ErrorCode;
+use gremlet_core::blob::BlobHash;
+use gremlet_core::id::{IssueId, MemberId, RunId, UserId, WorkerId};
+use gremlet_core::model::{Harness, PresenceState, Role, Via};
+use gremlet_core::principal::Principal;
+use gremlet_core::worker::{AccountReport, Capabilities, HarnessInstallation, WorkerStore};
+use gremlet_ops::relocation::SOURCE_COPY_KEPT;
+use gremlet_ops::scheduler::Scheduler;
+use gremlet_ops::testing::{TestOrganization, TestPlatform};
+use gremlet_ops::{Checkpoint, CheckpointKind, RunReport, SyncError};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+const FAKE_KEY: &str = "[redacted]";
+
+struct World {
+    test: TestPlatform,
+    org: TestOrganization,
+    project: String,
+}
+
+struct Worker {
+    id: WorkerId,
+    connection: Uuid,
+}
+
+async fn world(default_pool: Option<&str>) -> Option<World> {
+    let test = TestPlatform::new().await?;
+    let org = test.organization("acme", "ACME").await;
+    let project = test
+        .platform
+        .call(
+            org.principal.clone(),
+            Via::Api,
+            "project.create",
+            json!({ "name": "Core", "key": "CORE", "default_pool": default_pool }),
+        )
+        .await
+        .unwrap();
+    Some(World {
+        project: project["id"].as_str().unwrap().to_owned(),
+        test,
+        org,
+    })
+}
+
+impl World {
+    async fn try_call(
+        &self,
+        principal: &Principal,
+        name: &str,
+        input: Value,
+    ) -> gremlet_core::Result<Value> {
+        self.test
+            .platform
+            .call(principal.clone(), Via::Api, name, input)
+            .await
+    }
+
+    async fn call(&self, principal: &Principal, name: &str, input: Value) -> Value {
+        self.try_call(principal, name, input)
+            .await
+            .unwrap_or_else(|error| panic!("{name}: {error}"))
+    }
+
+    async fn ok(&self, name: &str, input: Value) -> Value {
+        self.call(&self.admin(), name, input).await
+    }
+
+    fn admin(&self) -> Principal {
+        self.org.principal.clone()
+    }
+
+    async fn member(&self, email: &str) -> Principal {
+        let (user_id, member_id) = (UserId::new(), MemberId::new());
+        let system = self.test.database().system();
+        system
+            .create_user(user_id.uuid(), email, email, None)
+            .await
+            .unwrap();
+        system
+            .add_member(
+                member_id.uuid(),
+                self.org.id.uuid(),
+                user_id.uuid(),
+                "member",
+            )
+            .await
+            .unwrap();
+        Principal::Member {
+            org_id: self.org.id,
+            member_id,
+            user_id,
+            role: Role::Member,
+        }
+    }
+
+    async fn team(&self, name: &str, extra: Value) -> String {
+        let mut input = json!({ "project_id": self.project, "name": name,
+            "harness": "codex", "lead": { "name": "Lead" } });
+        for (key, value) in extra.as_object().unwrap() {
+            input[key] = value.clone();
+        }
+        self.ok("team.create", input).await["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    async fn issue(&self, team: &str) -> String {
+        self.ok(
+            "issue.create",
+            json!({ "title": "Do the thing", "assignee_team_id": team,
+                "project_id": self.project }),
+        )
+        .await["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    async fn pass(&self) {
+        self.test
+            .platform
+            .orchestrate(self.org.id, &Scheduler, self.test.platform.runs())
+            .await
+            .unwrap();
+    }
+
+    async fn runs(&self, issue: &str) -> Vec<Value> {
+        self.ok("run.list", json!({ "issue": issue })).await["items"]
+            .as_array()
+            .unwrap()
+            .clone()
+    }
+
+    async fn run(&self, issue: &str) -> Value {
+        self.runs(issue).await[0].clone()
+    }
+
+    /// The worker the issue's newest attempt was sent to.
+    async fn placed_on(&self, issue: &str) -> Option<WorkerId> {
+        let issue: IssueId = issue.parse().unwrap();
+        sqlx::query_scalar::<_, Uuid>(
+            "SELECT a.worker_id FROM run_attempt a JOIN run r ON r.id = a.run_id \
+             WHERE r.issue_id = $1 ORDER BY a.created_at DESC, a.attempt DESC LIMIT 1",
+        )
+        .bind(issue.uuid())
+        .fetch_optional(self.test.database().pool())
+        .await
+        .unwrap()
+        .map(WorkerId::from_uuid)
+    }
+
+    async fn report(&self, run: &Value, report: RunReport) {
+        let id: RunId = run["id"].as_str().unwrap().parse().unwrap();
+        let attempt = u32::try_from(run["attempt"].as_u64().unwrap()).unwrap();
+        self.test
+            .platform
+            .report_run(self.org.id, id, attempt, report)
+            .await
+            .unwrap();
+    }
+
+    /// Places the issue's run, which must go to `worker`, and runs it to its end there.
+    async fn ran_on(&self, issue: &str, worker: &Worker) {
+        self.pass().await;
+        assert_eq!(self.placed_on(issue).await, Some(worker.id));
+        let run = self.run(issue).await;
+        self.report(&run, RunReport::Running).await;
+        self.report(
+            &run,
+            RunReport::Ended {
+                failure: None,
+                note: None,
+            },
+        )
+        .await;
+    }
+
+    /// A connected worker that offers Codex.
+    async fn worker(&self, name: &str, pool: Option<&str>) -> Worker {
+        let (id, connection) = self.test.enrolled_worker(self.org.id, name, pool).await;
+        let credential = self.test.database().credential(id).await.unwrap().unwrap();
+        self.test
+            .database()
+            .set_capabilities(
+                &credential,
+                connection,
+                Capabilities {
+                    harnesses: vec![HarnessInstallation {
+                        harness: Harness::Codex,
+                        version: "0.9.0".to_owned(),
+                    }],
+                    max_attempts: Some(4),
+                },
+                SystemTime::now(),
+            )
+            .await
+            .unwrap();
+        Worker { id, connection }
+    }
+
+    /// The worker's own Codex login, signed in.
+    async fn sign_in(&self, worker: &Worker) {
+        self.ok(
+            "worker_login.acknowledge",
+            json!({ "worker_id": worker.id, "harness": "codex", "notice_version": 1 }),
+        )
+        .await;
+        let credential = self
+            .test
+            .database()
+            .credential(worker.id)
+            .await
+            .unwrap()
+            .unwrap();
+        self.test
+            .database()
+            .set_accounts(
+                &credential,
+                worker.connection,
+                vec![AccountReport {
+                    harness: Harness::Codex,
+                    state: PresenceState::SignedIn,
+                    providers: Vec::new(),
+                }],
+                SystemTime::now(),
+            )
+            .await
+            .unwrap();
+    }
+
+    async fn api_key(&self) {
+        self.ok(
+            "organization_key.set",
+            json!({ "harness": "codex", "api_key": FAKE_KEY }),
+        )
+        .await;
+    }
+
+    /// The worker's commands of this kind not acknowledged yet, oldest first.
+    async fn unacked(&self, worker: &Worker, kind: &str) -> Vec<Uuid> {
+        sqlx::query_scalar(
+            "SELECT id FROM worker_command WHERE worker_id = $1 AND acked_at IS NULL \
+             AND payload->>'kind' = $2 ORDER BY created_at, id",
+        )
+        .bind(worker.id.uuid())
+        .bind(kind)
+        .fetch_all(self.test.database().pool())
+        .await
+        .unwrap()
+    }
+
+    /// The worker acknowledges its checkpoint commands: the checkpoints are stored.
+    async fn checkpointed(&self, worker: &Worker) {
+        let ids: Vec<String> = self
+            .unacked(worker, "checkpoint_workspace")
+            .await
+            .iter()
+            .map(Uuid::to_string)
+            .collect();
+        assert!(!ids.is_empty(), "the source was asked for a checkpoint");
+        let credential = self
+            .test
+            .database()
+            .credential(worker.id)
+            .await
+            .unwrap()
+            .unwrap();
+        self.test
+            .platform
+            .runs()
+            .acknowledged(&credential, &ids)
+            .await
+            .unwrap();
+    }
+
+    async fn relocation(&self, id: &Value) -> Value {
+        self.ok("relocation.get", json!({ "relocation_id": id }))
+            .await
+    }
+
+    async fn sql(&self, sql: &str, id: Uuid) {
+        sqlx::query(sqlx::AssertSqlSafe(sql.to_owned()))
+            .bind(id)
+            .execute(self.test.database().pool())
+            .await
+            .unwrap();
+    }
+}
+
+fn causes(plan: &Value) -> Vec<String> {
+    plan["blocking"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["cause"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+fn uuid_of(value: &Value) -> Uuid {
+    let (_, hex) = value.as_str().unwrap().split_once('_').unwrap();
+    Uuid::parse_str(hex).unwrap()
+}
+
+/// US-22.1: the preflight names a target without a credential for the team's harness. The move
+/// may start: it waits with an ask, goes on by itself once the target is signed in, and the
+/// issue's next run goes to the target. The source keeps its copy of an issue that has not run
+/// since the cut-over for SOURCE_COPY_KEPT, then is told to delete it.
+#[tokio::test]
+async fn us_22_1_a_move_to_a_target_without_a_credential_waits_with_an_ask_and_goes_on_by_itself() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    let laptop = w.worker("laptop", None).await;
+    w.sign_in(&laptop).await;
+    let team = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let issue = w.issue(&team).await;
+    w.ran_on(&issue, &laptop).await;
+    let server = w.worker("server", None).await;
+
+    let input = json!({ "team_id": team, "target_worker_id": server.id });
+    let plan = w.ok("relocation.preflight", input.clone()).await;
+    assert_eq!(plan["ready"], false);
+    assert_eq!(causes(&plan), vec!["credential_missing"], "{plan}");
+    assert_eq!(plan["blocking"][0]["action"], "worker_login.sign_in");
+    assert_eq!(plan["blocking"][0]["may_act"], true);
+    assert_eq!(plan["issues"][0]["issue_id"], issue.as_str());
+    assert_eq!(
+        plan["issues"][0]["source_worker_id"],
+        laptop.id.to_string().as_str()
+    );
+    assert_eq!(plan["issues"][0]["source_online"], true);
+    assert_eq!(plan["issues"][0]["session"], "resume");
+    assert!(!plan["travels"].as_str().unwrap().is_empty());
+    assert!(!plan["stays"].as_str().unwrap().is_empty());
+
+    let moving = w.ok("relocation.start", input).await;
+    assert_eq!(moving["state"], "waiting_credential", "{moving}");
+    assert!(
+        moving["detail"]
+            .as_str()
+            .unwrap()
+            .contains("Sign the target in")
+    );
+    let ask = moving["ask_id"].clone();
+    assert!(ask.is_string(), "a manual step is asked: {moving}");
+    assert_eq!(w.ok("ask.get", json!({ "id": ask })).await["state"], "open");
+    w.pass().await;
+    let id = moving["id"].clone();
+    assert_eq!(w.relocation(&id).await["state"], "waiting_credential");
+
+    w.sign_in(&server).await;
+    w.pass().await;
+    assert_eq!(
+        w.ok("ask.get", json!({ "id": ask })).await["state"],
+        "withdrawn",
+        "the ask goes once a credential is there"
+    );
+    w.pass().await;
+    let cutting = w.relocation(&id).await;
+    assert_eq!(cutting["state"], "cutting", "{cutting}");
+    w.checkpointed(&laptop).await;
+    w.pass().await;
+    let done = w.relocation(&id).await;
+    assert_eq!(done["state"], "done", "{done}");
+    assert_eq!(done["issues"][0]["state"], "moved");
+    assert_eq!(done["issues"][0]["source_copy"], "kept");
+    let moved = w.ok("team.get", json!({ "team_id": team })).await;
+    assert_eq!(moved["target_worker_id"], server.id.to_string().as_str());
+
+    w.pass().await;
+    assert!(
+        w.unacked(&laptop, "destroy_workspace").await.is_empty(),
+        "the source keeps its copy while the issue has not run on the target"
+    );
+    w.sql(
+        &format!(
+            "UPDATE relocation SET cut_at = now() - interval '{} hours' WHERE id = $1",
+            SOURCE_COPY_KEPT.whole_hours() + 1
+        ),
+        uuid_of(&id),
+    )
+    .await;
+    w.pass().await;
+    assert_eq!(
+        w.relocation(&id).await["issues"][0]["source_copy"],
+        "released"
+    );
+    assert_eq!(w.unacked(&laptop, "destroy_workspace").await.len(), 1);
+
+    w.ok(
+        "comment.add",
+        json!({ "issue": issue, "body": "Carry on." }),
+    )
+    .await;
+    w.pass().await;
+    assert_eq!(
+        w.placed_on(&issue).await,
+        Some(server.id),
+        "the next run goes there"
+    );
+    w.test.drop().await;
+}
+
+/// US-22.2: the cut-over stops the running run with a moving hold that cannot be released by
+/// hand, checkpoints the workspace on its source, and resumes the run on the target in the same
+/// session, from that checkpoint. Once the target has restored the issue, the source is told to
+/// delete its copy.
+#[tokio::test]
+async fn us_22_2_the_cut_over_resumes_the_run_on_the_target_in_the_same_session() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    w.api_key().await;
+    let laptop = w.worker("laptop", None).await;
+    let team = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let issue = w.issue(&team).await;
+    w.pass().await;
+    assert_eq!(w.placed_on(&issue).await, Some(laptop.id));
+    let first = w.run(&issue).await;
+    w.report(&first, RunReport::Running).await;
+    let before = w.ok("issue.session", json!({ "issue": issue })).await;
+    assert_eq!(before["sessions"].as_array().unwrap().len(), 1);
+    let server = w.worker("server", None).await;
+
+    let input = json!({ "team_id": team, "target_worker_id": server.id });
+    let plan = w.ok("relocation.preflight", input.clone()).await;
+    assert_eq!(plan["ready"], true, "{plan}");
+    assert_eq!(plan["issues"][0]["run_id"], first["id"]);
+    let moving = w.ok("relocation.start", input).await;
+    assert_eq!(moving["state"], "prefetching");
+    let id = moving["id"].clone();
+
+    w.pass().await;
+    let cutting = w.relocation(&id).await;
+    assert_eq!(cutting["state"], "cutting", "{cutting}");
+    assert_eq!(cutting["issues"][0]["run_id"], first["id"]);
+    assert_eq!(
+        w.run(&issue).await["stop_reason"],
+        "moving",
+        "the run is stopped for the move"
+    );
+    assert_eq!(w.unacked(&laptop, "cancel").await.len(), 1);
+    let refused = w
+        .try_call(
+            &w.admin(),
+            "hold.release",
+            json!({ "hold_id": cutting["hold_id"] }),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Conflict);
+
+    w.report(
+        &first,
+        RunReport::Ended {
+            failure: None,
+            note: None,
+        },
+    )
+    .await;
+    let issue_id: IssueId = issue.parse().unwrap();
+    let checkpoint = w
+        .test
+        .checkpoint_fixture(&w.org, issue_id, laptop.id, None)
+        .await;
+    w.pass().await;
+    assert_eq!(
+        w.relocation(&id).await["state"],
+        "cutting",
+        "the cut-over waits for the source's checkpoint"
+    );
+    w.checkpointed(&laptop).await;
+    w.pass().await;
+    let done = w.relocation(&id).await;
+    assert_eq!(done["state"], "done", "{done}");
+    assert_eq!(
+        done["issues"][0]["checkpoint_id"],
+        checkpoint.to_string().as_str()
+    );
+    assert!(done["missing"].is_null());
+
+    w.pass().await;
+    assert_eq!(w.placed_on(&issue).await, Some(server.id));
+    let second = w.run(&issue).await;
+    w.report(&second, RunReport::Running).await;
+    let after = w.ok("issue.session", json!({ "issue": issue })).await;
+    assert_eq!(
+        after["sessions"][0]["id"], before["sessions"][0]["id"],
+        "the same session continues"
+    );
+    assert_eq!(after["sessions"].as_array().unwrap().len(), 1);
+    let restored = w.relocation(&id).await;
+    assert!(
+        restored["issues"][0]["restored_at"].is_string(),
+        "{restored}"
+    );
+
+    w.pass().await;
+    assert_eq!(
+        w.relocation(&id).await["issues"][0]["source_copy"],
+        "released"
+    );
+    assert_eq!(w.unacked(&laptop, "destroy_workspace").await.len(), 1);
+    w.test.drop().await;
+}
+
+/// US-22.2: a move off a worker that is away goes from the platform's copies, and says what
+/// they lack.
+#[tokio::test]
+async fn us_22_2_a_move_off_a_worker_that_is_away_takes_its_last_checkpoint() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    w.api_key().await;
+    let laptop = w.worker("laptop", None).await;
+    let team = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let issue = w.issue(&team).await;
+    w.ran_on(&issue, &laptop).await;
+    let checkpoint = w
+        .test
+        .checkpoint_fixture(&w.org, issue.parse().unwrap(), laptop.id, None)
+        .await;
+    let credential = w
+        .test
+        .database()
+        .credential(laptop.id)
+        .await
+        .unwrap()
+        .unwrap();
+    w.test
+        .database()
+        .disconnected(&credential, laptop.connection, SystemTime::now())
+        .await
+        .unwrap();
+    let server = w.worker("server", None).await;
+
+    let input = json!({ "team_id": team, "target_worker_id": server.id });
+    let plan = w.ok("relocation.preflight", input.clone()).await;
+    assert_eq!(plan["ready"], true, "{plan}");
+    assert_eq!(plan["issues"][0]["source_online"], false);
+    assert_eq!(
+        plan["issues"][0]["checkpoint"]["checkpoint_id"],
+        checkpoint.to_string().as_str()
+    );
+    let id = w.ok("relocation.start", input).await["id"].clone();
+    w.pass().await;
+    let done = w.relocation(&id).await;
+    assert_eq!(done["state"], "done", "{done}");
+    assert_eq!(
+        done["issues"][0]["checkpoint_id"],
+        checkpoint.to_string().as_str()
+    );
+    assert!(
+        done["missing"].as_str().unwrap().contains("was away"),
+        "{done}"
+    );
+    w.test.drop().await;
+}
+
+/// US-22.2: a connected source that does not checkpoint in time lets the move go on with the
+/// issue's last checkpoint, but it may hold newer work. Its copy then stays for the whole
+/// retention even after the target restored the issue, the move says until when, and a late
+/// checkpoint from it is kept as a leftover; another worker's is refused.
+#[tokio::test]
+async fn us_22_2_a_source_that_does_not_checkpoint_in_time_keeps_its_copy_for_the_whole_retention()
+{
+    let Some(w) = world(None).await else {
+        return;
+    };
+    w.api_key().await;
+    let laptop = w.worker("laptop", None).await;
+    let team = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let issue = w.issue(&team).await;
+    w.ran_on(&issue, &laptop).await;
+    let server = w.worker("server", None).await;
+    let id = w
+        .ok(
+            "relocation.start",
+            json!({ "team_id": team, "target_worker_id": server.id }),
+        )
+        .await["id"]
+        .clone();
+    w.pass().await;
+    assert_eq!(w.relocation(&id).await["state"], "cutting");
+    w.sql(
+        "UPDATE worker_command SET created_at = now() - interval '11 minutes' \
+         WHERE worker_id = $1 AND payload->>'kind' = 'checkpoint_workspace'",
+        laptop.id.uuid(),
+    )
+    .await;
+    w.pass().await;
+    let done = w.relocation(&id).await;
+    assert_eq!(done["state"], "done", "{done}");
+    let missing = done["missing"].as_str().unwrap();
+    assert!(
+        missing.contains("did not checkpoint it in time"),
+        "{missing}"
+    );
+    assert!(
+        missing.contains("Newer work may still be on laptop"),
+        "{missing}"
+    );
+    assert_eq!(done["issues"][0]["source_newer"], true);
+    assert!(done["issues"][0]["source_kept_until"].is_string(), "{done}");
+
+    w.ok(
+        "comment.add",
+        json!({ "issue": issue, "body": "Carry on." }),
+    )
+    .await;
+    w.pass().await;
+    assert_eq!(w.placed_on(&issue).await, Some(server.id));
+    w.report(&w.run(&issue).await, RunReport::Running).await;
+    w.pass().await;
+    let restored = w.relocation(&id).await;
+    assert!(
+        restored["issues"][0]["restored_at"].is_string(),
+        "{restored}"
+    );
+    assert_eq!(
+        restored["issues"][0]["source_copy"], "kept",
+        "the target restored the issue, but the source may hold newer work"
+    );
+    assert!(w.unacked(&laptop, "destroy_workspace").await.is_empty());
+
+    let sessions = w.test.platform.sessions().unwrap();
+    let issue_id: IssueId = issue.parse().unwrap();
+    let late = Checkpoint {
+        workspace_id: issue_id,
+        run_id: None,
+        attempt: 0,
+        kind: CheckpointKind::Manual,
+        base_ref: String::new(),
+        tree_id: "late".to_owned(),
+        bundle_hash: BlobHash::digest(b"late"),
+        chunks: Vec::new(),
+        size: 0,
+        skipped: Vec::new(),
+        base: None,
+        git_operation: None,
+    };
+    let db = w.test.database();
+    let stored = sessions
+        .accept_checkpoint(&db.credential(laptop.id).await.unwrap().unwrap(), &late)
+        .await
+        .unwrap();
+    assert_eq!(
+        stored.checkpoint.kind,
+        CheckpointKind::Leftover,
+        "the source's late move checkpoint is kept beside the issue's checkpoints"
+    );
+    let other = w.worker("other", None).await;
+    assert!(matches!(
+        sessions
+            .accept_checkpoint(&db.credential(other.id).await.unwrap().unwrap(), &late)
+            .await,
+        Err(SyncError::Stale)
+    ));
+
+    w.sql(
+        &format!(
+            "UPDATE relocation SET cut_at = now() - interval '{} hours' WHERE id = $1",
+            SOURCE_COPY_KEPT.whole_hours() + 1
+        ),
+        uuid_of(&id),
+    )
+    .await;
+    w.pass().await;
+    assert_eq!(
+        w.relocation(&id).await["issues"][0]["source_copy"],
+        "released"
+    );
+    assert_eq!(w.unacked(&laptop, "destroy_workspace").await.len(), 1);
+    w.test.drop().await;
+}
+
+/// The target must be a worker the placement rules let the team use, and another member's
+/// personal worker is a target only for its owner, or an owner or admin. Only owners, admins,
+/// and the member responsible for the team move its work.
+#[tokio::test]
+async fn a_target_must_be_one_the_team_may_use_and_a_personal_one_only_for_its_owner_or_a_manager()
+{
+    let Some(w) = world(None).await else {
+        return;
+    };
+    w.api_key().await;
+    let responsible = w.member("responsible@example.test").await;
+    let other = w.member("other@example.test").await;
+    let team = w
+        .team(
+            "Builders",
+            json!({ "responsible_member_id": responsible.member_id() }),
+        )
+        .await;
+    w.issue(&team).await;
+
+    let input = json!({ "team_id": team, "target_pool": "nowhere" });
+    let plan = w.ok("relocation.preflight", input.clone()).await;
+    assert_eq!(causes(&plan), vec!["no_worker"], "{plan}");
+    let refused = w
+        .try_call(&w.admin(), "relocation.start", input)
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Conflict);
+    assert!(refused.to_string().contains("no_worker"), "{refused}");
+
+    let personal = w.worker("admin-laptop", None).await;
+    let own = |member: &Principal| {
+        format!(
+            "UPDATE worker SET owner_member_id = '{}' WHERE id = $1",
+            member.member_id().uuid()
+        )
+    };
+    w.sql(&own(&w.admin()), personal.id.uuid()).await;
+    let input = json!({ "team_id": team, "target_worker_id": personal.id });
+    let plan = w
+        .call(&responsible, "relocation.preflight", input.clone())
+        .await;
+    assert_eq!(causes(&plan), vec!["personal_worker"], "{plan}");
+    let refused = w
+        .try_call(&responsible, "relocation.start", input.clone())
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Conflict);
+    assert!(refused.to_string().contains("personal_worker"), "{refused}");
+    let plan = w.ok("relocation.preflight", input.clone()).await;
+    assert_eq!(plan["ready"], true, "its owner moves there: {plan}");
+
+    w.sql(&own(&responsible), personal.id.uuid()).await;
+    let plan = w
+        .call(&responsible, "relocation.preflight", input.clone())
+        .await;
+    assert_eq!(
+        causes(&plan),
+        vec!["no_worker"],
+        "a personal worker takes only its owner's runs, and the issue's are the admin's: {plan}"
+    );
+    let denied = w
+        .try_call(&other, "relocation.preflight", input)
+        .await
+        .unwrap_err();
+    assert_eq!(denied.code, ErrorCode::Forbidden);
+    w.test.drop().await;
+}
+
+/// A checkout in the middle of a rebase keeps its issue from moving; the checkpoint names it.
+#[tokio::test]
+async fn a_checkout_in_the_middle_of_a_rebase_keeps_its_issue_from_moving() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    w.api_key().await;
+    let laptop = w.worker("laptop", None).await;
+    let team = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let issue = w.issue(&team).await;
+    w.ran_on(&issue, &laptop).await;
+    w.test
+        .checkpoint_fixture(&w.org, issue.parse().unwrap(), laptop.id, Some("rebase"))
+        .await;
+    let server = w.worker("server", None).await;
+    let input = json!({ "issue": issue, "target_worker_id": server.id });
+    let plan = w.ok("relocation.preflight", input.clone()).await;
+    assert_eq!(causes(&plan), vec!["git_operation"], "{plan}");
+    assert_eq!(plan["blocking"][0]["issue_id"], issue.as_str());
+    assert!(
+        plan["blocking"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("rebase")
+    );
+    assert_eq!(plan["issues"][0]["checkpoint"]["git_operation"], "rebase");
+    let refused = w
+        .try_call(&w.admin(), "relocation.start", input)
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Conflict);
+    w.test.drop().await;
+}
+
+/// One move at a time per team; relocation.cancel ends a move that waits and withdraws its
+/// ask. A cut-over that has begun is not cancelled.
+#[tokio::test]
+async fn a_waiting_move_is_cancelled_and_its_ask_withdrawn() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    let laptop = w.worker("laptop", None).await;
+    w.sign_in(&laptop).await;
+    let team = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let issue = w.issue(&team).await;
+    w.ran_on(&issue, &laptop).await;
+    let server = w.worker("server", None).await;
+    let input = json!({ "team_id": team, "target_worker_id": server.id });
+    let moving = w.ok("relocation.start", input.clone()).await;
+    assert_eq!(moving["state"], "waiting_credential");
+
+    let again = w
+        .try_call(&w.admin(), "relocation.start", input.clone())
+        .await
+        .unwrap_err();
+    assert_eq!(again.code, ErrorCode::Conflict);
+    assert!(again.to_string().contains("already_moving"), "{again}");
+
+    let cancelled = w
+        .ok(
+            "relocation.cancel",
+            json!({ "relocation_id": moving["id"] }),
+        )
+        .await;
+    assert_eq!(cancelled["state"], "cancelled");
+    assert!(cancelled["finished_at"].is_string(), "{cancelled}");
+    assert_eq!(
+        w.ok("ask.get", json!({ "id": moving["ask_id"] })).await["state"],
+        "withdrawn"
+    );
+    w.pass().await;
+    assert_eq!(w.relocation(&moving["id"]).await["state"], "cancelled");
+    let listed = w.ok("relocation.list", json!({ "team_id": team })).await;
+    assert_eq!(listed["items"].as_array().unwrap().len(), 1);
+
+    w.api_key().await;
+    let moving = w.ok("relocation.start", input).await;
+    assert_eq!(moving["state"], "prefetching", "a new move may start");
+    w.pass().await;
+    let refused = w
+        .try_call(
+            &w.admin(),
+            "relocation.cancel",
+            json!({ "relocation_id": moving["id"] }),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Conflict, "the cut-over has begun");
+    w.test.drop().await;
+}
+
+/// An issue moved on its own keeps its target, shown on the issue, when it is closed; it loses
+/// it when it is reassigned to another team.
+#[tokio::test]
+async fn an_issue_target_stays_on_close_and_goes_on_reassignment() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    w.api_key().await;
+    let laptop = w.worker("laptop", None).await;
+    let team = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let other = w
+        .team("Others", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let issue = w.issue(&team).await;
+    w.ran_on(&issue, &laptop).await;
+    assert!(w.ok("issue.get", json!({ "issue": issue })).await["target"].is_null());
+    let server = w.worker("server", None).await;
+    let id = w
+        .ok(
+            "relocation.start",
+            json!({ "issue": issue, "target_worker_id": server.id }),
+        )
+        .await["id"]
+        .clone();
+    w.pass().await;
+    w.checkpointed(&laptop).await;
+    w.pass().await;
+    assert_eq!(w.relocation(&id).await["state"], "done");
+    let target = json!({ "worker_id": server.id, "pool": null });
+    assert_eq!(
+        w.ok("issue.get", json!({ "issue": issue })).await["target"],
+        target
+    );
+    assert_eq!(
+        w.ok("team.get", json!({ "team_id": team })).await["target_worker_id"],
+        laptop.id.to_string().as_str(),
+        "only the issue moved"
+    );
+    let listed = w.ok("issue.list", json!({ "project_id": w.project })).await;
+    let row = listed["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["id"] == issue.as_str())
+        .unwrap()
+        .clone();
+    assert_eq!(row["target"], target);
+
+    w.ok("issue.update", json!({ "issue": issue, "status": "done" }))
+        .await;
+    assert_eq!(
+        w.ok("issue.get", json!({ "issue": issue })).await["target"],
+        target,
+        "closing keeps it"
+    );
+    w.ok("issue.update", json!({ "issue": issue, "status": "todo" }))
+        .await;
+    w.ok("issue.assign", json!({ "issue": issue, "team_id": other }))
+        .await;
+    assert!(
+        w.ok("issue.get", json!({ "issue": issue })).await["target"].is_null(),
+        "another team's issue follows that team"
+    );
+    w.test.drop().await;
+}
+
+/// A move to a pool sets the pool as the team's target; the placement rules then choose a
+/// worker of it for each run.
+#[tokio::test]
+async fn a_team_moves_to_a_pool() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    w.api_key().await;
+    let laptop = w.worker("laptop", None).await;
+    let team = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let issue = w.issue(&team).await;
+    w.ran_on(&issue, &laptop).await;
+    let first = w.worker("linux-1", Some("linux")).await;
+    let second = w.worker("linux-2", Some("linux")).await;
+
+    let input = json!({ "team_id": team, "target_pool": "linux" });
+    let plan = w.ok("relocation.preflight", input.clone()).await;
+    assert_eq!(plan["ready"], true, "{plan}");
+    assert!(plan["repositories"].is_null());
+    let id = w.ok("relocation.start", input).await["id"].clone();
+    w.pass().await;
+    w.checkpointed(&laptop).await;
+    w.pass().await;
+    let done = w.relocation(&id).await;
+    assert_eq!(done["state"], "done", "{done}");
+    assert_eq!(done["target_pool"], "linux");
+    let moved = w.ok("team.get", json!({ "team_id": team })).await;
+    assert_eq!(moved["target_pool"], "linux");
+    assert!(moved["target_worker_id"].is_null());
+
+    w.ok(
+        "comment.add",
+        json!({ "issue": issue, "body": "Carry on." }),
+    )
+    .await;
+    w.pass().await;
+    let placed = w.placed_on(&issue).await.unwrap();
+    assert!(placed == first.id || placed == second.id, "{placed}");
+    w.test.drop().await;
+}

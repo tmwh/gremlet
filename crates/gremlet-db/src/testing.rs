@@ -70,6 +70,16 @@ impl TestDatabase {
             .expect("an instance administrator");
     }
 
+    /// Makes a worker the personal worker of a member, as enrolling it with a personal token does.
+    pub async fn make_personal(&self, worker_id: Uuid, member_id: Uuid) {
+        sqlx::query("UPDATE worker SET owner_member_id = $2 WHERE id = $1")
+            .bind(worker_id)
+            .bind(member_id)
+            .execute(self.db.pool())
+            .await
+            .expect("a personal worker");
+    }
+
     /// The URL of this database, for a second connection pool or another process.
     pub fn url(&self) -> String {
         let url = std::env::var("DATABASE_URL").expect("DATABASE_URL is set");

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, workspace_id, seq, kind, run_id, attempt, base_ref, tree_id, bundle_hash,\n                chunks, size, skipped, base_id, created_at\n            FROM workspace_checkpoint WHERE id = $1\n            ",
+  "query": "\n            SELECT id, workspace_id, seq, kind, run_id, attempt, base_ref, tree_id, bundle_hash,\n                chunks, size, skipped, base_id, git_operation, created_at\n            FROM workspace_checkpoint WHERE id = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -148,6 +148,17 @@
       },
       {
         "ordinal": 13,
+        "name": "git_operation",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workspace_checkpoint",
+            "name": "git_operation"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -177,8 +188,9 @@
       false,
       false,
       true,
+      true,
       false
     ]
   },
-  "hash": "0a1b9b1f920835f3423737e44373cec6e193efd04dff47fd68c9442877bf2be3"
+  "hash": "7ecaac150ac34fa94fb8291ab9fbec4060dc3e69509f38884556d3587028983d"
 }

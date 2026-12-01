@@ -388,6 +388,45 @@ async fn us_22_4_a_checkpoint_of_a_blobless_sparse_checkout_uploads_only_what_ch
     );
 }
 
+/// A checkpoint names the git operation a checkout was in the middle of, so a move can refuse it;
+/// an operation a move does not need to know of, such as a bisect, is not named.
+#[tokio::test]
+async fn a_checkpoint_names_the_git_operation_its_checkout_is_in_the_middle_of() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = origin(&dir.path().join("origin.git"), &[("apps/web", 3)]);
+    let platform = Platform::default();
+    let a = Worker::new(dir.path().join("a"));
+    let checkpointer = a.ready(&spec(&url, "ws-1", &["apps/web"], 0), &[]).await;
+    let checkout = a.checkout("ws-1");
+    let head = git(&checkout, &["rev-parse", "HEAD"]);
+    let marker =
+        |name: &str| checkout.join(git(&checkout, &["rev-parse", "--git-path", name]).trim());
+
+    for (file, named) in [
+        ("BISECT_LOG", ""),
+        ("CHERRY_PICK_HEAD", "cherry_pick"),
+        ("MERGE_HEAD", "merge"),
+    ] {
+        std::fs::write(marker(file), &head).unwrap();
+        std::fs::write(checkout.join("apps/web/d0/f1.txt"), format!("{file}\n")).unwrap();
+        checkpointer
+            .store(&platform, ready(v1::CheckpointKind::Auto))
+            .await
+            .unwrap()
+            .expect("a checkpoint");
+        assert_eq!(platform.latest().git_operation, named, "{file}");
+        std::fs::remove_file(marker(file)).unwrap();
+    }
+
+    std::fs::write(checkout.join("apps/web/d0/f1.txt"), "done\n").unwrap();
+    checkpointer
+        .store(&platform, ready(v1::CheckpointKind::Auto))
+        .await
+        .unwrap()
+        .expect("a checkpoint");
+    assert_eq!(platform.latest().git_operation, "", "nothing unfinished");
+}
+
 /// The cost of a checkpoint on a small and on a large tree with the same changes, against what a
 /// scan of the whole sparse cone costs. Files are about 2 KiB, as source files are. What a
 /// checkpoint uploads and fetches follows the changed files, which is asserted; its time is only

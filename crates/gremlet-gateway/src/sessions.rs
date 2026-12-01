@@ -283,6 +283,11 @@ async fn put_checkpoint(
             .collect::<Result<_, _>>()?,
         size: ready.size,
         skipped: ready.skipped,
+        git_operation: match ready.git_operation.as_str() {
+            "" => None,
+            "merge" | "rebase" | "cherry_pick" | "revert" => Some(ready.git_operation),
+            _ => return Err(Failure(StatusCode::BAD_REQUEST, "unknown git operation").into()),
+        },
         base: if ready.base_checkpoint_id.is_empty() {
             None
         } else {
@@ -325,5 +330,6 @@ async fn checkpoint(
         skipped: c.skipped,
         checkpoint_id: stored.id.to_string(),
         base_checkpoint_id: c.base.map(|b| b.to_string()).unwrap_or_default(),
+        git_operation: c.git_operation.unwrap_or_default(),
     }))
 }

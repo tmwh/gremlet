@@ -571,6 +571,14 @@ fn encode(
                 checkpoint_id: String::new(),
             })
         }
+        Command::CheckpointWorkspace(checkpoint) => {
+            platform_frame::Frame::WorkspaceCommand(v1::WorkspaceCommand {
+                workspace_id: checkpoint.workspace_id,
+                action: v1::WorkspaceAction::Checkpoint.into(),
+                spec: None,
+                checkpoint_id: String::new(),
+            })
+        }
         Command::Prefetch(prefetch) => {
             platform_frame::Frame::WorkspaceCommand(v1::WorkspaceCommand {
                 workspace_id: String::new(),

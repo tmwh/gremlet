@@ -21,6 +21,7 @@ pub mod orchestration;
 mod platform;
 pub mod pull_requests;
 mod registry;
+pub mod relocation;
 pub mod runs;
 pub mod scheduler;
 pub mod schema;

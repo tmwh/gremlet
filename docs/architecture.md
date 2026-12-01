@@ -1012,7 +1012,7 @@ A session without its workspace is a memory of files that are not there. Uncommi
 
 ### 6.6 Moving an issue or a whole team (WRK-12, TEAM-10)
 
-One action, `team.move` or `issue.move`, with a target worker or pool. For a team it applies to every open issue of the team.
+A move takes a team (every open issue of it, and its later runs) or one issue to a worker or a pool. Its operations are `relocation.preflight`, `relocation.start`, `relocation.get`, `relocation.list` and `relocation.cancel`, named apart from `issue.move` (another project) and `team.move` (whom a team reports to). Owners and admins move any team's work; a member moves the work of a team they are responsible for. A team asks for a move through an ask, never makes one (MCP-5).
 
 ```mermaid
 sequenceDiagram
@@ -1020,28 +1020,39 @@ sequenceDiagram
   participant O as Orchestrator
   participant A as Worker A (source)
   participant B as Worker B (target)
-  M->>O: team.move {team, target}
-  O->>O: preflight: B has the harness, a credential for it, capacity, a compatible isolation level
-  O->>O: hold the team (no new runs), mark sessions and workspaces moving
-  alt a run is active
-    O->>A: Cancel {reason: moving}, at the next step boundary
-    A->>O: final session sync, checkpoint, run attempt ended
-  else worker A is online and idle
-    O->>A: WorkspaceCommand checkpoint now, for each open issue
-    A->>O: checkpoints and manifests
-  else worker A is offline
-    O->>O: use the last acknowledged manifest and checkpoint, record what may be missing
+  M->>O: relocation.start {team or issue, worker or pool}
+  O->>O: preflight: the placement rules let the team's runs go to B, B has the harness and a credential
+  opt B has no credential for the team's harness
+    O->>O: wait, with an ask to whoever can sign B in or set the organization's key
   end
-  O->>O: set team target to B, session.home_worker to B
-  O->>B: WorkspaceCommand restore, per issue, eagerly for the active one and lazily for the rest
-  B->>O: restored, or what failed
-  O->>O: release the hold, insert a resume trigger where a run was cut
-  O->>A: delete moved workspaces and session files, after B confirmed
+  O->>B: prefetch the project's repositories, while the runs go on on A
+  B->>O: fetched
+  O->>O: moving hold on the team or issue: no new runs, sessions moving
+  alt a run is active
+    O->>A: Cancel {reason: moving}
+    A->>O: final session sync, run attempt ended
+  end
+  alt worker A is connected
+    O->>A: WorkspaceCommand checkpoint, per issue
+    A->>O: checkpoint stored, command acknowledged
+  else worker A is away
+    O->>O: use the last checkpoint, record what may be missing
+  end
+  O->>O: set the target, sessions at home on B, workspaces released from A
+  O->>O: release the hold, insert a resume trigger where a run was stopped
+  B->>O: the next run restores the session and the workspace (6.4, 6.5) and reaches running
+  O->>A: DestroyWorkspace, once B restored the issue or SOURCE_COPY_KEPT after the cut-over
 ```
 
+- **The target is one the placement rules already allow.** The preflight places the team's queued runs, or a stand-in run when there is none, against the target with the scheduler's own rules (section 7.4) and names each cause with the action that clears it: no credential for the harness, the harness missing, the worker away, a shared worker without containers, a target the rules do not let the team use. A personal worker is a target only for its owner, or an owner or admin; and it still takes only its owner's runs. A pool needs at least one worker that passes every check; the placement rules then choose a worker of it for each run.
+- **A missing credential waits, everything else refuses.** When the only cause is a missing credential the move starts in `waiting_credential`, with a manual-step ask on an issue that moves to whoever can sign the target in (section 10.4, D67) or set the organization's key. It goes on by itself as soon as a credential is there, and `relocation.cancel` ends it while it waits or fetches. Any other cause refuses `relocation.start` with that cause. One move at a time per team.
+- **Fetch first, then cut over.** While the issues keep running on the source, the target fetches the project's repositories (section 7.7); a pool fetches on every connected worker that passes. The cut-over begins only once they are there.
+- **The cut-over.** A hold with reason `moving` stops the runs it covers and cannot be released by hand. For each issue the orchestrator waits for its stopped run to end, then has its connected source checkpoint the workspace and waits for the acknowledgement, up to ten minutes; a source that is away, or does not answer in time, moves the issue with its last checkpoint, and the move records in `missing` what the platform's copies lack. A checkout in the middle of a merge, rebase, cherry-pick or revert (`CheckpointReady.git_operation`) cannot move: the preflight names it, and at the cut-over it fails the move as a whole.
+- **Done, or failed as a whole.** When every issue is checkpointed the target is set (the team's, or the issue's own), the sessions are at home on the target, the source no longer holds the workspaces, the hold goes, and each stopped run gets a resume trigger. Its next run restores the same session and the workspace from the move's checkpoint, as any run placed on another worker does (6.4, 6.5). A failed move changes no place: the hold goes and the runs resume where they were.
+- **An issue's own target** stays until a later move, or until the issue is reassigned to another team, which clears it; closing the issue keeps it. The issue read shows it.
+- **The source copy is a safety net, never read again.** The source keeps its copy of each moved issue until the target has restored it (a run of it reaches running on another worker) or for `SOURCE_COPY_KEPT` (7 days) after the cut-over, whichever comes first; then it gets `DestroyWorkspace`. An issue that moved with its last checkpoint, because its source was away or did not checkpoint in time, may have newer work on the source: that copy is kept for the whole `SOURCE_COPY_KEPT` whatever the target does, the move's notice and `relocation.get` say so and until when (`source_newer`, `source_kept_until`), and a checkpoint that source sends for the issue meanwhile is stored as a `leftover`, which no run restores by itself. `relocation.get` shows, per issue, whether its source still holds a copy.
+- **What travels and what stays.** Commits including unpushed ones, staged, unstaged and untracked files, as of the cut-over's checkpoint, and the team's session of each issue travel. Ignored files (dependencies and build output, which the project's setup recreates), files above the checkpoint size limit, files outside the workspace, and running processes stay. A target worker's owner can read everything a run on that worker can: the restored workspace and the team's session files of each moved issue, and what later runs write there.
 - **Configuration follows** because it was never on the worker: the roster, instructions, and permissions are written by the adapter at every launch.
-- **Preflight failures are asks, not errors.** The commonest will be "the target has no credential for harness H": the move stops before anything changes and asks whoever manages the target's logins to sign it in for H, or an owner or admin to set the organization's API key for H (section 10.4, D67).
-- **Moving off a dead worker** works from the platform's copies and says exactly what was not captured: anything after the last acknowledged sync and checkpoint.
 - **Moving between isolation levels** (laptop worktree to server container) is a change of workspace root, handled by 6.4 and 6.7.
 - **Reassigning an issue to another team** is not a move. The new team has its own session, possibly on another harness. It starts with the issue, its comments, its deliverables, and a digest of the previous team's transcript as context; the previous session stays on the issue, readable, not resumable by the new team.
 
@@ -1537,7 +1548,7 @@ erDiagram
 
 | Table | Key columns | Notes |
 | - | - | - |
-| `issue` | `number`, `title`, `description`, `status`, `priority`, `assignee_team_id` xor `assignee_member_id`, `project_id` (not null), `goal_id`, `parent_issue_id`, `responsible_member_id`, `created_by_member_id` or `created_by_run_id`, `due_date`, `workspace_issue_id` (itself, or the parent when sharing), `overrides` (model, effort), `search` (tsvector), `closed_at`, `archived_at`; unique (`project_id`, `number`) | ISS-1. A check constraint allows at most one assignee (ISS-5). A composite foreign key (`assignee_team_id`, `project_id`) to `team` (`id`, `project_id`) makes an assigned team's project the issue's project in the schema (D58); an issue assigned to a member or to nobody keeps the project it was created in. `workspace_issue_id` may name the parent only when both are in the same project (RUN-7). |
+| `issue` | `number`, `title`, `description`, `status`, `priority`, `assignee_team_id` xor `assignee_member_id`, `project_id` (not null), `goal_id`, `parent_issue_id`, `responsible_member_id`, `created_by_member_id` or `created_by_run_id`, `due_date`, `workspace_issue_id` (itself, or the parent when sharing), `overrides` (model, effort), `search` (tsvector), `target_worker_id` and `target_pool` (its own target after a move, section 6.6; null when it follows its team), `closed_at`, `archived_at`; unique (`project_id`, `number`) | ISS-1. A check constraint allows at most one assignee (ISS-5). A composite foreign key (`assignee_team_id`, `project_id`) to `team` (`id`, `project_id`) makes an assigned team's project the issue's project in the schema (D58); an issue assigned to a member or to nobody keeps the project it was created in. `workspace_issue_id` may name the parent only when both are in the same project (RUN-7). |
 | `issue_assignment` | `issue_id`, `team_id` or `member_id` (both null for an unassignment), `how` (`person`, `team`, `rule`, `intake`, `send_back`), `rule_position` and `rule_labels` (for `rule`, as they were), `actor_member_id` or `actor_team_id`, `comment_id` (a send-back's reason), `created_at` | Every change of an issue's assignee and how it was made (ISS-17, D68). The newest row is the issue's `assigned_by`. Insert-only. |
 | `issue_key` | `issue_id`, `project_id`, `number`; unique (`project_id`, `number`) | Every key the issue has had. Moving an issue to another project, which only a person can do (a team assigns within the issue's project), runs in one transaction: a number from the target project's counter, a new `issue_key` row, the new `project_id`, and the release of its workspace, since the receiving team works in its own project's workspace. The old key resolves and redirects to the current one (ISS-4, D62). |
 | `issue_relation`, `label`, `issue_label` | | ISS-1. |
@@ -1566,7 +1577,7 @@ erDiagram
 | - | - | - |
 | `trigger` | `issue_id`, `kind`, `payload`, `actor_member_id` (null for the system), `comment_id`, `wait_id`, `dedupe_key` (unique per organization), `consumed_by_run_id`, `consumed_at` | Section 5.2. Partial index on unconsumed rows per issue: this index is the team queue. |
 | `wait` | `issue_id`, `created_by_run_id`, `kind` (`timer`, `issue`, `ask`, `approval`, `deliverable`, `command`), `waited_issue_id`, `reference`, `note`, `due_at`, `expires_at`, `resolved_at`, `resolution` (`done`, `timed_out`, `canceled`) | Section 5.8. |
-| `hold` | `scope_type` (`organization`, `project`, `team`, `issue`, `budget`), `scope_id`, `reason` (`stopped`, `paused`, `budget`, `no_progress`), `note`, `set_by_member_id`, `released_by_member_id`, `released_at` | Sections 5.7 and 5.9. Any hold can be released by a principal with the right to release its scope, whatever placed it. |
+| `hold` | `scope_type` (`organization`, `project`, `team`, `issue`, `budget`), `scope_id`, `reason` (`stopped`, `paused`, `budget`, `no_progress`, `moving`), `note`, `set_by_member_id`, `released_by_member_id`, `released_at` | Sections 5.7 and 5.9. Any hold can be released by a principal with the right to release its scope, whatever placed it, except a `moving` hold, which only its move releases (section 6.6). |
 | `orchestration_due` | `org_id`, `due_at` | Section 5.3. Not tenant data and not readable by the application role; moved earlier only through `orchestration_wake`. |
 | `run` | `issue_id`, `team_id`, `session_id`, `responsible_member_id`, `state`, `blocked_reason`, `stop_reason`, `stopped_by_hold_id`, `cancel_sent_at`, `outcome`, `outcome_detail`, `note`, `reported_outcome`, `current_attempt`, `team_revision`, `not_before`, `made_progress`, `usage_state` (`reported`, `unknown`), `started_at`, `ended_at`, usage totals | Sections 5.4 and 5.9. Indexes on (`issue_id`, `started_at`) and (`team_id`, `started_at`) serve the caps of RUN-16. The two partial unique indexes of section 5.3 are on this table. WP-05 adds the columns through `note`, and WP-18 `reported_outcome`, what the lead declared with `run.report`; `session_id`, `team_revision`, `not_before`, `made_progress`, `usage_state`, and the usage totals arrive with the packages that use them. |
 | `tool_write` | `run_id`, `call_id`, `team_id`, `operation`, `output`, `created_at` | Every writing toolset call of a run, keyed by the worker's call id, with its first result, written in the transaction that did the work (section 9.3). The write limits of section 9.5 count these rows. |
@@ -1580,7 +1591,9 @@ erDiagram
 | `checkout_lease` | `worker_id`, `project_id`, `issue_id`, `run_id`, `acquired_at`; unique (`worker_id`, `project_id`) | WRK-26. Taken at dispatch in the run's transaction; held while the run or a background command of the issue lives. |
 | `reader_copy` | `worker_id`, `project_repository_id`, `commit`, `sparse_paths`, `path`, `references`, `last_used_at` | WRK-27. A read-only copy at one commit, shared by the runs of read-access teams that pinned it (section 7.7). |
 | `worker_repository` | `worker_id`, `remote_url`, `fetch_shape`, `size_bytes`, `last_fetch_at`, `clone_millis`, `warm_checkout` | Replaced from each heartbeat; used by placement (section 7.7). Keyed by the URL the worker fetches, so one mirror serves every project with that remote; it joins `project_repository` on `remote_url`, which dispatch must therefore send unchanged as `RepositorySpec.url`. |
-| `workspace_checkpoint` | `workspace_id`, `seq`, `kind` (`auto`, `run_end`, `move`, `manual`), `base`, `tree_id`, `bundle_blob_hash`, `size`, `skipped` | Section 6.5. |
+| `workspace_checkpoint` | `workspace_id`, `seq`, `kind` (`auto`, `run_end`, `move`, `manual`), `base`, `tree_id`, `bundle_blob_hash`, `size`, `skipped`, `git_operation` (`merge`, `rebase`, `cherry_pick`, `revert`; null when none) | Section 6.5. |
+| `relocation` | `team_id`, `issue_id` (null for the whole team), `target_worker_id` xor `target_pool`, `requested_by_member_id`, `state` (`waiting_credential`, `prefetching`, `cutting`, `done`, `failed`, `cancelled`), `detail`, `ask_id`, `hold_id`, `missing`, `cut_at`, `finished_at`; one unfinished per team | Section 6.6. |
+| `relocation_issue` | `relocation_id`, `issue_id`, `state` (`pending`, `checkpointed`, `moved`, `failed`), `source_worker_id`, `run_id`, `command_id`, `checkpoint_id`, `detail`, `restored_at`, `source_released_at`, `source_newer` | Section 6.6: each issue a move takes, whether its source still holds a copy, and whether newer work may be there. |
 
 ### 8.7 Fleet, accounts, secrets, usage
 

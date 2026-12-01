@@ -1063,6 +1063,12 @@ impl Operation for HoldRelease {
             .await
             .map_err(internal)?
             .ok_or_else(|| Error::not_found("no hold has this id"))?;
+        if existing.reason == HoldReason::Moving.as_str() && existing.released_at.is_none() {
+            return Err(Error::conflict(
+                "a move to another worker holds this, and releases it when its cut-over ends; \
+                 a move that has not cut over yet is cancelled with relocation.cancel",
+            ));
+        }
         if let Some(runs) = input.no_progress_runs {
             if existing.reason != HoldReason::NoProgress.as_str() {
                 return Err(Error::invalid_input(

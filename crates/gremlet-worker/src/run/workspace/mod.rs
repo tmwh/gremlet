@@ -35,6 +35,7 @@ use sha2::{Digest as _, Sha256};
 use tokio::io::AsyncWriteExt as _;
 
 pub(crate) use readers::readers_text;
+pub(crate) use shared::unfinished;
 pub use shared::{
     RegisteredCheckout, register_checkout, registered_checkouts, unregister_checkout,
 };

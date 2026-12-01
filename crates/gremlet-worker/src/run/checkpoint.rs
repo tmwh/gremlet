@@ -328,6 +328,9 @@ pub struct Snapshot {
     /// The checkpoint this one builds on.
     pub base_checkpoint_id: String,
     pub contents: CheckpointContents,
+    /// The git operation a checkout was in the middle of, as CheckpointReady names it; empty
+    /// when none.
+    pub git_operation: String,
 }
 
 /// One downloaded checkpoint of a chain.
@@ -803,6 +806,18 @@ impl Checkpointer {
             let _ = tokio::fs::remove_file(bundle).await;
         }
         out.flush().await.map_err(io("write the checkpoint"))?;
+        let mut git_operation = String::new();
+        for part in &contents.parts {
+            let operation = super::workspace::unfinished(&self.root.join(&part.path)).await;
+            if let Some(name) = operation.and_then(|op| match op {
+                "merge" | "rebase" | "revert" => Some(op),
+                "cherry-pick" => Some("cherry_pick"),
+                _ => None,
+            }) {
+                name.clone_into(&mut git_operation);
+                break;
+            }
+        }
         Ok(Some(Snapshot {
             file,
             tree_id,
@@ -810,6 +825,7 @@ impl Checkpointer {
             skipped,
             base_checkpoint_id: base.map(|c| c.checkpoint_id.clone()).unwrap_or_default(),
             contents,
+            git_operation,
         }))
     }
 
@@ -1276,6 +1292,7 @@ pub async fn upload(
     ready
         .base_checkpoint_id
         .clone_from(&snapshot.base_checkpoint_id);
+    ready.git_operation.clone_from(&snapshot.git_operation);
     ready.size = bytes.len() as u64;
     ready.chunks = super::sync::chunk_hashes(&bytes)
         .iter()

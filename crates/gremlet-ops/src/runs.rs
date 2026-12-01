@@ -82,6 +82,7 @@ pub enum Command {
     ToolResult(ToolResultCommand),
     DestroyWorkspace(DestroyWorkspaceCommand),
     Prefetch(PrefetchCommand),
+    CheckpointWorkspace(CheckpointWorkspaceCommand),
 }
 
 impl Command {
@@ -92,7 +93,9 @@ impl Command {
             Self::Cancel(_) => "cancel",
             Self::PermissionDecision(_) => "permission_decision",
             Self::ToolResult(_) => "tool_result",
-            Self::DestroyWorkspace(_) | Self::Prefetch(_) => "workspace_command",
+            Self::DestroyWorkspace(_) | Self::Prefetch(_) | Self::CheckpointWorkspace(_) => {
+                "workspace_command"
+            }
         }
     }
 }
@@ -271,6 +274,13 @@ pub struct CancelCommand {
 /// the workspace is removed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DestroyWorkspaceCommand {
+    pub workspace_id: String,
+}
+
+/// Checkpoints a workspace between runs, before a move (section 6.6). The worker acknowledges
+/// it once the checkpoint is stored, or when nothing changed since the last one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CheckpointWorkspaceCommand {
     pub workspace_id: String,
 }
 
@@ -2375,13 +2385,18 @@ impl RunChannel for RunService {
         }
     }
 
-    /// Every stop reason stops the harness the same way; the run's stop reason says why.
+    /// Every stop reason but a move stops the harness the same way; the run's stop reason says
+    /// why.
     async fn cancel(&self, cancel: RunCancel) -> Result<(), ChannelError> {
         self.cancel_attempt(
             cancel.org_id,
             cancel.run_id,
             cancel.attempt,
-            CancelReason::Stopped,
+            if cancel.reason == gremlet_core::model::StopReason::Moving {
+                CancelReason::Migrating
+            } else {
+                CancelReason::Stopped
+            },
             DEFAULT_CANCEL_GRACE,
         )
         .await

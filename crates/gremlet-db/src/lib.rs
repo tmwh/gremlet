@@ -26,6 +26,7 @@ mod organization;
 mod placement;
 mod pull_request;
 mod registry;
+mod relocation;
 mod run;
 mod secret;
 mod session;
@@ -87,6 +88,7 @@ pub use organization::{ColleagueRow, MemberRow, OrganizationRow};
 pub use placement::{LostAttemptRow, PlacementRunRow, PlacementWorkerRow, WorkerPoolRow};
 pub use pull_request::{NewPullRequest, PullRequestClaim, PullRequestRow, PullRequestState};
 pub use registry::{ChangeRow, NewAuditEvent, NewChangeEvent, audit_hash};
+pub use relocation::{NewRelocation, RelocationIssueRow, RelocationRow, SourceCopyRow};
 pub use run::{
     AttemptRow, CommandRow, FINISHED_PHASES, NewCommand, NewEvent, PendingAnswer, SessionAgentRow,
     TeamSessionRow, TranscriptFilter, TranscriptRow,

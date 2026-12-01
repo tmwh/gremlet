@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT EXISTS (\n                SELECT 1 FROM relocation_issue\n                WHERE issue_id = $1 AND source_worker_id = $2 AND source_newer\n                  AND state = 'moved' AND source_released_at IS NULL\n            ) AS \"exists!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "exists!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f2adbfd39ba0f4f3a39a50fd8ea1dd0ba107ca3c20832eedcb863bb7f857e364"
+}

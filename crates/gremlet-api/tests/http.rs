@@ -148,6 +148,8 @@ async fn the_generated_routes_serve_the_operations() {
     test.notification_fixtures(&alpha).await;
     // The worker and accounts the account operations' examples name.
     test.account_fixtures(&alpha).await;
+    // The teams, worker, and move the relocation operations' examples name.
+    test.relocation_fixtures(&alpha).await;
     // The terminal the workspace terminal operations' examples name, in the workspace of the
     // structure fixtures' first issue on the login fixtures' worker.
     test.terminal_fixtures(&alpha).await;

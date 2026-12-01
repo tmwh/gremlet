@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE relocation\n            SET missing = left(CASE WHEN missing IS NULL THEN $2 ELSE missing || E'\\n' || $2 END, 2000)\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "33be1a687b3ef671e747cc9de5289f5f3e61aac9fcf1988ab2fb3b47fa7c0017"
+}

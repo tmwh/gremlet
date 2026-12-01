@@ -92,6 +92,7 @@ pub struct CheckpointRow {
     pub size: i64,
     pub skipped: Vec<String>,
     pub base_id: Option<Uuid>,
+    pub git_operation: Option<String>,
     pub created_at: OffsetDateTime,
 }
 
@@ -111,6 +112,8 @@ pub struct NewCheckpoint<'a> {
     pub skipped: &'a [String],
     /// The earlier checkpoint of the same workspace this one builds on.
     pub base_id: Option<Uuid>,
+    /// The git operation a checkout was in the middle of.
+    pub git_operation: Option<&'a str>,
 }
 
 fn hash_bytes(hashes: &[BlobHash]) -> Vec<Vec<u8>> {
@@ -406,10 +409,10 @@ impl Tenant {
             r#"
             INSERT INTO workspace_checkpoint
                 (id, org_id, workspace_id, seq, kind, worker_id, run_id, attempt, base_ref,
-                 tree_id, bundle_hash, chunks, size, skipped, base_id)
+                 tree_id, bundle_hash, chunks, size, skipped, base_id, git_operation)
             VALUES ($1, $2, $3,
                 (SELECT coalesce(max(seq), 0) + 1 FROM workspace_checkpoint WHERE workspace_id = $3),
-                $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
             RETURNING seq
             "#,
             new.id,
@@ -426,6 +429,7 @@ impl Tenant {
             new.size,
             new.skipped,
             new.base_id,
+            new.git_operation,
         )
         .fetch_one(self.conn())
         .await?;
@@ -447,7 +451,7 @@ impl Tenant {
             CheckpointRow,
             r#"
             SELECT id, workspace_id, seq, kind, run_id, attempt, base_ref, tree_id, bundle_hash,
-                chunks, size, skipped, base_id, created_at
+                chunks, size, skipped, base_id, git_operation, created_at
             FROM workspace_checkpoint WHERE id = $1
             "#,
             id,

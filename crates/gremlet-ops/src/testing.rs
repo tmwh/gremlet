@@ -1190,6 +1190,159 @@ impl TestPlatform {
         .await;
     }
 
+    /// The team, worker, and move the relocation operations' examples name: team_..6d36 and
+    /// team_..6d37 of the structure fixtures' project, both on Codex with no open issue; the
+    /// organization member's personal worker wkr_..6d36, connected and offering Codex, with no
+    /// Codex login, where the organization has no Codex key (so a move there waits for a
+    /// credential); and rel_..6d30, team_..6d37's move there, waiting for one. Call after the
+    /// structure and login fixtures.
+    pub async fn relocation_fixtures(&self, org: &TestOrganization) {
+        use gremlet_core::id::{RelocationId, TeamId};
+        use gremlet_core::worker::{Capabilities, HarnessInstallation};
+        let db = self.platform.db();
+        let member_id = org.principal.member_id();
+        let worker_id: WorkerId = "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d36"
+            .parse()
+            .expect("a worker id");
+        self.worker_fixture(org, &worker_id.to_string(), 0xb6, "relocation-host")
+            .await;
+        let credential = db
+            .credential(worker_id)
+            .await
+            .expect("a credential")
+            .expect("the worker exists");
+        let connection_id = uuid_v7();
+        db.connected(
+            &credential,
+            Connection {
+                connection_id,
+                gateway_replica: "test".to_owned(),
+                at: std::time::SystemTime::now(),
+                worker_version: "0.0.0".to_owned(),
+                availability: WorkerAvailability::Accepting,
+                features: vec![crate::ops::PREFETCH_FEATURE.to_owned()],
+            },
+        )
+        .await
+        .expect("the worker connects");
+        db.set_capabilities(
+            &credential,
+            connection_id,
+            Capabilities {
+                harnesses: vec![HarnessInstallation {
+                    harness: gremlet_core::model::Harness::Codex,
+                    version: "0.9.0".to_owned(),
+                }],
+                max_attempts: Some(2),
+            },
+            std::time::SystemTime::now(),
+        )
+        .await
+        .expect("the worker offers Codex");
+        self.database
+            .make_personal(worker_id.uuid(), member_id.uuid())
+            .await;
+        let mut tenant = db
+            .begin_tenant(org.id.uuid())
+            .await
+            .expect("a tenant transaction");
+        let project: gremlet_core::id::ProjectId = "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            .parse()
+            .expect("a project id");
+        for suffix in ["36", "37"] {
+            let team: TeamId = format!("team_019ad6a0c3e47b2a9f1d5e8c4b7a6d{suffix}")
+                .parse()
+                .expect("a team id");
+            tenant
+                .insert_team(&gremlet_db::NewTeam {
+                    id: team.uuid(),
+                    project_id: project.uuid(),
+                    parent_team_id: None,
+                    reports_to_member_id: Some(member_id.uuid()),
+                    name: "Movers",
+                    slug: &format!("movers-{suffix}"),
+                    purpose: "",
+                    harness: "codex",
+                    harness_version_pin: None,
+                    disciplines: &[],
+                    instructions: "",
+                    repo_access: "write",
+                    origin: "standing",
+                    target_worker_id: None,
+                    target_pool: None,
+                    responsible_member_id: member_id.uuid(),
+                    visibility: "organization",
+                    settings: &serde_json::json!({}),
+                })
+                .await
+                .expect("a team is stored");
+        }
+        let relocation: RelocationId = "rel_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            .parse()
+            .expect("a move id");
+        let team: TeamId = "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d37"
+            .parse()
+            .expect("a team id");
+        tenant
+            .insert_relocation(&gremlet_db::NewRelocation {
+                id: relocation.uuid(),
+                team_id: team.uuid(),
+                issue_id: None,
+                target_worker_id: Some(worker_id.uuid()),
+                target_pool: None,
+                requested_by_member_id: member_id.uuid(),
+                state: "waiting_credential",
+            })
+            .await
+            .expect("a move is stored");
+        tenant.commit().await.expect("commit");
+    }
+
+    /// A checkpoint of the workspace of `issue` that `worker` took, the workspace's newest; with
+    /// `git_operation`, taken while a checkout was in the middle of that operation.
+    pub async fn checkpoint_fixture(
+        &self,
+        org: &TestOrganization,
+        issue: gremlet_core::id::IssueId,
+        worker: WorkerId,
+        git_operation: Option<&str>,
+    ) -> gremlet_core::id::CheckpointId {
+        let id = gremlet_core::id::CheckpointId::new();
+        let hash = gremlet_core::blob::BlobHash::digest(id.to_string().as_bytes());
+        let mut tenant = self
+            .platform
+            .db()
+            .begin_tenant(org.id.uuid())
+            .await
+            .expect("a tenant transaction");
+        let workspace = tenant
+            .lock_workspace(issue.uuid())
+            .await
+            .expect("the issue's workspace")
+            .expect("the issue has a workspace");
+        tenant
+            .insert_checkpoint(&gremlet_db::NewCheckpoint {
+                id: id.uuid(),
+                workspace_id: workspace.id,
+                kind: "auto",
+                worker_id: worker.uuid(),
+                run_id: None,
+                attempt: None,
+                base_ref: "",
+                tree_id: "tree",
+                bundle_hash: hash,
+                chunks: &[hash],
+                size: 4,
+                skipped: &[],
+                base_id: workspace.last_checkpoint_id,
+                git_operation,
+            })
+            .await
+            .expect("a checkpoint is stored");
+        tenant.commit().await.expect("commit");
+        id
+    }
+
     /// A terminal of the organization's member, not attached yet, in the workspace of `issue`,
     /// which `worker` holds from now on.
     pub async fn workspace_terminal(

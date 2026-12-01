@@ -2345,6 +2345,14 @@
         ],
         "type": "string"
       },
+      "CheckpointId": {
+        "description": "A workspace checkpoint's identifier.",
+        "examples": [
+          "ckp_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^ckp_[0-9a-f]{32}$",
+        "type": "string"
+      },
       "ChildEntry": {
         "description": "A child entry as a version shows it.",
         "properties": {
@@ -6611,6 +6619,11 @@
             "const": "no_progress",
             "description": "The issue's runs stopped making progress.",
             "type": "string"
+          },
+          {
+            "const": "moving",
+            "description": "The team or the issue moves to another worker; the move releases it.",
+            "type": "string"
           }
         ]
       },
@@ -7031,6 +7044,17 @@
               }
             ],
             "description": "Why the issue, which waits on other issues, cannot move: the first issue along its chain\nof waits whose team cannot run it, and why (TEAM-21). Null when nothing it waits on is\nstuck."
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssueTarget"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The issue's own target, set by moving the issue to another worker (relocation.start):\nits runs go there whatever its team's target. It stays until a later move, or until the\nissue is reassigned to another team. Null when the issue follows its team."
           },
           "title": {
             "description": "The title.",
@@ -7783,6 +7807,30 @@
             "type": "string"
           }
         ]
+      },
+      "IssueTarget": {
+        "description": "Where an issue's runs go, whatever its team's target.",
+        "properties": {
+          "pool": {
+            "description": "The pool; null with a worker.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "worker_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkerId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worker; null with a pool."
+          }
+        },
+        "type": "object"
       },
       "IssueUpdateInput": {
         "additionalProperties": false,
@@ -9529,6 +9577,96 @@
         ],
         "type": "object"
       },
+      "PlannedCheckpoint": {
+        "description": "The checkpoint an issue would move with now.",
+        "properties": {
+          "checkpoint_id": {
+            "$ref": "#/components/schemas/CheckpointId",
+            "description": "The checkpoint."
+          },
+          "git_operation": {
+            "description": "The git operation a checkout was in the middle of: merge, rebase, cherry_pick, or\nrevert. Null when none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "skipped": {
+            "description": "Files left out of it for their size, relative to the workspace root. They stay behind.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "taken_at": {
+            "description": "When it was taken.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "checkpoint_id",
+          "taken_at",
+          "skipped"
+        ],
+        "type": "object"
+      },
+      "PlannedIssue": {
+        "description": "One issue a move takes.",
+        "properties": {
+          "checkpoint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlannedCheckpoint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The checkpoint it would move with if its worker were away now; null when its workspace\nwas never checkpointed. A cut-over takes a fresh one from a connected source."
+          },
+          "issue_id": {
+            "$ref": "#/components/schemas/IssueId",
+            "description": "The issue."
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its run that the move would stop; null when none is under way."
+          },
+          "session": {
+            "$ref": "#/components/schemas/SessionPlan",
+            "description": "Whether its session continues on the target."
+          },
+          "source_online": {
+            "description": "Whether that worker is connected. A move off a worker that is away goes from the\nplatform's copies and loses what the worker did after its last checkpoint.",
+            "type": "boolean"
+          },
+          "source_worker_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkerId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worker that holds its workspace now; null when none does."
+          }
+        },
+        "required": [
+          "issue_id",
+          "source_online",
+          "session"
+        ],
+        "type": "object"
+      },
       "PolicyFields": {
         "description": "The settings of one policy row. A null field is not set here and comes from a less specific\nscope or the default.",
         "properties": {
@@ -9714,9 +9852,12 @@
             "type": "array"
           },
           "requested_at": {
-            "description": "When the prefetch was asked of the worker: by this call, or by one shortly before.",
+            "description": "When the prefetch was asked of the worker: by this call, or by one shortly before. Null\nonly in a move's preflight, which asks nothing, when none was ever asked.",
             "format": "date-time",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "worker_id": {
             "$ref": "#/components/schemas/WorkerId",
@@ -9726,7 +9867,6 @@
         "required": [
           "project_id",
           "worker_id",
-          "requested_at",
           "current",
           "repositories"
         ],
@@ -11102,6 +11242,551 @@
           {
             "const": "relates",
             "description": "The issues are related, in no direction.",
+            "type": "string"
+          }
+        ]
+      },
+      "Relocation": {
+        "description": "A move of a team, or of one issue, to another worker (section 6.6).",
+        "properties": {
+          "ask_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AskId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ask for a credential on the target, while it waits for one."
+          },
+          "created_at": {
+            "description": "When it was asked for.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "cut_at": {
+            "description": "When the cut-over began.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "detail": {
+            "description": "What it waits for, or why it failed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finished_at": {
+            "description": "When it finished.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hold_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HoldId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The hold that stops the runs during the cut-over."
+          },
+          "id": {
+            "$ref": "#/components/schemas/RelocationId",
+            "description": "The move."
+          },
+          "issue_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssueId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The issue that moves; null when the whole team moves."
+          },
+          "issues": {
+            "description": "The issues it takes, once the cut-over has begun.",
+            "items": {
+              "$ref": "#/components/schemas/RelocationIssue"
+            },
+            "type": "array"
+          },
+          "missing": {
+            "description": "What the platform's copies lack because a source was away at the cut-over.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requested_by_member_id": {
+            "$ref": "#/components/schemas/MemberId",
+            "description": "Who asked for it."
+          },
+          "state": {
+            "$ref": "#/components/schemas/RelocationState",
+            "description": "Where it is."
+          },
+          "target_pool": {
+            "description": "The pool it moves to.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_worker_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkerId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worker it moves to."
+          },
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team that moves, or whose issue moves."
+          }
+        },
+        "required": [
+          "id",
+          "team_id",
+          "requested_by_member_id",
+          "state",
+          "created_at",
+          "issues"
+        ],
+        "type": "object"
+      },
+      "RelocationBlocker": {
+        "description": "One thing that keeps a move from going ahead, with the action that clears it.",
+        "properties": {
+          "action": {
+            "description": "The operation that clears it; null when only the source or time clears it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actors": {
+            "description": "Who may take it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cause": {
+            "$ref": "#/components/schemas/RelocationCause",
+            "description": "The cause."
+          },
+          "issue_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssueId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The issue the cause is on; null when it is the target's or the team's."
+          },
+          "may_act": {
+            "description": "Whether the caller may take that action.",
+            "type": "boolean"
+          },
+          "text": {
+            "description": "What is wrong and how to clear it, in plain words.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cause",
+          "text",
+          "may_act"
+        ],
+        "type": "object"
+      },
+      "RelocationCause": {
+        "description": "Why a move cannot go ahead.",
+        "oneOf": [
+          {
+            "const": "credential_missing",
+            "description": "The target has no login for the team's harness and the organization has no key for it.\nThe move waits for one.",
+            "type": "string"
+          },
+          {
+            "const": "harness_missing",
+            "description": "The target does not offer the team's harness at a version the team accepts.",
+            "type": "string"
+          },
+          {
+            "const": "no_worker",
+            "description": "The placement rules do not let the team's runs go to the target.",
+            "type": "string"
+          },
+          {
+            "const": "worker_offline",
+            "description": "The target worker is away.",
+            "type": "string"
+          },
+          {
+            "const": "container_runtime_missing",
+            "description": "The target is shared and does not run attempts in containers.",
+            "type": "string"
+          },
+          {
+            "const": "existing_checkout_unlinked",
+            "description": "The workspace policy on the target uses a member's own checkout, and the target reports\nnone of the project's repositories.",
+            "type": "string"
+          },
+          {
+            "const": "personal_worker",
+            "description": "The target is another member's personal worker.",
+            "type": "string"
+          },
+          {
+            "const": "worker_removed",
+            "description": "The target worker was removed.",
+            "type": "string"
+          },
+          {
+            "const": "git_operation",
+            "description": "A checkout of the issue's workspace is in the middle of a merge, rebase, cherry-pick, or\nrevert.",
+            "type": "string"
+          },
+          {
+            "const": "shared_checkout",
+            "description": "The issue's checkout on its source is shared with work that does not move.",
+            "type": "string"
+          },
+          {
+            "const": "already_moving",
+            "description": "The team already has a move under way.",
+            "type": "string"
+          },
+          {
+            "const": "already_there",
+            "description": "The work is on the target already.",
+            "type": "string"
+          }
+        ]
+      },
+      "RelocationId": {
+        "description": "A move's identifier.",
+        "examples": [
+          "rel_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^rel_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "RelocationInput": {
+        "additionalProperties": false,
+        "description": "What moves, and where to. Name a team or an issue, and a worker or a pool.",
+        "properties": {
+          "issue": {
+            "description": "Move one issue, an id or a key: its later runs go to the target, whatever its team's.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_pool": {
+            "description": "The pool to move to; the placement rules choose a worker of it for each run.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_worker_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkerId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worker to move to."
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Move the team: every open issue of it, and its later runs."
+          }
+        },
+        "type": "object"
+      },
+      "RelocationIssue": {
+        "description": "One issue of a move.",
+        "properties": {
+          "checkpoint_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckpointId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The checkpoint it moved with."
+          },
+          "detail": {
+            "description": "Why it could not move.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issue_id": {
+            "$ref": "#/components/schemas/IssueId",
+            "description": "The issue."
+          },
+          "restored_at": {
+            "description": "When a run of it first reached running on the target.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run the cut-over stopped; it continues on the target with a resume trigger."
+          },
+          "source_copy": {
+            "$ref": "#/components/schemas/SourceCopy",
+            "description": "Whether its source still holds a copy."
+          },
+          "source_kept_until": {
+            "description": "Until when the source keeps its copy at the latest, while it keeps one.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_newer": {
+            "description": "It moved with its last checkpoint because its source was away or did not checkpoint in\ntime, so newer work may still be on the source. Its copy is then kept for the whole\nretention whatever the target does, and a checkpoint the source sends meanwhile is kept\nas a leftover.",
+            "type": "boolean"
+          },
+          "source_worker_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkerId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worker that held its workspace at the cut-over; null when none did."
+          },
+          "state": {
+            "$ref": "#/components/schemas/RelocationIssueState",
+            "description": "Where it is in the move."
+          }
+        },
+        "required": [
+          "issue_id",
+          "state",
+          "source_copy",
+          "source_newer"
+        ],
+        "type": "object"
+      },
+      "RelocationIssueState": {
+        "description": "Where one issue of a move is (section 6.6).",
+        "oneOf": [
+          {
+            "const": "pending",
+            "description": "Its run has not ended yet, or its source has not checkpointed it.",
+            "type": "string"
+          },
+          {
+            "const": "checkpointed",
+            "description": "Its source stored the checkpoint it moves with.",
+            "type": "string"
+          },
+          {
+            "const": "moved",
+            "description": "The move is done and the issue restores on the target at its next run.",
+            "type": "string"
+          },
+          {
+            "const": "failed",
+            "description": "It could not move; the detail says why.",
+            "type": "string"
+          }
+        ]
+      },
+      "RelocationListInput": {
+        "additionalProperties": false,
+        "description": "Whose moves to list. Name a team or an issue.",
+        "properties": {
+          "issue": {
+            "description": "The moves that took this issue, an id or a key: its own, and its team's.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "At most this many, newest first; 50 by default, at most 200.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team's moves, and its issues' moves."
+          }
+        },
+        "type": "object"
+      },
+      "RelocationListing": {
+        "description": "Moves, newest first.",
+        "properties": {
+          "items": {
+            "description": "The moves.",
+            "items": {
+              "$ref": "#/components/schemas/Relocation"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "RelocationPlan": {
+        "description": "What a move would do now, and what keeps it from going ahead.",
+        "properties": {
+          "blocking": {
+            "description": "Every cause that keeps it from going ahead, with the action that clears it. A move that\nonly lacks a credential on the target may start: it waits for one, with an ask.",
+            "items": {
+              "$ref": "#/components/schemas/RelocationBlocker"
+            },
+            "type": "array"
+          },
+          "issues": {
+            "description": "The issues it takes: each one's worker, run, session, and the checkpoint it would move\nwith.",
+            "items": {
+              "$ref": "#/components/schemas/PlannedIssue"
+            },
+            "type": "array"
+          },
+          "ready": {
+            "description": "Nothing keeps the move from going ahead: relocation.start begins it.",
+            "type": "boolean"
+          },
+          "repositories": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Prefetch"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the target worker holds of the project's repositories. A move fetches the missing\nones on the target while the issues keep running, and cuts over once it holds them.\nNull for a pool, or a project with no repositories."
+          },
+          "stays": {
+            "description": "What stays behind.",
+            "type": "string"
+          },
+          "travels": {
+            "description": "What travels with each issue.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ready",
+          "blocking",
+          "issues",
+          "travels",
+          "stays"
+        ],
+        "type": "object"
+      },
+      "RelocationRef": {
+        "additionalProperties": false,
+        "description": "A move, by its identifier.",
+        "properties": {
+          "relocation_id": {
+            "$ref": "#/components/schemas/RelocationId",
+            "description": "The move."
+          }
+        },
+        "required": [
+          "relocation_id"
+        ],
+        "type": "object"
+      },
+      "RelocationState": {
+        "description": "Where a move to another worker is (section 6.6, WRK-12).",
+        "oneOf": [
+          {
+            "const": "waiting_credential",
+            "description": "The target has no credential for the team's harness; an ask waits for one.",
+            "type": "string"
+          },
+          {
+            "const": "prefetching",
+            "description": "The target fetches the repositories while the issues keep running on the source.",
+            "type": "string"
+          },
+          {
+            "const": "cutting",
+            "description": "The runs are stopped and each issue's workspace is checkpointed on its source.",
+            "type": "string"
+          },
+          {
+            "const": "done",
+            "description": "The target is set; each issue restores there at its next run.",
+            "type": "string"
+          },
+          {
+            "const": "failed",
+            "description": "Nothing moved; the detail says why.",
+            "type": "string"
+          },
+          {
+            "const": "cancelled",
+            "description": "A person cancelled it before the cut-over.",
             "type": "string"
           }
         ]
@@ -12888,6 +13573,21 @@
         ],
         "type": "object"
       },
+      "SessionPlan": {
+        "description": "Whether an issue continues its session on the target.",
+        "oneOf": [
+          {
+            "const": "resume",
+            "description": "The team's session of the issue is restored on the target and continues.",
+            "type": "string"
+          },
+          {
+            "const": "new",
+            "description": "The team has no session of the issue yet; its first run starts one.",
+            "type": "string"
+          }
+        ]
+      },
       "SessionRun": {
         "description": "One execution of a team on the issue.",
         "properties": {
@@ -13210,6 +13910,26 @@
         ],
         "type": "object"
       },
+      "SourceCopy": {
+        "description": "Where a source copy of a moved issue is.",
+        "oneOf": [
+          {
+            "const": "none",
+            "description": "The issue had no workspace on a worker, or has not been cut over yet.",
+            "type": "string"
+          },
+          {
+            "const": "kept",
+            "description": "The source still holds its copy, as a safety net nothing reads; it is deleted once the\ntarget has restored the issue, or 7 days after the cut-over. A copy that may hold newer\nwork than the platform's stays the 7 days.",
+            "type": "string"
+          },
+          {
+            "const": "released",
+            "description": "The source was told to delete its copy.",
+            "type": "string"
+          }
+        ]
+      },
       "Sourced": {
         "description": "A resolved value and where it comes from.",
         "properties": {
@@ -13400,6 +14120,11 @@
           {
             "const": "closed",
             "description": "The issue was closed.",
+            "type": "string"
+          },
+          {
+            "const": "moving",
+            "description": "The team or the issue moves to another worker.",
             "type": "string"
           }
         ]
@@ -25715,6 +26440,315 @@
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/relocations": {
+      "get": {
+        "description": "Lists the moves of a team, or the moves that took an issue (its own and its team's), newest first.",
+        "operationId": "relocation_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The moves that took this issue, an id or a key: its own, and its team's.",
+            "in": "query",
+            "name": "issue",
+            "required": false,
+            "schema": {
+              "description": "The moves that took this issue, an id or a key: its own, and its team's.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "At most this many, newest first; 50 by default, at most 200.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "At most this many, newest first; 50 by default, at most 200.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "The team's moves, and its issues' moves.",
+            "example": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d37",
+            "in": "query",
+            "name": "team_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TeamId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The team's moves, and its issues' moves."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelocationListing"
+                }
+              }
+            },
+            "description": "List the moves of a team or an issue"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List the moves of a team or an issue",
+        "tags": [
+          "relocation"
+        ],
+        "x-gremlet-capability": "workers",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Moves a team (every open issue of it, and its later runs) or one issue to a worker or a pool. Refused with the cause, as relocation.preflight names it, unless the only cause is a missing credential on the target: then the move waits, with a manual-step ask to whoever can sign the target in or set the organization's key, and goes on by itself once a credential is there. The target then fetches the repositories while the issues keep running where they are. At the cut-over a hold stops the runs, each issue's workspace is checkpointed on its worker (or taken from its last checkpoint when its worker is away), and the target is set; the stopped runs resume on the target, restoring their sessions and workspaces. relocation.get follows it. One move at a time per team.",
+        "operationId": "relocation_start",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "target_worker_id": "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d36",
+                "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d36"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/RelocationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Relocation"
+                }
+              }
+            },
+            "description": "Move a team or an issue to another worker"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Move a team or an issue to another worker",
+        "tags": [
+          "relocation"
+        ],
+        "x-gremlet-capability": "workers",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/relocations/preflight": {
+      "post": {
+        "description": "Says what moving a team (every open issue of it) or one issue to a worker or a pool would do now, and every cause that keeps it from going ahead, each with the action that clears it: the target lacks a credential for the team's harness, does not offer the harness, is away, or is not a worker the placement rules let the team use; a checkout is in the middle of a merge or rebase; the checkout on the source is shared with work that does not move. Lists each issue's worker, run, session, and checkpoint, what the target holds of the repositories, and what travels and what stays behind. Changes nothing.",
+        "operationId": "relocation_preflight",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "target_worker_id": "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d36",
+                "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d36"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/RelocationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelocationPlan"
+                }
+              }
+            },
+            "description": "Check a move of a team or an issue to another worker"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Check a move of a team or an issue to another worker",
+        "tags": [
+          "relocation"
+        ],
+        "x-gremlet-capability": "workers",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/relocations/{relocation_id}": {
+      "get": {
+        "description": "Returns a move: where it is (waiting for a credential, fetching on the target, cutting over, done, failed, or cancelled), what it waits for or why it failed, what the platform's copies lack when a worker was away, and each issue's checkpoint, its stopped run, when the target restored it, and whether its source still holds a copy. A source keeps its copy until the target has restored the issue, or for 7 days after the cut-over.",
+        "operationId": "relocation_get",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The move.",
+            "in": "path",
+            "name": "relocation_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RelocationId",
+              "description": "The move."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Relocation"
+                }
+              }
+            },
+            "description": "Get a move to another worker"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Get a move to another worker",
+        "tags": [
+          "relocation"
+        ],
+        "x-gremlet-capability": "workers",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/relocations/{relocation_id}/cancel": {
+      "post": {
+        "description": "Cancels a move that has not begun its cut-over: one waiting for a credential on the target, or fetching there. Its ask is withdrawn and nothing has moved. A cut-over that has begun cannot be cancelled; it finishes, or fails as a whole.",
+        "operationId": "relocation_cancel",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The move.",
+            "in": "path",
+            "name": "relocation_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RelocationId",
+              "description": "The move."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "relocation_id": "rel_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "A move, by its identifier.",
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Relocation"
+                }
+              }
+            },
+            "description": "Cancel a move to another worker"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Cancel a move to another worker",
+        "tags": [
+          "relocation"
+        ],
+        "x-gremlet-capability": "workers",
+        "x-gremlet-effect": "write"
       }
     },
     "/v1/repositories/{repository_id}/remove": {

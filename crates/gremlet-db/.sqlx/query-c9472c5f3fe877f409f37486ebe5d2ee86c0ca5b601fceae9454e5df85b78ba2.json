@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT r.id, r.issue_id, r.team_id, t.project_id, r.responsible_member_id, t.harness,\n                t.harness_version_pin, t.target_worker_id, t.target_pool, p.default_pool,\n                r.started_at AS queued_at,\n                (SELECT a.worker_id FROM run_attempt a JOIN run past ON past.id = a.run_id\n                 WHERE past.issue_id = r.issue_id AND a.phase <> 'rejected'\n                 ORDER BY a.created_at DESC LIMIT 1) AS last_worker_id\n            FROM run r\n            JOIN team t ON t.id = r.team_id\n            JOIN project p ON p.id = t.project_id\n            WHERE r.id = $1\n            ",
+  "query": "\n            SELECT r.id, r.issue_id, r.team_id, t.project_id, r.responsible_member_id, t.harness,\n                t.harness_version_pin,\n                CASE WHEN i.target_worker_id IS NOT NULL OR i.target_pool IS NOT NULL\n                    THEN i.target_worker_id ELSE t.target_worker_id END AS target_worker_id,\n                CASE WHEN i.target_worker_id IS NOT NULL OR i.target_pool IS NOT NULL\n                    THEN i.target_pool ELSE t.target_pool END AS target_pool,\n                p.default_pool,\n                r.started_at AS queued_at,\n                (SELECT a.worker_id FROM run_attempt a JOIN run past ON past.id = a.run_id\n                 WHERE past.issue_id = r.issue_id AND a.phase <> 'rejected'\n                   AND a.created_at > COALESCE(\n                       (SELECT max(rel.cut_at) FROM relocation_issue ri\n                        JOIN relocation rel ON rel.id = ri.relocation_id\n                        WHERE ri.issue_id = r.issue_id AND ri.state = 'moved'),\n                       '-infinity')\n                 ORDER BY a.created_at DESC LIMIT 1) AS last_worker_id\n            FROM run r\n            JOIN issue i ON i.id = r.issue_id\n            JOIN team t ON t.id = r.team_id\n            JOIN project p ON p.id = t.project_id\n            WHERE r.id = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -84,23 +84,13 @@
         "ordinal": 7,
         "name": "target_worker_id",
         "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "team",
-            "name": "target_worker_id"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 8,
         "name": "target_pool",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "team",
-            "name": "target_pool"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 9,
@@ -144,12 +134,12 @@
       false,
       false,
       true,
-      true,
-      true,
+      null,
+      null,
       true,
       false,
       null
     ]
   },
-  "hash": "b94cea6f81520c98a4a17d7d9c275b1a51a461fac65a4240042167169644aa66"
+  "hash": "c9472c5f3fe877f409f37486ebe5d2ee86c0ca5b601fceae9454e5df85b78ba2"
 }

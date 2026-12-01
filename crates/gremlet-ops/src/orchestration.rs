@@ -461,6 +461,10 @@ pub(crate) async fn assigned(
     if let Some(team) = team
         && previous_team != Some(team)
     {
+        tenant
+            .set_issue_target(issue_id, None, None)
+            .await
+            .map_err(internal)?;
         let mut payload = json!({ "team_id": TeamId::from_uuid(team) });
         if let Some(routed) = &routed {
             payload["routing"] = json!(routed.how);
@@ -943,6 +947,7 @@ impl Platform {
         self.sweep_idle_teams(org).await?;
         self.reclaim_lost_attempts(org).await?;
         self.mark_needs_recovery(org).await?;
+        let relocating = self.advance_relocations(org).await?;
         self.poll_pull_requests(org).await?;
         let teams = self
             .tenant(org.uuid())
@@ -980,7 +985,7 @@ impl Platform {
         {
             next = next.min(due);
         }
-        if tenant.has_unplaced_runs().await.map_err(internal)? {
+        if relocating || tenant.has_unplaced_runs().await.map_err(internal)? {
             next = next.min(now + PLACEMENT_RETRY);
         }
         Ok(next)
@@ -1550,6 +1555,10 @@ impl Platform {
         }
         let ended = match report {
             RunReport::Running => {
+                work.tenant
+                    .confirm_restored(run.id, run.current_attempt)
+                    .await
+                    .map_err(internal)?;
                 if work
                     .tenant
                     .mark_run_running(run.id, run.current_attempt)

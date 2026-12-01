@@ -13,10 +13,10 @@ use gremlet_db::{
     NewAttachment, NewAuditEvent, NewBudget, NewChangeEvent, NewCheckpoint, NewCommand, NewComment,
     NewDriveVersion, NewEnrollmentToken, NewEvent, NewGatePolicy, NewGitCredentialGrant,
     NewGitHubInstallation, NewHarnessKey, NewHold, NewIssue, NewLogin, NewManifest, NewModelPrice,
-    NewOrganizationKey, NewProject, NewProjectRepository, NewPullRequest, NewRuleVersion,
-    NewSecret, NewSignInTerminal, NewTeam, NewTemplate, NewTemplateChild, NewTemplateVersion,
-    NewTrigger, NewUsage, NewWait, NewWorkspaceTerminal, PairingConfirmation, ReportedLogins,
-    RuleOwner, SecretScope, WorkerPlacement,
+    NewOrganizationKey, NewProject, NewProjectRepository, NewPullRequest, NewRelocation,
+    NewRuleVersion, NewSecret, NewSignInTerminal, NewTeam, NewTemplate, NewTemplateChild,
+    NewTemplateVersion, NewTrigger, NewUsage, NewWait, NewWorkspaceTerminal, PairingConfirmation,
+    ReportedLogins, RuleOwner, SecretScope, WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{Duration, OffsetDateTime};
@@ -771,6 +771,7 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
             size: 4,
             skipped: &[],
             base_id: None,
+            git_operation: None,
         })
         .await
         .expect("workspace checkpoint");
@@ -860,6 +861,23 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("hold");
+    let relocation = Uuid::now_v7();
+    tenant
+        .insert_relocation(&NewRelocation {
+            id: relocation,
+            team_id: team,
+            issue_id: Some(issue.id),
+            target_worker_id: Some(worker_id),
+            target_pool: None,
+            requested_by_member_id: org.member_id,
+            state: "cutting",
+        })
+        .await
+        .expect("relocation");
+    tenant
+        .insert_relocation_issue(relocation, issue.id, Some(worker_id), None)
+        .await
+        .expect("relocation issue");
     tenant.append_audit_event(&NewAuditEvent {
         id: Uuid::now_v7(),
         occurred_at: OffsetDateTime::now_utc(),

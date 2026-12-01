@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE relocation SET state = $2, detail = COALESCE($3, detail),\n                finished_at = CASE WHEN $2 IN ('done', 'failed', 'cancelled') THEN now() END\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cd47302724d094e5ac98bc92087e13a78059756809a7954e044d41d0ed5b98fb"
+}

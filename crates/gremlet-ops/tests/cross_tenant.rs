@@ -242,6 +242,8 @@ async fn no_operation_reads_or_changes_another_organization() {
     test.secret_fixtures(&alpha).await;
     // The worker, logins, and key in the login and key operations' examples.
     test.account_fixtures(&alpha).await;
+    // The teams, worker, and move in the relocation operations' examples.
+    test.relocation_fixtures(&alpha).await;
     // The worker in worker.remove's example, for alpha to remove.
     test.worker_remove_fixture(&alpha).await;
     // The instance's GitHub App, alpha's installation in the GitHub operations' examples, and
@@ -298,6 +300,29 @@ async fn no_operation_reads_or_changes_another_organization() {
         )
         .await
         .expect("bravo sets a key");
+    // A move of bravo's team, so alpha's move calls meet bravo's rows.
+    let bravo_relocation = gremlet_core::id::RelocationId::new();
+    let mut tenant = test
+        .database()
+        .begin_tenant(bravo.id.uuid())
+        .await
+        .expect("a tenant transaction");
+    tenant
+        .insert_relocation(&gremlet_db::NewRelocation {
+            id: bravo_relocation.uuid(),
+            team_id: id_of(&bravo_team["id"])
+                .parse::<gremlet_core::id::TeamId>()
+                .expect("a team id")
+                .uuid(),
+            issue_id: None,
+            target_worker_id: None,
+            target_pool: Some("bravo-pool-marker"),
+            requested_by_member_id: bravo.principal.member_id().uuid(),
+            state: "waiting_credential",
+        })
+        .await
+        .expect("bravo's move is stored");
+    tenant.commit().await.expect("commit");
     let bravo_provider_key = platform
         .call(
             bravo.principal.clone(),
@@ -414,6 +439,8 @@ async fn no_operation_reads_or_changes_another_organization() {
         bravo_pi_login["id"].as_str().expect("id").to_owned(),
         bravo_pool["id"].as_str().expect("id").to_owned(),
         "bravo-api-key-marker".to_owned(),
+        bravo_relocation.to_string(),
+        "bravo-pool-marker".to_owned(),
         bravo_terminal.to_string(),
         "bravo-secret-value-marker".to_owned(),
         bravo_worker["id"].as_str().expect("id").to_owned(),
@@ -522,9 +549,9 @@ async fn no_operation_reads_or_changes_another_organization() {
         .expect("worker.list");
     assert_eq!(
         alpha_workers["items"].as_array().map(Vec::len),
-        Some(3),
-        "alpha sees its own three workers (paired, the login fixtures' and the removed one) and \
-         not bravo's"
+        Some(4),
+        "alpha sees its own four workers (paired, the login fixtures', the move fixtures' and \
+         the removed one) and not bravo's"
     );
 
     // The worker key table has no row security, so removing names the organization itself.

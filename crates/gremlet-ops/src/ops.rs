@@ -17,6 +17,7 @@ mod organization;
 mod organization_key;
 mod project;
 mod pull_request;
+mod relocation;
 mod rule;
 mod secret;
 mod staffing;
@@ -87,6 +88,9 @@ pub use pull_request::{
     PullRequestCheckLog, PullRequestChecksGet, PullRequestCommentCreate, PullRequestCommentList,
     PullRequestCreate, PullRequestGet, PullRequestMerge, PullRequestThreadResolve,
     PullRequestUpdate,
+};
+pub use relocation::{
+    RelocationCancel, RelocationGet, RelocationList, RelocationPreflight, RelocationStart,
 };
 pub(crate) use rule::rule_base;
 pub use rule::{ContextEffective, RuleArchive, RuleGet, RuleList, RuleRollback, RuleUpsert};

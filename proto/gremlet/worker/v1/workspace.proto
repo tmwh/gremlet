@@ -273,6 +273,10 @@ message CheckpointReady {
   // The checkpoint whose commits this one's bundles build on; empty when they
   // need only commits the repositories' remotes have.
   string base_checkpoint_id = 12;
+  // The git operation a checkout of the workspace was in the middle of when
+  // the checkpoint was taken: "merge", "rebase", "cherry_pick", or "revert";
+  // empty when none. A move refuses to take such a workspace (section 6.6).
+  string git_operation = 13;
 }
 
 // The bytes of an uploaded checkpoint (section 6.5): "GREMLET-CHECKPOINT-1"

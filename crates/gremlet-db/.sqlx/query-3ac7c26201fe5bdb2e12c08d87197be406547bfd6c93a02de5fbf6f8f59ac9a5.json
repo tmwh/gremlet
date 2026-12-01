@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE issue SET target_worker_id = $2, target_pool = $3 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3ac7c26201fe5bdb2e12c08d87197be406547bfd6c93a02de5fbf6f8f59ac9a5"
+}

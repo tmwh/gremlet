@@ -202,7 +202,7 @@ fn checkout_key(project_id: &str, mode: Mode) -> String {
 }
 
 /// The operation a checkout is in the middle of, if any.
-async fn unfinished(dir: &Path) -> Option<&'static str> {
+pub(crate) async fn unfinished(dir: &Path) -> Option<&'static str> {
     for (name, operation) in [
         ("MERGE_HEAD", "merge"),
         ("rebase-merge", "rebase"),

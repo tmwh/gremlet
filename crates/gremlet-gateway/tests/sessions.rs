@@ -1572,6 +1572,13 @@ async fn us_22_4_a_lost_worker_loses_at_most_the_work_after_its_last_checkpoint(
         matches!(answer, Err(ApiError::Status { status: 400, .. })),
         "a base that is not the workspace's is refused: {answer:?}"
     );
+    let mut unknown = stored.clone();
+    unknown.git_operation = "bisect".into();
+    let answer = remote_b.put_checkpoint(&unknown).await;
+    assert!(
+        matches!(answer, Err(ApiError::Status { status: 400, .. })),
+        "a git operation a move does not know is refused: {answer:?}"
+    );
     w.finish().await;
 }
 

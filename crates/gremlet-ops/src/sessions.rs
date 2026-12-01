@@ -128,6 +128,9 @@ pub struct Checkpoint {
     pub skipped: Vec<String>,
     /// The earlier checkpoint of the same workspace whose commits this one's bundles need.
     pub base: Option<CheckpointId>,
+    /// The git operation a checkout was in the middle of: merge, rebase, cherry_pick, or
+    /// revert.
+    pub git_operation: Option<String>,
 }
 
 /// A stored checkpoint.
@@ -344,7 +347,9 @@ impl SessionService {
     /// the workspace and, during a run, the run's current attempt on the workspace's issue. A
     /// leftover is accepted instead from the worker an attempt of the workspace's issue was
     /// placed on and that the platform moved on without (fenced or lost), and is stored beside
-    /// the workspace's checkpoints (section 5.6, RUN-17).
+    /// the workspace's checkpoints (section 5.6, RUN-17). A checkpoint between runs from the
+    /// source of a move that took the issue with its last checkpoint, while that source keeps
+    /// its copy, is stored the same way (section 6.6).
     pub async fn accept_checkpoint(
         &self,
         worker: &WorkerCredential,
@@ -368,6 +373,7 @@ impl SessionService {
             .lock_workspace(checkpoint.workspace_id.uuid())
             .await?
             .ok_or(SyncError::NotFound)?;
+        let mut kind = checkpoint.kind;
         if checkpoint.kind == CheckpointKind::Leftover {
             let run_id = checkpoint
                 .run_id
@@ -384,7 +390,14 @@ impl SessionService {
                 return Err(SyncError::Stale);
             }
         } else if workspace.worker_id != Some(worker_id) {
-            return Err(SyncError::Stale);
+            if checkpoint.run_id.is_some()
+                || !tenant
+                    .source_left_behind(workspace.issue_id, worker_id)
+                    .await?
+            {
+                return Err(SyncError::Stale);
+            }
+            kind = CheckpointKind::Leftover;
         } else if let Some(run_id) = checkpoint.run_id {
             let run = tenant
                 .run_holder(run_id.uuid())
@@ -417,7 +430,7 @@ impl SessionService {
             .insert_checkpoint(&NewCheckpoint {
                 id: id.uuid(),
                 workspace_id: workspace.id,
-                kind: checkpoint.kind.as_str(),
+                kind: kind.as_str(),
                 worker_id,
                 run_id: checkpoint.run_id.map(RunId::uuid),
                 attempt: checkpoint.run_id.map(|_| attempt),
@@ -428,13 +441,17 @@ impl SessionService {
                 size,
                 skipped: &checkpoint.skipped,
                 base_id: checkpoint.base.map(CheckpointId::uuid),
+                git_operation: checkpoint.git_operation.as_deref(),
             })
             .await?;
         tenant.commit().await?;
         Ok(StoredCheckpoint {
             id,
             seq: u64::try_from(seq).map_err(internal)?,
-            checkpoint: checkpoint.clone(),
+            checkpoint: Checkpoint {
+                kind,
+                ..checkpoint.clone()
+            },
         })
     }
 
@@ -476,6 +493,7 @@ impl SessionService {
                 size: u64::try_from(row.size).map_err(internal)?,
                 skipped: row.skipped,
                 base: row.base_id.map(CheckpointId::from_uuid),
+                git_operation: row.git_operation,
             },
         })
     }

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE team SET target_worker_id = $2, target_pool = $3, updated_at = now(),\n                config_revision = config_revision + 1\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5461aad58bda249acc112960eabcaac3d522bbe30ba46e5964e4c67b7635dc4f"
+}

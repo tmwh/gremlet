@@ -399,6 +399,40 @@ vocabulary!(
         Reassigned => "reassigned",
         /// The issue was closed.
         Closed => "closed",
+        /// The team or the issue moves to another worker.
+        Moving => "moving",
+    }
+);
+
+vocabulary!(
+    /// Where a move to another worker is (section 6.6, WRK-12).
+    RelocationState, "relocation state" {
+        /// The target has no credential for the team's harness; an ask waits for one.
+        WaitingCredential => "waiting_credential",
+        /// The target fetches the repositories while the issues keep running on the source.
+        Prefetching => "prefetching",
+        /// The runs are stopped and each issue's workspace is checkpointed on its source.
+        Cutting => "cutting",
+        /// The target is set; each issue restores there at its next run.
+        Done => "done",
+        /// Nothing moved; the detail says why.
+        Failed => "failed",
+        /// A person cancelled it before the cut-over.
+        Cancelled => "cancelled",
+    }
+);
+
+vocabulary!(
+    /// Where one issue of a move is (section 6.6).
+    RelocationIssueState, "relocation issue state" {
+        /// Its run has not ended yet, or its source has not checkpointed it.
+        Pending => "pending",
+        /// Its source stored the checkpoint it moves with.
+        Checkpointed => "checkpointed",
+        /// The move is done and the issue restores on the target at its next run.
+        Moved => "moved",
+        /// It could not move; the detail says why.
+        Failed => "failed",
     }
 );
 
@@ -598,6 +632,8 @@ vocabulary!(
         Budget => "budget",
         /// The issue's runs stopped making progress.
         NoProgress => "no_progress",
+        /// The team or the issue moves to another worker; the move releases it.
+        Moving => "moving",
     }
 );
 

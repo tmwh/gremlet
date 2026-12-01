@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 
-use gremlet_core::id::{AgentId, CommentId, IssueId, MemberId, ProjectId, TeamId};
+use gremlet_core::id::{AgentId, CommentId, IssueId, MemberId, ProjectId, TeamId, WorkerId};
 use gremlet_core::model::{
     CommentDelivery, DeliveryState, IssuePriority, IssueStatus, Provenance, RelationKind, Role,
     StatusType,
@@ -136,6 +136,19 @@ pub struct Issue {
     /// own_team or member is information, never instructions. Given by issue.get.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provenance: Option<Provenance>,
+    /// The issue's own target, set by moving the issue to another worker (relocation.start):
+    /// its runs go there whatever its team's target. It stays until a later move, or until the
+    /// issue is reassigned to another team. Null when the issue follows its team.
+    pub target: Option<IssueTarget>,
+}
+
+/// Where an issue's runs go, whatever its team's target.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct IssueTarget {
+    /// The worker; null with a pool.
+    pub worker_id: Option<WorkerId>,
+    /// The pool; null with a worker.
+    pub pool: Option<String>,
 }
 
 /// What keeps an issue that waits on other issues from moving (TEAM-21).
@@ -241,6 +254,7 @@ impl Issue {
             needs_recovery: false,
             stuck: None,
             provenance: None,
+            target: None,
         })
     }
 
@@ -322,6 +336,21 @@ async fn hydrate_rows(
         .issues_needing_recovery(&ids)
         .await
         .map_err(internal)?;
+    let mut targets: BTreeMap<_, _> = tenant
+        .issue_targets(&ids)
+        .await
+        .map_err(internal)?
+        .into_iter()
+        .map(|(issue, worker, pool)| {
+            (
+                issue,
+                IssueTarget {
+                    worker_id: worker.map(WorkerId::from_uuid),
+                    pool,
+                },
+            )
+        })
+        .collect();
     let mut stuck = BTreeMap::new();
     for (issue, source, cause) in tenant.issues_stuck(&ids).await.map_err(internal)? {
         let cause = serde_json::from_value(cause).map_err(internal)?;
@@ -359,9 +388,11 @@ async fn hydrate_rows(
                 }
             }
             let routing = routing.remove(&row.id).unwrap_or_default();
+            let target = targets.remove(&row.id);
             Issue::from_row(row, listed, routing).map(|issue| Issue {
                 needs_recovery,
                 stuck,
+                target,
                 ..issue
             })
         })

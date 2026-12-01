@@ -12,7 +12,7 @@ use gremlet_core::model::{CannotRunCause, Harness, HoldReason, HoldScope, Role, 
 use gremlet_core::principal::Principal;
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
-use gremlet_db::{HoldRow, NewHold, RunRow, Tenant};
+use gremlet_db::{HoldRow, NewHold, PlacementRunRow, RunRow, Tenant};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -301,6 +301,11 @@ pub(crate) async fn held(
     let scope: HoldScope = hold.scope_type.parse().map_err(internal)?;
     let reason: HoldReason = hold.reason.parse().map_err(internal)?;
     let mut answer = match scope {
+        HoldScope::Team | HoldScope::Issue if reason == HoldReason::Moving => CannotRun::new(
+            CannotRunCause::ScopeHeld,
+            "The work is moving to another worker; it starts there once the move is done."
+                .to_owned(),
+        ),
         HoldScope::Budget => CannotRun::new(
             CannotRunCause::BudgetExhausted,
             "A budget the run would count against is exhausted.".to_owned(),
@@ -497,34 +502,8 @@ async fn placement(
         return Ok(None);
     };
     let harness: Harness = run.harness.parse().map_err(internal)?;
-    let workers = tenant
-        .placement_workers(run.project_id, &run.harness)
-        .await
-        .map_err(internal)?;
-    let ids: Vec<WorkerId> = workers.iter().map(|w| WorkerId::from_uuid(w.id)).collect();
-    let credentials = crate::accounts::credentials(tenant, harness, team_id, &ids).await?;
-    let earliest_reset = credentials
-        .logins
-        .values()
-        .filter_map(|login| login.limited_until)
-        .filter(|until| *until > now)
-        .min();
-    let policies = placement_policies(
-        tenant,
-        ProjectId::from_uuid(run.project_id),
-        TeamId::from_uuid(team_id),
-        &ids,
-    )
-    .await?
-    .into_iter()
-    .collect();
-    let Placement::Blocked(reason) = place(&PlacementInput {
-        run,
-        workers,
-        credentials,
-        policies,
-        now,
-    }) else {
+    let (Placement::Blocked(reason), earliest_reset) = place_candidate(tenant, run, now).await?
+    else {
         return Ok(None);
     };
     let pairing = "any member for a personal worker, owners and admins for a shared one";
@@ -568,6 +547,46 @@ async fn placement(
     };
     answer.detail = Some(reason);
     Ok(Some(answer))
+}
+
+/// The scheduler's answer for `run`, a run that need not exist, reserving nothing; and the
+/// earliest moment a limited login that could pay for it resets.
+pub(crate) async fn place_candidate(
+    tenant: &mut Tenant,
+    run: PlacementRunRow,
+    now: OffsetDateTime,
+) -> Result<(Placement, Option<OffsetDateTime>)> {
+    let harness: Harness = run.harness.parse().map_err(internal)?;
+    let team_id = run.team_id;
+    let workers = tenant
+        .placement_workers(run.project_id, &run.harness)
+        .await
+        .map_err(internal)?;
+    let ids: Vec<WorkerId> = workers.iter().map(|w| WorkerId::from_uuid(w.id)).collect();
+    let credentials = crate::accounts::credentials(tenant, harness, team_id, &ids).await?;
+    let earliest_reset = credentials
+        .logins
+        .values()
+        .filter_map(|login| login.limited_until)
+        .filter(|until| *until > now)
+        .min();
+    let policies = placement_policies(
+        tenant,
+        ProjectId::from_uuid(run.project_id),
+        TeamId::from_uuid(team_id),
+        &ids,
+    )
+    .await?
+    .into_iter()
+    .collect();
+    let placement = place(&PlacementInput {
+        run,
+        workers,
+        credentials,
+        policies,
+        now,
+    });
+    Ok((placement, earliest_reset))
 }
 
 /// When a run has ended: records whether it made progress and, when the issue's last runs all

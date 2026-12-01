@@ -277,6 +277,12 @@ id_type!(
     "A hold's identifier."
 );
 id_type!(
+    /// A move of a team or an issue to another worker (section 6.6).
+    RelocationId,
+    "rel",
+    "A move's identifier."
+);
+id_type!(
     /// A stored copy of a workspace's uncommitted work (section 6.5).
     CheckpointId,
     "ckp",

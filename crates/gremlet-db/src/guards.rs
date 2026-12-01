@@ -272,10 +272,19 @@ impl Tenant {
             PlacementRunRow,
             r#"
             SELECT gen_random_uuid() AS "id!", i.id AS issue_id, t.id AS team_id, t.project_id,
-                i.responsible_member_id, t.harness, t.harness_version_pin, t.target_worker_id,
-                t.target_pool, p.default_pool, now() AS "queued_at!",
+                i.responsible_member_id, t.harness, t.harness_version_pin,
+                CASE WHEN i.target_worker_id IS NOT NULL OR i.target_pool IS NOT NULL
+                    THEN i.target_worker_id ELSE t.target_worker_id END AS target_worker_id,
+                CASE WHEN i.target_worker_id IS NOT NULL OR i.target_pool IS NOT NULL
+                    THEN i.target_pool ELSE t.target_pool END AS target_pool,
+                p.default_pool, now() AS "queued_at!",
                 (SELECT a.worker_id FROM run_attempt a JOIN run past ON past.id = a.run_id
                  WHERE past.issue_id = i.id AND a.phase <> 'rejected'
+                   AND a.created_at > COALESCE(
+                       (SELECT max(rel.cut_at) FROM relocation_issue ri
+                        JOIN relocation rel ON rel.id = ri.relocation_id
+                        WHERE ri.issue_id = i.id AND ri.state = 'moved'),
+                       '-infinity')
                  ORDER BY a.created_at DESC LIMIT 1) AS last_worker_id
             FROM issue i
             JOIN team t ON t.id = $2
