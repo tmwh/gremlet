@@ -12,6 +12,11 @@ msgstr ""
 msgid " or "
 msgstr " or "
 
+#. placeholder {0}: effective[key]
+#: src/company/guards/run-guards.tsx:198
+msgid "(changes nothing: the organization's is {0})"
+msgstr "(changes nothing: the organization's is {0})"
+
 #. placeholder {0}: team.agents.length
 #: src/company/projects/team-tree.tsx:464
 msgid "{0, plural, one {# agent} other {# agents}}"
@@ -324,6 +329,11 @@ msgstr "{0} was removed. Nothing runs on it."
 #: src/company/staffing/hire-card.tsx:203
 msgid "{0}, version {1}"
 msgstr "{0}, version {1}"
+
+#. placeholder {0}: labels[key].name
+#: src/company/guards/run-guards.tsx:88
+msgid "{0}: enter a whole number from {min} to {max}, or leave it empty."
+msgstr "{0}: enter a whole number from {min} to {max}, or leave it empty."
 
 #. placeholder {0}: state.percent
 #: src/usage/budgets-block.tsx:32
@@ -720,6 +730,10 @@ msgstr "a one-line description; the agent opens the full text when it needs it"
 msgid "a person"
 msgstr "a person"
 
+#: src/company/guards/run-guards.tsx:342
+msgid "A person can end any run."
+msgstr "A person can end any run."
+
 #: src/company/staffing/hire-card.tsx:358
 msgid "A person denied it, or nobody answered in time. Nothing was hired. {managingName} can ask again."
 msgstr "A person denied it, or nobody answered in time. Nothing was hired. {managingName} can ask again."
@@ -779,6 +793,10 @@ msgstr "A team"
 #: src/company/staffing/hiring-policy.tsx:614
 msgid "A team cannot change any of this. A managing team can ask for one hire beyond a limit, and a person answers that one request. Raising a limit is done here, by a person."
 msgstr "A team cannot change any of this. A managing team can ask for one hire beyond a limit, and a person answers that one request. Raising a limit is done here, by a person."
+
+#: src/company/guards/run-guards.tsx:280
+msgid "A team may keep to smaller values than the organization's. The smaller one holds, so a larger value changes nothing."
+msgstr "A team may keep to smaller values than the organization's. The smaller one holds, so a larger value changes nothing."
 
 #: src/company/projects/team-tree.tsx:342
 msgid "A team of another project"
@@ -1020,6 +1038,10 @@ msgstr "Advanced filters"
 msgid "Advanced settings"
 msgstr "Advanced settings"
 
+#: src/company/guards/run-guards.tsx:37
+msgid "After a failed start or a passing harness error. Each retry waits twice as long as the one before."
+msgstr "After a failed start or a passing harness error. Each retry waits twice as long as the one before."
+
 #: src/company/workspace/policy-editor.tsx:76
 msgid "After this wait, a worker that has to fetch the repository can be used."
 msgstr "After this wait, a worker that has to fetch the repository can be used."
@@ -1122,6 +1144,10 @@ msgstr "Always in the lead’s system text"
 #: src/company/teams/team-context.tsx:207
 msgid "Always text"
 msgstr "Always text"
+
+#: src/company/guards/run-guards.tsx:338
+msgid "Always there, not a setting"
+msgstr "Always there, not a setting"
 
 #: src/company/teams/team-roster.tsx:391
 msgid "An agent can only have the team’s access or less."
@@ -1472,6 +1498,10 @@ msgstr "Attach a file"
 msgid "Attach files"
 msgstr "Attach files"
 
+#: src/company/guards/run-guards.tsx:44
+msgid "Attempts before the run ends as failed"
+msgstr "Attempts before the run ends as failed"
+
 #: src/design-reference.tsx:507
 msgid "Avatars and skeleton"
 msgstr "Avatars and skeleton"
@@ -1626,6 +1656,7 @@ msgstr "Cached input"
 msgid "Cached input (optional)"
 msgstr "Cached input (optional)"
 
+#: src/company/guards/run-guards.tsx:135
 #: src/company/orchestration/controls.tsx:351
 #: src/company/projects/add-project-dialog.tsx:186
 #: src/company/projects/project-intake.tsx:357
@@ -1819,6 +1850,7 @@ msgstr "Choose a project."
 msgid "Choose a provider"
 msgstr "Choose a provider"
 
+#: src/company/guards/run-guards.tsx:312
 #: src/company/workspace/project-workspace.tsx:419
 msgid "Choose a team"
 msgstr "Choose a team"
@@ -2302,6 +2334,10 @@ msgstr "Could not load the project's intake."
 msgid "Could not load the provider's notice. Try again."
 msgstr "Could not load the provider's notice. Try again."
 
+#: src/company/guards/run-guards.tsx:222
+msgid "Could not load the run guards."
+msgstr "Could not load the run guards."
+
 #: src/company/workspace/project-workspace.tsx:383
 msgid "Could not load the settings for this override."
 msgstr "Could not load the settings for this override."
@@ -2551,6 +2587,10 @@ msgstr "Couldn’t save these settings. Check the fields and try again."
 #: src/company/teams/team-roster.tsx:221
 msgid "Couldn’t save this agent. Check the fields and try again."
 msgstr "Couldn’t save this agent. Check the fields and try again."
+
+#: src/company/guards/run-guards.tsx:96
+msgid "Couldn’t save. Nothing changed. Try again."
+msgstr "Couldn’t save. Nothing changed. Try again."
 
 #: src/company/staffing/hire-card.tsx:238
 msgid "Counts against"
@@ -2851,6 +2891,7 @@ msgstr "Each issue gets its own clone inside a container."
 msgid "Each issue gets its own directory using one copy of the repository on the worker."
 msgstr "Each issue gets its own directory using one copy of the repository on the worker."
 
+#: src/company/guards/run-guards.tsx:173
 #: src/company/projects/project-intake.tsx:201
 #: src/company/workspace/project-workspace.tsx:175
 #: src/issue-view/composer.tsx:394
@@ -3111,6 +3152,10 @@ msgstr "For a worker"
 msgid "For example {0}"
 msgstr "For example {0}"
 
+#: src/company/guards/run-guards.tsx:249
+msgid "For the organization"
+msgstr "For the organization"
+
 #: src/workers/organization-keys.tsx:453
 msgid "Forbid unofficial client logins"
 msgstr "Forbid unofficial client logins"
@@ -3185,6 +3230,10 @@ msgstr "GitHub's installation page is not an http or https URL."
 #: src/company/teams/team-chat.tsx:225
 msgid "Give {name} something to do"
 msgstr "Give {name} something to do"
+
+#: src/company/guards/run-guards.tsx:306
+msgid "Give a team values of its own"
+msgstr "Give a team values of its own"
 
 #. placeholder {0}: team.name
 #: src/issues/new-issue-dialog.tsx:291
@@ -4086,6 +4135,10 @@ msgstr "Loading the document…"
 msgid "Loading the hiring policy…"
 msgstr "Loading the hiring policy…"
 
+#: src/company/guards/run-guards.tsx:228
+msgid "Loading the run guards…"
+msgstr "Loading the run guards…"
+
 #: src/company/teams/team-queue.tsx:109
 msgid "Loading the team queue…"
 msgstr "Loading the team queue…"
@@ -4136,6 +4189,10 @@ msgstr "Login not used here · runs use the organization's {0} API key"
 #: src/workers/worker-logins.tsx:130
 msgid "Login not used here · runs wait for an organization key"
 msgstr "Login not used here · runs wait for an organization key"
+
+#: src/company/guards/run-guards.tsx:40
+msgid "Longest wait between two attempts, in seconds"
+msgstr "Longest wait between two attempts, in seconds"
 
 #: src/workers/add-worker-dialog.tsx:705
 msgid "Look up the computer"
@@ -4307,6 +4364,10 @@ msgstr "More than 1,000 files changed. The first 1,000 are listed."
 msgid "More than 200 commits. The newest 200 are listed."
 msgstr "More than 200 commits. The newest 200 are listed."
 
+#: src/company/guards/run-guards.tsx:25
+msgid "More triggers are kept and arrive together when the hour allows. A person's message is never held by it."
+msgstr "More triggers are kept and arrive together when the hour allows. A person's message is never held by it."
+
 #: src/company/workspace/policy-editor.tsx:54
 #: src/company/workspace/policy-values.tsx:78
 msgid "Most workspaces"
@@ -4339,9 +4400,18 @@ msgstr "Name"
 msgid "Name one directory per line. These paths add to inherited paths. With no paths at any scope, the whole tree is checked out."
 msgstr "Name one directory per line. These paths add to inherited paths. With no paths at any scope, the whole tree is checked out."
 
+#: src/company/guards/run-guards.tsx:277
+msgid "Narrower for a team"
+msgstr "Narrower for a team"
+
 #: src/company/staffing/hiring-policy.tsx:635
 msgid "Narrower in"
 msgstr "Narrower in"
+
+#. placeholder {0}: team.name
+#: src/company/guards/run-guards.tsx:181
+msgid "Narrower values for {0}"
+msgstr "Narrower values for {0}"
 
 #: src/design-reference.tsx:334
 msgid "Navigation"
@@ -4600,6 +4670,10 @@ msgstr "No shared worker runs containers · pair a personal worker"
 #: src/company/orchestration/controls.tsx:67
 msgid "No signed-in account"
 msgstr "No signed-in account"
+
+#: src/company/guards/run-guards.tsx:287
+msgid "No team has values of its own."
+msgstr "No team has values of its own."
 
 #: src/issue-view/conversation.tsx:500
 msgid "No team is assigned to read this"
@@ -5189,6 +5263,10 @@ msgstr "Organization name"
 #: src/company/teams/team-context.tsx:570
 msgid "Organization rules are written by owners and admins, and project rules live in .gremlet/rules/ in the repository, changed by pull request. A team rule with the same key replaces one for this team, and the team can switch one off for itself."
 msgstr "Organization rules are written by owners and admins, and project rules live in .gremlet/rules/ in the repository, changed by pull request. A team rule with the same key replaces one for this team, and the team can switch one off for itself."
+
+#: src/company/guards/run-guards.tsx:260
+msgid "Organization run guards"
+msgstr "Organization run guards"
 
 #: src/secrets/secret-settings.tsx:97
 msgid "Organization secrets"
@@ -6025,6 +6103,10 @@ msgstr "Run ended"
 msgid "Run ending"
 msgstr "Run ending"
 
+#: src/routes/_workspace.settings.tsx:50
+msgid "Run guards"
+msgstr "Run guards"
+
 #: src/company/teams/team-queue.tsx:27
 msgid "Run in progress"
 msgstr "Run in progress"
@@ -6095,10 +6177,22 @@ msgstr "runs"
 msgid "Runs"
 msgstr "Runs"
 
+#: src/company/guards/run-guards.tsx:32
+msgid "Runs in a row that change nothing before an issue is held"
+msgstr "Runs in a row that change nothing before an issue is held"
+
 #. placeholder {0}: team.target_pool
 #: src/company/templates/template-hire.tsx:235
 msgid "runs in the pool {0}"
 msgstr "runs in the pool {0}"
+
+#: src/company/guards/run-guards.tsx:24
+msgid "Runs one issue may start in an hour"
+msgstr "Runs one issue may start in an hour"
+
+#: src/company/guards/run-guards.tsx:28
+msgid "Runs one team may start in an hour"
+msgstr "Runs one team may start in an hour"
 
 #: src/surfaces.ts:60
 msgid "Runs report their tokens and run time here once teams start working."
@@ -6116,6 +6210,7 @@ msgstr "Runs that need this login wait and start again by themselves at {at}. Th
 msgid "runs this call once, exactly as shown, as the team."
 msgstr "runs this call once, exactly as shown, as the team."
 
+#: src/company/guards/run-guards.tsx:131
 #: src/company/teams/context-editors.tsx:572
 #: src/issue-view/request-cards.tsx:391
 msgid "Save"
@@ -6192,6 +6287,10 @@ msgstr "Saved as {0}, version {1}."
 msgid "Saved. It applies from the next hire."
 msgstr "Saved. It applies from the next hire."
 
+#: src/company/guards/run-guards.tsx:269
+msgid "Saved. It applies from the next run."
+msgstr "Saved. It applies from the next run."
+
 #: src/company/templates/save-team.tsx:65
 msgid "Saves the team's setup, its lead and roster, and the rules it owns, so the same team can be hired again. Its worker, members, avatars and memory are not saved."
 msgstr "Saves the team's setup, its lead and roster, and the rules it owns, so the same team can be hired again. Its worker, members, avatars and memory are not saved."
@@ -6225,6 +6324,10 @@ msgstr "Search results"
 msgid "Search themes and modes"
 msgstr "Search themes and modes"
 
+#: src/company/guards/run-guards.tsx:36
+msgid "Seconds before the first retry"
+msgstr "Seconds before the first retry"
+
 #: src/issue-view/request-cards.tsx:377
 msgid "Secret"
 msgstr "Secret"
@@ -6242,7 +6345,7 @@ msgstr "Secrets"
 msgid "Sections"
 msgstr "Sections"
 
-#: src/routes/_workspace.settings.tsx:50
+#: src/routes/_workspace.settings.tsx:55
 msgid "Security"
 msgstr "Security"
 
@@ -6359,6 +6462,10 @@ msgstr "Set up a place for your teams and issues. A repository is optional."
 #: src/routes/setup.tsx:45
 msgid "Set up Gremlet"
 msgstr "Set up Gremlet"
+
+#: src/company/guards/run-guards.tsx:329
+msgid "Set values"
+msgstr "Set values"
 
 #: src/company/projects/project-page.tsx:92
 #: src/company/teams/teams-page.tsx:226
@@ -6986,6 +7093,10 @@ msgstr "The conversation was compacted on request"
 msgid "The desktop app pairs this computer for you."
 msgstr "The desktop app pairs this computer for you."
 
+#: src/company/guards/run-guards.tsx:41
+msgid "The doubling stops here."
+msgstr "The doubling stops here."
+
 #: src/auth-page.tsx:119
 msgid "The email or password is incorrect."
 msgstr "The email or password is incorrect."
@@ -7015,6 +7126,10 @@ msgstr "The first rule that matches wins, and what no rule matches goes to {inta
 #: src/company/projects/project-intake.tsx:224
 msgid "The first rule that matches wins. What no rule matches waits unassigned."
 msgstr "The first rule that matches wins. What no rule matches waits unassigned."
+
+#: src/company/guards/run-guards.tsx:45
+msgid "The first start counts as one."
+msgstr "The first start counts as one."
 
 #: src/github/github-settings.tsx:118
 msgid "The GitHub App could not be started."
@@ -7077,6 +7192,10 @@ msgstr "The issue is closed, and so is its workspace."
 #: src/issues/new-issue-dialog.tsx:284
 msgid "The issue key gets the {0} prefix when created."
 msgstr "The issue key gets the {0} prefix when created."
+
+#: src/company/guards/run-guards.tsx:33
+msgid "The issue waits for a person to resume it."
+msgstr "The issue waits for a person to resume it."
 
 #: src/issue-view/terminal-panel.tsx:300
 msgid "The issue’s workspace was released, and its terminal with it."
@@ -7236,6 +7355,10 @@ msgstr "The run is ending. This starts the next run."
 msgid "The run is finishing its last step."
 msgstr "The run is finishing its last step."
 
+#: src/company/guards/run-guards.tsx:29
+msgid "The same cap for everything a team works on. A person's message is never held by it."
+msgstr "The same cap for everything a team works on. A person's message is never held by it."
+
 #: src/company/workspace/policy-editor.tsx:528
 msgid "The saved budget is too large to display exactly. Replace it or clear it to inherit."
 msgstr "The saved budget is too large to display exactly. Replace it or clear it to inherit."
@@ -7370,6 +7493,10 @@ msgstr "There is no text to show."
 #: src/company/templates/templates-page.tsx:103
 msgid "These come with Gremlet. Save one of your teams as a template to make your own."
 msgstr "These come with Gremlet. Save one of your teams as a template to make your own."
+
+#: src/company/guards/run-guards.tsx:252
+msgid "These hold for every team. An empty value goes back to the default shown in it. A change applies from the next run."
+msgstr "These hold for every team. An empty value goes back to the default shown in it. A change applies from the next run."
 
 #: src/issue-view/conversation.tsx:357
 msgid "Thinking"
@@ -7813,6 +7940,10 @@ msgstr "Usage"
 #: src/usage/usage-page.tsx:179
 msgid "Usage and budgets"
 msgstr "Usage and budgets"
+
+#: src/company/guards/run-guards.tsx:345
+msgid "Usage that arrives late never blocks a run."
+msgstr "Usage that arrives late never blocks a run."
 
 #: src/surfaces.ts:68
 msgid "Usage, notifications, accounts, and settings appear here on a phone."

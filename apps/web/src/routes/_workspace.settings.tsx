@@ -46,6 +46,11 @@ function SettingsLayout() {
                 </Link>
               </li>
               <li>
+                <Link to="/settings/guards" className={sectionClass}>
+                  <Trans>Run guards</Trans>
+                </Link>
+              </li>
+              <li>
                 <Link to="/settings/security" className={sectionClass}>
                   <Trans>Security</Trans>
                 </Link>
