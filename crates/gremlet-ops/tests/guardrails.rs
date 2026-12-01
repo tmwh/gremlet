@@ -41,9 +41,8 @@ async fn world() -> Option<World> {
         .await;
     w.project = id(&project);
     w.ok(
-        "account.create",
-        json!({ "harness": "codex", "kind": "api_key", "label": "Runs",
-            "api_key": "sk-test-not-a-real-key" }),
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": "sk-test-not-a-real-key" }),
     )
     .await;
     let management = w
