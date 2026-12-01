@@ -1392,3 +1392,103 @@ async fn an_oh_my_pi_worker_lists_each_provider_and_uses_the_chosen_one() {
     ));
     test.drop().await;
 }
+
+/// TMW-113: choosing a worker's oh-my-pi login answers a client error that says what to do, or
+/// succeeds, and never fails on the server: before the login is acknowledged, before the worker
+/// has connected and reported it, when it is already the chosen one, after it was removed, and
+/// when two people choose different logins at once.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_07_choosing_a_login_never_fails_on_the_server() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let owner = &org.principal;
+    let worker = personal_worker(&test, owner, "ABCD2345").await;
+    let choose = |provider: &str| json!({ "worker_id": worker, "harness": "oh_my_pi", "provider": provider });
+
+    let message = refused(
+        &test,
+        owner,
+        "worker_login.choose",
+        choose("openai-codex"),
+        ErrorCode::NotFound,
+    )
+    .await;
+    assert!(message.contains("acknowledge it first"), "{message}");
+
+    let codex = acknowledged(&test, owner, worker, "oh_my_pi", Some("openai-codex")).await;
+    assert_eq!(
+        codex["chosen"], true,
+        "the first acknowledged login is the chosen one"
+    );
+    assert_eq!(
+        codex["state"], "signed_out",
+        "the worker has reported nothing yet"
+    );
+    let again = ok(&test, owner, "worker_login.choose", choose("openai-codex")).await;
+    assert_eq!(
+        (&again["provider"], &again["chosen"]),
+        (&json!("openai-codex"), &json!(true)),
+        "choosing the chosen login again succeeds"
+    );
+
+    acknowledged(&test, owner, worker, "oh_my_pi", Some("xai-oauth")).await;
+    let grok = ok(&test, owner, "worker_login.choose", choose("xai-oauth")).await;
+    assert_eq!(
+        grok["chosen"], true,
+        "a login is chosen before the worker reports it"
+    );
+    let chosen = |listed: Vec<Value>| -> Vec<String> {
+        listed
+            .into_iter()
+            .filter(|l| l["harness"] == "oh_my_pi" && l["chosen"] == true)
+            .map(|l| l["provider"].as_str().expect("provider").to_owned())
+            .collect()
+    };
+    assert_eq!(chosen(logins(&test, owner, worker).await), ["xai-oauth"]);
+
+    for round in 0..10 {
+        let (first, second) = tokio::join!(
+            call(&test, owner, "worker_login.choose", choose("openai-codex")),
+            call(&test, owner, "worker_login.choose", choose("xai-oauth")),
+        );
+        first.unwrap_or_else(|error| panic!("round {round}, openai-codex: {error}"));
+        second.unwrap_or_else(|error| panic!("round {round}, xai-oauth: {error}"));
+        assert_eq!(
+            chosen(logins(&test, owner, worker).await).len(),
+            1,
+            "round {round}: one login is chosen"
+        );
+    }
+
+    report(
+        &test,
+        worker,
+        vec![signed_in_to(&["openai-codex", "xai-oauth"])],
+    )
+    .await;
+    ok(&test, owner, "worker_login.choose", choose("openai-codex")).await;
+    ok(&test, owner, "worker_login.choose", choose("openai-codex")).await;
+    ok(&test, owner, "worker_login.sign_out", choose("xai-oauth")).await;
+    let message = refused(
+        &test,
+        owner,
+        "worker_login.choose",
+        choose("xai-oauth"),
+        ErrorCode::NotFound,
+    )
+    .await;
+    assert!(message.contains("acknowledge it first"), "{message}");
+    assert_eq!(chosen(logins(&test, owner, worker).await), ["openai-codex"]);
+    assert!(
+        count(
+            &test,
+            "SELECT count(*) FROM audit_event WHERE operation = 'worker_login.choose' AND decision = 'allowed' AND summary LIKE '%already the chosen one%'"
+        )
+        .await
+            >= 2,
+        "a choice of the chosen login is audited as such"
+    );
+    test.drop().await;
+}

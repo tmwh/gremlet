@@ -9,10 +9,12 @@
 //
 // Environment: GREMLET_REAL_DIR (the instance directory, kept between calls), DATABASE_URL (a
 // database only this instance uses), GREMLET_REAL_HARNESS (claude, codex, or omp),
-// GREMLET_REAL_HARNESS_PATH (the pinned binary), GREMLET_REAL_MODEL and GREMLET_REAL_EFFORT
-// (optional), and GREMLET_REAL_UNCOVERED (optional: a third run asks for a tool no worker rule
-// covers, its approval is granted, and the run after it uses the tool once). The worker runs as this user with this HOME, so the run uses the harness's own
-// login at its standard location: sign in to the harness there first.
+// GREMLET_REAL_HARNESS_PATH (the pinned binary), GREMLET_REAL_MODEL (for omp, a model of the
+// login's provider, such as openai-codex/gpt-6-luna), GREMLET_REAL_EFFORT (optional), and
+// GREMLET_REAL_UNCOVERED (optional: a third run asks for a tool no worker rule covers, its
+// approval is granted, and the run after it uses the tool once). The worker runs as this user
+// with this HOME, so the run uses the harness's own login at its standard location: sign in to
+// the harness there first.
 
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -41,7 +43,7 @@ const HARNESSES = {
     program: "claude",
   },
   codex: { team: "codex", provider: "openai", key: "OPENAI_API_KEY", program: "codex" },
-  omp: { team: "oh_my_pi", provider: "openai", key: "OPENAI_API_KEY", program: "omp" },
+  omp: { team: "oh_my_pi", provider: "openai-codex", key: "OPENAI_API_KEY", program: "omp" },
 };
 const WAIT_MS = Number(env.GREMLET_REAL_WAIT_MS || 600_000);
 const routes = new Map(

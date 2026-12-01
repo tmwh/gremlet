@@ -883,10 +883,23 @@ impl Operation for WorkerLoginChoose {
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
         let provider = accounts::provider_for(input.harness, Some(&input.provider))?;
-        let row = worker_login(cx, input.worker_id, input.harness, &provider).await?;
-        if !cx.tenant().choose_login(row.id).await.map_err(internal)? {
-            return view(cx, row).await;
-        }
+        let not_acknowledged = || {
+            Error::not_found(format!(
+                "this worker has no {} login for {provider} that Gremlet may use: read its \
+                 notice and acknowledge it first (worker_login.notice, then \
+                 worker_login.acknowledge); it can be chosen before the worker reports it",
+                input.harness
+            ))
+        };
+        let row = find_login(cx, input.worker_id, input.harness, &provider)
+            .await?
+            .ok_or_else(not_acknowledged)?;
+        let changed = cx
+            .tenant()
+            .choose_login(row.id)
+            .await
+            .map_err(internal)?
+            .ok_or_else(not_acknowledged)?;
         let logins: Vec<LoginRow> = cx
             .tenant()
             .worker_logins(Some(input.worker_id.uuid()))
@@ -903,17 +916,29 @@ impl Operation for WorkerLoginChoose {
                     login.id.uuid(),
                     ChangeKind::Updated,
                     format!(
-                        "worker_login.chosen {} {} on worker {}",
-                        login.harness, login.provider, login.worker_id
+                        "worker_login.chosen {} {} on worker {}{}",
+                        login.harness,
+                        login.provider,
+                        login.worker_id,
+                        if changed {
+                            ""
+                        } else {
+                            " (already the chosen one)"
+                        }
                     ),
                     &login,
                 )?);
                 chosen = Some(login);
-            } else {
+            } else if changed {
                 login.changed(cx, ChangeKind::Updated)?;
             }
         }
-        chosen.ok_or_else(|| internal("the chosen login went missing"))
+        chosen.ok_or_else(|| {
+            Error::conflict(
+                "the worker's logins changed while this one was being chosen; list them and \
+                 choose again",
+            )
+        })
     }
 }
 

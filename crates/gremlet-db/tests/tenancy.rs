@@ -553,7 +553,25 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         .into_iter()
         .find(|login| login.provider == "openai-codex")
         .expect("the openai-codex login");
-    assert!(tenant.choose_login(codex_login.id).await.expect("choose"));
+    assert_eq!(
+        tenant.choose_login(codex_login.id).await.expect("choose"),
+        Some(true)
+    );
+    assert_eq!(
+        tenant
+            .choose_login(codex_login.id)
+            .await
+            .expect("choose again"),
+        Some(false),
+        "choosing the chosen login again changes nothing"
+    );
+    assert_eq!(
+        tenant
+            .choose_login(Uuid::now_v7())
+            .await
+            .expect("choose a removed login"),
+        None
+    );
     let mut reported = ReportedLogins::default();
     reported.push("claude_code", "anthropic", "signed_in");
     for provider in ["xai-oauth", "openai-codex", "anthropic"] {

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT chosen FROM harness_account WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "chosen",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "harness_account",
+            "name": "chosen"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b9e9b0670cb3afe5623eb99554a3459449a601e18275c140f50ec314b5329d2c"
+}

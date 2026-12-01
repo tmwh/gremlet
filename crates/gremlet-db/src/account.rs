@@ -270,6 +270,7 @@ impl Tenant {
     /// login for the harness is its chosen one.
     pub async fn insert_login(&mut self, login: &NewLogin<'_>) -> Result<LoginRow, Error> {
         let org = self.org_id;
+        self.lock_choice(login.worker_id, login.harness).await?;
         sqlx::query!(
             r#"
             INSERT INTO harness_account
@@ -316,29 +317,58 @@ impl Tenant {
         .await
     }
 
+    /// Waits until no other transaction is choosing among, or adding to, a worker's logins for
+    /// a harness, so that two choices at once end with one chosen login rather than a
+    /// violation of the one-chosen index.
+    async fn lock_choice(&mut self, worker_id: Uuid, harness: &str) -> Result<(), Error> {
+        sqlx::query!(
+            "SELECT pg_advisory_xact_lock(hashtextextended('gremlet.harness_account.chosen:' || $1::uuid::text || ':' || $2, 0))",
+            worker_id,
+            harness,
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+
     /// Makes a login the one Gremlet uses of its worker's logins for its harness. Returns
-    /// whether it was not the chosen one before.
-    pub async fn choose_login(&mut self, id: Uuid) -> Result<bool, Error> {
-        let row = sqlx::query!(
-            r#"
-            UPDATE harness_account o SET chosen = false
-            FROM harness_account a
-            WHERE a.id = $1 AND o.worker_id = a.worker_id AND o.harness = a.harness
-                AND o.chosen AND o.id <> $1
-            RETURNING o.id
-            "#,
+    /// whether it was not the chosen one before, or `None` when there is no such login, as
+    /// when it was removed after the caller read it.
+    pub async fn choose_login(&mut self, id: Uuid) -> Result<Option<bool>, Error> {
+        let Some(login) = sqlx::query!(
+            "SELECT worker_id, harness FROM harness_account WHERE id = $1",
             id,
         )
         .fetch_optional(self.conn())
-        .await?;
-        let chosen = sqlx::query!(
-            "UPDATE harness_account SET chosen = true WHERE id = $1 AND NOT chosen",
-            id,
+        .await?
+        else {
+            return Ok(None);
+        };
+        self.lock_choice(login.worker_id, &login.harness).await?;
+        let Some(already) =
+            sqlx::query_scalar!("SELECT chosen FROM harness_account WHERE id = $1", id,)
+                .fetch_optional(self.conn())
+                .await?
+        else {
+            return Ok(None);
+        };
+        if already {
+            return Ok(Some(false));
+        }
+        sqlx::query!(
+            r#"
+            UPDATE harness_account SET chosen = false
+            WHERE worker_id = $1 AND harness = $2 AND chosen
+            "#,
+            login.worker_id,
+            login.harness,
         )
         .execute(self.conn())
-        .await?
-        .rows_affected();
-        Ok(row.is_some() || chosen > 0)
+        .await?;
+        sqlx::query!("UPDATE harness_account SET chosen = true WHERE id = $1", id)
+            .execute(self.conn())
+            .await?;
+        Ok(Some(true))
     }
 
     /// Removes a login with its acknowledgements, limits, and sign-in terminals. What the

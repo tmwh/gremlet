@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE harness_account SET chosen = false\n            WHERE worker_id = $1 AND harness = $2 AND chosen\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d625f1a2abb6ddf38f59a956ce87fe206c6c024344448c5c239624ecccca8f36"
+}
