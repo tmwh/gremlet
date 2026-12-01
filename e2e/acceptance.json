@@ -105,7 +105,7 @@
   { "id": "US-13.3", "tag": "stub", "waitsFor": ["WP-17", "WP-35"] },
   { "id": "US-13.4", "tag": "stub", "waitsFor": [] },
   { "id": "US-13.5", "tag": "stub", "waitsFor": ["WP-16", "WP-17", "WP-37"] },
-  { "id": "US-13.6", "tag": "stub", "waitsFor": ["WP-35"] },
+  { "id": "US-13.6", "tag": "stub", "waitsFor": [] },
   {
     "id": "US-13.7",
     "tag": "stub",

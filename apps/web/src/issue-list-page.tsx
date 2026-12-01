@@ -8,7 +8,7 @@ import { type ReactNode, useContext, useEffect, useEffectEvent, useRef, useState
 import { type ApiSession, ApiSessionContext } from "./api-session";
 import { useProjects, useTeams } from "./company/queries";
 import { getInstanceUrl } from "./instance-config";
-import { IssueView } from "./issue-view/issue-view";
+import { type IssuePane, IssueView } from "./issue-view/issue-view";
 import { IssueListFilters } from "./issues/list-filters";
 import { IssueRows } from "./issues/list-rows";
 import { SecretSettings } from "./secrets/secret-settings";
@@ -23,7 +23,15 @@ import {
 } from "./use-issue-list";
 import { useWebAuth } from "./web-auth";
 
-export function IssueListPage({ reference }: { reference?: string }) {
+export function IssueListPage({
+  reference,
+  pane,
+  onPane,
+}: {
+  reference?: string;
+  pane?: IssuePane;
+  onPane?: (pane?: IssuePane) => void;
+}) {
   const auth = useWebAuth();
   const session = useContext(ApiSessionContext);
   const instance = getInstanceUrl();
@@ -36,6 +44,8 @@ export function IssueListPage({ reference }: { reference?: string }) {
           instance={instance}
           session={session}
           reference={reference}
+          pane={pane}
+          onPane={onPane}
         />
       ) : (
         <IssueNotice>
@@ -67,10 +77,14 @@ function IssueResults({
   instance,
   session,
   reference,
+  pane,
+  onPane,
 }: {
   instance: URL;
   session: ApiSession;
   reference?: string;
+  pane?: IssuePane;
+  onPane?: (pane?: IssuePane) => void;
 }) {
   const { t } = useLingui();
   const [filters, setFilters] = useState<IssueFilters>({});
@@ -266,7 +280,7 @@ function IssueResults({
             <IssueLoading selected={Boolean(reference)} />
           )
         ) : reference && selected.data ? (
-          <IssueView key={selected.data.id} issue={selected.data} />
+          <IssueView key={selected.data.id} issue={selected.data} pane={pane} onPane={onPane} />
         ) : issues.length > 0 ? (
           <Card className="gap-0 border bg-card py-0 ring-0">
             <IssueRows

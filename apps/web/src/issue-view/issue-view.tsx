@@ -1,8 +1,10 @@
+import { Button } from "@gremlet/ui/components/button";
 import { Card } from "@gremlet/ui/components/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@gremlet/ui/components/tabs";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { CircleAlert, WifiOff } from "lucide-react";
-import { useContext, useMemo, useState } from "react";
+import { CircleAlert, SquareTerminal, WifiOff, X } from "lucide-react";
+import { useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { ApiSessionContext } from "../api-session";
 import { useTeam } from "../company/queries";
 import { statusColors, statusLabels } from "../issues/list-status";
@@ -25,8 +27,22 @@ import {
 import { Requests, requestElementId } from "./request-cards";
 import { requestId, requestNote, useOpenRequests } from "./requests";
 import { runStatus } from "./status";
+import { terminalAccess } from "./terminal-access";
+import { TerminalPanel } from "./terminal-panel";
 
-export function IssueView({ issue, embedded = false }: { issue: Issue; embedded?: boolean }) {
+export type IssuePane = "terminal";
+
+export function IssueView({
+  issue,
+  embedded = false,
+  pane,
+  onPane,
+}: {
+  issue: Issue;
+  embedded?: boolean;
+  pane?: IssuePane;
+  onPane?: (pane?: IssuePane) => void;
+}) {
   const { i18n, t } = useLingui();
   const session = useContext(ApiSessionContext);
   const memberId = session?.memberId ?? "";
@@ -140,6 +156,38 @@ export function IssueView({ issue, embedded = false }: { issue: Issue; embedded?
   const attempt = issueSession?.runs.find((entry) => entry.id === run?.id)?.attempts.at(-1);
   const workerId = attempt?.worker_id ?? team.data?.target_worker_id;
   const workerName = workers.find((worker) => worker.id === workerId)?.hostname;
+  const workspaceWorkerId = issueSession?.runs
+    .flatMap((entry) => entry.attempts)
+    .findLast((entry) => entry.worker_id)?.worker_id;
+  const workspaceWorker = workers.find((worker) => worker.id === (workspaceWorkerId ?? workerId));
+  const access =
+    embedded || !onPane
+      ? null
+      : terminalAccess({
+          memberId,
+          role: session?.role,
+          responsibleId: issue.responsible_member_id,
+          worker: workspaceWorker,
+        });
+  const unavailable = issue.closed_at
+    ? t`The issue is closed, and so is its workspace.`
+    : issueSession && !workspaceWorkerId
+      ? t`This issue has no workspace on a worker yet. It gets one at its first run.`
+      : workspaceWorker && workspaceWorker.status !== "online"
+        ? t`${workspaceWorker.hostname} is not connected. A terminal opens once it is back.`
+        : undefined;
+  const paneOpen = Boolean(access) && pane === "terminal";
+  const [paneMounted, setPaneMounted] = useState(paneOpen);
+  if (paneOpen && !paneMounted) setPaneMounted(true);
+  const togglePane = useEffectEvent((event: KeyboardEvent) => {
+    if (!access || !onPane || event.key !== "\\" || !(event.metaKey || event.ctrlKey)) return;
+    event.preventDefault();
+    onPane(paneOpen ? undefined : "terminal");
+  });
+  useEffect(() => {
+    document.addEventListener("keydown", togglePane);
+    return () => document.removeEventListener("keydown", togglePane);
+  }, []);
 
   const opening =
     issue.description || onIssue.length ? (
@@ -155,7 +203,7 @@ export function IssueView({ issue, embedded = false }: { issue: Issue; embedded?
       />
     ) : null;
 
-  return (
+  const view = (
     <Card className="gap-0 overflow-hidden border bg-card py-0 ring-0">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-3 py-3 sm:px-5">
         <span className="font-mono text-xs text-muted-foreground">{issue.key}</span>
@@ -192,6 +240,19 @@ export function IssueView({ issue, embedded = false }: { issue: Issue; embedded?
           >
             <Trans>Open issue</Trans>
           </Link>
+        )}
+        {access && onPane && (
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-pressed={paneOpen}
+            aria-keyshortcuts="Meta+Backslash"
+            title={t`Show or hide the terminal (⌘\\)`}
+            onClick={() => onPane(paneOpen ? undefined : "terminal")}
+          >
+            <SquareTerminal aria-hidden />
+            <Trans>Terminal</Trans>
+          </Button>
         )}
       </header>
       {(feed.status === "reconnecting" ||
@@ -287,5 +348,47 @@ export function IssueView({ issue, embedded = false }: { issue: Issue; embedded?
         )}
       </div>
     </Card>
+  );
+  if (!access || !onPane || !paneMounted) return view;
+  return (
+    <div
+      className={
+        paneOpen ? "xl:grid xl:grid-cols-[minmax(0,1fr)_400px] xl:items-start xl:gap-3" : undefined
+      }
+    >
+      {view}
+      <aside
+        aria-label={t`Issue context`}
+        hidden={!paneOpen}
+        className="min-w-0 border bg-card p-4 max-xl:fixed max-xl:inset-y-0 max-xl:right-0 max-xl:z-40 max-xl:w-full max-xl:max-w-md max-xl:overflow-y-auto max-xl:shadow-xl max-[760px]:pb-24 xl:sticky xl:top-4 xl:rounded-xl"
+      >
+        <Tabs value="terminal">
+          <div className="flex items-center justify-between gap-2">
+            <TabsList variant="line">
+              <TabsTrigger value="terminal">
+                <Trans>Terminal</Trans>
+              </TabsTrigger>
+            </TabsList>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t`Close the pane`}
+              onClick={() => onPane(undefined)}
+            >
+              <X aria-hidden />
+            </Button>
+          </div>
+          <TabsContent value="terminal" keepMounted className="pt-2">
+            <TerminalPanel
+              issueId={issue.id}
+              issueKey={issue.key}
+              workerName={workspaceWorker?.hostname ?? workerName}
+              access={access}
+              unavailable={unavailable}
+            />
+          </TabsContent>
+        </Tabs>
+      </aside>
+    </div>
   );
 }
