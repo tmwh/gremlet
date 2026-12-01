@@ -210,10 +210,22 @@ fn supervisor(
         })
         .collect();
     let mut config = SupervisorConfig::host(dir, shim, base_env);
-    if let Some((program, script)) = stub {
-        let stub: Arc<dyn HarnessAdapter> = Arc::new(StubAdapter::new(program, script));
-        for harness in ["stub", "claude-code", "codex", "omp"] {
-            config = config.with_adapter(harness, stub.clone());
+    match stub {
+        Some((program, script)) => {
+            let stub: Arc<dyn HarnessAdapter> = Arc::new(StubAdapter::new(program, script));
+            for harness in ["stub", "claude-code", "codex", "omp"] {
+                config = config.with_adapter(harness, stub.clone());
+            }
+        }
+        None => {
+            for (harness, adapter) in harnesses_on_path() {
+                let name = match harness {
+                    "claude_code" => "claude-code",
+                    "oh_my_pi" => "omp",
+                    other => other,
+                };
+                config = config.with_adapter(name, adapter);
+            }
         }
     }
     if let Some(remote) = sessions {
@@ -236,25 +248,36 @@ fn accounts(dir: &Path, stub: Option<(PathBuf, PathBuf)>) -> Accounts {
             }
         }
         None => {
-            let on_path = |name: &str| {
-                std::env::var_os("PATH").and_then(|path| {
-                    std::env::split_paths(&path)
-                        .map(|dir| dir.join(name))
-                        .find(|candidate| candidate.is_file())
-                })
-            };
-            if let Some(program) = on_path("claude") {
-                adapters.insert("claude_code".to_owned(), Arc::new(ClaudeCode::new(program)));
-            }
-            if let Some(program) = on_path("codex") {
-                adapters.insert("codex".to_owned(), Arc::new(Codex::new(program)));
-            }
-            if let Some(program) = on_path("omp") {
-                adapters.insert("oh_my_pi".to_owned(), Arc::new(Omp::new(program)));
-            }
+            adapters.extend(
+                harnesses_on_path()
+                    .into_iter()
+                    .map(|(harness, adapter)| (harness.to_owned(), adapter)),
+            );
         }
     }
     Accounts::new(dir, adapters)
+}
+
+/// The adapter of each harness whose program is on PATH, by the name a team gives the harness.
+fn harnesses_on_path() -> Vec<(&'static str, Arc<dyn HarnessAdapter>)> {
+    let on_path = |name: &str| {
+        std::env::var_os("PATH").and_then(|path| {
+            std::env::split_paths(&path)
+                .map(|dir| dir.join(name))
+                .find(|candidate| candidate.is_file())
+        })
+    };
+    let mut adapters: Vec<(&'static str, Arc<dyn HarnessAdapter>)> = Vec::new();
+    if let Some(program) = on_path("claude") {
+        adapters.push(("claude_code", Arc::new(ClaudeCode::new(program))));
+    }
+    if let Some(program) = on_path("codex") {
+        adapters.push(("codex", Arc::new(Codex::new(program))));
+    }
+    if let Some(program) = on_path("omp") {
+        adapters.push(("oh_my_pi", Arc::new(Omp::new(program))));
+    }
+    adapters
 }
 
 /// Session sync and checkpoints over the worker endpoints, authenticated with the worker's key.
