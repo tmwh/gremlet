@@ -6,6 +6,7 @@
 ALTER TABLE harness_account
     ADD COLUMN routing_order integer CHECK (routing_order BETWEEN 0 AND 1000),
     ADD COLUMN allow_as_fallback boolean NOT NULL DEFAULT false;
+GRANT UPDATE (routing_order, allow_as_fallback) ON harness_account TO gremlet_app;
 
 CREATE TABLE account_routing_rule (
     org_id uuid NOT NULL REFERENCES organization (id) ON DELETE CASCADE,

@@ -156,8 +156,8 @@
       "gremlet-gateway::sessions us_22_4_a_lost_worker_loses_at_most_the_work_after_its_last_checkpoint"
     ]
   },
-  { "id": "US-23.1", "tag": "stub", "waitsFor": ["WP-16", "WP-34"] },
-  { "id": "US-23.2", "tag": "stub", "waitsFor": ["WP-16"] },
+  { "id": "US-23.1", "tag": "stub", "waitsFor": ["WP-34"] },
+  { "id": "US-23.2", "tag": "stub", "waitsFor": [] },
   { "id": "US-23.3", "tag": "stub", "waitsFor": ["WP-17", "WP-41"] },
   { "id": "US-24.1", "tag": "stub", "waitsFor": ["WP-17", "WP-29"] },
   { "id": "US-24.2", "tag": "stub", "waitsFor": ["WP-17", "WP-41"] },

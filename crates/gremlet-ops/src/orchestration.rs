@@ -1059,15 +1059,17 @@ impl Platform {
                     .requeue_run(run.id, run.current_attempt)
                     .await
                     .map_err(internal)?
-                    && work
-                        .tenant
+                {
+                    work.tenant
                         .block_run(run.id, None, reason.as_str(), None)
                         .await
-                        .map_err(internal)?
-                    && let Some(row) = work.tenant.get_run(run.id).await.map_err(internal)?
-                {
-                    let change = run_change(&mut work.tenant, &row, ChangeKind::Updated).await?;
-                    work.changes.push(change);
+                        .map_err(internal)?;
+                    work.tenant.wake_orchestration().await.map_err(internal)?;
+                    if let Some(row) = work.tenant.get_run(run.id).await.map_err(internal)? {
+                        let change =
+                            run_change(&mut work.tenant, &row, ChangeKind::Updated).await?;
+                        work.changes.push(change);
+                    }
                 }
             }
             RunReport::Refused { .. } | RunReport::Requeued { .. } => {

@@ -538,6 +538,15 @@ impl Tenant {
         Ok(updated > 0)
     }
 
+    /// Asks for an orchestration pass of this organization now, on whichever replica claims it.
+    pub async fn wake_orchestration(&mut self) -> Result<(), Error> {
+        let org = self.org_id;
+        sqlx::query!("SELECT orchestration_wake($1, now())", org)
+            .execute(self.conn())
+            .await
+            .map(drop)
+    }
+
     /// Takes back an attempt the gateway never sent: the run returns to the queue with the
     /// attempt number it had, so no token is spent on a worker that was not connected.
     pub async fn return_attempt(

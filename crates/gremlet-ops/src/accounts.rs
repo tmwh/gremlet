@@ -275,15 +275,15 @@ const FIRST_BACKOFF: Duration = Duration::seconds(30);
 const MAX_BACKOFF: Duration = Duration::minutes(30);
 
 /// Marks an account limited after a limit error ended a turn on it (section 13.3): until the
-/// reset the provider reported, or by the backoff when it reported none. Returns the stored
-/// observation.
+/// reset the provider reported, or by the backoff when it reported none or one already past.
+/// Returns the stored observation.
 pub async fn record_limit_error(
     tenant: &mut Tenant,
     account_id: AccountId,
     resets_at: Option<OffsetDateTime>,
     now: OffsetDateTime,
 ) -> Result<AccountLimitRow> {
-    let limited_until = match resets_at {
+    let limited_until = match resets_at.filter(|at| *at > now) {
         Some(at) => at,
         None => {
             let previous = tenant
@@ -398,6 +398,92 @@ pub async fn candidates(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn account(kind: AccountKind, provider: &str, on: &[WorkerId]) -> AccountCandidate {
+        AccountCandidate {
+            account_id: AccountId::new(),
+            kind,
+            provider: provider.to_owned(),
+            signed_in_on: on.iter().copied().collect(),
+            limited_until: None,
+            allow_as_fallback: false,
+            same_provider_routing: false,
+        }
+    }
+
+    #[test]
+    fn us_23_2_a_limited_subscription_holds_back_its_providers_other_subscriptions() {
+        let (here, there) = (WorkerId::new(), WorkerId::new());
+        let now = OffsetDateTime::now_utc();
+        let mut first = account(AccountKind::Subscription, "openai", &[here]);
+        let second = account(AccountKind::Subscription, "openai", &[here, there]);
+        let other = account(AccountKind::Subscription, "anthropic", &[there]);
+        let mut accounts = vec![first.clone(), second.clone(), other.clone()];
+        assert_eq!(route(&accounts, here, now), Ok(&first), "the first in order");
+        assert_eq!(route(&accounts, there, now), Ok(&second), "the first present");
+
+        first.limited_until = Some(now + Duration::hours(1));
+        accounts[0] = first.clone();
+        assert_eq!(
+            route(&accounts, here, now),
+            Err(RunBlockedReason::AccountLimited),
+            "routing between one provider's subscriptions is off by default"
+        );
+        assert_eq!(
+            route(&accounts, there, now),
+            Ok(&other),
+            "not on another worker either, but another provider's account is fine"
+        );
+        assert_eq!(
+            route(&accounts, here, now + Duration::hours(2)),
+            Ok(&first),
+            "the first account again once its limit lifts"
+        );
+
+        for account in &mut accounts {
+            account.same_provider_routing = account.provider == "openai";
+        }
+        assert_eq!(
+            route(&accounts, here, now).map(|a| a.account_id),
+            Ok(second.account_id),
+            "with same-provider routing on, the next subscription of the provider"
+        );
+    }
+
+    #[test]
+    fn us_23_1_an_api_key_takes_over_from_a_limited_subscription_only_when_allowed() {
+        let worker = WorkerId::new();
+        let now = OffsetDateTime::now_utc();
+        let mut subscription = account(AccountKind::Subscription, "openai", &[worker]);
+        let mut key = account(AccountKind::ApiKey, "openai", &[]);
+        assert_eq!(
+            route(&[subscription.clone(), key.clone()], worker, now),
+            Ok(&subscription)
+        );
+        subscription.limited_until = Some(now + Duration::minutes(5));
+        let accounts = [subscription.clone(), key.clone()];
+        assert_eq!(
+            route(&accounts, worker, now),
+            Err(RunBlockedReason::AccountLimited)
+        );
+        assert_eq!(
+            route(&accounts, WorkerId::new(), now),
+            Err(RunBlockedReason::AccountLimited),
+            "nor on a worker where the subscription is not signed in"
+        );
+        key.allow_as_fallback = true;
+        let accounts = [subscription.clone(), key.clone()];
+        assert_eq!(route(&accounts, worker, now), Ok(&key));
+        assert_eq!(
+            route(&[key.clone(), subscription], worker, now),
+            Ok(&key),
+            "a key the member ranks first is no fallback"
+        );
+        assert_eq!(
+            route(&[], worker, now),
+            Err(RunBlockedReason::AccountMissing)
+        );
+    }
 
     #[test]
     fn each_harness_signs_in_to_its_own_provider_or_to_a_named_one() {

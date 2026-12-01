@@ -9,7 +9,7 @@ use std::time::SystemTime;
 use gremlet_core::blob::BlobHash;
 use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::{
-    Db, NewAccount, NewAcknowledgement, NewAgent, NewAttachment, NewAuditEvent, NewChangeEvent,
+    Db, NewAccount, NewAccountLimit, NewAcknowledgement, NewAgent, NewAttachment, NewAuditEvent, NewChangeEvent,
     NewCheckpoint, NewCommand, NewComment, NewEnrollmentToken, NewEvent, NewHold, NewIssue,
     NewManifest, NewOrganizationKey, NewProject, NewProjectRepository, NewSecret,
     NewSignInTerminal, NewTeam, NewTrigger, NewWait, PairingConfirmation, SecretScope,
@@ -493,6 +493,21 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         )
         .await
         .expect("account presence");
+    tenant
+        .set_routing_rule(org.member_id, "claude_code", "anthropic", true)
+        .await
+        .expect("routing rule");
+    tenant
+        .record_account_limit(&NewAccountLimit {
+            account_id: account.id,
+            window: "turn",
+            used_fraction: Some(1.0),
+            resets_at: None,
+            limited_until: Some(OffsetDateTime::now_utc() + Duration::minutes(1)),
+            source: "limit_error",
+        })
+        .await
+        .expect("account limit");
     tenant
         .insert_sign_in_terminal(&NewSignInTerminal {
             id: Uuid::now_v7(),

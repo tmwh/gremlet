@@ -629,6 +629,161 @@ acceptance(
   },
 );
 
+// A shared stub worker in pool "linux" whose lead, on an issue titled "hit the limit", reaches its
+// account's limit once per account home (never on an API key) with the window resetting at
+// `resetsAt`, and then finishes.
+async function limitWorker(platform, api, stub, scratch, resetsAt) {
+  const script = resolve(scratch, "limit-script.json");
+  await writeFile(
+    script,
+    JSON.stringify({
+      lead: [
+        {
+          when: "hit the limit",
+          steps: [
+            { do: "limit", resets_at: resetsAt.toISOString() },
+            { do: "say", text: "done after the limit" },
+          ],
+        },
+        { when: "limit window resets", steps: [{ do: "say", text: "back after the reset" }] },
+      ],
+      subagents: [],
+    }),
+  );
+  return stubWorker(platform, api, "limits", "linux", stub, script);
+}
+
+// A codex subscription account, acknowledged and signed in on the worker.
+async function subscription(platform, api, workerId, label) {
+  const account = await api("/v1/accounts", {
+    method: "POST",
+    status: 201,
+    data: { harness: "codex", kind: "subscription", label },
+  });
+  await api("/v1/accounts/acknowledge", {
+    method: "POST",
+    data: { account_id: account.id, notice_version: account.notice.version },
+  });
+  const { end } = await signInOnWorker(platform, api, account.id, workerId);
+  expect(end).toEqual({ closed: true, exit_code: 0 });
+  await expect
+    .poll(async () => (await api("/v1/accounts")).items.find((a) => a.id === account.id).presence)
+    .toEqual([expect.objectContaining({ worker_id: workerId, state: "signed_in" })]);
+  return account;
+}
+
+// A codex team in a new project of pool "linux", and a function that files an issue for it.
+async function codexTeam(api) {
+  const create = (path, data) => api(path, { method: "POST", status: 201, data });
+  const project = await create("/v1/projects", { name: "Core", key: "CORE", default_pool: "linux" });
+  const team = await create("/v1/teams", {
+    project_id: project.id,
+    name: "Builders",
+    harness: "codex",
+    lead: { name: "Lead" },
+  });
+  return (title) =>
+    create("/v1/issues", { project_id: project.id, title, assignee_team_id: team.id });
+}
+
+// What a person sees of an issue's runs: each run with the account of each attempt, and the
+// notices on the issue.
+async function limitView(api, issueId) {
+  const session = await api(`/v1/issues/${issueId}/session`);
+  const events = (await api(`/v1/issues/${issueId}/transcript?limit=200`)).items;
+  return {
+    runs: session.runs.map((run) => ({
+      outcome: run.outcome ?? null,
+      accounts: run.attempts.map((attempt) => attempt.account_id),
+    })),
+    notices: events.filter((e) => e.kind === "notice").map((e) => e.payload.code),
+    said: events.filter((e) => e.kind === "message").map((e) => e.payload.text),
+  };
+}
+
+acceptance(
+  "US-23.2",
+  "never moves a run to a second subscription account of the same provider by default",
+  async ({ platform, stub, scratch }) => {
+    const api = await platform.setup();
+    const resetsAt = new Date(Date.now() + 60 * 60_000);
+    const workerId = await limitWorker(platform, api, stub, scratch, resetsAt);
+    const first = await subscription(platform, api, workerId, "First ChatGPT");
+    const second = await subscription(platform, api, workerId, "Second ChatGPT");
+    const issue = await codexTeam(api);
+
+    const limited = await issue("hit the limit");
+    await expect
+      .poll(async () => (await limitView(api, limited.id)).runs, { timeout: 30_000 })
+      .toEqual([{ outcome: "waiting", accounts: [first.id] }]);
+    expect((await limitView(api, limited.id)).notices).toContain("account_limit_wait");
+    const [window] = (await api("/v1/accounts")).items.find((a) => a.id === first.id).limits;
+    expect(window).toMatchObject({ window: "turn", source: "limit_error" });
+    expect(Math.abs(Date.parse(window.limited_until) - resetsAt.getTime())).toBeLessThan(1000);
+
+    const next = await issue("other work");
+    await expect
+      .poll(async () => (await api(`/v1/runs?issue=${next.id}`)).items[0]?.blocked_reason, {
+        timeout: 30_000,
+      })
+      .toBe("account_limited");
+    expect((await limitView(api, next.id)).runs).toEqual([{ outcome: null, accounts: [] }]);
+    const sessions = await Promise.all(
+      [limited, next].map((i) => api(`/v1/issues/${i.id}/session`)),
+    );
+    const used = sessions.flatMap((s) => s.runs.flatMap((r) => r.attempts.map((a) => a.account_id)));
+    expect(used).not.toContain(second.id);
+  },
+);
+
+test("smoke/US-23.1 moves a limited run to an allowed API key, or waits for the reset and starts again", async ({
+  platform,
+  stub,
+  scratch,
+}) => {
+  const api = await platform.setup();
+  const resetsAt = new Date(Date.now() + 20_000);
+  const workerId = await limitWorker(platform, api, stub, scratch, resetsAt);
+  const plan = await subscription(platform, api, workerId, "ChatGPT plan");
+  const issue = await codexTeam(api);
+
+  const waiting = await issue("hit the limit");
+  await expect
+    .poll(async () => (await limitView(api, waiting.id)).runs, { timeout: 30_000 })
+    .toEqual([{ outcome: "waiting", accounts: [plan.id] }]);
+  expect((await limitView(api, waiting.id)).notices).toContain("account_limit_wait");
+  await expect
+    .poll(async () => (await limitView(api, waiting.id)).runs, { timeout: 60_000 })
+    .toEqual([
+      { outcome: "waiting", accounts: [plan.id] },
+      { outcome: "finished", accounts: [plan.id] },
+    ]);
+  expect((await limitView(api, waiting.id)).said).toContain("back after the reset");
+
+  const key = await api("/v1/accounts", {
+    method: "POST",
+    status: 201,
+    data: { harness: "codex", kind: "api_key", label: "Fallback key", api_key: "e2e-not-a-real-key" },
+  });
+  const fallback = await api("/v1/accounts/routing", {
+    method: "POST",
+    data: { account_id: key.id, allow_as_fallback: true },
+  });
+  expect(fallback.allow_as_fallback).toBe(true);
+  const second = await subscription(platform, api, workerId, "Second plan");
+  await api("/v1/accounts/routing", {
+    method: "POST",
+    data: { account_id: second.id, routing_order: 0 },
+  });
+  const moved = await issue("hit the limit again");
+  await expect
+    .poll(async () => (await limitView(api, moved.id)).runs, { timeout: 30_000 })
+    .toEqual([{ outcome: "finished", accounts: [second.id, key.id] }]);
+  const view = await limitView(api, moved.id);
+  expect(view.notices).toContain("account_limit_moved");
+  expect(view.said).toContain("done after the limit");
+});
+
 test("smoke/US-26.2 keeps a run and its events through a platform restart mid-run", async ({
   platform,
   stub,

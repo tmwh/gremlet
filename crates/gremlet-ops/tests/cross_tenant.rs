@@ -157,6 +157,45 @@ async fn no_operation_reads_or_changes_another_organization() {
         )
         .await
         .expect("bravo adds an account");
+    // Bravo's routing rows, which alpha's account.update_routing and
+    // account.set_provider_routing must not reach.
+    platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "account.update_routing",
+            json!({ "account_id": bravo_account["id"], "routing_order": 7, "allow_as_fallback": true }),
+        )
+        .await
+        .expect("bravo orders its account");
+    platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "account.set_provider_routing",
+            json!({ "harness": "claude_code", "same_provider_routing": true }),
+        )
+        .await
+        .expect("bravo routes between its anthropic subscriptions");
+    let mut tenant = test.database().begin_tenant(bravo.id.uuid()).await.expect("tenant");
+    tenant
+        .record_account_limit(&gremlet_db::NewAccountLimit {
+            account_id: Uuid::parse_str(
+                bravo_account["id"]
+                    .as_str()
+                    .expect("id")
+                    .trim_start_matches("acct_"),
+            )
+            .expect("uuid"),
+            window: "turn",
+            used_fraction: Some(1.0),
+            resets_at: None,
+            limited_until: None,
+            source: "limit_error",
+        })
+        .await
+        .expect("bravo's account limit");
+    tenant.commit().await.expect("commit");
     // The pool that worker_pool.set's example names, so alpha's call meets bravo's row.
     let bravo_pool = platform
         .call(
