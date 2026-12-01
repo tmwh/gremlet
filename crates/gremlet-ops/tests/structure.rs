@@ -276,6 +276,23 @@ async fn us_20_6_a_teams_compaction_threshold_is_a_checked_setting() {
         )
         .await;
     }
+    let below = refused(
+        &test,
+        &org,
+        "team.update",
+        json!({ "team_id": team["id"], "settings": { "compaction": { "threshold_tokens": 29_999 } } }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    assert!(below.contains("before every request"), "{below}");
+    let lowest = ok(
+        &test,
+        &org,
+        "team.update",
+        json!({ "team_id": team["id"], "settings": { "compaction": { "threshold_tokens": 30_000 } } }),
+    )
+    .await;
+    assert_eq!(lowest["settings"]["compaction"]["threshold_tokens"], 30_000);
     let cleared = ok(
         &test,
         &org,

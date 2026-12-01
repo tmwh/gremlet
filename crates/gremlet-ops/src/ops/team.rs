@@ -28,8 +28,10 @@ use crate::platform::internal;
 pub(super) const NAME_MAX_CHARS: usize = 200;
 pub(super) const PURPOSE_MAX_CHARS: usize = 2000;
 pub(super) const INSTRUCTIONS_MAX_CHARS: usize = 50_000;
-/// The range of a team's compaction threshold, in tokens (D69).
-const COMPACTION_THRESHOLD_TOKENS: std::ops::RangeInclusive<u64> = 10_000..=10_000_000;
+/// The range of a team's compaction threshold, in tokens (D69). The floor stays above every
+/// harness's own fixed context (about 18,600 tokens on Codex), below which the harness compacts
+/// before every request.
+const COMPACTION_THRESHOLD_TOKENS: std::ops::RangeInclusive<u64> = 30_000..=10_000_000;
 const MAX_DISCIPLINES: usize = 20;
 
 /// The capability groups a team can be granted beyond the defaults every team has (section 9.2).
@@ -155,6 +157,16 @@ fn check_compaction(harness: Harness, settings: &Value) -> Result<()> {
     }
     match fields.get("threshold_tokens") {
         None | Some(Value::Null) => Ok(()),
+        Some(tokens)
+            if tokens
+                .as_u64()
+                .is_some_and(|t| t < *COMPACTION_THRESHOLD_TOKENS.start()) =>
+        {
+            Err(Error::invalid_input(format!(
+                "settings.compaction.threshold_tokens must be at least {}: below a harness's own fixed context a team would compact before every request",
+                COMPACTION_THRESHOLD_TOKENS.start()
+            )))
+        }
         Some(tokens)
             if !tokens
                 .as_u64()

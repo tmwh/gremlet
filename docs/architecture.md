@@ -2951,7 +2951,7 @@ Where the delivery of a rule is the fallback, the effective-context view says so
 | Restore delivered by | A `SessionStart` hook with matcher `compact` in the per-run settings file, which prints the restore text as additional context | A steer into the running turn | A steer from the session's reader |
 | Team threshold | `CLAUDE_CODE_AUTO_COMPACT_WINDOW` in the run's environment | `model_auto_compact_token_limit` in the thread's config | `compaction.thresholdTokens` in the per-run overlay |
 
-A team sets its threshold as `settings.compaction.threshold_tokens`, from 10,000 to 10,000,000 tokens, or null for the harness's own; a team whose harness offers no threshold is refused one, and the assignment carries it to the worker as `TeamSnapshot.compaction_threshold_tokens`.
+A team sets its threshold as `settings.compaction.threshold_tokens`, from 30,000 to 10,000,000 tokens, or null for the harness's own. The floor stays above every harness's own fixed context: Codex starts a session at about 18,600 tokens, and a threshold below that made it compact before every request (seven compactions in fifteen requests at 10,000, with no progress). A team whose harness offers no threshold is refused one, and the assignment carries it to the worker as `TeamSnapshot.compaction_threshold_tokens`.
 
 ### 20.7 ACP harnesses (D52)
 
