@@ -580,3 +580,33 @@ fn a_version_pin_accepts_itself_and_versions_under_it() {
     assert!(!accepts(Some("2.1"), "2.10.0"));
     assert!(!accepts(Some("2.1.4"), "2.1"));
 }
+
+#[tokio::test]
+async fn worker_list_shows_each_workers_harness_versions_and_attempt_limit() {
+    let Some(world) = world(Some("linux"), false).await else {
+        return;
+    };
+    let offering = world.worker("offering", Some("linux")).await;
+    let silent = world.worker("silent", Some("linux")).await;
+    world.offer(&offering, &["0.9.1", "0.10.0"], Some(3)).await;
+
+    let listed = world.call(&world.admin(), "worker.list", json!({})).await["items"].clone();
+    let find = |id: WorkerId| {
+        listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|w| w["id"] == id.to_string())
+            .unwrap()
+            .clone()
+    };
+    let offering = find(offering.id);
+    assert_eq!(
+        offering["harnesses"],
+        json!([{ "harness": "codex", "versions": ["0.10.0", "0.9.1"] }])
+    );
+    assert_eq!(offering["max_attempts"], 3);
+    let silent = find(silent.id);
+    assert_eq!(silent["harnesses"], json!([]));
+    assert_eq!(silent["max_attempts"], Value::Null);
+}

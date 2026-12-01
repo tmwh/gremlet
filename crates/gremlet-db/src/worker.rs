@@ -43,6 +43,15 @@ pub struct WorkerRow {
     pub last_seen_at: Option<OffsetDateTime>,
     pub disconnected_at: Option<OffsetDateTime>,
     pub features: Vec<String>,
+    pub max_attempts: Option<i32>,
+}
+
+/// One harness version a worker offers, from its last inventory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkerHarnessRow {
+    pub worker_id: Uuid,
+    pub harness: String,
+    pub version: String,
 }
 
 /// Where a confirmed worker goes, decided by the member who confirms it.
@@ -136,6 +145,25 @@ impl Tenant {
     }
 
     /// This organization's workers, newest first, after a keyset cursor on the id.
+    /// The harness versions these workers offer, by worker, harness, and version.
+    pub async fn worker_harnesses(
+        &mut self,
+        worker_ids: &[Uuid],
+    ) -> Result<Vec<WorkerHarnessRow>, Error> {
+        sqlx::query_as!(
+            WorkerHarnessRow,
+            r#"
+            SELECT worker_id, harness, version
+            FROM worker_harness
+            WHERE worker_id = ANY($1)
+            ORDER BY worker_id, harness, version
+            "#,
+            worker_ids,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
     pub async fn list_workers(
         &mut self,
         before_id: Option<Uuid>,
@@ -149,7 +177,7 @@ impl Tenant {
                 w.id, w.owner_member_id, w.pool, w.labels, w.hostname, w.os, w.arch,
                 k.public_key, w.created_by_member_id, w.created_at, k.revoked_at, w.status,
                 w.availability, w.worker_version, w.connected_at, w.last_seen_at, w.disconnected_at,
-                w.features
+                w.features, w.max_attempts
             FROM worker w
             JOIN worker_key k ON k.worker_id = w.id
             WHERE w.org_id = $1

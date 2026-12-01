@@ -76,7 +76,7 @@ pub use structure::{
 };
 pub use system::{FirstAdministrator, SetupOutcome, System};
 pub use toolset::ToolWriteClaim;
-pub use worker::{PairingConfirmation, WorkerPlacement, WorkerRow};
+pub use worker::{PairingConfirmation, WorkerHarnessRow, WorkerPlacement, WorkerRow};
 pub use workspace::{NewWorkspacePolicy, WorkerRepositoryRow, WorkspacePolicyRow};
 
 /// The embedded migrations. Versions are the UTC timestamp of creation

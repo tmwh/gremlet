@@ -37,6 +37,7 @@ const worker: Worker = {
   key_fingerprint: "SHA256:fixture",
   labels: { region: "west", [WORKER_ENROLLMENT_LABEL]: "internal-correlation" },
   workspace_modes: ["worktree", "existing"],
+  harnesses: [],
 };
 const repository: WorkerRepository = {
   worker_id: worker.id,

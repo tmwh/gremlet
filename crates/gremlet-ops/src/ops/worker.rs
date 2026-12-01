@@ -3,10 +3,12 @@ use std::collections::BTreeMap;
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE_NO_PAD};
 use gremlet_core::id::{MemberId, WorkerId, WorkerPoolId};
-use gremlet_core::model::{Role, WorkerAvailability, WorkerStatus};
+use gremlet_core::model::{Harness, Role, WorkerAvailability, WorkerStatus};
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
-use gremlet_db::{PairingConfirmation, WorkerPlacement, WorkerPoolRow, WorkerRow};
+use gremlet_db::{
+    PairingConfirmation, WorkerHarnessRow, WorkerPlacement, WorkerPoolRow, WorkerRow,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -72,10 +74,39 @@ pub struct Worker {
     /// The workspace modes the worker can make, from the features of its last connection
     /// (section 7.7): `worktree` always, `shared` and `existing` when the worker said so.
     pub workspace_modes: Vec<WorkspaceMode>,
+    /// The harnesses the worker offers, with the versions it found, from its last inventory
+    /// (section 7.4). Empty until a worker that reports them connects.
+    pub harnesses: Vec<WorkerHarness>,
+    /// How many attempts the worker runs at once, as it last reported it. Null when it
+    /// reported none: the scheduler then assumes the default of the worker protocol.
+    pub max_attempts: Option<u32>,
+}
+
+/// One harness a worker offers.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct WorkerHarness {
+    /// The harness.
+    pub harness: Harness,
+    /// The versions of it the worker found, in ascending text order.
+    pub versions: Vec<String>,
 }
 
 impl Worker {
-    fn from_row(row: WorkerRow) -> Result<Self> {
+    /// The view of a worker, with the harness rows of that worker (any order of workers).
+    fn from_row(row: WorkerRow, harness_rows: &[WorkerHarnessRow]) -> Result<Self> {
+        let mut harnesses: Vec<WorkerHarness> = Vec::new();
+        for offered in harness_rows.iter().filter(|h| h.worker_id == row.id) {
+            let harness: Harness = offered.harness.parse().map_err(internal)?;
+            match harnesses.last_mut() {
+                Some(last) if last.harness == harness => {
+                    last.versions.push(offered.version.clone());
+                }
+                _ => harnesses.push(WorkerHarness {
+                    harness,
+                    versions: vec![offered.version.clone()],
+                }),
+            }
+        }
         let status = if row.revoked_at.is_some() {
             WorkerStatus::Revoked
         } else {
@@ -102,6 +133,12 @@ impl Worker {
             last_seen_at: row.last_seen_at.map(Into::into),
             revoked_at: row.revoked_at.map(Into::into),
             workspace_modes: workspace_modes(&row.features),
+            harnesses,
+            max_attempts: row
+                .max_attempts
+                .map(u32::try_from)
+                .transpose()
+                .map_err(internal)?,
         })
     }
 }
@@ -222,7 +259,7 @@ impl Operation for WorkerPairingConfirm {
                 ));
             }
         };
-        let worker = Worker::from_row(row)?;
+        let worker = Worker::from_row(row, &[])?;
         let label = format!("{} {}", worker.id, worker.hostname);
         cx.changed(Change::new(
             "worker",
@@ -265,7 +302,8 @@ impl Operation for WorkerList {
         name: "worker.list",
         summary: "List workers",
         description: "Lists the workers of the current organization, newest first, with whether each is \
-            online and when it was last heard from. Pages with next_cursor.",
+            online and when it was last heard from, the harness versions it offers, and how many \
+            attempts it runs at once. Pages with next_cursor.",
         http: HttpBinding::get("/v1/workers"),
         capability: Capability::Workers,
         effect: Effect::Read,
@@ -291,10 +329,12 @@ impl Operation for WorkerList {
             .last()
             .filter(|_| more)
             .map(|row| URL_SAFE_NO_PAD.encode(WorkerId::from_uuid(row.id).to_string()));
+        let ids: Vec<_> = rows.iter().map(|row| row.id).collect();
+        let harnesses = cx.tenant().worker_harnesses(&ids).await.map_err(internal)?;
         Ok(WorkerPage {
             items: rows
                 .into_iter()
-                .map(Worker::from_row)
+                .map(|row| Worker::from_row(row, &harnesses))
                 .collect::<Result<_>>()?,
             next_cursor,
         })

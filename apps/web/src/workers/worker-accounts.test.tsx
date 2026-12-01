@@ -25,6 +25,7 @@ const worker: Schemas["Worker"] = {
   key_fingerprint: "fixture",
   labels: {},
   workspace_modes: ["worktree"],
+  harnesses: [],
 };
 
 const risk: Schemas["Notice"] = {
