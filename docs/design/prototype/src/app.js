@@ -106,7 +106,7 @@ function applyTheme() {
   document.documentElement.setAttribute("data-theme", state.theme);
 }
 
-function freshInstance() { return state.route.name === "welcome" && (state.wstep || 1) < 5; }
+function freshInstance() { return state.route.name === "welcome" && (state.wstep || Number(state.q.wstep) || 1) < 6; }
 function needsCount() {
   return DATA.inbox.filter(function (n) { return !waitsOn(n) && !n.fyi && !state.answered[n.id] && (!n.runs || n.runs.indexOf(state.run) >= 0) && ntfListed(n) && !ntfSettled(n); }).length;
 }
@@ -124,14 +124,14 @@ function Sidebar() {
       "<time>" + esc(t.ago) + "</time></a>";
   };
   var n = needsCount();
-  var fresh = freshInstance(), ws = state.wstep || 1;
+  var fresh = freshInstance(), ws = state.wstep || Number(state.q.wstep) || 1;
   if (fresh) n = 0;
   // A project is a group; its teams live inside it. A team never appears outside its project.
   var keys = Object.keys(DATA.projects);
   if (fresh) keys = ws < 4 ? [] : keys.slice(0, 1);
   var projects = keys.map(function (k) {
     var p = DATA.projects[k], ids = projectTree(k), shut = !!state.shut[k];
-    if (fresh) ids = ids.slice(0, 2);
+    if (fresh) ids = ws < 5 ? [] : ids.slice(0, 2);
     return '<div class="proj"><div class="proj-h"><button class="proj-caret" aria-expanded="' + !shut + '" aria-label="' + (shut ? "Show" : "Hide") + " the teams of " + esc(p.name) + '"' + act("proj-toggle", k) + ">" + icon(shut ? "right" : "down", "sm") + "</button>" +
       '<a class="proj-a" href="' + href("project/" + k) + '"' + cur("project", k) + ">" + icon(p.repo ? "branch" : "folder") + '<span class="trunc">' + esc(p.name) + "</span>" + PrivateMark("project", k, true) + "</a>" +
       '<span class="count">' + (fresh ? 0 : p.open) + '</span><button class="btn btn-ghost btn-sm btn-icon" title="Hire a team into ' + esc(p.name) + '"' + act("dialog", "hire") + ' data-arg2="' + k + '">' + icon("plus", "sm") + '<span class="sr">Hire a team into ' + esc(p.name) + "</span></button></div>" +

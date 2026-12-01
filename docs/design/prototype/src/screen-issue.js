@@ -210,7 +210,7 @@ function PaneOverview() {
     '<dt>Account</dt><dd class="wrap">' + paid + "</dd>" +
     (rw === "atlas" ? (onKey ? '<dt>Limit</dt><dd class="wrap"><span class="t2 faint" style="font-size:12px">' + rk.limit + "</span></dd>" : "") : state.run === "provider" ? "" :
     '<dt>Limit</dt><dd><span class="col grow" style="gap:4px"><span class="meter"><i style="width:' + acct.used + '%"></i></span><span class="t2 faint" style="font-size:12px">' + acct.used + "% of the " + acct.window + " · resets " + acct.resets + "</span></span></dd>") +
-    "</dl></div>";
+    "</dl></div>" + (typeof IssueSecrets === "function" ? IssueSecrets() : "");
 }
 
 Screens.issue = {

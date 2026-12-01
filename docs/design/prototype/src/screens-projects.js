@@ -107,7 +107,7 @@ function ProjectSettings(k) {
     IntakeBlock(k) +
     ProjectHiring(k) +
     SeenByBlock("project", k) +
-    '<div class="block"><div class="block-h"><h3>Secrets</h3></div><div class="setrow"><span>Secrets</span><span class="muted">' + (p.repo ? "3 values" : "None") + '</span><span class="d">Given to this project\'s runs as environment variables. Names are shown, values never.</span></div></div>' +
+    SecretsBlock("project") +
     '<div class="block"><div class="block-h"><h3>Archive</h3></div><div class="setrow"><span>Archive ' + esc(p.name) + '</span><button class="btn btn-outline btn-sm" style="color:var(--destructive)"' + act("toast", "Archiving asks for the project\'s name first") + '>Archive</button><span class="d">Its ' + ids.length + (ids.length === 1 ? " team is" : " teams are") + " paused and its issues become read-only. Keys keep working. It can be restored.</span></div></div></div></div>";
 }
 

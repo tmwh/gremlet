@@ -711,6 +711,9 @@ button.rule:hover { background: var(--muted); }
 .todo h3 { font-size: 13.5px; font-weight: 600; }
 .todo p { grid-column: 2; font-size: 12.5px; color: var(--muted-foreground); }
 .todo.locked { opacity: 0.55; }
+.todo-w { grid-column: 2; font-size: 12px; font-weight: 600; margin-top: 2px; }
+.todo.done .todo-w { color: var(--muted-foreground); font-weight: 500; }
+.sec-lead { font-size: 12.5px; margin: 0 0 8px; max-width: 640px; }
 
 /* palette */
 .palette input { width: 100%; height: 48px; border: 0; background: none; outline: none; padding: 0 16px; font-size: 15px; border-bottom: 1px solid var(--border); }
@@ -786,7 +789,7 @@ button.rule:hover { background: var(--muted); }
   .tbl.cards td.full { grid-column: 1 / -1; }
   .welcome { padding: 24px 16px; }
   .todo { grid-template-columns: 24px minmax(0, 1fr); }
-  .todo > .row { grid-column: 2; grid-row: 3; justify-self: start; margin-top: 8px; }
+  .todo > .row { grid-column: 2; grid-row: 4; justify-self: start; margin-top: 8px; }
   .todo > span:empty { display: none; }
   .setrow.acct { grid-template-columns: 24px minmax(0, 1fr) !important; }
   .setrow.acct > :last-child { grid-column: 2; justify-self: start; }
@@ -1361,6 +1364,24 @@ a.drv-row:hover { background: var(--muted); }
   .mrow > .select:nth-child(3) { width: 100% !important; }
 }
 
+/* ---- secrets, GitHub, model prices ---- */
+.sx-lead { padding: 0 14px 10px; font-size: 12.5px; max-width: 640px; }
+.sx-note { padding: 12px 14px; }
+.sxrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--border); }
+.sx-name { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.gh-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 0 14px 4px; }
+.gh-form .btn { height: 36px; margin-top: 23px; }
+.price-form { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) auto; gap: 10px; align-items: end; padding: 12px 14px; border-top: 1px solid var(--border); }
+.price-form .btn { height: 36px; }
+.price-form label { font-size: 12px; font-weight: 500; color: var(--muted-foreground); }
+@media (max-width: 1100px) { .price-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .sxrow { grid-template-columns: minmax(0, 1fr); }
+  .gh-form, .price-form { grid-template-columns: minmax(0, 1fr); }
+  .gh-form .btn { margin-top: 0; height: 44px; justify-content: center; }
+  .price-form .btn { height: 44px; justify-content: center; }
+}
+
 </style>
 </head>
 <body>
@@ -1850,7 +1871,7 @@ function applyTheme() {
   document.documentElement.setAttribute("data-theme", state.theme);
 }
 
-function freshInstance() { return state.route.name === "welcome" && (state.wstep || 1) < 5; }
+function freshInstance() { return state.route.name === "welcome" && (state.wstep || Number(state.q.wstep) || 1) < 6; }
 function needsCount() {
   return DATA.inbox.filter(function (n) { return !waitsOn(n) && !n.fyi && !state.answered[n.id] && (!n.runs || n.runs.indexOf(state.run) >= 0) && ntfListed(n) && !ntfSettled(n); }).length;
 }
@@ -1868,14 +1889,14 @@ function Sidebar() {
       "<time>" + esc(t.ago) + "</time></a>";
   };
   var n = needsCount();
-  var fresh = freshInstance(), ws = state.wstep || 1;
+  var fresh = freshInstance(), ws = state.wstep || Number(state.q.wstep) || 1;
   if (fresh) n = 0;
   // A project is a group; its teams live inside it. A team never appears outside its project.
   var keys = Object.keys(DATA.projects);
   if (fresh) keys = ws < 4 ? [] : keys.slice(0, 1);
   var projects = keys.map(function (k) {
     var p = DATA.projects[k], ids = projectTree(k), shut = !!state.shut[k];
-    if (fresh) ids = ids.slice(0, 2);
+    if (fresh) ids = ws < 5 ? [] : ids.slice(0, 2);
     return '<div class="proj"><div class="proj-h"><button class="proj-caret" aria-expanded="' + !shut + '" aria-label="' + (shut ? "Show" : "Hide") + " the teams of " + esc(p.name) + '"' + act("proj-toggle", k) + ">" + icon(shut ? "right" : "down", "sm") + "</button>" +
       '<a class="proj-a" href="' + href("project/" + k) + '"' + cur("project", k) + ">" + icon(p.repo ? "branch" : "folder") + '<span class="trunc">' + esc(p.name) + "</span>" + PrivateMark("project", k, true) + "</a>" +
       '<span class="count">' + (fresh ? 0 : p.open) + '</span><button class="btn btn-ghost btn-sm btn-icon" title="Hire a team into ' + esc(p.name) + '"' + act("dialog", "hire") + ' data-arg2="' + k + '">' + icon("plus", "sm") + '<span class="sr">Hire a team into ' + esc(p.name) + "</span></button></div>" +
@@ -2251,7 +2272,7 @@ function PaneOverview() {
     '<dt>Account</dt><dd class="wrap">' + paid + "</dd>" +
     (rw === "atlas" ? (onKey ? '<dt>Limit</dt><dd class="wrap"><span class="t2 faint" style="font-size:12px">' + rk.limit + "</span></dd>" : "") : state.run === "provider" ? "" :
     '<dt>Limit</dt><dd><span class="col grow" style="gap:4px"><span class="meter"><i style="width:' + acct.used + '%"></i></span><span class="t2 faint" style="font-size:12px">' + acct.used + "% of the " + acct.window + " · resets " + acct.resets + "</span></span></dd>") +
-    "</dl></div>";
+    "</dl></div>" + (typeof IssueSecrets === "function" ? IssueSecrets() : "");
 }
 
 Screens.issue = {
@@ -3165,7 +3186,7 @@ function ProjectSettings(k) {
     IntakeBlock(k) +
     ProjectHiring(k) +
     SeenByBlock("project", k) +
-    '<div class="block"><div class="block-h"><h3>Secrets</h3></div><div class="setrow"><span>Secrets</span><span class="muted">' + (p.repo ? "3 values" : "None") + '</span><span class="d">Given to this project\'s runs as environment variables. Names are shown, values never.</span></div></div>' +
+    SecretsBlock("project") +
     '<div class="block"><div class="block-h"><h3>Archive</h3></div><div class="setrow"><span>Archive ' + esc(p.name) + '</span><button class="btn btn-outline btn-sm" style="color:var(--destructive)"' + act("toast", "Archiving asks for the project\'s name first") + '>Archive</button><span class="d">Its ' + ids.length + (ids.length === 1 ? " team is" : " teams are") + " paused and its issues become read-only. Keys keep working. It can be restored.</span></div></div></div></div>";
 }
 
@@ -3415,18 +3436,22 @@ Screens.usage = {
     var budgets = [
       ["Gremlet HQ", "Estimated cost", "month", "$68.20 of $400", 17, "ok"], ["Gremlet · project", "Run time", "week", "31.9 of 55 h", 58, "ok"], ["Core team · in Gremlet", "Run time", "week", "16.1 of 20 h", 80, "warn"], ["Web team · in Gremlet", "Runs", "day", "40 of 40", 100, "bad"], ["Launch · project", "Run time", "week", "2.1 of 6 h", 35, "ok"],
     ];
-    var raised = state.raised;
+    var raised = state.raised, mayBud = state.q.as !== "member", nothing = state.q.used === "none";
+    if (state.q.bud === "none") budgets = [];
+    var noUse = '<p class="sx-note muted">Nothing has been used in this period.</p>';
+    if (!pricesSet()) { rows = rows.replace(/\$[0-9.]+/g, "–"); budgets = budgets.slice(1); }
     return ScenarioBanner() + '<header class="vh"><h1>Usage and budgets</h1><span class="grow"></span><span class="seg"><button aria-pressed="true">This week</button><button aria-pressed="false">This month</button></span></header>' +
       '<div class="page"><div class="page-in stack-v">' +
-      '<div class="grid4 keep2"><div class="tile"><span class="cap">Run time</span><span class="big">34.0 h</span></div><div class="tile"><span class="cap">Tokens</span><span class="big">3.7M</span></div><div class="tile"><span class="cap">Runs</span><span class="big">69</span></div><div class="tile"><span class="cap">Cost <span class="badge" title="Subscriptions have no per-token price. This is what the same tokens would cost on the API.">Estimate</span></span><span class="big">$68.20</span></div></div>' +
-      UsageUnknown() +
-      '<section><div class="sec-h">By project and team</div><div class="block"><table class="tbl cards"><thead><tr><th>Team</th><th class="r">Run time</th><th class="r">Tokens</th><th class="r">Runs</th><th class="r">Cost (est.)</th><th>Budget</th></tr></thead><tbody>' + rows + "</tbody></table></div></section>" +
-      '<section><div class="sec-h">Budgets<span class="grow"></span><button class="btn btn-outline btn-sm"' + act("toast", "A budget is a scope, a measure, a period, and a limit") + ">" + icon("plus", "sm") + 'New budget</button></div><div class="block">' + budgets.map(function (b) {
+      '<p class="lead">What your teams used, what they may use, and what the models cost.</p>' +
+      '<div class="grid4 keep2"><div class="tile"><span class="cap">Run time</span><span class="big">' + (nothing ? "0 h" : "34.0 h") + '</span></div><div class="tile"><span class="cap">Tokens</span><span class="big">' + (nothing ? "0" : "3.7M") + '</span></div><div class="tile"><span class="cap">Runs</span><span class="big">' + (nothing ? "0" : "69") + '</span></div><div class="tile"><span class="cap">Cost' + (pricesSet() && !nothing ? ' <span class="badge" title="Subscriptions have no per-token price; this is what the same tokens would cost at the prices set below.">Estimate</span>' : "") + '</span><span class="big">' + (pricesSet() && !nothing ? "$68.20" : "$0.00") + "</span></div></div>" +
+      UsageUnknown() + UsageUnpriced() +
+      '<section><div class="sec-h">By project and team</div><div class="block">' + (nothing ? noUse + "</div></section>" : '<table class="tbl cards"><thead><tr><th>Team</th><th class="r">Run time</th><th class="r">Tokens</th><th class="r">Runs</th><th class="r">Cost (est.)</th><th>Budget</th></tr></thead><tbody>' + rows + "</tbody></table></div></section>") + UsageByModel() +
+      '<section><div class="sec-h">Budgets<span class="grow"></span>' + (mayBud ? '<button class="btn btn-outline btn-sm"' + act("dialog", "new-budget") + ">" + icon("plus", "sm") + "New budget</button>" : "") + '</div><p class="sec-lead muted">Budgets nest: a team\'s fits inside its project\'s, and a project\'s inside the organization\'s. Reaching any of them pauses that scope. People are told at 50% and 80%.</p><div class="block">' + (budgets.length ? "" : '<p class="sx-note muted">No budgets are set. Nothing limits what your teams use.</p>') + budgets.map(function (b) {
         var hit = b[5] === "bad" && !raised;
         return '<div class="setrow" style="grid-template-columns:minmax(0,1fr) minmax(120px,200px) auto"><span class="col"><b style="font-weight:600">' + b[0] + '</b><span class="muted" style="font-size:12px">' + b[1] + " per " + b[2] + '</span></span><span class="col" style="gap:4px"><span class="meter ' + (hit ? "bad" : b[5] === "bad" ? "" : b[5]) + '"><i style="width:' + (b[5] === "bad" && raised ? 67 : b[4]) + '%"></i></span><span class="faint num" style="font-size:12px">' + (b[5] === "bad" && raised ? "40 of 60" : b[3]) + "</span></span>" +
-          (hit ? '<span class="row">' + status("paused", "Paused 2 issues") + '<button class="btn btn-outline btn-sm"' + act("dialog", "raise") + ">Raise</button></span>" : b[5] === "warn" ? status("needs", "80% reached") : status("done", "Within budget")) + "</div>";
-      }).join("") + "</div></section>" +
-      UsageCredentials() + "</div></div>";
+          (hit ? '<span class="row">' + status("paused", "Paused 2 issues") + (mayBud ? '<button class="btn btn-outline btn-sm"' + act("dialog", "raise") + ">Raise</button>" : "") + "</span>" : b[5] === "warn" ? status("needs", "80% reached") : status("done", "Within budget")) + "</div>";
+      }).join("") + "</div>" + (mayBud ? "" : '<p class="faint" style="font-size:12px;margin-top:8px">An owner or an admin sets and raises budgets.</p>') + "</section>" +
+      PricesBlock() + UsageCredentials() + "</div></div>";
   },
 };
 Dialogs.raise = function () {
@@ -3434,7 +3459,7 @@ Dialogs.raise = function () {
 };
 Actions["do-raise"] = function () { state.raised = true; state.dialog = null; if (state.run === "budget") state.run = "live"; toast("Limit raised. 2 issues resumed."); };
 
-var SETNAV = [["You", [["appearance", "Appearance"], ["notifications", "Notifications"]]], ["Gremlet HQ", [["members", "Members"], ["templates", "Team templates"], ["hiring", "Hiring policy"], ["approvals", "Approvals"], ["guards", "Run guards"], ["rules", "Rules"], ["connections", "Git and connections"], ["api-keys", "API keys"], ["security", "Security"]]]];
+var SETNAV = [["You", [["appearance", "Appearance"], ["notifications", "Notifications"], ["secrets", "Secrets"]]], ["Gremlet HQ", [["members", "Members"], ["templates", "Team templates"], ["hiring", "Hiring policy"], ["approvals", "Approvals"], ["guards", "Run guards"], ["rules", "Rules"], ["github", "GitHub"], ["api-keys", "API keys"], ["security", "Security"]]]];
 // One theme in the gallery. The preview carries data-theme, so it is drawn with that theme's own tokens in the current mode.
 function ThemeCard(t) {
   var on = state.theme === t.id;
@@ -3482,8 +3507,10 @@ Screens.settings = {
       body = '<h2 class="h2">Organization rules</h2><p class="lead">Rules every team can receive. Each says who it is for and how it is loaded.</p><div class="block">' + RULES.filter(function (r) { return r.owner === "Gremlet HQ"; }).map(function (r) {
         return '<button class="rule"' + act("dialog", "rule-view") + ' data-arg2="' + r.key + '"><span class="k">' + r.key + (r.lock ? " " + icon("lock", "sm") : "") + '</span><span class="faint" style="font-size:12px">' + r.src + '</span><span class="d">' + r.desc + '</span><span class="m"><span class="badge">' + r.mode + '</span><span class="chip line">to ' + r.to + "</span></span></button>";
       }).join("") + '</div><div class="block"><div class="block-h"><h3>Disciplines</h3></div><div class="block-b row" style="flex-wrap:wrap">' + ["engineering", "management", "qa", "writing", "research", "design", "operations"].map(function (d) { return '<span class="chip">' + d + "</span>"; }).join("") + '<button class="chip line">' + icon("plus", "sm") + "Add</button></div></div>";
-    } else if (sec === "connections") {
-      body = '<h2 class="h2">Git and connections</h2><div class="block"><div class="setrow" style="grid-template-columns:20px minmax(0,1fr) auto">' + statusIcon("done") + '<span class="col"><b style="font-weight:600">GitHub App “Gremlet HQ”</b><span class="muted" style="font-size:12px">Installed on gremlet/gremlet · pull requests, checks, reviews</span></span><button class="btn btn-ghost btn-sm"' + act("toast", "Connection works: token minted, repository read") + ">Test</button></div><div class=\"setrow\" style=\"grid-template-columns:20px minmax(0,1fr) auto\">" + statusIcon("todo") + '<span class="col"><b style="font-weight:600">Plain git remote</b><span class="muted" style="font-size:12px">Works with no setup: clone, branch, commit, push. The deliverable is the pushed branch.</span></span><span></span></div></div>';
+    } else if (sec === "github" || sec === "connections") {
+      body = GitHubSettings();
+    } else if (sec === "secrets") {
+      body = SecretsSettings();
     }
     var nav = SETNAV.map(function (g) {
       return '<div class="sb-h">' + g[0] + "</div>" + g[1].map(function (x) { return '<a class="nav" href="' + href("settings/" + x[0]) + '"' + (sec === x[0] ? ' aria-current="page"' : "") + ">" + x[1] + "</a>"; }).join("");
@@ -3497,23 +3524,26 @@ Screens.settings = {
 Screens.welcome = {
   title: "Welcome",
   render: function () {
-    var done = state.wstep || 1;
+    if (state.wstep == null && state.q.wstep) state.wstep = Number(state.q.wstep);
+    // The counter starts at 1 with nothing done; a done step adds one.
+    var done = (state.wstep || 1) - 1, member = state.q.as === "member", loading = state.q.wstep === "0";
     var steps = [
-      ["Create your organization", "Gremlet HQ, with you as its owner.", null],
-      ["Add a worker", "A machine your gremlins live in. This computer, a server, or both.", ["Add a worker", "pair"]],
-      ["Sign in a harness", "Sign the worker in to Claude Code, Codex CLI, or oh-my-pi with a subscription, or set the organization's API key for it in Settings.", ["Sign in", "signin"]],
-      ["Add a project and pick its staffing", "What the work is about: a repository, or just a folder for documents. Then who works on it: one team, or a managing team with teams under it, from a template.", ["Add a project", "project"]],
-      ["Give it its first issue", "One sentence is enough. A managing team gives it to a free team, or hires one.", ["Write it", "new-issue"]],
+      ["Pair a worker", "A worker is a machine that runs your agents. Pair this computer or another one with a code.", "Open Workers"],
+      ["Sign the worker in to a harness", "Sign the worker in to Claude Code, Codex CLI or oh-my-pi, or add an organization API key in Settings.", "Open Workers"],
+      ["Add a repository", "Create a project and say where its work lives: a repository, or just a folder for documents.", "Open Projects"],
+      ["Create a team", "Teams are hired into a project: a lead and a roster that run on your worker.", "Open Teams"],
+      ["Assign an issue", "One sentence is enough. A team starts a run on it.", "New issue"],
     ];
-    return '<div class="page"><div class="welcome">' + '<div class="row" style="gap:16px">' + gremlinAv("Gremlet", 64, { mood: done >= 4 ? null : "asleep" }) + '<div class="col"><h1 style="font-size:22px">Nobody home yet</h1><p class="lead">Five steps from an empty instance to teams that work while you do something else. About ten minutes.</p></div></div>' +
-      '<div class="block">' + steps.map(function (s, n) {
+    if (member) return '<div class="page"><div class="welcome"><p class="muted">Owners and admins set this instance up.</p></div></div>';
+    return '<div class="page"><div class="welcome">' + '<div class="row" style="gap:16px">' + gremlinAv("Gremlet", 64, { mood: done >= 3 ? null : "asleep" }) + '<div class="col grow"><h1 style="font-size:22px">' + (done >= 5 ? "That is everything" : "Nobody home yet") + '</h1><p class="lead">' + (done >= 5 ? "Your team is working. You will hear from it when it needs a decision." : "Five steps from an empty instance to teams that work while you do something else. About ten minutes.") + "</p></div></div>" +
+      (loading ? '<p class="muted" role="status">Checking what is set up…</p>' : '<div class="block">' + steps.map(function (s, n) {
         var isDone = n < done, cur = n === done;
-        return '<div class="todo' + (isDone ? " done" : cur ? "" : " locked") + '"><span class="n">' + (isDone ? icon("check", "sm") : n + 1) + "</span><h3>" + s[0] + "</h3>" + (cur && s[2] ? '<span class="row"><button class="btn btn-primary btn-sm"' + act("wstep", s[2][1] || "") + ">" + s[2][0] + "</button></span>" : "<span></span>") + "<p>" + s[1] + "</p></div>";
-      }).join("") + "</div>" +
-      (done >= 5 ? '<div class="callout">' + icon("st-done") + '<span><b>That is everything.</b> Your team is working. You will hear from it when it needs a decision. <a class="link" href="' + href("inbox") + '">Open the inbox</a></span></div>' : '<p class="faint" style="font-size:12px">You can also set all of this up by asking: connect any MCP client to this instance and say what you want.</p>') + "</div></div>";
+        return '<div class="todo' + (isDone ? " done" : cur ? "" : " locked") + '"><span class="n">' + (isDone ? icon("check", "sm") : n + 1) + "</span><h3>" + s[0] + "</h3>" + (isDone ? "<span></span>" : '<span class="row"><button class="btn ' + (cur ? "btn-primary" : "btn-outline") + ' btn-sm"' + act("wstep") + ">" + s[2] + "</button></span>") + "<p>" + s[1] + '</p><small class="todo-w">' + (isDone ? "Done" : cur ? "Next" : "Later") + "</small></div>";
+      }).join("") + "</div>") +
+      (done >= 5 ? '<a class="btn btn-primary" style="align-self:flex-start" href="' + href("inbox") + '">Go to the inbox</a>' : "") + '<p class="faint" style="font-size:12px">You can also set all of this up by asking: connect any MCP client to this instance and say what you want.</p></div></div>';
   },
 };
-Actions.wstep = function () { state.wstep = (state.wstep || 1) + 1; toast("Step done"); };
+Actions.wstep = function () { state.wstep = (state.wstep || 1) + 1; toast("Done"); };
 
 Screens.more = {
   title: "More",
@@ -5488,6 +5518,150 @@ Screens.nothing = {
   },
 };
 document.addEventListener("change", function (ev) { var el = ev.target; if (el.getAttribute && el.getAttribute("data-change") === "role-set") { Actions["role-set"](el.getAttribute("data-arg"), el); render(); } });
+
+// ---- settings and money as the web client builds them: secrets in four scopes, GitHub, model prices, a new budget ----
+var SECRETS = {
+  member: [["NPM_TOKEN", "12 Nov", "today 09:12"], ["FIGMA_TOKEN", "3 Oct", null]],
+  organization: [["SENTRY_AUTH_TOKEN", "20 Nov", "yesterday"], ["DATABASE_URL", "2 Nov", "today 13:58"]],
+  project: [["STAGING_API_KEY", "28 Nov", "today 14:02"], ["CRATES_IO_TOKEN", "14 Nov", "Thursday"], ["DATABASE_URL", "30 Nov", "today 14:02", "Used instead of the organization's DATABASE_URL in this project"]],
+  issue: [["PAIRING_TEST_CODE", "today 13:40", "today 14:02"]],
+};
+var SECRET_TEXT = {
+  member: ["My secrets", "Given as environment variables only to runs you are responsible for. An issue secret with the same name takes precedence."],
+  organization: ["Organization secrets", "Given to runs in this organization as environment variables unless a narrower scope overrides them."],
+  project: ["Project secrets", "Given to this project's runs as environment variables unless a member or issue secret overrides them."],
+  issue: ["Issue secrets", "Given only to this issue's runs as environment variables. They override secrets with the same name from broader scopes."],
+};
+function secretList(scope) {
+  if (state.q.sec === "empty") return [];
+  return SECRETS[scope].filter(function (s) { return !(state.secretGone || {})[scope + "|" + s[0]]; });
+}
+function secretMay(scope) { return scope === "member" || scope === "issue" || state.q.as !== "member"; }
+function SecretsBlock(scope, compact) {
+  var tx = SECRET_TEXT[scope], may = secretMay(scope), list = secretList(scope), st = state.q.sec;
+  var body;
+  if (st === "loading") body = '<p class="sx-note muted" role="status">Loading secret names…</p>';
+  else if (st === "error") body = '<div class="sx-note row" role="alert" style="gap:10px;flex-wrap:wrap"><span>Could not load secret names.</span><button class="btn btn-outline btn-sm"' + act("toast", "Loaded") + ">Try again</button></div>";
+  else if (!list.length) body = '<p class="sx-note muted">No secrets in this scope.</p>';
+  else body = list.map(function (s) {
+    return '<div class="sxrow"><span class="col"><code class="mono sx-name">' + s[0] + '</code><span class="muted" style="font-size:12.5px">Updated ' + s[1] + " · " + (s[2] ? "Last used " + s[2] : "Never used") + "</span>" + (s[3] ? '<span class="faint" style="font-size:12px">' + s[3] + "</span>" : "") + "</span>" +
+      (may ? '<span class="row" style="gap:6px"><button class="btn btn-outline btn-sm" aria-label="Replace ' + s[0] + '"' + act("open-dlg", "secret-replace|" + scope + "/" + s[0]) + '>Replace</button><button class="btn btn-ghost btn-sm" aria-label="Delete ' + s[0] + '"' + act("open-dlg", "secret-delete|" + scope + "/" + s[0]) + ">Delete</button></span>" : "") + "</div>";
+  }).join("");
+  return '<div class="block' + (compact ? " sx-compact" : "") + '"><div class="block-h"><h3 class="grow">' + tx[0] + "</h3>" + (may ? '<button class="btn btn-outline btn-sm"' + act("open-dlg", "secret-add|" + scope) + ">" + icon("plus", "sm") + "Add secret</button>" : "") + "</div>" +
+    '<p class="sx-lead muted">' + tx[1] + (may ? "" : " Only owners and admins can change these secrets.") + "</p>" + body + "</div>";
+}
+function secretForm(title, scope, name, button, doAct) {
+  var bad = state.q.sx, fixed = !!name;
+  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="sx-h"><div class="dlg-h"><h2 id="sx-h">' + title + '</h2></div><div class="dlg-b col" style="gap:10px">' +
+    '<p class="muted" style="font-size:12.5px">' + SECRET_TEXT[scope][1] + "</p>" +
+    '<div class="auth-f"><label for="sx-n">Environment variable name</label><input id="sx-n" class="input mono" autocomplete="off" spellcheck="false"' + (fixed ? ' value="' + esc(name) + '" readonly' : bad === "name" ? ' value="GREMLET_TOKEN" aria-invalid="true"' : bad ? ' value="STRIPE_TEST_KEY"' : ' placeholder="STRIPE_TEST_KEY"') + ">" + (bad === "name" && !fixed ? '<small class="bad">Use an environment variable name other than PATH, HOME, or a name starting with GREMLET_.</small>' : "") + "</div>" +
+    '<div class="auth-f"><label for="sx-v">Secret value</label><input id="sx-v" class="input mono" type="password" autocomplete="off"' + (bad === "value" ? ' aria-invalid="true"' : "") + ">" + (bad === "value" ? '<small class="bad">Enter a value between 1 byte and 64 KiB with no null characters.</small>' : "<small>The value is never shown again. Use a scoped, revocable credential.</small>") + "</div>" +
+    (bad === "fail" ? '<p class="auth-err" role="alert">' + icon("alert", "sm") + "<span>Could not save the secret. Enter the value again to retry.</span></p>" : "") +
+    '</div><div class="dlg-f"><button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><span class="grow"></span><button class="btn btn-primary"' + act(doAct, scope + "/" + (name || "")) + ">" + button + "</button></div></div>";
+}
+Dialogs["secret-add"] = function (arg) { return secretForm("Add secret", SECRETS[arg] ? arg : "member", null, "Save secret", "secret-saved"); };
+Dialogs["secret-replace"] = function (arg) { var p = String(arg || "member/NPM_TOKEN").split("/"); return secretForm("Replace " + esc(p[1]), p[0], p[1], "Replace secret", "secret-saved"); };
+Dialogs["secret-delete"] = function (arg) {
+  var p = String(arg || "member/NPM_TOKEN").split("/");
+  return '<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="sd-h"><div class="dlg-h"><h2 id="sd-h">Delete ' + esc(p[1]) + '</h2></div><div class="dlg-b col" style="gap:10px"><p>New runs will no longer receive <code class="mono">' + esc(p[1]) + "</code> from this scope. A broader secret with the same name may apply instead.</p>" +
+    (state.q.sx === "fail" ? '<p class="auth-err" role="alert">' + icon("alert", "sm") + "<span>Could not delete the secret.</span></p>" : "") +
+    '</div><div class="dlg-f"><button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><span class="grow"></span><button class="btn btn-solid"' + act("secret-deleted", p[0] + "/" + p[1]) + ">Delete secret</button></div></div>";
+};
+Actions["secret-saved"] = function (a) { state.dialog = null; var n = a.split("/")[1]; toast(n ? n + " replaced. Runs get the new value from their next start." : "Secret saved. Runs get it from their next start."); };
+Actions["secret-deleted"] = function (a) { var p = a.split("/"); state.secretGone = state.secretGone || {}; state.secretGone[p[0] + "|" + p[1]] = true; state.dialog = null; toast(p[1] + " deleted."); };
+function SecretsSettings() {
+  return '<h2 class="h2">Secrets</h2><p class="lead">Values are never shown again. A value a program prints can enter the transcript. Use scoped, revocable credentials.</p>' + SecretsBlock("member") + SecretsBlock("organization") +
+    '<p class="faint" style="font-size:12px;max-width:640px">A project has its own in its Settings, and an issue in its Overview. The narrowest one with a name wins: issue, then yours, then the project, then the organization.</p>';
+}
+
+// ---- Settings → GitHub ----
+function GitHubSettings() {
+  var st = state.q.gh || "", may = state.q.as !== "member";
+  var note = {
+    created: ["done", "The GitHub App was created. Install it on the repositories your teams work on."],
+    connected: ["done", "The installation is connected to this organization."],
+    requested: ["clock", "The installation was requested. An owner of the GitHub organization approves it on GitHub."],
+    error: ["bad", "GitHub setup did not finish. Start again; the instance's log says why."],
+    other: ["bad", "Another organization of this instance already connected this installation."],
+    account: ["bad", "Your GitHub account cannot see this installation of the App. Install it again from an account that can."],
+    link: ["bad", "This link was used before, has expired, or was not issued by this instance. Start again from this page."],
+    exists: ["bad", "This instance already has a GitHub App. Delete the one GitHub just created."],
+    noinst: ["bad", "GitHub did not say which installation it made. Install the App again."],
+    refused: ["bad", "GitHub refused a step of the setup. Start again; the instance's log says why."],
+    nostart: ["bad", "The installation could not be started."],
+  }[st];
+  var top = note ? '<div class="callout' + (note[0] === "bad" ? " bad" : "") + '" role="' + (note[0] === "bad" ? "alert" : "status") + '">' + icon(note[0] === "bad" ? "alert" : note[0] === "clock" ? "clock" : "st-done") + "<span>" + note[1] + "</span></div>" : "";
+  var lead = '<h2 class="h2">GitHub</h2><p class="lead">One GitHub App serves the whole instance. Teams clone and push through short-lived tokens the platform mints for each run; no token is stored.</p>';
+  var remote = '<div class="block"><div class="setrow" style="grid-template-columns:20px minmax(0,1fr)">' + icon("terminal") + '<span class="col"><b style="font-weight:600">Another git remote</b><span class="muted" style="font-size:12.5px">Works with no setup: clone, branch, commit, push. The deliverable is the pushed branch.</span></span></div></div>';
+  if (st === "unconfigured") return lead + '<div class="block"><p class="sx-note muted">This instance is not configured for GitHub.</p></div>' + remote;
+  if (st === "address") return lead + '<div class="block"><p class="sx-note muted">The instance needs its public address (GREMLET_PUBLIC_URL) before GitHub can send the browser back to it.</p></div>' + remote;
+  if (st === "none") return lead + '<div class="block"><div class="block-h"><h3>The App</h3></div><p class="sx-lead muted">This instance has no GitHub App yet. Create it, then install it.</p>' +
+    (may ? '<div class="gh-form"><div class="auth-f"><label for="gh-org">GitHub organization that owns the App</label><input id="gh-org" class="input" placeholder="gremlet"><small>Leave empty for your own account</small></div><button class="btn btn-primary"' + act("go", "settings/github?gh=created") + ">" + icon("external", "sm") + "Create the GitHub App</button></div>" : "") +
+    (may ? "" : '<p class="sx-note muted">An owner or admin who administers the instance creates its GitHub App.</p>') + "</div>" + remote;
+  var fresh = st === "created" || st === "requested" || st === "error" || st === "link";
+  var inst = fresh ? [] : [["gremlet", "selected repositories", "12 Nov", "Connected"], ["mira-kovac", "all repositories", "20 Nov", st === "suspended" ? "Suspended" : "Connected"]];
+  return lead + top +
+    '<div class="block"><div class="block-h"><h3>The App</h3></div><div class="setrow" style="grid-template-columns:20px minmax(0,1fr)">' + statusIcon("done") + '<span class="col"><b style="font-weight:600">App <span class="mono">gremlet-hq</span> on gremlet</b><span class="muted" style="font-size:12.5px">Pull requests, checks and reviews on the repositories it is installed on.</span></span></div></div>' +
+    '<div class="block"><div class="block-h"><h3 class="grow">Installations</h3>' + (may ? '<button class="btn btn-outline btn-sm"' + act("go", "settings/github?gh=connected") + ">" + icon("external", "sm") + "Install on GitHub</button>" : "") + "</div>" +
+    (inst.length ? inst.map(function (i) {
+      var bad = i[3] === "Suspended";
+      return '<div class="sxrow">' + '<span class="col"><b style="font-weight:600">' + i[0] + '</b><span class="muted" style="font-size:12.5px">' + i[1] + " · connected " + i[2] + (bad ? " · suspended on GitHub: teams cannot clone or push there until it is resumed" : "") + "</span></span>" + status(bad ? "paused" : "done", i[3]) + "</div>";
+    }).join("") : '<p class="sx-note muted">This organization has not connected an installation yet.</p>') + "</div>" + remote;
+}
+
+// ---- Usage: by model, and what the models cost ----
+var PRICES = [["Anthropic", "Opus 5.5", "4.00", "20.00", "0.20", "2026-11-01"], ["Anthropic", "Sonnet 5.5", "2.00", "10.00", "0.10", "2026-11-01"], ["OpenAI", "GPT-6.2 Sol", "2.00", "10.00", "0.10", "2026-11-14"], ["OpenAI", "GPT-6.1 Terra", "1.00", "5.00", null, "2026-11-14"]];
+function pricesSet() { return state.q.price !== "none"; }
+function UsageByModel() {
+  var rows = [["Opus 5.5", "18.2 h", "2.1M", 31, "$41.80"], ["Sonnet 5.5", "9.6 h", "0.9M", 24, "$14.90"], ["GPT-6.2 Sol", "6.2 h", "0.7M", 14, "$11.50"]];
+  if (state.q.used === "none") return '<section><div class="sec-h">By model</div><div class="block"><p class="sx-note muted">Nothing has been used in this period.</p></div></section>';
+  return '<section><div class="sec-h">By model</div><div class="block"><table class="tbl cards"><thead><tr><th>Model</th><th class="r">Run time</th><th class="r">Tokens</th><th class="r">Runs</th><th class="r">Cost (est.)</th></tr></thead><tbody>' + rows.map(function (r) {
+    return '<tr><td class="full"><b style="font-weight:600">' + r[0] + '</b></td><td class="r" data-l="Run time">' + r[1] + '</td><td class="r" data-l="Tokens">' + r[2] + '</td><td class="r" data-l="Runs">' + r[3] + '</td><td class="r" data-l="Cost (est.)">' + (pricesSet() ? r[4] : "–") + "</td></tr>";
+  }).join("") + "</tbody></table></div></section>";
+}
+function UsageUnpriced() {
+  if (state.q.unpriced !== "1" && pricesSet()) return "";
+  return '<div class="callout">' + icon("alert") + "<span><b>" + (pricesSet() ? "4" : "69") + " usage reports have no price, so their cost is not counted.</b> Set the price of their model below.</span></div>";
+}
+function PricesBlock() {
+  var may = state.q.as !== "member", none = !pricesSet();
+  var form = !may ? '<p class="sx-note faint" style="font-size:12px">An owner or an admin sets prices.</p>' :
+    '<div class="price-form"><div class="auth-f"><label for="pr-p">Provider</label><input id="pr-p" class="input" placeholder="Anthropic"></div><div class="auth-f"><label for="pr-m">Model</label><input id="pr-m" class="input" placeholder="Opus 5.5"></div>' +
+    '<div class="auth-f"><label for="pr-i">Input, $ per million tokens</label><input id="pr-i" class="input" inputmode="decimal"></div><div class="auth-f"><label for="pr-o">Output, $ per million tokens</label><input id="pr-o" class="input" inputmode="decimal"></div>' +
+    '<div class="auth-f"><label for="pr-c">Cached input (optional)</label><input id="pr-c" class="input" inputmode="decimal"></div><button class="btn btn-primary"' + act("toast", "Price set. It counts from now; earlier usage keeps the price it had.") + ">Set price</button></div>";
+  return '<section id="prices"><div class="sec-h">Model prices</div><div class="block">' +
+    (none ? '<p class="sx-note muted">No prices are set. Money budgets work only after prices are set: usage with no price counts nothing toward them, and no default prices ship with Gremlet.</p>' :
+      '<table class="tbl cards"><thead><tr><th>Model</th><th class="r">Input</th><th class="r">Output</th><th class="r">Cached input</th><th class="r">From</th></tr></thead><tbody>' + PRICES.map(function (p) {
+        return '<tr><td class="full"><span class="col"><b style="font-weight:600">' + p[1] + '</b><span class="muted" style="font-size:12.5px">' + p[0] + '</span></span></td><td class="r" data-l="Input">$' + p[2] + '</td><td class="r" data-l="Output">$' + p[3] + '</td><td class="r" data-l="Cached input">' + (p[4] ? "$" + p[4] : "–") + '</td><td class="r" data-l="From">' + p[5] + "</td></tr>";
+      }).join("") + "</tbody></table>") + form + "</div>" +
+    '<p class="faint" style="font-size:12px;margin-top:8px;max-width:640px">Dollars per million tokens. A price counts from the day it is set; setting a model again starts a new price and keeps the old one for earlier usage.</p></section>';
+}
+Dialogs["new-budget"] = function () {
+  var sc = state.nbScope || state.q.nbs || "team", ms = state.nbMeasure || state.q.nbm || "run_seconds";
+  var sel = function (id, label, opts, cur, actName) { return '<div class="auth-f"><label for="' + id + '">' + label + '</label><select id="' + id + '" class="select"' + (actName ? ' data-change="' + actName + '"' : "") + ">" + opts.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cur ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></div>"; };
+  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="nb-h"><div class="dlg-h"><h2 id="nb-h">New budget</h2></div><div class="dlg-b col" style="gap:10px">' +
+    sel("nb-s", "Applies to", [["organization", "The organization"], ["project", "A project"], ["team", "A team"]], sc, "nb-scope") +
+    (sc === "organization" ? "" : sel("nb-w", sc === "project" ? "Project" : "Team", [["", "Choose…"]].concat(sc === "project" ? Object.keys(DATA.projects).map(function (k) { return [k, DATA.projects[k].name]; }) : Object.keys(DATA.teams).map(function (k) { return [k, team(k).name]; })), "")) +
+    sel("nb-m", "Measure", [["run_seconds", "Run time (hours)"], ["tokens", "Tokens"], ["runs", "Runs"], ["cost", "Cost (US dollars)"]], ms, "nb-measure") +
+    sel("nb-p", "Period", [["day", "Day"], ["week", "Week"], ["month", "Month"], ["total", "Total"]], "week") +
+    '<div class="auth-f"><label for="nb-l">Limit</label><input id="nb-l" class="input" inputmode="decimal"></div>' +
+    (ms === "cost" && !pricesSet() ? '<div class="callout warn">' + icon("alert") + "<span>A money budget counts only usage that has a price. No prices are set yet, so it would count nothing until they are.</span></div>" : "") +
+    '<p class="faint" style="font-size:12px">' + (sc === "team" ? "A team's budget covers the team and the teams below it. " : "") + "Budgets nest: a team's fits inside its project's, and a project's inside the organization's. Reaching any of them pauses that scope. People are told at 50% and 80%.</p>" +
+    '</div><div class="dlg-f"><button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><span class="grow"></span><button class="btn btn-primary"' + act("nb-done") + ">New budget</button></div></div>";
+};
+Actions["nb-done"] = function () { state.dialog = null; state.nbScope = null; state.nbMeasure = null; toast("Budget set. It counts from the start of its period."); };
+document.addEventListener("change", function (ev) {
+  var el = ev.target, a = el.getAttribute && el.getAttribute("data-change");
+  if (a === "nb-scope") { state.nbScope = el.value; render(); }
+  if (a === "nb-measure") { state.nbMeasure = el.value; render(); }
+});
+function IssueSecrets() {
+  var list = secretList("issue");
+  return '<div class="sec"><div class="sec-h">Issue secrets<span class="count">' + list.length + '</span><span class="grow"></span><button class="btn btn-ghost btn-sm"' + act("open-dlg", "secret-add|issue") + ">" + icon("plus", "sm") + "Add</button></div>" +
+    list.map(function (s) { return '<div class="lrow" style="grid-template-columns:minmax(0,1fr) auto"><span class="col"><code class="mono sx-name">' + s[0] + '</code><span class="t2 faint" style="font-size:12px">' + (s[2] ? "Last used " + s[2] : "Never used") + '</span></span><span class="row" style="gap:2px"><button class="btn btn-ghost btn-sm" aria-label="Replace ' + s[0] + '"' + act("open-dlg", "secret-replace|issue/" + s[0]) + '>Replace</button><button class="btn btn-ghost btn-sm" aria-label="Delete ' + s[0] + '"' + act("open-dlg", "secret-delete|issue/" + s[0]) + ">Delete</button></span></div>"; }).join("") +
+    (list.length ? "" : '<p class="muted" style="font-size:12.5px">No secrets in this scope.</p>') +
+    '<p class="faint" style="font-size:12px;margin-top:6px">Given only to this issue\'s runs as environment variables. They override secrets with the same name from broader scopes.</p></div>';
+}
 
 // Logins belong to workers and API keys to the organization (D67, D70): the logins of a worker's page, the
 // sign-in dialog, "Stop using", the organization's API keys, and the credentials block of Usage.

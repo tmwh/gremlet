@@ -154,6 +154,9 @@ button.rule:hover { background: var(--muted); }
 .todo h3 { font-size: 13.5px; font-weight: 600; }
 .todo p { grid-column: 2; font-size: 12.5px; color: var(--muted-foreground); }
 .todo.locked { opacity: 0.55; }
+.todo-w { grid-column: 2; font-size: 12px; font-weight: 600; margin-top: 2px; }
+.todo.done .todo-w { color: var(--muted-foreground); font-weight: 500; }
+.sec-lead { font-size: 12.5px; margin: 0 0 8px; max-width: 640px; }
 
 /* palette */
 .palette input { width: 100%; height: 48px; border: 0; background: none; outline: none; padding: 0 16px; font-size: 15px; border-bottom: 1px solid var(--border); }
@@ -229,7 +232,7 @@ button.rule:hover { background: var(--muted); }
   .tbl.cards td.full { grid-column: 1 / -1; }
   .welcome { padding: 24px 16px; }
   .todo { grid-template-columns: 24px minmax(0, 1fr); }
-  .todo > .row { grid-column: 2; grid-row: 3; justify-self: start; margin-top: 8px; }
+  .todo > .row { grid-column: 2; grid-row: 4; justify-self: start; margin-top: 8px; }
   .todo > span:empty { display: none; }
   .setrow.acct { grid-template-columns: 24px minmax(0, 1fr) !important; }
   .setrow.acct > :last-child { grid-column: 2; justify-self: start; }
@@ -802,4 +805,22 @@ a.drv-row:hover { background: var(--muted); }
   .mrow { grid-template-columns: auto minmax(0, 1fr); }
   .mrow > :nth-child(3) { grid-column: 2; justify-self: start; }
   .mrow > .select:nth-child(3) { width: 100% !important; }
+}
+
+/* ---- secrets, GitHub, model prices ---- */
+.sx-lead { padding: 0 14px 10px; font-size: 12.5px; max-width: 640px; }
+.sx-note { padding: 12px 14px; }
+.sxrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--border); }
+.sx-name { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.gh-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 0 14px 4px; }
+.gh-form .btn { height: 36px; margin-top: 23px; }
+.price-form { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) auto; gap: 10px; align-items: end; padding: 12px 14px; border-top: 1px solid var(--border); }
+.price-form .btn { height: 36px; }
+.price-form label { font-size: 12px; font-weight: 500; color: var(--muted-foreground); }
+@media (max-width: 1100px) { .price-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .sxrow { grid-template-columns: minmax(0, 1fr); }
+  .gh-form, .price-form { grid-template-columns: minmax(0, 1fr); }
+  .gh-form .btn { margin-top: 0; height: 44px; justify-content: center; }
+  .price-form .btn { height: 44px; justify-content: center; }
 }

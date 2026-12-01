@@ -260,7 +260,7 @@ Every P0 surface, its layout, what it holds, its states, and its route in the pr
 | 19 | **Sign a worker in to a harness** | Two-step dialog: Terms · Sign in (a terminal); for oh-my-pi the provider comes first, from a list of those it is signed in to on that worker | Section 6.5 | personal or shared worker; unofficial client warning; a login already on the machine | AGT-4, WRK-17, D28, D33, D36, D67, D70 | `?dialog=signin` |
 | 20 | **Usage and budgets** | Tiles; by team; budgets; the credentials that paid | Section 6.7 | 80% reached, paused at 100%; the usage of a run not reported yet | AGT-9, AGT-19, GOV-1, GOV-2 | `/usage`, `?dialog=raise` |
 | 21 | **Settings** | Section list beside a page (a list that pushes on a phone) | Section 6.8 | | NTF-2, AGT-10, GOV-3, GOV-11, IAM-2, GIT-1, GIT-9, MCP-3 | `/settings/notifications` and siblings |
-| 22 | **Empty instance** | A five-step checklist in the normal shell | Section 6.9 | each step done, current or locked | INS-2 | `/welcome` |
+| 22 | **Empty instance** | A five-step checklist in the normal shell | Section 6.9 | each step done, next or later; all done; checking what is set up; as a member | INS-2 | `/welcome` with `?wstep=2` to `6`, `?wstep=0`, `?as=member` |
 | 23 | **Desktop additions** | Tray menu, native notification | Section 12 | | DSK-1, DSK-2 | `/desktop` |
 | 24 | **More** (phone) | A list | Usage, notifications, settings, pause all | | WEB-4 | `/more` |
 | 25 | **Project** | Header; tabs Teams · Issues · Context · Workspace · Settings | Section 6.4 | no team yet; paused; with and without a repository; the tree of its teams (row 47) | WEB-2, WRK-9, WRK-13, CTX-9, CTX-10, GOV-1, GOV-9, IAM-4, NCW-1 | `/project/GRM`, `/project/LCH`, `/issues`, `/context`, `/workspace`, `/settings` |
@@ -309,6 +309,9 @@ Every P0 surface, its layout, what it holds, its states, and its route in the pr
 | 68 | **Members and invitations** | Three blocks in Settings | The people with their roles; Invite by link; pending invitations (6.13) | as an owner, an admin and a member; a link just made; an invitation refused; a role change refused; no pending invitation | IAM-2 | `/settings/members` with `?as=admin` or `member`, `&inv=made` or `fail`, `&role=fail`, `&pend=0` |
 | 69 | **Who can see a project or a team** | A block in the project's and the team's Settings; two dialogs; a mark on headers, the sidebar and Organization | Everyone or only people given access; who has access and who gave it; give and remove (6.13) | open; private; as a member; a team in a private project; access to a team without its project; making it private, with a responsible member; giving access | IAM-4 | `/project/GRM/settings?vis=private`, `/team/web/settings?tvis=private` with `&vis=private`, `&as=member`; `?dialog=make-private&arg=project:GRM` with `&resp=1`, `&arg=team:web`; `?dialog=give-access&arg=project:GRM` |
 | 70 | **Nothing here that you can see** | An empty state in the shell | One sentence for a thing that is missing or private (6.13) | | IAM-4 | `/nothing` |
+| 71 | **Secrets** | A block per scope: two in Settings, one in a project's Settings, one at the foot of an issue's Overview; three dialogs | Names, when each was updated and last used; Add, Replace, Delete (6.8) | as a member; empty; loading; could not load; a name refused; a value refused; could not save; could not delete | SEC-1 | `/settings/secrets` with `?as=member`, `&sec=empty`, `loading` or `error`; `?dialog=secret-add&arg=member` with `&sx=name`, `value` or `fail`; `?dialog=secret-replace&arg=organization/DATABASE_URL`; `?dialog=secret-delete&arg=member/NPM_TOKEN`; `/project/GRM/settings`; `/issue/GRM-142?pane=overview` |
+| 72 | **GitHub** | Two blocks in Settings: the App, its installations | The App's name and whose it is; who installed it, on which repositories, since when, and its state (6.8) | no App yet; the App just created; an installation connected, requested, suspended; eight refusals; an instance not set up for GitHub, or without its public address; as a member | GIT-1 | `/settings/github` with `?gh=none`, `created`, `connected`, `requested`, `suspended`, `error`, `other`, `account`, `link`, `exists`, `noinst`, `refused`, `nostart`, `unconfigured` or `address`, `&as=member` |
+| 73 | **Usage by model; model prices; a new budget** | A table and a block on Usage; a dialog | Per model what it used; what each model costs and from when; the four things a budget is (6.7) | no prices; reports without a price; nothing used; no budgets; as a member; a cost budget while no prices are set; a budget for the organization | AGT-9, GOV-1, GOV-2 | `/usage` with `?price=none`, `?unpriced=1`, `?used=none`, `?bud=none`, `?as=member`; `?dialog=new-budget` with `&nbm=cost&price=none` or `&nbs=organization` |
 
 Specified here but not drawn in the prototype: the effective-permissions view (GOV-13, P1; 6.8), and the one rule for what is a member's (NTF-4, P1; 6.3), which changes what the inbox lists and no layout. Of the first release's screens (rows 44 to 50), the lists cut at 200 commits and 1,000 files and a checkout with no branch are specified in 6.1 and not drawn.
 
@@ -821,12 +824,18 @@ The issue's Context pane (6.1) is the same information for one run, frozen at th
 
 ### 6.7 Usage, budgets, limits
 
-**Usage and budgets** has four blocks:
+**Usage and budgets** opens with one sentence, "What your teams used, what they may use, and what the models cost.", and has six blocks: the four below, with **By model** after the second and **Model prices** after the third.
 
-1. **Tiles** for the period (this week / this month): run time, tokens, runs, cost. Cost carries the badge **Estimate** whenever any of it comes from a subscription: "Subscriptions have no per-token price. This is what the same tokens would cost on the API."
+1. **Tiles** for the period (this week / this month): run time, tokens, runs, cost. Cost carries the badge **Estimate** whenever any of it comes from a subscription: "Subscriptions have no per-token price; this is what the same tokens would cost at the prices set below."
 2. **By project and team**: a row per project with its budget for the period, then its teams in reporting order: run time, tokens, runs, cost, and the team's budget as a bar with its sentence ("81% of 20 h a week · you were told at 80%").
-3. **Budgets**: every budget as scope, measure, period, bar and state: *Within budget*, *80% reached*, or *Paused N issues* with **Raise**. "New budget" asks for exactly those four things (GOV-1). Budgets nest: a team's budget fits inside its project's, and a project's inside the organization's; reaching any of them pauses that scope.
+3. **Budgets**: every budget as scope, measure, period, bar and state: *Within budget*, *80% reached*, or *Paused N issues* with **Raise**. "New budget" asks for exactly those four things (GOV-1). Budgets nest: a team's budget fits inside its project's, and a project's inside the organization's; reaching any of them pauses that scope. The block says so in the web client's words: "Budgets nest: a team's fits inside its project's, and a project's inside the organization's. Reaching any of them pauses that scope. People are told at 50% and 80%." With none it reads "No budgets are set. Nothing limits what your teams use." A member who is not an owner or an admin has neither New budget nor Raise and reads "An owner or an admin sets and raises budgets."
 4. **Credentials**: each worker login and organization key that paid, with its limit as last seen. A footnote keeps the figures honest: "Limits are what the harness last reported. An account used outside Gremlet moves without Gremlet seeing it."
+
+**By model** is a third table, under By project and team: a row per model with its run time, tokens, runs and cost. A period in which nothing ran shows "Nothing has been used in this period." in place of each table, and usage that belongs to no team, project or model is a row named "Not attributed". Each block loads by itself and says "Loading…", or what it could not load: "Could not load this.", "Could not load the budgets.", "Could not load the prices." (specified here, not drawn).
+
+**Model prices** is the block after Budgets. Gremlet ships with no prices, and a cost is counted only from a price somebody set. A row per model: the model and its provider; input, output and cached input in dollars per million tokens; the day the price counts from. An owner or an admin sets one with five fields (Provider, Model, Input, Output, Cached input (optional)) and **Set price**. Setting a model again starts a new price and keeps the old one for earlier usage. Everyone else reads "An owner or an admin sets prices." With no price set the block says "No prices are set. Money budgets work only after prices are set: usage with no price counts nothing toward them, and no default prices ship with Gremlet.", the Cost tile reads $0.00 without its Estimate badge, the cost columns hold a dash, and the page opens with "69 usage reports have no price, so their cost is not counted. Set the price of their model below." The same line, with its count, shows whenever a model that ran has no price.
+
+**New budget** asks for four things: what it applies to (the organization, a project or a team; a team's budget covers the teams below it), the measure (run time in hours, tokens, runs, or cost in US dollars), the period (a day, a week, a month, or in total) and the limit. A cost budget made while no prices are set says so before it is saved: "A money budget counts only usage that has a price. No prices are set yet, so it would count nothing until they are."
 
 **Thresholds** (GOV-2): at 50% an update, at 80% a notification and an amber bar, at 100% the scope is paused: its running run is stopped with session and workspace saved, the issue shows "Paused by budget", and the people who can raise the budget get a Budget ask. **Raise** is a small dialog: the budget, what is used, what is paused and since when, the new limit, and whether it applies from now on or for this period only. Its button says what it does: "Raise to 60 and resume". It also says who may: "Web team cannot raise its own budget; this needs you or another admin."
 
@@ -844,6 +853,7 @@ Two groups, so that nobody has to wonder whether a switch is theirs or everybody
 | - | - |
 | Appearance | Mode (system, light, dark); the theme, picked from a gallery (below); gremlin motion; the tab strip on the web. |
 | Notifications | Push on this device, with its states; the member's devices; what is pushed, a switch per kind of card; what a push shows (section 8). |
+| Secrets | My secrets, then the organization's (below). |
 | API keys (organization, owners and admins) | One key per harness, and for oh-my-pi one per provider that takes a key (Anthropic, Google, OpenAI), each a row of its own with its limit as last seen (AGT-4; section 16, question 23). A run of oh-my-pi uses the key for the provider of its team lead's model, and each oh-my-pi row says so: "atlas runs oh-my-pi on the organization's keys, and on this one when the team lead's model is Anthropic's." A row without a key names its provider ("No Google key") and says what waits for it. **Add key**, **Replace key**, **Remove key** on each row; the provider is fixed by the row and is not typed ("Add a Google key for oh-my-pi"). Removing asks first and says who runs on the key ("Workers that are not signed in to Codex CLI can no longer run its teams.", or for oh-my-pi "oh-my-pi teams whose lead's model is Anthropic's can no longer run on workers that are not signed in."). The oh-my-pi block also names the workers in containers, which run oh-my-pi on these keys only (6.5). The lead sentence: "A worker that is not signed in to a harness uses the organization's key for it. Workers created on demand use only these. oh-my-pi takes a key per provider, and a run uses the one for the provider of its team lead's model." Member accounts, their order, the fallback switch and same-provider routing are gone (D67). |
 
 **Themes** (the owner's decision of 2026-12-01, which replaced the choice of one visual direction). Gremlet has many themes and a person switches between them. Appearance opens with the sentence "How Gremlet looks to you. Nobody else sees your choice."
@@ -867,10 +877,32 @@ A theme changes colour, type and the shape of corners. The layout, the component
 | Approvals | The gated actions (merge, publish or deploy, send a message outside, delete what cannot be restored, hire a team, spend above a budget), each set to Allowed, Asks first or Never; a team or a project can only be stricter. Two rows are locked with the reason: changing a rule or a skill always asks, "an agent never widens its own powers without a person". |
 | Run guards | How often an issue and a team may start runs, how many runs in a row may change nothing before an issue is held, and how failed starts are retried; for the organization, and narrower for a team (6.11). |
 | Rules | Organization rules and the list of disciplines. |
-| Git and connections | The GitHub App with a **Test** button that reports which step worked; the plain git remote as the always-available fallback. |
+| GitHub | The instance's GitHub App and this organization's installations of it (below); another git remote as the fallback that needs no setup. |
 | Security | Subscription logins through unofficial clients (Allowed or Forbidden, GOV-11, with what each does to existing accounts); Pause all teams; the address of the Gremlet toolset for other clients (MCP-3). |
 
 Every setting that changes what an agent may do says when it takes effect (now, or from the next run) and writes to the audit trail.
+
+**Secrets.** A secret is a name and a value that runs get as an environment variable. There are four scopes, and each has a block of the same shape: **My secrets** and **Organization secrets** in Settings → Secrets, **Project secrets** in the project's Settings, **Issue secrets** at the foot of the issue's Overview. Each block says in one sentence who gets its values and what overrides them; the narrowest scope that has a name wins: the issue, then the member, then the project, then the organization. A row is the name, when it was updated and when a run last used it ("Never used" otherwise), **Replace** and **Delete**. A value is never shown again. Add and Replace are one dialog: the name (fixed when replacing), the value, and "The value is never shown again. Use a scoped, revocable credential." A name Gremlet keeps for itself is refused under its field ("Use an environment variable name other than PATH, HOME, or a name starting with GREMLET_."), and so is a value outside 1 byte to 64 KiB. Delete asks once and says what follows: "New runs will no longer receive NPM_TOKEN from this scope. A broader secret with the same name may apply instead." Everyone changes their own and an issue's. Owners and admins change the organization's and a project's; others read the names under "Only owners and admins can change these secrets." Where a project's secret has the name of one of the organization's, its row says which one is used.
+
+**GitHub.** "One GitHub App serves the whole instance. Teams clone and push through short-lived tokens the platform mints for each run; no token is stored." The page has two blocks. *The App*: before one exists, an owner or an admin gets a field for the GitHub organization that owns it ("Leave empty for your own account") and **Create the GitHub App**, which goes to GitHub and comes back; everyone else reads "An owner or admin who administers the instance creates its GitHub App." Once it exists the block reads "App gremlet-hq on gremlet": its name, which opens the App on GitHub, and the account that owns it. *Installations*: a row per installation connected to this organization, with whose it is, "all repositories" or "selected repositories", when it was connected, and **Connected** or **Suspended**; **Install on GitHub** for an owner or an admin; with none, "This organization has not connected an installation yet." An instance set up without GitHub says "This instance is not configured for GitHub." in place of the blocks, and one that does not know its own address says "The instance needs its public address (GREMLET_PUBLIC_URL) before GitHub can send the browser back to it." Another git remote stays the fallback that needs no setup.
+
+Coming back from GitHub shows one line above the blocks, in the web client's words:
+
+| When | The line |
+| - | - |
+| The App was created | "The GitHub App was created. Install it on the repositories your teams work on." |
+| An installation was connected | "The installation is connected to this organization." |
+| It waits for approval | "The installation was requested. An owner of the GitHub organization approves it on GitHub." |
+| The link is old, or not this instance's | "This link was used before, has expired, or was not issued by this instance. Start again from this page." |
+| There is no App | "This instance has no GitHub App yet. Create it, then install it." |
+| The account cannot see the installation | "Your GitHub account cannot see this installation of the App. Install it again from an account that can." |
+| Another organization has it | "Another organization of this instance already connected this installation." |
+| A second App was made | "This instance already has a GitHub App. Delete the one GitHub just created." |
+| GitHub named no installation | "GitHub did not say which installation it made. Install the App again." |
+| GitHub refused a step | "GitHub refused a step of the setup. Start again; the instance's log says why." |
+| Anything else | "GitHub setup did not finish. Start again; the instance's log says why." |
+
+A step that cannot start says so in the same place: "The GitHub App could not be started." or "The installation could not be started."
 
 **Effective permissions** (GOV-13, P1; specified here, not drawn). "What may this team do, and who said so?" gets the kind of answer that "what is this agent told, and why?" has in Effective context (6.6), in the same layout. It is a view on a team's settings, where the lead or a subagent is chosen, and on a member's row in Members. It lists every permission that applies, grouped as the PRD groups them: capability groups; tools and connections; repository access; approval gates; the autonomy level; hiring limits. Each line has its value and a chip for its source: the organization's, the project's or the team's policy, the template, the hire, the role, or **Default**. A second list, **Denied**, holds everything refused, each with its reason in one of four fixed phrases: not granted; the responsible member lacks it; asks first; not enforced by this harness (D39). The view is read-only, and a source chip links to where that value is set. Three blocks drawn in this document are parts of it already and use its words: "In force" in the hiring policy, the source chip on every line of "What applies to" in the workspace policy, and Repository access. The view is computed by the rule that decides each call, so the toolset and the API return the same list.
 
@@ -878,17 +910,19 @@ Every setting that changes what an agent may do says when it takes effect (now, 
 
 The first screen after creating the admin account is the normal shell with an empty sidebar ("No projects yet") and one page: **"Nobody home yet. Five steps from an empty instance to teams that work while you do something else. About ten minutes."**
 
-| Step | What it opens | Done when |
-| - | - | - |
-| 1. Create your organization | (done by the setup wizard, INS-2) | Always done on arrival |
-| 2. Add a worker | The pairing dialog; in the desktop app the first choice is "This computer" | A worker is online |
-| 3. Sign in a harness | The sign-in dialog on that worker, or the organization's API key in Settings | The worker has a credential for one harness |
-| 4. Add a project and pick its staffing | The Add a project dialog (6.4). Where the work lives: a repository (GitHub App or a plain remote) or "just a folder for documents". Then who works on it: a managing team with teams under it, or one team, from a template, with the worker and account from steps 2 and 3 preselected. Required: teams are hired into a project, so there is always at least one. | A project exists and has a team |
-| 5. Give it its first issue | New issue in that project. "One sentence is enough. A managing team gives it to a free team, or hires one." | The first run starts |
+| Step | What it says | Its button | Done when |
+| - | - | - | - |
+| 1. Pair a worker | "A worker is a machine that runs your agents. Pair this computer or another one with a code." | Open Workers | A worker is online |
+| 2. Sign the worker in to a harness | "Sign the worker in to Claude Code, Codex CLI or oh-my-pi, or add an organization API key in Settings." | Open Workers | The worker has a credential for one harness |
+| 3. Add a repository | "Create a project and say where its work lives: a repository, or just a folder for documents." | Open Projects | A project exists |
+| 4. Create a team | "Teams are hired into a project: a lead and a roster that run on your worker." | Open Teams | A team exists |
+| 5. Assign an issue | "One sentence is enough. A team starts a run on it." | New issue | An issue exists |
 
-Only the current step has a button; done steps are ticked and later ones are dimmed, so there is one obvious thing to do. Each step can also be done from its normal place and the checklist notices. After step 5 the page says "That is everything. Your team is working. You will hear from it when it needs a decision." and links to the inbox; the checklist then disappears from the sidebar. Below the list, one line for people who prefer to ask: "You can also set all of this up by asking: connect any MCP client to this instance and say what you want."
+These are the web client's steps (17.9). The organization is not one of them: first-run setup made it (6.13). Each step carries one word: **Done**, **Next** or **Later**. A done step is ticked and has no button; the next step's button is filled; the later ones are dimmed and keep an outlined button, so there is one obvious thing to do and nothing is out of reach. While the platform is asked what exists, the list's place reads "Checking what is set up…". A member who is not an owner or an admin sees one sentence and no list: "Owners and admins set this instance up."
 
-A person invited to an existing organization skips to a shorter list: pair their own computer and sign it in, if they want their own subscription to run their work, then "Say hello to a team".
+Each step can also be done from its normal place and the checklist notices. After step 5 the page says "That is everything. Your team is working. You will hear from it when it needs a decision." and links to the inbox; the checklist then disappears from the sidebar. Below the list, one line for people who prefer to ask: "You can also set all of this up by asking: connect any MCP client to this instance and say what you want."
+
+A person invited to an existing organization skips to a shorter list (drawn here, not in the web client; 17.9): pair their own computer and sign it in, if they want their own subscription to run their work, then "Say hello to a team".
 
 ### 6.10 The workspace of a project
 
@@ -1605,7 +1639,7 @@ Sign in, first-run setup, the invitation page and Members are built; the drawing
 | 89 | Whether making a project or a team private asks first. | Yes: it names the members who stop seeing it and lets the person give access in the same step. Opening it again asks nothing. | Who can see it | Assumed |
 | 90 | What happens to the list when a private one is opened again. | It is kept for when it is private again, and the block says so. | Who can see it | Assumed. The platform keeps the grants. |
 | 91 | Whether a member who sees a private project or team may read who else does. | Yes, without controls. | Who can see it, as a member | As built: reading the list is allowed to anyone who sees it. |
-| 92 | Whether the member responsible for a private team sees it without access. | No: they are ticked in the question, with the reason. | Make it private | Taken from the operations' text; the rule in the database was not read. |
+| 92 | Whether the member responsible for a private team sees it without access. | No: they are ticked in the question, with the reason. | Make it private | As built: the rule that decides who sees a team counts an owner, an admin, a visible team in a visible project, or a grant, and never who is responsible for it. |
 | 93 | What a link to something private shows. | One page for missing and private alike. | Nothing here | As built: the platform answers both as not found. |
 | 94 | Where a new project's visibility is chosen. | In the first step of Add a project, set to everyone. | Add a project | Settled by the owner (2026-12-01): a new project is shared. |
 | 95 | Whether a role change asks first. | No. The select applies and a toast says it. | Members | As built |
@@ -1623,3 +1657,32 @@ Sign in, first-run setup, the invitation page and Members are built; the drawing
 | The whole of Who can see it | `visibility` on a project and a team; the access operations; the members |
 
 **Not drawn, because the platform has no operation for it:** removing a member; resetting a password; a member's email in the list of members, so two people of one name cannot be told apart.
+
+### 17.9 Settings, usage and the checklist as the web client has them
+
+Secrets, the GitHub page, model prices, usage by model, the budget form and the checklist are built; the drawing follows them, in their words. None of the rows below changes what the platform does. Nobody has judged them.
+
+| # | Open | The design shows | Where it shows | Status |
+| - | - | - | - | - |
+| 98 | Where secrets live. | A Secrets section of Settings (mine, then the organization's); a block in a project's Settings; a block at the foot of an issue's Overview. | Settings, a project, an issue | As built, except the issue's: the web client shows it under the issue, and the Overview is the drawing's place for it. |
+| 99 | Which secret is used when two have one name. | A project's row says when it is used instead of the organization's. | Secrets | Assumed. It needs nothing: the client lists both scopes. |
+| 100 | The list of settings. | Two groups, with Secrets under You and GitHub in the organization's. | Settings | The web client has one list: API keys, GitHub, Hiring policy, Secrets, Security, Team templates, with Members and Notifications on their branches. Appearance is a menu in its header, with the mode and the theme; the drawing keeps the page with the gallery. |
+| 101 | The GitHub page. | The App and its installations. | Settings → GitHub | As built. The Test button drawn before is gone: no operation checks a connection, and each installation shows its state. |
+| 102 | How usage is broken down. | One table by project with its teams and their budgets, then By model. | Usage | The web client has three flat tables: By team, By project, By model. The nested table needs the same three reads and the budgets. |
+| 103 | Where a new budget is made. | A dialog with the four fields. | Usage | The web client has the form on the page, under the budgets. |
+| 104 | Raising a budget. | A dialog: what is paused, the new limit, from now on or for this period only. | Usage | The web client asks for the new limit in the budget's row, once a threshold is reached; its button reads "Raise to 60 and resume". "This period only" needs a field on a budget. |
+| 105 | The steps of the checklist. | The web client's five: a worker, a harness, a repository, a team, an issue. | The empty instance | As built. Before, the list began with the organization and joined the project and its staffing in one step (section 15, decision 25); a button now opens the page and not the dialog. |
+| 106 | Which steps have a button. | Every step that is not done; the next one's is filled. | The empty instance | As built. Before, only the current step had one. |
+| 107 | What a member who is not an owner or an admin sees. | One sentence and no list. | The empty instance | As built |
+| 108 | Cost while no prices are set. | $0.00, a dash in the cost columns, and the line about reports without a price. | Usage | As built in its words; the dashes are the drawing's: the web client shows $0.00 in each row. |
+
+**Drawn, and not in the web client:**
+
+| The design shows | It needs |
+| - | - |
+| Credentials: each login and key that paid, with its limit as last seen | What each login and key paid in the period |
+| "The usage of 1 run is not known yet." | The runs whose usage has not been reported |
+| A team's budget as a bar in its row of the usage table | Nothing more than the budgets |
+| "Paused 2 issues" on a budget, and in Raise which issues it stopped and since when | The issues a budget holds; the web client's row says "Paused" |
+| The short list for a person invited to an existing organization | Nothing; it is a second list |
+| Approvals, Run guards and Rules as pages of Settings | Their pages; the operations exist for gate policies and rules |

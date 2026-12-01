@@ -14,18 +14,22 @@ Screens.usage = {
     var budgets = [
       ["Gremlet HQ", "Estimated cost", "month", "$68.20 of $400", 17, "ok"], ["Gremlet · project", "Run time", "week", "31.9 of 55 h", 58, "ok"], ["Core team · in Gremlet", "Run time", "week", "16.1 of 20 h", 80, "warn"], ["Web team · in Gremlet", "Runs", "day", "40 of 40", 100, "bad"], ["Launch · project", "Run time", "week", "2.1 of 6 h", 35, "ok"],
     ];
-    var raised = state.raised;
+    var raised = state.raised, mayBud = state.q.as !== "member", nothing = state.q.used === "none";
+    if (state.q.bud === "none") budgets = [];
+    var noUse = '<p class="sx-note muted">Nothing has been used in this period.</p>';
+    if (!pricesSet()) { rows = rows.replace(/\$[0-9.]+/g, "–"); budgets = budgets.slice(1); }
     return ScenarioBanner() + '<header class="vh"><h1>Usage and budgets</h1><span class="grow"></span><span class="seg"><button aria-pressed="true">This week</button><button aria-pressed="false">This month</button></span></header>' +
       '<div class="page"><div class="page-in stack-v">' +
-      '<div class="grid4 keep2"><div class="tile"><span class="cap">Run time</span><span class="big">34.0 h</span></div><div class="tile"><span class="cap">Tokens</span><span class="big">3.7M</span></div><div class="tile"><span class="cap">Runs</span><span class="big">69</span></div><div class="tile"><span class="cap">Cost <span class="badge" title="Subscriptions have no per-token price. This is what the same tokens would cost on the API.">Estimate</span></span><span class="big">$68.20</span></div></div>' +
-      UsageUnknown() +
-      '<section><div class="sec-h">By project and team</div><div class="block"><table class="tbl cards"><thead><tr><th>Team</th><th class="r">Run time</th><th class="r">Tokens</th><th class="r">Runs</th><th class="r">Cost (est.)</th><th>Budget</th></tr></thead><tbody>' + rows + "</tbody></table></div></section>" +
-      '<section><div class="sec-h">Budgets<span class="grow"></span><button class="btn btn-outline btn-sm"' + act("toast", "A budget is a scope, a measure, a period, and a limit") + ">" + icon("plus", "sm") + 'New budget</button></div><div class="block">' + budgets.map(function (b) {
+      '<p class="lead">What your teams used, what they may use, and what the models cost.</p>' +
+      '<div class="grid4 keep2"><div class="tile"><span class="cap">Run time</span><span class="big">' + (nothing ? "0 h" : "34.0 h") + '</span></div><div class="tile"><span class="cap">Tokens</span><span class="big">' + (nothing ? "0" : "3.7M") + '</span></div><div class="tile"><span class="cap">Runs</span><span class="big">' + (nothing ? "0" : "69") + '</span></div><div class="tile"><span class="cap">Cost' + (pricesSet() && !nothing ? ' <span class="badge" title="Subscriptions have no per-token price; this is what the same tokens would cost at the prices set below.">Estimate</span>' : "") + '</span><span class="big">' + (pricesSet() && !nothing ? "$68.20" : "$0.00") + "</span></div></div>" +
+      UsageUnknown() + UsageUnpriced() +
+      '<section><div class="sec-h">By project and team</div><div class="block">' + (nothing ? noUse + "</div></section>" : '<table class="tbl cards"><thead><tr><th>Team</th><th class="r">Run time</th><th class="r">Tokens</th><th class="r">Runs</th><th class="r">Cost (est.)</th><th>Budget</th></tr></thead><tbody>' + rows + "</tbody></table></div></section>") + UsageByModel() +
+      '<section><div class="sec-h">Budgets<span class="grow"></span>' + (mayBud ? '<button class="btn btn-outline btn-sm"' + act("dialog", "new-budget") + ">" + icon("plus", "sm") + "New budget</button>" : "") + '</div><p class="sec-lead muted">Budgets nest: a team\'s fits inside its project\'s, and a project\'s inside the organization\'s. Reaching any of them pauses that scope. People are told at 50% and 80%.</p><div class="block">' + (budgets.length ? "" : '<p class="sx-note muted">No budgets are set. Nothing limits what your teams use.</p>') + budgets.map(function (b) {
         var hit = b[5] === "bad" && !raised;
         return '<div class="setrow" style="grid-template-columns:minmax(0,1fr) minmax(120px,200px) auto"><span class="col"><b style="font-weight:600">' + b[0] + '</b><span class="muted" style="font-size:12px">' + b[1] + " per " + b[2] + '</span></span><span class="col" style="gap:4px"><span class="meter ' + (hit ? "bad" : b[5] === "bad" ? "" : b[5]) + '"><i style="width:' + (b[5] === "bad" && raised ? 67 : b[4]) + '%"></i></span><span class="faint num" style="font-size:12px">' + (b[5] === "bad" && raised ? "40 of 60" : b[3]) + "</span></span>" +
-          (hit ? '<span class="row">' + status("paused", "Paused 2 issues") + '<button class="btn btn-outline btn-sm"' + act("dialog", "raise") + ">Raise</button></span>" : b[5] === "warn" ? status("needs", "80% reached") : status("done", "Within budget")) + "</div>";
-      }).join("") + "</div></section>" +
-      UsageCredentials() + "</div></div>";
+          (hit ? '<span class="row">' + status("paused", "Paused 2 issues") + (mayBud ? '<button class="btn btn-outline btn-sm"' + act("dialog", "raise") + ">Raise</button>" : "") + "</span>" : b[5] === "warn" ? status("needs", "80% reached") : status("done", "Within budget")) + "</div>";
+      }).join("") + "</div>" + (mayBud ? "" : '<p class="faint" style="font-size:12px;margin-top:8px">An owner or an admin sets and raises budgets.</p>') + "</section>" +
+      PricesBlock() + UsageCredentials() + "</div></div>";
   },
 };
 Dialogs.raise = function () {
@@ -33,7 +37,7 @@ Dialogs.raise = function () {
 };
 Actions["do-raise"] = function () { state.raised = true; state.dialog = null; if (state.run === "budget") state.run = "live"; toast("Limit raised. 2 issues resumed."); };
 
-var SETNAV = [["You", [["appearance", "Appearance"], ["notifications", "Notifications"]]], ["Gremlet HQ", [["members", "Members"], ["templates", "Team templates"], ["hiring", "Hiring policy"], ["approvals", "Approvals"], ["guards", "Run guards"], ["rules", "Rules"], ["connections", "Git and connections"], ["api-keys", "API keys"], ["security", "Security"]]]];
+var SETNAV = [["You", [["appearance", "Appearance"], ["notifications", "Notifications"], ["secrets", "Secrets"]]], ["Gremlet HQ", [["members", "Members"], ["templates", "Team templates"], ["hiring", "Hiring policy"], ["approvals", "Approvals"], ["guards", "Run guards"], ["rules", "Rules"], ["github", "GitHub"], ["api-keys", "API keys"], ["security", "Security"]]]];
 // One theme in the gallery. The preview carries data-theme, so it is drawn with that theme's own tokens in the current mode.
 function ThemeCard(t) {
   var on = state.theme === t.id;
@@ -81,8 +85,10 @@ Screens.settings = {
       body = '<h2 class="h2">Organization rules</h2><p class="lead">Rules every team can receive. Each says who it is for and how it is loaded.</p><div class="block">' + RULES.filter(function (r) { return r.owner === "Gremlet HQ"; }).map(function (r) {
         return '<button class="rule"' + act("dialog", "rule-view") + ' data-arg2="' + r.key + '"><span class="k">' + r.key + (r.lock ? " " + icon("lock", "sm") : "") + '</span><span class="faint" style="font-size:12px">' + r.src + '</span><span class="d">' + r.desc + '</span><span class="m"><span class="badge">' + r.mode + '</span><span class="chip line">to ' + r.to + "</span></span></button>";
       }).join("") + '</div><div class="block"><div class="block-h"><h3>Disciplines</h3></div><div class="block-b row" style="flex-wrap:wrap">' + ["engineering", "management", "qa", "writing", "research", "design", "operations"].map(function (d) { return '<span class="chip">' + d + "</span>"; }).join("") + '<button class="chip line">' + icon("plus", "sm") + "Add</button></div></div>";
-    } else if (sec === "connections") {
-      body = '<h2 class="h2">Git and connections</h2><div class="block"><div class="setrow" style="grid-template-columns:20px minmax(0,1fr) auto">' + statusIcon("done") + '<span class="col"><b style="font-weight:600">GitHub App “Gremlet HQ”</b><span class="muted" style="font-size:12px">Installed on gremlet/gremlet · pull requests, checks, reviews</span></span><button class="btn btn-ghost btn-sm"' + act("toast", "Connection works: token minted, repository read") + ">Test</button></div><div class=\"setrow\" style=\"grid-template-columns:20px minmax(0,1fr) auto\">" + statusIcon("todo") + '<span class="col"><b style="font-weight:600">Plain git remote</b><span class="muted" style="font-size:12px">Works with no setup: clone, branch, commit, push. The deliverable is the pushed branch.</span></span><span></span></div></div>';
+    } else if (sec === "github" || sec === "connections") {
+      body = GitHubSettings();
+    } else if (sec === "secrets") {
+      body = SecretsSettings();
     }
     var nav = SETNAV.map(function (g) {
       return '<div class="sb-h">' + g[0] + "</div>" + g[1].map(function (x) { return '<a class="nav" href="' + href("settings/" + x[0]) + '"' + (sec === x[0] ? ' aria-current="page"' : "") + ">" + x[1] + "</a>"; }).join("");
@@ -96,23 +102,26 @@ Screens.settings = {
 Screens.welcome = {
   title: "Welcome",
   render: function () {
-    var done = state.wstep || 1;
+    if (state.wstep == null && state.q.wstep) state.wstep = Number(state.q.wstep);
+    // The counter starts at 1 with nothing done; a done step adds one.
+    var done = (state.wstep || 1) - 1, member = state.q.as === "member", loading = state.q.wstep === "0";
     var steps = [
-      ["Create your organization", "Gremlet HQ, with you as its owner.", null],
-      ["Add a worker", "A machine your gremlins live in. This computer, a server, or both.", ["Add a worker", "pair"]],
-      ["Sign in a harness", "Sign the worker in to Claude Code, Codex CLI, or oh-my-pi with a subscription, or set the organization's API key for it in Settings.", ["Sign in", "signin"]],
-      ["Add a project and pick its staffing", "What the work is about: a repository, or just a folder for documents. Then who works on it: one team, or a managing team with teams under it, from a template.", ["Add a project", "project"]],
-      ["Give it its first issue", "One sentence is enough. A managing team gives it to a free team, or hires one.", ["Write it", "new-issue"]],
+      ["Pair a worker", "A worker is a machine that runs your agents. Pair this computer or another one with a code.", "Open Workers"],
+      ["Sign the worker in to a harness", "Sign the worker in to Claude Code, Codex CLI or oh-my-pi, or add an organization API key in Settings.", "Open Workers"],
+      ["Add a repository", "Create a project and say where its work lives: a repository, or just a folder for documents.", "Open Projects"],
+      ["Create a team", "Teams are hired into a project: a lead and a roster that run on your worker.", "Open Teams"],
+      ["Assign an issue", "One sentence is enough. A team starts a run on it.", "New issue"],
     ];
-    return '<div class="page"><div class="welcome">' + '<div class="row" style="gap:16px">' + gremlinAv("Gremlet", 64, { mood: done >= 4 ? null : "asleep" }) + '<div class="col"><h1 style="font-size:22px">Nobody home yet</h1><p class="lead">Five steps from an empty instance to teams that work while you do something else. About ten minutes.</p></div></div>' +
-      '<div class="block">' + steps.map(function (s, n) {
+    if (member) return '<div class="page"><div class="welcome"><p class="muted">Owners and admins set this instance up.</p></div></div>';
+    return '<div class="page"><div class="welcome">' + '<div class="row" style="gap:16px">' + gremlinAv("Gremlet", 64, { mood: done >= 3 ? null : "asleep" }) + '<div class="col grow"><h1 style="font-size:22px">' + (done >= 5 ? "That is everything" : "Nobody home yet") + '</h1><p class="lead">' + (done >= 5 ? "Your team is working. You will hear from it when it needs a decision." : "Five steps from an empty instance to teams that work while you do something else. About ten minutes.") + "</p></div></div>" +
+      (loading ? '<p class="muted" role="status">Checking what is set up…</p>' : '<div class="block">' + steps.map(function (s, n) {
         var isDone = n < done, cur = n === done;
-        return '<div class="todo' + (isDone ? " done" : cur ? "" : " locked") + '"><span class="n">' + (isDone ? icon("check", "sm") : n + 1) + "</span><h3>" + s[0] + "</h3>" + (cur && s[2] ? '<span class="row"><button class="btn btn-primary btn-sm"' + act("wstep", s[2][1] || "") + ">" + s[2][0] + "</button></span>" : "<span></span>") + "<p>" + s[1] + "</p></div>";
-      }).join("") + "</div>" +
-      (done >= 5 ? '<div class="callout">' + icon("st-done") + '<span><b>That is everything.</b> Your team is working. You will hear from it when it needs a decision. <a class="link" href="' + href("inbox") + '">Open the inbox</a></span></div>' : '<p class="faint" style="font-size:12px">You can also set all of this up by asking: connect any MCP client to this instance and say what you want.</p>') + "</div></div>";
+        return '<div class="todo' + (isDone ? " done" : cur ? "" : " locked") + '"><span class="n">' + (isDone ? icon("check", "sm") : n + 1) + "</span><h3>" + s[0] + "</h3>" + (isDone ? "<span></span>" : '<span class="row"><button class="btn ' + (cur ? "btn-primary" : "btn-outline") + ' btn-sm"' + act("wstep") + ">" + s[2] + "</button></span>") + "<p>" + s[1] + '</p><small class="todo-w">' + (isDone ? "Done" : cur ? "Next" : "Later") + "</small></div>";
+      }).join("") + "</div>") +
+      (done >= 5 ? '<a class="btn btn-primary" style="align-self:flex-start" href="' + href("inbox") + '">Go to the inbox</a>' : "") + '<p class="faint" style="font-size:12px">You can also set all of this up by asking: connect any MCP client to this instance and say what you want.</p></div></div>';
   },
 };
-Actions.wstep = function () { state.wstep = (state.wstep || 1) + 1; toast("Step done"); };
+Actions.wstep = function () { state.wstep = (state.wstep || 1) + 1; toast("Done"); };
 
 Screens.more = {
   title: "More",
